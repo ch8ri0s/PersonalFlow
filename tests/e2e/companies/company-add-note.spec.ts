@@ -54,15 +54,9 @@ test.describe('Company Add Note @regression @company @notes', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  // PRODUCT BUG (found 2026-08-07 by strengthening this test): a note saved
-  // via the Add Note dialog with title "Q1 meeting recap" renders in the
-  // NotesList as "Untitled" + "Invalid Date" + "(Edited)" — and still does
-  // after a full renderer reload, so the title/createdAt are dropped on the
-  // persist-or-fetch path, not just in the kg:change refresh payload
-  // (runtime-verified via debug dump). The previous version of this test
-  // asserted only "at least one note-item visible" and passed over the bug.
-  // Un-fixme when the title round-trips; the assertions below then pin it.
-  test.fixme('should save a note and display it in the notes list', async ({
+  // Fix landed: useCompanyDetail now fetches notes via contact:getNotes and
+  // maps them with mapNoteEntityToNote, so title/content/dates round-trip.
+  test('should save a note and display it in the notes list', async ({
     mainWindow,
   }) => {
     await createAndNavigateToCompany(mainWindow, 'AcmeCorp');

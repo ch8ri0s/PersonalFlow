@@ -37,17 +37,9 @@ test.describe('Contact Validation @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  // PRODUCT BUG (found 2026-08-07 by de-BS-ing this test): "Create Anyway"
-  // in the duplicate-warning dialog NEVER works for a contact with an email.
-  // Root cause (code-confirmed): useStreamlinedWorkflow.createContact
-  // transforms the form's camelCase emails ({value}) to the backend shape
-  // ({address}) before the check_only submit, but handleMergeSkip resubmits
-  // the RAW formData untransformed, so the backend Zod schema rejects it —
-  // "streamlined_data.emails.0.address: Invalid email" — the dialog stays
-  // open and the contact is never created. The dialog-open + duplicate-name
-  // assertions below pass today; the Create-Anyway branch pins the fix.
-  // Un-fixme when handleMergeSkip applies the same transform.
-  test.fixme('duplicate email surfaces the merge dialog and Create Anyway creates both contacts', async ({
+  // Fix landed: handleMergeSkip (and sibling submit paths) now route through
+  // toBackendStreamlinedData, so "Create Anyway" passes backend Zod validation.
+  test('duplicate email surfaces the merge dialog and Create Anyway creates both contacts', async ({
     mainWindow,
   }) => {
     const contactsPage = new ContactsListPage(mainWindow);

@@ -21,6 +21,7 @@ execution ever.
 ## CRITICAL / HIGH
 
 ### H1 — "Reset view" does not clear click-to-isolate (graph stays hidden)
+
 `KnowledgeGraphView.tsx:294-301` + `SigmaGraphCanvas.tsx:404-424`. Escape and pane-click
 clear isolation before reframing; `handleReset` never touches it. After any node click
 (which now isolates), Reset animates the camera while the rest of the graph stays hidden
@@ -30,6 +31,7 @@ isolation usually keeps the fallback hidden). **Fix**: clear isolation (graph at
 `isolateActiveRef`/`setIsolateActive`) at the top of both reset paths.
 
 ### H2 — Empty-KG "generic" empty state is unreachable (blank pane for new users)
+
 `useGraphDeclutterDisclosure.ts:180-183` + `useExpandCollapseGraph.ts:416`. The seed
 effect early-returns on zero seeds, so no declutter summary ever exists; the decision
 logic requires a summary before returning `'generic'`. A brand-new user gets a blank
@@ -39,6 +41,7 @@ mode's, error-free, non-focused and empty, decide `'generic'` without requiring 
 summary; add a wiring-level test with empty `getByType` results.
 
 ### H3 — Story 61.5 presentation layer has zero tests (six ACs uncovered)
+
 Spec-mandated `GraphHiddenCountChip.test.tsx` and `GraphModeEmptyState.test.tsx` were
 never created in any commit (verified via `git log --all`; no test references their
 testids). Untested ACs: zero-render, `aria-expanded` toggle, per-mode CTA copy and the
@@ -59,7 +62,7 @@ exact blind-spot pattern one layer down.
   `SigmaGraphCanvas.tsx:899-908`) — both render on every node click at the same slot,
   same z-index.
 - **Stale declutter copy after the 2→1 threshold relax** — `graphMode.declutter.
-  tagsPruned_*` still says pruned tags have "only one contact"; under the shipped policy
+tagsPruned_*` still says pruned tags have "only one contact"; under the shipped policy
   pruned tags have zero tagged contacts (en + fr, plus `reason`/`cta` wording).
 - **`KnowledgeGraphView` root is not `position: relative`** while the epic hung four
   absolute overlays off it — masked in graph mode, exposed on the classic `/network`
@@ -118,6 +121,7 @@ check, and epic-branch PRs never run E2E — this was the suite's first CI execu
 Four distinct root causes; all fixed on this branch:
 
 ### 1. Graph shell bypasses the router — test helper assumed hash navigation works
+
 `AppRoutes.tsx:124` renders `GraphLayout` INSTEAD of `<Routes>` while
 `viewMode === 'graph'`. The suite's `beforeEach` enters graph mode;
 `openClassicNetwork` then set `location.hash = '#/network'` and waited 15s for a page
@@ -127,8 +131,9 @@ clicks the TopBar `view-mode-classic` toggle (rendered in both shells) before
 navigating. `tests/e2e/graph-interactions.spec.ts`.
 
 ### 2. Company detail card misresolves to Contact — member list never renders (61.4 AC3, product bug)
+
 The hydrated Company response from `kg:entity:get` carries **no `entityType` key**, and
-its `type` field is a *business* field (company category — null for most companies).
+its `type` field is a _business_ field (company category — null for most companies).
 `NodeDetailOverlay`'s `data.entityType ?? data.type ?? 'Contact'` therefore resolved
 every Company to `'Contact'`: no member list, no company info rows, "Entity not found"
 body, wrong badge. The unit suite stayed green because its mocks supplied `entityType:
@@ -139,6 +144,7 @@ over response shape-sniffing. Regression unit test added with the production-sha
 response (`type: null`, no `entityType`).
 
 ### 3. Dead CDN font loads trip the console gates (axe + semantic-search)
+
 `src/renderer/public/theme-init.js` injected Google Fonts + Font Awesome CDN
 stylesheets on every boot. The CSP is deliberately local-first (`style-src 'self'
 'unsafe-inline'`; `csp-config.test.ts` asserts those CDN hosts must never appear), so
@@ -149,6 +155,7 @@ reshuffled shard composition. Font Awesome has zero usages in the renderer; the 
 font stacks are unaffected. **Fix (product)**: remove the `loadFonts()` block.
 
 ### 4. Mode toggle mid-layout poisons the declutter summary — classic tag view blanks permanently
+
 `useExpandCollapseGraph.ts`: `seededModeRef` was stamped only at layout-settle, while
 `declutterRanRef` was set when the policy ran — so during ForceAtlas2 convergence,
 every per-frame `syncMirror` fell back to the LIVE mode ref. Toggling to Tags
@@ -165,11 +172,13 @@ stamp; stamp `seededModeRef` in the same breath as `declutterRanRef`;
 (toggle mid-layout, toggle mid-edge-fetch).
 
 ### Verification
+
 All 7 originally-failing tests pass locally; full `graph-interactions.spec.ts` 14/14;
 unit suites for touched files green; typecheck + ESLint clean. Full CI-equivalent e2e
 suite run recorded on the PR.
 
 ### Review findings that predicted these failures
+
 The hooks review flagged the mode-timing race (§MEDIUM `useModeFocusHandoff` +
 mid-fetch LOW) before the trace confirmed root cause 4; the tests review flagged the
 overlay unit mocks as a contract production could violate (root cause 2's blind spot);

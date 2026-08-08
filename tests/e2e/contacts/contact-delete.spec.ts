@@ -102,17 +102,10 @@ test.describe('Contact Delete @regression @contact', () => {
     ).toBeVisible({ timeout: 10000 });
   });
 
-  // PRODUCT BUG (found 2026-08-07 by adding this test): clicking Undo on the
-  // delete toast does NOT restore the contact. Runtime evidence: after the
-  // undo click the entity remains soft-deleted (kg.entity.get returns no
-  // data), and the main process logged "Transaction rolled back due to error
-  // {code: SQLITE_CORRUPT_VTAB}" during the restore attempt — the restore
-  // UPDATE fires the entities_fts external-content triggers against a
-  // drifted index (see memory: fts5-rebuild-before-bulk-delete-vec0-never-dml
-  // — same failure class). The promised 10-30s undo window (CLAUDE.md) is
-  // therefore user-visibly broken. Un-fixme when restore survives; the test
-  // then pins the fix.
-  test.fixme('should restore the contact when Undo is clicked on the delete toast', async ({
+  // Fix landed: the entities_fts sync triggers are now symmetric — the index
+  // mirrors the entities table exactly (FullTextSearchService.initializeFTS),
+  // so the restore UPDATE no longer corrupts the index.
+  test('should restore the contact when Undo is clicked on the delete toast', async ({
     mainWindow,
   }) => {
     const { firstName, lastName, detailPage } =
@@ -127,9 +120,14 @@ test.describe('Contact Delete @regression @contact', () => {
     await expect(undoButton).toBeVisible({ timeout: 5000 });
     await undoButton.click();
 
-    // Undo restores the contact (kg restore flips is_current back); the
-    // app stays on the contacts list, where the row must reappear.
+    // Undo restores the contact and navigates back to its detail page
+    // (ContactDetail.tsx successWithUndo onUndo → navigate(`/contacts/${id}`)).
+    await detailPage.assertLoaded();
+    await detailPage.assertName(firstName, lastName);
+
+    // And the restored contact is back in the contacts list.
     const contactsPage = new ContactsListPage(mainWindow);
+    await contactsPage.navigate();
     await contactsPage.assertLoaded();
     const row = contactsPage.getRow(`${firstName} ${lastName}`);
     await expect(row).toBeVisible({ timeout: 10000 });

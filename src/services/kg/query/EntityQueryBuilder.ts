@@ -239,6 +239,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
     }
 
     this.appendStalenessCondition(filters, conditions, params);
+    this.appendCompanyCondition(filters, conditions, params);
 
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -262,6 +263,34 @@ export class EntityQueryBuilder extends BaseServiceDB {
     params.push(
       filters.verification_stale_before ?? stalenessCutoffIso(new Date())
     );
+  }
+
+  /**
+   * Contacts-page company filter (`?company=` URL param): keep entities that
+   * have a `works_at` relation ROW (relation `is_current = 1`, i.e. not
+   * soft-deleted) pointing at the company. Reuses the "works at company X"
+   * semantics of `company:getContacts` / `queryRelations` — employment
+   * CURRENCY (relation `properties.is_current`) is intentionally NOT
+   * consulted, so former employees whose relation row is still current match,
+   * mirroring the company detail Contacts tab default (include_former=true).
+   * The company id is a BOUND parameter (never interpolated). Applied by both
+   * buildEntityQuery and countEntities, so pagination `total` reflects the
+   * filtered count.
+   */
+  private appendCompanyCondition(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.company_id) return;
+    conditions.push(
+      `EXISTS (SELECT 1 FROM relations r
+        WHERE r.relation_type = 'works_at'
+          AND r.is_current = 1
+          AND r.from_entity_id = entities.id
+          AND r.to_entity_id = ?)`
+    );
+    params.push(filters.company_id);
   }
 
   private buildOrderClause(options?: EntityQueryOptions): string {

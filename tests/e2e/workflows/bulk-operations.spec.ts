@@ -15,18 +15,17 @@
  * The row checkboxes are plain `<input type="checkbox">` elements —
  * use Playwright's `toBeChecked()` matcher, NOT aria-checked.
  *
- * Restore note (2026-08-07): the renderer DOES have a UI restore path —
- * the bulk-delete success toast renders an "Undo" button
- * (toast.successWithUndo → useContactBulkOperations.undoBulkDelete →
- * contactClient.bulkRestore). However, static analysis shows that path
- * is broken at the IPC boundary: contactClient deep-transforms request
- * keys to snake_case, so the snapshots arrive as
- * `[{ id, deleted_at }]`, while `workflowBulkRestoreSchema`
- * (src/electron/validation/workflowSchemas.ts:352) requires camelCase
- * `deletedAt` — the Zod parse fails with VALIDATION_ERROR and nothing
- * is restored. Until that product bug is fixed, the restore test below
- * asserts `contact:bulkRestore` at the IPC boundary (raw kg.invoke does
- * no key transform, so camelCase `deletedAt` reaches the schema intact).
+ * Restore note (2026-08-08, bug FIXED): the bulk-delete success toast's
+ * "Undo" button (toast.successWithUndo → useContactBulkOperations
+ * .undoBulkDelete → contactClient.bulkRestore) now works end to end.
+ * `workflowBulkRestoreSchema` takes backend snake_case snapshots
+ * (`[{ id, deleted_at }]`) — the shape the renderer client's
+ * camelCase→snake_case request transform produces — and camelCase
+ * `deletedAt` is rejected with VALIDATION_ERROR (contract pinned by the
+ * IPC-boundary test below). contact:bulkDelete and contact:bulkRestore
+ * also broadcast `kg:change` per affected contact, so the contacts list
+ * refreshes live after both operations (covered by the live-refresh and
+ * toast-Undo tests below).
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import type { Locator, Page } from '@playwright/test';
@@ -180,12 +179,9 @@ test.describe('Bulk Operations @regression @workflows', () => {
     await dialog.locator('[data-testid="bulk-delete-confirm"]').click();
     await expect(dialog).not.toBeVisible({ timeout: 15_000 });
 
-    // PRODUCT BUG (runtime-verified 2026-08-07): the list does NOT refresh
-    // after the bulk delete — the deletion lands in SQLite (proved below via
-    // reload) but no kg:change-driven refetch updates the table, so the user
-    // keeps seeing the deleted rows. The live-refresh pin lives in the
-    // test.fixme below; here we assert the data-critical half that works:
-    // UI → contact:bulkDelete → SQLite persistence.
+    // Reload on purpose: this test pins SQLite persistence (DB state, not
+    // renderer state). The live, no-reload refresh is pinned by the next
+    // test.
     await mainWindow.reload();
     await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
     await contactsPage.navigate();
@@ -201,12 +197,9 @@ test.describe('Bulk Operations @regression @workflows', () => {
     }
   });
 
-  // PRODUCT BUG (runtime-verified 2026-08-07): after confirming the bulk
-  // delete the table keeps showing the deleted rows — the soft-delete lands
-  // in SQLite but nothing refetches the contacts list (missing
-  // kg:change-driven refresh for contact:bulkDelete). Un-fixme when the
-  // list refreshes live; the previous test proves persistence via reload.
-  test.fixme('contacts list refreshes immediately after a bulk delete (no reload)', async ({
+  // Fixed 2026-08-08: contact:bulkDelete now broadcasts kg:change per
+  // deleted contact, so the list refetches live.
+  test('contacts list refreshes immediately after a bulk delete (no reload)', async ({
     mainWindow,
   }) => {
     const toDelete = seededContactIds.slice(0, 3);
@@ -234,19 +227,23 @@ test.describe('Bulk Operations @regression @workflows', () => {
     const toDelete = seededContactIds.slice(0, 3);
 
     // Delete via the same contact:bulkDelete channel the UI uses, so we
-    // can capture the (id, deletedAt) snapshots that the UI undo toast
-    // keeps in renderer memory (raw kg.invoke — no key transform).
+    // can capture the (id, deleted_at) snapshots (raw kg.invoke — no key
+    // transform, so we see the handler's backend snake_case shape).
     const deleteResult = (await mainWindow.evaluate(async (ids) => {
       return await globalThis.kg.invoke('contact:bulkDelete', {
         contact_ids: ids,
       });
     }, toDelete)) as {
       success: boolean;
-      data?: { snapshots?: Array<{ id: string; deletedAt: string }> };
+      data?: { snapshots?: Array<{ id: string; deleted_at: string }> };
     };
     expect(deleteResult.success).toBe(true);
     const snapshots = deleteResult.data?.snapshots ?? [];
     expect(snapshots).toHaveLength(3);
+    for (const snapshot of snapshots) {
+      // Backend snake_case: an ISO timestamp under `deleted_at`.
+      expect(snapshot.deleted_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    }
 
     // Deletion is visible after reload (DB state, not renderer state).
     await mainWindow.reload();
@@ -257,8 +254,19 @@ test.describe('Bulk Operations @regression @workflows', () => {
       timeout: 10_000,
     });
 
-    // Restore at the IPC boundary — see the header comment for why the
-    // UI toast "Undo" button cannot be used here (payload key-shape bug).
+    // Contract pin, rejected direction: the pre-fix camelCase `deletedAt`
+    // shape must now FAIL schema validation — nothing may be restored by it.
+    const camelCaseResult = (await mainWindow.evaluate(async (snaps) => {
+      return await globalThis.kg.invoke('contact:bulkRestore', {
+        snapshots: snaps.map((s) => ({ id: s.id, deletedAt: s.deleted_at })),
+      });
+    }, snapshots)) as { success: boolean; code?: string };
+    expect(camelCaseResult.success).toBe(false);
+    expect(camelCaseResult.code).toBe('VALIDATION_ERROR');
+
+    // Contract pin, accepted direction: backend snake_case `deleted_at`
+    // snapshots restore successfully (this is the shape the renderer
+    // client's request transform produces from the UI Undo path).
     const restoreResult = (await mainWindow.evaluate(async (snaps) => {
       return await globalThis.kg.invoke('contact:bulkRestore', {
         snapshots: snaps,
@@ -302,6 +310,45 @@ test.describe('Bulk Operations @regression @workflows', () => {
     for (let i = 0; i < toDelete.length; i++) {
       expect(restored[i]).not.toBeNull();
       expect(restored[i]?.email).toBe(SEED_CONTACTS[i].email);
+    }
+  });
+
+  // Fixed 2026-08-08: proves bugs 6+7 together through the real UI — bulk
+  // delete refreshes the list live (kg:change broadcast), and the toast's
+  // Undo button restores every contact through contactClient.bulkRestore
+  // (camelCase deletedAt → request transform → snake_case deleted_at →
+  // schema accepts), with the restored rows reappearing live (no reload).
+  test('bulk delete toast Undo restores all contacts in the live list', async ({
+    mainWindow,
+  }) => {
+    const toDelete = seededContactIds.slice(0, 3);
+
+    for (const id of toDelete) {
+      await rowCheckbox(mainWindow, id).check();
+    }
+    await mainWindow.locator('[data-testid="bulk-actions-delete"]').click();
+    const dialog = mainWindow.locator('[data-testid="bulk-delete-dialog"]');
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    await dialog.locator('[data-testid="bulk-delete-confirm"]').click();
+    await expect(dialog).not.toBeVisible({ timeout: 15_000 });
+
+    // Live refresh after delete: 7 survivors, no reload.
+    await expect(rowCheckboxes(mainWindow)).toHaveCount(7, {
+      timeout: 10_000,
+    });
+
+    // The success toast renders an Undo button (10s window) — click it.
+    const undoButton = mainWindow.locator('button[aria-label="Undo"]');
+    await expect(undoButton).toBeVisible({ timeout: 5000 });
+    await undoButton.click();
+
+    // Live refresh after restore: all 10 rows back, the deleted 3 visible
+    // again — still without any reload.
+    await expect(rowCheckboxes(mainWindow)).toHaveCount(10, {
+      timeout: 10_000,
+    });
+    for (const id of toDelete) {
+      await expect(rowCheckbox(mainWindow, id)).toBeVisible();
     }
   });
 });

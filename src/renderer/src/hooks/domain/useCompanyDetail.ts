@@ -6,8 +6,12 @@ import { logger } from '../../utils/logger';
 import {
   entityDirectClient,
   companyClient,
-  relationDirectClient,
+  contactClient,
 } from '../../ipc/clients';
+import {
+  mapNoteEntityToNote,
+  type NoteEntityLike,
+} from '../../utils/noteTransformers';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
 
@@ -139,20 +143,22 @@ export function useCompanyDetail(
     try {
       setIsLoadingNotes(true);
 
-      // Load notes using relationship traversal
-      const relationResult = await relationDirectClient.traverse(companyId, {
-        depth: 1,
-        relation_type: 'has_note',
-        direction: 'outgoing', // Company points to Note
-      });
+      // Load notes via the dedicated notes handler — one IPC call that does
+      // the has_note relation query, batch entity fetch, and content
+      // hydration from the on-disk .md files. (The generic
+      // kg:relation:traverse endpoint returns raw graph entities: title and
+      // content stay nested in `properties`, content is never hydrated, and
+      // its Date-typed timestamps are mangled into empty objects by the
+      // IPC camelCase deep transform — rendering "Untitled"/"Invalid Date".)
+      const result = await contactClient.getNotes({ contactId: companyId });
 
-      if (relationResult.success && relationResult.data) {
-        const relatedNotes = relationResult.data as Note[];
-        setNotes(relatedNotes);
+      if (result.success && result.data) {
+        const noteEntities = result.data as NoteEntityLike[];
+        setNotes(noteEntities.map(mapNoteEntityToNote));
       } else {
         logger.warn('Failed to load notes for company', {
           companyId,
-          error: relationResult.error,
+          error: result.error,
         });
         setNotes([]);
       }

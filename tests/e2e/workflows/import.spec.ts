@@ -103,46 +103,9 @@ test.describe('Import Workflow @regression @workflows', () => {
     ).toBeVisible();
   });
 
-  test('wizard uploads, auto-maps, and validates a CSV up to the validation step', async ({
-    mainWindow,
-  }) => {
-    await openImportPage(mainWindow);
-
-    await mainWindow
-      .locator('[data-testid="csv-upload-zone-input"]')
-      .setInputFiles(CSV_FIXTURE);
-    await expect(
-      mainWindow.locator('[data-testid="column-mapping-interface"]')
-    ).toBeVisible({ timeout: 10_000 });
-    const mappingNext = mainWindow.locator(
-      '[data-testid="column-mapping-interface-next"]'
-    );
-    await expect(mappingNext).toBeEnabled({ timeout: 10_000 });
-    await mappingNext.click();
-
-    const startValidation = mainWindow.locator(
-      '[data-testid="validation-results-start"]'
-    );
-    await expect(startValidation).toBeVisible({ timeout: 10_000 });
-    await startValidation.click();
-    await expect(
-      mainWindow.locator('[data-testid="validation-results-success"]')
-    ).toBeVisible({ timeout: 15_000 });
-  });
-
-  // PRODUCT BUG (runtime-verified 2026-08-07): the wizard is DEAD at the
-  // validation step for real users. ValidationResultsContent reads
-  // validationResult.valid_count (snake_case), but the preload response
-  // transform camelCases the payload to validCount on the way into the
-  // renderer — so valid_count is undefined, the banner renders "All  rows
-  // passed validation" with a blank count, and canProceed (valid_count > 0)
-  // is permanently false: "Next: Configure Import" stays disabled and no
-  // user can complete a CSV import. Same shape-drift class as
-  // ipc-client-transform-vs-consumer-shape. Un-fixme when the component
-  // reads the transformed shape (or the transform is bypassed) — this test
-  // then pins the full pipeline: upload → map → validate → execute →
-  // entities + history persisted.
-  test.fixme('should import a CSV through the full wizard and persist contacts + history', async ({
+  // Fix landed: the validation-step consumers now read the camelCased IPC
+  // payload (validCount/errorCount) — this test pins the full pipeline.
+  test('should import a CSV through the full wizard and persist contacts + history', async ({
     mainWindow,
   }) => {
     await openImportPage(mainWindow);
@@ -178,16 +141,15 @@ test.describe('Import Workflow @regression @workflows', () => {
     await startValidation.click();
 
     // All 10 rows are valid and the per-test DB is empty, so no
-    // duplicates — the success banner must render.
-    // KNOWN COSMETIC BUG (2026-08-07): the banner reads "All  rows passed
-    // validation" — the row-count interpolation value is never passed to
-    // the translation, so asserting the count here would pin a blank. The
-    // authoritative count assertions are the post-import entity read-backs
-    // below; restore a count assertion here once the interpolation is fixed.
+    // duplicates — the success banner must render, including the row count
+    // interpolated from the camelCased validation payload.
     const validationSuccess = mainWindow.locator(
       '[data-testid="validation-results-success"]'
     );
     await expect(validationSuccess).toBeVisible({ timeout: 15_000 });
+    await expect(validationSuccess).toContainText(
+      `All ${CSV_ROW_COUNT} rows passed validation`
+    );
 
     const proceed = mainWindow.locator(
       '[data-testid="validation-results-proceed"]'

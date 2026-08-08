@@ -32,6 +32,7 @@ vi.mock('../../../src/electron/handlers/migrated/resetTestState', () => ({
 
 import { shell } from 'electron';
 import { resetTestState } from '../../../src/electron/handlers/migrated/resetTestState';
+import { logger } from '../../../src/utils/logger';
 
 describe('System IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -407,6 +408,73 @@ describe('System IPC Handlers', () => {
         success: false,
         error: 'Entity service not available',
       });
+    });
+
+    it('forwards filters.company_id into the queryEntities filter (contacts-page company filter)', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: 'company-123' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact', company_id: 'company-123' },
+        expect.objectContaining({ limit: 5000, offset: 0 })
+      );
+    });
+
+    it('does not forward an empty-string company_id', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: '' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact' },
+        expect.anything()
+      );
+    });
+
+    it('ignores unsupported filter keys (never widens the query) and logs a warning', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      try {
+        mockServices.kgEntityService!.queryEntities = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { entities: [], total: 0 },
+          });
+
+        const handler = registeredHandlers.get('kg:entity:getByType');
+        await handler.handler({
+          type: 'Contact',
+          filters: { company_id: 'company-123', bogus_key: 'x' },
+        });
+
+        // The unsupported key is NOT forwarded into the query filter…
+        expect(
+          mockServices.kgEntityService!.queryEntities
+        ).toHaveBeenCalledWith(
+          { type: 'Contact', company_id: 'company-123' },
+          expect.anything()
+        );
+        // …and the drop is loud (the silent-drop class shipped the
+        // company-filter bug in the first place).
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('bogus_key')
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
     });
 
     it('should apply sorting parameters', async () => {

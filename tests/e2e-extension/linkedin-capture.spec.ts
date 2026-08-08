@@ -23,7 +23,16 @@ async function extractProfile(
   return serviceWorker.evaluate(async (tabId: number) => {
     const chromeApi = (globalThis as any).chrome;
 
-    // Step 1: inject extractor
+    // Step 1a (mirrors service-worker.js handleExtraction): the shared
+    // bundle is NOT a manifest content script — production's service worker
+    // injects it into the default ISOLATED world immediately before the
+    // extractor, so the test must do the same or extractor.js sees no
+    // __pf_extract_profile_fields and returns an empty DOM capture.
+    await chromeApi.scripting.executeScript({
+      target: { tabId },
+      files: ['content/_shared-extractor.bundle.js'],
+    });
+    // Step 1b: inject extractor
     await chromeApi.scripting.executeScript({
       target: { tabId },
       files: ['content/extractor.js'],
@@ -92,7 +101,14 @@ async function captureAndSend(
     }) => {
       const chromeApi = (globalThis as any).chrome;
 
-      // Step 1: inject extractor
+      // Step 1a (mirrors service-worker.js handleExtraction): shared bundle
+      // first — it is injected by the service worker in production, not by
+      // the manifest.
+      await chromeApi.scripting.executeScript({
+        target: { tabId },
+        files: ['content/_shared-extractor.bundle.js'],
+      });
+      // Step 1b: inject extractor
       await chromeApi.scripting.executeScript({
         target: { tabId },
         files: ['content/extractor.js'],
@@ -478,6 +494,15 @@ test.describe('LinkedIn extension contract e2e', () => {
     await page2.waitForFunction(
       () => (window as any).__pf_fixture_voyager_fired === true
     );
+    // The voyager flag fires from an early inline script — on a WARM service
+    // worker the extractor injects fast enough to race the profile DOM
+    // (selectorFailure + empty headline). Wait for the headline element the
+    // extractor targets before injecting, as a human-timescale popup capture
+    // would.
+    await page2
+      .getByText('Principal Software Engineer at Analytical Engines Inc.')
+      .first()
+      .waitFor({ timeout: 5000 });
     const recapture = await extractProfile(serviceWorker, tabId2);
     expect(recapture.type).toBe('profile');
     expect(recapture.data.first_name).toBe('Ada');

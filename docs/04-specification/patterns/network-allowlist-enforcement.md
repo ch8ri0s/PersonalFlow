@@ -22,11 +22,28 @@ Three further gaps made the stated commitment inaccurate:
 2. **The allowlist did not describe the app.** Live features called hosts absent from it:
    `api.linkedin.com`, `www.linkedin.com`, `graph.microsoft.com`,
    `login.microsoftonline.com`, `api.openai.com`, `api.mistral.ai`.
-3. **Dead external connections.** `src/renderer/index.html` carried `preconnect` hints to
-   `fonts.googleapis.com`, `fonts.gstatic.com`, `cdnjs.cloudflare.com` and `rsms.me`. A
-   preconnect opens a real TCP+TLS connection, so every launch announced the user's IP to
-   Google and Cloudflare — while no `@font-face`, remote `@import` or `url(https://…)`
-   anywhere in the stylesheets actually loaded a font from them.
+3. **Remote fonts on every launch.** `src/renderer/index.html` carried `preconnect` hints
+   to `fonts.googleapis.com`, `fonts.gstatic.com`, `cdnjs.cloudflare.com` and `rsms.me`,
+   and `src/renderer/public/theme-init.js` injected `<link rel="stylesheet">` elements for
+   Google Fonts and Font Awesome at startup. A local-first, privacy-focused app announced
+   every launch to Google and Cloudflare before showing a single contact.
+
+   Worth recording how this was nearly missed. An audit grepped the stylesheets for
+   `@font-face`, `@import` and `url(https://…)`, found nothing, and concluded no remote
+   font was loaded — but the loader is JavaScript, and the index.html comment describing
+   it (*"load fonts through JavaScript to avoid CSP issues"*) was dismissed as vestigial.
+   The grep proved "no remote fonts **declared in CSS**", not "no remote fonts". Removing
+   the CSP hosts on that false premise broke the app's typography and failed two E2E
+   shards on `connect-src` violations — the links set `crossOrigin='anonymous'`, so a
+   blocked stylesheet reports against `connect-src`, not `style-src`, which made the error
+   look unrelated to fonts.
+
+   Resolution: **the fonts are self-hosted.** Rethink Sans and Hedvig Letters Serif (both
+   SIL OFL 1.1) ship in `src/renderer/src/assets/fonts/`, declared by
+   `src/renderer/src/styles/fonts.css` and bundled by Vite, which emits relative asset
+   paths that resolve under `file://` in the packaged app. Font Awesome was deleted rather
+   than vendored: the app renders icons with `lucide-react` and used no `fa-*` class
+   anywhere. No font host appears in the allowlist, because nothing is fetched.
 
 ## The two layers are not interchangeable
 
@@ -114,10 +131,12 @@ Nothing is dropped silently.
   Exemptions (external links handed to `shell.openExternal`, documentation URLs, fixture
   domains) each carry a written reason.
 
-  Two traps this test has to avoid, both of which would make it pass while checking
+  Three traps this test has to avoid, all of which would make it pass while checking
   nothing: `fs` and `path` are globally mocked in the vitest setup, so it must
-  `vi.importActual` them; and it asserts a minimum host count, so a scan that silently
-  finds nothing fails loudly instead of reporting success.
+  `vi.importActual` them; it asserts a minimum host count, so a scan that silently finds
+  nothing fails loudly instead of reporting success; and it scans `.js` as well as
+  `.ts`/`.tsx`, because the Google Fonts and Font Awesome leak lived in
+  `public/theme-init.js` and a TypeScript-only scan walked straight past it.
 
 `*.licdn.com` is worth calling out: the embedded LinkedIn tab is a real browser session,
 and LinkedIn serves its images, scripts and styles from that CDN. Guarding the partition

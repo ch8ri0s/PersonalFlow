@@ -45,6 +45,7 @@ describe('System settings handler validation', () => {
       // Test-only reset channel: registered here because NODE_ENV==='test'
       // && !app.isPackaged satisfies isTestEnvironment.
       'kg:system:resetTestState',
+      'kg:system:execTestSql',
     ]);
   });
 });

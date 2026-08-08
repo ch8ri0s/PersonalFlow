@@ -216,9 +216,13 @@ export interface AnalyticsOperations {
     properties?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 
-  /** Track a page view with optional properties */
+  /**
+   * Track a page view with optional properties.
+   * The key MUST be `page` — the main-process schema (`analyticsPageSchema`)
+   * validates on that name and silently rejects anything else.
+   */
   page: (params: {
-    name: string;
+    page: string;
     properties?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 

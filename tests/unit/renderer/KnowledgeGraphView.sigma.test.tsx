@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Integration test: KnowledgeGraphView with Sigma WebGL renderer
- * Tests: mounts with seed nodes, expand fires kg:relation:network, collapse hides nodes
+ * Tests: mounts with seed nodes, node-click dimming, focus seam, reset to seed view
  */
 import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock react-router-dom before any imports that use it
 vi.mock('react-router-dom', () => ({
@@ -38,6 +38,7 @@ vi.mock('graphology-communities-louvain', () => ({
 // Mock canvas.getContext so WebGL POC check passes in happy-dom
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (
+  this: HTMLCanvasElement,
   contextId: string,
   ...args: unknown[]
 ) {
@@ -48,11 +49,41 @@ HTMLCanvasElement.prototype.getContext = function (
 } as typeof HTMLCanvasElement.prototype.getContext;
 
 // Mock sigma — jsdom has no WebGL context
+const mockCameraState = { x: 0, y: 0, ratio: 1, angle: 0 };
 const mockCamera = {
   animatedZoom: vi.fn(),
   animatedUnzoom: vi.fn(),
   animatedReset: vi.fn(),
+  // Story 61.3 — the focus camera drives animate/getState/isAnimated.
+  animate: vi.fn(),
+  getState: vi.fn(() => mockCameraState),
+  isAnimated: vi.fn(() => false),
 };
+// Story 61.3 — wheel / stage-drag cancellation hooks.
+const mockMouseCaptor = {
+  isMouseDown: false,
+  on: vi.fn(),
+  off: vi.fn(),
+};
+/**
+ * Story 61.4 — the post-`nodeReducer` display cache. `isNodeVisible` reads
+ * exactly this, so making a node "not in this view" means returning either
+ * `undefined` (no node) or `{ hidden: true }` here — never a second predicate.
+ */
+type MockDisplay = { x: number; y: number; hidden: boolean } | undefined;
+let displayDataImpl: (id: string) => MockDisplay = () => ({
+  x: 0.5,
+  y: 0.5,
+  hidden: false,
+});
+const mockGetNodeDisplayData = vi.fn((id: string) => displayDataImpl(id));
+function setNodeDisplayData(impl: (id: string) => MockDisplay): void {
+  displayDataImpl = impl;
+}
+function resetNodeDisplayData(): void {
+  displayDataImpl = () => ({ x: 0.5, y: 0.5, hidden: false });
+}
+
 const mockSigmaOn = vi.fn();
 const mockSigmaOff = vi.fn();
 const mockSigmaOnce = vi.fn();
@@ -73,6 +104,16 @@ vi.mock('sigma', () => ({
     setCustomBBox = vi.fn();
     viewportToGraph = vi.fn(() => ({ x: 0, y: 0 }));
     graphToViewport = vi.fn(() => ({ x: 0, y: 0 }));
+    // Story 61.3 — post-reducer display cache + viewport conversion.
+    getDimensions = vi.fn(() => ({ width: 200, height: 200 }));
+    viewportToFramedGraph = vi.fn(({ x, y }: { x: number; y: number }) => ({
+      x: x / 100 - 1,
+      y: 1 - y / 100,
+    }));
+    // Story 61.4 — `isNodeVisible` reads the same cache, so tests that need a
+    // hidden node swap this implementation via `setNodeDisplayData`.
+    getNodeDisplayData = mockGetNodeDisplayData;
+    getMouseCaptor = vi.fn(() => mockMouseCaptor);
   },
 }));
 
@@ -86,6 +127,11 @@ vi.mock('lucide-react', () => ({
   ChevronDown: () => <span>ChevronDown</span>,
   ChevronUp: () => <span>ChevronUp</span>,
   X: () => <span>X</span>,
+  // Story 61.5: GraphModeEmptyState / GraphHiddenCountChip / GraphEmptyState.
+  Building2: () => <span>Building2</span>,
+  Tags: () => <span>Tags</span>,
+  EyeOff: () => <span>EyeOff</span>,
+  Network: () => <span>Network</span>,
 }));
 
 // Mock the logger
@@ -105,7 +151,7 @@ vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
       setGraphStats: vi.fn(),
       setGraphCenterEntity: vi.fn(),
       graphStats: {},
-      graphMode: { minSeedConnections: 0, centerEntityId: null },
+      graphMode: { centerEntityId: null },
     }),
   selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
 }));
@@ -114,26 +160,6 @@ vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
 vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
   LoadingSpinner: () => <div data-testid="loading-spinner">Loading...</div>,
 }));
-
-// Mock graphFilters
-vi.mock(
-  '../../../src/renderer/src/components/RelationshipGraph/graphFilters',
-  () => ({
-    applyGraphFiltersWithCenter: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    applyGraphFilters: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    removeInsignificantHubs: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    removeOrphanedNodes: (nodes: unknown[]) => nodes,
-  })
-);
 
 // Mock relationship transformers
 vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
@@ -149,6 +175,30 @@ import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/us
 
 const SEED_NODE_ID = '00000000-0000-0000-0000-000000000001';
 const NEIGHBOR_NODE_ID = '00000000-0000-0000-0000-000000000002';
+
+/** Invoke the most recently registered sigma listener for `event`. */
+function fireSigmaEvent(event: string, payload: unknown): void {
+  const call = [...mockSigmaOn.mock.calls]
+    .reverse()
+    .find((call: unknown[]) => call[0] === event);
+  if (!call) throw new Error(`sigma listener "${event}" was never registered`);
+  (call[1] as (p: unknown) => void)(payload);
+}
+
+/** Seed node fixture shared by the direct SigmaGraphCanvas mounts. */
+const FOCUS_SEED_NODES = [
+  {
+    id: '00000000-0000-0000-0000-000000000001',
+    label: 'Seed Contact',
+    x: 50,
+    y: 50,
+    size: 10,
+    color: '#3b82f6',
+    entityType: 'Contact' as const,
+    isSeed: true,
+    hiddenNeighborCount: 0,
+  },
+];
 
 function buildNetworkResponse(nodeId: string) {
   return {
@@ -187,6 +237,120 @@ function buildNetworkResponse(nodeId: string) {
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
+
+// happy-dom performs no layout, so every element reports `offsetWidth === 0`.
+// SigmaGraphCanvas's container width guard refuses to instantiate Sigma into a
+// 0px container, so give the container a measurable width for every mount test
+// here. The dedicated guard describe below overrides this to exercise the
+// deferred-creation path.
+let restoreOffsetWidth: PropertyDescriptor | undefined;
+beforeEach(() => {
+  restoreOffsetWidth = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'offsetWidth'
+  );
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get: () => 800,
+  });
+});
+afterEach(() => {
+  if (restoreOffsetWidth) {
+    Object.defineProperty(
+      HTMLElement.prototype,
+      'offsetWidth',
+      restoreOffsetWidth
+    );
+  } else {
+    delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+  }
+});
+
+describe('SigmaGraphCanvas container width guard', () => {
+  let width: number;
+  let roCallbacks: ResizeObserverCallback[];
+  let RealResizeObserver: typeof ResizeObserver;
+
+  function setupSeedMocks() {
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: '00000000-0000-0000-0000-000000000001',
+              name: 'Test',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupSeedMocks();
+    width = 0; // container starts unmeasurable (hidden / mid-transition)
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get: () => width,
+    });
+    // Capture the guard's ResizeObserver so the test can fire it deterministically.
+    roCallbacks = [];
+    RealResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        roCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = RealResizeObserver;
+  });
+
+  it('defers Sigma creation until the container reports a width, then creates it', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+
+    // Seeds load, but the 0px container must block Sigma instantiation — no
+    // "Container has no width" throw, and no renderer wired up yet.
+    await waitFor(() => expect(window.kg.entity.getByType).toHaveBeenCalled());
+    expect(mockSigmaOn).not.toHaveBeenCalled();
+
+    // Container becomes measurable → the guard's ResizeObserver fires → Sigma
+    // is created and its listeners are wired.
+    width = 800;
+    await act(async () => {
+      roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
+    });
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+  });
+});
 
 describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
   function setupSigmaMocks() {
@@ -276,7 +440,7 @@ describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
     );
 
     const registeredEvents = mockSigmaOn.mock.calls.map(
-      ([event]: [string]) => event
+      (call: unknown[]) => call[0]
     );
     expect(registeredEvents).toContain('leaveNode');
     expect(registeredEvents).toContain('clickNode');
@@ -423,6 +587,433 @@ describe('KnowledgeGraphView sigma integration', () => {
   });
 });
 
+describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMouseCaptor.isMouseDown = false;
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  it('binds the manual-gesture cancellation hooks to the mouse captor', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockMouseCaptor.on).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+
+    const bound = mockMouseCaptor.on.mock.calls.map(([event]) => event);
+    expect(bound).toContain('wheel');
+    expect(bound).toContain('mousemovebody');
+  });
+
+  it('shows the focus chip naming the clicked node and animates the camera', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    expect(chip.textContent).toContain('Esc to exit');
+
+    // Focus reaches the camera — immediately, or once the queue drains.
+    await waitFor(
+      () => {
+        expect(mockCamera.animate).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+    const [target, opts] = mockCamera.animate.mock.calls[0];
+    expect(target).toEqual({ x: 0.5, y: 0.5, ratio: 0.15 });
+    expect(opts).toEqual({ duration: 300, easing: 'quadraticInOut' });
+  });
+
+  it('Escape clears the chip and animates back to the full visible extent', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+
+    mockCamera.animate.mockClear();
+
+    // A node click also isolates the neighborhood (click-to-isolate). Because
+    // the isolate Escape handler no longer stops propagation, a SINGLE Escape
+    // clears isolation AND the focus chip together (the pre-isolate one-press
+    // behavior) — the bubble-phase focus handler runs on the same press.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('an empty-canvas click clears the chip too', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickStage',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+
+    await act(async () => {
+      fireSigmaEvent('clickStage', {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+  });
+
+  it('hovering a node never moves the camera', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'enterNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('enterNode', { node: SEED_NODE_ID });
+    });
+
+    expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetNodeDisplayData();
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+            // A second, unconnected seed: the click path's dimming is only
+            // observable when there is something to dim.
+            {
+              id: NEIGHBOR_NODE_ID,
+              name: 'Neighbor Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  /** Mount and wait until the canvas has filled the focus seam. */
+  async function mountWithFocusRef() {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    type Handle =
+      import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView').GraphFocusHandle;
+    const graphFocusRef =
+      React.createRef<Handle | null>() as React.MutableRefObject<Handle | null>;
+    const revisions: number[] = [];
+
+    render(
+      <KnowledgeGraphView
+        graphFocusRef={graphFocusRef}
+        onGraphRevisionChange={(revision) => revisions.push(revision)}
+      />
+    );
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+    return { graphFocusRef, revisions };
+  }
+
+  /**
+   * `isolateState === 'out'` on a non-neighbor node. `expandCollapse.isolateSelection`
+   * is the only writer of it and is reachable ONLY from
+   * `SigmaGraphCanvas.handleNodeClick` (non-ego-network branch), so this is
+   * the inner half of the click path — a focus re-implemented on top of
+   * `enrichedNodeClick` would leave it untouched.
+   */
+  const dimmedOf = (nodeId: string): boolean => {
+    const graph = (
+      window as unknown as {
+        __pfGraph?: import('graphology').MultiGraph;
+      }
+    ).__pfGraph;
+    // Throw rather than return undefined: the negative tests below assert this
+    // is `false`, and a missing graph or a missing node would otherwise let
+    // them pass vacuously while proving nothing about the refusal path.
+    if (!graph) {
+      throw new Error(
+        '__pfGraph was never published — the canvas never mounted'
+      );
+    }
+    if (!graph.hasNode(nodeId)) {
+      throw new Error(`node ${nodeId} is absent from the graph`);
+    }
+    return graph.getNodeAttribute(nodeId, 'isolateState') === 'out';
+  };
+
+  it('routes a visible entity through the canvas own click path', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+    expect(graphFocusRef.current).not.toBeNull();
+
+    mockCamera.animate.mockClear();
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(SEED_NODE_ID);
+    });
+
+    // The inner half ran: the unconnected seed is isolated out, the selected one is not.
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
+    expect(dimmedOf(SEED_NODE_ID)).toBe(false);
+
+    // …and the outer half still runs: chip, panel and camera.
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    await waitFor(() => {
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
+  });
+
+  it('refuses an entity that is hidden in the current view', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+
+    // The reducer hid it — the ONLY visibility signal there is.
+    setNodeDisplayData(() => ({ x: 0.5, y: 0.5, hidden: true }));
+    mockCamera.animate.mockClear();
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(SEED_NODE_ID);
+    });
+
+    expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(false);
+    // Deliberate no-op: no click path, no camera, no chip.
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(false);
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+  });
+
+  it('refuses an entity with no node in the graph at all', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+
+    setNodeDisplayData((id) =>
+      id === SEED_NODE_ID ? { x: 0.5, y: 0.5, hidden: false } : undefined
+    );
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(
+        '00000000-0000-0000-0000-0000000000ff'
+      );
+    });
+
+    expect(
+      graphFocusRef.current?.isEntityVisible(
+        '00000000-0000-0000-0000-0000000000ff'
+      )
+    ).toBe(false);
+    expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(true);
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(false);
+  });
+
+  it('emits an incrementing graph revision so badges can re-render', async () => {
+    const { revisions } = await mountWithFocusRef();
+
+    expect(revisions.length).toBeGreaterThan(0);
+    expect(revisions[0]).toBe(1);
+    expect(revisions).toEqual([...revisions].sort((a, b) => a - b));
+    expect(new Set(revisions).size).toBe(revisions.length);
+  });
+
+  /**
+   * Story 61.6a-iii — a node click must never fetch neighbours again.
+   *
+   * The negative half alone would pass on a dead click path, so it is paired
+   * with the three surviving behaviours a real click still owes: the inner
+   * isolate half (`isolateSelection`), and the outer focus half (chip + camera).
+   * If `handleNodeClick` stopped running, the positives go red first.
+   */
+  it('a node click issues no kg:relation:network request', async () => {
+    await mountWithFocusRef();
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    const networkCallsBefore = network.mock.calls.length;
+    mockCamera.animate.mockClear();
+
+    // The real production listener registered by SigmaGraphCanvas.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    // Let any async neighbour fetch a regression would schedule actually land.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // The refusal: clicking never expands, so it never fetches.
+    expect(network.mock.calls).toHaveLength(networkCallsBefore);
+
+    // Vacuity guards — the click path really did run end to end.
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
+    expect(dimmedOf(SEED_NODE_ID)).toBe(false);
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    await waitFor(() => {
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
+
+    // And no neighbour was added to the graph either.
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.order).toBe(2);
+  });
+});
+
+describe('SigmaGraphCanvas layoutVersion auto-reset (Story 61.3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function mountCanvas(focusActive: boolean) {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const states: GraphMirrorState[] = [];
+
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+        focusActive={focusActive}
+        onMirrorStateChange={(state) => states.push(state)}
+      />
+    );
+
+    await waitFor(
+      () => {
+        expect(states.some((s) => s.layoutSettled)).toBe(true);
+      },
+      { timeout: 3000 }
+    );
+    return states;
+  }
+
+  it('resets the camera on a layoutVersion bump when no focus is active', async () => {
+    await mountCanvas(false);
+
+    const scheduled = mockSigmaOnce.mock.calls.map(([event]) => event);
+    expect(scheduled).toContain('afterRender');
+  });
+
+  it('does not reset the camera while a focus is active or pending', async () => {
+    await mountCanvas(true);
+
+    const scheduled = mockSigmaOnce.mock.calls.map(([event]) => event);
+    expect(scheduled).not.toContain('afterRender');
+  });
+});
+
 describe('useExpandCollapseGraph', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -443,8 +1034,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -459,96 +1048,7 @@ describe('useExpandCollapseGraph', () => {
 
     expect(result.mirrorState.visibleNodeCount).toBe(1);
     expect(result.mirrorState.selectedNodeId).toBeNull();
-    expect(result.mirrorState.expandedNodeIds.size).toBe(0);
     expect(result.graph.hasNode(SEED_NODE_ID)).toBe(true);
-  });
-
-  it('expand fires kg:relation:network and adds nodes', async () => {
-    const seedNodes = [
-      {
-        id: SEED_NODE_ID,
-        label: 'Seed Contact',
-        x: 50,
-        y: 50,
-        size: 10,
-        color: '#3b82f6',
-        entityType: 'Contact' as const,
-        isSeed: true,
-        hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
-      },
-    ];
-
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
-
-    function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
-      return null;
-    }
-
-    render(<TestComponent />);
-
-    // Expand the seed node
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // Verify kg:relation:network was called
-    expect(window.kg.relation.network).toHaveBeenCalledWith(SEED_NODE_ID, 1);
-
-    // Verify neighbor was added to the graph
-    expect(result.graph.hasNode(NEIGHBOR_NODE_ID)).toBe(true);
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      false
-    );
-  });
-
-  it('collapse hides orphaned nodes', async () => {
-    const seedNodes = [
-      {
-        id: SEED_NODE_ID,
-        label: 'Seed Contact',
-        x: 50,
-        y: 50,
-        size: 10,
-        color: '#3b82f6',
-        entityType: 'Contact' as const,
-        isSeed: true,
-        hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
-      },
-    ];
-
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
-
-    function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
-      return null;
-    }
-
-    render(<TestComponent />);
-
-    // First expand, then collapse
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // Verify neighbor is visible after expand
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      false
-    );
-
-    // Collapse (click again on expanded node)
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // After collapse, orphaned neighbor should be hidden
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      true
-    );
   });
 
   it('selectNode dims non-connected nodes', async () => {
@@ -563,8 +1063,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
       {
         id: 'seed-2',
@@ -576,8 +1074,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -613,8 +1109,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
       {
         id: 'seed-2',
@@ -626,8 +1120,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -664,23 +1156,39 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
     let result!: ReturnType<typeof useExpandCollapseGraph>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes, minSeedConnections: 0 });
+      result = useExpandCollapseGraph({ seedNodes });
       return null;
     }
 
     render(<TestComponent />);
 
-    // Expand first
+    // Seed a non-seed node straight onto the graph the hook owns. Expansion
+    // used to be the only writer of non-seed nodes and is gone (Story
+    // 61.6a-ii), but reset must still clear whatever else put them there.
+    // `await act` is load-bearing, but NOT because it orders the insertion
+    // after the seed-edge effect — `addNode` is the first statement in the
+    // callback, so it runs first either way. It matters because act's async
+    // drain afterwards lets the seed-edge fetch settle, which flips
+    // `seedEdgesCompleteRef`; with a synchronous `act` the declutter policy
+    // still runs on reset and hides the lone seed Contact.
     await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
+      result.graph.addNode(NEIGHBOR_NODE_ID, {
+        label: 'Neighbor Contact',
+        x: 100,
+        y: 100,
+        size: 10,
+        color: '#3b82f6',
+        entityType: 'Contact',
+        isSeed: false,
+        hiddenNeighborCount: 0,
+        hidden: false,
+      });
     });
 
     expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
@@ -697,6 +1205,209 @@ describe('useExpandCollapseGraph', () => {
       true
     );
     expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'hidden')).toBeFalsy();
-    expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'expanded')).toBe(false);
+  });
+});
+
+describe('click-to-isolate wiring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Reuse the Phase 2 seed mocks by re-declaring them inline (see setupSigmaMocks).
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) =>
+      opts.type === 'Contact'
+        ? {
+            success: true,
+            data: [
+              { id: SEED_NODE_ID, name: 'Test', updated_at: '2026-01-01' },
+            ],
+          }
+        : { success: true, data: [] }
+    );
+  });
+
+  it('a node click frames the node via focusNode (isolate camera fit)', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Fire a node click through sigma's own registered listener.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      // focusNode schedules on afterRender — flush the once('afterRender') callback.
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    // The discriminating assertion: expandCollapse.isolateSelection is the only
+    // writer of isolateState, and it is reachable only from handleNodeClick's
+    // non-ego-network branch. If isolateSelection were removed from the click
+    // path, this would fail (isolateState would stay undefined) even though
+    // the focus-chip camera.animate() call below would still fire.
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph).toBeDefined();
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
+    // createFocusCameraOperations drives the camera via animate(); assert it moved.
+    // (Secondary check — on its own this is also produced by the unrelated
+    // focus-chip path, see 'shows the focus chip naming the clicked node…'.)
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('Esc while isolated clears isolation WITHOUT stopping propagation, so one press clears all', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate first.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
+    // A single Escape clears isolation and MUST NOT stop propagation, so the
+    // bubble-phase focus/overlay Escape handlers still fire on the same press
+    // (one Escape clears isolation + focus chip + detail overlay together).
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(stopSpy).not.toHaveBeenCalled();
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+  });
+
+  it('a graph-identity change (re-seed) clears the isolate state, so a stale isolation cannot linger', async () => {
+    // Renders SigmaGraphCanvas directly (mirrors the layoutVersion auto-reset
+    // describe above) so we can force a NEW graphology graph — via a fresh
+    // `seedNodes` array reference — without depending on KnowledgeGraphView's
+    // mode-persistence/centerEntityId plumbing, which this test file mocks as
+    // static and cannot flip mid-test.
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+
+    const { rerender } = render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+      />
+    );
+
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate the seed node — the isolate hint proves `isolateActive` is set.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    const graphBefore = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graphBefore?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
+      'in'
+    );
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    // Re-seed with a DIFFERENT node set (new array identity + new node id) —
+    // this is the "navigate to a different entity / mode" transition. No
+    // pane-click or Escape happens in between.
+    const OTHER_SEED_NODES = [
+      {
+        id: '00000000-0000-0000-0000-000000000099',
+        label: 'Other Contact',
+        x: 10,
+        y: 10,
+        size: 10,
+        color: '#3b82f6',
+        entityType: 'Contact' as const,
+        isSeed: true,
+        hiddenNeighborCount: 0,
+      },
+    ];
+    await act(async () => {
+      rerender(
+        <SigmaGraphCanvas
+          data={{ nodes: [], edges: [] }}
+          options={{ showLabels: true }}
+          seedNodes={OTHER_SEED_NODES}
+        />
+      );
+    });
+
+    const graphAfter = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    // Sanity: the graph identity really did change (new node set).
+    expect(graphAfter).not.toBe(graphBefore);
+    expect(graphAfter?.hasNode(SEED_NODE_ID)).toBe(false);
+
+    // The new-graph-identity effect reset the isolate state — the hint is gone,
+    // so no stale isolation carries onto the fresh graph.
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+  });
+
+  it('shows an isolate hint while isolated and hides it after a background click', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    await act(async () => {
+      fireSigmaEvent('clickStage', {}); // background click
+    });
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 });

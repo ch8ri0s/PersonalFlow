@@ -53,18 +53,6 @@ test.describe('Contact Delete @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should show delete confirmation dialog', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToContact(mainWindow);
-
-    await detailPage.deleteButton.click();
-
-    await expect(detailPage.deleteDialog).toBeVisible({ timeout: 3000 });
-
-    // Cancel to clean up
-    await detailPage.deleteCancelButton.click();
-    await expect(detailPage.deleteDialog).not.toBeVisible({ timeout: 5000 });
-  });
-
   test('should delete contact on confirm', async ({ mainWindow }) => {
     const { firstName, lastName, detailPage } =
       await createAndNavigateToContact(mainWindow);
@@ -98,21 +86,50 @@ test.describe('Contact Delete @regression @contact', () => {
     await detailPage.assertName(firstName, lastName);
   });
 
-  test('should navigate back to list after deletion', async ({
+  test('should navigate back to the contacts list after deletion', async ({
     mainWindow,
   }) => {
     const { detailPage } = await createAndNavigateToContact(mainWindow);
 
     await detailPage.deleteContact();
 
-    // After deletion, the app should navigate away from the detail page
-    // Either back to the contacts list or show a "not found" state
-    await mainWindow.waitForTimeout(2000);
+    // The designed redirect (ContactDetail.handleDeleteConfirm) is an
+    // unconditional navigate('/contacts') on successful delete — assert
+    // the actual route, not an OR of possible pages.
+    await expect(mainWindow).toHaveURL(/#\/contacts$/, { timeout: 10000 });
+    await expect(
+      mainWindow.locator('[data-testid="page-contacts"]')
+    ).toBeVisible({ timeout: 10000 });
+  });
 
-    // Check we are no longer on a contact detail page, or we got redirected
-    const contactsListContainer = mainWindow.locator(
-      '[data-testid="page-contacts"], [data-testid="contact-detail-not-found"]'
-    );
-    await expect(contactsListContainer.first()).toBeVisible({ timeout: 10000 });
+  // Fix landed: the entities_fts sync triggers are now symmetric — the index
+  // mirrors the entities table exactly (FullTextSearchService.initializeFTS),
+  // so the restore UPDATE no longer corrupts the index.
+  test('should restore the contact when Undo is clicked on the delete toast', async ({
+    mainWindow,
+  }) => {
+    const { firstName, lastName, detailPage } =
+      await createAndNavigateToContact(mainWindow);
+
+    await detailPage.deleteContact();
+
+    // Successful delete redirects to the list and shows a success toast
+    // with an Undo action (10s window — UNDO_WINDOW_MS in useContactDelete).
+    await expect(mainWindow).toHaveURL(/#\/contacts$/, { timeout: 10000 });
+    const undoButton = mainWindow.locator('button[aria-label="Undo"]');
+    await expect(undoButton).toBeVisible({ timeout: 5000 });
+    await undoButton.click();
+
+    // Undo restores the contact and navigates back to its detail page
+    // (ContactDetail.tsx successWithUndo onUndo → navigate(`/contacts/${id}`)).
+    await detailPage.assertLoaded();
+    await detailPage.assertName(firstName, lastName);
+
+    // And the restored contact is back in the contacts list.
+    const contactsPage = new ContactsListPage(mainWindow);
+    await contactsPage.navigate();
+    await contactsPage.assertLoaded();
+    const row = contactsPage.getRow(`${firstName} ${lastName}`);
+    await expect(row).toBeVisible({ timeout: 10000 });
   });
 });

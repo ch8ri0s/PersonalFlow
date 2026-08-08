@@ -303,15 +303,13 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     expect(JSON.parse(rows[0].provenance).deleted).toBeUndefined();
   });
 
-  // GAP 1 pin (test-debt review, Epic 53): the composition root builds a
-  // plain RepositoryConflictSink — the per-source conflict-resolution policy
-  // (PolicyDrivenConflictSink, fully unit-tested) is wired NOWHERE, so the
-  // user's policy setting is decorative until 53.7 swaps the sink in.
-  // TODO(53.7): flip this pin — assert the sink IS PolicyDrivenConflictSink
-  // (fed from the policy setting) once Story 53.7 wires it. Note KG edits
-  // also currently bypass the engine's decision table entirely (write-back
-  // queue → connector.upload), so two-sided edits resolve remote-wins today.
-  it('PIN: composeAppleSyncEngine wires a plain RepositoryConflictSink, NOT the policy-driven sink', async () => {
+  // Composition-root guard (test-debt review GAP 1, flipped for Story 53.7):
+  // the per-source conflict-resolution policy is LIVE — composeAppleSyncEngine
+  // wires PolicyDrivenConflictSink, so the macContacts.conflictResolutionPolicy
+  // setting drives auto-resolution at sync time. This pin fails if a refactor
+  // silently reverts to the plain repository sink (the pre-53.7 dead wiring).
+  it('wires the PolicyDrivenConflictSink at the composition root (Story 53.7)', async () => {
+
     const composition = await composeAppleSyncEngine({
       db,
       bridge: new MockAppleChangeHistoryBridge(),
@@ -323,8 +321,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     // The engine keeps its sink private; bracket access pins the concrete
     // class without widening the production surface.
     const sink = (composition.engine as unknown as { sink: unknown }).sink;
-    expect(sink).toBeInstanceOf(RepositoryConflictSink);
-    expect(sink).not.toBeInstanceOf(PolicyDrivenConflictSink);
+        expect(sink).toBeInstanceOf(PolicyDrivenConflictSink);
   });
 
   // TODO(53.7): this wiring is live in onLoad, but the ping source is dead —

@@ -17,7 +17,9 @@
  *  2. Open the duplicates page; assert the pair is flagged (card visible).
  *  3. Click the card → side-by-side comparison view + merge button visible.
  *  4. Execute merge via IPC (window.kg.merge.executeWithSelections).
- *  5. Assert the merged contact list drops from 4 seeded to 3.
+ *  5. Read back both entities via IPC: survivor keeps the selected
+ *     literal names, loser is soft-deleted.
+ *  6. Assert the merged contact list drops from 4 seeded to 3.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage, ContactsListPage } from '../pages';
@@ -55,7 +57,6 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       '[data-testid^="duplicate-card-"]'
     );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
-    expect(await duplicateCards.count()).toBeGreaterThan(0);
 
     // Step 3: Click the card to open the comparison view + merge button.
     await duplicateCards.first().click();
@@ -123,8 +124,12 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
             representative_entity_id: params.primaryId,
             duplicate_entity_ids: [params.duplicateId],
             field_selections: {
-              first_name: params.primaryId,
-              last_name: params.primaryId,
+              // field_selections carry LITERAL string values for
+              // first_name/last_name (see src/types/merge.ts:
+              // "Selected first name value") — never entity IDs.
+              // Keep the primary's values: Bob Smith.
+              first_name: 'Bob',
+              last_name: 'Smith',
               company_id: null,
               selected_email_ids: [],
               selected_phone_ids: [],
@@ -143,7 +148,38 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       throw new Error(`Merge IPC failed: ${mergeResult.reason}`);
     }
 
-    // Step 5: Assert the merged contact list — navigate to contacts list.
+    // Step 5: IPC read-backs — the merge must persist to the database,
+    // not just return success. kg.entity.get projects Contacts into a
+    // camelCase Contact shape (firstName, lastName, ...). The survivor
+    // keeps the selected literal values; the merged duplicate is
+    // soft-deleted (deleted_at set), so its entity read returns no data.
+    const readBack = await mainWindow.evaluate(
+      async (ids: { primaryId: string; duplicateId: string }) => {
+        const kg = (window as unknown as { kg?: any }).kg;
+        const primaryRes = await kg.entity.get({ id: ids.primaryId });
+        const duplicateRes = await kg.entity.get({ id: ids.duplicateId });
+        return {
+          primaryFirstName: primaryRes?.data?.firstName,
+          primaryLastName: primaryRes?.data?.lastName,
+          duplicateStillReadable: Boolean(duplicateRes?.data),
+        };
+      },
+      { primaryId, duplicateId }
+    );
+    expect(
+      readBack.primaryFirstName,
+      'survivor keeps the selected first_name'
+    ).toBe('Bob');
+    expect(
+      readBack.primaryLastName,
+      'survivor keeps the selected last_name'
+    ).toBe('Smith');
+    expect(
+      readBack.duplicateStillReadable,
+      'merged duplicate must be soft-deleted (entity get returns no data)'
+    ).toBe(false);
+
+    // Step 6: Assert the merged contact list — navigate to contacts list.
     // We seeded 4 contacts (2 duplicate pairs). After merging 1 pair,
     // exactly 3 contacts should remain.
     const contactsPage = new ContactsListPage(mainWindow);

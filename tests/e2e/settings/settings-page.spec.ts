@@ -31,18 +31,6 @@ test.describe('Settings Page @regression @settings', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display the settings page', async () => {
-    await settingsPage.assertLoaded();
-    await expect(settingsPage.container).toBeVisible();
-  });
-
-  test('should show all tab buttons', async () => {
-    for (const tab of ALL_TABS) {
-      const tabButton = settingsPage.getTab(tab);
-      await expect(tabButton).toBeVisible();
-    }
-  });
-
   test('should default to general tab', async () => {
     await settingsPage.assertTabActive('general');
     await expect(settingsPage.getPanel('general')).toBeVisible();

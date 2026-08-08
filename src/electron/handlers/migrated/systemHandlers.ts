@@ -28,8 +28,20 @@ function isTestEnvironment(): boolean {
 }
 
 /**
+ * Filter keys `buildGetByTypeFilter` knows how to forward to `queryEntities`.
+ * Any other key in `params.filters` is IGNORED — and logged, because a
+ * silently dropped filter widens the result set (the contacts-page company
+ * filter shipped broken for exactly this reason).
+ */
+const FORWARDED_GETBYTYPE_FILTER_KEYS = new Set([
+  'verification_stale',
+  'verification_stale_before',
+  'company_id',
+]);
+
+/**
  * Story 55.3: build the `queryEntities` FILTER arg for `kg:entity:getByType`.
- * The handler otherwise drops `params.filters`; the staleness filter must be
+ * The handler otherwise drops `params.filters`; each supported filter must be
  * explicitly forwarded (the generic `filters` bag is NOT auto-applied by
  * queryEntities). Extracted to keep the handler under the cognitive-complexity
  * budget.
@@ -41,6 +53,20 @@ function buildGetByTypeFilter(params: any): Record<string, unknown> {
     const before = params.filters.verification_stale_before;
     if (typeof before === 'string') {
       filter.verification_stale_before = before;
+    }
+  }
+  // Contacts-page company filter (`?company=` URL param): contacts with a
+  // works_at relation row to this company (see EntityQueryBuilder's
+  // appendCompanyCondition for the exact semantics).
+  const companyId = params.filters?.company_id;
+  if (typeof companyId === 'string' && companyId.length > 0) {
+    filter.company_id = companyId;
+  }
+  for (const key of Object.keys(params.filters ?? {})) {
+    if (!FORWARDED_GETBYTYPE_FILTER_KEYS.has(key)) {
+      logger.warn(
+        `kg:entity:getByType: unsupported filter key '${key}' ignored — not forwarded to queryEntities`
+      );
     }
   }
   return filter;

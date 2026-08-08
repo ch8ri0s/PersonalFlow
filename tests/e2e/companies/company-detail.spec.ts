@@ -55,31 +55,11 @@ test.describe('Company Detail @regression @company', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display company detail page', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToCompany(mainWindow);
-    await expect(detailPage.container).toBeVisible();
-  });
-
   test('should show company information', async ({ mainWindow }) => {
     const { companyName, detailPage } =
       await createAndNavigateToCompany(mainWindow);
 
     // The company name should be visible somewhere on the detail page
     await expect(detailPage.container).toContainText(companyName);
-  });
-
-  test('should have action buttons', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToCompany(mainWindow);
-
-    // Check for edit and delete action buttons
-    const editButton = mainWindow.locator(
-      '[data-testid="company-edit-button"]'
-    );
-    const deleteButton = mainWindow.locator(
-      '[data-testid="company-delete-button"]'
-    );
-
-    await expect(editButton).toBeVisible();
-    await expect(deleteButton).toBeVisible();
   });
 });

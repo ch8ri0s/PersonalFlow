@@ -1,24 +1,59 @@
 // extensions/linkedin/content/extractor.js
 /**
  * LinkedIn Profile Data Extractor
- * Extracts visible contact data from LinkedIn profile pages via DOM parsing.
- * Uses multiple fallback selectors for resilience against LinkedIn DOM changes.
+ * Extracts visible contact data from LinkedIn profile pages.
  *
- * Story 44.4 — shared extractor module:
- * The canonical selector list + parsing helpers now live in
+ * Story 44.4 / 57.3 — single live-DOM selector surface:
+ * The canonical selector list + DOM parsing helpers live in
  * `src/shared/linkedin/profileExtractor.ts`, bundled to
  * `content/_shared-extractor.bundle.js` (see
  * `scripts/build-extension-bundle.mjs`). The service worker injects
- * that bundle BEFORE this file (MAIN world, devtools-observable) so
- * `globalThis.__pf_extract_profile_fields` is available for the AC2
- * behavior-parity smoke against a real LinkedIn profile.
+ * that bundle BEFORE this file INTO THE SAME ISOLATED world
+ * (service-worker.js `handleExtraction`), so
+ * `globalThis.__pf_extract_profile_fields` is callable directly here.
+ * This file no longer hand-rolls LinkedIn DOM selectors — the 10 DOM
+ * fields come entirely from the shared module.
  *
- * The full swap-over of `extractProfileData()` to the shared module
- * (Story 44.4 Task 3.1) is DEFERRED until that manual parity smoke
- * passes — the extension is the contact-import flow's only path and
- * no behavioral regression is allowed. Until then, selector fixes
- * MUST land in `profileExtractor.ts` first, then be mirrored here.
+ * What stays in this file (by design):
+ *  - page-type detection (`isProfilePage`/`isNetworkPage`)
+ *  - the SPA settle wait (`waitForProfileContent`)
+ *  - the Voyager-vs-DOM branch decision and Story 57.1 `meta`
+ *    (`extraction_source` / `selectorFailure`) — these OBSERVE the
+ *    shared extractor's output; the parsing itself is shared
+ *  - `linkedin_url` from `location.href` (NOT a DOM selector)
+ *  - the page-title name fallback and `extractNetworkContacts`
+ *  - `splitName` — a pure string helper (not a live-DOM selector),
+ *    reused by the page-title fallback and `extractNetworkContacts`
  */
+
+/** The 10 DOM fields the shared extractor resolves (NO `linkedin_url`). */
+const PROFILE_DOM_FIELDS = [
+  'first_name',
+  'last_name',
+  'headline',
+  'job_title',
+  'company',
+  'location',
+  'profile_photo_url',
+  'company_logo_url',
+  'email',
+  'phone',
+];
+
+/**
+ * Fields Voyager never carries — the only DOM read the primary (Voyager)
+ * path needs. Requesting just these keeps `computeNeeds`→experience:false
+ * in the shared extractor, so the costly Experience TreeWalker +
+ * getComputedStyle walk does NOT run when fresh Voyager data is present
+ * (parity with the old code, which ran zero experience parsing on the
+ * Voyager path).
+ */
+const VOYAGER_SUPPLEMENT_FIELDS = [
+  'location',
+  'profile_photo_url',
+  'email',
+  'phone',
+];
 
 /**
  * Detect if current page is a LinkedIn profile
@@ -67,70 +102,11 @@ function waitForProfileContent(timeoutMs = 6000) {
 }
 
 /**
- * Extract name, headline, and location from the LinkedIn profile top card.
- *
- * LinkedIn now uses fully obfuscated, deploy-time-generated class names.
- * We use structural heuristics instead:
- *  - The top card is the first <section> inside .scaffold-layout__main
- *  - Within it, leaf text nodes appear in a consistent order:
- *    [0] name (H2 or first meaningful text, ~5-40 chars, no digits)
- *    [1] headline (longest text near top, typically 20-120 chars)
- *    [2] company/location (short, follows headline)
- *  - Location is identified by geo keywords or being preceded by company
+ * Empty profile record — every extraction starts from this exact field set
+ * (empty-string defaults are part of the validated contract).
  */
-function extractTopCardData() {
-  const result = { name: '', headline: '', location: '' };
-
-  const main = document.querySelector('.scaffold-layout__main') || document.querySelector('main');
-  if (!main) return result;
-
-  // The top card is the first section
-  const topSection = main.querySelector('section');
-  if (!topSection) return result;
-
-  // Collect all leaf text elements (no children, visible text)
-  const leaves = Array.from(topSection.querySelectorAll('h1, h2, h3, p, span'))
-    .filter(el => {
-      if (el.children.length > 0) return false;
-      const text = el.textContent.trim();
-      return text.length > 2 && text.length < 200;
-    });
-
-  // Name: first H2, or fall back to page title parse
-  const nameEl = topSection.querySelector('h1') || topSection.querySelector('h2');
-  if (nameEl) {
-    result.name = nameEl.textContent.trim();
-  }
-
-  // Headline: the first P/SPAN after the name that is longer than 20 chars
-  // and doesn't look like a follower count or location
-  const locationPatterns = /\b(United States|Canada|UK|Australia|France|Germany|India|Remote|Area)\b/i;
-  const followerPattern = /\d[\d,]+ (followers|connections)/i;
-  const shortLinkPattern = /^https?:\/\//;
-
-  let headlineFound = false;
-  for (const el of leaves) {
-    const text = el.textContent.trim();
-    if (!headlineFound && text.length >= 20 && !followerPattern.test(text) && !shortLinkPattern.test(text) && el !== nameEl) {
-      result.headline = text;
-      headlineFound = true;
-      continue;
-    }
-    // Location: short text with geo keywords, or 3rd/4th text block
-    if (headlineFound && !result.location && text.length < 80 && (locationPatterns.test(text) || text.includes(','))) {
-      result.location = text;
-      break;
-    }
-  }
-
-  return result;
-}
-
-/**
- * Extract contact data from an individual LinkedIn profile page
- */
-function extractProfileData() {
-  const data = {
+function emptyProfileData() {
+  return {
     first_name: '',
     last_name: '',
     headline: '',
@@ -143,91 +119,172 @@ function extractProfileData() {
     email: '',
     phone: '',
   };
+}
 
-  // LinkedIn URL (always available)
+/**
+ * Read the requested DOM fields from the shared extractor bundle.
+ *
+ * The bundle assigns `globalThis.__pf_extract_profile_fields` (injected
+ * ahead of this file, same ISOLATED world). Defensive: if the bundle
+ * did not load, return an empty object so every field coerces to '' and
+ * the Story 57.1 `selectorFailure` signal flags the miss — NEVER throws
+ * (a non-Error throw is stringified rather than dereferenced, so the
+ * catch itself can't blow up and lose the whole capture).
+ *
+ * `fields` lets callers request only what they need: the DOM-fallback
+ * branch asks for all 10; the Voyager branch asks only for the fields
+ * Voyager doesn't carry (location/photo/email/phone) so the expensive
+ * Experience-section walk never runs on the primary path.
+ *
+ * Returns a `Partial<Record<field, string|null>>`; each missing value is
+ * `null`, which callers coerce to '' to preserve the empty-string contract.
+ */
+async function extractSharedProfileFields(fields) {
+  const extract = globalThis.__pf_extract_profile_fields;
+  if (typeof extract !== 'function') {
+    console.warn(
+      '[PersonalFLOW] Shared extractor bundle not loaded — DOM fields unavailable'
+    );
+    return {};
+  }
+  try {
+    return (await extract(fields)) || {};
+  } catch (err) {
+    console.warn(
+      '[PersonalFLOW] Shared extractor failed:',
+      err?.message ?? String(err)
+    );
+    return {};
+  }
+}
+
+/** Coerce a shared-extractor value (string | null | undefined) to ''. */
+function coerceField(value) {
+  return value == null ? '' : value;
+}
+
+/**
+ * Voyager branch — clean, structured fields, no DOM parsing needed.
+ */
+function applyVoyagerFields(data, voyager) {
+  data.first_name = voyager.firstName || '';
+  data.last_name = voyager.lastName || '';
+  data.headline = voyager.headline || '';
+  data.job_title = voyager.jobTitle || '';
+  data.company = voyager.company || '';
+  data.company_logo_url = voyager.companyLogoUrl || '';
+}
+
+/**
+ * Story 57.1 — a DOM capture that failed to resolve core identity/role
+ * fields counts as a selector failure (LinkedIn DOM may have drifted).
+ */
+function hasSelectorFailure(data) {
+  return (!data.first_name && !data.last_name) || !data.job_title || !data.company;
+}
+
+/**
+ * Read the Voyager payload the MAIN-world interceptor left behind, if it
+ * belongs to the page currently open. Always clears the global (stale data
+ * must never leak into the next capture) and returns the fresh payload or
+ * null.
+ */
+function takeFreshVoyagerData() {
+  const voyager = window.__pf_voyager_data;
+  if (!voyager) return null;
+  delete window.__pf_voyager_data;
+  const fresh =
+    !voyager.profileUrl ||
+    voyager.profileUrl.includes(window.location.pathname);
+  return fresh ? voyager : null;
+}
+
+/**
+ * Copy the shared-extractor DOM fields Voyager doesn't carry onto `data`
+ * (location / photo / email / phone). Requested for BOTH branches so
+ * these always come from the DOM, matching the old always-from-DOM reads.
+ */
+function applyVoyagerSupplementFields(data, shared) {
+  data.location = coerceField(shared.location);
+  data.profile_photo_url = coerceField(shared.profile_photo_url);
+  data.email = coerceField(shared.email);
+  data.phone = coerceField(shared.phone);
+}
+
+/**
+ * Extract contact data from an individual LinkedIn profile page.
+ * Returns { data, meta } — `meta` records which branch produced the core
+ * fields (Story 57.1 extraction-source telemetry) without touching the
+ * validated `data` field set.
+ *
+ * DOM field values come from the shared extractor
+ * (`__pf_extract_profile_fields`). The Voyager (primary) branch reads
+ * ONLY the fields Voyager doesn't carry (no Experience-section walk); the
+ * DOM-fallback branch reads all 10.
+ */
+async function extractProfileData() {
+  const data = emptyProfileData();
+
+  // LinkedIn URL (always available; read from location, not a DOM selector)
   data.linkedin_url = cleanLinkedInUrl(window.location.href);
 
   // --- Voyager API data (primary source) ---
   // voyager-interceptor.js (MAIN world) writes this when it captures a
   // /voyager/api/identity/dash/profiles response. Provides clean, structured
   // firstName/lastName/headline/jobTitle/company — no DOM parsing needed.
-  // Verify profileUrl matches current page to avoid stale SPA data.
-  const voyager = window.__pf_voyager_data;
-  const voyagerFresh = voyager && (
-    !voyager.profileUrl ||
-    voyager.profileUrl.includes(window.location.pathname)
-  );
+  const voyager = takeFreshVoyagerData();
 
-  if (voyagerFresh) {
-    delete window.__pf_voyager_data;
+  // Story 57.1 — record which branch produced the core fields.
+  let extractionSource = 'voyager';
+  let selectorFailure = false;
+
+  if (voyager) {
     console.log('[PersonalFLOW] Using Voyager data');
-    data.first_name = voyager.firstName || '';
-    data.last_name = voyager.lastName || '';
-    data.headline = voyager.headline || '';
-    data.job_title = voyager.jobTitle || '';
-    data.company = voyager.company || '';
-    data.company_logo_url = voyager.companyLogoUrl || '';
+    applyVoyagerFields(data, voyager);
+    // Only the DOM fields Voyager lacks — keeps the Experience walk off
+    // the primary path (P3).
+    const shared = await extractSharedProfileFields(VOYAGER_SUPPLEMENT_FIELDS);
+    applyVoyagerSupplementFields(data, shared);
   } else {
-    // --- DOM fallback (used when Voyager call was not observed or data is stale) ---
-    if (voyager) delete window.__pf_voyager_data; // clear stale data
+    // --- DOM fallback (Voyager call was not observed, or its data is stale) ---
     console.log('[PersonalFLOW] Voyager data absent — using DOM');
+    extractionSource = 'dom';
+    const shared = await extractSharedProfileFields(PROFILE_DOM_FIELDS);
+    data.first_name = coerceField(shared.first_name);
+    data.last_name = coerceField(shared.last_name);
+    data.headline = coerceField(shared.headline);
+    data.job_title = coerceField(shared.job_title);
+    data.company = coerceField(shared.company);
+    data.company_logo_url = coerceField(shared.company_logo_url);
+    applyVoyagerSupplementFields(data, shared);
 
-    // LinkedIn now uses fully obfuscated class names that change with every deploy.
-    // Strategy: find the top-card container, then extract by position and content heuristics.
-    const topCard = extractTopCardData();
-    if (topCard.name) {
-      const parts = splitName(topCard.name);
-      data.first_name = parts.first;
-      data.last_name = parts.last;
-    }
-    if (topCard.headline) data.headline = topCard.headline;
-    if (topCard.location) data.location = topCard.location;
-
-    // Experience section — primary source for job_title, company, and company logo
-    const experienceData = extractCurrentExperience();
-    if (experienceData.jobTitle) data.job_title = experienceData.jobTitle;
-    if (experienceData.company) data.company = experienceData.company;
-    if (experienceData.companyLogoUrl) data.company_logo_url = experienceData.companyLogoUrl;
-
-    // Fallback: parse headline only if experience section didn't yield results
+    // Parity fallback (P1): the OLD extractor's `parseHeadline` no-match
+    // branch imported the WHOLE headline as job_title when neither
+    // job_title nor company resolved. The shared `mergeExperienceWithHeadline`
+    // only fills from a structured "X at Y" headline, so free-form /
+    // career-break / self-employed headlines would otherwise lose the
+    // job_title they used to populate. Recompute selectorFailure AFTER,
+    // so 57.1 telemetry doesn't flag a now-populated capture.
     if (!data.job_title && !data.company && data.headline) {
-      const parsed = parseHeadline(data.headline);
-      data.job_title = parsed.jobTitle;
-      data.company = parsed.company;
+      data.job_title = data.headline;
     }
+    selectorFailure = hasSelectorFailure(data);
   }
 
-  // --- Always from DOM regardless of Voyager ---
-
-  // Location — only extract from DOM if not already set (DOM branch sets it above)
-  if (!data.location) {
-    const topCard = extractTopCardData();
-    if (topCard.location) data.location = topCard.location;
-  }
-
-  // Profile photo — try known selectors then fall back to first profile img in top section
-  const topSection = (document.querySelector('.scaffold-layout__main') || document.querySelector('main'))?.querySelector('section');
-  const photoEl =
-    document.querySelector('.pv-top-card-profile-picture__image--show') ||
-    document.querySelector('.pv-top-card__photo') ||
-    document.querySelector('img.profile-photo-edit__preview') ||
-    document.querySelector('img[data-anonymize="headshot-photo"]') ||
-    (topSection ? Array.from(topSection.querySelectorAll('img')).find(img =>
-      img.src && !img.src.includes('ghost') && (img.width >= 48 || img.height >= 48)
-    ) : null);
-
-  if (photoEl && photoEl.src && !photoEl.src.includes('ghost')) {
-    data.profile_photo_url = photoEl.src;
-  }
-
-  // Contact info (if the section is open/visible)
-  const contactInfo = extractContactInfo();
-  data.email = contactInfo.email || '';
-  data.phone = contactInfo.phone || '';
-
-  return data;
+  return {
+    data,
+    meta: { extraction_source: extractionSource, selectorFailure },
+  };
 }
 
+// ─── BEGIN out-of-scope live-DOM surface: My-Network multi-contact parsing ───
+// Story 57.3 deliberately EXCLUDES the My-Network list parser from the
+// single-profile-selector-surface consolidation: it reads a different page
+// (a card grid, not a profile) with its own selector set, and the story
+// scopes to the profile capture path only. The architecture guard
+// (`single-linkedin-dom-extractor.test.ts`) excludes everything between
+// these BEGIN/END sentinels from its "no profile selectors in extractor.js"
+// assertion. Do NOT route single-profile capture through here.
 /**
  * Extract contacts from My Network page
  */
@@ -272,11 +329,16 @@ function extractNetworkContacts() {
 
   return contacts;
 }
+// ─── END out-of-scope live-DOM surface: My-Network multi-contact parsing ───
 
 // --- Helper functions ---
 
 /**
- * Split full name into first and last
+ * Split full name into first and last.
+ *
+ * Pure string helper (NOT a live-DOM selector) — kept here because the
+ * page-title name fallback and `extractNetworkContacts` need it and the
+ * shared bundle does not expose `splitName` as a global.
  */
 function splitName(fullName) {
   const parts = fullName.split(/\s+/).filter(Boolean);
@@ -286,193 +348,6 @@ function splitName(fullName) {
     first: parts[0],
     last: parts.slice(1).join(' '),
   };
-}
-
-/**
- * Parse headline to extract job title and company
- * Common patterns: "Software Engineer at Acme Corp", "CEO | Acme Corp"
- */
-function parseHeadline(headline) {
-  // Pattern: "Title at Company" or "Title @ Company"
-  const atMatch = headline.match(/^(.+?)\s+(?:at|@)\s+(.+?)$/i);
-  if (atMatch) {
-    return { jobTitle: atMatch[1].trim(), company: atMatch[2].trim() };
-  }
-
-  // Pattern: "Title | Company" or "Title - Company"
-  // Only split if there is exactly one separator — multiple separators (e.g.
-  // "Banking Expert | Technical lead | Project manager") means it's a list of
-  // roles, not a "title | company" pattern. Treat the whole thing as job title.
-  const pipeCount = (headline.match(/[|–—]/g) || []).length;
-  if (pipeCount === 1) {
-    const sepMatch = headline.match(/^(.+?)\s*[|–—]\s*(.+?)$/);
-    if (sepMatch) {
-      return { jobTitle: sepMatch[1].trim(), company: sepMatch[2].trim() };
-    }
-  }
-
-  // Pattern: "Title - Company" (dash only, single occurrence)
-  const dashCount = (headline.match(/ - /g) || []).length;
-  if (dashCount === 1) {
-    const dashMatch = headline.match(/^(.+?)\s*-\s*(.+?)$/);
-    if (dashMatch) {
-      return { jobTitle: dashMatch[1].trim(), company: dashMatch[2].trim() };
-    }
-  }
-
-  // Pattern: "Title, Company"
-  const commaMatch = headline.match(/^(.+?),\s+(.+?)$/);
-  if (commaMatch) {
-    return { jobTitle: commaMatch[1].trim(), company: commaMatch[2].trim() };
-  }
-
-  // No pattern match — treat entire headline as job title
-  return { jobTitle: headline, company: '' };
-}
-
-/**
- * Extract current job from Experience section.
- *
- * LinkedIn uses two layouts for experience entries:
- *  1. Single-role: company name + job title directly in the entry
- *  2. Multi-role (grouped): company name in a parent group, roles listed below
- *
- * We handle both by first finding the experience section, then inspecting
- * the first list item for grouped vs single layout.
- */
-function extractCurrentExperience() {
-  const empty = { jobTitle: '', company: '', companyLogoUrl: '' };
-
-  // Find the experience section.
-  // LinkedIn renders a hidden <div id="experience"> anchor inside the section,
-  // but its position in the DOM varies. Walk all sections and find the one whose
-  // heading text contains "Experience".
-  let section = null;
-  const expAnchor =
-    document.querySelector('#experience') ||
-    document.querySelector('section.experience-section');
-  if (expAnchor) {
-    section = expAnchor.closest('section') || expAnchor.parentElement;
-  }
-  if (!section) {
-    // Fallback: find section whose accessible heading says "Experience"
-    const allSections = document.querySelectorAll('section');
-    for (const s of allSections) {
-      const heading = s.querySelector('h2, h3');
-      if (heading && /^experience$/i.test(heading.textContent.trim())) {
-        section = s;
-        break;
-      }
-    }
-  }
-  if (!section) return empty;
-
-  // Get the first experience list item
-  const firstExp = section.querySelector(
-    '.pvs-list__paged-list-item, li.pv-entity__position-group-role-item'
-  );
-  if (!firstExp) return empty;
-
-  let jobTitle = '';
-  let company = '';
-  let companyLogoUrl = '';
-
-  // Company logo — try multiple selectors
-  const logoEl = firstExp.querySelector(
-    'img.ivm-view-attr__img--centered, ' +
-      'img.EntityPhoto-square-3, ' +
-      'img.pv-entity__logo-img'
-  );
-  if (logoEl && logoEl.src && !logoEl.src.includes('ghost')) {
-    companyLogoUrl = logoEl.src;
-  }
-
-  // Collect all visible text spans (aria-hidden="true" holds the visible text)
-  const visibleSpans = firstExp.querySelectorAll('span[aria-hidden="true"]');
-  const texts = Array.from(visibleSpans)
-    .map((s) => s.textContent.trim())
-    .filter(Boolean);
-
-  // Check for grouped layout: the entry contains a nested list of roles
-  const nestedList = firstExp.querySelector('.pvs-list__paged-list-item');
-  const isGrouped = nestedList !== null;
-
-  if (isGrouped) {
-    // Grouped layout: first text is company, nested role's first text is job title
-    // Pattern: [Company Name, Duration, Role Title, Role Subtitle, Role Duration, ...]
-    // The company is at the top-level, roles are nested
-    const topSpans = [];
-    const topContainer =
-      firstExp.querySelector('.pvs-entity--with-path') ||
-      firstExp.querySelector('.pvs-entity');
-    if (topContainer) {
-      topContainer.querySelectorAll(':scope > div span[aria-hidden="true"]')
-        .forEach((s) => {
-          const t = s.textContent.trim();
-          if (t) topSpans.push(t);
-        });
-    }
-    company = topSpans[0] || (texts.length > 0 ? texts[0] : '');
-
-    // First nested role's title
-    const nestedSpans = nestedList.querySelectorAll('span[aria-hidden="true"]');
-    if (nestedSpans.length > 0) {
-      jobTitle = nestedSpans[0].textContent.trim();
-    }
-  } else {
-    // Single-role layout: texts are typically [Title, "Company · Type", Duration, ...]
-    if (texts.length >= 1) jobTitle = texts[0];
-    if (texts.length >= 2) {
-      // Company text often includes " · Full-time" or similar suffix
-      company = texts[1].split('·')[0].trim();
-    }
-  }
-
-  // Legacy fallback selectors
-  if (!jobTitle) {
-    const titleEl = firstExp.querySelector(
-      '.t-bold span[aria-hidden="true"], .pv-entity__summary-info h3'
-    );
-    if (titleEl) jobTitle = titleEl.textContent.trim();
-  }
-  if (!company) {
-    const companyEl = firstExp.querySelector(
-      '.t-14.t-normal span[aria-hidden="true"], .pv-entity__secondary-title'
-    );
-    if (companyEl) company = companyEl.textContent.trim().replace(/^·\s*/, '');
-  }
-
-  return { jobTitle, company, companyLogoUrl };
-}
-
-/**
- * Extract contact info from the contact info overlay (if visible)
- */
-function extractContactInfo() {
-  const info = { email: '', phone: '' };
-
-  // Contact info section
-  const contactSection =
-    document.querySelector('.pv-contact-info') ||
-    document.querySelector('[data-view-name="profile-card-contact-info"]');
-
-  if (!contactSection) return info;
-
-  // Email
-  const emailLink = contactSection.querySelector('a[href^="mailto:"]');
-  if (emailLink) {
-    info.email = emailLink.href.replace('mailto:', '').trim();
-  }
-
-  // Phone
-  const phoneEl = contactSection.querySelector(
-    '.ci-phone .t-14, .pv-contact-info__ci-container .t-14'
-  );
-  if (phoneEl) {
-    info.phone = phoneEl.textContent.trim();
-  }
-
-  return info;
 }
 
 /**
@@ -500,7 +375,7 @@ function cleanLinkedInUrl(url) {
       // Wait for LinkedIn's SPA to render the profile container, then settle.
       await waitForProfileContent(6000);
 
-      const data = extractProfileData();
+      const { data, meta } = await extractProfileData();
 
       // Last-resort name fallback: parse from page title ("Name | LinkedIn")
       if (!data.first_name && !data.last_name) {
@@ -510,11 +385,18 @@ function cleanLinkedInUrl(url) {
           data.first_name = parts.first;
           data.last_name = parts.last;
           console.log('[PersonalFLOW] Name from page title:', data.first_name, data.last_name);
+          // Story 57.1 — names were recovered here, so re-evaluate the
+          // selector-failure signal for the DOM branch rather than reporting
+          // a miss the fallback repaired. Reuse `hasSelectorFailure` so the
+          // predicate can't drift from its definition (P6).
+          if (meta.extraction_source === 'dom') {
+            meta.selectorFailure = hasSelectorFailure(data);
+          }
         }
       }
 
-      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title);
-      window.__personalflow_extraction_result = { type: 'profile', data };
+      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title, '| source:', meta.extraction_source);
+      window.__personalflow_extraction_result = { type: 'profile', data, meta };
 
     } else if (isNetworkPage()) {
       const data = extractNetworkContacts();

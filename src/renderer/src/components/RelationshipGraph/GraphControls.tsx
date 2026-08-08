@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from '../../hooks';
+import { GraphModeToggle } from './GraphModeToggle';
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 
 interface GraphControlsProps {
   onZoomIn: () => void;
@@ -12,6 +14,12 @@ interface GraphControlsProps {
   hasCenterNode: boolean;
   onResetToSeed?: () => void;
   visibleNodeCount?: number;
+  /** "Show past employment" toggle (Story 61.1, AC6) — default on. */
+  onTogglePastEmployment?: () => void;
+  showPastEmployment?: boolean;
+  /** Segmented Companies|Tags mode toggle (Story 61.2) — rendered when both are given. */
+  graphNodeMode?: GraphNodeMode;
+  onGraphNodeModeChange?: (mode: GraphNodeMode) => void;
 }
 
 export const GraphControls: React.FC<GraphControlsProps> = ({
@@ -24,6 +32,10 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
   hasCenterNode,
   onResetToSeed,
   visibleNodeCount,
+  onTogglePastEmployment,
+  showPastEmployment = true,
+  graphNodeMode,
+  onGraphNodeModeChange,
 }) => {
   const { tAccessibility, tGraphMode } = useTranslation();
   const btn =
@@ -34,6 +46,13 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
 
   return (
     <div className="absolute top-3 right-3 z-10 flex items-center gap-1 select-none">
+      {graphNodeMode && onGraphNodeModeChange && (
+        <GraphModeToggle
+          mode={graphNodeMode}
+          onModeChange={onGraphNodeModeChange}
+        />
+      )}
+
       <button
         type="button"
         aria-label={tAccessibility('zoomIn')}
@@ -104,6 +123,41 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
           >
             <circle cx="12" cy="12" r="10"></circle>
             <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      )}
+
+      {onTogglePastEmployment && (
+        <button
+          type="button"
+          aria-label={
+            showPastEmployment
+              ? tGraphMode('controls.hidePastEmployment')
+              : tGraphMode('controls.showPastEmployment')
+          }
+          aria-pressed={showPastEmployment}
+          className={btn}
+          onClick={onTogglePastEmployment}
+          title={
+            showPastEmployment
+              ? tGraphMode('controls.hidePastEmployment')
+              : tGraphMode('controls.showPastEmployment')
+          }
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+            {!showPastEmployment && <line x1="4" y1="20" x2="20" y2="4"></line>}
           </svg>
         </button>
       )}

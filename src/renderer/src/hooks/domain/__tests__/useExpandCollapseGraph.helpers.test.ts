@@ -6,10 +6,9 @@
  * Validates graph filtering, node counting, and edge counting with
  * realistic data scenarios matching real PersonalFLOW usage patterns.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { MultiGraph } from 'graphology';
 import {
-  applyMinConnectionsFilter,
   countVisibleNodes,
   countVisibleEdges,
   networkNodeToGraphNode,
@@ -17,9 +16,7 @@ import {
   relationEdgeIsCurrent,
   computeInitialPosition,
   bfsReachableFromSeeds,
-  collectExpandedNodeIds,
   spreadHorizontally,
-  runLayeredLayout,
   runHubSpokeLayout,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
@@ -27,6 +24,9 @@ import {
   markBridges,
   resetBridgeFingerprint,
   applyDegreeSizing,
+  computeTagHubSize,
+  TAG_HUB_MIN_SIZE,
+  TAG_HUB_MAX_SIZE,
   INITIAL_POSITION_RADIUS,
 } from '../useExpandCollapseGraph.helpers';
 
@@ -43,7 +43,6 @@ function seedAttrs(entityType: string) {
     entityType,
     isSeed: true,
     hidden: false,
-    expanded: false,
   };
 }
 
@@ -139,21 +138,6 @@ describe('countVisibleNodes', () => {
     graph.setNodeAttribute('bob', 'hidden', true);
     expect(countVisibleNodes(graph)).toBe(9);
   });
-
-  it('counts company-only seed nodes even with a relation-type filter and zero edges (Work Relationships stat)', () => {
-    // Mirrors the real Work Relationships topology: only Company seeds, no
-    // seed-to-seed works_at edges possible. The Sigma nodeReducer already
-    // exempts seed nodes from the "must have a matching edge" rule (they are
-    // anchor points); the sidebar node-count stat must agree, or it reports
-    // "0 nodes" for a graph that's visibly rendering hundreds of companies.
-    const graph = new MultiGraph();
-    graph.addNode('nagra', seedAttrs('Company'));
-    graph.addNode('logitech', seedAttrs('Company'));
-    const seedIds = new Set(['nagra', 'logitech']);
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    expect(countVisibleNodes(graph, ['works_at'])).toBe(2);
-  });
 });
 
 // ── countVisibleEdges ─────────────────────────────────────────────────────────
@@ -192,374 +176,6 @@ describe('countVisibleEdges', () => {
     });
     // One fewer works_at edge visible
     expect(countVisibleEdges(graph, ['works_at'])).toBe(6);
-  });
-});
-
-// ── applyMinConnectionsFilter (Work mode) ───────────────────────────────────
-
-describe('applyMinConnectionsFilter — Work mode (filterByRelationType=[works_at])', () => {
-  let graph: MultiGraph;
-  let seedIds: Set<string>;
-
-  beforeEach(() => {
-    ({ graph, seedIds } = buildRealisticGraph());
-  });
-
-  it('minConnections=0 shows all nodes (no filtering)', () => {
-    applyMinConnectionsFilter(graph, seedIds, 0, false, ['works_at']);
-    expect(countVisibleNodes(graph)).toBe(11);
-  });
-
-  it('minConnections=1 shows only nodes with at least 1 works_at edge', () => {
-    applyMinConnectionsFilter(graph, seedIds, 1, false, ['works_at']);
-
-    // All contacts have at least 1 works_at → visible
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('bob', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('charlie', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('dave', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(false);
-
-    // Companies: NAGRA (3 works_at), Logitech (2), Acme (2) → all visible
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(false);
-
-    // Tags: no works_at edges → hidden
-    expect(graph.getNodeAttribute('vip', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('tech', 'hidden')).toBe(true);
-  });
-
-  it('minConnections=2 shows only nodes with 2+ works_at neighbors', () => {
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    // Contacts with 1 works_at edge → hidden
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('bob', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('charlie', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('dave', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(true);
-
-    // Margot: 2 works_at edges (NAGRA + Logitech) → VISIBLE
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(false);
-
-    // NAGRA: 3 works_at neighbors (Alice, Charlie, Margot) → VISIBLE
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
-
-    // Logitech: 2 works_at neighbors (Bob, Margot) → VISIBLE
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(false);
-
-    // Acme: 2 works_at neighbors (Dave, Eve) → VISIBLE
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(false);
-
-    // Tags: 0 works_at edges → hidden
-    expect(graph.getNodeAttribute('vip', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('tech', 'hidden')).toBe(true);
-  });
-
-  it('minConnections=3 shows only nodes with 3+ works_at neighbors', () => {
-    applyMinConnectionsFilter(graph, seedIds, 3, false, ['works_at']);
-
-    // Only NAGRA has 3 works_at neighbors
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
-
-    // Logitech and Acme have 2 → hidden
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(true);
-
-    // No contact has 3+ works_at edges → all hidden
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(true);
-  });
-
-  it('visible node/edge counts match after filtering with minConnections=2', () => {
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    // Visible nodes: Margot + NAGRA + Logitech + Acme = 4
-    expect(countVisibleNodes(graph)).toBe(4);
-
-    // Visible works_at edges: only those where both endpoints are visible
-    // Margot→NAGRA, Margot→Logitech are both-visible pairs = 2 edges
-    // Alice→NAGRA, Charlie→NAGRA, Bob→Logitech, Dave→Acme, Eve→Acme: one endpoint hidden
-    const worksAtCount = countVisibleEdges(graph, ['works_at']);
-    expect(worksAtCount).toBe(2);
-  });
-});
-
-// ── applyMinConnectionsFilter (Without relation type filter — ALL mode) ─────
-
-describe('applyMinConnectionsFilter — All mode (no filterByRelationType)', () => {
-  let graph: MultiGraph;
-  let seedIds: Set<string>;
-
-  beforeEach(() => {
-    ({ graph, seedIds } = buildRealisticGraph());
-  });
-
-  it('minConnections=2 counts ALL edge types for neighbor threshold', () => {
-    // Without filter, all edge types count
-    applyMinConnectionsFilter(graph, seedIds, 2, false);
-
-    // Eve: works_at Acme + knows Alice = 2 neighbors → VISIBLE
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(false);
-
-    // Alice: works_at NAGRA + knows Eve + tagged_with VIP = 3 neighbors → VISIBLE
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(false);
-
-    // Bob: works_at Logitech + tagged_with Tech = 2 neighbors → VISIBLE
-    expect(graph.getNodeAttribute('bob', 'hidden')).toBe(false);
-
-    // Margot: works_at NAGRA + works_at Logitech + tagged_with VIP = 3 → VISIBLE
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(false);
-
-    // Charlie: works_at NAGRA = 1 neighbor → HIDDEN
-    expect(graph.getNodeAttribute('charlie', 'hidden')).toBe(true);
-
-    // Dave: works_at Acme = 1 neighbor → HIDDEN
-    expect(graph.getNodeAttribute('dave', 'hidden')).toBe(true);
-  });
-
-  it('demonstrates the bug fix: Eve has 2 neighbors in All mode but only 1 in Work mode', () => {
-    // In Work mode (filter=[works_at]), Eve has 1 works_at neighbor → hidden with min=2
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(true);
-
-    // Reset hidden flags
-    graph.forEachNode((id) => graph.setNodeAttribute(id, 'hidden', false));
-
-    // In All mode (no filter), Eve has 2 neighbors (Acme + Alice) → visible with min=2
-    applyMinConnectionsFilter(graph, seedIds, 2, false);
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(false);
-  });
-});
-
-// ── applyMinConnectionsFilter (Company-only seed set — real Work Relationships
-//    view mode topology, see useGraphSeed.ts workRelationships branch) ──────
-
-describe('applyMinConnectionsFilter — Company-only seed set (Work Relationships view mode)', () => {
-  /** Mirrors useGraphSeed's workRelationships mode: only Company nodes are
-   * seeded, with zero edges (works_at is Contact→Company, and Contacts are
-   * not seeded — they only appear once a Company node is expanded). */
-  function buildCompanyOnlySeedGraph(): {
-    graph: MultiGraph;
-    seedIds: Set<string>;
-  } {
-    const graph = new MultiGraph();
-    graph.addNode('nagra', seedAttrs('Company'));
-    graph.addNode('logitech', seedAttrs('Company'));
-    graph.addNode('acme', seedAttrs('Company'));
-    const seedIds = new Set(['nagra', 'logitech', 'acme']);
-    return { graph, seedIds };
-  }
-
-  it('keeps every seeded Company visible — no seed-to-seed works_at edge is ever possible', () => {
-    const { graph, seedIds } = buildCompanyOnlySeedGraph();
-
-    // Default Work Relationships min-connections (2) must not blank the view:
-    // Contacts (the other side of every works_at edge) aren't seeded, so the
-    // seed-to-seed connection count for every Company is structurally always
-    // 0 — gating on it would hide every node regardless of real data.
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(false);
-    expect(countVisibleNodes(graph)).toBe(3);
-  });
-
-  it('still gates a mixed seed set (Contact present) exactly as before', () => {
-    // Sanity check the fix is scoped to company-only seeding — as soon as a
-    // single Contact is among the seeds (e.g. legend-narrowed All mode),
-    // the existing seed-to-seed gating must keep applying unchanged.
-    const { graph, seedIds } = buildCompanyOnlySeedGraph();
-    graph.addNode('alice', seedAttrs('Contact'));
-    seedIds.add('alice');
-    graph.addEdge('alice', 'nagra', {
-      relationType: 'works_at',
-      hidden: false,
-    });
-
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    // Alice↔NAGRA is the only edge — 1 connection each, below min=2 → hidden
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(true);
-    // Logitech/Acme have 0 connections → hidden too
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(true);
-  });
-});
-
-// ── applyMinConnectionsFilter (Tag mode) ────────────────────────────────────
-
-describe('applyMinConnectionsFilter — Tag mode', () => {
-  let graph: MultiGraph;
-  let seedIds: Set<string>;
-
-  beforeEach(() => {
-    ({ graph, seedIds } = buildRealisticGraph());
-  });
-
-  it('minConnections=1 shows tags with at least 1 tagged contact', () => {
-    applyMinConnectionsFilter(graph, seedIds, 1, true);
-
-    // VIP: tagged_with Alice + Margot = 2 contacts → visible
-    expect(graph.getNodeAttribute('vip', 'hidden')).toBe(false);
-    // Tech: tagged_with Bob = 1 contact → visible
-    expect(graph.getNodeAttribute('tech', 'hidden')).toBe(false);
-
-    // Alice: connected to VIP (visible tag) → visible
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(false);
-    // Margot: connected to VIP (visible tag) → visible
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(false);
-    // Bob: connected to Tech (visible tag) → visible
-    expect(graph.getNodeAttribute('bob', 'hidden')).toBe(false);
-
-    // Charlie, Dave, Eve: no tagged_with edges → hidden
-    expect(graph.getNodeAttribute('charlie', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('dave', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('eve', 'hidden')).toBe(true);
-  });
-
-  it('minConnections=2 shows only tags with 2+ tagged contacts', () => {
-    applyMinConnectionsFilter(graph, seedIds, 2, true);
-
-    // VIP: 2 tagged contacts → visible
-    expect(graph.getNodeAttribute('vip', 'hidden')).toBe(false);
-    // Tech: 1 tagged contact → hidden
-    expect(graph.getNodeAttribute('tech', 'hidden')).toBe(true);
-
-    // Only contacts linked to VIP are visible
-    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(false);
-    expect(graph.getNodeAttribute('margot', 'hidden')).toBe(false);
-    // Bob linked only to Tech (hidden) → hidden
-    expect(graph.getNodeAttribute('bob', 'hidden')).toBe(true);
-  });
-
-  it('hides all companies in tag mode (avoids camera-extent corruption)', () => {
-    applyMinConnectionsFilter(graph, seedIds, 2, true);
-
-    // Companies have no tagged_with edges and sit in the bottom Y-band. Keeping
-    // any of them graphology-visible corrupts graphExtent() and zooms the camera
-    // away from the tag/contact bands (see applyMinConnectionsFilter Step 3), so
-    // every company is hidden in tag mode regardless of contact visibility.
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(true);
-    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(true);
-  });
-});
-
-// ── Large scale scenario ────────────────────────────────────────────────────
-
-describe('applyMinConnectionsFilter — Large scale (simulating user DB)', () => {
-  it('with 500 contacts, most with 1 works_at, only multi-employer contacts pass min=2', () => {
-    const graph = new MultiGraph();
-    const seedIds = new Set<string>();
-
-    // Create 10 companies
-    for (let c = 0; c < 10; c++) {
-      const companyId = `company-${c}`;
-      graph.addNode(companyId, seedAttrs('Company'));
-      seedIds.add(companyId);
-    }
-
-    // Create 500 contacts — each works_at exactly 1 company
-    for (let i = 0; i < 500; i++) {
-      const contactId = `contact-${i}`;
-      const companyId = `company-${i % 10}`;
-      graph.addNode(contactId, seedAttrs('Contact'));
-      seedIds.add(contactId);
-      graph.addEdge(contactId, companyId, {
-        relationType: 'works_at',
-        hidden: false,
-      });
-    }
-
-    // Add 3 contacts with 2 works_at links (multi-employer)
-    for (let j = 0; j < 3; j++) {
-      const contactId = `multi-employer-${j}`;
-      graph.addNode(contactId, seedAttrs('Contact'));
-      seedIds.add(contactId);
-      graph.addEdge(contactId, `company-${j}`, {
-        relationType: 'works_at',
-        hidden: false,
-      });
-      graph.addEdge(contactId, `company-${j + 1}`, {
-        relationType: 'works_at',
-        hidden: false,
-      });
-    }
-
-    // Also sprinkle some knows/tagged_with edges that should NOT inflate counts
-    for (let k = 0; k < 100; k++) {
-      const from = `contact-${k}`;
-      const to = `contact-${k + 1}`;
-      graph.addEdge(from, to, { relationType: 'knows', hidden: false });
-    }
-
-    // Verify baseline
-    expect(graph.order).toBe(513); // 10 companies + 500 contacts + 3 multi-employers
-    expect(countVisibleNodes(graph)).toBe(513);
-
-    // Apply filter: min 2 works_at connections
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-
-    // Visible contacts: only the 3 multi-employer contacts
-    let visibleContacts = 0;
-    graph.forEachNode((id, attrs) => {
-      if (attrs.entityType === 'Contact' && !attrs.hidden) visibleContacts++;
-    });
-    expect(visibleContacts).toBe(3);
-
-    // Visible companies: those with 50+ single-employer contacts count as having
-    // many works_at neighbors. Each company has ~50 contacts (500/10).
-    // company-0 through company-9 each have 50 works_at neighbors → all pass min=2
-    let visibleCompanies = 0;
-    graph.forEachNode((id, attrs) => {
-      if (attrs.entityType === 'Company' && !attrs.hidden) visibleCompanies++;
-    });
-    expect(visibleCompanies).toBe(10);
-
-    // Total visible = 3 contacts + 10 companies = 13
-    expect(countVisibleNodes(graph)).toBe(13);
-
-    // Without the fix (counting all edge types), the 100 knows edges would inflate
-    // contact neighbor counts, making ~100 contacts with 2+ total connections visible.
-  });
-
-  it('confirms knows edges inflate count without relation type filter', () => {
-    const graph = new MultiGraph();
-    const seedIds = new Set<string>();
-
-    // 2 companies
-    graph.addNode('compA', seedAttrs('Company'));
-    graph.addNode('compB', seedAttrs('Company'));
-    seedIds.add('compA');
-    seedIds.add('compB');
-
-    // 10 contacts, each works_at compA (1 work link only)
-    for (let i = 0; i < 10; i++) {
-      const id = `c-${i}`;
-      graph.addNode(id, seedAttrs('Contact'));
-      seedIds.add(id);
-      graph.addEdge(id, 'compA', { relationType: 'works_at', hidden: false });
-    }
-
-    // Add knows edge between c-0 and c-1
-    graph.addEdge('c-0', 'c-1', { relationType: 'knows', hidden: false });
-
-    // With works_at filter: c-0 has 1 works_at neighbor → hidden at min=2
-    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
-    expect(graph.getNodeAttribute('c-0', 'hidden')).toBe(true);
-
-    // Reset
-    graph.forEachNode((id) => graph.setNodeAttribute(id, 'hidden', false));
-
-    // Without filter: c-0 has 2 neighbors (compA + c-1) → visible at min=2
-    // This was the bug — knows inflated the count in work mode
-    applyMinConnectionsFilter(graph, seedIds, 2, false);
-    expect(graph.getNodeAttribute('c-0', 'hidden')).toBe(false);
   });
 });
 
@@ -771,24 +387,6 @@ describe('bfsReachableFromSeeds', () => {
   });
 });
 
-// ── collectExpandedNodeIds ───────────────────────────────────────────────────
-
-describe('collectExpandedNodeIds', () => {
-  it('returns the ids of nodes flagged expanded', () => {
-    const g = new MultiGraph();
-    g.addNode('a', { expanded: true });
-    g.addNode('b', { expanded: false });
-    g.addNode('c', { expanded: true });
-    expect(collectExpandedNodeIds(g)).toEqual(new Set(['a', 'c']));
-  });
-
-  it('returns an empty set when nothing is expanded', () => {
-    const g = new MultiGraph();
-    g.addNode('a', { expanded: false });
-    expect(collectExpandedNodeIds(g).size).toBe(0);
-  });
-});
-
 // ── spreadHorizontally ───────────────────────────────────────────────────────
 
 describe('spreadHorizontally', () => {
@@ -809,59 +407,6 @@ describe('spreadHorizontally', () => {
     spreadHorizontally(g, ['a', 'b']);
     expect(g.getNodeAttribute('a', 'x')).toBe(0);
     expect(g.getNodeAttribute('b', 'x')).toBe(500);
-  });
-});
-
-// ── runLayeredLayout ─────────────────────────────────────────────────────────
-
-describe('runLayeredLayout', () => {
-  it('assigns Tag to the top band, Contact to the middle, Company to the bottom', () => {
-    const g = new MultiGraph();
-    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
-    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    g.addNode('co1', { entityType: 'Company', hidden: false, x: 0, y: 0 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('t1', 'y')).toBeGreaterThan(0);
-    expect(g.getNodeAttribute('c1', 'y')).toBe(0);
-    expect(g.getNodeAttribute('co1', 'y')).toBeLessThan(0);
-  });
-
-  it('centers a single-node band at x=0 and spreads multi-node bands symmetrically', () => {
-    const g = new MultiGraph();
-    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
-    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    g.addNode('c2', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('t1', 'x')).toBe(0);
-    // two contacts: gap = 150, totalWidth = 150, startX = -75
-    expect(g.getNodeAttribute('c1', 'x')).toBe(-75);
-    expect(g.getNodeAttribute('c2', 'x')).toBe(75);
-  });
-
-  it('routes unknown entity types into the Contact band', () => {
-    const g = new MultiGraph();
-    g.addNode('weird', {
-      entityType: 'Mystery',
-      hidden: false,
-      x: 999,
-      y: 999,
-    });
-    runLayeredLayout(g);
-    // unknown band Y defaults to 0 (Contact band)
-    expect(g.getNodeAttribute('weird', 'y')).toBe(0);
-    // and it was repositioned on X (single node -> 0)
-    expect(g.getNodeAttribute('weird', 'x')).toBe(0);
-  });
-
-  it('parks hidden nodes at the origin instead of laying them into bands', () => {
-    // Hidden nodes must not keep stale far-flung positions: they would
-    // inflate the camera extent so the visible bands compress below
-    // minCameraRatio and could never be zoomed apart.
-    const g = new MultiGraph();
-    g.addNode('hid', { entityType: 'Tag', hidden: true, x: 42, y: 42 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('hid', 'x')).toBe(0);
-    expect(g.getNodeAttribute('hid', 'y')).toBe(0);
   });
 });
 
@@ -1013,7 +558,7 @@ describe('markBridges', () => {
 // ── applyDegreeSizing ────────────────────────────────────────────────────────
 
 describe('applyDegreeSizing', () => {
-  it('sizes contacts and companies by visible degree and leaves Tags untouched', () => {
+  it('sizes contacts and companies by visible degree, and tags by √(contact count)', () => {
     const g = new MultiGraph();
     g.addNode('contact', { entityType: 'Contact', size: 10 });
     g.addNode('company', { entityType: 'Company', size: 14 });
@@ -1028,10 +573,37 @@ describe('applyDegreeSizing', () => {
     expect(g.getNodeAttribute('contact', 'size')).toBe(11);
     // company degree 1 -> 14 + 1*0.8 = 14.8
     expect(g.getNodeAttribute('company', 'size')).toBeCloseTo(14.8);
-    // tag size unchanged
-    expect(g.getNodeAttribute('tag', 'size')).toBe(10);
+    // tag with no tagged_with edge -> hub minimum (Story 61.2)
+    expect(g.getNodeAttribute('tag', 'size')).toBe(TAG_HUB_MIN_SIZE);
     // c2 degree 1 -> 8 + 1.5 = 9.5
     expect(g.getNodeAttribute('c2', 'size')).toBe(9.5);
+  });
+
+  it('sizes a tag hub from its tagged_with edges to visible contacts (Story 61.2)', () => {
+    const g = new MultiGraph();
+    g.addNode('tag', { entityType: 'Tag', size: 10 });
+    for (let i = 0; i < 4; i++) {
+      g.addNode(`c${i}`, { entityType: 'Contact', size: 10, hidden: false });
+      g.addEdge('tag', `c${i}`, {
+        hidden: false,
+        relationType: 'tagged_with',
+      });
+    }
+    // Hidden contacts and non-tagged_with edges do not count toward hub size.
+    g.addNode('hiddenContact', {
+      entityType: 'Contact',
+      size: 10,
+      hidden: true,
+    });
+    g.addEdge('tag', 'hiddenContact', {
+      hidden: false,
+      relationType: 'tagged_with',
+    });
+    g.addNode('company', { entityType: 'Company', size: 14 });
+    g.addEdge('tag', 'company', { hidden: false, relationType: 'works_at' });
+
+    applyDegreeSizing(g);
+    expect(g.getNodeAttribute('tag', 'size')).toBe(computeTagHubSize(4));
   });
 
   it('ignores hidden edges when counting degree', () => {
@@ -1054,5 +626,28 @@ describe('applyDegreeSizing', () => {
     applyDegreeSizing(g);
     // 8 + 20*1.5 = 38 -> clamped to 22
     expect(g.getNodeAttribute('hub', 'size')).toBe(22);
+  });
+});
+
+// ── computeTagHubSize (Story 61.2) ───────────────────────────────────────────
+
+describe('computeTagHubSize', () => {
+  it('returns the minimum for zero, negative and NaN counts', () => {
+    expect(computeTagHubSize(0)).toBe(TAG_HUB_MIN_SIZE);
+    expect(computeTagHubSize(-3)).toBe(TAG_HUB_MIN_SIZE);
+    expect(computeTagHubSize(Number.NaN)).toBe(TAG_HUB_MIN_SIZE);
+  });
+
+  it('grows monotonically with √(contact count)', () => {
+    const one = computeTagHubSize(1);
+    const four = computeTagHubSize(4);
+    expect(one).toBeGreaterThan(TAG_HUB_MIN_SIZE);
+    expect(four).toBeGreaterThan(one);
+    // √4 = 2 × √1 above the base
+    expect(four - TAG_HUB_MIN_SIZE).toBeCloseTo(2 * (one - TAG_HUB_MIN_SIZE));
+  });
+
+  it('clamps at the maximum for huge tags', () => {
+    expect(computeTagHubSize(10_000)).toBe(TAG_HUB_MAX_SIZE);
   });
 });

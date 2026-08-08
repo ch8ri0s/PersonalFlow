@@ -295,3 +295,7 @@ tests/e2e-extension/.build/
 # throwaway probes belong in scripts/ or tests/, not at the repo root.
 /test-*.js
 /emergency-patch.js
+.bmad-loop/runs/
+.bmad-loop/cache/
+.bmad-loop/policy.toml
+_bmad/config.user.yaml

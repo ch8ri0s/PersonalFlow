@@ -187,6 +187,20 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       });
     });
 
+    it('should redact record ids from the tracked route', async () => {
+      mockPostHogService.isClientLoaded.mockReturnValue(true);
+
+      const handler = registeredHandlers.get('analytics:page');
+      const result = await handler.handler({
+        page: '/contacts/c0ffee00-dead-beef-cafe-000000000000',
+      });
+
+      expect(result.data.page).toBe('/contacts/:id');
+      expect(mockPostHogService.capture).toHaveBeenCalledWith('$pageview', {
+        $current_url: '/contacts/:id',
+      });
+    });
+
     it('should return provider_not_active when PostHog service is null', async () => {
       mockServices.postHogAnalyticsService = undefined as any;
 
@@ -248,9 +262,29 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       const result = await handler.handler({ event: 'app_opened' });
 
       expect(result.data.tracked).toBe(true);
+      // The sanitizer always hands PostHog a concrete (empty) property bag.
+      expect(mockPostHogService.capture).toHaveBeenCalledWith('app_opened', {});
+    });
+
+    it('should strip contact data from event properties', async () => {
+      mockPostHogService.isClientLoaded.mockReturnValue(true);
+
+      const handler = registeredHandlers.get('analytics:track');
+      await handler.handler({
+        event: 'contact_field_edited',
+        properties: {
+          contactId: 'c0ffee00-dead-beef-cafe-000000000000',
+          oldValue: 'jane@example.com',
+          newValue: 'jane.doe@example.com',
+          query: 'Jane Doe',
+          fieldName: 'email',
+          hasChanged: true,
+        },
+      });
+
       expect(mockPostHogService.capture).toHaveBeenCalledWith(
-        'app_opened',
-        undefined
+        'contact_field_edited',
+        { fieldName: 'email', hasChanged: true }
       );
     });
 

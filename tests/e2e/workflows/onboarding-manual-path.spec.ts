@@ -92,6 +92,15 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
     );
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
 
+    // ── Assert onboarding completion is persisted in the DB ────────────
+    // The sidebar rendering only proves renderer state; the IPC read-back
+    // proves completeOnboarding() actually wrote completed=true to SQLite
+    // (same pattern as onboarding-gmail-error-paths.spec.ts).
+    const status = await mainWindow.evaluate(async () =>
+      globalThis.kg.user.getOnboarding()
+    );
+    expect(status.data?.completed).toBe(true);
+
     // ── Assert no OAuth requests were made ─────────────────────────────
     expect(oauthRequests).toHaveLength(0);
   });

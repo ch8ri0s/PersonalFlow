@@ -224,4 +224,41 @@ describe('AppleContactsAutoSyncScheduler', () => {
     expect(customScheduler).toBeDefined();
     customScheduler.stop();
   });
+
+  describe('setPollIntervalMs()', () => {
+    it('restarts a running scheduler on the new cadence', async () => {
+      await scheduler.start();
+      expect(scheduler.isRunning()).toBe(true);
+
+      await scheduler.setPollIntervalMs(2000);
+
+      // Old 1000ms cadence must no longer fire a tick...
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+
+      // ...only the new 2000ms cadence does.
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start the scheduler when it was not already running', async () => {
+      expect(scheduler.isRunning()).toBe(false);
+
+      await scheduler.setPollIntervalMs(2000);
+
+      expect(scheduler.isRunning()).toBe(false);
+      expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+    });
+
+    it('a later start() uses the updated interval', async () => {
+      await scheduler.setPollIntervalMs(2000);
+      await scheduler.start();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+    });
+  });
 });

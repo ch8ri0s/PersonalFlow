@@ -2,10 +2,10 @@
 import { AlertCircle, XCircle, AlertTriangle } from 'lucide-react';
 
 export interface ValidationError {
-  row_number: number;
-  field_name: string;
-  error_type: string;
-  error_message: string;
+  rowNumber: number;
+  fieldName: string;
+  errorType: string;
+  errorMessage: string;
 }
 
 export const getErrorTypeLabel = (type: string): string => {
@@ -39,10 +39,10 @@ export const groupErrorsByType = (
 ): Record<string, ValidationError[]> => {
   return errors.reduce(
     (acc, error) => {
-      if (!acc[error.error_type]) {
-        acc[error.error_type] = [];
+      if (!acc[error.errorType]) {
+        acc[error.errorType] = [];
       }
-      acc[error.error_type].push(error);
+      acc[error.errorType].push(error);
       return acc;
     },
     {} as Record<string, ValidationError[]>

@@ -1,6 +1,6 @@
 /**
  * Sidebar Navigation Tests
- * Verifies sidebar display, toggle, and navigation to all routes.
+ * Verifies sidebar toggle, active-route highlighting, and navigation.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { SidebarPage } from '../pages';
@@ -20,10 +20,6 @@ test.describe('Sidebar Navigation @regression @navigation', () => {
       /React does not recognize/,
     ]);
     logCapture.assertNoFatalErrors();
-  });
-
-  test('should display sidebar on app load', async () => {
-    await sidebar.assertVisible();
   });
 
   test('should toggle between expanded and collapsed', async () => {
@@ -46,40 +42,23 @@ test.describe('Sidebar Navigation @regression @navigation', () => {
     }
   });
 
-  test('should show nav links for all main routes', async () => {
-    for (const route of SIDEBAR_ROUTES) {
-      const navLink = sidebar.getNavLink(route);
-      await expect(navLink).toBeVisible();
-    }
-  });
-
   test('should highlight active route', async ({ mainWindow }) => {
     // Navigate to contacts
     await sidebar.navigateTo('contacts');
     const url = mainWindow.url();
     expect(url).toContain('#/contacts');
 
-    // The active link should have some visual indicator (aria-current, active class, etc.)
+    // Active nav links get the action-primary background class
+    // (NavComponents.tsx isActive branch: `bg-[var(--action-primary)]`);
+    // there is no aria-current or data-active marker. Assert the class
+    // directly on the active link and its absence on an inactive one.
     const activeLink = sidebar.getNavLink('contacts');
-    await expect(activeLink).toBeVisible();
+    await expect(activeLink).toHaveClass(/bg-\[var\(--action-primary\)\]/);
 
-    // Check for active state — could be aria-current, data-active, or a CSS class
-    const hasCurrent = await activeLink
-      .getAttribute('aria-current')
-      .catch(() => null);
-    const hasDataActive = await activeLink
-      .getAttribute('data-active')
-      .catch(() => null);
-    const className = await activeLink.getAttribute('class').catch(() => '');
-
-    const isActive =
-      hasCurrent === 'page' ||
-      hasCurrent === 'true' ||
-      hasDataActive === 'true' ||
-      (className ?? '').includes('active');
-
-    // Active state may be on the link itself or a parent — just verify the link is visible
-    expect(activeLink).toBeTruthy();
+    const inactiveLink = sidebar.getNavLink('companies');
+    await expect(inactiveLink).not.toHaveClass(
+      /bg-\[var\(--action-primary\)\]/
+    );
   });
 
   test('should navigate to each route via sidebar links', async ({

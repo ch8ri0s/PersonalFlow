@@ -140,6 +140,7 @@ describe('AppleContactsSyncService.getSyncHealth (Story 53.6 AC4)', () => {
       last_sync: null,
       token_state: 'resync-pending',
       pending_conflicts: 0,
+      quarantined_count: 0, // added by Story 53.7 (poison-item quarantine)
     });
   });
 
@@ -159,6 +160,7 @@ describe('AppleContactsSyncService.getSyncHealth (Story 53.6 AC4)', () => {
       last_sync: '2026-07-13T12:00:00.000Z',
       token_state: 'present',
       pending_conflicts: 0,
+      quarantined_count: 0, // added by Story 53.7 (poison-item quarantine)
     });
   });
 
@@ -191,6 +193,7 @@ describe('AppleContactsSyncService.getSyncHealth (Story 53.6 AC4)', () => {
       last_sync: null,
       token_state: 'resync-pending',
       pending_conflicts: 0,
+      quarantined_count: 0, // added by Story 53.7 (poison-item quarantine)
     });
   });
 });

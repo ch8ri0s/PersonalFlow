@@ -1,6 +1,23 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * LinkedIn profile parsing helpers
+ * LinkedIn profile parsing helpers — Cheerio / HTML-STRING parser.
+ *
+ * ROLE (Story 57.3): This is the server-side, HTML-string parser for the
+ * generic intelligence extraction path. It takes a `cheerio.CheerioAPI`
+ * (a parsed HTML *string*), NOT a live browser DOM. It is deliberately
+ * DISTINCT from the live-DOM capture surface
+ * `src/shared/linkedin/profileExtractor.ts` — do NOT confuse the two, and
+ * do NOT route live-DOM captures through here.
+ *
+ * Reachability (verified 2026-07-24): still LIVE via the generic
+ * HTML-entity path — `EntityExtractionService.extractEntities` /
+ * `extractEntitiesFromHTML` → `HTMLExtractionHelpers.extractStructuredHTMLEntities`
+ * / `extractLinkedInFromHTML` → `HTMLParserService.parseLinkedInProfile`
+ * (dynamic import) → here. The Story 57.3 reachability audit flagged the
+ * dead `processLinkedInProfile` facade method (removed), but this parser
+ * itself remains reachable through the kept generic methods, so AC2
+ * resolves to KEEP-with-role-separation (documented here + covered by
+ * `tests/unit/services/kg/parsers/LinkedInParser.test.ts`).
  */
 
 import type * as cheerio from 'cheerio';
@@ -75,7 +92,7 @@ function extractLinkedInAbout($: cheerio.CheerioAPI): string {
 
 function extractLinkedInUrl($: cheerio.CheerioAPI): string | undefined {
   const canonicalUrl = $('link[rel="canonical"]').attr('href');
-  if (canonicalUrl && canonicalUrl.includes('linkedin.com')) {
+  if (canonicalUrl?.includes('linkedin.com')) {
     return canonicalUrl;
   }
   return undefined;

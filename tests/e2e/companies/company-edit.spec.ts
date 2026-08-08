@@ -1,6 +1,15 @@
 /**
  * Company Edit Tests
- * Tests for editing companies.
+ *
+ * Rewritten 2026-08 (e2e audit): the header "Edit" button on the company
+ * detail page is a stub — useCompanyDetail.handleEdit only shows a
+ * "coming soon" toast (src/renderer/src/hooks/domain/useCompanyDetail.ts).
+ * The REAL editing path is the InlineEditField fields on the Information
+ * tab (CompanyInfoTab), which persist via kg:entity:update. The old tests
+ * here waited for an edit modal that can never appear and silently fell
+ * back to asserting #root visibility; they are replaced with tests that
+ * drive the actual inline-edit flow.
+ *
  * @tags @regression @company @edit
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
@@ -38,7 +47,6 @@ async function createAndNavigateToCompany(mainWindow: Page): Promise<{
   await submitButton.click();
 
   await expect(modal).not.toBeVisible({ timeout: 15000 });
-  await mainWindow.waitForTimeout(500);
 
   await companiesPage.clickCompany(companyName);
 
@@ -48,138 +56,110 @@ async function createAndNavigateToCompany(mainWindow: Page): Promise<{
   return { companyName, detailPage };
 }
 
+/**
+ * Helper: Set the company Location via the inline-edit field on the
+ * Information tab (the default tab) and wait for the saved value to render.
+ */
+async function saveLocationInline(
+  mainWindow: Page,
+  value: string
+): Promise<void> {
+  const locationField = mainWindow.locator(
+    '[data-testid="company-location-field"]'
+  );
+  await expect(locationField).toBeVisible({ timeout: 5000 });
+  // Click-to-edit turns the display div into an input with the same testid
+  await locationField.click();
+  await locationField.fill(value);
+  await mainWindow.keyboard.press('Enter');
+
+  // Back in display mode, the saved value must render
+  await expect(locationField).toContainText(value, { timeout: 10000 });
+}
+
 test.describe('Company Edit @regression @company', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors(ERROR_IGNORE_PATTERNS);
     logCapture.assertNoFatalErrors();
   });
 
-  test('should edit company name', async ({ mainWindow }) => {
-    const { companyName, detailPage } =
-      await createAndNavigateToCompany(mainWindow);
-
-    // Click edit button
-    const editButton = mainWindow.locator(
-      '[data-testid="company-edit-button"]'
-    );
-    await editButton.click();
-
-    // Wait for an edit modal or inline edit to appear
-    // The company detail uses an inline edit pattern or modal
-    await mainWindow.waitForTimeout(1000);
-
-    // Look for editable name field (could be inline or modal)
-    const editableNameInput = mainWindow
-      .locator(
-        '[data-testid="company-name-input"], input[value*="EditCo"], [role="dialog"] input'
-      )
-      .first();
-
-    if (await editableNameInput.isVisible().catch(() => false)) {
-      const timestamp = Date.now().toString().slice(-4);
-      const newName = `Renamed${timestamp}`;
-
-      await editableNameInput.clear();
-      await editableNameInput.fill(newName);
-
-      // Save changes
-      const saveButton = mainWindow
-        .locator(
-          'button:has-text("Save"), button:has-text("Update"), button[type="submit"]'
-        )
-        .first();
-      if (await saveButton.isVisible().catch(() => false)) {
-        await saveButton.click();
-        await mainWindow.waitForTimeout(1000);
-      }
-
-      // Verify the new name appears on the page
-      await expect(detailPage.container).toContainText(newName);
-    } else {
-      // Edit may use a different mechanism — verify the edit action did not crash the app
-      const root = mainWindow.locator('#root:not(:empty)');
-      await expect(root).toBeVisible();
-    }
-  });
-
-  test('should cancel edit', async ({ mainWindow }) => {
-    const { companyName, detailPage } =
-      await createAndNavigateToCompany(mainWindow);
+  test('header edit button shows the coming-soon toast (no edit modal exists)', async ({
+    mainWindow,
+  }) => {
+    await createAndNavigateToCompany(mainWindow);
 
     const editButton = mainWindow.locator(
       '[data-testid="company-edit-button"]'
     );
+    await expect(editButton).toBeVisible();
     await editButton.click();
-    await mainWindow.waitForTimeout(1000);
 
-    // Try to cancel (Escape or Cancel button)
-    const cancelButton = mainWindow
-      .locator(
-        'button:has-text("Cancel"), [data-testid="company-modal-cancel"]'
-      )
-      .first();
-
-    if (await cancelButton.isVisible().catch(() => false)) {
-      await cancelButton.click();
-    } else {
-      await mainWindow.keyboard.press('Escape');
-    }
-
-    await mainWindow.waitForTimeout(500);
-
-    // Original name should still be displayed
-    await expect(detailPage.container).toContainText(companyName);
+    // Pin the current product behavior: handleEdit is a TODO stub that
+    // toasts "Edit functionality will be implemented soon". When the real
+    // edit UI ships, this test must be replaced with coverage of it.
+    await expect(
+      mainWindow.getByText('Edit functionality will be implemented soon')
+    ).toBeVisible({ timeout: 5000 });
   });
 
-  test('should persist edits after navigation', async ({ mainWindow }) => {
+  test('should edit company location inline and save on Enter', async ({
+    mainWindow,
+  }) => {
     const { detailPage } = await createAndNavigateToCompany(mainWindow);
 
-    // Click edit
-    const editButton = mainWindow.locator(
-      '[data-testid="company-edit-button"]'
+    const timestamp = Date.now().toString().slice(-4);
+    const location = `Zurich HQ ${timestamp}`;
+
+    await saveLocationInline(mainWindow, location);
+    await expect(detailPage.container).toContainText(location);
+  });
+
+  test('should cancel inline edit with Escape without saving', async ({
+    mainWindow,
+  }) => {
+    await createAndNavigateToCompany(mainWindow);
+
+    // Seed a saved value first so cancel has something to NOT overwrite
+    const timestamp = Date.now().toString().slice(-4);
+    const savedLocation = `Original ${timestamp}`;
+    await saveLocationInline(mainWindow, savedLocation);
+
+    // Enter edit mode, type a NEW value, then cancel via Escape
+    const locationField = mainWindow.locator(
+      '[data-testid="company-location-field"]'
     );
-    await editButton.click();
-    await mainWindow.waitForTimeout(1000);
+    await locationField.click();
+    await locationField.fill('ShouldNotSave');
+    await mainWindow.keyboard.press('Escape');
+
+    // The original value must still be displayed, the discarded one gone
+    await expect(locationField).toContainText(savedLocation, {
+      timeout: 5000,
+    });
+    await expect(locationField).not.toContainText('ShouldNotSave');
+  });
+
+  test('should persist inline edits after navigation', async ({
+    mainWindow,
+  }) => {
+    const { companyName } = await createAndNavigateToCompany(mainWindow);
 
     const timestamp = Date.now().toString().slice(-4);
-    const newName = `Persisted${timestamp}`;
+    const location = `Persisted ${timestamp}`;
+    await saveLocationInline(mainWindow, location);
 
-    const editableNameInput = mainWindow
-      .locator(
-        '[data-testid="company-name-input"], input[value*="EditCo"], [role="dialog"] input'
-      )
-      .first();
+    // Navigate away to the companies list and back to the company
+    const companiesPage = new CompaniesListPage(mainWindow);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    await companiesPage.clickCompany(companyName);
 
-    if (await editableNameInput.isVisible().catch(() => false)) {
-      await editableNameInput.clear();
-      await editableNameInput.fill(newName);
+    const refreshedDetailPage = new CompanyDetailPage(mainWindow);
+    await refreshedDetailPage.assertLoaded();
 
-      const saveButton = mainWindow
-        .locator(
-          'button:has-text("Save"), button:has-text("Update"), button[type="submit"]'
-        )
-        .first();
-      if (await saveButton.isVisible().catch(() => false)) {
-        await saveButton.click();
-        await mainWindow.waitForTimeout(1000);
-      }
-
-      // Navigate away to companies list
-      const companiesPage = new CompaniesListPage(mainWindow);
-      await companiesPage.navigate();
-      await companiesPage.assertLoaded();
-
-      // Navigate back to the company
-      await companiesPage.clickCompany(newName);
-      const refreshedDetailPage = new CompanyDetailPage(mainWindow);
-      await refreshedDetailPage.assertLoaded();
-
-      // The new name should still be there
-      await expect(refreshedDetailPage.container).toContainText(newName);
-    } else {
-      // Edit mechanism is different — just verify no crash
-      const root = mainWindow.locator('#root:not(:empty)');
-      await expect(root).toBeVisible();
-    }
+    // The saved location must be re-loaded from the backend
+    await expect(
+      mainWindow.locator('[data-testid="company-location-field"]')
+    ).toContainText(location, { timeout: 10000 });
   });
 });

@@ -75,15 +75,10 @@ test.describe('Component Screenshots @regression @visual', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available for modal screenshot');
-      return;
-    }
-
+    // The create button is always rendered on the contacts page — assert it
+    // with an auto-waiting expect instead of a zero-wait isVisible() snapshot
+    // that silently skipped the whole test on a slow render.
+    await expect(contactsPage.createButton).toBeVisible();
     await contactsPage.clickCreateContact();
 
     // Wait for modal animation to complete
@@ -106,23 +101,18 @@ test.describe('Component Screenshots @regression @visual', () => {
     await settingsPage.navigate();
     await settingsPage.assertLoaded();
 
-    // Capture the settings tab bar area
-    const tabBar = mainWindow
-      .locator('[role="tablist"], [data-testid*="settings-tab"]')
-      .first();
-    const tabBarVisible = await tabBar.isVisible().catch(() => false);
-
-    if (tabBarVisible) {
-      await expect(tabBar).toHaveScreenshot('settings-tabs.png', {
-        maxDiffPixelRatio: 0.01,
-        timeout: 10_000,
-      });
-    } else {
-      // Fall back to capturing the entire settings page
-      await expect(mainWindow).toHaveScreenshot('settings-full.png', {
-        maxDiffPixelRatio: 0.01,
-        timeout: 10_000,
-      });
-    }
+    // Capture the settings tabs area. Pin ONE deterministic element — the
+    // Tabs root (the element the old dual `[role="tablist"], [data-testid*=
+    // "settings-tab"]` selector resolved to in document order), so the
+    // existing settings-tabs.png baseline stays valid and there is no
+    // divergent full-page fallback baseline.
+    const tabBar = mainWindow.locator(
+      '[data-testid="page-settings-tabs-container"]'
+    );
+    await expect(tabBar).toBeVisible();
+    await expect(tabBar).toHaveScreenshot('settings-tabs.png', {
+      maxDiffPixelRatio: 0.01,
+      timeout: 10_000,
+    });
   });
 });

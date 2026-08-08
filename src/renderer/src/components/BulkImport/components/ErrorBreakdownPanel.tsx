@@ -27,7 +27,7 @@ export const ErrorBreakdownPanel: React.FC<ErrorBreakdownPanelProps> = ({
 }) => {
   const errorGroups = groupErrorsByType(errors);
   const filteredErrors = errors.filter(
-    (e) => !selectedErrorType || e.error_type === selectedErrorType
+    (e) => !selectedErrorType || e.errorType === selectedErrorType
   );
 
   return (
@@ -60,8 +60,8 @@ export const ErrorBreakdownPanel: React.FC<ErrorBreakdownPanelProps> = ({
 
       <ErrorTable
         errors={filteredErrors.map((e) => ({
-          row_number: e.row_number,
-          error: e.error_message,
+          rowNumber: e.rowNumber,
+          error: e.errorMessage,
         }))}
       />
     </div>

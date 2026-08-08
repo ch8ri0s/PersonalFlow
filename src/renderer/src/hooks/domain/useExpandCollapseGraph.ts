@@ -3,183 +3,118 @@
 // Never mutate graph directly outside this hook.
 
 /**
- * useExpandCollapseGraph — manages expand/collapse of nodes in the graphology
- * graph and keeps a lightweight React mirror state in sync for downstream
- * consumers (NodeDetailsPanel, GraphSidebar, GraphStatsPanel).
+ * useExpandCollapseGraph — owns the graphology graph (seed population, layout,
+ * declutter, selection dimming and reset) and keeps a lightweight React mirror
+ * state in sync for downstream consumers (GraphSidebar, GraphStatsPanel,
+ * NodeDetailOverlay).
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { MultiGraph } from 'graphology';
 import type { SigmaNodeAttributes } from './useGraphSeed';
-import { sigmaNodeSize, sigmaNodeColor } from './useGraphSeed';
-import { applyGraphFilters } from '../../components/RelationshipGraph/graphFilters';
 import { logger } from '../../utils/logger';
 import {
-  type NetworkResponse,
-  networkNodeToGraphNode,
-  networkEdgeToGraphEdge,
-  computeInitialPosition,
-  bfsReachableFromSeeds,
   countVisibleEdges,
   countVisibleNodes,
   applyMinConnectionsFilter,
-  collectExpandedNodeIds,
-  relationEdgeIsCurrent,
-  runLayeredLayout,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
   markBridges,
   applyDegreeSizing,
   resetCommunityFingerprint,
   resetBridgeFingerprint,
+  markIsolate,
+  clearIsolate,
 } from './useExpandCollapseGraph.helpers';
-import { kgRelationClient, relationDirectClient } from '../../ipc/clients';
-import { useTagLayoutResize } from './useTagLayoutResize';
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-/** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
-const UUID_RE =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
-
-/**
- * Wire-format row returned by kg:relation:* IPC channels. Fields are
- * snake_case because they mirror SQL columns. Consumers must transform
- * to camelCase (e.g., `isCurrent`) before writing to the graphology graph.
- */
-type RelationRow = {
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  is_current?: boolean;
-  properties?: Record<string, unknown>;
-};
-
-/**
- * Normalize a batch relation row to snake_case. `kgRelationClient` camelCase-
- * transforms responses, so a row may arrive with either `from_entity_id` or
- * `fromEntityId`; downstream code reads the snake_case shape declared above.
- */
-function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
-  return {
-    from_entity_id: (raw.from_entity_id ?? raw.fromEntityId ?? '') as string,
-    to_entity_id: (raw.to_entity_id ?? raw.toEntityId ?? '') as string,
-    relation_type: (raw.relation_type ?? raw.relationType ?? '') as string,
-    is_current: (raw.is_current ?? raw.isCurrent) as boolean | undefined,
-    properties:
-      raw.properties && typeof raw.properties === 'object'
-        ? (raw.properties as Record<string, unknown>)
-        : undefined,
-  };
-}
-
-/** Fetch all relations for a list of seed IDs in chunks, returning a merged map. */
-async function fetchSeedRelations(
-  seedIds: string[],
-  isCancelledFn: () => boolean
-): Promise<Record<string, RelationRow[]>> {
-  const BATCH_CHUNK = 1000;
-  const mergedMap: Record<string, RelationRow[]> = {};
-  for (let i = 0; i < seedIds.length; i += BATCH_CHUNK) {
-    if (isCancelledFn()) return mergedMap;
-    const chunk = seedIds.slice(i, i + BATCH_CHUNK);
-    const batchResult = await kgRelationClient.getBatch({
-      entity_ids: chunk,
-    });
-    if (!batchResult.success || !batchResult.data) {
-      logger.error('useExpandCollapseGraph: batch relation fetch failed', {
-        error: batchResult.error || 'No data',
-      });
-      continue;
-    }
-    const chunkMap = batchResult.data as Record<
-      string,
-      Record<string, unknown>[]
-    >;
-    for (const [key, rels] of Object.entries(chunkMap)) {
-      mergedMap[key] = (Array.isArray(rels) ? rels : []).map(
-        normalizeRelationRow
-      );
-    }
-  }
-  return mergedMap;
-}
-
-/** Compute hiddenNeighborCount for each seed node and set it as a graph attribute. */
-function updateHiddenNeighborCounts(
-  graph: import('graphology').MultiGraph,
-  seedIdSet: Set<string>,
-  mergedMap: Record<string, RelationRow[]>
-): void {
-  for (const seedId of seedIdSet) {
-    if (!graph.hasNode(seedId)) continue;
-    const rels = mergedMap[seedId];
-    if (!rels) continue;
-    const allNeighborIds = new Set<string>();
-    for (const rel of rels) {
-      const otherId =
-        rel.from_entity_id === seedId ? rel.to_entity_id : rel.from_entity_id;
-      if (otherId !== seedId) allNeighborIds.add(otherId);
-    }
-    const totalNeighbors = allNeighborIds.size;
-    const visibleNeighbors = graph.degree(seedId);
-    const hiddenCount = Math.max(0, totalNeighbors - visibleNeighbors);
-    graph.setNodeAttribute(seedId, 'hiddenNeighborCount', hiddenCount);
-  }
-}
-
-/** Merge seed-to-seed edges from a batch result map into the graph. */
-function mergeSeedEdges(
-  graph: import('graphology').MultiGraph,
-  mergedMap: Record<string, RelationRow[]>,
-  seedIdSet: Set<string>
-): void {
-  for (const relations of Object.values(mergedMap)) {
-    for (const rel of relations) {
-      const from = rel.from_entity_id;
-      const to = rel.to_entity_id;
-      if (from === to) continue; // skip self-referential edges
-      if (!seedIdSet.has(from) || !seedIdSet.has(to)) continue;
-      if (!graph.hasNode(from) || !graph.hasNode(to)) continue;
-      try {
-        graph.mergeEdge(from, to, {
-          relationType: rel.relation_type,
-          label: rel.relation_type.replaceAll('_', ' '),
-          hidden: false,
-          isCurrent: relationEdgeIsCurrent(rel),
-        });
-      } catch {
-        // duplicate edge in multigraph — ignore
-      }
-    }
-  }
-}
+import { summarizeDeclutterSurvivors } from './graphDeclutterPolicy';
+import {
+  type RelationRow,
+  UUID_RE,
+  fetchSeedRelations,
+  mergeSeedEdges,
+  updateHiddenNeighborCounts,
+} from './useExpandCollapseGraph.seedEdges';
+import {
+  type GraphNodeMode,
+  computeSeedSignature,
+  createGraphPositionCache,
+  refreshCachedPositions,
+} from './useExpandCollapseGraph.positionCache';
+import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayout';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** Default minimum seed-to-seed connections to show a node (overridden by prop).
- * 0 = no filter (show everything). The component layer (SigmaGraphCanvas) passes
- * the user's chosen value from the store and handles the "< 50 nodes → no filter" rule. */
-export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
-/** Maximum neighbors revealed per expand click */
-const MAX_NEIGHBORS = 20;
+/**
+ * Resolve the active graph node mode. The explicit `viewMode` option is
+ * authoritative (Story 61.2 — `uiStore.graphViewMode` is the single source).
+ *
+ * The relation-type sniff below only covers callers that pass neither a mode
+ * nor a filter — today that is just the focused-entity path
+ * (`centerEntityId`), which is deliberately not mode-scoped and therefore
+ * always resolves to the default. It is kept as defence for future callers,
+ * not because any live path depends on it.
+ */
+function resolveGraphNodeMode(
+  viewMode: GraphNodeMode | undefined,
+  filterByRelationType: string[] | undefined
+): GraphNodeMode {
+  if (viewMode) return viewMode;
+  // Legacy fallback for callers that predate the explicit `viewMode` prop
+  // (direct hook tests). `KnowledgeGraphView` always supplies the mode now,
+  // INCLUDING on the focused-entity path. The sniff below is kept only for
+  // those direct callers: it used to run against the classic Network page's
+  // default checkbox state `['works_at','tagged_with']` (deleted in Story
+  // 61.6c), which resolved every focused ego-network to `tagLinked` by default
+  // — and since Story 61.2 added the mode allowlists, that silently stripped
+  // every `works_at` edge and Company from a graph the toggle labelled
+  // "Companies". Since 61.6c both hosts derive the filter from the same store
+  // field via `relationsForMode`, so no production path reaches this branch.
+  return filterByRelationType?.includes('tagged_with') === true
+    ? 'tagLinked'
+    : 'workRelationships';
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────────
+
+/**
+ * Post-prune tally the empty-state decision consumes (Story 61.5).
+ *
+ * Read off the graphology graph the declutter policy itself writes, never off
+ * Sigma: Sigma can only be measured while the canvas is mounted, and the
+ * decision is what unmounts the canvas.
+ */
+export interface DeclutterMirrorSummary {
+  /** The mode this summary was computed under. */
+  mode: GraphNodeMode;
+  /** Seed hub nodes still visible in graphology. */
+  hubSurvivorCount: number;
+  /** Seed Contact nodes still visible in graphology. */
+  contactSurvivorCount: number;
+  /** False when the seed-edge fetch failed or was truncated — see below. */
+  edgesComplete: boolean;
+  /** True while this graph is a focused ego network (policy did not run). */
+  isFocusedNetwork: boolean;
+}
 
 export interface GraphMirrorState {
   visibleNodeCount: number;
   visibleEdgeCount: number;
   selectedNodeId: string | null;
-  expandedNodeIds: Set<string>;
   seedEdgesLoaded: boolean;
+  /**
+   * Survivor tally after the declutter policy ran, or `null` before the first
+   * run. `null` is "not measured yet", never "nothing survived".
+   */
+  declutter: DeclutterMirrorSummary | null;
   /** Incremented whenever a full layout recalculation runs — signals camera needs reset */
   layoutVersion: number;
-}
-
-export interface LastExpansion {
-  nodeId: string;
-  addedNodeIds: string[];
-  addedEdgeIds: string[];
+  /**
+   * True once the seed layout has FROZEN for the current graph (Story 61.3).
+   * `layoutVersion` is not a settle signal — it is also bumped by the
+   * mode-switch, declutter re-apply and reset-to-seed paths — so the focus
+   * queue needs this dedicated flag.
+   */
+  layoutSettled: boolean;
 }
 
 export interface GraphFilterOptions {
@@ -193,20 +128,34 @@ export interface GraphFilterOptions {
 export interface UseExpandCollapseGraphOptions {
   seedNodes: SigmaNodeAttributes[];
   filterOptions?: GraphFilterOptions;
-  /** Minimum seed-to-seed connections required to show a node in seed view (0/1/2) */
-  minSeedConnections?: number;
+  /**
+   * Active graph node mode (Story 61.2). Authoritative when given; only direct
+   * hook callers omit it, falling back to the relation-type sniff.
+   */
+  viewMode?: GraphNodeMode;
+  /**
+   * Whether this graph may use the per-mode position cache (Story 61.2).
+   * The cache holds ONE entry per mode, so a graph that is not the mode's full
+   * seed — the focused-entity 2-hop network — must not write to it. Defaults to
+   * "cacheable when a mode was supplied" for callers that don't set it.
+   */
+  layoutCacheEnabled?: boolean;
+  /**
+   * True while this graph is the focused-entity 2-hop network (Story 61.5).
+   * Explicit, never sniffed from the filters: the declutter policy must not run
+   * on a curated ego network, and a wrong guess blanks the whole canvas.
+   */
+  isFocusedNetwork?: boolean;
 }
 
 export interface UseExpandCollapseGraphReturn {
   graph: MultiGraph;
   mirrorState: GraphMirrorState;
-  lastExpansion: LastExpansion | null;
-  handleNodeClick: (nodeId: string) => Promise<void>;
-  handleUndo: () => void;
   selectNode: (nodeId: string | null) => void;
   clearAllDimming: () => void;
+  isolateSelection: (nodeId: string | null) => void;
+  clearIsolation: () => void;
   resetToSeedView: () => void;
-  isNodeLoading: (nodeId: string) => boolean;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -214,7 +163,9 @@ export interface UseExpandCollapseGraphReturn {
 export function useExpandCollapseGraph({
   seedNodes,
   filterOptions,
-  minSeedConnections = DEFAULT_MIN_SEED_CONNECTIONS,
+  viewMode,
+  layoutCacheEnabled,
+  isFocusedNetwork = false,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
   // Stable graph instance — recreated only when seedNodes identity changes.
   // Reset community fingerprint so detectCommunities re-runs on the new graph.
@@ -235,10 +186,7 @@ export function useExpandCollapseGraph({
           entityType: node.entityType,
           isSeed: true,
           hiddenNeighborCount: node.hiddenNeighborCount,
-          expanded: false,
-          loadingNeighbors: false,
           hidden: false,
-          remainingNeighborCount: 0,
         });
       }
     }
@@ -256,9 +204,10 @@ export function useExpandCollapseGraph({
     visibleNodeCount: seedNodes.length,
     visibleEdgeCount: 0,
     selectedNodeId: null,
-    expandedNodeIds: new Set<string>(),
     seedEdgesLoaded: false,
+    declutter: null,
     layoutVersion: 0,
+    layoutSettled: false,
   });
 
   // Ref-based gate for the re-apply effect. Unlike mirrorState.seedEdgesLoaded
@@ -266,12 +215,75 @@ export function useExpandCollapseGraph({
   // re-apply effect never fires on a new graph before edges are fetched —
   // regardless of async state-batching between effects.
   const seedEdgesLoadedRef = useRef(false);
+  /** Was the seed-edge fetch for THIS graph complete? Story 61.5 — a failed or
+   * truncated fetch makes every hub look empty, so nothing may be pruned and no
+   * empty state may be claimed. */
+  const seedEdgesCompleteRef = useRef(true);
+  /** Has the declutter policy run at least once on this graph? Before that the
+   * survivor tally is "not measured", not "everything survived". */
+  const declutterRanRef = useRef(false);
+  /** The mode `graph` was actually seeded (and declutter'd) under. A mode switch
+   * changes `graphNodeMode` immediately but re-seeds asynchronously, so for a
+   * few commits the two disagree. The declutter survivor tally and its mode
+   * stamp MUST be read against this, not the live `graphNodeModeRef`: otherwise
+   * `syncMirror` counts (say) Tag survivors on a still-mounted Company graph,
+   * publishes a bogus `{mode: 'tagLinked', hubSurvivorCount: 0}` summary, and
+   * the empty-state latches before the real Tag graph ever mounts.
+   * Stamped by `runDeclutterPolicy` the moment `declutterRanRef` flips true
+   * (and again, idempotently, at layout settle): a survivor summary must never
+   * exist without the mode it was measured under. */
+  const seededModeRef = useRef<GraphNodeMode | null>(null);
   const prevGraphRef = useRef<MultiGraph | null>(null);
   if (prevGraphRef.current !== graph) {
     // Synchronous reset during render — before any effects run.
     prevGraphRef.current = graph;
     seedEdgesLoadedRef.current = false;
+    seedEdgesCompleteRef.current = true;
+    declutterRanRef.current = false;
+    seededModeRef.current = null;
   }
+
+  /** Explicit focused-network flag, mirrored for the async layout callbacks. */
+  const isFocusedNetworkRef = useRef(isFocusedNetwork);
+  isFocusedNetworkRef.current = isFocusedNetwork;
+
+  // ── Active mode (Story 61.2) ───────────────────────────────────────────────
+  // Assigned during render (like prevGraphRef above) so every effect and async
+  // callback in this hook reads the mode of the commit that scheduled it.
+  const graphNodeMode = resolveGraphNodeMode(
+    viewMode,
+    filterOptions?.filterByRelationType
+  );
+  const graphNodeModeRef = useRef(graphNodeMode);
+  graphNodeModeRef.current = graphNodeMode;
+  const isTagsMode = graphNodeMode === 'tagLinked';
+
+  /**
+   * Run the mode's declutter policy — unless the seed-edge fetch was incomplete
+   * (Story 61.5). A failed or truncated fetch is not evidence of an empty
+   * topology; pruning on it would hide the user's whole graph.
+   */
+  const runDeclutterPolicy = useCallback(
+    (target: MultiGraph, seedIdSet: Set<string>, mode: GraphNodeMode) => {
+      if (!seedEdgesCompleteRef.current) return;
+      applyMinConnectionsFilter(
+        target,
+        seedIdSet,
+        mode,
+        isFocusedNetworkRef.current
+      );
+      declutterRanRef.current = true;
+      // Stamp the mode the survivors were measured under IN THE SAME breath
+      // as `declutterRanRef`. Stamping only at layout-settle time
+      // (`finishSeedPopulation`) left a window — declutter ran, chunked
+      // layout still converging — where `syncMirror`'s per-frame calls fell
+      // back to the LIVE mode: a mode toggle during that window published
+      // the old graph's survivors stamped with the new mode, and the
+      // empty-state decision unmounted the canvas on it (Story 61.4).
+      seededModeRef.current = mode;
+    },
+    []
+  );
 
   // Keep mirrorState in sync with graph changes (cosmetic reset — ref is the real gate).
   useEffect(() => {
@@ -279,90 +291,134 @@ export function useExpandCollapseGraph({
       visibleNodeCount: graph.order,
       visibleEdgeCount: 0,
       selectedNodeId: null,
-      expandedNodeIds: new Set<string>(),
       seedEdgesLoaded: false,
+      declutter: null,
       layoutVersion: 0,
+      layoutSettled: false,
     });
   }, [graph]);
-
-  const [lastExpansion, setLastExpansion] = useState<LastExpansion | null>(
-    null
-  );
 
   /** Sync mirror state from the current graph (defined early for use by useEffect). */
   const syncMirror = useCallback(
     (
       selectedNodeId?: string | null,
       seedEdgesLoaded?: boolean,
-      bumpLayout = false
+      bumpLayout = false,
+      layoutSettled?: boolean
     ) => {
       const activeFilter = filterOptionsRef.current?.filterByRelationType;
+      const showOnlyCurrentEmployment =
+        filterOptionsRef.current?.showOnlyCurrentEmployment;
+      // The declutter summary describes the graph that was actually declutter'd,
+      // so it is keyed to the mode that graph was SEEDED under — never the live
+      // `graphNodeModeRef`, which flips on a mode switch a few commits before
+      // the graph re-seeds. `declutterRanRef` is only true once a seed populate
+      // has run, which also sets `seededModeRef`, so the `??` fallback is just
+      // belt-and-suspenders for the mount window where both are still unset.
+      const declutterMode = seededModeRef.current ?? graphNodeModeRef.current;
+      const declutter: DeclutterMirrorSummary | null = declutterRanRef.current
+        ? {
+            mode: declutterMode,
+            ...summarizeDeclutterSurvivors(graph, declutterMode),
+            edgesComplete: seedEdgesCompleteRef.current,
+            isFocusedNetwork: isFocusedNetworkRef.current,
+          }
+        : null;
       setMirrorState((prev) => ({
-        visibleNodeCount: countVisibleNodes(graph, activeFilter),
-        visibleEdgeCount: countVisibleEdges(graph, activeFilter),
+        visibleNodeCount: countVisibleNodes(
+          graph,
+          activeFilter,
+          showOnlyCurrentEmployment
+        ),
+        visibleEdgeCount: countVisibleEdges(
+          graph,
+          activeFilter,
+          showOnlyCurrentEmployment
+        ),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
-        expandedNodeIds: collectExpandedNodeIds(graph),
         seedEdgesLoaded:
           seedEdgesLoaded !== undefined
             ? seedEdgesLoaded
             : prev.seedEdgesLoaded,
+        declutter,
         layoutVersion: bumpLayout ? prev.layoutVersion + 1 : prev.layoutVersion,
+        layoutSettled: layoutSettled ?? prev.layoutSettled,
       }));
     },
     [graph]
   );
 
-  // ── Mode-Switch Layout Re-run ──────────────────────────────────────────────
-  // When the filter mode switches between Tags and All/Work, re-run layout
-  // so the graph reorganises without losing expansion state.
-  const isTagsMode =
-    filterOptions?.filterByRelationType?.includes('tagged_with') ?? false;
+  // "Show past employment" toggle (Story 61.1, AC6) is a visual-only filter —
+  // SigmaGraphCanvas already re-renders on any filterOptions change (its own
+  // effect calls sigma.refresh()), but visibleNodeCount/visibleEdgeCount live
+  // in this hook's separate mirrorState and only update when syncMirror runs.
+  // Re-sync on toggle flips so counts (e.g. GraphControls' reset-to-seed
+  // threshold) don't go stale.
+  const showOnlyCurrentEmployment = filterOptions?.showOnlyCurrentEmployment;
+  const prevShowOnlyCurrentEmploymentRef = useRef(showOnlyCurrentEmployment);
+  useEffect(() => {
+    if (prevShowOnlyCurrentEmploymentRef.current === showOnlyCurrentEmployment)
+      return;
+    prevShowOnlyCurrentEmploymentRef.current = showOnlyCurrentEmployment;
+    if (!seedEdgesLoadedRef.current) return;
+    syncMirror();
+  }, [showOnlyCurrentEmployment, syncMirror]);
+
+  /** Per-mode frozen positions. Lives on the hook, NOT on `graph` — the graph
+   * is rebuilt from scratch on every mode switch (see the `useMemo` above). */
+  const positionCacheRef = useRef(createGraphPositionCache());
+  /** The cache holds ONE entry per mode, so only mode-scoped seeds may use it.
+   * The focused-entity path (`centerEntityId`) seeds a small curated 2-hop
+   * network under the SAME mode as the full graph — caching it would evict the
+   * full graph's entry and force a full re-layout on exit-focus, defeating AC3
+   * on the most common interaction. It is gated by its own flag rather than by
+   * "no mode supplied": the mode must stay authoritative there too, or the
+   * focused graph silently runs under the other mode's allowlists. */
+  const resolvedCacheable = layoutCacheEnabled ?? viewMode !== undefined;
+  const cacheableRef = useRef(resolvedCacheable);
+  cacheableRef.current = resolvedCacheable;
+  /** Seed-signature INPUTS of the current graph (id-set + merged edge count).
+   * `reset-to-seed` re-derives the cache key from these rather than reading a
+   * stored string, so the key always reflects the ref's CURRENT contents —
+   * `populateSeedEdges` overwrites the ref for each new graph, and filing a new
+   * graph's positions under a stale key would read back as a false hit. */
+  const seedSignatureBaseRef = useRef<{
+    ids: string[];
+    edgeCount: number;
+  } | null>(null);
+  /** Cache key for the current graph, or `null` before seeding. */
+  const seedSignatureFor = useCallback((): string | null => {
+    const base = seedSignatureBaseRef.current;
+    return base ? computeSeedSignature(base.ids, base.edgeCount) : null;
+  }, []);
+
+  // ── Mode-Switch Cleanup ────────────────────────────────────────────────────
+  // A mode switch re-seeds the graph (useGraphSeed refetches on viewMode
+  // change → new seedNodes → new MultiGraph → the seed effect below lays out
+  // or restores from cache). So this effect no longer runs a layout of its
+  // own: the circle/layered overwrite it used to do was the first of the two
+  // layouts every mode switch ran, and it would clobber restored positions.
+  // It only clears stale per-mode hidden state and bumps the layout version.
   const prevIsTagsModeRef = useRef(isTagsMode);
   useEffect(() => {
     const wasTagsMode = prevIsTagsModeRef.current;
     prevIsTagsModeRef.current = isTagsMode;
-    // Only re-layout on actual mode change (not on initial mount)
+    // Only act on an actual mode change (not on initial mount)
     if (wasTagsMode === isTagsMode) return;
     if (graph.order === 0) return;
 
-    // Un-hide all seed nodes on every mode switch — stale hidden state from the
-    // previous mode must be cleared before re-layout or re-filter runs.
-    graph.forEachNode((id, attrs) => {
-      if (attrs.isSeed) {
-        graph.setNodeAttribute(id, 'hidden', false);
-      }
-    });
-
-    if (isTagsMode) {
-      try {
-        runLayeredLayout(graph);
-      } catch (err) {
-        logger.error(
-          'useExpandCollapseGraph: mode-switch layered layout failed',
-          {
-            error: err instanceof Error ? err.message : String(err),
-          }
-        );
-      }
-    } else {
-      // Switching back to all/work mode — restore a circular spread instantly.
-      const nodeIds: string[] = [];
-      graph.forEachNode((id) => nodeIds.push(id));
-      const total = Math.max(nodeIds.length, 1);
-      nodeIds.forEach((id, i) => {
-        const angle = (2 * Math.PI * i) / total;
-        graph.setNodeAttribute(id, 'x', 50 + 40 * Math.cos(angle));
-        graph.setNodeAttribute(id, 'y', 50 + 40 * Math.sin(angle));
-      });
-    }
+    // NOTE: no un-hide here. It used to clear stale per-mode hidden state so
+    // the declutter re-apply effect could re-filter, but that effect now waits
+    // for the re-seed (`seededModeRef` guard) — leaving nobody to re-hide. Un-hiding
+    // would flash every previously-hidden node of the OUTGOING mode's graph for
+    // the whole duration of the re-seed fetch. The incoming graph is a fresh
+    // `MultiGraph` that gets filtered from scratch, so there is no stale state
+    // to clear; and if the re-seed never lands, the outgoing graph's own hidden
+    // state is still the one that matches its own data.
     detectCommunities(graph);
     syncMirror(undefined, undefined, true);
   }, [isTagsMode, graph, syncMirror]);
-
-  // Resize-responsive tag layout: refit the layered bands to the new
-  // viewport aspect when the window resizes (see useTagLayoutResize).
-  useTagLayoutResize(graph, filterOptionsRef, syncMirror);
 
   // ── Seed Edge Population ───────────────────────────────────────────────────
   // Fetch all relations for seed nodes in a single batch call, then add only
@@ -370,6 +426,23 @@ export function useExpandCollapseGraph({
   useEffect(() => {
     if (seedNodes.length === 0) return;
     let cancelled = false;
+    let chunkedLayoutHandle: { cancel: () => void } | null = null;
+
+    // The mode THIS graph was seeded under, captured synchronously before any
+    // await. A mode toggle flips `graphNodeModeRef` immediately while the
+    // previous mode's seed/edge fetch is still in flight; reading the ref
+    // after an await would then merge edges, run the declutter policy, stamp
+    // `seededModeRef` and file the position cache all under the INCOMING
+    // mode — on the OUTGOING mode's graph. That published a
+    // `{mode: incoming, hubSurvivorCount: 0}` summary the empty-state
+    // decision trusted, unmounting the canvas before the real re-seed ever
+    // landed (Story 61.4 regression).
+    const mode = graphNodeModeRef.current;
+
+    // The seed layout is (re)starting — nothing is frozen yet (Story 61.3).
+    setMirrorState((prev) =>
+      prev.layoutSettled ? { ...prev, layoutSettled: false } : prev
+    );
 
     const populateSeedEdges = async () => {
       const seedIdSet = new Set<string>();
@@ -388,56 +461,31 @@ export function useExpandCollapseGraph({
         // Filter to valid IDs (standard UUID or legacy 32-char hex)
         const validSeedIds = seedNodeIds.filter((id) => UUID_RE.test(id));
 
-        mergedMap = await fetchSeedRelations(validSeedIds, () => cancelled);
+        const seedRelations = await fetchSeedRelations(
+          validSeedIds,
+          () => cancelled
+        );
         if (cancelled) return;
+        mergedMap = seedRelations.relationsBySeedId;
+        seedEdgesCompleteRef.current = seedRelations.complete;
 
-        mergeSeedEdges(graph, mergedMap, seedIdSet);
+        mergeSeedEdges(graph, mergedMap, seedIdSet, mode);
       } catch (err) {
+        seedEdgesCompleteRef.current = false;
         logger.error('useExpandCollapseGraph: seed edge population failed', {
           error: err instanceof Error ? err.message : String(err),
         });
       }
 
-      if (!cancelled) {
-        const isTagMode =
-          filterOptionsRef.current?.filterByRelationType?.includes(
-            'tagged_with'
-          ) === true;
+      if (cancelled) return;
 
-        applyMinConnectionsFilter(
-          graph,
-          seedIdSet,
-          minSeedConnections,
-          isTagMode,
-          filterOptionsRef.current?.filterByRelationType
-        );
+      runDeclutterPolicy(graph, seedIdSet, mode);
 
-        if (isTagMode) {
-          // Tag mode: layered layout (Y-bands) instead of force
-          try {
-            runLayeredLayout(graph);
-          } catch (err) {
-            logger.error(
-              'useExpandCollapseGraph: initial tag layered layout failed',
-              { error: err instanceof Error ? err.message : String(err) }
-            );
-          }
-        } else if (graph.size > 0) {
-          // All/Work modes: run ForceAtlas2 only on visible (non-hidden) nodes
-          // so hidden nodes don't occupy space in the force simulation.
-          try {
-            runForceLayoutOnVisibleNodes(graph);
-            logger.debug(
-              `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
-            );
-          } catch (err) {
-            logger.error(
-              'useExpandCollapseGraph: ForceAtlas2 seed layout failed',
-              { error: err instanceof Error ? err.message : String(err) }
-            );
-          }
-        }
-
+      /** Run once layout has settled (synchronously for Tag mode, after the
+       * chunked FA2 budget completes for Company/All/Work mode) — mirrors the
+       * post-layout pipeline every seed-load path used to run inline. */
+      const finishSeedPopulation = () => {
+        if (cancelled) return;
         detectCommunities(graph);
         markBridges(graph);
         applyDegreeSizing(graph);
@@ -450,32 +498,66 @@ export function useExpandCollapseGraph({
         // effect that triggers on the resulting mirrorState.seedEdgesLoaded
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
-        syncMirror(undefined, true, true);
-      }
+        seededModeRef.current = mode;
+        // layoutSettled=true is the focus queue's drain signal (Story 61.3):
+        // positions are final from here until an explicit re-layout trigger.
+        syncMirror(undefined, true, true, true);
+      };
+
+      // Per-mode position cache (Story 61.2). The signature covers the seed
+      // id-set AND the merged edge count, so a relation added between two
+      // already-seeded nodes invalidates the entry (sizing is edge-derived).
+      seedSignatureBaseRef.current = {
+        ids: seedNodeIds,
+        edgeCount: graph.size,
+      };
+      const seedSignature = computeSeedSignature(seedNodeIds, graph.size);
+
+      chunkedLayoutHandle = layoutOrRestoreSeedPositions(graph, {
+        cache: positionCacheRef.current,
+        cacheable: cacheableRef.current,
+        mode,
+        signature: seedSignature,
+        onFrame: () => {
+          // Keep the canvas live while layout is still settling.
+          if (!cancelled) syncMirror();
+        },
+        onSettled: finishSeedPopulation,
+      });
     };
 
     void populateSeedEdges();
     return () => {
       cancelled = true;
+      chunkedLayoutHandle?.cancel();
     };
     // NOTE: `seedNodes` is intentionally NOT in deps. `graph` identity already
     // encodes seedNodes identity (useMemo([seedNodes]) creates a new graph when
     // seedNodes changes). Including seedNodes would cause double-fire.
-    // NOTE: `minSeedConnections` is intentionally NOT in deps here. A separate
-    // effect below re-applies the filter when minSeedConnections changes after
-    // seed edges are already loaded, avoiding a full re-fetch.
   }, [graph, syncMirror]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Re-apply min-connections filter when threshold changes ─────────────────
-  // Only runs after seed edges are already populated.
+  // ── Re-apply the declutter policy after a seed load ────────────────────────
+  // Only runs after seed edges are already populated. NOTE: a genuine mode
+  // toggle does NOT reach the body — the `seededModeRef` guard below returns
+  // early and the re-seed does the work. `isTagsMode` is still a dep because
+  // an A→B→A round-trip that never re-seeds lands back on a graph the guard
+  // accepts, and that graph does need the policy re-applied.
   // Uses seedEdgesLoadedRef (a ref, not state) as the gate so we never fire
   // on a new graph instance before edges are fetched, regardless of async state
   // batching between the graph-reset effect and the mode-switch layout effect.
   useEffect(() => {
     if (!seedEdgesLoadedRef.current) return;
 
+    // The mode changed but the re-seed has not landed yet: `useGraphSeed`
+    // refetches asynchronously, so `graph` is still the OUTGOING mode's graph
+    // while `graphNodeMode` is already the incoming one. Filtering that graph
+    // under the incoming mode's rules can hide every node (a tag graph has no
+    // `works_at` edges) on a graph that is about to be replaced. Wait for the
+    // re-seed — it lays out or restores from cache on its own.
+    if (seededModeRef.current !== graphNodeModeRef.current) return;
+
     const seedIdSet = new Set<string>();
-    // First un-hide all seed nodes, then re-apply the filter fresh
+    // First un-hide all seed nodes, then re-apply the policy fresh
     graph.forEachNode((id, attrs) => {
       if (attrs.isSeed) {
         seedIdSet.add(id);
@@ -483,42 +565,26 @@ export function useExpandCollapseGraph({
       }
     });
 
-    const isTagModeForFilter =
-      filterOptionsRef.current?.filterByRelationType?.includes(
-        'tagged_with'
-      ) === true;
-    applyMinConnectionsFilter(
-      graph,
-      seedIdSet,
-      minSeedConnections,
-      isTagModeForFilter,
-      filterOptionsRef.current?.filterByRelationType
-    );
+    const mode = graphNodeModeRef.current;
+    runDeclutterPolicy(graph, seedIdSet, mode);
 
-    if (isTagModeForFilter) {
-      runLayeredLayout(graph);
-      syncMirror(undefined, undefined, true);
-    } else {
-      // Re-run ForceAtlas2 on visible nodes so the layout adapts to the
-      // new set of visible nodes (hidden nodes no longer occupy space).
-      try {
-        runForceLayoutOnVisibleNodes(graph);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: ForceAtlas2 re-layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      syncMirror(undefined, undefined, true);
-    }
+    // Visibility just changed, and tag-hub radius counts only VISIBLE tagged
+    // contacts — without this the hubs keep their pre-declutter counts.
+    applyDegreeSizing(graph);
+    syncMirror(undefined, undefined, true);
     // mirrorState.seedEdgesLoaded is the React-state trigger for this effect.
     // seedEdgesLoadedRef.current is the synchronous gate (read inside effect body).
-    // isTagsMode is included so this re-fires on mode switch (stale hidden state is cleared above).
+    // isTagsMode is included for the A→B→A round-trip described in the header
+    // above — NOT because a genuine mode switch needs it (that path returns at
+    // the `seededModeRef` guard). The un-hide loop in this effect body is the
+    // only thing clearing stale hidden state; the mode-switch cleanup effect
+    // deliberately does not.
   }, [
     graph,
-    minSeedConnections,
     mirrorState.seedEdgesLoaded,
     syncMirror,
     isTagsMode,
+    runDeclutterPolicy,
   ]);
 
   /** Clear dimming on all visible nodes. */
@@ -556,322 +622,33 @@ export function useExpandCollapseGraph({
     [graph, clearAllDimming, syncMirror]
   );
 
-  /** Check if a node is currently loading neighbors. */
-  const isNodeLoading = useCallback(
-    (nodeId: string): boolean => {
-      if (!graph.hasNode(nodeId)) return false;
-      return graph.getNodeAttribute(nodeId, 'loadingNeighbors') === true;
-    },
-    [graph]
-  );
-
-  /**
-   * Run partial force layout — pin existing nodes, simulate 50 ticks.
-   * In Tags mode: runs layered layout instead (Y-bands + horizontal repulsion).
-   * In All/Work mode: Company nodes get higher mass to act as gravity wells.
-   */
-  const runPartialLayout = useCallback(
-    (existingNodeIds: Set<string>) => {
-      // Pin existing nodes and run a short force layout to spread new nodes
-      // away from their parent (prevents contact-company overlap).
-      try {
-        // Pin existing nodes by giving them very high mass
-        graph.forEachNode((id) => {
-          graph.setNodeAttribute(id, 'fixed', existingNodeIds.has(id));
-        });
-        runForceLayoutOnVisibleNodes(graph);
-        // Unpin all nodes after layout
-        graph.forEachNode((id) => {
-          graph.removeNodeAttribute(id, 'fixed');
-        });
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: partial layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
+  /** Isolate a node: mark it + its 1-hop neighbors `'in'`, everything else
+   * `'out'`. Passing `null` clears the isolate overlay. */
+  const isolateSelection = useCallback(
+    (nodeId: string | null) => {
+      // Only a node that actually exists becomes the isolated selection; a null
+      // or unknown id clears the overlay. Sync the mirror with the id that was
+      // truly isolated — never a stale/unknown one the graph doesn't hold.
+      const isolatedId = nodeId && graph.hasNode(nodeId) ? nodeId : null;
+      if (isolatedId) {
+        markIsolate(graph, isolatedId);
+      } else {
+        clearIsolate(graph);
       }
-      detectCommunities(graph);
-      markBridges(graph);
-      applyDegreeSizing(graph);
-    },
-    [graph]
-  );
-
-  // ── Expand ─────────────────────────────────────────────────────────────────
-
-  // Mutex ref — prevents concurrent expand clicks from creating stale pin sets
-  const expandingRef = useRef(false);
-  // Unmount ref — used to bail out of async expand after component unmount
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const expandNode = useCallback(
-    async (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      // Already loading? Skip.
-      if (graph.getNodeAttribute(nodeId, 'loadingNeighbors')) return;
-
-      // Mutex — skip if another expand is already in progress
-      if (expandingRef.current) return;
-      expandingRef.current = true;
-
-      // Mark loading
-      graph.setNodeAttribute(nodeId, 'loadingNeighbors', true);
-      syncMirror();
-
-      try {
-        const result = await relationDirectClient.network(nodeId, 1);
-        if (!mountedRef.current) return;
-
-        if (!result.success || !result.data) {
-          logger.error('useExpandCollapseGraph: network fetch failed', {
-            nodeId,
-            error: result.error || 'No data',
-          });
-          graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-          syncMirror();
-          return;
-        }
-
-        const network: NetworkResponse = result.data;
-
-        // Collect existing node IDs before expansion (for layout pinning)
-        const existingNodeIds = new Set<string>();
-        graph.forEachNode((id) => existingNodeIds.add(id));
-
-        // Sort neighbors by relation count DESC (approximate: count edges per node)
-        const neighborEdgeCounts = new Map<string, number>();
-        for (const edge of network.edges) {
-          const otherId = edge.from === nodeId ? edge.to : edge.from;
-          neighborEdgeCounts.set(
-            otherId,
-            (neighborEdgeCounts.get(otherId) || 0) + 1
-          );
-        }
-
-        // Exclude the expanded node itself from neighbors
-        const neighborNodes = network.nodes.filter(
-          (n) => n.entity.id !== nodeId
-        );
-        neighborNodes.sort(
-          (a, b) =>
-            (neighborEdgeCounts.get(b.entity.id) || 0) -
-            (neighborEdgeCounts.get(a.entity.id) || 0)
-        );
-
-        // Cap to MAX_NEIGHBORS
-        const cappedNeighbors = neighborNodes.slice(0, MAX_NEIGHBORS);
-        const remainingCount = Math.max(
-          0,
-          neighborNodes.length - MAX_NEIGHBORS
-        );
-
-        // Get parent position for deterministic placement
-        const parentX = graph.getNodeAttribute(nodeId, 'x') as number;
-        const parentY = graph.getNodeAttribute(nodeId, 'y') as number;
-
-        const addedNodeIds: string[] = [];
-        const addedEdgeIds: string[] = [];
-
-        // Add/unhide neighbor nodes
-        for (let i = 0; i < cappedNeighbors.length; i++) {
-          const nn = cappedNeighbors[i];
-          const nId = nn.entity.id;
-
-          if (graph.hasNode(nId)) {
-            // Existing node: unhide
-            graph.setNodeAttribute(nId, 'hidden', false);
-          } else {
-            // New node: add with deterministic position
-            const pos = computeInitialPosition(
-              parentX,
-              parentY,
-              i,
-              cappedNeighbors.length
-            );
-            const color = sigmaNodeColor(nn.entity.type);
-
-            graph.addNode(nId, {
-              label:
-                nn.entity.name ||
-                `${nn.entity.type} ${nn.entity.id.slice(0, 8)}`,
-              x: pos.x,
-              y: pos.y,
-              size: sigmaNodeSize(nn.entity.type),
-              color,
-              entityType: nn.entity.type,
-              isSeed: false,
-              hiddenNeighborCount: 0,
-              expanded: false,
-              loadingNeighbors: false,
-              hidden: false,
-              remainingNeighborCount: 0,
-            });
-            addedNodeIds.push(nId);
-          }
-        }
-
-        // Filter edges through applyGraphFilters
-        const cappedNeighborIds = new Set(
-          cappedNeighbors.map((n) => n.entity.id)
-        );
-        const relevantEdges = network.edges.filter(
-          (e) =>
-            (e.from === nodeId && cappedNeighborIds.has(e.to)) ||
-            (e.to === nodeId && cappedNeighborIds.has(e.from))
-        );
-
-        // Convert to GraphEdge format for filtering
-        const graphEdges = relevantEdges.map((e, idx) =>
-          networkEdgeToGraphEdge(e, idx)
-        );
-        const graphNodes = cappedNeighbors.map((n) =>
-          networkNodeToGraphNode(n)
-        );
-
-        // NOTE: edges added under a previous filter remain in the graph (hidden by
-        // SigmaGraphCanvas edgeReducer). This is intentional — switching filter modes
-        // is a visual lens, not a data operation. Re-expanding a node under a new
-        // filter will additionally add the newly-relevant edges.
-        const filtered = applyGraphFilters(
-          graphNodes,
-          graphEdges,
-          filterOptions || {}
-        );
-
-        // Add filtered edges
-        for (const edge of filtered.edges) {
-          if (edge.source === edge.target) continue; // skip self-referential edges
-          const edgeKey = `${edge.source}--${edge.target}--${edge.type}`;
-          if (!graph.hasNode(edge.source) || !graph.hasNode(edge.target)) {
-            continue;
-          }
-          try {
-            graph.mergeEdge(edge.source, edge.target, {
-              relationType: edge.type,
-              label: edge.label,
-              hidden: false,
-              isCurrent: edge.data?.isCurrent ?? true,
-            });
-            addedEdgeIds.push(edgeKey);
-          } catch {
-            // Edge may already exist in a multigraph
-          }
-        }
-
-        // Update expanded node attributes
-        graph.setNodeAttribute(nodeId, 'expanded', true);
-        graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-        graph.setNodeAttribute(
-          nodeId,
-          'remainingNeighborCount',
-          remainingCount
-        );
-
-        // Update analytics and sync immediately so the graph renders without delay
-        if (addedNodeIds.length > 0) {
-          runPartialLayout(existingNodeIds);
-        }
-
-        // Track last expansion for undo
-        setLastExpansion({ nodeId, addedNodeIds, addedEdgeIds });
-
-        // Sync mirror
-        syncMirror();
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: expand failed', {
-          nodeId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        if (graph.hasNode(nodeId)) {
-          graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-        }
-        syncMirror();
-      } finally {
-        expandingRef.current = false;
-      }
-    },
-    [graph, filterOptions, syncMirror, runPartialLayout]
-  );
-
-  // ── Collapse ───────────────────────────────────────────────────────────────
-
-  const collapseNode = useCallback(
-    (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      // Mark as not expanded
-      graph.setNodeAttribute(nodeId, 'expanded', false);
-
-      // BFS reachability from all seed nodes, excluding the collapsing node
-      // as a BFS root so its exclusive children become orphans (Task 4.1)
-      const survivors = bfsReachableFromSeeds(graph, nodeId);
-
-      // Hide nodes not reachable from any seed
-      graph.forEachNode((id, attrs) => {
-        if (!attrs.hidden && !survivors.has(id)) {
-          graph.setNodeAttribute(id, 'hidden', true);
-        }
-      });
-
-      // No force layout re-run — positions preserved
-      syncMirror();
+      syncMirror(isolatedId);
     },
     [graph, syncMirror]
   );
 
-  // ── Node Click Handler ─────────────────────────────────────────────────────
+  /** Clear the isolate overlay, restoring the declutter view. */
+  const clearIsolation = useCallback(() => {
+    clearIsolate(graph);
+    syncMirror(null);
+  }, [graph, syncMirror]);
 
-  const handleNodeClick = useCallback(
-    async (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      const isExpanded = graph.getNodeAttribute(nodeId, 'expanded');
-      if (isExpanded) {
-        collapseNode(nodeId);
-      } else {
-        await expandNode(nodeId);
-      }
-    },
-    [graph, expandNode, collapseNode]
-  );
-
-  // ── Undo ───────────────────────────────────────────────────────────────────
-
-  const handleUndo = useCallback(() => {
-    if (!lastExpansion) return;
-
-    const { nodeId, addedNodeIds } = lastExpansion;
-
-    // Hide added nodes
-    for (const id of addedNodeIds) {
-      if (graph.hasNode(id)) {
-        graph.setNodeAttribute(id, 'hidden', true);
-      }
-    }
-
-    // Note: we hide nodes rather than remove edges since mergeEdge
-    // may have merged with existing edges. Hidden nodes effectively
-    // remove their edges from the visible graph.
-
-    // Mark node as not expanded
-    if (graph.hasNode(nodeId)) {
-      graph.setNodeAttribute(nodeId, 'expanded', false);
-    }
-
-    // Clear last expansion (single-level undo)
-    setLastExpansion(null);
-
-    syncMirror();
-  }, [graph, lastExpansion, syncMirror]);
-
-  /** Reset to seed view: hide all non-seed nodes, clear expanded flags, rerun layout. */
+  /** Reset to seed view: hide all non-seed nodes, clear dimming, rerun layout. */
   const resetToSeedView = useCallback(() => {
-    // Hide all non-seed nodes, reset seed visibility, clear expanded/dimming flags
+    // Hide all non-seed nodes, reset seed visibility, clear dimming flags
     const seedIdSetForReset = new Set<string>();
     graph.forEachNode((id, attrs) => {
       if (!attrs.isSeed) {
@@ -881,66 +658,57 @@ export function useExpandCollapseGraph({
         // Un-hide all seed nodes before re-applying isolation
         graph.setNodeAttribute(id, 'hidden', false);
       }
-      if (attrs.expanded) {
-        graph.setNodeAttribute(id, 'expanded', false);
-      }
       if (attrs.shouldDim) {
         graph.setNodeAttribute(id, 'shouldDim', false);
       }
     });
 
-    // Rerun layout on seed nodes — mode-aware
-    const isTagsModeReset =
-      filterOptionsRef.current?.filterByRelationType?.includes('tagged_with') ??
-      false;
+    // Rerun layout on seed nodes — mode-aware. Prefer the mode this graph was
+    // actually SEEDED under: mid mode-switch the live ref already names the
+    // incoming mode while the graph on screen is still the outgoing one, and
+    // re-decluttering it under the incoming policy (then stamping that mode
+    // into the survivor summary) is exactly the poison the seeded-mode stamp
+    // exists to prevent.
+    const modeForReset = seededModeRef.current ?? graphNodeModeRef.current;
 
-    // Re-apply min-connections filter after reset (mirrors populateSeedEdges logic)
-    applyMinConnectionsFilter(
-      graph,
-      seedIdSetForReset,
-      minSeedConnections,
-      isTagsModeReset,
-      filterOptionsRef.current?.filterByRelationType
-    );
+    // Re-apply the declutter policy after reset (mirrors populateSeedEdges).
+    runDeclutterPolicy(graph, seedIdSetForReset, modeForReset);
 
-    if (isTagsModeReset) {
-      try {
-        runLayeredLayout(graph);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: seed layered layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    } else {
-      // All/Work mode — run ForceAtlas2 on visible nodes only
-      try {
-        runForceLayoutOnVisibleNodes(graph);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: seed layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+    // Both modes run ForceAtlas2 on visible nodes only (Story 61.2 — Tag mode
+    // no longer has a layered-band layout to fall back to).
+    try {
+      runForceLayoutOnVisibleNodes(graph, modeForReset);
+    } catch (err) {
+      logger.error('useExpandCollapseGraph: seed layout failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    // Reset produced the positions the user now sees — make the cache agree,
+    // or a mode round-trip would restore the pre-reset layout.
+    if (cacheableRef.current) {
+      refreshCachedPositions(
+        positionCacheRef.current,
+        modeForReset,
+        seedSignatureFor(),
+        graph
+      );
     }
 
     detectCommunities(graph);
     markBridges(graph);
     applyDegreeSizing(graph);
 
-    // Clear last expansion (nothing to undo)
-    setLastExpansion(null);
-
     syncMirror(null);
-  }, [graph, syncMirror, minSeedConnections]);
+  }, [graph, syncMirror, seedSignatureFor, runDeclutterPolicy]);
 
   return {
     graph,
     mirrorState,
-    lastExpansion,
-    handleNodeClick,
-    handleUndo,
     selectNode,
     clearAllDimming,
+    isolateSelection,
+    clearIsolation,
     resetToSeedView,
-    isNodeLoading,
   };
 }

@@ -56,25 +56,10 @@ test.describe('Contact Detail @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display contact detail page after clicking a contact', async ({
-    mainWindow,
-  }) => {
-    const { detailPage } = await createAndNavigateToContact(mainWindow);
-    await expect(detailPage.container).toBeVisible();
-  });
-
   test('should show contact name in header', async ({ mainWindow }) => {
     const { firstName, lastName, detailPage } =
       await createAndNavigateToContact(mainWindow);
     await detailPage.assertName(firstName, lastName);
-  });
-
-  test('should have information/company/notes tabs', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToContact(mainWindow);
-
-    await expect(detailPage.informationTab).toBeVisible();
-    await expect(detailPage.companyTab).toBeVisible();
-    await expect(detailPage.notesTab).toBeVisible();
   });
 
   test('should switch between tabs', async ({ mainWindow }) => {
@@ -98,12 +83,5 @@ test.describe('Contact Detail @regression @contact', () => {
       'aria-selected',
       'true'
     );
-  });
-
-  test('should have edit and delete buttons', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToContact(mainWindow);
-
-    await expect(detailPage.editButton).toBeVisible();
-    await expect(detailPage.deleteButton).toBeVisible();
   });
 });

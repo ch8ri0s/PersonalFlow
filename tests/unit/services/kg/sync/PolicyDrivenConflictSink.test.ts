@@ -5,12 +5,8 @@
  * Review Inbox; `prefer_local`/`prefer_remote` auto-resolve every field from
  * that side immediately, so the conflict is never left open.
  *
- * ⚠️ TODO(53.7): unit-green but wired NOWHERE in production. The composition
- * root (`composeAppleSyncEngine.ts`) constructs a plain
- * `RepositoryConflictSink` — the user's conflict-policy setting is decorative
- * until Story 53.7 swaps this sink in (see the composition-root pin test in
- * composeAppleSyncEngine.test.ts). Keep these tests green so 53.7 inherits a
- * working sink, but do not treat them as proof of live behavior.
+ * Wired at the composition root since Story 53.7 (composeAppleSyncEngine) —
+ * the per-source resolution policy is live in production.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 

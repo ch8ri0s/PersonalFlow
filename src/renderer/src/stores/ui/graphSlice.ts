@@ -4,11 +4,11 @@
  * stats) and the refresh trigger used to force a graph re-fetch.
  */
 
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import type {
   GraphModeState,
   GraphSlice,
   GraphStats,
-  GraphViewMode,
   UISliceCreator,
 } from './types';
 
@@ -21,11 +21,7 @@ export const initialGraphMode: GraphModeState = {
   searchOverlayOpen: false,
   filterPanelOpen: false,
   nodeDetailOpen: false,
-  degrees: 2,
-  graphViewMode: 'allRelationships',
-  minSeedConnections: 2,
-  selectedRelations: [],
-  selectedTags: [],
+  graphViewMode: 'workRelationships',
   graphStats: {
     nodeCount: 0,
     edgeCount: 0,
@@ -37,14 +33,6 @@ export const initialGraphMode: GraphModeState = {
 export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
   graphMode: initialGraphMode,
 
-  setMinSeedConnections: (min: number) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, minSeedConnections: min },
-      }),
-      false,
-      'setMinSeedConnections'
-    ),
   graphRefreshTrigger: 0,
 
   setGraphCenterEntity: (entityId: string | null) =>
@@ -143,34 +131,7 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'closeAllGraphOverlays'
     ),
 
-  setGraphDegrees: (degrees: number) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, degrees },
-      }),
-      false,
-      'setGraphDegrees'
-    ),
-
-  setGraphRelations: (relations: string[]) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, selectedRelations: relations },
-      }),
-      false,
-      'setGraphRelations'
-    ),
-
-  setGraphTags: (tags: string[]) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, selectedTags: tags },
-      }),
-      false,
-      'setGraphTags'
-    ),
-
-  setGraphViewMode: (mode: GraphViewMode) =>
+  setGraphViewMode: (mode: GraphNodeMode) =>
     set(
       (state) => ({
         graphMode: { ...state.graphMode, graphViewMode: mode },

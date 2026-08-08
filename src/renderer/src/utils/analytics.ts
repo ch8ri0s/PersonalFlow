@@ -30,14 +30,13 @@ class Analytics {
     properties?: Record<string, any>
   ): Promise<void> {
     try {
+      // `page` (not `name`) is what analyticsPageSchema validates on; record
+      // ids in the route are redacted main-side by redactPagePath.
+      // document.title / referrer are deliberately NOT sent — a detail view's
+      // title is a contact name.
       await analyticsClient.page({
-        name: pageName,
-        properties: {
-          ...properties,
-          url: window.location.pathname,
-          referrer: document.referrer,
-          title: document.title,
-        },
+        page: pageName,
+        properties: { ...properties },
       });
     } catch (error) {
       logger.debug('Analytics page failed:', { error });
@@ -77,7 +76,12 @@ class Analytics {
     results: number,
     properties?: Record<string, any>
   ): Promise<void> {
-    return this.track('search', { query, results, ...properties });
+    // Never send the query text — it is user data (typically a person's name).
+    return this.track('search', {
+      searchLength: query.length,
+      results,
+      ...properties,
+    });
   }
 
   async trackFeatureUsed(

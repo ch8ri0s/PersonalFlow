@@ -2,8 +2,8 @@
  * Graph Mode Page Object
  *
  * Encapsulates the Epic 30 graph-mode surface: the Classic/Graph toggle,
- * the graph sidebar (view mode + min connections), the Sigma canvas, and
- * the node detail overlay.
+ * the graph sidebar (view mode), the Sigma canvas, and the node detail
+ * overlay.
  *
  * Node-level interaction uses the __pfGraph / __pfSigma test hooks exposed
  * by SigmaGraphCanvas: graphology attributes for state assertions, and
@@ -12,15 +12,14 @@
 import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
-export type GraphViewMode =
-  | 'allRelationships'
-  | 'workRelationships'
-  | 'tagLinked';
-
 export class GraphModePage extends BasePage {
   readonly canvas: Locator;
   readonly container: Locator;
   readonly nodeDetailOverlay: Locator;
+  /** Focus chip shown while the focus-driven camera is active (Story 61.3). */
+  readonly focusChip: Locator;
+  /** Hint shown while a node is isolated (click-to-isolate). */
+  readonly isolateHint: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -29,9 +28,175 @@ export class GraphModePage extends BasePage {
     this.nodeDetailOverlay = page.locator(
       '[data-testid="node-detail-overlay"]'
     );
+    this.focusChip = page.locator('[data-testid="graph-focus-chip"]');
+    this.isolateHint = page.locator('[data-testid="graph-isolate-hint"]');
   }
 
-  /** Enter graph mode via the Classic/Graph toggle and show all seed nodes. */
+  /**
+   * Wait until the chunked layout reports completion AND node positions stop
+   * changing between two consecutive reads. The settled flag alone is the
+   * necessary gate: chunked ForceAtlas2 (Epic 61 post-merge fix) can pause
+   * between chunks for longer than the sampling window, so two identical
+   * position samples can false-stable mid-convergence — observed as
+   * deterministic wrong-geometry assertions on fast local machines while CI
+   * passed. Positions are read in graph space (graphology attrs), NOT via
+   * sigma's per-frame graphToViewport matrix, so there is no stale-matrix
+   * race.
+   */
+  async waitForStableLayout(): Promise<void> {
+    // Gate 1: the layout pipeline's own completion signal
+    // (mirrorState.layoutSettled, exposed by SigmaGraphCanvas for e2e).
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              (window as unknown as Record<string, unknown>)
+                .__pfLayoutSettled === true
+          ),
+        { timeout: 20_000, intervals: [100, 250, 500] }
+      )
+      .toBe(true);
+
+    // Gate 2 (belt-and-braces under AND, never OR): positions static across
+    // two consecutive samples.
+    let prev = '';
+    await expect
+      .poll(
+        async () => {
+          const snap = await this.page.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const g = (window as any).__pfGraph;
+            if (!g?.forEachNode) return 'none';
+            const parts: string[] = [];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            g.forEachNode((id: string, a: any) => {
+              parts.push(
+                `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
+                  (a.y ?? 0) * 100
+                )},${a.hidden ? 1 : 0}`
+              );
+            });
+            // Explicit code-unit comparator (sonar S2871). Deliberately NOT
+            // localeCompare: this fingerprint must be identical across polls
+            // and machines, and localeCompare's collation is locale/ICU-
+            // dependent.
+            const byCodeUnit = (l: string, r: string): number => {
+              if (l < r) return -1;
+              return l > r ? 1 : 0;
+            };
+            parts.sort(byCodeUnit);
+            return parts.join('|');
+          });
+          const stable = snap !== 'none' && snap === prev;
+          prev = snap;
+          return stable;
+        },
+        { timeout: 10000, intervals: [150, 300, 500] }
+      )
+      .toBe(true);
+  }
+
+  /**
+   * Stamp the live Sigma instance so a later read proves it is the SAME one
+   * (Story 61.4). `SigmaGraphCanvas` publishes a fresh `__pfSigma` object on
+   * every renderer creation, so a lost mark means the graph was remounted and
+   * the frozen layout discarded.
+   */
+  async markSigmaInstance(mark: string): Promise<void> {
+    await this.page.evaluate((value) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.__e2eInstanceMark = value;
+    }, mark);
+  }
+
+  /** Read back the mark; null when the instance was replaced. */
+  async readSigmaInstanceMark(): Promise<string | null> {
+    return this.page.evaluate(
+      () =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ((window as any).__pfSigma?.__e2eInstanceMark as string) ?? null
+    );
+  }
+
+  /** Current camera ratio (Sigma: smaller = more zoomed in). */
+  async cameraRatio(): Promise<number> {
+    return this.page.evaluate(
+      () =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).__pfSigma.getCamera().getState().ratio as number
+    );
+  }
+
+  /**
+   * Fire Sigma's `clickNode` for `nodeId` — the deterministic equivalent of a
+   * user click, without the camera-animation race that hit-testing screen
+   * coordinates suffers from.
+   */
+  async clickNodeById(nodeId: string): Promise<void> {
+    await this.page.evaluate((id) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.emit('clickNode', { node: id });
+    }, nodeId);
+  }
+
+  /**
+   * Fire Sigma's `clickStage` — a click on the empty background, which clears
+   * click-to-isolate and restores the full view.
+   */
+  async clickBackground(): Promise<void> {
+    await this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.emit('clickStage', {});
+    });
+  }
+
+  /**
+   * IDs of every node Sigma is actually PAINTING, read from the post-`nodeReducer`
+   * display cache — NOT the graphology `hidden` attribute. Click-to-isolate hides
+   * non-neighborhood nodes by setting `isolateState: 'out'`, which the reducer
+   * turns into `hidden` at render time WITHOUT touching the graphology attribute;
+   * `getVisibleNodes()` (which reads that attribute) is therefore blind to isolate,
+   * so isolate assertions must read the same cache the canvas paints from.
+   */
+  async renderedNodeIds(): Promise<string[]> {
+    return this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sigma = (window as any).__pfSigma;
+      const ids: string[] = [];
+      if (!graph?.forEachNode || !sigma?.getNodeDisplayData) return ids;
+      graph.forEachNode((id: string) => {
+        if (sigma.getNodeDisplayData(id)?.hidden !== true) ids.push(id);
+      });
+      // Code-unit compare (not localeCompare) — deterministic across
+      // machines/ICU builds; see waitForStableLayout.
+      return ids.sort((a, b) => {
+        if (a < b) return -1;
+        return a > b ? 1 : 0;
+      });
+    });
+  }
+
+  /** Whether Sigma is currently painting `nodeId` (post-`nodeReducer`). */
+  async isNodeRendered(nodeId: string): Promise<boolean> {
+    return (await this.renderedNodeIds()).includes(nodeId);
+  }
+
+  /** A node's `isolateState` overlay attribute (`'in' | 'out' | null`). */
+  async isolateStateOf(nodeId: string): Promise<string | null> {
+    return this.page.evaluate((id) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      if (!graph?.hasNode?.(id)) return null;
+      return (graph.getNodeAttribute(id, 'isolateState') ?? null) as
+        | string
+        | null;
+    }, nodeId);
+  }
+
+  /** Enter graph mode via the Classic/Graph toggle. */
   async enter(): Promise<void> {
     const toggle = this.page.locator('[data-testid="view-mode-graph"]');
     await toggle.waitFor({ state: 'visible', timeout: 15_000 });
@@ -39,8 +204,6 @@ export class GraphModePage extends BasePage {
       await toggle.click();
     }
     await this.canvas.waitFor({ timeout: 15_000 });
-    // Deterministic seed filter for assertions
-    await this.page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
   }
 
   /** Return to classic mode via the toggle. */
@@ -54,10 +217,70 @@ export class GraphModePage extends BasePage {
     await this.canvas.waitFor({ timeout: 15_000 });
   }
 
-  async selectViewMode(mode: GraphViewMode): Promise<void> {
+  /** Pick the mode via the sidebar view-mode cards (two modes since 61.6e). */
+  async selectViewMode(mode: 'workRelationships' | 'tagLinked'): Promise<void> {
     await this.page
       .locator(`[data-testid="graph-sidebar-viewmode-${mode}"]`)
       .click();
+  }
+
+  /**
+   * Pick the graph node mode with the segmented Companies|Tags toggle
+   * (Story 61.2). Writes the same store field as `selectViewMode`.
+   */
+  async selectGraphNodeMode(
+    mode: 'workRelationships' | 'tagLinked'
+  ): Promise<void> {
+    const testId =
+      mode === 'tagLinked'
+        ? 'graph-mode-toggle-tags'
+        : 'graph-mode-toggle-companies';
+    const option = this.page.locator(`[data-testid="${testId}"]`);
+    await option.waitFor({ state: 'visible' });
+    // On narrow CI windows the node-detail overlay can physically cover the
+    // mode toggle and intercept the click. Close it via its X button first —
+    // the realistic user action, and unlike Escape (#719: one Escape clears
+    // isolation + focus + overlay together) it preserves the focus state the
+    // mode-switch tests are asserting on.
+    if (await this.nodeDetailOverlay.isVisible().catch(() => false)) {
+      await this.nodeDetailOverlay
+        .locator('[data-testid="node-detail-close"]')
+        .click();
+      await this.nodeDetailOverlay.waitFor({ state: 'hidden', timeout: 5000 });
+    }
+    await option.click();
+    // Confirm the click landed. Without this a missed click surfaces later as
+    // an unrelated timeout in whatever assertion follows.
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  /** Distinct relation types of every edge whose endpoints are both visible. */
+  async getVisibleEdgeTypes(): Promise<string[]> {
+    return this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      const types = new Set<string>();
+      if (!graph) return [] as string[];
+      graph.forEachEdge(
+        (
+          _edge: string,
+          attrs: Record<string, unknown>,
+          src: string,
+          tgt: string
+        ) => {
+          if (attrs.hidden) return;
+          if (graph.getNodeAttribute(src, 'hidden')) return;
+          if (graph.getNodeAttribute(tgt, 'hidden')) return;
+          types.add(String(attrs.relationType));
+        }
+      );
+      // Code-unit compare (not localeCompare) — deterministic across
+      // machines/ICU builds; see waitForStableLayout.
+      return [...types].sort((a, b) => {
+        if (a < b) return -1;
+        return a > b ? 1 : 0;
+      });
+    });
   }
 
   /** Read one node's graphology attributes (null when the node is absent). */
@@ -97,25 +320,6 @@ export class GraphModePage extends BasePage {
         });
       });
       return nodes;
-    });
-  }
-
-  /** Hidden nodes stranded away from the origin (must stay empty — stale
-   * far-flung positions inflate the camera extent past minCameraRatio). */
-  async getStrandedHiddenNodes(): Promise<string[]> {
-    return this.page.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const graph = (window as any).__pfGraph;
-      const stranded: string[] = [];
-      if (!graph?.forEachNode) return stranded;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      graph.forEachNode((id: string, attrs: any) => {
-        if (!attrs.hidden) return;
-        if (Math.abs(attrs.x ?? 0) > 1 || Math.abs(attrs.y ?? 0) > 1) {
-          stranded.push(id);
-        }
-      });
-      return stranded;
     });
   }
 
@@ -161,7 +365,7 @@ export class GraphModePage extends BasePage {
         { timeout: 30_000, intervals: [500] }
       )
       .toBe(true);
-    await this.page.waitForTimeout(1500);
+    await this.waitForStableLayout();
   }
 
   /** Wait until a node exists and is visible in the current layout. */
@@ -226,7 +430,6 @@ export class GraphModePage extends BasePage {
         };
       }, nodeId);
 
-    let last = { x: 0, y: 0 };
     for (let attempt = 0; attempt < 8; attempt++) {
       await center();
       // graphToViewport reads a per-frame matrix — wait for a render frame.
@@ -234,53 +437,24 @@ export class GraphModePage extends BasePage {
       const m1 = await measure();
       await this.page.waitForTimeout(300);
       const m2 = await measure();
-      last = m2;
       const stable = Math.abs(m1.x - m2.x) < 1 && Math.abs(m1.y - m2.y) < 1;
       const centeringHeld = Math.abs(m2.ratio - CLICK_RATIO) < 0.001;
       if (stable && centeringHeld) return { x: m2.x, y: m2.y };
     }
-    return last;
+    // Never hand back a possibly-stale position — a click at stale
+    // coordinates hits the wrong node (or empty canvas) and produces a
+    // far-harder-to-debug downstream failure than an explicit throw here.
+    throw new Error(
+      `nodeScreenPosition(${nodeId}): camera centering never stabilized after 8 attempts`
+    );
   }
 
   /** Double-click a node with a fast (real-user) click cadence — the first
-   * click starts an async expansion that can reposition nodes, so the second
-   * click must land before that fetch resolves. */
+   * click focuses the node, which animates the camera and can move it under
+   * the pointer, so the second click must land before that animation runs. */
   async doubleClickNode(nodeId: string): Promise<void> {
     const pos = await this.nodeScreenPosition(nodeId);
     await this.page.mouse.dblclick(pos.x, pos.y);
-  }
-
-  /** Click a node until its `expanded` flag flips, falling back to the sigma
-   * event after 3 attempts (camera animations can steal a click mid-frame). */
-  async expandNode(nodeId: string): Promise<void> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const pos = await this.nodeScreenPosition(nodeId);
-      await this.page.mouse.click(pos.x, pos.y);
-      try {
-        await expect
-          .poll(
-            async () => (await this.getNodeAttrs(nodeId))?.expanded === true,
-            { timeout: 5_000, intervals: [400] }
-          )
-          .toBe(true);
-        await this.dismissNodeDetailOverlay();
-        return;
-      } catch {
-        // retry — the click may have landed mid camera animation
-      }
-    }
-    // Deterministic fallback: fire sigma's clickNode event directly.
-    await this.page.evaluate((id) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__pfSigma.emit('clickNode', { node: id });
-    }, nodeId);
-    await expect
-      .poll(async () => (await this.getNodeAttrs(nodeId))?.expanded === true, {
-        timeout: 10_000,
-        intervals: [400],
-      })
-      .toBe(true);
-    await this.dismissNodeDetailOverlay();
   }
 
   /** Close the node detail overlay a single click leaves behind. */

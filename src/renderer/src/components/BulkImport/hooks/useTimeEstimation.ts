@@ -5,8 +5,8 @@
  */
 
 interface ImportProgress {
-  total_rows: number;
-  processed_rows: number;
+  totalRows: number;
+  processedRows: number;
 }
 
 export const formatElapsedTime = (ms: number): string => {
@@ -24,13 +24,13 @@ export const useTimeEstimation = (
   progress: ImportProgress | null,
   startTime: number | null
 ): string => {
-  if (!progress || !startTime || progress.processed_rows === 0) {
+  if (!progress || !startTime || progress.processedRows === 0) {
     return 'Calculating...';
   }
 
   const elapsed = Date.now() - startTime;
-  const rowsRemaining = progress.total_rows - progress.processed_rows;
-  const avgTimePerRow = elapsed / progress.processed_rows;
+  const rowsRemaining = progress.totalRows - progress.processedRows;
+  const avgTimePerRow = elapsed / progress.processedRows;
   const estimatedMs = rowsRemaining * avgTimePerRow;
 
   return formatElapsedTime(estimatedMs);
@@ -39,6 +39,6 @@ export const useTimeEstimation = (
 export const getProgressPercentage = (
   progress: ImportProgress | null
 ): number => {
-  if (!progress || progress.total_rows === 0) return 0;
-  return Math.round((progress.processed_rows / progress.total_rows) * 100);
+  if (!progress || progress.totalRows === 0) return 0;
+  return Math.round((progress.processedRows / progress.totalRows) * 100);
 };

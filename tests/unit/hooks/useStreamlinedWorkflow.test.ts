@@ -4,6 +4,7 @@ import {
   useStreamlinedWorkflow,
   computeEmailDiff,
   computePhoneDiff,
+  toBackendStreamlinedData,
 } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
 import { useUnifiedMutation } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 import type {
@@ -60,6 +61,28 @@ describe('useStreamlinedWorkflow', () => {
     skipDuplicateCheck: false,
     skipCompanyExtraction: false,
     createMissingCompanies: true,
+  };
+
+  // Hand-written backend shape of sampleContactData — every submit path
+  // (createContact, handleConfirmationProceed, handleMergeSkip,
+  // handleCompanyConfirmation) must send THIS, never the raw camelCase
+  // form data, or the backend Zod schema rejects the payload.
+  const sampleBackendData = {
+    first_name: 'Roger',
+    last_name: 'Fedrer',
+    job_title: 'Tennis Player',
+    company: 'ATP',
+    notes: '',
+    linkedin_url: '',
+    emails: [
+      {
+        address: 'roger.fedrer@example.com',
+        is_primary: true,
+        type: 'work',
+        is_verified: false,
+      },
+    ],
+    phones: [],
   };
 
   describe('createContact', () => {
@@ -504,11 +527,12 @@ describe('useStreamlinedWorkflow', () => {
         );
       });
 
+      // Must submit the TRANSFORMED backend shape, not the raw form data
       expect(mockMutate).toHaveBeenCalledWith({
         entityType: 'contact',
         operation: 'create',
         data: {
-          streamlinedData: sampleContactData,
+          streamlinedData: sampleBackendData,
           workflowOptions: {
             ...sampleWorkflowOptions,
             skipDuplicateCheck: true,
@@ -547,8 +571,9 @@ describe('useStreamlinedWorkflow', () => {
           { value: 'roger.fedrer@example.com', isPrimary: false },
           { value: 'roger.federer@atp.com', isPrimary: true },
         ],
+        phones: [],
         jobTitle: 'Tennis Player',
-        company: 'ATP',
+        companyName: 'ATP',
       };
 
       const mockResult = {
@@ -567,11 +592,35 @@ describe('useStreamlinedWorkflow', () => {
         );
       });
 
+      // Merged data from StreamlinedMergeDialog is camelCase form data;
+      // the hook must transform it to the backend shape before submit.
       expect(mockMutate).toHaveBeenCalledWith({
         entityType: 'contact',
         operation: 'create',
         data: {
-          streamlinedData: mergedData,
+          streamlinedData: {
+            first_name: 'Roger',
+            last_name: 'Federer',
+            job_title: 'Tennis Player',
+            company: 'ATP',
+            notes: '',
+            linkedin_url: '',
+            emails: [
+              {
+                address: 'roger.fedrer@example.com',
+                is_primary: false,
+                type: 'work',
+                is_verified: false,
+              },
+              {
+                address: 'roger.federer@atp.com',
+                is_primary: true,
+                type: 'work',
+                is_verified: false,
+              },
+            ],
+            phones: [],
+          },
           workflowOptions: {
             ...sampleWorkflowOptions,
             skipDuplicateCheck: true,
@@ -627,7 +676,10 @@ describe('useStreamlinedWorkflow', () => {
   });
 
   describe('handleMergeSkip', () => {
-    it('should create contact ignoring duplicates', async () => {
+    // Regression: "Create Anyway" used to resubmit the RAW camelCase
+    // formData; the backend Zod schema rejected it (emails need
+    // `address`, not `value`) and the contact was never created.
+    it('should create contact ignoring duplicates, submitting the transformed backend shape', async () => {
       const mockResult = {
         success: true,
         contactId: 'contact-skip-123',
@@ -648,7 +700,7 @@ describe('useStreamlinedWorkflow', () => {
         entityType: 'contact',
         operation: 'create',
         data: {
-          streamlinedData: sampleContactData,
+          streamlinedData: sampleBackendData,
           workflowOptions: {
             ...sampleWorkflowOptions,
             skipDuplicateCheck: true,
@@ -702,7 +754,7 @@ describe('useStreamlinedWorkflow', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision: {
             action: 'create',
             companyName: 'New Company Inc',
@@ -742,7 +794,7 @@ describe('useStreamlinedWorkflow', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision: {
             action: 'select',
             companyId: 'existing-company-456',
@@ -775,7 +827,7 @@ describe('useStreamlinedWorkflow', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision: { action: 'skip' },
           workflowOptions: sampleWorkflowOptions,
         },
@@ -1289,5 +1341,113 @@ describe('computePhoneDiff', () => {
     const current: PhoneEntry[] = [{ value: '', isPrimary: false }];
     const diff = computePhoneDiff(original, current);
     expect(diff.add).toEqual([]);
+  });
+});
+
+describe('toBackendStreamlinedData', () => {
+  it('should map camelCase fields and email/phone entries to the backend shape', () => {
+    const formData: StreamlinedContactData = {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      jobTitle: 'Mathematician',
+      companyName: 'Analytical Engines',
+      notes: 'first programmer',
+      linkedinUrl: 'https://linkedin.com/in/ada',
+      emails: [{ value: 'ada@example.com', isPrimary: true, type: 'personal' }],
+      phones: [{ value: '+41791234567', isPrimary: true, type: 'work' }],
+    };
+
+    expect(toBackendStreamlinedData(formData)).toEqual({
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      job_title: 'Mathematician',
+      company: 'Analytical Engines',
+      notes: 'first programmer',
+      linkedin_url: 'https://linkedin.com/in/ada',
+      emails: [
+        {
+          address: 'ada@example.com',
+          is_primary: true,
+          type: 'personal',
+          is_verified: false,
+        },
+      ],
+      phones: [
+        {
+          number: '+41791234567',
+          is_primary: true,
+          type: 'work',
+          country_code: '',
+        },
+      ],
+    });
+  });
+
+  it('should filter out empty email and phone rows', () => {
+    const formData: StreamlinedContactData = {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      emails: [
+        { value: '', isPrimary: false },
+        { value: 'kept@example.com', isPrimary: false },
+      ],
+      phones: [{ value: '', isPrimary: false }],
+    };
+
+    const result = toBackendStreamlinedData(formData);
+    expect(result.emails).toEqual([
+      {
+        address: 'kept@example.com',
+        is_primary: false,
+        type: 'work',
+        is_verified: false,
+      },
+    ]);
+    expect(result.phones).toEqual([]);
+  });
+
+  it('should apply defaults for missing optional fields and entry types', () => {
+    const formData = {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      emails: [{ value: 'ada@example.com', isPrimary: false }],
+      phones: [{ value: '+123', isPrimary: false }],
+    } as StreamlinedContactData;
+
+    expect(toBackendStreamlinedData(formData)).toEqual({
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      job_title: '',
+      company: '',
+      notes: '',
+      linkedin_url: '',
+      emails: [
+        {
+          address: 'ada@example.com',
+          is_primary: false,
+          type: 'work',
+          is_verified: false,
+        },
+      ],
+      phones: [
+        {
+          number: '+123',
+          is_primary: false,
+          type: 'mobile',
+          country_code: '',
+        },
+      ],
+    });
+  });
+
+  it('should tolerate absent emails/phones arrays', () => {
+    const formData = {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    } as StreamlinedContactData;
+
+    const result = toBackendStreamlinedData(formData);
+    expect(result.emails).toEqual([]);
+    expect(result.phones).toEqual([]);
   });
 });

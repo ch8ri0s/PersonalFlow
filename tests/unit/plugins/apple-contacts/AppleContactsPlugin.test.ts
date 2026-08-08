@@ -120,6 +120,9 @@ vi.mock(
         engine: { run: vi.fn() },
         connector: { upload: vi.fn(), deleteRemote: vi.fn() },
         tokenStore: { load: vi.fn(), save: vi.fn() },
+        refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+        // Story 53.7 review P4: the broadcast gate reads this per run.
+        conflictSink: { autoResolvedCount: 0 },
       });
     }),
     runAppleSyncOnce: vi.fn().mockResolvedValue({
@@ -129,6 +132,7 @@ vi.mock(
       failed: 0,
       aborted: null,
     }),
+    makeDefaultEntityResolver: vi.fn(() => ({ resolveEntityId: vi.fn() })),
     wireChangeNotificationTrigger: vi.fn(() => vi.fn()),
   })
 );
@@ -155,10 +159,7 @@ vi.mock('../../../../src/utils/PlatformChecker', () => ({
 }));
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
-import {
-  runAppleSyncOnce,
-  wireChangeNotificationTrigger,
-} from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import { runAppleSyncOnce } from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
 import { createAppleChangeHistoryBridge } from '../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
@@ -179,6 +180,7 @@ function createMockElectronContext(
     searchService: {} as any,
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
+    onEntityChange: vi.fn(() => vi.fn()) as any,
     ipcFactory: ipcFactory as any,
     settingsService: {
       getSetting: vi.fn().mockResolvedValue({ success: false }),
@@ -476,44 +478,149 @@ describe('AppleContactsPlugin', () => {
       expect(result).toEqual({ success: true, data: { total: 0 } });
       expect(sendToRenderer).not.toHaveBeenCalled();
     });
+
+    // Review P4 (MED): a prefer_local/prefer_remote policy run mutates
+    // contact data via PolicyDrivenConflictSink.record() while only
+    // incrementing summary.conflicts (never summary.applied) -- gating the
+    // broadcast on applied > 0 alone silently dropped it for every
+    // auto-resolved conflict.
+    it('broadcasts kg:change when applied === 0 but a conflict was auto-resolved this run', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      mocks.composeEngineImpl = () =>
+        Promise.resolve({
+          engine: { run: vi.fn() },
+          connector: { upload: vi.fn(), deleteRemote: vi.fn() },
+          tokenStore: { load: vi.fn(), save: vi.fn() },
+          refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+          conflictSink: { autoResolvedCount: 1 },
+        });
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 0,
+        conflicts: 1,
+        skipped: 0,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 1 } });
+      expect(sendToRenderer).toHaveBeenCalledTimes(1);
+      expect(sendToRenderer).toHaveBeenCalledWith('kg:change', {
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'apple-sync',
+      });
+    });
+
+    it('does not broadcast a review-only run that left a conflict open (no auto-resolution)', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      // Default composeEngineImpl composition's conflictSink.autoResolvedCount
+      // stays 0 -- nothing was auto-resolved, the conflict is just open.
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 0,
+        conflicts: 1,
+        skipped: 0,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 1 } });
+      expect(sendToRenderer).not.toHaveBeenCalled();
+    });
   });
 
-  describe('change-watch dead-wiring pin (test-debt review GAP 2)', () => {
-    // GAP 2 pin: onLoad wires the bridge's 'changed' ping to the scheduler
-    // (wireChangeNotificationTrigger), but it never calls
-    // `engineBridge.enable()` — so the native CNContactStoreDidChange watch
-    // never starts and 'changed' can never fire in production. External
-    // Apple edits arrive ONLY via the poll interval until 53.7 enables the
-    // bridge. Note also: KG edits currently bypass the engine's decision
-    // table (write-back queue → connector.upload), so two-sided edits
-    // resolve remote-wins today.
-    // TODO(53.7): flip this pin — assert enable() IS called once Story 53.7
-    // turns the change watch on.
-    it('PIN: onLoad wires the changed-ping listener but never calls engineBridge.enable()', async () => {
+  describe('KG-edit tap + live change watch (Story 53.7 AC1/AC4)', () => {
+    function setupDarwin(): void {
       Object.defineProperty(process, 'platform', {
         value: 'darwin',
         writable: true,
         configurable: true,
       });
+    }
 
+    /** Capture the bridge instance the plugin builds so we can assert enable(). */
+    function captureBridge(): { getEnable: () => any; getOn: () => any } {
+      const bridge = {
+        getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
+        on: vi.fn(),
+        off: vi.fn(),
+        enable: vi.fn().mockResolvedValue(undefined),
+        disable: vi.fn().mockResolvedValue(undefined),
+      };
+      vi.mocked(createAppleChangeHistoryBridge).mockReturnValue(bridge as any);
+      return { getEnable: () => bridge.enable, getOn: () => bridge.on };
+    }
+
+    it('subscribes the tap via ctx.onEntityChange and unsubscribes on unload', async () => {
+      setupDarwin();
+      const unsubscribe = vi.fn();
+      const onEntityChange = vi.fn(() => unsubscribe);
       const plugin = new AppleContactsPlugin();
-      const ctx = createMockElectronContext();
+      const ctx = createMockElectronContext({ onEntityChange } as any);
 
       await plugin.onLoad(ctx);
+      expect(onEntityChange).toHaveBeenCalledTimes(1);
+      expect(typeof onEntityChange.mock.calls[0][0]).toBe('function');
 
-      const bridgeFactory = vi.mocked(createAppleChangeHistoryBridge);
-      expect(bridgeFactory).toHaveBeenCalledTimes(1); // ONE bridge backs feed + ping
-      const bridge = bridgeFactory.mock.results[0].value as {
-        enable: ReturnType<typeof vi.fn>;
-      };
+      await plugin.onUnload();
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
 
-      // The listener wiring IS live…
-      expect(vi.mocked(wireChangeNotificationTrigger)).toHaveBeenCalledWith(
-        bridge,
-        expect.anything()
-      );
-      // …but the watch that would emit 'changed' is never enabled (pin).
-      expect(bridge.enable).not.toHaveBeenCalled();
+    it('enables the change-history watch when Contacts permission is granted', async () => {
+      setupDarwin();
+      const { getEnable, getOn } = captureBridge();
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { connected: true } }),
+        getPermissionStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { status: 'authorized' } }),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      await plugin.onLoad(createMockElectronContext());
+
+      expect(getEnable()).toHaveBeenCalledTimes(1);
+      // The 'changed' listener is wired to the debounced trigger.
+      expect(getOn()).toHaveBeenCalledWith('changed', expect.any(Function));
+    });
+
+    it('degrades to poll-only (no watch) when permission is denied', async () => {
+      setupDarwin();
+      const { getEnable } = captureBridge();
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { connected: true } }),
+        getPermissionStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { status: 'denied' } }),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      await plugin.onLoad(createMockElectronContext());
+
+      expect(getEnable()).not.toHaveBeenCalled();
     });
   });
 

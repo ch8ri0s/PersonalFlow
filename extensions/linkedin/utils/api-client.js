@@ -13,7 +13,10 @@ import {
   REQUEST_TIMEOUT_MS,
   STORAGE_KEYS,
   MAX_QUEUE_SIZE,
+  HEALTH_BACKOFF_BASE_MS,
+  HEALTH_BACKOFF_MAX_MS,
 } from './constants.js';
+import { recordOverflow, getDiagnosticsSnapshot } from './telemetry.js';
 
 /**
  * Get the configured port from storage (default: 8080)
@@ -301,6 +304,137 @@ export async function checkDuplicate(linkedinUrl) {
   }
 }
 
+// --- Story 57.2: diagnostics push, change detection, connectivity backoff ---
+
+/**
+ * Fingerprint of the last snapshot the app ACCEPTED. Every field in the
+ * snapshot only changes when something actually happened (no wall-clock
+ * field ticks on its own), so a stable stringification is a sound
+ * change key.
+ */
+async function readDiagnosticsFingerprint() {
+  try {
+    const result = await chrome.storage.local.get(
+      STORAGE_KEYS.DIAGNOSTICS_FINGERPRINT
+    );
+    const raw = result[STORAGE_KEYS.DIAGNOSTICS_FINGERPRINT];
+    return typeof raw === 'string' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeDiagnosticsFingerprint(fingerprint) {
+  try {
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.DIAGNOSTICS_FINGERPRINT]: fingerprint,
+    });
+  } catch {
+    // Best-effort — a missed write just means one redundant push later.
+  }
+}
+
+async function readBackoffState() {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.HEALTH_BACKOFF);
+    const raw = result[STORAGE_KEYS.HEALTH_BACKOFF];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    return {
+      failures: Number.isFinite(raw.failures) ? raw.failures : 0,
+      nextAttemptAt: Number.isFinite(raw.nextAttemptAt) ? raw.nextAttemptAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when a previous health check failed recently enough that this alarm
+ * tick should be skipped entirely — no port walk, no timeouts, no service
+ * worker wake-up work. Keeps an idle browser from probing a non-running app
+ * every 60s for the whole session.
+ */
+export async function isConnectivityBackoffActive(now = Date.now()) {
+  const state = await readBackoffState();
+  return !!state && state.nextAttemptAt > now;
+}
+
+/**
+ * Record the outcome of a health check: reset on success, otherwise grow
+ * the skip window exponentially up to HEALTH_BACKOFF_MAX_MS.
+ */
+export async function recordConnectivityOutcome(connected, now = Date.now()) {
+  try {
+    if (connected) {
+      await chrome.storage.local.remove(STORAGE_KEYS.HEALTH_BACKOFF);
+      return;
+    }
+    const state = (await readBackoffState()) || { failures: 0 };
+    const failures = state.failures + 1;
+    const delay = Math.min(
+      HEALTH_BACKOFF_BASE_MS * 2 ** (failures - 1),
+      HEALTH_BACKOFF_MAX_MS
+    );
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.HEALTH_BACKOFF]: { failures, nextAttemptAt: now + delay },
+    });
+  } catch {
+    // Best-effort — losing the backoff state only costs an extra probe.
+  }
+}
+
+/**
+ * Story 57.2 — push the aggregate capture-diagnostics snapshot to the app.
+ *
+ * The app IS the HTTP server here and cannot read chrome.storage.local, so
+ * the only direction that exists is this extension→app PUSH. Fully
+ * best-effort: every failure (app offline, 4xx/5xx, storage read error,
+ * abort) is swallowed. This must NEVER throw and never block a capture.
+ *
+ * Change detection comes FIRST, before any network work: an idle extension
+ * produces a byte-identical snapshot on every alarm tick, and each landed
+ * push costs the app several DB round-trips plus a plugin-wide entity-event
+ * fan-out. When nothing changed we skip the health check, the token
+ * refresh, and the POST alike.
+ *
+ * Pass `{ health }` to reuse a health check the caller already performed.
+ * Returns { reported, skipped? } for callers/tests that care.
+ */
+export async function reportDiagnostics(options = {}) {
+  try {
+    const snapshot = await getDiagnosticsSnapshot();
+    const fingerprint = JSON.stringify(snapshot);
+    if ((await readDiagnosticsFingerprint()) === fingerprint) {
+      return { reported: false, skipped: 'unchanged' };
+    }
+
+    const health = options.health || (await checkHealth());
+    if (!health.connected) return { reported: false };
+
+    const response = await authenticatedFetch(health.port, '/diagnostics', {
+      method: 'POST',
+      body: JSON.stringify(snapshot),
+    });
+
+    if (!response?.ok) {
+      // Never silent: a persistently rejected snapshot (e.g. a malformed
+      // counter that fails the app's schema) would otherwise disable
+      // diagnostics forever with no trace on either side.
+      console.warn(
+        '[PersonalFLOW] Diagnostics push rejected:',
+        response?.status
+      );
+      return { reported: false };
+    }
+
+    await writeDiagnosticsFingerprint(fingerprint);
+    return { reported: true };
+  } catch {
+    // Best-effort: diagnostics reporting must never surface an error.
+    return { reported: false };
+  }
+}
+
 /**
  * Send contact via deep link (launches PersonalFLOW if not running)
  */
@@ -346,13 +480,31 @@ export function launchApp() {
 }
 
 /**
- * Queue contacts for later sync (when PersonalFLOW comes online)
+ * Queue contacts for later sync (when PersonalFLOW comes online).
+ * Exported for unit testing (Story 57.1) — production callers stay internal.
  */
-async function queueContacts(contacts) {
+export async function queueContacts(contacts) {
   const result = await chrome.storage.local.get(STORAGE_KEYS.QUEUE);
-  const queue = result[STORAGE_KEYS.QUEUE] || [];
+  const queue = Array.isArray(result[STORAGE_KEYS.QUEUE])
+    ? result[STORAGE_KEYS.QUEUE]
+    : [];
+
+  // Story 57.1 (UU-12): the newest-wins slice below silently discards the
+  // oldest items past the cap. Compute the loss, but only RECORD it after
+  // the queue write succeeds — so totalDropped never claims drops that
+  // didn't actually happen if the storage write throws.
+  const dropped = Math.max(0, queue.length + contacts.length - MAX_QUEUE_SIZE);
+
   const newQueue = [...queue, ...contacts].slice(-MAX_QUEUE_SIZE);
   await chrome.storage.local.set({ [STORAGE_KEYS.QUEUE]: newQueue });
+
+  if (dropped > 0) {
+    try {
+      await recordOverflow(dropped);
+    } catch {
+      // Best-effort — overflow accounting must never block queueing
+    }
+  }
 }
 
 /**

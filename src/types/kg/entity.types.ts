@@ -143,6 +143,14 @@ export interface EntityQueryFilter {
    * to `stalenessCutoffIso(new Date())` when omitted but the flag is set.
    */
   verification_stale_before?: string;
+  /**
+   * Contacts-page company filter (`?company=` URL param): match entities with
+   * a `works_at` relation row (relation `is_current = 1`) to this company.
+   * Same "works at company X" semantics as `company:getContacts` — employment
+   * currency in relation properties is NOT consulted, so former employees
+   * (row still current) match, mirroring the company detail Contacts tab.
+   */
+  company_id?: string;
 }
 
 export interface EntityQueryOptions {

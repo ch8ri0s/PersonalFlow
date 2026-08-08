@@ -17,7 +17,6 @@ import {
   Briefcase,
   Globe,
   Tag,
-  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
@@ -30,6 +29,8 @@ import {
   kgEntityClient,
 } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
+import { NodeDetailMemberList } from './NodeDetailMemberList';
+import type { ContactSummary } from './NodeDetailMemberList';
 
 interface EntityData {
   id: string;
@@ -61,12 +62,20 @@ interface EntityData {
 
 interface NodeDetailOverlayProps {
   entityId: string;
-}
-
-interface ContactSummary {
-  id: string;
-  firstName?: string;
-  lastName?: string;
+  /**
+   * Entity type of the clicked graph node (from the node's own attributes,
+   * via the store). Hydrated Company responses carry no `entityType` and
+   * their `type` field is a BUSINESS field (company category, often null) —
+   * shape-sniffing the response misresolves every Company to 'Contact', so
+   * the caller's known type must win when provided.
+   */
+  knownEntityType?: string | null;
+  /** Hop focus to a listed member (Story 61.4). */
+  onFocusMember?: (contactId: string) => void;
+  /** Post-`nodeReducer` visibility probe for the member list (Story 61.4). */
+  isMemberVisible?: (contactId: string) => boolean;
+  /** Re-render signal for the ref-pulled probe (Story 61.4). */
+  graphRevision?: number;
 }
 
 interface EntityBatchRow {
@@ -189,28 +198,8 @@ function getContactRows(entity: EntityData): InfoRow[] {
   return rows;
 }
 
-/** Append a "N — name, name, name +M" contacts row (companies list their
- * employees, tags their tagged contacts). No-op when there are none. */
-function pushContactsRow(rows: InfoRow[], contacts: ContactSummary[]): void {
-  if (contacts.length === 0) return;
-  const preview = contacts.slice(0, 3).map((c) => {
-    const first = c.firstName ?? '';
-    const last = c.lastName ?? '';
-    return `${first} ${last}`.trim() || 'Unknown';
-  });
-  const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
-  rows.push({
-    icon: <Users size={13} />,
-    label: 'Contacts',
-    value: `${contacts.length} — ${preview.join(', ')}${more}`,
-  });
-}
-
 /** Build info rows for a company entity */
-function getCompanyRows(
-  entity: EntityData,
-  contacts: ContactSummary[]
-): InfoRow[] {
+function getCompanyRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -221,12 +210,11 @@ function getCompanyRows(
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
-  pushContactsRow(rows, contacts);
   return rows;
 }
 
 /** Build info rows for a tag entity */
-function getTagRows(entity: EntityData, contacts: ContactSummary[]): InfoRow[] {
+function getTagRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -234,27 +222,31 @@ function getTagRows(entity: EntityData, contacts: ContactSummary[]): InfoRow[] {
     'Description',
     getProp(entity, 'description')
   );
-  pushContactsRow(rows, contacts);
   return rows;
 }
 
-/** Build info rows based on entity type */
-function getInfoRows(
-  entity: EntityData,
-  resolvedType: string,
-  contacts: ContactSummary[]
-): InfoRow[] {
+/**
+ * Build info rows based on entity type. Members are NOT an info row any more:
+ * the flattened "N — a, b, c +M" string was unclickable, so Company and Tag
+ * members render through `NodeDetailMemberList` instead (Story 61.4).
+ */
+function getInfoRows(entity: EntityData, resolvedType: string): InfoRow[] {
   const type = resolvedType.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
-  if (type === 'company') return getCompanyRows(entity, contacts);
-  if (type === 'tag') return getTagRows(entity, contacts);
+  if (type === 'company') return getCompanyRows(entity);
+  if (type === 'tag') return getTagRows(entity);
   return [];
 }
+
+/** Entity types whose detail card lists member contacts. */
+const MEMBER_LIST_TYPES = new Set(['company', 'tag']);
 
 /** Content area rendered after entity loads (or fails to load). */
 const NodeDetailContent: React.FC<{
   entity: EntityData | null;
   infoRows: InfoRow[];
+  /** Rendered below the info rows for Company / Tag cards (Story 61.4). */
+  memberList?: React.ReactNode;
   onOpenInClassic: () => void;
   notFoundLabel: string;
   openInClassicLabel: string;
@@ -262,6 +254,7 @@ const NodeDetailContent: React.FC<{
 }> = ({
   entity,
   infoRows,
+  memberList,
   onOpenInClassic,
   notFoundLabel,
   openInClassicLabel,
@@ -293,9 +286,13 @@ const NodeDetailContent: React.FC<{
     );
   }
 
+  // A Company with no other properties still has a card worth showing when it
+  // carries a member list — so "nothing to show" must consider both.
+  const hasContent = infoRows.length > 0 || memberList != null;
+
   return (
     <>
-      {infoRows.length > 0 ? (
+      {infoRows.length > 0 && (
         <div className="px-3 py-2.5 space-y-1.5">
           {infoRows.map((row) => (
             <div key={row.label} className="flex items-start gap-2 text-xs">
@@ -306,7 +303,9 @@ const NodeDetailContent: React.FC<{
             </div>
           ))}
         </div>
-      ) : (
+      )}
+      {memberList}
+      {!hasContent && (
         <div className="px-3 py-3 text-xs text-muted-foreground">
           {notFoundLabel}
         </div>
@@ -318,6 +317,10 @@ const NodeDetailContent: React.FC<{
 
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   entityId,
+  knownEntityType,
+  onFocusMember,
+  isMemberVisible,
+  graphRevision,
 }) => {
   const { tGraphMode } = useTranslation();
   const navigate = useNavigate();
@@ -336,10 +339,14 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           const data = result.data as EntityData;
-          // Hydrated contact/company responses carry `entityType`; raw
-          // entity rows (Tag, …) carry `type` — normalize so type-specific
-          // rendering and routing work for every node.
-          const resolvedType = data.entityType ?? data.type ?? 'Contact';
+          // The clicked node's own type (via the store) wins: hydrated
+          // Company responses carry no `entityType`, and their `type` is a
+          // business field (often null) — sniffing the response shape
+          // misresolves Companies to 'Contact'. Fall back to the response
+          // fields only when the caller didn't know the type (raw Tag rows
+          // carry `type`).
+          const resolvedType =
+            knownEntityType ?? data.entityType ?? data.type ?? 'Contact';
           setEntity({ ...data, entityType: resolvedType });
           if (resolvedType.toLowerCase() === 'company') {
             setCompanyContacts(
@@ -365,7 +372,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     };
 
     fetchEntity();
-  }, [entityId]);
+  }, [entityId, knownEntityType]);
 
   const handleOpenInClassic = () => {
     switchToClassic();
@@ -386,9 +393,9 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity
-    ? getInfoRows(entity, entityType, companyContacts)
-    : [];
+  const infoRows = entity ? getInfoRows(entity, entityType) : [];
+  const showMemberList =
+    entity !== null && MEMBER_LIST_TYPES.has(entityType.toLowerCase());
   // Tags/Meetings/Notes have no classic detail page — "Open in Classic"
   // would land on NotFound, so hide it for those types.
   const canOpenInClassic = ['contact', 'company', 'email', 'phone'].includes(
@@ -426,9 +433,11 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           </span>
         </div>
         <button
+          type="button"
           onClick={closeNodeDetail}
           className="text-muted-foreground hover:text-foreground shrink-0 ml-2"
           aria-label={tGraphMode('nodeDetail.close')}
+          data-testid="node-detail-close"
         >
           <X size={14} />
         </button>
@@ -443,6 +452,16 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         <NodeDetailContent
           entity={entity}
           infoRows={infoRows}
+          memberList={
+            showMemberList ? (
+              <NodeDetailMemberList
+                members={companyContacts}
+                onFocusMember={onFocusMember}
+                isMemberVisible={isMemberVisible}
+                graphRevision={graphRevision}
+              />
+            ) : undefined
+          }
           onOpenInClassic={handleOpenInClassic}
           notFoundLabel={tGraphMode('nodeDetail.notFound')}
           openInClassicLabel={tGraphMode('nodeDetail.openInClassic')}

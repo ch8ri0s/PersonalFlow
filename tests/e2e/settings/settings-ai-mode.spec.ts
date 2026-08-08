@@ -65,9 +65,21 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
       mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
     ).toHaveAttribute('data-active', 'false');
 
-    // Persistence: navigate away and back
+    // Persistence step 1: navigate away and back — forces a remount that
+    // re-reads the mode from the backend.
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.navigateTo('contacts');
+    await settingsPage.navigate();
+    await settingsPage.clickTab('aiProviders');
+
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
+    ).toHaveAttribute('data-active', 'true');
+
+    // Persistence step 2: reload the renderer entirely. The Electron main
+    // process and SQLite survive the reload, so this proves the mode is
+    // stored in the database, not merely in renderer state.
+    await mainWindow.reload();
     await settingsPage.navigate();
     await settingsPage.clickTab('aiProviders');
 

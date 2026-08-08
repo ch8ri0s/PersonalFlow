@@ -17,7 +17,7 @@
  * `document` listener would eat every Escape in the application).
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
@@ -61,7 +61,7 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
    * state updater, which React re-invokes in StrictMode). */
   const openRef = useRef(false);
 
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const setOpenState = useCallback((next: boolean) => {
     openRef.current = next;
@@ -72,22 +72,34 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
   // (not via a `<div onKeyDown>`, which trips the "non-native interactive
   // element" a11y rule): the container is a plain grouping element with no ARIA
   // role of its own — the trigger `<button>` and panel own the interactions —
-  // so it must not advertise itself as interactive. Behaviour is unchanged:
-  // closing must not also clear the focused node (`useFocusCamera` listens on
-  // `window`) nor eat Escape for the rest of the app, hence `stopPropagation`.
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    const onKeyDown = (event: KeyboardEvent) => {
+  // so it must not advertise itself as interactive. Closing must not also
+  // clear the focused node (`useFocusCamera` listens on `window`) nor eat
+  // Escape for the rest of the app, hence `stopPropagation`.
+  const onContainerKeyDown = useCallback(
+    (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !openRef.current) return;
       event.stopPropagation();
       event.preventDefault();
       setOpenState(false);
       triggerRef.current?.focus();
-    };
-    el.addEventListener('keydown', onKeyDown);
-    return () => el.removeEventListener('keydown', onKeyDown);
-  }, [setOpenState]);
+    },
+    [setOpenState]
+  );
+
+  // Callback ref, NOT a mount-time effect: the component returns `null` until
+  // a hidden count becomes positive, so a `useEffect` with stable deps runs
+  // once with a null containerRef and the listener is never attached (shipped
+  // regression, 2026-08 — Escape then bubbled to the window handlers this
+  // component exists to block). The callback ref tracks the element's real
+  // mount/unmount across those conditional renders.
+  const setContainerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      containerRef.current?.removeEventListener('keydown', onContainerKeyDown);
+      containerRef.current = el;
+      el?.addEventListener('keydown', onContainerKeyDown);
+    },
+    [onContainerKeyDown]
+  );
 
   if (hiddenContactCount <= 0 && hiddenHubCount <= 0) return null;
 
@@ -121,7 +133,7 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
 
   return (
     <div
-      ref={containerRef}
+      ref={setContainerRef}
       data-testid="graph-hidden-count-chip"
       className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2 select-none"
     >

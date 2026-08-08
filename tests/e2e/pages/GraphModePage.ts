@@ -237,6 +237,17 @@ export class GraphModePage extends BasePage {
         : 'graph-mode-toggle-companies';
     const option = this.page.locator(`[data-testid="${testId}"]`);
     await option.waitFor({ state: 'visible' });
+    // On narrow CI windows the node-detail overlay can physically cover the
+    // mode toggle and intercept the click. Close it via its X button first —
+    // the realistic user action, and unlike Escape (#719: one Escape clears
+    // isolation + focus + overlay together) it preserves the focus state the
+    // mode-switch tests are asserting on.
+    if (await this.nodeDetailOverlay.isVisible().catch(() => false)) {
+      await this.nodeDetailOverlay
+        .locator('[data-testid="node-detail-close"]')
+        .click();
+      await this.nodeDetailOverlay.waitFor({ state: 'hidden', timeout: 5000 });
+    }
     await option.click();
     // Confirm the click landed. Without this a missed click surfaces later as
     // an unrelated timeout in whatever assertion follows.

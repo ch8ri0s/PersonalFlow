@@ -107,6 +107,7 @@ export const GraphModeCanvas: React.FC = () => {
         {graphMode.nodeDetailOpen && graphMode.selectedNodeId && (
           <NodeDetailOverlay
             entityId={graphMode.selectedNodeId}
+            knownEntityType={graphMode.selectedNodeEntityType}
             onFocusMember={focusEntity}
             isMemberVisible={isEntityVisible}
             graphRevision={graphRevision}

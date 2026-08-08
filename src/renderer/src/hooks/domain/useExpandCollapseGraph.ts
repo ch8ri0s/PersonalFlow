@@ -228,7 +228,10 @@ export function useExpandCollapseGraph({
    * stamp MUST be read against this, not the live `graphNodeModeRef`: otherwise
    * `syncMirror` counts (say) Tag survivors on a still-mounted Company graph,
    * publishes a bogus `{mode: 'tagLinked', hubSurvivorCount: 0}` summary, and
-   * the empty-state latches before the real Tag graph ever mounts. */
+   * the empty-state latches before the real Tag graph ever mounts.
+   * Stamped by `runDeclutterPolicy` the moment `declutterRanRef` flips true
+   * (and again, idempotently, at layout settle): a survivor summary must never
+   * exist without the mode it was measured under. */
   const seededModeRef = useRef<GraphNodeMode | null>(null);
   const prevGraphRef = useRef<MultiGraph | null>(null);
   if (prevGraphRef.current !== graph) {
@@ -270,6 +273,14 @@ export function useExpandCollapseGraph({
         isFocusedNetworkRef.current
       );
       declutterRanRef.current = true;
+      // Stamp the mode the survivors were measured under IN THE SAME breath
+      // as `declutterRanRef`. Stamping only at layout-settle time
+      // (`finishSeedPopulation`) left a window — declutter ran, chunked
+      // layout still converging — where `syncMirror`'s per-frame calls fell
+      // back to the LIVE mode: a mode toggle during that window published
+      // the old graph's survivors stamped with the new mode, and the
+      // empty-state decision unmounted the canvas on it (Story 61.4).
+      seededModeRef.current = mode;
     },
     []
   );
@@ -417,6 +428,17 @@ export function useExpandCollapseGraph({
     let cancelled = false;
     let chunkedLayoutHandle: { cancel: () => void } | null = null;
 
+    // The mode THIS graph was seeded under, captured synchronously before any
+    // await. A mode toggle flips `graphNodeModeRef` immediately while the
+    // previous mode's seed/edge fetch is still in flight; reading the ref
+    // after an await would then merge edges, run the declutter policy, stamp
+    // `seededModeRef` and file the position cache all under the INCOMING
+    // mode — on the OUTGOING mode's graph. That published a
+    // `{mode: incoming, hubSurvivorCount: 0}` summary the empty-state
+    // decision trusted, unmounting the canvas before the real re-seed ever
+    // landed (Story 61.4 regression).
+    const mode = graphNodeModeRef.current;
+
     // The seed layout is (re)starting — nothing is frozen yet (Story 61.3).
     setMirrorState((prev) =>
       prev.layoutSettled ? { ...prev, layoutSettled: false } : prev
@@ -447,7 +469,7 @@ export function useExpandCollapseGraph({
         mergedMap = seedRelations.relationsBySeedId;
         seedEdgesCompleteRef.current = seedRelations.complete;
 
-        mergeSeedEdges(graph, mergedMap, seedIdSet, graphNodeModeRef.current);
+        mergeSeedEdges(graph, mergedMap, seedIdSet, mode);
       } catch (err) {
         seedEdgesCompleteRef.current = false;
         logger.error('useExpandCollapseGraph: seed edge population failed', {
@@ -456,8 +478,6 @@ export function useExpandCollapseGraph({
       }
 
       if (cancelled) return;
-
-      const mode = graphNodeModeRef.current;
 
       runDeclutterPolicy(graph, seedIdSet, mode);
 
@@ -643,8 +663,13 @@ export function useExpandCollapseGraph({
       }
     });
 
-    // Rerun layout on seed nodes — mode-aware
-    const modeForReset = graphNodeModeRef.current;
+    // Rerun layout on seed nodes — mode-aware. Prefer the mode this graph was
+    // actually SEEDED under: mid mode-switch the live ref already names the
+    // incoming mode while the graph on screen is still the outgoing one, and
+    // re-decluttering it under the incoming policy (then stamping that mode
+    // into the survivor summary) is exactly the poison the seeded-mode stamp
+    // exists to prevent.
+    const modeForReset = seededModeRef.current ?? graphNodeModeRef.current;
 
     // Re-apply the declutter policy after reset (mirrors populateSeedEdges).
     runDeclutterPolicy(graph, seedIdSetForReset, modeForReset);

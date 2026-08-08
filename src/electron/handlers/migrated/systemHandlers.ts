@@ -443,6 +443,43 @@ export function registerSystemHandlers(
       },
     });
     logger.info('🧪 Test-only handler kg:system:resetTestState registered');
+
+    // ===== TEST-ONLY: RAW SQL FOR E2E SEEDING =====
+    // Satellite tables with no production write channel (ai_suggestions,
+    // sync conflicts, ...) need deterministic e2e seeding. Opening a second
+    // better-sqlite3 connection from the test harness is lock-prone and its
+    // module resolution breaks on CI — seed through the app's own live
+    // handle instead. Same double gate as resetTestState: registered only
+    // under NODE_ENV=test / TESTING=true on an unpackaged build, re-checked
+    // at call time; this channel must never ship to users.
+    factory.register({
+      channel: 'kg:system:execTestSql',
+      schema: undefined,
+      handler: async (params: any) => {
+        if (!isTestEnvironment()) {
+          return { success: false, error: 'execTestSql is test-only' };
+        }
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        const { sql, params: sqlParams = [], mode = 'run' } = params ?? {};
+        if (typeof sql !== 'string' || sql.trim() === '') {
+          return { success: false, error: 'sql (non-empty string) required' };
+        }
+        try {
+          const stmt = services.db.db.prepare(sql);
+          const data =
+            mode === 'all'
+              ? stmt.all(...(sqlParams as unknown[]))
+              : stmt.run(...(sqlParams as unknown[]));
+          return { success: true, data };
+        } catch (error: any) {
+          logger.error('kg:system:execTestSql error:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+    logger.info('🧪 Test-only handler kg:system:execTestSql registered');
   }
 
   logger.info('✅ System handlers registered with factory pattern');

@@ -75,10 +75,99 @@ describe('System IPC Handlers', () => {
         'kg:entity:getByType',
         'kg:system:operation',
         'kg:system:storageStats',
-        // Test-only reset channel — registered because the mocked
+        // Test-only channels — registered because the mocked
         // app.isPackaged=false + NODE_ENV=test satisfy isTestEnvironment.
         'kg:system:resetTestState',
+        'kg:system:execTestSql',
       ]);
+    });
+  });
+
+  describe('kg:system:execTestSql Handler (test-only)', () => {
+    const makeStmt = () => ({
+      run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
+      all: vi.fn().mockReturnValue([{ id: 'row-1' }]),
+    });
+
+    it("mode 'run' prepares the SQL on the live handle and returns run info", async () => {
+      const stmt = makeStmt();
+      (mockServices as any).db = {
+        db: { prepare: vi.fn().mockReturnValue(stmt) },
+      };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' },
+        {} as any,
+        {} as any
+      );
+
+      expect(res).toEqual({
+        success: true,
+        data: { changes: 1, lastInsertRowid: 7 },
+      });
+      expect((mockServices as any).db.db.prepare).toHaveBeenCalledWith(
+        'INSERT INTO t (a) VALUES (?)'
+      );
+      expect(stmt.run).toHaveBeenCalledWith('x');
+      expect(stmt.all).not.toHaveBeenCalled();
+    });
+
+    it("mode 'all' returns rows", async () => {
+      const stmt = makeStmt();
+      (mockServices as any).db = {
+        db: { prepare: vi.fn().mockReturnValue(stmt) },
+      };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'SELECT * FROM t WHERE a = ?', params: ['x'], mode: 'all' },
+        {} as any,
+        {} as any
+      );
+
+      expect(res).toEqual({ success: true, data: [{ id: 'row-1' }] });
+      expect(stmt.all).toHaveBeenCalledWith('x');
+      expect(stmt.run).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing/empty sql string', async () => {
+      (mockServices as any).db = { db: { prepare: vi.fn() } };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({}, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+      expect(await handler({ sql: '   ' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+    });
+
+    it('fails when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({ sql: 'SELECT 1' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'Database not available',
+      });
+    });
+
+    it('refuses at call time when the env is no longer a test env', async () => {
+      const savedNodeEnv = process.env.NODE_ENV;
+      const savedTesting = process.env.TESTING;
+      process.env.NODE_ENV = 'production';
+      delete process.env.TESTING;
+      try {
+        (mockServices as any).db = { db: { prepare: vi.fn() } };
+        const handler = registeredHandlers.get(
+          'kg:system:execTestSql'
+        )!.handler;
+        expect(
+          await handler({ sql: 'SELECT 1' }, {} as any, {} as any)
+        ).toEqual({ success: false, error: 'execTestSql is test-only' });
+      } finally {
+        process.env.NODE_ENV = savedNodeEnv;
+        if (savedTesting !== undefined) process.env.TESTING = savedTesting;
+      }
     });
   });
 

@@ -46,6 +46,11 @@ test.describe('Contact Lifecycle @regression @workflows', () => {
 
     await firstNameField.fill(firstName);
     await lastNameField.fill(lastName);
+    // Guard against a lost fill (autofocus/remount race): a blank required
+    // field leaves the wizard submit disabled and times out downstream with
+    // a misleading "element is not stable" click log (seen on CI 2026-08-09).
+    await expect(firstNameField).toHaveValue(firstName);
+    await expect(lastNameField).toHaveValue(lastName);
 
     // Advance through wizard steps (condition-based waits, asserts the
     // modal closed at the end)
@@ -78,6 +83,7 @@ test.describe('Contact Lifecycle @regression @workflows', () => {
 
     await editFirstNameField.clear();
     await editFirstNameField.fill(updatedFirstName);
+    await expect(editFirstNameField).toHaveValue(updatedFirstName);
 
     // Save the edit — advance through wizard (asserts the modal closed)
     await submitMultiStepModal(mainWindow, editModal, { maxSteps: 6 });

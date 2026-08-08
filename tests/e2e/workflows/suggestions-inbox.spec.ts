@@ -30,9 +30,8 @@
  * sync engine (src/services/kg/sync/). Mocking `suggestion:list` (as the
  * sibling gmail-scan spec legitimately does for the SCAN pipeline) would make
  * approve/resolve read-backs meaningless here, so this spec seeds the two
- * rows through a second better-sqlite3 connection opened INSIDE the Electron
- * main process on the app's own WAL-mode database file
- * (`electronApp.evaluate` + `process.mainModule.require`), and the target
+ * rows through the app's own live SQLite handle via the double-gated
+ * test-only `kg:system:execTestSql` channel, and the target
  * contact through the real `kg.workflow.createContact` IPC. Everything after
  * seeding — rendering, approve, resolve, read-back — exercises the real
  * production IPC surface.
@@ -41,102 +40,57 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-// ─── Main-process DB access (seeding + persisted-value read-back) ─────────
-
-interface MainDbRequest {
-  sql: string;
-  params: unknown[];
-  mode: 'run' | 'all';
-}
-
-type MainDbResponse =
-  | { ok: true; rows?: Array<Record<string, unknown>> }
-  | { ok: false; reason: string };
-
-/**
- * Execute one SQL statement against the app's live SQLite database from
- * inside the Electron MAIN process. Opens a short-lived second
- * better-sqlite3-multiple-ciphers connection (the app runs the DB in WAL
- * mode — MainDatabaseService.applyStandardPragmas — so a concurrent
- * connection is safe; e2e runs with DATABASE_ENCRYPTION=false so the file is
- * plaintext).
- */
-async function mainDb(
-  electronApp: ElectronApplication,
-  request: MainDbRequest
-): Promise<MainDbResponse> {
-  return electronApp.evaluate(async (_electron, req) => {
-    try {
-      // The main bundle (dist-electron/main/index.js) is CJS, so
-      // process.mainModule points at it and its require() resolves
-      // node_modules exactly like the app's own imports do.
-      const proc = process as NodeJS.Process & {
-        mainModule?: { require: (id: string) => unknown };
-      };
-      if (!proc.mainModule) {
-        return {
-          ok: false as const,
-          reason:
-            'process.mainModule unavailable in the Electron main process — cannot reach better-sqlite3',
-        };
-      }
-      const path = proc.mainModule.require(
-        'node:path'
-      ) as typeof import('node:path');
-      const DatabaseCtor = proc.mainModule.require(
-        'better-sqlite3-multiple-ciphers'
-      ) as new (file: string) => {
-        pragma: (p: string) => unknown;
-        prepare: (sql: string) => {
-          run: (...params: unknown[]) => unknown;
-          all: (...params: unknown[]) => Array<Record<string, unknown>>;
-        };
-        close: () => void;
-      };
-      const userData = process.env.ELECTRON_USER_DATA;
-      if (!userData) {
-        return {
-          ok: false as const,
-          reason: 'ELECTRON_USER_DATA is not set — not an e2e-launched app?',
-        };
-      }
-      // NODE_ENV=test (not 'development') → applicationPaths.dbPath is
-      // '<userData>/database.db'.
-      const db = new DatabaseCtor(path.join(userData, 'database.db'));
-      try {
-        db.pragma('busy_timeout = 5000');
-        const stmt = db.prepare(req.sql);
-        if (req.mode === 'all') {
-          return { ok: true as const, rows: stmt.all(...req.params) };
-        }
-        stmt.run(...req.params);
-        return { ok: true as const };
-      } finally {
-        db.close();
-      }
-    } catch (e) {
-      return { ok: false as const, reason: (e as Error).message };
-    }
-  }, request);
-}
+// ─── Live-DB access (seeding + persisted-value read-back) ─────────────────
+//
+// Seeds satellite tables that have no production write channel
+// (ai_suggestions, sync-conflict records) through the app's OWN SQLite
+// handle via the double-gated test-only `kg:system:execTestSql` channel
+// (registered beside kg:system:resetTestState under TESTING=true only).
+// The previous approach — opening a second better-sqlite3 connection from
+// inside the main process via process.mainModule.require — broke on CI
+// (module resolution differs) and risked WAL lock contention.
 
 async function mainDbRun(
-  electronApp: ElectronApplication,
+  mainWindow: Page,
   sql: string,
   params: unknown[]
 ): Promise<void> {
-  const res = await mainDb(electronApp, { sql, params, mode: 'run' });
-  if (!res.ok) throw new Error(`mainDbRun failed: ${res.reason}\nSQL: ${sql}`);
+  const res = await mainWindow.evaluate(
+    async ({ sql, params }) =>
+      (await (globalThis as any).kg.invoke('kg:system:execTestSql', {
+        sql,
+        params,
+        mode: 'run',
+      })) as { success: boolean; error?: string },
+    { sql, params }
+  );
+  if (!res.success) {
+    throw new Error(`mainDbRun failed: ${res.error}\nSQL: ${sql}`);
+  }
 }
 
 async function mainDbAll(
-  electronApp: ElectronApplication,
+  mainWindow: Page,
   sql: string,
   params: unknown[]
 ): Promise<Array<Record<string, unknown>>> {
-  const res = await mainDb(electronApp, { sql, params, mode: 'all' });
-  if (!res.ok) throw new Error(`mainDbAll failed: ${res.reason}\nSQL: ${sql}`);
-  return res.rows ?? [];
+  const res = await mainWindow.evaluate(
+    async ({ sql, params }) =>
+      (await (globalThis as any).kg.invoke('kg:system:execTestSql', {
+        sql,
+        params,
+        mode: 'all',
+      })) as {
+        success: boolean;
+        error?: string;
+        data?: Array<Record<string, unknown>>;
+      },
+    { sql, params }
+  );
+  if (!res.success) {
+    throw new Error(`mainDbAll failed: ${res.error}\nSQL: ${sql}`);
+  }
+  return res.data ?? [];
 }
 
 // ─── Renderer IPC helpers ─────────────────────────────────────────────────
@@ -249,13 +203,12 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
   });
 
   test('approving a pending contact suggestion persists the proposed values as a real entity and flips the suggestion status', async ({
-    electronApp,
     mainWindow,
   }) => {
     // ── Seed one pending contact suggestion (real ai_suggestions row) ──
     const suggestionId = randomUUID();
     await mainDbRun(
-      electronApp,
+      mainWindow,
       `INSERT INTO ai_suggestions
          (id, suggestion_type, payload, confidence, status, source_context)
        VALUES (?, 'contact', ?, 0.87, 'pending', 'gmail_scan')`,
@@ -344,7 +297,6 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
   });
 
   test('resolving a sync conflict with mixed per-field choices persists exactly the chosen values and closes the conflict', async ({
-    electronApp,
     mainWindow,
   }) => {
     // ── Seed the target contact through the REAL workflow IPC ──────────
@@ -362,7 +314,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     // 'apple' SourceConnector for remote-side writes.
     const conflictId = randomUUID();
     await mainDbRun(
-      electronApp,
+      mainWindow,
       `INSERT INTO sync_conflicts
          (id, source, ident, base_payload, local_payload, remote_payload,
           local_version, remote_version, status)
@@ -455,7 +407,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
 
     // ── DB read-back: conflict row resolved as 'manual' ────────────────
     const conflictRows = await mainDbAll(
-      electronApp,
+      mainWindow,
       'SELECT status, resolution, resolved_at FROM sync_conflicts WHERE id = ?',
       [conflictId]
     );
@@ -467,7 +419,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     // ── DB read-back: the REMOTE choice landed in the 'apple' raw
     //    source record with exactly the chosen value ─────────────────────
     const appleRecords = await mainDbAll(
-      electronApp,
+      mainWindow,
       "SELECT payload FROM contact_source_records WHERE entity_id = ? AND connector = 'apple'",
       [contactId]
     );
@@ -484,7 +436,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     // ── DB read-back: the LOCAL choice landed in the 'manual' raw
     //    source record (merged, not wholesale-replaced) ──────────────────
     const manualRecords = await mainDbAll(
-      electronApp,
+      mainWindow,
       "SELECT payload FROM contact_source_records WHERE entity_id = ? AND connector = 'manual'",
       [contactId]
     );
@@ -499,7 +451,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     // ObservationRepository.create packs category/content/source/properties
     // into the observations.data JSON column.
     const observationRows = await mainDbAll(
-      electronApp,
+      mainWindow,
       "SELECT data FROM observations WHERE entity_id = ? AND observation_type = 'sync_conflict_resolved'",
       [contactId]
     );
@@ -527,7 +479,7 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
 
     // ── DB read-back: sync_status base snapshot advanced (anti-reopen) ──
     const statusRows = await mainDbAll(
-      electronApp,
+      mainWindow,
       'SELECT remote_version, local_version FROM sync_status WHERE source = ? AND ident = ?',
       [CONFLICT_SOURCE, contactId]
     );

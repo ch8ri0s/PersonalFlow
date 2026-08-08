@@ -532,13 +532,25 @@ test.describe('Graph view interactions @regression @graph', () => {
   // what the canvas actually paints. A graphology-attribute read would be
   // blind to the whole feature.
 
-  test('click-to-isolate: clicking a node paints only its 1-hop neighborhood and shows the hint; background click restores', async () => {
+  test('click-to-isolate: clicking a node paints only its 1-hop neighborhood and shows the hint; background click restores', async ({
+    mainWindow,
+  }) => {
     await graph.selectViewMode('workRelationships');
     await graph.waitForSeedEdges(seed.formerCo);
     await graph.waitForStableLayout();
 
     // Baseline: the former employer is on screen before we isolate.
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+    const edgeStat = mainWindow.locator(
+      '[data-testid="graph-sidebar-stat-links"]'
+    );
+    await expect(edgeStat).toBeVisible();
+    // First child div holds the bold number; the container also renders the
+    // uppercase "links" label, so innerText on it is not numeric.
+    const readEdgeStat = async () =>
+      Number((await edgeStat.locator('div').first().innerText()).trim());
+    const baselineEdges = await readEdgeStat();
+    expect(baselineEdges).toBeGreaterThan(1);
 
     // Isolate the current employer. Its only 1-hop neighbour is Nora
     // (works_at); the former employer is not adjacent to it and drops out.
@@ -555,15 +567,20 @@ test.describe('Graph view interactions @regression @graph', () => {
     // even though its graphology `hidden` was never touched.
     await expect
       .poll(() => graph.renderedNodeIds(), { timeout: 10_000 })
-      .toEqual(
-        [seed.currentCo, seed.contact].sort((a, b) => a.localeCompare(b))
-      );
+      .toEqual([seed.currentCo, seed.contact].sort((a, b) => (a < b ? -1 : 1)));
+
+    // The sidebar edge stat mirrors what the canvas paints: the only edge
+    // with both endpoints 'in' is Nora—currentCo. Pre-fix, countVisibleEdges
+    // read the bare `hidden` attribute (which isolate never writes) and the
+    // stat stayed at the full-graph count while isolating.
+    await expect.poll(readEdgeStat, { timeout: 10_000 }).toBe(1);
 
     // A background click clears isolation and restores the full view.
     await graph.clickBackground();
     await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+    await expect.poll(readEdgeStat, { timeout: 10_000 }).toBe(baselineEdges);
   });
 
   test('click-to-isolate: Escape clears the isolation and restores the full view', async ({

@@ -11,6 +11,8 @@ import { MultiGraph } from 'graphology';
 import {
   countVisibleNodes,
   countVisibleEdges,
+  clearIsolate,
+  markIsolate,
   networkNodeToGraphNode,
   networkEdgeToGraphEdge,
   relationEdgeIsCurrent,
@@ -176,6 +178,32 @@ describe('countVisibleEdges', () => {
     });
     // One fewer works_at edge visible
     expect(countVisibleEdges(graph, ['works_at'])).toBe(6);
+  });
+
+  it('counts only edges between isolate-visible endpoints while isolating', () => {
+    const { graph } = buildRealisticGraph();
+    markIsolate(graph, 'alice');
+    // 'in' = alice + 1-hop neighbors (nagra, eve, vip); the only edges with
+    // BOTH endpoints 'in' are alice-nagra, eve-alice, alice-vip. The pre-fix
+    // count (bare `hidden` attribute, which isolate never writes) was the
+    // full-graph 11.
+    expect(countVisibleEdges(graph)).toBe(3);
+  });
+
+  it("counts edges whose 'in' endpoint is declutter-hidden (isolate overrides)", () => {
+    const { graph } = buildRealisticGraph();
+    graph.setNodeAttribute('eve', 'hidden', true); // declutter-hidden neighbor
+    markIsolate(graph, 'alice');
+    // eve is 'in', and isolate overrides declutter hiding (mirrors
+    // countVisibleNodes / the nodeReducer) — eve-alice still counts.
+    expect(countVisibleEdges(graph)).toBe(3);
+  });
+
+  it('restores the full edge count after clearIsolate', () => {
+    const { graph } = buildRealisticGraph();
+    markIsolate(graph, 'alice');
+    clearIsolate(graph);
+    expect(countVisibleEdges(graph)).toBe(11);
   });
 });
 

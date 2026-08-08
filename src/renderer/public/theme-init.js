@@ -46,29 +46,14 @@
     console.warn('Density initialization failed:', densityError);
   }
 
-  // Font loading optimization - CSP compliant via JavaScript
-  function loadFonts() {
-    // Load Google Fonts - Rethink Sans (primary) + Hedvig Letters Serif (accent) + Inter (fallback)
-    var fontsLink = document.createElement('link');
-    fontsLink.rel = 'stylesheet';
-    fontsLink.href = 'https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif&family=Inter:wght@400;500;600;700&family=Rethink+Sans:wght@400;500;600;700&display=swap';
-    fontsLink.crossOrigin = 'anonymous';
-    document.head.appendChild(fontsLink);
-
-    // Load Font Awesome
-    var faLink = document.createElement('link');
-    faLink.rel = 'stylesheet';
-    faLink.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css';
-    faLink.crossOrigin = 'anonymous';
-    document.head.appendChild(faLink);
-  }
-
-  // Load fonts when DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadFonts);
-  } else {
-    loadFonts();
-  }
+  // Fonts are self-hosted and loaded through the bundled stylesheet
+  // (src/renderer/src/styles/fonts.css), so nothing is fetched at startup.
+  //
+  // This used to inject <link rel="stylesheet"> elements for Google Fonts and
+  // Font Awesome. Both were outbound requests on every launch: Google saw each
+  // start of a privacy-focused local-first app, and the Font Awesome sheet was
+  // dead weight — the app renders icons with lucide-react and used no fa-*
+  // class anywhere. Story 6-11.
 
   // Listen for system theme changes
   if (window.matchMedia) {

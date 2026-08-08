@@ -72,8 +72,10 @@ describe('network host coverage', () => {
           collect(full, found);
           continue;
         }
-        if (!/\.tsx?$/.test(entry)) continue;
-        if (/\.(test|spec)\.tsx?$/.test(entry)) continue;
+        // Plain .js counts: the Google Fonts / Font Awesome leak lived in
+        // public/theme-init.js, and a .ts-only scan never saw it.
+        if (!/\.(tsx?|[cm]?js)$/.test(entry)) continue;
+        if (/\.(test|spec)\.(tsx?|[cm]?js)$/.test(entry)) continue;
         found.push(full);
       }
       return found;

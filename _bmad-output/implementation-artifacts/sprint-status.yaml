@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-08-07 # Merged dev into feature/epic-61-two-mode-network-graph for PR #720 (epic → dev). Epic 61 (two-mode network graph): Stories 61.1–61.6 done; click-to-isolate + declutter/tag-view/Sigma fixes landed (PRs #713–#719). Epic 57 (Capture Health & Diagnostics) done: 57.1/57.2/57.3 done (57.2/57.3 via corrective PR #702), retrospective recorded (epic-57-retro-2026-07-30.md), 5 workflow action items added.
+last_updated: 2026-08-08 # Epic 61 CLOSED on dev: final merge #720 landed red (7 e2e failures; E2E is not a required check) and was stabilized by #726 + the merge train #722/#723/#725. Also landed: e2e no-BS remediation (#722 — 199→149 tests, silent gates removed, layout barriers on __pfLayoutSettled), 8 product-bug fixes (#723 — company filter, delete-Undo/FTS triggers, note title, Create Anyway, CSV import, bulk refresh/restore, import history), GraphHiddenCountChip Escape fix (#725), committed node_modules symlink removed (#724). Dev e2e fully green for the first time since the epic merged. Session follow-ups ledgered in deferred-work.md (2026-08-08 section).
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -568,7 +568,7 @@ development_status:
   epic-60-retrospective: optional
 
   # Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera (6 stories)
-  epic-61: in-progress
+  epic-61: done # 61.1–61.6e all done; epic merged via #720 + post-merge stabilization #726/#722/#723/#725 (2026-08-08). Outstanding cleanup (61-6f: dead graphFilters.ts + shared GraphFilterOptions fields, filter-panel half-retirement) is ledgered in deferred-work.md, not a tracked story yet.
   61-1-company-graph-fully-loaded-and-frozen: done # PR #699 merged to dev
   61-2-tag-mode-mode-toggle-and-persistence: done # implemented via bmad-dev-auto (spec-61-2-…), then a follow-up review pass (39a6011fd): typecheck/lint clean, 4102 unit tests green, 10 + 9 review findings patched, 0 intent gaps / 0 spec defects; e2e updated but not executed — run test:e2e before merge
   61-3-focus-driven-camera: done # implemented via bmad-loop (90fbaa4b7); dev cut off by session timeout, manually verified + committed; owed adversarial review run 2026-08-01 (blind+edge+auditor) — all 8 ACs met, core framing logic cleared, no critical/high bugs; one trivial fix applied (S2871 .sort() comparator), remaining LOW findings deferred (see deferred-work.md). Owes epic-wide e2e before merge.

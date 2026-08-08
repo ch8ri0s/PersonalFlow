@@ -436,6 +436,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           onClick={closeNodeDetail}
           className="text-muted-foreground hover:text-foreground shrink-0 ml-2"
           aria-label={tGraphMode('nodeDetail.close')}
+          data-testid="node-detail-close"
         >
           <X size={14} />
         </button>

@@ -137,13 +137,12 @@ describe('useGraphSeed', () => {
 
     expect(result.current.seedNodes).toHaveLength(1);
     expect(result.current.seedNodes[0].isSeed).toBe(true);
-    expect(result.current.seedNodes[0].expanded).toBe(false);
     expect(result.current.seedNodes[0].hiddenNeighborCount).toBe(0);
   });
 });
 
 describe('useGraphSeed — workRelationships mode', () => {
-  it('seeds only Company nodes (contacts appear on expand)', async () => {
+  it('full-loads Contacts AND Companies (Story 61.1 — no expand-on-click)', async () => {
     mockGetByType.mockImplementation(({ type }: { type: string }) => {
       if (type === 'Company') {
         return Promise.resolve({
@@ -156,7 +155,12 @@ describe('useGraphSeed — workRelationships mode', () => {
           },
         });
       }
-      return Promise.resolve({ success: true, data: { entities: [] } });
+      return Promise.resolve({
+        success: true,
+        data: {
+          entities: [{ id: 'c1', properties: { first_name: 'Alice' } }],
+        },
+      });
     });
 
     const { result } = renderHook(() =>
@@ -167,20 +171,24 @@ describe('useGraphSeed — workRelationships mode', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    // Only the Company type is fetched
     expect(mockGetByType).toHaveBeenCalledWith({
       type: 'Company',
       lightweight: true,
     });
-    expect(mockGetByType).not.toHaveBeenCalledWith({
+    expect(mockGetByType).toHaveBeenCalledWith({
       type: 'Contact',
       lightweight: true,
     });
+    // Tags belong to the other mode only.
+    expect(mockGetByType).not.toHaveBeenCalledWith({
+      type: 'Tag',
+      lightweight: true,
+    });
 
-    expect(result.current.seedNodes).toHaveLength(2);
+    expect(result.current.seedNodes).toHaveLength(3);
     expect(
-      result.current.seedNodes.every((n) => n.entityType === 'Company')
-    ).toBe(true);
+      result.current.seedNodes.filter((n) => n.entityType === 'Company')
+    ).toHaveLength(2);
     expect(result.current.seedNodes.every((n) => n.isSeed)).toBe(true);
   });
 });
@@ -226,7 +234,7 @@ describe('useGraphSeed — tagLinked mode', () => {
     });
   });
 
-  it('fetches Contact, Tag and Company types', async () => {
+  it('fetches Contact and Tag only — Companies are not part of the tag topology', async () => {
     const { result } = renderHook(() =>
       useGraphSeed({ viewMode: 'tagLinked' })
     );
@@ -240,13 +248,16 @@ describe('useGraphSeed — tagLinked mode', () => {
       type: 'Tag',
       lightweight: true,
     });
-    expect(mockGetByType).toHaveBeenCalledWith({
+    expect(mockGetByType).not.toHaveBeenCalledWith({
       type: 'Company',
       lightweight: true,
     });
+    expect(
+      result.current.seedNodes.some((n) => n.entityType === 'Company')
+    ).toBe(false);
   });
 
-  it('pre-positions nodes into Y bands (Tag top, Contact middle, Company bottom)', async () => {
+  it('pre-positions nodes into two bands (Tag hubs above, Contacts below)', async () => {
     const { result } = renderHook(() =>
       useGraphSeed({ viewMode: 'tagLinked' })
     );
@@ -256,10 +267,9 @@ describe('useGraphSeed — tagLinked mode', () => {
       result.current.seedNodes.filter((n) => n.entityType === t);
 
     expect(byType('Tag')[0].y).toBeGreaterThan(0);
-    expect(byType('Contact')[0].y).toBe(0);
-    expect(byType('Company')[0].y).toBeLessThan(0);
+    expect(byType('Contact')[0].y).toBeLessThan(0);
 
-    // Tags first, then Contacts, then Companies in the array
+    // Tags first, then Contacts in the array
     expect(result.current.seedNodes[0].entityType).toBe('Tag');
   });
 

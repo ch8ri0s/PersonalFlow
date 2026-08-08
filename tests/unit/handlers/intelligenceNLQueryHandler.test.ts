@@ -102,7 +102,6 @@ describe('kg:intelligence:nlQuery handler', () => {
         generateEmbedding: vi.fn(),
         storeEmbedding: vi.fn(),
         extractEntitiesFromHTML: vi.fn(),
-        processLinkedInProfile: vi.fn(),
         processCompanyWebsite: vi.fn(),
         inferRelationships: vi.fn(),
         findDuplicateGroups: vi.fn(),

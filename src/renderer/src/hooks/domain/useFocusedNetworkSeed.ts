@@ -38,8 +38,6 @@ function toFocusedNode(
     entityType: node.entity.type,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   };
 }
 

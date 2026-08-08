@@ -6,7 +6,7 @@
  *   1. Graph renders with seed nodes at various scales (50, 200, 1000)
  *   2. Labels are visible in dark mode (regression for #31-dark-label-fix)
  *   3. Filter lens switching (all / work / tag) re-renders correctly
- *   4. Node interactions (click, double-click expand)
+ *   4. Node interactions (click to focus, double-click to open the entity)
  *   5. Sidebar stats update after interactions
  *
  * ── Why this suite is gated (#592 follow-up) ────────────────────────
@@ -516,8 +516,7 @@ async function setViewMode(page: Page, target: 'classic' | 'graph') {
 }
 
 /**
- * Switch to graph mode, wait for canvas to mount, and set min-connections=0
- * so the graph renders with all seeded nodes visible.
+ * Switch to graph mode and wait for the canvas to mount.
  */
 async function switchToGraphMode(page: Page) {
   await setViewMode(page, 'graph');
@@ -527,13 +526,6 @@ async function switchToGraphMode(page: Page) {
     '[data-testid="graph-mode-canvas"], [data-testid="sigma-canvas-container"]',
     { timeout: 30_000 }
   );
-
-  // Set min-connections to 0 (show all nodes) to avoid empty graph
-  const minConn0Btn = page.locator('[data-testid="graph-sidebar-minconn-0"]');
-  if (await minConn0Btn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-    await minConn0Btn.click();
-    console.log('  Set min-connections to 0 (show all nodes)');
-  }
 
   // Wait for seed data to load via IPC
   await page.waitForTimeout(5_000);
@@ -671,12 +663,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '50c-04-filter-tag');
       }
 
-      // Back to all
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(3_000);
       }
     });
@@ -698,12 +692,51 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await page.waitForTimeout(1_000);
         await takeNamedScreenshot(page, '50c-05-after-click');
 
-        await page.mouse.dblclick(
-          box.x + box.width * 0.45,
-          box.y + box.height * 0.45
+        // Deterministic focus instead of a blind coordinate double-click:
+        // clicking no longer expands anything (Story 61.6a), so this captures
+        // the focus state — camera framing plus the focus chip — on a node we
+        // know exists rather than on whatever happened to be under 45%/45%.
+        //
+        // Clear focus first. The blind click above may already have landed on a
+        // node, and focus has no toggle-off, so a chip left over from *that*
+        // click would satisfy the assertions below even if this emit were never
+        // handled at all.
+        const focusChip = page.locator('[data-testid="graph-focus-chip"]');
+        await page.keyboard.press('Escape');
+        await expect(focusChip).toBeHidden({ timeout: 10_000 });
+
+        const focused: { error?: string; label?: string } = await page.evaluate(
+          () => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const sigma = (window as any).__pfSigma;
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const graph = (window as any).__pfGraph;
+            if (!sigma?.emit || !graph?.forEachNode)
+              return { error: 'no-sigma' };
+            const drawn: string[] = [];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            graph.forEachNode((id: string, attrs: any) => {
+              // The graph `hidden` attribute is not the whole story — the
+              // nodeReducer can hide a node the camera would then frame blank.
+              if (attrs.hidden) return;
+              if (sigma.getNodeDisplayData?.(id)?.hidden) return;
+              drawn.push(id);
+            });
+            const target = drawn[0];
+            if (!target) return { error: 'no-visible-nodes' };
+            sigma.emit('clickNode', { node: target });
+            return { label: String(graph.getNodeAttribute(target, 'label')) };
+          }
         );
+
+        // Distinguishes "sigma never mounted" from "every node is decluttered
+        // away" — the old `not.toBeNull()` conflated the two.
+        expect(focused.error).toBeUndefined();
+        await expect(focusChip).toBeVisible({ timeout: 10_000 });
+        // Naming the node proves the chip came from THIS emit.
+        await expect(focusChip).toContainText(focused.label as string);
         await page.waitForTimeout(3_000);
-        await takeNamedScreenshot(page, '50c-06-after-expand');
+        await takeNamedScreenshot(page, '50c-06-after-focus');
       }
     });
   });
@@ -753,11 +786,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '200c-03-filter-tag');
       }
 
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(3_000);
       }
     });
@@ -823,11 +859,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '1000c-03-filter-tag');
       }
 
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(5_000);
       }
     });

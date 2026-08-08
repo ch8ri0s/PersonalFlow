@@ -70,33 +70,78 @@ async function extractProfile(
 
 /**
  * Drive the full "capture profile" flow from the service worker:
- * `extractProfile` above, then send the contact to the local server via
- * api-client.sendContact — end-to-end without depending on the popup UI.
+ *   1. Inject extractor.js into the fixture tab
+ *   2. Read the extraction result
+ *   3. Send the contact to the local server via api-client.sendContact
+ *
+ * This exercises voyager-interceptor.js (MAIN world), extractor.js (ISOLATED
+ * world), and api-client.js end-to-end without depending on the popup UI.
  */
 async function captureAndSend(
   serviceWorker: import('@playwright/test').Worker,
   tabId: number,
   duplicateHandling: 'check' | 'create_anyway' | 'skip' = 'check'
 ): Promise<{ extraction: any; sendResult: any }> {
-  const extraction = await extractProfile(serviceWorker, tabId);
-  if (extraction.type !== 'profile' || !extraction.data) {
-    return { extraction, sendResult: null };
-  }
-
-  // Send via api-client (exposed on globalThis by the test build).
-  // Mirror popup.readFormData() — drop empty-string fields so the server's
-  // Zod url()/email() validators don't reject optional-but-empty values.
-  const sendResult = await serviceWorker.evaluate(
+  return serviceWorker.evaluate(
     async ({
-      data,
+      tabId,
       duplicateHandling,
     }: {
-      data: Record<string, any>;
+      tabId: number;
       duplicateHandling: string;
     }) => {
+      const chromeApi = (globalThis as any).chrome;
+
+      // Step 1: inject extractor
+      await chromeApi.scripting.executeScript({
+        target: { tabId },
+        files: ['content/extractor.js'],
+      });
+
+      // Step 2: poll for result
+      const readResults = await chromeApi.scripting.executeScript({
+        target: { tabId },
+        func: () =>
+          new Promise((resolve) => {
+            const maxWait = 6000;
+            const interval = 200;
+            let elapsed = 0;
+            const w = window as any;
+            const check = () => {
+              if (w.__personalflow_extraction_result !== undefined) {
+                const r = w.__personalflow_extraction_result;
+                delete w.__personalflow_extraction_result;
+                resolve(r);
+              } else if (elapsed >= maxWait) {
+                resolve({
+                  type: 'error',
+                  data: null,
+                  error: 'Extraction timed out',
+                });
+              } else {
+                elapsed += interval;
+                setTimeout(check, interval);
+              }
+            };
+            check();
+          }),
+      });
+
+      const extraction = readResults[0]?.result ?? {
+        type: 'error',
+        data: null,
+        error: 'no result',
+      };
+      if (extraction.type !== 'profile' || !extraction.data) {
+        return { extraction, sendResult: null };
+      }
+
+      // Step 3: send via api-client (exposed on globalThis by the test build).
+      // Mirror popup.readFormData() — drop empty-string fields so the server's
+      // Zod url()/email() validators don't reject optional-but-empty values.
       const testApi = (globalThis as any).__pfTest;
       const payload: Record<string, any> = {};
-      for (const [k, v] of Object.entries(data)) {
+      for (const [k, v] of Object.entries(extraction.data)) {
         if (v !== '' && v !== null && v !== undefined) payload[k] = v;
       }
       if (payload.email) {
@@ -107,11 +152,16 @@ async function captureAndSend(
         payload.phones = [payload.phone];
         delete payload.phone;
       }
-      return testApi.sendContact(payload, duplicateHandling);
+      // Story 57.1 — mirror the popup: tag the payload with the extractor's
+      // extraction source so the server-side schema sees the wire field.
+      if (extraction.meta?.extraction_source) {
+        payload.extraction_source = extraction.meta.extraction_source;
+      }
+      const sendResult = await testApi.sendContact(payload, duplicateHandling);
+      return { extraction, sendResult };
     },
-    { data: extraction.data, duplicateHandling }
+    { tabId, duplicateHandling }
   );
-  return { extraction, sendResult };
 }
 
 test.describe('LinkedIn extension contract e2e', () => {
@@ -148,6 +198,15 @@ test.describe('LinkedIn extension contract e2e', () => {
     expect(extraction.type).toBe('profile');
     expect(extraction.data.first_name).toBe('Ada');
     expect(extraction.data.last_name).toBe('Lovelace');
+
+    // Story 57.1 — the extractor tags the capture with its source. The
+    // interceptor writes __pf_voyager_data in the MAIN world while the
+    // extractor runs ISOLATED, so this harness deterministically exercises
+    // the DOM branch — the tag is exactly 'dom'. The payload sent to the
+    // harness carries it (captureAndSend forwards it) and the server's
+    // schema accepts it (an invalid value would 400 the send below).
+    expect(extraction.meta?.extraction_source).toBe('dom');
+    expect(typeof extraction.meta?.selectorFailure).toBe('boolean');
 
     expect(sendResult).toMatchObject({
       success: true,
@@ -267,6 +326,57 @@ test.describe('LinkedIn extension contract e2e', () => {
       'Contact'
     );
     expect(matches.data?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('shows the queue-overflow banner in the popup and dismisses it', async ({
+    extensionContext,
+    serviceWorker,
+    extensionId,
+  }) => {
+    // Driving a real 100+ item overflow through the UI is impractical here —
+    // seed the overflow marker the way queueContacts() writes it (Story 57.1)
+    // and assert the popup banner renders and dismisses from that state.
+    await serviceWorker.evaluate(async () => {
+      const chromeApi = (globalThis as any).chrome;
+      await chromeApi.storage.local.set({
+        pf_queue_overflow: {
+          totalDropped: 7,
+          lastDroppedCount: 7,
+          lastOverflowAt: Date.now(),
+        },
+      });
+    });
+
+    const popup = await extensionContext.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
+
+    const banner = popup.locator('#overflow-banner');
+    await expect(banner).toBeVisible();
+    await expect(popup.locator('#overflow-banner-text')).toContainText(
+      '7 queued captures were dropped'
+    );
+
+    await popup.locator('#btn-overflow-dismiss').click();
+    await expect(banner).toBeHidden();
+
+    // Dismiss clears only the transient marker — overflow history survives
+    // for the Story 57.2 diagnostics panel.
+    const overflow = await popup.waitForFunction(async () => {
+      const chromeApi = (window as any).chrome;
+      const result = await chromeApi.storage.local.get('pf_queue_overflow');
+      return result.pf_queue_overflow?.lastDroppedCount === 0
+        ? result.pf_queue_overflow
+        : null;
+    });
+    const overflowValue = (await overflow.jsonValue()) as {
+      totalDropped: number;
+      lastDroppedCount: number;
+      lastOverflowAt: number | null;
+    };
+    expect(overflowValue.lastDroppedCount).toBe(0);
+    expect(overflowValue.totalDropped).toBe(7);
+    expect(overflowValue.lastOverflowAt).not.toBeNull();
+    await popup.close();
   });
 
   test('rejects requests without the session token and accepts with it', async ({

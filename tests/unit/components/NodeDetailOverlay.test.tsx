@@ -82,19 +82,40 @@ describe('NodeDetailOverlay', () => {
       ],
     });
 
-    render(<NodeDetailOverlay entityId="tag-1" />);
+    const onFocusMember = vi.fn();
+    render(
+      <NodeDetailOverlay
+        entityId="tag-1"
+        onFocusMember={onFocusMember}
+        isMemberVisible={(id) => id === 'c-1'}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Nexus-VIP')).toBeInTheDocument();
     });
     // Correct badge — not the old "Contact" fallback
     expect(screen.getByText('Tag')).toBeInTheDocument();
-    // Tagged contacts row with names from both row shapes
-    await waitFor(() => {
-      expect(
-        screen.getByText(/2 — .*Nora Vale.*Milo Reed/)
-      ).toBeInTheDocument();
-    });
+
+    // Story 61.4: each tagged contact is its own control, keyed by its id,
+    // with names resolved from both row shapes — not one flattened string.
+    const noraButton = await screen.findByTestId('node-detail-member-c-1');
+    const miloButton = screen.getByTestId('node-detail-member-c-2');
+    expect(noraButton).toHaveTextContent('Nora Vale');
+    expect(miloButton).toHaveTextContent('Milo Reed');
+
+    // `c-2` has no node in the graph — flagged, `c-1` is not.
+    expect(
+      screen.queryByTestId('node-detail-member-not-in-view-c-1')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('node-detail-member-not-in-view-c-2')
+    ).toBeInTheDocument();
+
+    // Activating one hops focus to that contact.
+    await userEvent.click(noraButton);
+    expect(onFocusMember).toHaveBeenCalledExactlyOnceWith('c-1');
+
     // Tagged-with relations were queried for this tag
     expect(mockRelationQuery).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -158,15 +179,30 @@ describe('NodeDetailOverlay', () => {
       data: [{ id: 'c-1', firstName: 'Nora', lastName: 'Vale' }],
     });
 
-    render(<NodeDetailOverlay entityId="co-1" />);
+    const onFocusMember = vi.fn();
+    render(
+      <NodeDetailOverlay
+        entityId="co-1"
+        onFocusMember={onFocusMember}
+        isMemberVisible={() => true}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByText('Acme AG')).toBeInTheDocument();
     });
     expect(screen.getByText('Software')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText(/1 — Nora Vale/)).toBeInTheDocument();
-    });
+
+    // Story 61.4: employees are individually focusable controls.
+    const employeeButton = await screen.findByTestId('node-detail-member-c-1');
+    expect(employeeButton).toHaveTextContent('Nora Vale');
+    expect(
+      screen.queryByTestId('node-detail-member-not-in-view-c-1')
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(employeeButton);
+    expect(onFocusMember).toHaveBeenCalledExactlyOnceWith('c-1');
+
     expect(mockRelationQuery).toHaveBeenCalledWith(
       expect.objectContaining({
         to_entity_id: 'co-1',
@@ -175,6 +211,46 @@ describe('NodeDetailOverlay', () => {
     );
     // Companies have a classic detail page — button shown
     expect(screen.getByTestId('open-in-classic-button')).toBeInTheDocument();
+  });
+
+  it('shows the empty member state for a company with no employees', async () => {
+    mockEntityGet.mockResolvedValue({
+      success: true,
+      data: { id: 'co-2', entityType: 'Company', name: 'Empty AG' },
+    });
+    mockRelationQuery.mockResolvedValue({ success: true, data: [] });
+
+    render(<NodeDetailOverlay entityId="co-2" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Empty AG')).toBeInTheDocument();
+    });
+    // The card is still useful — the member list renders its own empty state
+    // rather than falling through to "Entity not found".
+    expect(screen.getByTestId('node-detail-member-list')).toBeInTheDocument();
+    expect(screen.getByText('nodeDetail.members.empty')).toBeInTheDocument();
+    expect(screen.queryByText('nodeDetail.notFound')).not.toBeInTheDocument();
+  });
+
+  it('renders no member list for a Contact', async () => {
+    mockEntityGet.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'ct-2',
+        entityType: 'Contact',
+        name: 'Solo Person',
+        jobTitle: 'CEO',
+      },
+    });
+
+    render(<NodeDetailOverlay entityId="ct-2" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Solo Person')).toBeInTheDocument();
+    });
+    expect(
+      screen.queryByTestId('node-detail-member-list')
+    ).not.toBeInTheDocument();
   });
 
   it('shows the not-found state when the entity fetch fails', async () => {

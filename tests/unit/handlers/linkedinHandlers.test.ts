@@ -69,6 +69,7 @@ describe('LinkedIn IPC Handlers', () => {
         'linkedin:healthCheck',
         'linkedin:getExtensionPath',
         'linkedin:openExtensionFolder',
+        'linkedin:getCaptureDiagnostics',
       ]);
     });
   });

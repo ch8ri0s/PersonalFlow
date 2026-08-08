@@ -187,4 +187,171 @@ export class SyncStatusRepository implements SyncStatusStore {
       throw error;
     }
   }
+
+  // --- Poison-item quarantine (Story 53.7 AC5) ------------------------------
+
+  /**
+   * Whether the quarantine columns exist on `sync_status`. The migration is
+   * additive (`20260719000000-add-sync-status-quarantine`); code and schema
+   * do not deploy atomically, and some tests hand-assemble the base
+   * `sync_status` DDL. When the columns are absent the quarantine subsystem
+   * degrades to a dormant no-op so the shared engine still runs (pre-53.7
+   * "hold the cursor and retry" behaviour). Probed once and cached — a
+   * `PRAGMA table_info` never throws for a missing column, so this needs no
+   * error-wording matching.
+   */
+  private quarantineReady: boolean | null = null;
+  private hasQuarantineColumns(): boolean {
+    if (this.quarantineReady === null) {
+      const cols = this.db
+        .prepare(`PRAGMA table_info(sync_status)`)
+        .all() as Array<{ name: string }>;
+      const names = new Set(cols.map((c) => c.name));
+      this.quarantineReady =
+        names.has('failure_count') && names.has('quarantined_at');
+      if (!this.quarantineReady) {
+        logger.warn(
+          'sync_status quarantine columns absent; quarantine disabled until migration runs'
+        );
+      }
+    }
+    return this.quarantineReady;
+  }
+
+  /** Idents currently quarantined for a source (`quarantined_at IS NOT NULL`). */
+  getQuarantined(source: string): Set<string> {
+    if (!this.hasQuarantineColumns()) return new Set();
+    try {
+      const sql = `
+        SELECT ident FROM sync_status
+        WHERE source = ? AND quarantined_at IS NOT NULL
+      `;
+      const rows = this.db.prepare(sql).all(source) as Array<{
+        ident: string;
+      }>;
+      return new Set(rows.map((r) => r.ident));
+    } catch (error) {
+      logger.error('Failed to load quarantined idents:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        source,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Increment the consecutive-failure counter for `(source, ident)`, creating
+   * an inert row (all sync columns null) when none exists, and return the new
+   * count. Returns 0 when the quarantine columns are unavailable.
+   */
+  incrementFailure(source: string, ident: string): number {
+    if (!this.hasQuarantineColumns()) return 0;
+    try {
+      // RETURNING gives the post-increment value in one round trip. The insert
+      // path seeds failure_count = 1 (first failure); the conflict path bumps
+      // an existing counter. Other columns keep their defaults (NULL / now).
+      const sql = `
+        INSERT INTO sync_status (source, ident, failure_count)
+        VALUES (?, ?, 1)
+        ON CONFLICT(source, ident) DO UPDATE SET
+          failure_count = failure_count + 1,
+          updated_at = CURRENT_TIMESTAMP
+        RETURNING failure_count
+      `;
+      const row = this.db.prepare(sql).get(source, ident) as {
+        failure_count: number;
+      };
+      return row.failure_count;
+    } catch (error) {
+      logger.error('Failed to increment sync_status failure_count:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        source,
+        ident,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Stamp `quarantined_at` (display-only marker; the decision is IS NOT NULL).
+   * Guarded so it stamps exactly once — a still-null row only. Uses
+   * CURRENT_TIMESTAMP so NO wall clock enters the engine (NFR-AR3).
+   */
+  markQuarantined(source: string, ident: string): void {
+    if (!this.hasQuarantineColumns()) return;
+    try {
+      const sql = `
+        UPDATE sync_status
+        SET quarantined_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+        WHERE source = ? AND ident = ? AND quarantined_at IS NULL
+      `;
+      this.db.prepare(sql).run(source, ident);
+    } catch (error) {
+      logger.error('Failed to mark sync_status row quarantined:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        source,
+        ident,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Reset `failure_count` and clear `quarantined_at` — the engine's success
+   * reset. Guarded to touch only dirty rows so a healthy item's success is a
+   * true no-op. Un-quarantine (`clearQuarantine`) shares this exact effect.
+   */
+  resetFailure(source: string, ident: string): void {
+    this.clearQuarantine(source, ident);
+  }
+
+  /**
+   * Un-quarantine (and reset the failure counter for) `(source, ident)`.
+   * Handlers wire this to a user "retry this contact" action (Story 53.7);
+   * the engine calls it via `resetFailure` on every successful item. Returns
+   * the actual number of rows the UPDATE touched (0 or 1, PK-scoped) --
+   * review P3(b): callers (e.g. `AppleContactsSyncService.retryQuarantined`)
+   * need the REAL change count, not an assumed "requested == cleared", since
+   * a caller can pass an ident that was never quarantined.
+   */
+  clearQuarantine(source: string, ident: string): number {
+    if (!this.hasQuarantineColumns()) return 0;
+    try {
+      const sql = `
+        UPDATE sync_status
+        SET failure_count = 0, quarantined_at = NULL,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE source = ? AND ident = ?
+          AND (failure_count != 0 OR quarantined_at IS NOT NULL)
+      `;
+      const result = this.db.prepare(sql).run(source, ident);
+      return result.changes ?? 0;
+    } catch (error) {
+      logger.error('Failed to clear sync_status quarantine:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        source,
+        ident,
+      });
+      throw error;
+    }
+  }
+
+  /** Count quarantined rows for a source (handlers surface this as a badge). */
+  countQuarantined(source: string): number {
+    if (!this.hasQuarantineColumns()) return 0;
+    try {
+      const sql = `
+        SELECT COUNT(*) AS n FROM sync_status
+        WHERE source = ? AND quarantined_at IS NOT NULL
+      `;
+      const row = this.db.prepare(sql).get(source) as { n: number };
+      return row?.n ?? 0;
+    } catch (error) {
+      logger.error('Failed to count quarantined sync_status rows:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        source,
+      });
+      throw error;
+    }
+  }
 }

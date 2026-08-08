@@ -3,9 +3,10 @@
  * Ordered candidate selector lists for the shared LinkedIn profile
  * extractor.
  *
- * LinkedIn DOM contract verification date: 2026-05-14. Update this
- * date and append a note when LinkedIn next changes the DOM and we
- * adjust selectors.
+ * LinkedIn DOM contract verification date: 2026-07-24. The authoritative
+ * note lives in `../profileExtractor.ts`; keep this date in sync with it.
+ * Update both and append a change note when LinkedIn next changes the DOM
+ * and we adjust selectors.
  *
  * @module shared/linkedin/profileExtractor/selectors
  */

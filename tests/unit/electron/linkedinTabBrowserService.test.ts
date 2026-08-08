@@ -47,6 +47,10 @@ vi.mock('electron', () => {
   electronMockState.fromPartition = vi.fn().mockReturnValue({
     cookies: { get: electronMockState.cookiesGet },
     clearStorageData: electronMockState.clearStorageData,
+    // createView() installs the network-allowlist guard on this partition
+    // (Story 6-11) — the embedded tab has its own session, so the default
+    // session's guard does not cover it.
+    webRequest: { onBeforeRequest: vi.fn() },
   });
 
   class WebContentsViewMock {

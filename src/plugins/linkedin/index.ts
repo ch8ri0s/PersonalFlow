@@ -15,6 +15,10 @@ import {
   routeLinkedinApi,
   resetLinkedinApiToken,
 } from './server/linkedinApiServer';
+import {
+  LINKEDIN_CAPTURE_DIAGNOSTICS_SETTING_KEY,
+  isEquivalentDiagnosticsSnapshot,
+} from './diagnostics/captureDiagnosticsContract';
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
 import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
 import { generateDedupeKey } from '../../utils/hashUtils';
@@ -105,6 +109,41 @@ export class LinkedInPlugin implements Plugin {
           ? (contactId: string, captureData: Record<string, unknown>) =>
               ctx.captureReconciler!.reconcileCapture(contactId, captureData)
           : null,
+        // Story 57.2: land the extension's aggregate capture-diagnostics
+        // snapshot in a single JSON settings row (latest-wins, no history).
+        //
+        // Change guard: the extension pushes on a ~60s alarm, and a
+        // settings write is not cheap — setSetting runs queryEntities +
+        // updateEntity (which itself re-reads the entity) and emits an
+        // 'updated' entity event that fans out to EVERY plugin listener.
+        // Writing a byte-identical snapshot once a minute forever would
+        // churn the graph for no new information, so skip the write when
+        // nothing but the arrival timestamp changed. The extension has its
+        // own fingerprint check; this is the durable guard that also holds
+        // for any other (or future, or misbehaving) client.
+        saveDiagnostics: async (snapshot) => {
+          const current = await ctx.settingsService.getSetting(
+            LINKEDIN_CAPTURE_DIAGNOSTICS_SETTING_KEY
+          );
+          if (
+            current.success &&
+            isEquivalentDiagnosticsSnapshot(current.data, snapshot)
+          ) {
+            return;
+          }
+
+          const result = await ctx.settingsService.setSetting({
+            key: LINKEDIN_CAPTURE_DIAGNOSTICS_SETTING_KEY,
+            value: snapshot,
+            category: 'integrations',
+            description: 'Latest LinkedIn capture diagnostics snapshot',
+          });
+          if (!result.success) {
+            throw new Error(
+              result.error || 'Failed to persist capture diagnostics'
+            );
+          }
+        },
       })
     );
 
@@ -147,7 +186,8 @@ export class LinkedInPlugin implements Plugin {
         ctx.db
       );
       const scheduler = new LinkedInDmaSnapshotScheduler({
-        pull: () => dmaService.pullConnectionsSnapshot({ trigger: 'scheduled' }),
+        pull: () =>
+          dmaService.pullConnectionsSnapshot({ trigger: 'scheduled' }),
         getStatus: () => dmaService.getDmaStatus(),
         getConsent: () => getDmaConsent(ctx.entityService),
         checkEligibility: () => checkDmaEligibility(ctx.settingsService),

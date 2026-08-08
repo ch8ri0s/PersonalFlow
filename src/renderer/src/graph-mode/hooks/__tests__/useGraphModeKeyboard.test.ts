@@ -64,8 +64,6 @@ const resetStore = () => {
       searchOverlayOpen: false,
       filterPanelOpen: false,
       nodeDetailOpen: false,
-      degrees: 2,
-      selectedRelations: [],
     },
   });
 };

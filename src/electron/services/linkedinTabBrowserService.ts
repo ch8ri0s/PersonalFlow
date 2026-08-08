@@ -46,6 +46,7 @@ import { EventEmitter } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { logger } from '../../utils/logger';
+import { installSessionGuard } from '../security/networkGuard';
 import {
   buildPeopleSearchUrl,
   canonicaliseLinkedInUrl,
@@ -550,6 +551,10 @@ export class LinkedInTabBrowserService
   // ---- private helpers -----------------------------------------------
 
   private createView(): WebContentsView {
+    // The embedded tab has its own session, so the default-session guard does
+    // not reach it. Enforce the allowlist here too (Story 6-11).
+    installSessionGuard(session.fromPartition(LINKEDIN_PARTITION));
+
     const view = new WebContentsView({
       webPreferences: {
         partition: LINKEDIN_PARTITION,

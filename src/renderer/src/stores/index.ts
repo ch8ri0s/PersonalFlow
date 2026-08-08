@@ -19,7 +19,6 @@ export {
   type UIStore,
   type ConfirmationOptions,
   type ViewMode,
-  type GraphViewMode,
   type GraphModeState,
 } from './uiStore';
 

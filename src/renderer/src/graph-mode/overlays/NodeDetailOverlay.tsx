@@ -433,6 +433,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           </span>
         </div>
         <button
+          type="button"
           onClick={closeNodeDetail}
           className="text-muted-foreground hover:text-foreground shrink-0 ml-2"
           aria-label={tGraphMode('nodeDetail.close')}

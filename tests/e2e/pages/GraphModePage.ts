@@ -178,7 +178,7 @@ export class GraphModePage extends BasePage {
           const snap = await this.page.evaluate(() => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const g = (window as any).__pfGraph;
-            if (!g || !g.forEachNode) return 'none';
+            if (!g?.forEachNode) return 'none';
             const parts: string[] = [];
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             g.forEachNode((id: string, a: any) => {
@@ -192,7 +192,12 @@ export class GraphModePage extends BasePage {
             // localeCompare: this fingerprint must be identical across polls
             // and machines, and localeCompare's collation is locale/ICU-
             // dependent.
-            return parts.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join('|');
+            const byCodeUnit = (a: string, b: string): number => {
+              if (a < b) return -1;
+              return a > b ? 1 : 0;
+            };
+            parts.sort(byCodeUnit);
+            return parts.join('|');
           });
           const stable = snap !== 'none' && snap === prev;
           prev = snap;

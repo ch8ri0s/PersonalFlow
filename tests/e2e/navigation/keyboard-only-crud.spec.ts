@@ -37,6 +37,11 @@ const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
   /Download the React DevTools/,
   /React does not recognize/,
+  // Playwright's page.evaluate (used here for the focus probes and the
+  // post-reload persistence read-back) trips the app's CSP violation
+  // reporter with blockedURI "eval" — test-harness noise, not a product
+  // CSP regression. Same ignore as workflows/bulk-operations.spec.ts:83.
+  /CSP Violation Detected.*blockedURI: eval/,
 ];
 
 /**

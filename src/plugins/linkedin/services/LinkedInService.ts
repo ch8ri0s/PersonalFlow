@@ -3,21 +3,24 @@
  * LinkedIn Integration Service for Knowledge Graph
  * Handles OAuth2 authentication and LinkedIn API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
+ *
+ * IDENTITY FLOW = "Sign In with LinkedIn using OpenID Connect" (scopes
+ * `openid profile email`). This is deliberately decoupled from the DMA
+ * connector (`src/plugins/linkedin/dma/`), which is a separate OAuth
+ * identity with its own scope, state keys, and keychain entry.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
 import type { PluginContext } from '../../core/types';
 import {
-  buildLinkedInAuthHeaders,
-  fetchLinkedInProfile,
-  fetchLinkedInEmail,
-  extractNameFromProfile,
+  fetchLinkedInUserInfo,
+  validateLinkedInIdToken,
   storeTokensInKeychain,
   getTokensFromKeychain,
   getValidAccessToken,
 } from './LinkedInApiHelpers';
-import type { OAuthTokens } from './LinkedInApiHelpers';
+import type { OAuthTokens, LinkedInUserInfo } from './LinkedInApiHelpers';
 import {
   runPkceLoopbackFlow,
   retrieveOAuthStateSetting,
@@ -41,6 +44,20 @@ export type { OAuthTokens };
 
 /** Settings key prefix for this identity's OAuth state (distinct from DMA's). */
 const OAUTH_STATE_KEY_PREFIX = 'oauth_state_';
+
+/**
+ * Split the scope list served by `SecureConfigService` (comma-joined; spaces
+ * tolerated) back into an array. There is intentionally NO fallback array
+ * here — SecureConfigService is the single source of LinkedIn scopes, and a
+ * local default is exactly the drift this migration removed.
+ */
+function parseScopeList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(/[\s,]+/)
+    .map((scope) => scope.trim())
+    .filter((scope) => scope.length > 0);
+}
 
 export class LinkedInService {
   private readonly ctx: PluginContext;
@@ -136,12 +153,17 @@ export class LinkedInService {
         tokens,
         this.ctx.secureStorage
       );
-      const userInfo = await this.getUserInfo(tokens.access_token);
+      const userInfo = await this.resolveUserInfo(tokens, config);
 
       await this.ctx.entityService.updateEntity(stateData.integration_id, {
         status: 'connected',
-        user_email: userInfo.email,
-        user_id: userInfo.id,
+        user_email: userInfo.email || '',
+        // The OIDC `sub` is the stable, never-reassigned subject id. It is
+        // written to `user_id` (the property downstream readers already use)
+        // and to `user_sub`, which names the claim it actually came from.
+        user_id: userInfo.sub,
+        user_sub: userInfo.sub,
+        user_name: userInfo.name || '',
         authorized_at: new Date(),
       });
 
@@ -155,7 +177,7 @@ export class LinkedInService {
       return {
         success: true,
         data: {
-          email: userInfo.email,
+          email: userInfo.email || '',
           integration_id: stateData.integration_id,
         },
       };
@@ -218,18 +240,13 @@ export class LinkedInService {
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
 
-      const response = await fetch(
-        'https://api.linkedin.com/v2/me?projection=(id,firstName,lastName,profilePicture(displayImage~:playableStreams))',
-        {
-          headers: buildLinkedInAuthHeaders(tokenResult.data),
-        }
-      );
+      // OIDC: `/v2/me` requires the deprecated `r_liteprofile` scope and 403s
+      // under `openid profile email`. `/v2/userinfo` is the replacement.
+      const userInfo = await fetchLinkedInUserInfo(tokenResult.data);
 
-      if (!response.ok)
-        throw new Error(`LinkedIn API error: ${response.statusText}`);
-
-      const data = await response.json();
-      return { success: true, data };
+      // `id` is kept as an alias of `sub` so existing consumers of the profile
+      // payload (e.g. LinkedInConnector's sync metadata) keep resolving.
+      return { success: true, data: { ...userInfo, id: userInfo.sub } };
     } catch (error) {
       logger.error('LinkedIn get profile error:', {
         error: error instanceof Error ? error.message : String(error),
@@ -241,6 +258,18 @@ export class LinkedInService {
     }
   }
 
+  /**
+   * NOT SUPPORTED under the identity flow.
+   *
+   * LinkedIn exposes no connections API to `openid profile email` (nor to the
+   * pre-OIDC scopes this flow used to request — that path only ever returned
+   * an empty array behind a "requires partnership access" log). Returning an
+   * empty success result made "no connections" indistinguishable from "the
+   * capability does not exist", so this now fails explicitly.
+   *
+   * Connection data comes from the DMA connector
+   * (`src/plugins/linkedin/dma/`) or the Chrome extension capture path.
+   */
   async getConnections(integration_id: string): Promise<ServiceResult<any[]>> {
     try {
       const tokenResult = await getValidAccessToken(
@@ -251,10 +280,9 @@ export class LinkedInService {
       if (!tokenResult.success || !tokenResult.data)
         throw new Error('Failed to get access token');
 
-      logger.info(
-        'LinkedIn connections API requires special partnership access'
+      throw new Error(
+        'LinkedIn does not expose a connections API under OpenID Connect scopes. Use the LinkedIn DMA connector to import connections.'
       );
-      return { success: true, data: [] };
     } catch (error) {
       logger.error('LinkedIn get connections error:', {
         error: error instanceof Error ? error.message : String(error),
@@ -315,17 +343,32 @@ export class LinkedInService {
     }
   }
 
+  /**
+   * Build the identity OAuth config.
+   *
+   * `client_id` AND `scopes` both come from `SecureConfigService` — the one
+   * place LinkedIn scopes are defined. `getOAuthCredential('linkedin',
+   * 'client_id')` is also what `dma/LinkedInDmaService.getDmaOAuthConfig()`
+   * calls; both continue to read the same credential independently.
+   */
   private async getOAuthConfig(): Promise<OAuthConfig> {
-    const clientId = await this.ctx.secureConfig.getOAuthCredential(
-      'linkedin',
-      'client_id'
-    );
+    const [clientId, rawScopes] = await Promise.all([
+      this.ctx.secureConfig.getOAuthCredential('linkedin', 'client_id'),
+      this.ctx.secureConfig.getOAuthCredential('linkedin', 'scopes'),
+    ]);
+
+    const scopes = parseScopeList(rawScopes);
+    if (scopes.length === 0) {
+      throw new Error(
+        'LinkedIn OAuth scopes are not configured in SecureConfigService'
+      );
+    }
 
     return {
       provider: 'linkedin',
       client_id: clientId || '',
       redirect_uri: '',
-      scopes: ['r_liteprofile', 'r_emailaddress', 'w_member_social'],
+      scopes,
       auth_url: 'https://www.linkedin.com/oauth/v2/authorization',
       token_url: 'https://www.linkedin.com/oauth/v2/accessToken',
     };
@@ -345,15 +388,50 @@ export class LinkedInService {
     return result.data;
   }
 
-  private async getUserInfo(accessToken: string): Promise<{
-    email: string;
-    id: string;
-    name?: string;
-  }> {
-    const profile = await fetchLinkedInProfile(accessToken);
-    const email = await fetchLinkedInEmail(accessToken);
-    const name = extractNameFromProfile(profile);
-    return { email: email || '', id: profile.id, name: name || undefined };
+  /**
+   * Resolve the connecting member's identity.
+   *
+   * `/v2/userinfo` (authenticated with the just-issued access token) is the
+   * source of truth. The `id_token`, when present, is only a cross-check:
+   * its claims are validated (iss/aud/exp — see `validateLinkedInIdToken`,
+   * which documents why the signature is not verified) and its `sub` must
+   * agree with userinfo's. Anything inconsistent aborts the connection.
+   */
+  private async resolveUserInfo(
+    tokens: OAuthTokens,
+    config: OAuthConfig
+  ): Promise<LinkedInUserInfo> {
+    if (tokens.id_token) {
+      const validation = validateLinkedInIdToken({
+        id_token: tokens.id_token,
+        client_id: config.client_id,
+      });
+      if (!validation.valid) {
+        throw new Error(`Invalid LinkedIn id_token: ${validation.reason}`);
+      }
+
+      const userInfo = await fetchLinkedInUserInfo(tokens.access_token);
+      if (validation.claims.sub !== userInfo.sub) {
+        throw new Error(
+          'LinkedIn id_token subject does not match the userinfo subject'
+        );
+      }
+      return userInfo;
+    }
+
+    // No id_token (non-OIDC grant, or the token exchange did not surface it).
+    // Not fatal: userinfo is an authenticated call and remains authoritative.
+    //
+    // ⚠️ KNOWN GAP: `exchangePkceCodeForTokens()` in the SHARED
+    // `pkceOAuthHelpers.ts` currently drops `id_token` when mapping the token
+    // response, so this branch is always taken today. Forwarding it there
+    // (`id_token: tokens.id_token`) is a purely additive one-liner that the
+    // DMA identity ignores, and lights up the cross-check above with no
+    // further changes here.
+    logger.warn(
+      'LinkedIn token response carried no id_token; relying on /v2/userinfo alone'
+    );
+    return fetchLinkedInUserInfo(tokens.access_token);
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {

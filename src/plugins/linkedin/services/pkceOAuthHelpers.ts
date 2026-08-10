@@ -133,6 +133,13 @@ export async function exchangePkceCodeForTokens(options: {
     expires_in: tokens.expires_in || 5184000,
     expires_at: new Date(Date.now() + (tokens.expires_in || 5184000) * 1000),
     scope: tokens.scope,
+    // OIDC: present only for the identity flow, which requests the `openid`
+    // scope. The DMA grant requests `r_dma_portability_3rd_party` only, so
+    // LinkedIn returns no id_token there and this stays `undefined` —
+    // JSON.stringify drops the key, making this byte-neutral for the DMA
+    // keychain payload. Without it the identity flow's id_token claim check
+    // is inert, because this mapping is field-by-field.
+    id_token: tokens.id_token,
   };
 }
 

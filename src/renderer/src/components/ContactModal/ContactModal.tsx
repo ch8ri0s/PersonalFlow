@@ -55,7 +55,15 @@ export interface ContactModalProps {
   initialData?: Partial<ContactFormData>;
   /** Contact ID for edit mode */
   contactId?: string;
-  /** Callback when form is submitted */
+  /**
+   * Callback fired AFTER FormVariant's workflow has already created/updated
+   * the contact (useStreamlinedWorkflow) — a post-submit notification for
+   * refresh/close only. Do NOT issue another create from this callback:
+   * that double-submits the contact (regression pinned by
+   * tests/e2e/navigation/keyboard-only-crud.spec.ts). Both the 1-arg
+   * (ContactSubmissionData) and 2-arg (StreamlinedContactData, options)
+   * signatures are notifications — arity only selects the payload shape.
+   */
   onSubmit: UnifiedOnSubmit;
   /** External submitting state (optional) */
   isSubmitting?: boolean;

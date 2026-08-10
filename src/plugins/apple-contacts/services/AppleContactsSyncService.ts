@@ -46,6 +46,10 @@ import {
 import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
+import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import { isPrivacyConsentRevoked } from './appleConsentGate';
+import { getAppleSyncHealth, type AppleSyncHealth } from './appleSyncHealth';
+import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
@@ -78,6 +82,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * fake. Composed here (not via `PluginContext`, which has no hydration
    * seam) from the same `db` this service already receives. */
   private readonly contactHydrationService: ContactHydrationService;
+  /** GAP #11: Story 6-4 privacy-consent reader over the SAME db/entity stack
+   * this service already receives — the persisted Consent entity is consulted
+   * at CALL time by {@link isPrivacyConsentRevoked}, never cached. */
+  private readonly consentService: ConsentService;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
@@ -118,6 +126,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.syncConflictRepo = new SyncConflictRepository(db);
     this.sourceRecordRepo = new ContactSourceRecordRepository(db);
     this.contactHydrationService = new ContactHydrationService(db);
+    // GAP #11: consent gate reads the persisted Story 6-4 Consent entity via
+    // the injected entity service (the ConsentService parameter type names the
+    // concrete facade; the injected EntityService is that same facade at
+    // runtime — the integration test composes it identically).
+    this.consentService = new ConsentService(
+      db,
+      entityService as unknown as EntityServiceFacade
+    );
   }
 
   /**
@@ -359,10 +375,25 @@ export class AppleContactsSyncService extends BaseServiceDB {
   async syncFromApple(
     options: SyncOptions = {}
   ): Promise<ServiceResult<SyncResult>> {
+    // GAP #11: revoked Story 6-4 privacy consent gates EVERY Apple-touching
+    // entrypoint (importContacts/syncContacts funnel through here).
+    if (await this.isPrivacyConsentRevoked()) {
+      return {
+        success: false,
+        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
+      };
+    }
     return importSync.syncFromApple(this.importSyncDeps, options);
   }
 
   async syncToApple(contactId: string): Promise<ServiceResult<SyncState>> {
+    // GAP #11: same main-process privacy-consent gate as syncFromApple.
+    if (await this.isPrivacyConsentRevoked()) {
+      return {
+        success: false,
+        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
+      };
+    }
     return importSync.syncToApple(this.importSyncDeps, contactId);
   }
 
@@ -543,6 +574,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
       conflictRepo: this.syncConflictRepo,
       // Gap 2: main-process consent re-check, mirroring the IPC handler gate.
       isWriteBackEnabled: () => this.isWriteBackEnabled(),
+      // GAP #11: Story 6-4 privacy-consent revocation gate, call-time.
+      isPrivacyConsentRevoked: () => this.isPrivacyConsentRevoked(),
       isMacOS: () => this.isMacOS(),
       // Story 53.7 Task 7.0: the real hydration port -- the composition site
       // for WriteBackDeps -- so computeContactMethodsDiff (AC2) actually
@@ -562,6 +595,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
       'macContacts.writeBackEnabled'
     );
     return result?.success === true && result?.data === true;
+  }
+
+  /**
+   * GAP #11: Story 6-4 privacy-consent gate for the `mac_contacts` connector,
+   * enforced in the MAIN process at CALL time (never cached), so a
+   * revocation via `kg:privacy:revokeConsent` takes effect on the very next
+   * Apple-touching operation. Policy + read live in `appleConsentGate.ts`
+   * (absent/unreadable consent is NOT a revocation — see that module).
+   *
+   * Public so the plugin composition root (engine sync runs) can consult the
+   * same gate as the write-back and import paths.
+   */
+  async isPrivacyConsentRevoked(): Promise<boolean> {
+    return isPrivacyConsentRevoked(this.consentService);
   }
 
   async syncContactToApple(
@@ -611,43 +658,15 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * before any real engine run it wrongly reported "just synced" for a
    * connector that has never actually run.
    */
-  async getSyncHealth(): Promise<
-    ServiceResult<{
-      last_sync: string | null;
-      token_state: 'present' | 'resync-pending';
-      pending_conflicts: number;
-      quarantined_count: number;
-    }>
-  > {
-    try {
-      const tokenStore = new AppleSyncTokenStore(this.settingsAsTokenPort());
-      const token = await tokenStore.load();
-      const lastSync = await tokenStore.loadLastSyncCompletedAt();
-      const pendingConflicts = this.syncConflictRepo.listOpen({
-        source: 'apple',
-      }).length;
-      // Story 53.7 Task 5.4: poison-item quarantine count (AC5) -- degrades to
-      // 0 pre-migration (SyncStatusRepository.countQuarantined()'s own guard).
-      const quarantinedCount = this.syncStatusRepo.countQuarantined('apple');
-
-      return {
-        success: true,
-        data: {
-          last_sync: lastSync,
-          token_state: token ? 'present' : 'resync-pending',
-          pending_conflicts: pendingConflicts,
-          quarantined_count: quarantinedCount,
-        },
-      };
-    } catch (error) {
-      logger.error('Failed to compute Apple sync health', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+  async getSyncHealth(): Promise<ServiceResult<AppleSyncHealth>> {
+    const tokenStore = new AppleSyncTokenStore(this.settingsAsTokenPort());
+    return getAppleSyncHealth({
+      loadToken: () => tokenStore.load(),
+      loadLastSyncCompletedAt: () => tokenStore.loadLastSyncCompletedAt(),
+      countOpenConflicts: () =>
+        this.syncConflictRepo.listOpen({ source: 'apple' }).length,
+      countQuarantined: () => this.syncStatusRepo.countQuarantined('apple'),
+    });
   }
 
   /**

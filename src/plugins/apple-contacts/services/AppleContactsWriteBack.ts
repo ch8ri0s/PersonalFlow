@@ -265,6 +265,13 @@ export interface OpenConflictLookupPort {
   getOpen(source: string, ident: string): { status: string } | undefined;
 }
 
+/** Rejection shape for the Story 6-4 privacy-consent gate (GAP #11): a
+ * persisted `ConsentService.revokeConsent('mac_contacts')` must reject every
+ * main-process Apple-touching operation with this clean ServiceResult error —
+ * never a throw that would crash sync scheduling. */
+export const PRIVACY_CONSENT_REVOKED_ERROR =
+  'Privacy consent for mac_contacts has been revoked';
+
 /** Dependencies required by write-back operations */
 export interface WriteBackDeps {
   entityService: EntityService;
@@ -286,6 +293,13 @@ export interface WriteBackDeps {
    * in the service itself, not only the IPC handler. A false result refuses
    * the write before any native macOS access. */
   isWriteBackEnabled: () => Promise<boolean>;
+  /** GAP #11: Story 6-4 privacy-consent gate, consulted at CALL time (never
+   * cached at construction). True only when a persisted Consent entity for
+   * `mac_contacts` is explicitly revoked — a queue drain or single write must
+   * then be rejected with {@link PRIVACY_CONSENT_REVOKED_ERROR} before any
+   * dequeue or native access, leaving the queue intact so re-granting consent
+   * resumes cleanly. */
+  isPrivacyConsentRevoked: () => Promise<boolean>;
   isMacOS: () => boolean;
   /** Story 53.7 AC2: optional hydration port supplying a contact's
    * `has_email`/`has_phone` KG relations so write-back can diff and push
@@ -482,6 +496,7 @@ export async function syncContactToApple(
     | 'connector'
     | 'conflictRepo'
     | 'isWriteBackEnabled'
+    | 'isPrivacyConsentRevoked'
     | 'isMacOS'
     | 'contactHydration'
   >,
@@ -489,6 +504,11 @@ export async function syncContactToApple(
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
   if (!(await deps.isWriteBackEnabled())) {
     return { success: false, error: 'Write-back is not enabled' };
+  }
+  // GAP #11: a revoked Story 6-4 privacy consent rejects the write regardless
+  // of the (possibly stale) writeBackEnabled toggle — before any native access.
+  if (await deps.isPrivacyConsentRevoked()) {
+    return { success: false, error: PRIVACY_CONSENT_REVOKED_ERROR };
   }
 
   return (await attemptSyncToApple(deps, contactId)).result;
@@ -640,6 +660,11 @@ export async function processWriteBackQueue(
   // main-process service, first thing, before dequeuing or touching macOS.
   if (!(await deps.isWriteBackEnabled())) {
     return { success: false, error: 'Write-back is not enabled' };
+  }
+  // GAP #11: Story 6-4 privacy-consent revocation rejects the drain BEFORE any
+  // dequeue — entries stay pending so re-granting consent resumes cleanly.
+  if (await deps.isPrivacyConsentRevoked()) {
+    return { success: false, error: PRIVACY_CONSENT_REVOKED_ERROR };
   }
 
   const batchSize = options?.batch_size || 10;

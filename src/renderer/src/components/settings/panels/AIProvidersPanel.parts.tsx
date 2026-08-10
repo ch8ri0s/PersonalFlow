@@ -10,6 +10,7 @@
 import React from 'react';
 import { Cpu, Cloud, Server, ChevronDown, ChevronRight } from 'lucide-react';
 import type { TFunction } from 'i18next';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../../../shared/featureFlags';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +38,7 @@ export interface ModeOption {
   icon: typeof Cpu;
 }
 
-export const MODE_OPTIONS: ReadonlyArray<ModeOption> = [
+const ALL_MODE_OPTIONS: ReadonlyArray<ModeOption> = [
   {
     value: 'local',
     labelKey: 'settings.aiProviders.mode.local.label',
@@ -60,6 +61,15 @@ export const MODE_OPTIONS: ReadonlyArray<ModeOption> = [
     icon: Server,
   },
 ];
+
+/**
+ * Mode options actually offered to the user. The Cloud option (and everything
+ * it leads to: API-key entry, key test, masked key, token usage) is hidden
+ * while `CLOUD_AI_PROVIDERS_ENABLED` is false — see src/shared/featureFlags.ts.
+ */
+export const MODE_OPTIONS: ReadonlyArray<ModeOption> = ALL_MODE_OPTIONS.filter(
+  (opt) => CLOUD_AI_PROVIDERS_ENABLED || opt.value !== 'cloud'
+);
 
 interface ModeSelectorProps {
   mode: AIMode;
@@ -88,7 +98,9 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
         <div
           role="radiogroup"
           aria-label={t('settings.aiProviders.mode.title')}
-          className="grid grid-cols-1 md:grid-cols-3 gap-3"
+          className={`grid grid-cols-1 gap-3 ${
+            MODE_OPTIONS.length === 3 ? 'md:grid-cols-3' : 'md:grid-cols-2'
+          }`}
         >
           {MODE_OPTIONS.map((opt) => {
             const Icon = opt.icon;

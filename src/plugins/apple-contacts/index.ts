@@ -427,6 +427,16 @@ export class AppleContactsPlugin implements Plugin {
     ctx: PluginContext
   ): Promise<{ success: boolean; data?: { total: number } }> {
     try {
+      // GAP #11: Story 6-4 privacy-consent gate, consulted at call time via
+      // the sync service. A revoked mac_contacts consent skips the whole
+      // engine pass (both the Apple pull and the connector upload) without
+      // crashing the scheduler; re-granting consent resumes on the next tick.
+      if (await this._appleSyncService!.isPrivacyConsentRevoked()) {
+        logger.info(
+          'Apple engine sync skipped: mac_contacts privacy consent is revoked'
+        );
+        return { success: false };
+      }
       const composition = this._engineComposition!;
       const summary = await runAppleSyncOnce(composition);
       if (summary.aborted) {

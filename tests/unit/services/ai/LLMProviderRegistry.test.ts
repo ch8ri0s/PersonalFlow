@@ -12,7 +12,7 @@
  * - AIProviderManager completely unaffected (no imports from LLMProviderRegistry)
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // ─── SDK mocks ───────────────────────────────────────────────────────────────
 
@@ -36,6 +36,14 @@ vi.mock('@ai-sdk/mistral', () => ({
 
 vi.mock('ai-sdk-ollama', () => ({
   createOllama: vi.fn(() => ({ __provider: 'ollama' })),
+}));
+
+// This suite documents the FULL registry behavior including the cloud tier,
+// so it runs with the cloud flag forced ON. The shipped default is OFF
+// (local-only release) — that fail-closed behavior is covered by
+// LLMProviderRegistry.cloudDisabled.test.ts, which uses the real flag.
+vi.mock('../../../../src/shared/featureFlags', () => ({
+  CLOUD_AI_PROVIDERS_ENABLED: true,
 }));
 
 // ─── Import after mocks ───────────────────────────────────────────────────────

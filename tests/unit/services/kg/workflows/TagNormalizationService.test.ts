@@ -442,18 +442,29 @@ describe('TagNormalizationService', () => {
       });
     });
 
-    it('should return zero counts for entity with no tags', async () => {
+    it('should return zero counts for entity with no tags and no relations', async () => {
       const contact = makeContactEntity('contact-1', []);
       mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: contact,
       });
 
+      // Retire pass still queries active tagged_with relations (none here)
+      mockRelationshipService.queryRelations.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
       const result = await service.normalizeEntityTags('contact-1');
 
-      expect(result).toEqual({ tags_created: 0, relations_created: 0 });
+      expect(result).toEqual({
+        tags_created: 0,
+        relations_created: 0,
+        relations_retired: 0,
+      });
       expect(mockEntityService.createEntity).not.toHaveBeenCalled();
       expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
     });
 
     it('should throw when entity is not found', async () => {
@@ -493,6 +504,252 @@ describe('TagNormalizationService', () => {
 
       // Tags are already clean ['VIP'] -> ['VIP'], no update needed
       expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── normalizeEntityTags — retire pass ──────────────────────────────
+
+  describe('normalizeEntityTags retire pass (tag removal sync)', () => {
+    /**
+     * Route the shared queryRelations mock by call shape:
+     * - per-pair existence checks (hasTaggedWithRelation) carry
+     *   `to_entity_id` → answered from `pairChecks`
+     * - the retire pass lists ALL active tagged_with relations for the
+     *   entity (no `to_entity_id`) → answered from `activeListings`,
+     *   one queued response per normalizeEntityTags call
+     */
+    function routeQueryRelations(
+      pairChecks: Array<Record<string, unknown>>,
+      activeListings: Array<Array<Record<string, unknown>>>
+    ) {
+      let listingCall = 0;
+      mockRelationshipService.queryRelations.mockImplementation(
+        async (opts: Record<string, unknown>) => {
+          if (opts.to_entity_id) {
+            return {
+              success: true,
+              data: pairChecks.filter(
+                (r) => r.to_entity_id === opts.to_entity_id
+              ),
+            };
+          }
+          const data = activeListings[listingCall] ?? [];
+          listingCall++;
+          return { success: true, data };
+        }
+      );
+    }
+
+    it('should soft-delete the tagged_with relation for a removed tag and keep the surviving one', async () => {
+      // properties.tags already updated by the handler: only 'Keep' remains
+      const contact = makeContactEntity('contact-1', ['Keep']);
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+
+      const keepTag = makeTagEntity('Keep', '#AAAAAA', 'tag-keep');
+      const staleTag = makeTagEntity('Stale', '#BBBBBB', 'tag-stale');
+      mockEntityService.getEntitiesByType.mockResolvedValue({
+        success: true,
+        data: [keepTag, staleTag],
+      });
+
+      const relKeep = {
+        id: 'rel-keep',
+        from_entity_id: 'contact-1',
+        to_entity_id: 'tag-keep',
+        relation_type: 'tagged_with',
+      };
+      const relStale = {
+        id: 'rel-stale',
+        from_entity_id: 'contact-1',
+        to_entity_id: 'tag-stale',
+        relation_type: 'tagged_with',
+      };
+      routeQueryRelations([relKeep, relStale], [[relKeep, relStale]]);
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
+
+      const result = await service.normalizeEntityTags('contact-1');
+
+      // Only the stale relation is retired — exactly once, by id
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledTimes(1);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-stale'
+      );
+      expect(result.relations_retired).toBe(1);
+      // The surviving pair is untouched: no re-create, no delete
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+      expect(result.relations_created).toBe(0);
+    });
+
+    it('should retire ALL active tagged_with relations when every tag was removed', async () => {
+      const contact = makeContactEntity('contact-1', []);
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+
+      routeQueryRelations(
+        [],
+        [
+          [
+            {
+              id: 'rel-a',
+              from_entity_id: 'contact-1',
+              to_entity_id: 'tag-a',
+              relation_type: 'tagged_with',
+            },
+            {
+              id: 'rel-b',
+              from_entity_id: 'contact-1',
+              to_entity_id: 'tag-b',
+              relation_type: 'tagged_with',
+            },
+          ],
+        ]
+      );
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
+
+      const result = await service.normalizeEntityTags('contact-1');
+
+      expect(result.relations_retired).toBe(2);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-a'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-b'
+      );
+      // Tag entities themselves are NEVER deleted by the retire pass
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+    });
+
+    it('should support the retire-then-re-add cycle: removal soft-deletes, re-add creates a fresh active relation', async () => {
+      const vipTag = makeTagEntity('VIP', '#FF6B6B', 'tag-vip');
+      mockEntityService.getEntitiesByType.mockResolvedValue({
+        success: true,
+        data: [vipTag],
+      });
+
+      // Cycle 1: tag removed (properties.tags now empty) → relation retired
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: makeContactEntity('contact-1', []),
+      });
+      // Cycle 2: same tag re-added → soft-deleted row is invisible to the
+      // is_current=1 pair check, so a fresh relation is created (the
+      // unique-active index slot was freed by the soft delete)
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: makeContactEntity('contact-1', ['VIP']),
+      });
+
+      const relOld = {
+        id: 'rel-old',
+        from_entity_id: 'contact-1',
+        to_entity_id: 'tag-vip',
+        relation_type: 'tagged_with',
+      };
+      const relNew = {
+        id: 'rel-new',
+        from_entity_id: 'contact-1',
+        to_entity_id: 'tag-vip',
+        relation_type: 'tagged_with',
+      };
+      let listingCall = 0;
+      mockRelationshipService.queryRelations.mockImplementation(
+        async (opts: Record<string, unknown>) => {
+          if (opts.to_entity_id) {
+            // Pair check during cycle 2 — old relation is soft-deleted,
+            // is_current=1 filter returns nothing
+            return { success: true, data: [] };
+          }
+          const listings = [[relOld], [relNew]];
+          return { success: true, data: listings[listingCall++] ?? [] };
+        }
+      );
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+        data: relNew,
+      });
+
+      const removal = await service.normalizeEntityTags('contact-1');
+      expect(removal.relations_retired).toBe(1);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-old'
+      );
+
+      const readd = await service.normalizeEntityTags('contact-1');
+      expect(readd.relations_created).toBe(1);
+      expect(readd.relations_retired).toBe(0);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith({
+        from: 'contact-1',
+        to: 'tag-vip',
+        type: 'tagged_with',
+        properties: {},
+        userId: undefined,
+      });
+      // The re-added active relation must NOT be retired again
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not count a relation as retired when deleteRelation fails, and must not throw', async () => {
+      const contact = makeContactEntity('contact-1', []);
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+
+      routeQueryRelations(
+        [],
+        [
+          [
+            {
+              id: 'rel-x',
+              from_entity_id: 'contact-1',
+              to_entity_id: 'tag-x',
+              relation_type: 'tagged_with',
+            },
+          ],
+        ]
+      );
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: false,
+        error: 'locked',
+      });
+
+      const result = await service.normalizeEntityTags('contact-1');
+
+      expect(result.relations_retired).toBe(0);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-x'
+      );
+    });
+
+    it('should retire nothing when the active-relations query fails', async () => {
+      const contact = makeContactEntity('contact-1', []);
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+
+      mockRelationshipService.queryRelations.mockResolvedValue({
+        success: false,
+        data: null,
+      });
+
+      const result = await service.normalizeEntityTags('contact-1');
+
+      expect(result.relations_retired).toBe(0);
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
     });
   });
 

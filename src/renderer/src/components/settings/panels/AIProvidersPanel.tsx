@@ -2,10 +2,16 @@
 /**
  * AIProvidersPanel — single-mode AI configuration.
  *
- * The user picks exactly one mode (Local SLM / Cloud / Ollama). The inactive
- * sections collapse into a one-line summary; clicking them expands read-only
- * so users can inspect state without switching. Cloud allows exactly one
- * active provider at a time (Anthropic / OpenAI / Mistral).
+ * The user picks exactly one mode (Local SLM / Ollama — plus Cloud when the
+ * cloud tier is enabled). The inactive sections collapse into a one-line
+ * summary; clicking them expands read-only so users can inspect state without
+ * switching. Cloud allows exactly one active provider at a time (Anthropic /
+ * OpenAI / Mistral).
+ *
+ * While `CLOUD_AI_PROVIDERS_ENABLED` is false (src/shared/featureFlags.ts)
+ * the Cloud mode option, consent dialog, migration banner, and token-usage
+ * card are all hidden; `CloudContent`, `ProviderCard`, and `UsageCard` are
+ * retained (not dead code) so re-enabling the flag restores the full cloud UI.
  *
  * Embeddings, entity extraction, and duplicate detection always run on the
  * local Transformers.js SLM regardless of mode — this is a hard invariant
@@ -18,6 +24,7 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../../../shared/featureFlags';
 import { Button, Card, CardContent } from '../../../ui';
 import { useAIProvidersPanel } from './useAIProvidersPanel';
 import {
@@ -188,16 +195,18 @@ const AIProvidersPanel: React.FC<AIProvidersPanelProps> = ({
         );
       })}
 
-      <CloudConsentDialog
-        open={cloudConfirmOpen}
-        onOpenChange={setCloudConfirmOpen}
-        onConfirm={handleCloudConfirm}
-        onCancel={handleCloudConfirmCancel}
-        testIdBase={testIdBase}
-        t={t}
-      />
+      {CLOUD_AI_PROVIDERS_ENABLED && (
+        <CloudConsentDialog
+          open={cloudConfirmOpen}
+          onOpenChange={setCloudConfirmOpen}
+          onConfirm={handleCloudConfirm}
+          onCancel={handleCloudConfirmCancel}
+          testIdBase={testIdBase}
+          t={t}
+        />
+      )}
 
-      {mode === 'cloud' && (
+      {CLOUD_AI_PROVIDERS_ENABLED && mode === 'cloud' && (
         <UsageCard
           usage={usage}
           onReset={handleResetUsage}

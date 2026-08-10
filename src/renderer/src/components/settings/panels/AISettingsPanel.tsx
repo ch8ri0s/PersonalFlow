@@ -1,68 +1,47 @@
 // SPDX-License-Identifier: EUPL-1.2
+/**
+ * AISettingsPanel — the "AI" settings tab.
+ *
+ * Shows the AI hardware profile, the installed local model, prompt
+ * management, and deduplication stats. All AI processing surfaces exposed
+ * here are local (embedded Transformers.js model); provider selection
+ * (Local SLM / Ollama) lives in the "AI Providers" tab.
+ *
+ * History: this panel used to offer an "OpenAI (API)" provider option with an
+ * API-key field writing `ai.openaiApiKey` via useSettings. Nothing ever read
+ * that setting (the provider registry reads keys from SecureConfigService),
+ * so the field was a decoy and was removed with the local-only release.
+ */
 import { FC, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Eye,
-  EyeOff,
-  Loader2,
-  Key,
-  Cpu,
-  FileText,
-  Settings,
-} from 'lucide-react';
+import { Cpu, FileText, Settings } from 'lucide-react';
 import HardwareProfileCard from './HardwareProfileCard';
 import {
   Button,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-  Label,
-  Badge,
   Separator,
 } from '../../../ui';
 import { aiClient } from '../../../ipc/clients';
 import DeduplicationStatsPanel from './DeduplicationStatsPanel';
 
 export interface AISettings {
-  aiModel: 'embedded' | 'openai';
-  openaiApiKey?: string;
   customPrompts?: Record<string, any>;
 }
 
 export interface AISettingsPanelProps {
-  settings: AISettings;
-  onSettingsChange: (newSettings: Partial<AISettings>) => void;
-  onShowMessage: (type: 'success' | 'error' | 'info', text: string) => void;
   onManagePrompts: () => void;
   'data-testid'?: string;
 }
 
 const AISettingsPanel: FC<AISettingsPanelProps> = ({
-  settings,
-  onSettingsChange,
-  onShowMessage,
   onManagePrompts,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
-  const [showApiKey, setShowApiKey] = useState(false);
-  const [isTestingConnection, _setIsTestingConnection] = useState(false);
-
-  // Local state to defer saving until successful test when using API provider
-  const [pendingModel, setPendingModel] = useState<AISettings['aiModel']>(
-    settings.aiModel
-  );
-  const [pendingApiKey, setPendingApiKey] = useState<string>(
-    settings.openaiApiKey || ''
-  );
 
   // Local model information (display exact installed model)
   const [localModelId, setLocalModelId] = useState<string>(
@@ -82,31 +61,6 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
       }
     })();
   }, []);
-
-  const handleAiModelChange = (value: string) => {
-    const aiModel = value as 'embedded' | 'openai';
-    setPendingModel(aiModel);
-    // Save immediately only for embedded/local model
-    if (aiModel === 'embedded') {
-      onSettingsChange({ aiModel: 'embedded' });
-    }
-  };
-
-  const handleApiKeyChange = (value: string) => {
-    setPendingApiKey(value);
-  };
-
-  const testOpenAIConnection = async () => {
-    if (!pendingApiKey) {
-      onShowMessage('error', t('settings.enterApiKey'));
-      return;
-    }
-
-    // Save API key without fake validation
-    // Real validation would require an IPC call to test the key server-side
-    onSettingsChange({ aiModel: 'openai', openaiApiKey: pendingApiKey });
-    onShowMessage('success', t('settings.apiKeySaved'));
-  };
 
   return (
     <div className="space-y-6" data-testid={dataTestId || 'ai-settings-panel'}>
@@ -131,11 +85,10 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
             {t('settings.modelSelection')}
           </CardTitle>
           <CardDescription className="text-xs">
-            {t('settings.apiConfiguration')}
+            {t('settings.builtInLocalModel')}
           </CardDescription>
         </CardHeader>
         <CardContent
-          className="space-y-6"
           data-testid={
             dataTestId
               ? `${dataTestId}-model-content`
@@ -158,158 +111,6 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
                 {localModelId}
               </span>
             </span>
-          </div>
-
-          {/* AI Model Selection */}
-          <div
-            className="space-y-4"
-            data-testid={
-              dataTestId
-                ? `${dataTestId}-model-selection`
-                : 'ai-settings-panel-model-selection'
-            }
-          >
-            <div className="space-y-2">
-              <Label className="text-foreground">
-                {t('settings.aiProvider')}
-              </Label>
-              <Select value={pendingModel} onValueChange={handleAiModelChange}>
-                <SelectTrigger
-                  data-testid={
-                    dataTestId
-                      ? `${dataTestId}-model-select-trigger`
-                      : 'ai-settings-panel-model-select-trigger'
-                  }
-                >
-                  <SelectValue>
-                    {pendingModel === 'embedded'
-                      ? t('settings.enhancedLocalModel')
-                      : pendingModel === 'openai'
-                        ? 'OpenAI (API)'
-                        : t('settings.aiProvider')}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent
-                  data-testid={
-                    dataTestId
-                      ? `${dataTestId}-model-select-content`
-                      : 'ai-settings-panel-model-select-content'
-                  }
-                >
-                  <SelectItem
-                    value="embedded"
-                    data-testid={
-                      dataTestId
-                        ? `${dataTestId}-model-embedded`
-                        : 'ai-settings-panel-model-embedded'
-                    }
-                  >
-                    <div className="flex items-center gap-2">
-                      <span>{t('settings.enhancedLocalModel')}</span>
-                      <Badge variant="default">embedded</Badge>
-                    </div>
-                  </SelectItem>
-                  <SelectItem
-                    value="openai"
-                    data-testid={
-                      dataTestId
-                        ? `${dataTestId}-model-openai`
-                        : 'ai-settings-panel-model-openai'
-                    }
-                  >
-                    <div className="flex items-center gap-2">
-                      <span>OpenAI (API)</span>
-                      <Badge variant="secondary">external</Badge>
-                    </div>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-sm text-muted-foreground">
-                {pendingModel === 'embedded'
-                  ? t('settings.builtInLocalModel')
-                  : t('settings.openaiApiExternal')}
-              </p>
-            </div>
-
-            {pendingModel === 'openai' && (
-              <div
-                className="space-y-2"
-                data-testid={
-                  dataTestId
-                    ? `${dataTestId}-api-key-section`
-                    : 'ai-settings-panel-api-key-section'
-                }
-              >
-                <Label className="text-foreground flex items-center gap-2">
-                  <Key className="h-4 w-4" aria-hidden="true" />
-                  {t('settings.apiKey')} *
-                </Label>
-                <div className="relative">
-                  <Input
-                    type={showApiKey ? 'text' : 'password'}
-                    value={pendingApiKey}
-                    onChange={(e) => handleApiKeyChange(e.target.value)}
-                    placeholder={t('placeholders.enterApiKey')}
-                    className="bg-transparent border-transparent focus:bg-[var(--surface-subtle)] pr-10"
-                    data-testid={
-                      dataTestId
-                        ? `${dataTestId}-api-key-input`
-                        : 'ai-settings-panel-api-key-input'
-                    }
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="absolute right-0 top-0 h-full px-3 py-2"
-                    onClick={() => setShowApiKey(!showApiKey)}
-                    aria-label={
-                      showApiKey
-                        ? t('settings.hideApiKey')
-                        : t('settings.showApiKey')
-                    }
-                    data-testid={
-                      dataTestId
-                        ? `${dataTestId}-toggle-api-key`
-                        : 'ai-settings-panel-toggle-api-key'
-                    }
-                  >
-                    {showApiKey ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {t('settings.apiKeySecureNote')}
-                </p>
-                <div className="flex justify-end pt-2">
-                  <Button
-                    variant="outline"
-                    onClick={testOpenAIConnection}
-                    disabled={isTestingConnection}
-                    data-testid={
-                      dataTestId
-                        ? `${dataTestId}-test-connection`
-                        : 'ai-settings-panel-test-connection'
-                    }
-                  >
-                    {isTestingConnection ? (
-                      <>
-                        <Loader2
-                          className="h-4 w-4 animate-spin mr-2"
-                          aria-hidden="true"
-                        />
-                        {t('settings.testingConnection')}
-                      </>
-                    ) : (
-                      t('settings.testAndSave')
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
         </CardContent>
       </Card>

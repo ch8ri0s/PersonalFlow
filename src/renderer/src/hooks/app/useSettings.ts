@@ -19,8 +19,6 @@ export interface Settings {
   showColumnStats: boolean;
 
   // AI Settings
-  aiModel: 'embedded' | 'openai';
-  openaiApiKey?: string;
   customPrompts?: Record<string, any>;
 
   // AI Provider Settings (Story 29.4)
@@ -49,8 +47,6 @@ const SETTING_KEY_MAP: Record<keyof Settings, string> = {
   companiesPerPage: 'app.companiesPerPage',
   showColumnStats: 'app.showColumnStats',
   autoUpdate: 'app.autoUpdate',
-  aiModel: 'ai.model',
-  openaiApiKey: 'ai.openaiApiKey',
   customPrompts: 'ai.customPrompts',
   aiCloudConsented: 'ai.cloudConsented',
   debugTraces: 'privacy.debugTraces',
@@ -91,7 +87,6 @@ export const useSettings = (
     companiesPerPage: 20 as 10 | 20 | 50 | 100,
     showColumnStats: true,
     autoUpdate: true,
-    aiModel: 'embedded',
     aiCloudConsented: false,
     debugTraces: false,
     opikEnabled: false,

@@ -30,11 +30,13 @@
  */
 import { logger } from '../../../utils/logger';
 import {
+  DMA_CONNECTIONS_FIELD_KEYS,
   DMA_SNAPSHOT_DOMAIN,
   DMA_SNAPSHOT_ENDPOINT,
   DMA_SNAPSHOT_LINKEDIN_VERSION,
   DMA_SNAPSHOT_PULL_CONFIG,
   DMA_SNAPSHOT_RESTLI_PROTOCOL_VERSION,
+  type DmaSnapshotPullConfig,
 } from './dmaSnapshotConstants';
 
 /**
@@ -66,13 +68,16 @@ export interface DmaBackoffEvent {
 }
 
 /**
- * Story 59.4 (AC6/Task 4.1): thrown when a page fetch returns a 401/403 that
- * is NOT the documented "no data found" terminal condition — the signal a
+ * Story 59.4 (AC6/Task 4.1): thrown when a page fetch returns a 401 that is
+ * NOT the documented "no data found" terminal condition — the signal a
  * revoked DMA consent is detected via API auth failure. Distinct from the
  * generic `Error` thrown for other non-ok statuses (which stay in 59.2's
  * transient/other-failure classification) so the ingest orchestrator and,
  * ultimately, the scheduler can tell "your consent was revoked, stop" apart
  * from "something went wrong, retry next cadence".
+ *
+ * Hardening note: this used to cover 403 as well. It no longer does — see
+ * {@link DmaForbiddenError} and {@link throwForFailedPage}.
  */
 export class DmaAuthRevokedError extends Error {
   readonly status: number;
@@ -84,11 +89,65 @@ export class DmaAuthRevokedError extends Error {
   }
 }
 
+/**
+ * Thrown when a page fetch returns a 403 that is NOT the documented "no data
+ * found" terminal condition: LinkedIn authenticated the token but refused the
+ * request. The commonest real-world cause is a member outside the EEA/UK/CH
+ * (or otherwise not eligible for the DMA product) whose self-attested
+ * eligibility was wrong — telling that user "your consent was revoked" is a
+ * fabricated cause, which is exactly what folding 403 into
+ * {@link DmaAuthRevokedError} used to do.
+ */
+export class DmaForbiddenError extends Error {
+  readonly status = 403;
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'DmaForbiddenError';
+  }
+}
+
+/**
+ * Thrown when the FIRST page of a CONNECTIONS pull comes back with records
+ * whose keys bear no resemblance to `DMA_CONNECTIONS_FIELD_KEYS`.
+ *
+ * Why this guard exists (the failure it prevents is silent, not loud): every
+ * recognized key in `dmaSnapshotConstants.ts` is INFERRED from a sibling
+ * PROFILE-domain sample and has never been confirmed against a live
+ * CONNECTIONS response (`TODO(59.1-spike-live-confirm)`). If those key strings
+ * are wrong, `deriveRemoteId` reads `undefined` for every field, falls back to
+ * `generateDedupeKey('||')` — a truthy, CONSTANT sha256 — and hands the SAME
+ * `remote_id` back for every connection. `contact_source_records` upserts on
+ * `(connector, remote_id)`, so N connections collapse into ONE row while the
+ * run happily reports `status: 'complete', connectionsSeen: N`. The snapshot
+ * seals as trustworthy and Story 59.3's diff reads it as ground truth.
+ *
+ * The message carried by this error IS the live-response reconciliation
+ * artifact the spike doc asks a human to produce: it names the keys the code
+ * expects and the keys LinkedIn actually sent, so fixing it is a one-file edit.
+ */
+export class DmaSchemaMismatchError extends Error {
+  readonly observedKeys: string[];
+
+  constructor(message: string, observedKeys: string[]) {
+    super(message);
+    this.name = 'DmaSchemaMismatchError';
+    this.observedKeys = observedKeys;
+  }
+}
+
 export interface PullConnectionsOptions {
   /** Fired on every 429 backoff — the caller (ingest orchestrator) uses this
    * to accumulate `quota_state` and log the event (AC2: "backoff state is
    * logged, not silent"). */
   onBackoff?: (event: DmaBackoffEvent) => void;
+  /**
+   * Fired AT MOST ONCE, when the run stopped because it hit `perRunCap`
+   * rather than because LinkedIn signalled terminal. The caller records this
+   * in `quota_state` so a truncated run is never mistaken for a full one —
+   * see `pullConnections`'s "known limitation" comment.
+   */
+  onTruncated?: () => void;
 }
 
 export interface LinkedInDmaSnapshotClientDeps {
@@ -105,7 +164,7 @@ export interface LinkedInDmaSnapshotClientDeps {
    * it exists purely so tests can shrink `perRunCap`/`pageSize` without a
    * 40-page fixture or a `vi.mock` of the constants module.
    */
-  pullConfig?: typeof DMA_SNAPSHOT_PULL_CONFIG;
+  pullConfig?: DmaSnapshotPullConfig;
 }
 
 function defaultSleep(ms: number): Promise<void> {
@@ -131,20 +190,92 @@ async function safeText(response: Response): Promise<string> {
 /**
  * Classify + throw for a non-2xx, non-429, non-"no data found" page
  * response. Split out of `fetchPage` purely to keep that method's cognitive
- * complexity under the ESLint budget (Story 59.4 added the 401/403
- * revocation branch) — behavior is unchanged. Story 59.4 (AC6): a 401/403
- * is the auth-failure signal a revoked consent is detected via; every other
- * status stays the generic transient/other failure 59.2 already handles.
+ * complexity under the ESLint budget — behavior is otherwise unchanged.
+ *
+ * The 401/403 split is made purely on HTTP semantics, which is the only
+ * evidence available today:
+ *   - 401 Unauthorized -> the token is invalid/expired/revoked. The member's
+ *     DMA consent is genuinely gone -> {@link DmaAuthRevokedError}.
+ *   - 403 Forbidden -> the token authenticated fine, but LinkedIn refused
+ *     this request (most plausibly product/geo eligibility, e.g. a non-EEA
+ *     member who self-attested wrongly) -> {@link DmaForbiddenError}.
+ * Every other status stays the generic transient/other failure 59.2 handles.
+ *
+ * TODO(59.1-spike-live-confirm): refine 403 further by BODY TEXT once a real
+ * refusal response exists — LinkedIn's 403 body may distinguish "not in an
+ * eligible region" from "product access not granted" from "scope missing",
+ * which would let the UI name the actual remedy instead of offering both.
+ * Until such a response is captured, inventing body-text patterns would just
+ * be fabricating a cause, so the split stays at the status-code level.
  */
 function throwForFailedPage(response: Response, bodyText: string): never {
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 401) {
     throw new DmaAuthRevokedError(
-      response.status,
-      `LinkedIn DMA snapshot pull: auth failure (HTTP ${response.status}) — consent likely revoked`
+      401,
+      'LinkedIn DMA snapshot pull: auth failure (HTTP 401) — access token invalid or DMA consent revoked'
+    );
+  }
+  if (response.status === 403) {
+    throw new DmaForbiddenError(
+      `LinkedIn DMA snapshot pull: refused (HTTP 403) — authenticated, but LinkedIn did not permit this request ${bodyText.slice(0, 200)}`
     );
   }
   throw new Error(
     `LinkedIn DMA snapshot pull failed: HTTP ${response.status} ${bodyText.slice(0, 200)}`
+  );
+}
+
+/** Every key string the ingest/diff layer knows how to read off a raw
+ * CONNECTIONS record. Derived from the ONE constant so the schema guard can
+ * never drift from the readers it protects. */
+const RECOGNIZED_CONNECTION_KEYS: readonly string[] = Object.values(
+  DMA_CONNECTIONS_FIELD_KEYS
+);
+
+/** Caps for the reconciliation artifact in {@link DmaSchemaMismatchError} —
+ * enough to identify the real schema, bounded so a pathological record can't
+ * produce a megabyte-long log line. */
+const MAX_OBSERVED_KEYS = 20;
+const MAX_OBSERVED_KEYS_CHARS = 500;
+
+function describeKeys(keys: readonly string[]): string {
+  const capped = keys.slice(0, MAX_OBSERVED_KEYS);
+  const omitted = keys.length - capped.length;
+  const rendered =
+    capped.map((key) => `'${key}'`).join(', ') +
+    (omitted > 0 ? `, …(+${omitted} more)` : '');
+  return rendered.length > MAX_OBSERVED_KEYS_CHARS
+    ? `${rendered.slice(0, MAX_OBSERVED_KEYS_CHARS)}…`
+    : rendered;
+}
+
+/**
+ * FIRST-PAGE ONLY schema guard (see {@link DmaSchemaMismatchError} for the
+ * silent-corruption failure this prevents). A page passes if ANY record on it
+ * carries AT LEAST ONE recognized key — one recognized key is enough to prove
+ * the Title-Case key inference was right; requiring all of them would fail a
+ * legitimately sparse record.
+ *
+ * Only the first page is checked: later pages come from the same endpoint,
+ * same domain, same response contract, so re-deriving key sets per page would
+ * be pure waste on every real pull.
+ */
+function assertRecognizedConnectionSchema(data: RawDmaConnection[]): void {
+  const recognized = new Set(RECOGNIZED_CONNECTION_KEYS);
+  const anyRecordMatches = data.some((record) =>
+    Object.keys(record).some((key) => recognized.has(key))
+  );
+  if (anyRecordMatches) return;
+
+  const observedKeys = Object.keys(data[0] ?? {});
+  throw new DmaSchemaMismatchError(
+    'LinkedIn DMA CONNECTIONS schema mismatch: not one record on the first page carries a recognized field key. ' +
+      `Expected one of: ${describeKeys(RECOGNIZED_CONNECTION_KEYS)}; got: ${describeKeys(observedKeys)}. ` +
+      'Reconcile DMA_CONNECTIONS_FIELD_KEYS in src/plugins/linkedin/dma/dmaSnapshotConstants.ts ' +
+      '(TODO(59.1-spike-live-confirm)) against the observed keys above, then re-run the pull. ' +
+      'The run was aborted before persisting anything, because every connection would otherwise ' +
+      'have collapsed onto one constant remote_id.',
+    observedKeys.slice(0, MAX_OBSERVED_KEYS)
   );
 }
 
@@ -154,7 +285,7 @@ function computeBackoffMs(
   attempt: number,
   retryAfterHeader: string | null,
   random: () => number,
-  config: typeof DMA_SNAPSHOT_PULL_CONFIG
+  config: DmaSnapshotPullConfig
 ): number {
   const { baseBackoffMs, maxBackoffMs } = config;
 
@@ -178,7 +309,7 @@ export class LinkedInDmaSnapshotClient {
   private readonly fetchImpl: typeof fetch;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
-  private readonly config: typeof DMA_SNAPSHOT_PULL_CONFIG;
+  private readonly config: DmaSnapshotPullConfig;
 
   constructor(deps: LinkedInDmaSnapshotClientDeps = {}) {
     this.fetchImpl = deps.fetchImpl ?? fetch;
@@ -191,6 +322,22 @@ export class LinkedInDmaSnapshotClient {
    * Lazily yields every connection in the CONNECTIONS snapshot, paginating
    * to completion. Enforces `perRunCap` (Task 1.2) by stopping mid-page once
    * reached — never yields past the cap even if the current page has more.
+   *
+   * KNOWN LIMITATION (reported, not solved): every run restarts at
+   * `start = 0`. There is no resume cursor, so a member with more than
+   * `perRunCap` connections receives the SAME first `perRunCap` records on
+   * every run, forever — the remainder is unreachable by design, not by
+   * accident. All this method does about it is REPORT it via
+   * `options.onTruncated`, so the run is recorded as truncated instead of
+   * passing for a full snapshot. Actually reaching the remainder needs a
+   * persisted pagination cursor (plus a decision about what a partially
+   * observed snapshot means to Story 59.3's diff, which assumes an absent
+   * connection was dropped) — a deferred story, not something this guard
+   * fixes.
+   *
+   * The signal is deliberately conservative: a member holding EXACTLY
+   * `perRunCap` connections also reports truncated, because the only way to
+   * tell the two apart is to spend a quota'd request on the next page.
    */
   async *pullConnections(
     accessToken: string,
@@ -205,7 +352,7 @@ export class LinkedInDmaSnapshotClient {
       if (page === null) return; // terminal: no more data
 
       for (const connection of page) {
-        if (yielded >= perRunCap) return;
+        if (yielded >= perRunCap) break; // cap hit mid-page
         yield connection;
         yielded++;
       }
@@ -213,6 +360,10 @@ export class LinkedInDmaSnapshotClient {
       if (page.length === 0) return; // defensive: terminal
       start += pageSize;
     }
+
+    // Reachable ONLY by falling out of `while (yielded < perRunCap)` — i.e.
+    // the run stopped at the cap. Every terminal condition above `return`s.
+    options.onTruncated?.();
   }
 
   /**
@@ -283,6 +434,11 @@ export class LinkedInDmaSnapshotClient {
       const data = body.elements?.[0]?.snapshotData;
       if (!Array.isArray(data) || data.length === 0) {
         return null; // terminal: empty/absent snapshotData
+      }
+      if (start === 0) {
+        // First page only — the one chance to catch an inferred-key mismatch
+        // BEFORE any record is persisted under a collapsed remote_id.
+        assertRecognizedConnectionSchema(data);
       }
       return data;
     }

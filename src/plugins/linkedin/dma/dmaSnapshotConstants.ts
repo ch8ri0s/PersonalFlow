@@ -46,6 +46,13 @@ export const DMA_SNAPSHOT_ENDPOINT =
  * All payload field access in the client/ingest code MUST go through this
  * object — never a scattered string literal — so this reconciliation is a
  * one-file edit.
+ *
+ * Until that reconciliation happens, being wrong here is no longer SILENT:
+ * `LinkedInDmaSnapshotClient` checks the first page of every pull against
+ * these keys and aborts with a `DmaSchemaMismatchError` (naming both the
+ * expected and the actually-observed keys) if not one record recognizes any
+ * of them. That error message is the reconciliation artifact — paste its
+ * observed-key list into this object and delete the TODO above.
  */
 export const DMA_CONNECTIONS_FIELD_KEYS = {
   firstName: 'First Name',
@@ -68,10 +75,35 @@ export const DMA_CONNECTIONS_FIELD_KEYS = {
  * `DeduplicationConfig.ts`'s "one config source" precedent, scaled down to
  * this narrow pull's needs.
  */
-export const DMA_SNAPSHOT_PULL_CONFIG = {
+export interface DmaSnapshotPullConfig {
+  readonly pageSize: number;
+  readonly perRunCap: number;
+  readonly maxBackoffAttempts: number;
+  readonly baseBackoffMs: number;
+  readonly maxBackoffMs: number;
+}
+
+/**
+ * Typed as {@link DmaSnapshotPullConfig} rather than left to `as const`
+ * literal inference on purpose: the client accepts an injected config so
+ * tests can shrink `perRunCap`/`pageSize`, and a literal-typed
+ * `typeof DMA_SNAPSHOT_PULL_CONFIG` would reject every value except the exact
+ * production numbers — making the injection seam untypeable.
+ */
+export const DMA_SNAPSHOT_PULL_CONFIG: DmaSnapshotPullConfig = {
   /** `count` query param per page. */
   pageSize: 50,
-  /** Hard stop on connections yielded in a single run, even mid-page. */
+  /**
+   * Hard stop on connections yielded in a single run, even mid-page.
+   *
+   * Because every run restarts at `start = 0` (no resume cursor exists), a
+   * member with more than this many connections can never reach the
+   * remainder — the cap is a permanent ceiling, not a per-run pace limiter.
+   * A run that hits it is reported honestly (`PullConnectionsResult.truncated`
+   * / `quota_state.truncatedAtCap`) rather than passing for a full snapshot,
+   * but reporting is all that is done: the fix is a persisted cursor, which
+   * is a deferred story.
+   */
   perRunCap: 2000,
   /** Max consecutive 429 retries before the run gives up and fails. */
   maxBackoffAttempts: 5,

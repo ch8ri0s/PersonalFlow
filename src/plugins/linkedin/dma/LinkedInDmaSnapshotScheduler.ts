@@ -36,7 +36,10 @@ import { isDmaConsentExpired, isDmaConsentExpiringSoon } from './dmaConsent';
 import type { DmaConsentSnapshot } from './dmaConsent';
 import type { DmaEligibility } from './dmaGeoGate';
 import type { DmaStatus } from './LinkedInDmaService';
-import type { PullConnectionsResult } from './LinkedInDmaSnapshotIngest';
+import type {
+  DmaPullErrorKind,
+  PullConnectionsResult,
+} from './LinkedInDmaSnapshotIngest';
 import type { LinkedInDmaSnapshot } from '../../../repositories/LinkedInDmaSnapshotRepository';
 import type { LinkedInDmaLifecycleEvent } from '../../../repositories/LinkedInDmaLifecycleEventRepository';
 import { DMA_RECONSENT_THRESHOLD_DAYS } from './dmaConstants';
@@ -81,9 +84,12 @@ export interface LinkedInDmaSnapshotSchedulerDeps {
   onRevoked?: () => Promise<void>;
   /** Story 59.4 (AC8): appends a lifecycle transition via
    * `LinkedInDmaLifecycleEventRepository`. The scheduler only ever records
-   * `expiry_warned`/`consent_expired`/`consent_revoked` itself — `paused`/
-   * `resumed` are recorded by the `linkedin:dmaSetAutoSync` handler (an
-   * explicit user action, not something the scheduler self-detects). */
+   * `expiry_warned`/`consent_expired`/`consent_revoked`/`region_blocked`
+   * itself — `paused`/`resumed` are recorded by the
+   * `linkedin:dmaSetAutoSync` handler (an explicit user action, not
+   * something the scheduler self-detects). A `region_blocked` row from a
+   * MANUAL pull is written by `LinkedInDmaService` instead, so the two
+   * paths never double-append. */
   recordLifecycleEvent: (
     event: LinkedInDmaLifecycleEvent,
     detail?: string
@@ -188,7 +194,9 @@ export class LinkedInDmaSnapshotScheduler {
       // (c) gates: connected -> consent granted/not-expired -> geo-eligible.
       const status = await this.deps.getStatus();
       if (!status.connected) {
-        logger.info('LinkedInDmaSnapshotScheduler: not connected, skipping tick');
+        logger.info(
+          'LinkedInDmaSnapshotScheduler: not connected, skipping tick'
+        );
         return;
       }
 
@@ -233,7 +241,9 @@ export class LinkedInDmaSnapshotScheduler {
       // start".
       const due = await this.isPullDue();
       if (!due) {
-        logger.debug('LinkedInDmaSnapshotScheduler: not due yet, skipping tick');
+        logger.debug(
+          'LinkedInDmaSnapshotScheduler: not due yet, skipping tick'
+        );
         return;
       }
 
@@ -263,6 +273,10 @@ export class LinkedInDmaSnapshotScheduler {
           await this.handleRevocation();
           return;
         }
+        if (result.code === 'region_blocked') {
+          this.handleRegionBlocked(result.error);
+          return;
+        }
         // Any other refusal (not_connected/consent_expired/not_eligible) is
         // a gate re-detected exactly at pull time (a narrow race with the
         // checks above) — already logged by the service itself; nothing
@@ -275,8 +289,25 @@ export class LinkedInDmaSnapshotScheduler {
 
       const data = result.data;
       if (data?.status === 'failed') {
-        if (data.errorKind === 'auth_revoked') {
+        const errorKind: DmaPullErrorKind | undefined = data.errorKind;
+
+        if (errorKind === 'auth_revoked') {
           await this.handleRevocation();
+          return;
+        }
+        if (errorKind === 'forbidden') {
+          this.handleRegionBlocked(data.error);
+          return;
+        }
+        if (errorKind === 'schema_mismatch') {
+          // An APP-SIDE bug (our field mapping no longer matches LinkedIn's
+          // response), not a user state: log loudly, touch NO consent state,
+          // and deliberately keep the scheduler armed — stopping it would
+          // present our own defect as a broken user connection.
+          logger.error(
+            'LinkedInDmaSnapshotScheduler: scheduled pull hit a response-schema mismatch (APP-SIDE BUG — consent untouched, scheduler left running)',
+            { snapshot_id: data.snapshotId, error: data.error }
+          );
           return;
         }
         // Transient failure (network error, exhausted 429 backoff, etc.) —
@@ -303,6 +334,28 @@ export class LinkedInDmaSnapshotScheduler {
     this.stop();
     this.deps.recordLifecycleEvent('consent_revoked');
     await this.deps.onRevoked?.();
+  }
+
+  /**
+   * HTTP 403: LinkedIn refused the request. Stop polling (retrying on a
+   * cadence cannot help) and record the transition — but do NOT call
+   * `onRevoked`. `onRevoked` wraps `LinkedInDmaService.handleConsentRevoked`,
+   * which revokes the Consent entity and marks every DMA Integration
+   * `consent_revoked`; doing that over a 403 is a lie we cannot support from
+   * the wire alone (regional ineligibility and a withdrawn app permission
+   * are indistinguishable here), and it pushes the user into a reconnect
+   * loop that cannot succeed when the cause is regional. The durable marker
+   * behind the `region_blocked` lifecycle state is written by
+   * `LinkedInDmaService` on the pull itself, so the card reports it on the
+   * next status read without a renderer-side pull.
+   */
+  private handleRegionBlocked(detail?: string): void {
+    this.stop();
+    this.deps.recordLifecycleEvent('region_blocked', detail);
+    logger.warn(
+      'LinkedInDmaSnapshotScheduler: LinkedIn refused the pull (HTTP 403) — stopped, recorded region_blocked, consent left intact',
+      { detail }
+    );
   }
 
   /**

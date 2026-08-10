@@ -26,6 +26,11 @@ export type LinkedInDmaLifecycleState =
   | 'consent_expiring'
   | 'consent_expired'
   | 'consent_revoked'
+  /** LinkedIn refused the last pull with HTTP 403. Mirrors the backend
+   * `DmaLifecycleState` member of the same name — BOTH copies of this union
+   * must be extended together, or the UI silently falls through to the
+   * default branch. */
+  | 'region_blocked'
   | 'error';
 
 export interface LinkedInDmaStatus {
@@ -39,6 +44,12 @@ export interface LinkedInDmaStatus {
   lifecycle_state: LinkedInDmaLifecycleState;
   auto_sync_enabled: boolean;
   cadence_days: number;
+  /** ISO timestamp of the last HTTP-403 refusal, or null. Optional so a
+   * status payload from an older main process still type-checks. */
+  region_blocked_at?: string | null;
+  /** Connection count of the last pull that stopped at the per-run cap, or
+   * null when the last pull was not truncated. */
+  last_pull_truncated_count?: number | null;
 }
 
 interface InvokeResult<T> {

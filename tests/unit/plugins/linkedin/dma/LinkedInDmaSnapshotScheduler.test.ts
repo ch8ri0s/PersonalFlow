@@ -41,7 +41,9 @@ function makeConsent(
   };
 }
 
-function makeSnapshot(overrides: Partial<LinkedInDmaSnapshot>): LinkedInDmaSnapshot {
+function makeSnapshot(
+  overrides: Partial<LinkedInDmaSnapshot>
+): LinkedInDmaSnapshot {
   return {
     id: 'snap-x',
     pulledAt: Date.now(),
@@ -96,6 +98,8 @@ function buildScheduler(opts: BuildOptions = {}) {
           connectionsSeen: 0,
           recordsInserted: 0,
           recordsUpdated: 0,
+          recordsSkipped: 0,
+          truncated: false,
           quotaState: { backoffEvents: 0 },
         },
       }))
@@ -105,7 +109,11 @@ function buildScheduler(opts: BuildOptions = {}) {
   const getConsent = vi.fn(async () => consent);
   const checkEligibility = vi.fn(async () => ({
     eligible,
-    reason: eligible ? 'attested' : 'not_attested',
+    // `as const` matters: without it the ternary widens to `string` and the
+    // whole deps object silently fails to satisfy
+    // `LinkedInDmaSnapshotSchedulerDeps` — invisible to `npm run typecheck`,
+    // which excludes `tests/**`.
+    reason: eligible ? ('attested' as const) : ('not_attested' as const),
     timezone_hint: false,
   }));
 
@@ -124,10 +132,12 @@ function buildScheduler(opts: BuildOptions = {}) {
       success: true,
       data: settingsStore.has(key) ? settingsStore.get(key) : null,
     })),
-    setSetting: vi.fn(async ({ key, value }: { key: string; value: unknown }) => {
-      settingsStore.set(key, value);
-      return { success: true };
-    }),
+    setSetting: vi.fn(
+      async ({ key, value }: { key: string; value: unknown }) => {
+        settingsStore.set(key, value);
+        return { success: true };
+      }
+    ),
   };
 
   const onRevoked = vi.fn(async () => {});
@@ -390,6 +400,8 @@ describe('LinkedInDmaSnapshotScheduler', () => {
           connectionsSeen: 0,
           recordsInserted: 0,
           recordsUpdated: 0,
+          recordsSkipped: 0,
+          truncated: false,
           quotaState: { backoffEvents: 0 },
         },
       });
@@ -418,7 +430,9 @@ describe('LinkedInDmaSnapshotScheduler', () => {
       return {
         granted: true,
         granted_at: grantedAtIso,
-        expires_at: new Date(Date.now() + daysUntilExpiry * DAY_MS).toISOString(),
+        expires_at: new Date(
+          Date.now() + daysUntilExpiry * DAY_MS
+        ).toISOString(),
       };
     }
 
@@ -449,13 +463,14 @@ describe('LinkedInDmaSnapshotScheduler', () => {
 
     it('suppresses the warning when warned_at already equals the current granted_at', async () => {
       const grantedAtIso = new Date(Date.now() - 355 * DAY_MS).toISOString();
-      const { scheduler, recordLifecycleEvent, settingsStore } =
-        buildScheduler({
+      const { scheduler, recordLifecycleEvent, settingsStore } = buildScheduler(
+        {
           consent: expiringConsent(grantedAtIso),
           warningDays: 30,
           latestComplete: makeSnapshot({ pulledAt: Date.now() - DAY_MS }),
           cadenceDays: 21,
-        });
+        }
+      );
       settingsStore.set(DMA_EXPIRY_WARNED_AT_SETTING_KEY, grantedAtIso);
 
       await scheduler.start();
@@ -517,6 +532,8 @@ describe('LinkedInDmaSnapshotScheduler', () => {
               connectionsSeen: 0,
               recordsInserted: 0,
               recordsUpdated: 0,
+              recordsSkipped: 0,
+              truncated: false,
               quotaState: { backoffEvents: 0 },
               error: 'HTTP 401',
               errorKind: 'auth_revoked' as const,
@@ -566,6 +583,176 @@ describe('LinkedInDmaSnapshotScheduler', () => {
     });
   });
 
+  describe('HTTP 403 is region_blocked, NOT revocation', () => {
+    const forbiddenPull = async () => ({
+      success: true,
+      data: {
+        snapshotId: 'snap-403',
+        status: 'failed' as const,
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+        error: 'HTTP 403',
+        errorKind: 'forbidden' as const,
+      },
+    });
+
+    it('stops the scheduler, records region_blocked, and NEVER calls onRevoked', async () => {
+      const { scheduler, pull, onRevoked, recordLifecycleEvent } =
+        buildScheduler({
+          latestComplete: null, // always due
+          pullImpl: forbiddenPull as any,
+        });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(pull).toHaveBeenCalledTimes(1);
+      expect(scheduler.isRunning()).toBe(false);
+      expect(recordLifecycleEvent).toHaveBeenCalledWith(
+        'region_blocked',
+        'HTTP 403'
+      );
+
+      // THE POINT OF THIS WORKSTREAM: `onRevoked` wraps
+      // LinkedInDmaService.handleConsentRevoked, which revokes the Consent
+      // entity and marks every DMA Integration `consent_revoked`. A 403 is
+      // not attributable (regional ineligibility vs. withdrawn permission),
+      // so it must never destroy that state.
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(
+        recordLifecycleEvent.mock.calls.filter(
+          (call) => call[0] === 'consent_revoked'
+        )
+      ).toHaveLength(0);
+    });
+
+    it('does not retry on later ticks (the interval is cleared)', async () => {
+      const { scheduler, pull, onRevoked } = buildScheduler({
+        latestComplete: null,
+        pullImpl: forbiddenPull as any,
+      });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(1000);
+      await flushMicrotasks();
+
+      expect(pull).toHaveBeenCalledTimes(1);
+      expect(onRevoked).not.toHaveBeenCalled();
+    });
+
+    it('a refusal coded region_blocked is handled the same way (no revocation)', async () => {
+      const { scheduler, onRevoked, recordLifecycleEvent } = buildScheduler({
+        latestComplete: null,
+        pullImpl: async () => ({
+          success: false,
+          error: 'LinkedIn refused this request (HTTP 403).',
+          code: 'region_blocked',
+        }),
+      });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(scheduler.isRunning()).toBe(false);
+      expect(recordLifecycleEvent).toHaveBeenCalledWith(
+        'region_blocked',
+        'LinkedIn refused this request (HTTP 403).'
+      );
+      expect(onRevoked).not.toHaveBeenCalled();
+    });
+
+    it('REGRESSION GUARD: HTTP 401 / auth_revoked still revokes exactly as before', async () => {
+      const { scheduler, onRevoked, recordLifecycleEvent } = buildScheduler({
+        latestComplete: null,
+        pullImpl: async () => ({
+          success: true,
+          data: {
+            snapshotId: 'snap-401',
+            status: 'failed' as const,
+            connectionsSeen: 0,
+            recordsInserted: 0,
+            recordsUpdated: 0,
+            recordsSkipped: 0,
+            truncated: false,
+            quotaState: { backoffEvents: 0 },
+            error: 'HTTP 401',
+            errorKind: 'auth_revoked' as const,
+          },
+        }),
+      });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(scheduler.isRunning()).toBe(false);
+      expect(onRevoked).toHaveBeenCalledTimes(1);
+      expect(recordLifecycleEvent).toHaveBeenCalledWith('consent_revoked');
+      expect(
+        recordLifecycleEvent.mock.calls.filter(
+          (call) => call[0] === 'region_blocked'
+        )
+      ).toHaveLength(0);
+    });
+  });
+
+  describe('schema_mismatch is an app-side bug, not a user state', () => {
+    const schemaMismatchPull = async () => ({
+      success: true,
+      data: {
+        snapshotId: 'snap-schema',
+        status: 'failed' as const,
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+        error: 'unrecognized CONNECTIONS field keys',
+        errorKind: 'schema_mismatch' as const,
+      },
+    });
+
+    it('keeps the scheduler running, touches no consent, and records no lifecycle transition', async () => {
+      const { scheduler, pull, onRevoked, recordLifecycleEvent } =
+        buildScheduler({
+          latestComplete: null,
+          pullImpl: schemaMismatchPull as any,
+        });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(pull).toHaveBeenCalledTimes(1);
+      expect(scheduler.isRunning()).toBe(true);
+      expect(onRevoked).not.toHaveBeenCalled();
+      expect(recordLifecycleEvent).not.toHaveBeenCalled();
+    });
+
+    it('retries naturally on the next due tick rather than stopping permanently', async () => {
+      const { scheduler, pull } = buildScheduler({
+        latestComplete: null, // always due
+        pullImpl: schemaMismatchPull as any,
+      });
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(300);
+      await flushMicrotasks();
+
+      expect(pull.mock.calls.length).toBeGreaterThan(1);
+      expect(scheduler.isRunning()).toBe(true);
+    });
+  });
+
   describe('transient failures are NOT revocation', () => {
     it('errorKind "other" keeps the scheduler running and never calls onRevoked', async () => {
       const { scheduler, pull, onRevoked, recordLifecycleEvent } =
@@ -579,6 +766,8 @@ describe('LinkedInDmaSnapshotScheduler', () => {
               connectionsSeen: 0,
               recordsInserted: 0,
               recordsUpdated: 0,
+              recordsSkipped: 0,
+              truncated: false,
               quotaState: { backoffEvents: 3 },
               error: 'network error',
               errorKind: 'other' as const,

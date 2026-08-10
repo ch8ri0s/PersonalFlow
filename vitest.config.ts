@@ -221,6 +221,17 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // Same collision, different module: both files vi.mock() the
+            // MacContactsBridge native-bridge path with different factories
+            // (a fixed vi.hoisted() object vs. a new object literal per
+            // getInstance() call). Under isolate:false the second file's
+            // factory can win the shared module registry, making the other
+            // file's bridgeMocks.getById/update stale — observed as a flaky
+            // "drains the write-back queue..." failure in the full suite
+            // that never reproduced running node-db (or these two files)
+            // alone. See node-db-isolated below.
+            'tests/integration/apple-contacts-writeback-queue.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +252,8 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/apple-contacts-writeback-queue.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

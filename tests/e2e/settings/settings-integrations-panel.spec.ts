@@ -25,17 +25,6 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
     logCapture.assertNoFatalErrors();
   });
 
-  test('integrations tab renders panel', async () => {
-    // The tab click in beforeEach waits for the panel, so just assert both wrappers visible
-    const tabPanel = settingsPage.getPanel('integrations');
-    await expect(tabPanel).toBeVisible();
-
-    const integrationsCard = settingsPage.page.locator(
-      '[data-testid="integrations-panel"]'
-    );
-    await expect(integrationsCard).toBeVisible();
-  });
-
   test('Gmail card shows disconnected state with connect button', async ({
     mainWindow,
   }) => {
@@ -57,19 +46,52 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
     await expect(helpLink).toBeVisible();
   });
 
-  test('LinkedIn extension card renders', async ({ mainWindow }) => {
+  test('LinkedIn extension card shows disconnected sideloading affordances', async ({
+    mainWindow,
+  }) => {
     const linkedinCard = mainWindow.locator(
       '[data-testid="linkedin-integration-card"]'
     );
     await expect(linkedinCard).toBeVisible();
+
+    // Sideloading affordances (LinkedInExtensionCard.tsx): the
+    // open-extension-folder button and the help link render in every state.
+    const openFolderButton = linkedinCard.locator(
+      '[data-testid="linkedin-open-extension-folder"]'
+    );
+    await expect(openFolderButton).toBeVisible();
+    await expect(openFolderButton).toBeEnabled();
+    await expect(
+      linkedinCard.locator('[data-testid="linkedin-help-link"]')
+    ).toBeVisible();
+
+    // Fresh fixture: no Chrome extension is talking to the local server.
+    // The connected badge is driven by real extension traffic
+    // (linkedin:healthCheck → data.extensionConnected, NOT the always-true
+    // server self-ping), so it must be absent here.
+    await expect(
+      linkedinCard.locator('[data-testid="linkedin-extension-connected-badge"]')
+    ).not.toBeVisible();
   });
 
-  test('MCP settings section renders below integration cards', async ({
+  test('MCP access is consent-gated: enable toggle defaults to off', async ({
     mainWindow,
   }) => {
     const mcpSection = mainWindow.locator(
       '[data-testid="mcp-settings-section"]'
     );
     await expect(mcpSection).toBeVisible();
+
+    // Fresh DB: the mcp_enabled setting has never been written and
+    // MCPSettingsSection defaults to disabled — AI agent access to the
+    // knowledge graph must be explicit opt-in (Story 32.6 consent gate).
+    const enableToggle = mcpSection.locator(
+      '[data-testid="mcp-enabled-toggle"]'
+    );
+    await expect(enableToggle).toBeVisible();
+    await expect(enableToggle).toHaveAttribute('aria-checked', 'false');
+    await expect(
+      mcpSection.locator('[data-testid="mcp-status-badge"]')
+    ).toHaveText('Disabled');
   });
 });

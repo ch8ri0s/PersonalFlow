@@ -28,10 +28,15 @@ vi.mock('electron', () => ({
 // HANDLER's dispatch/guard/error paths can be exercised with mocked services.
 vi.mock('../../../src/electron/handlers/migrated/resetTestState', () => ({
   resetTestState: vi.fn().mockReturnValue({ deleted_entities: 3 }),
+  execTestSql: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
 }));
 
 import { shell } from 'electron';
-import { resetTestState } from '../../../src/electron/handlers/migrated/resetTestState';
+import {
+  resetTestState,
+  execTestSql,
+} from '../../../src/electron/handlers/migrated/resetTestState';
+import { logger } from '../../../src/utils/logger';
 
 describe('System IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -74,10 +79,92 @@ describe('System IPC Handlers', () => {
         'kg:entity:getByType',
         'kg:system:operation',
         'kg:system:storageStats',
-        // Test-only reset channel — registered because the mocked
+        // Test-only channels — registered because the mocked
         // app.isPackaged=false + NODE_ENV=test satisfy isTestEnvironment.
         'kg:system:resetTestState',
+        'kg:system:execTestSql',
       ]);
+    });
+  });
+
+  describe('kg:system:execTestSql Handler (test-only)', () => {
+    beforeEach(() => {
+      vi.mocked(execTestSql).mockClear();
+    });
+
+    it('delegates to execTestSql with the live handle and passes the result through', async () => {
+      (mockServices as any).db = { db: { fake: 'sqlite-handle' } };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' },
+        {} as any,
+        {} as any
+      );
+
+      expect(res).toEqual({
+        success: true,
+        data: { changes: 1, lastInsertRowid: 7 },
+      });
+      expect(execTestSql).toHaveBeenCalledWith(
+        { fake: 'sqlite-handle' },
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' }
+      );
+    });
+
+    it('returns a failure result when execTestSql throws', async () => {
+      (mockServices as any).db = { db: {} };
+      vi.mocked(execTestSql).mockImplementationOnce(() => {
+        throw new Error('no such table: nope');
+      });
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'INSERT INTO nope VALUES (1)' },
+        {} as any,
+        {} as any
+      );
+      expect(res).toEqual({ success: false, error: 'no such table: nope' });
+    });
+
+    it('rejects a missing/empty sql string', async () => {
+      (mockServices as any).db = { db: {} };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({}, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+      expect(await handler({ sql: '   ' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+      expect(execTestSql).not.toHaveBeenCalled();
+    });
+
+    it('fails when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({ sql: 'SELECT 1' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'Database not available',
+      });
+    });
+
+    it('refuses at call time when the env is no longer a test env', async () => {
+      const savedNodeEnv = process.env.NODE_ENV;
+      const savedTesting = process.env.TESTING;
+      process.env.NODE_ENV = 'production';
+      delete process.env.TESTING;
+      try {
+        (mockServices as any).db = { db: {} };
+        const handler = registeredHandlers.get(
+          'kg:system:execTestSql'
+        )!.handler;
+        expect(
+          await handler({ sql: 'SELECT 1' }, {} as any, {} as any)
+        ).toEqual({ success: false, error: 'execTestSql is test-only' });
+      } finally {
+        process.env.NODE_ENV = savedNodeEnv;
+        if (savedTesting !== undefined) process.env.TESTING = savedTesting;
+      }
     });
   });
 
@@ -407,6 +494,73 @@ describe('System IPC Handlers', () => {
         success: false,
         error: 'Entity service not available',
       });
+    });
+
+    it('forwards filters.company_id into the queryEntities filter (contacts-page company filter)', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: 'company-123' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact', company_id: 'company-123' },
+        expect.objectContaining({ limit: 5000, offset: 0 })
+      );
+    });
+
+    it('does not forward an empty-string company_id', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: '' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact' },
+        expect.anything()
+      );
+    });
+
+    it('ignores unsupported filter keys (never widens the query) and logs a warning', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      try {
+        mockServices.kgEntityService!.queryEntities = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { entities: [], total: 0 },
+          });
+
+        const handler = registeredHandlers.get('kg:entity:getByType');
+        await handler.handler({
+          type: 'Contact',
+          filters: { company_id: 'company-123', bogus_key: 'x' },
+        });
+
+        // The unsupported key is NOT forwarded into the query filter…
+        expect(
+          mockServices.kgEntityService!.queryEntities
+        ).toHaveBeenCalledWith(
+          { type: 'Contact', company_id: 'company-123' },
+          expect.anything()
+        );
+        // …and the drop is loud (the silent-drop class shipped the
+        // company-filter bug in the first place).
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('bogus_key')
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
     });
 
     it('should apply sorting parameters', async () => {

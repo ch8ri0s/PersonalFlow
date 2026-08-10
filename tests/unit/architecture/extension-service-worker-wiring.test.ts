@@ -2,22 +2,22 @@
 /**
  * CI guard for the Chrome extension's service-worker injection order.
  *
- * Story 44.4 Task 3.1 (swap complete): `content/extractor.js` now CALLS
- * `globalThis.__pf_extract_profile_fields` instead of carrying its own
- * mirrored copy of the selectors. Three properties therefore have to
- * hold, and none of them are covered by `extension-bundle-sync.test.ts`
- * (which only checks the bundle against its TS source):
+ * Story 44.4 Task 3 / Story 57.3: the extension's background service
+ * worker must inject `_shared-extractor.bundle.js` BEFORE
+ * `content/extractor.js` so the bundle's
+ * `globalThis.__pf_extract_profile_fields` and
+ * `globalThis.__pf_linkedin_selectors` are assigned before the extractor
+ * runs. Story 57.3 co-locates the bundle in the SAME default ISOLATED
+ * world as `extractor.js` (dropping the previous `world: 'MAIN'`) so the
+ * extractor can call `globalThis.__pf_extract_profile_fields(...)`
+ * directly — one live selector surface, no MAIN→ISOLATED bridge.
  *
- *   1. the bundle is injected BEFORE the extractor, so the global is
- *      assigned by the time the extractor's IIFE runs;
- *   2. BOTH land in the same, default (ISOLATED) world — cross-world
- *      globals are invisible to each other, so a `world: 'MAIN'` on
- *      either call turns every capture into an immediate throw. It also
- *      keeps extension code off LinkedIn's own page globals;
- *   3. the extractor genuinely calls the global. Before the swap the
- *      bundle was injected on every capture and nothing ever read it —
- *      dead code shipped onto a third party's page, while the SHA guard
- *      protected the copy nobody ran.
+ * A refactor that swaps the order, drops the bundle from the files
+ * array, breaks the file paths, or re-promotes the bundle back to the
+ * MAIN world (where its globals would be invisible to the ISOLATED
+ * extractor) would silently break the shared-selector contract —
+ * `extension-bundle-sync.test.ts` does not catch that, since it only
+ * checks the bundle vs. its source.
  *
  * Uses `node:fs/promises` rather than `node:fs` to dodge the global
  * `vi.mock('fs')` in `tests/setup/vitest.setup.base.ts` (Phase 10 mock
@@ -42,16 +42,6 @@ const EXTRACTOR = resolve(ROOT, 'extensions/linkedin/content/extractor.js');
 
 const BUNDLE_REL = 'content/_shared-extractor.bundle.js';
 const EXTRACTOR_REL = 'content/extractor.js';
-
-/**
- * Strip `//` and block comments so a doc comment can never satisfy a
- * "the code references X" assertion. Deliberately naive (it also blanks
- * comment-like sequences inside string literals) — that direction is
- * safe here: it can only make an assertion stricter, never looser.
- */
-function stripComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-}
 
 async function fileExists(p: string): Promise<boolean> {
   try {
@@ -92,13 +82,13 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
     ).toBeLessThan(extractorIdx);
   });
 
-  it('bundle is NOT injected into the page MAIN world', () => {
-    // The bundle exposes `__pf_extract_profile_fields` on globalThis and
-    // `extractor.js` reads it back. Both run in the default ISOLATED
-    // world, so a `world: 'MAIN'` here would hide the global from the
-    // extractor (capture throws) AND put our code on LinkedIn's page for
-    // no reason. Scan a tight window around the bundle's executeScript
-    // call.
+  it('bundle is injected into the same default ISOLATED world as the extractor (Story 57.3)', () => {
+    // Story 57.3: the bundle exposes `__pf_extract_profile_fields` on
+    // globalThis and the ISOLATED-world extractor calls it directly.
+    // Globals do NOT cross the MAIN/ISOLATED boundary, so the bundle
+    // MUST be co-located in the extractor's world — i.e. its
+    // executeScript call must NOT declare `world: 'MAIN'` (defaults to
+    // ISOLATED by omission).
     const bundleIdx = serviceWorkerSrc.indexOf(BUNDLE_REL);
     expect(bundleIdx).toBeGreaterThanOrEqual(0);
     const bundleCallStart = serviceWorkerSrc.lastIndexOf(
@@ -111,7 +101,8 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
     const bundleCall = serviceWorkerSrc.slice(bundleCallStart, bundleCallEnd);
     expect(
       /world\s*:\s*['"]MAIN['"]/.test(bundleCall),
-      `bundle's executeScript call must NOT declare \`world: 'MAIN'\`:\n${bundleCall}`
+      `bundle's executeScript call must NOT declare \`world: 'MAIN'\` ` +
+        `(it must share the ISOLATED world with extractor.js):\n${bundleCall}`
     ).toBe(false);
   });
 
@@ -137,49 +128,5 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
       /world\s*:\s*['"]MAIN['"]/.test(extractorCall),
       `extractor's executeScript call must NOT declare \`world: 'MAIN'\`:\n${extractorCall}`
     ).toBe(false);
-  });
-
-  it('extractor actually CALLS the injected shared global', async () => {
-    // The regression this pins: for the whole deferral window the
-    // bundle was injected on every capture and `extractor.js` only ever
-    // mentioned `__pf_extract_profile_fields` in a doc comment. Strip
-    // comments before searching so a comment can never satisfy it again.
-    const src = await readFile(EXTRACTOR, 'utf8');
-    const code = stripComments(src);
-    expect(
-      code.includes('__pf_extract_profile_fields'),
-      'extractor.js must reference the shared global in CODE, not only in a comment'
-    ).toBe(true);
-    expect(
-      /__pf_extract_profile_fields/.test(code) && /await\s+\w+\(/.test(code),
-      'extractor.js must invoke the shared extractor'
-    ).toBe(true);
-  });
-
-  it('extractor no longer carries its own copy of the profile selectors', async () => {
-    // Story 44.4's rule was "selector fixes MUST land in
-    // profileExtractor.ts first, then be mirrored here" — a two-copy
-    // arrangement nothing enforced. After the swap there is one copy;
-    // these selector strings must exist only in the shared module.
-    const code = stripComments(await readFile(EXTRACTOR, 'utf8'));
-    // Profile-page selectors only. The My Network card walk legitimately
-    // still lives in extractor.js (the shared module is profile-only),
-    // so its selectors are not listed here.
-    const sharedOnlySelectors = [
-      '.pvs-list__paged-list-item',
-      '.pv-top-card-profile-picture__image--show',
-      '.pv-top-card__photo',
-      '.pv-contact-info',
-      'section.experience-section',
-      'img[data-anonymize="headshot-photo"]',
-      '.pv-entity__secondary-title',
-    ];
-    for (const selector of sharedOnlySelectors) {
-      expect(
-        code.includes(selector),
-        `extractor.js re-introduced profile selector "${selector}" — ` +
-          `it belongs in src/shared/linkedin/profileExtractor/ only`
-      ).toBe(false);
-    }
   });
 });

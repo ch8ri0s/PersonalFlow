@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useStreamlinedWorkflow } from '../../../src/renderer/src/hooks/domain/useStreamlinedWorkflow';
 import { useUnifiedMutation } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
-import type { StreamlinedContactData, WorkflowOptions } from '../../../src/renderer/src/types/streamlinedContact';
+import type {
+  StreamlinedContactData,
+  WorkflowOptions,
+} from '../../../src/renderer/src/types/streamlinedContact';
 
 vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData');
 
@@ -13,13 +16,34 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
     firstName: 'John',
     lastName: 'Doe',
     emails: [{ value: 'john@acmecorp.com', isPrimary: true }],
-    jobTitle: 'Software Engineer'
+    jobTitle: 'Software Engineer',
   };
 
   const sampleWorkflowOptions: WorkflowOptions = {
     backgroundMode: false,
     skipDuplicateCheck: false,
-    skipCompanyExtraction: false
+    skipCompanyExtraction: false,
+  };
+
+  // Hand-written backend shape of sampleContactData — the hook must
+  // transform the camelCase form data before submitting (backend Zod
+  // expects emails as {address, is_primary, ...}).
+  const sampleBackendData = {
+    first_name: 'John',
+    last_name: 'Doe',
+    job_title: 'Software Engineer',
+    company: '',
+    notes: '',
+    linkedin_url: '',
+    emails: [
+      {
+        address: 'john@acmecorp.com',
+        is_primary: true,
+        type: 'work',
+        is_verified: false,
+      },
+    ],
+    phones: [],
   };
 
   beforeEach(() => {
@@ -29,7 +53,7 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
     vi.mocked(useUnifiedMutation).mockReturnValue({
       mutate: mockMutate,
       loading: false,
-      error: null
+      error: null,
     });
   });
 
@@ -44,27 +68,34 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         requiresConfirmation: true,
         confirmationData: {
           companyExtraction: {
-            extractedCompanies: [{
-              name: 'Acme Corp',
-              domain: 'acmecorp.com',
-              confidence: 0.9,
-              source: 'domain' as const,
-              isExisting: false
-            }]
-          }
-        }
+            extractedCompanies: [
+              {
+                name: 'Acme Corp',
+                domain: 'acmecorp.com',
+                confidence: 0.9,
+                source: 'domain' as const,
+                isExisting: false,
+              },
+            ],
+          },
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
 
       // Act
       await act(async () => {
-        await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       // Assert
       expect(result.current.showCompanyDialog).toBe(true);
-      expect(result.current.companyExtractionData).toEqual(mockResult.confirmationData.companyExtraction);
+      expect(result.current.companyExtractionData).toEqual(
+        mockResult.confirmationData.companyExtraction
+      );
       expect(result.current.showConfirmation).toBe(false);
       expect(result.current.showMergeDialog).toBe(false);
     });
@@ -79,27 +110,34 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         requiresConfirmation: true,
         confirmationData: {
           companyExtraction: {
-            extractedCompanies: [{
-              name: 'Acme Corp',
-              domain: 'acmecorp.com',
-              confidence: 0.9,
-              source: 'domain' as const,
-              isExisting: false
-            }]
+            extractedCompanies: [
+              {
+                name: 'Acme Corp',
+                domain: 'acmecorp.com',
+                confidence: 0.9,
+                source: 'domain' as const,
+                isExisting: false,
+              },
+            ],
           },
-          duplicates: [{
-            id: 'dup-1',
-            name: 'John Doe',
-            confidence: 85
-          }]
-        }
+          duplicates: [
+            {
+              id: 'dup-1',
+              name: 'John Doe',
+              confidence: 85,
+            },
+          ],
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
 
       // Act
       await act(async () => {
-        await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       // Assert
@@ -117,19 +155,24 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         contactId: '',
         requiresConfirmation: true,
         confirmationData: {
-          duplicates: [{
-            id: 'dup-1',
-            name: 'John Doe',
-            confidence: 85
-          }]
-        }
+          duplicates: [
+            {
+              id: 'dup-1',
+              name: 'John Doe',
+              confidence: 85,
+            },
+          ],
+        },
       };
 
       mockMutate.mockResolvedValue(mockResult);
 
       // Act
       await act(async () => {
-        await result.current.createContact(sampleContactData, sampleWorkflowOptions);
+        await result.current.createContact(
+          sampleContactData,
+          sampleWorkflowOptions
+        );
       });
 
       // Assert
@@ -146,14 +189,14 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
 
       const companyDecision = {
         action: 'create' as const,
-        companyName: 'New Company Inc'
+        companyName: 'New Company Inc',
       };
 
       const mockResult = {
         success: true,
         contactId: 'contact-123',
         companyId: 'company-456',
-        isNewCompany: true
+        isNewCompany: true,
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -172,10 +215,10 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision,
-          workflowOptions: sampleWorkflowOptions
-        }
+          workflowOptions: sampleWorkflowOptions,
+        },
       });
     });
 
@@ -185,14 +228,14 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
 
       const companyDecision = {
         action: 'select' as const,
-        companyId: 'existing-company-789'
+        companyId: 'existing-company-789',
       };
 
       const mockResult = {
         success: true,
         contactId: 'contact-123',
         companyId: 'existing-company-789',
-        isNewCompany: false
+        isNewCompany: false,
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -211,10 +254,10 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision,
-          workflowOptions: sampleWorkflowOptions
-        }
+          workflowOptions: sampleWorkflowOptions,
+        },
       });
     });
 
@@ -223,13 +266,13 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
       const { result } = renderHook(() => useStreamlinedWorkflow());
 
       const companyDecision = {
-        action: 'skip' as const
+        action: 'skip' as const,
       };
 
       const mockResult = {
         success: true,
         contactId: 'contact-123',
-        companyAction: 'none'
+        companyAction: 'none',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -248,10 +291,10 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         entityType: 'contact',
         operation: 'companyConfirmation',
         data: {
-          contactData: sampleContactData,
+          contactData: sampleBackendData,
           companyDecision,
-          workflowOptions: sampleWorkflowOptions
-        }
+          workflowOptions: sampleWorkflowOptions,
+        },
       });
     });
 
@@ -263,23 +306,25 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
       act(() => {
         result.current.setShowCompanyDialog(true);
         result.current.setCompanyExtractionData({
-          extractedCompanies: [{
-            name: 'Test Company',
-            confidence: 0.8,
-            source: 'domain' as const,
-            isExisting: false
-          }]
+          extractedCompanies: [
+            {
+              name: 'Test Company',
+              confidence: 0.8,
+              source: 'domain' as const,
+              isExisting: false,
+            },
+          ],
         });
       });
 
       const companyDecision = {
         action: 'create' as const,
-        companyName: 'New Company Inc'
+        companyName: 'New Company Inc',
       };
 
       const mockResult = {
         success: true,
-        contactId: 'contact-123'
+        contactId: 'contact-123',
       };
 
       mockMutate.mockResolvedValue(mockResult);
@@ -306,7 +351,7 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
 
       const companyDecision = {
         action: 'create' as const,
-        companyName: 'New Company Inc'
+        companyName: 'New Company Inc',
       };
 
       const error = new Error('Company confirmation failed');
@@ -339,12 +384,14 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
       act(() => {
         result.current.setShowCompanyDialog(true);
         result.current.setCompanyExtractionData({
-          extractedCompanies: [{
-            name: 'Test Company',
-            confidence: 0.8,
-            source: 'domain' as const,
-            isExisting: false
-          }]
+          extractedCompanies: [
+            {
+              name: 'Test Company',
+              confidence: 0.8,
+              source: 'domain' as const,
+              isExisting: false,
+            },
+          ],
         });
       });
 
@@ -362,12 +409,14 @@ describe('useStreamlinedWorkflow - Company Confirmation', () => {
         result.current.setShowConfirmation(true);
         result.current.setShowMergeDialog(true);
         result.current.setCompanyExtractionData({
-          extractedCompanies: [{
-            name: 'Test Company',
-            confidence: 0.8,
-            source: 'domain' as const,
-            isExisting: false
-          }]
+          extractedCompanies: [
+            {
+              name: 'Test Company',
+              confidence: 0.8,
+              source: 'domain' as const,
+              isExisting: false,
+            },
+          ],
         });
       });
 

@@ -85,6 +85,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     this.entityEventEmitter.on(event, handler);
   }
 
+  /** Remove a handler previously registered via {@link onEntityEvent}. */
+  offEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.off(event, handler);
+  }
+
   protected async initializeService(): Promise<void> {
     // No initialization required
   }
@@ -295,7 +300,30 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     id: string,
     userId?: string
   ): Promise<ServiceResult<DeleteEntityResult>> {
-    return this.entityCRUD.delete(id, { userId });
+    // Snapshot the pre-delete entity so the 'deleted' event can carry the
+    // last-known state (the EntityEventType contract has always declared
+    // 'deleted'; it was simply never emitted — Story 53.7 completes it so the
+    // Apple write-back tap's soft-delete → tombstone path is reachable, not
+    // dead code). Fetched before delegating, mirroring updateEntity's snapshot.
+    const beforeResult = await this.getEntity(id);
+    const oldEntity =
+      beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
+
+    const result = await this.entityCRUD.delete(id, { userId });
+
+    // Emit after successful soft-delete (Story 45.1 post-commit semantics).
+    // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
+    // may be undefined if the row was already gone; subscribers guard on it.
+    if (result.success && oldEntity) {
+      void this.entityEventEmitter.emitAsync('deleted', {
+        entity: oldEntity,
+        oldEntity,
+        userId,
+        timestamp: new Date(),
+      });
+    }
+
+    return result;
   }
 
   async getCascadeImpact(

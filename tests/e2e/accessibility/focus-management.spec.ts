@@ -108,12 +108,15 @@ test.describe('Focus Management @regression @a11y', () => {
       const hasBoxShadow = boxShadow !== 'none' && boxShadow !== '';
       return hasOutline || hasBoxShadow;
     });
-    // Soft check — not all designs use outline; some use box-shadow/ring.
-    if (!hasFocusIndicator) {
-      console.warn(
-        '[a11y] First focused element may not have a visible focus indicator'
-      );
-    }
+    // Promoted from warn to assertion (2026-08-08): a local run confirmed
+    // the first-tabbed control ships a visible indicator (outline or
+    // box-shadow ring — both count; not all designs use outline).
+    expect
+      .soft(
+        hasFocusIndicator,
+        'first focused element has no visible focus indicator'
+      )
+      .toBe(true);
     const hasFocusedElement = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
       return (
@@ -167,11 +170,21 @@ test.describe('Focus Management @regression @a11y', () => {
     await settingsPage.assertLoaded();
 
     await mainWindow.keyboard.press('Tab');
-    const hasFocusTarget = await mainWindow.evaluate(() => {
-      return document.activeElement !== null;
+    // `document.activeElement !== null` is unfailable (it falls back to
+    // <body>) — assert Tab actually moved focus onto a real element.
+    const postNavFocus = await mainWindow.evaluate(() => {
+      const ae = document.activeElement;
+      return {
+        tagName: ae?.tagName ?? null,
+        isBody: ae?.tagName === 'BODY',
+        isHtml: ae === document.documentElement,
+      };
     });
     expect
-      .soft(hasFocusTarget, 'tab should work after route navigation')
-      .toBe(true);
+      .soft(
+        postNavFocus.isBody || postNavFocus.isHtml,
+        `tab after route navigation should move focus off <body>, got <${postNavFocus.tagName}>`
+      )
+      .toBe(false);
   });
 });

@@ -18,7 +18,9 @@
       "Bash(* --no-verify*)"
     ]
   },
-  "env": { "ENABLE_LSP_TOOL": "1" },
+  "env": {
+    "ENABLE_LSP_TOOL": "1"
+  },
   "hooks": {
     "PostToolUse": [
       {
@@ -29,6 +31,46 @@
             "if": "Bash(gh pr create*)",
             "command": "bash /Users/olivier/Projects/PersonalFlow/.claude/hooks/lessons-learned.sh",
             "async": true
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionStart; fi"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" Stop; fi"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionEnd; fi"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" PreCompact; fi"
           }
         ]
       }

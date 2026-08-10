@@ -29,10 +29,6 @@ test.describe('Global Search @regression @search', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display search input', async () => {
-    await expect(contactsPage.searchInput).toBeVisible();
-  });
-
   test('should search and show results', async () => {
     // With seedMinimal() loaded in beforeEach, all 10 seed contacts
     // should be rendered. If this number changes, either the seeder
@@ -42,7 +38,9 @@ test.describe('Global Search @regression @search', () => {
 
     // SEED_CONTACTS has exactly one "Alice" (Alice Johnson) so
     // filtering by 'Alice' must return exactly 1 row.
-    await contactsPage.search('Alice');
+    await contactsPage.search('Alice', {
+      expectedChange: (count) => count === 1,
+    });
     const filteredRowCount = await contactsPage.getRowCount();
     expect(filteredRowCount).toBe(1);
 
@@ -52,46 +50,43 @@ test.describe('Global Search @regression @search', () => {
   });
 
   test('should clear search', async () => {
-    // Search for something first
-    await contactsPage.search('Alice');
-    const filteredCount = await contactsPage.getRowCount();
+    // Search for something first — exactly one seeded Alice.
+    await contactsPage.search('Alice', {
+      expectedChange: (count) => count === 1,
+    });
+    expect(await contactsPage.getRowCount()).toBe(1);
 
     // Clear the search
-    await contactsPage.clearSearch();
-    const clearedCount = await contactsPage.getRowCount();
+    await contactsPage.clearSearch({
+      expectedChange: (count) => count === 10,
+    });
 
-    // After clearing, row count should be >= filtered count (all results restored)
-    expect(clearedCount).toBeGreaterThanOrEqual(filteredCount);
-  });
+    // After clearing, ALL 10 seeded contacts must be restored — not
+    // merely ">= filtered count", which would pass while rows were lost.
+    expect(await contactsPage.getRowCount()).toBe(10);
 
-  test('should handle empty query', async () => {
-    const initialCount = await contactsPage.getRowCount();
-
-    // Search with empty string
-    await contactsPage.search('');
-    const emptyQueryCount = await contactsPage.getRowCount();
-
-    // Empty query should show all results
-    expect(emptyQueryCount).toBe(initialCount);
+    // Search input must be empty again.
+    await expect(contactsPage.searchInput).toHaveValue('');
   });
 
   test('should show no results for gibberish query', async ({ mainWindow }) => {
-    await contactsPage.search('xyzzyspoon123nonexistent');
+    await contactsPage.search('xyzzyspoon123nonexistent', {
+      expectedChange: (count) => count === 0,
+    });
 
-    // Either shows 0 rows or shows an empty state message
-    const rowCount = await contactsPage.getRowCount();
-    const emptyState = mainWindow
-      .locator(':text-matches("no result|no contact|not found|no match", "i")')
-      .first();
-    const hasEmptyState = await emptyState.isVisible().catch(() => false);
-
-    // Either there are zero rows or an empty state indicator is shown
-    expect(rowCount === 0 || hasEmptyState).toBeTruthy();
+    // Zero rows AND the user-visible no-results message. NOTE: the message
+    // asserted here is VirtualizedContactTable's built-in empty block — the
+    // standalone SearchEmptyState component ([data-testid="search-empty-state"],
+    // gated by showSearchEmptyState in contacts/index.tsx) never mounts in
+    // this scenario at runtime (verified 2026-08); if that swap condition is
+    // ever fixed/removed, keep asserting whichever presentation the user sees.
+    expect(await contactsPage.getRowCount()).toBe(0);
+    await expect(
+      mainWindow.getByText('No results match your search')
+    ).toBeVisible();
   });
 
-  test('should search with special characters without crashing', async ({
-    mainWindow,
-  }) => {
+  test('should search with special characters without crashing', async () => {
     // These characters should not crash the app or cause errors
     const specialQueries = [
       '<script>alert("xss")</script>',

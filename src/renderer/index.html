@@ -1,16 +1,17 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>PersonalFLOW</title>
-    <!-- Preconnect for performance but load fonts through JavaScript to avoid CSP issues -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link rel="preconnect" href="https://rsms.me" crossorigin>
-    
+    <!--
+      No font preconnects: a preconnect opens a real TCP+TLS connection, which
+      would announce every app launch to Google and Cloudflare. Nothing loads a
+      remote font (no @font-face / remote @import anywhere in the stylesheets) —
+      the named families fall back to system fonts. Story 6-11.
+    -->
+
     <!-- Theme initialization script moved to external file -->
     <script type="module" src="/theme-init.js"></script>
   </head>

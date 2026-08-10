@@ -24,6 +24,16 @@ import type { AppleSyncTokenStore } from '../../sync/AppleSyncTokenStore';
 import type { AppleIdentMapStore } from '../../sync/AppleIdentMapStore';
 import { logger } from '../../../../utils/logger';
 
+/**
+ * Structural pick of `SyncConflictRepository` (Story 53.7 Task 7.1) — never a
+ * concrete import, so unit tests inject a plain fake (same pattern as
+ * `ContactHydrationPort` in `AppleContactsWriteBack.ts`). Only `listOpen` is
+ * needed to mark an ident's engine-backed sync state as `'conflict'`.
+ */
+export interface SyncConflictLookupPort {
+  listOpen(filter?: { source?: string }): Array<{ ident: string }>;
+}
+
 /** Dependencies required by sync-state operations */
 export interface SyncStateOperationsDeps {
   entityService: EntityService;
@@ -38,11 +48,17 @@ export interface SyncStateOperationsDeps {
    * the token, the ident-rekey map, and the apple `contact_source_records`
    * to resurrect or mis-key the next engine run. Optional so pre-53.6
    * callers/tests that don't wire these keep working unchanged.
+   *
+   * Story 53.7 Task 7.1: `sourceRecordRepo` and `syncConflictRepo` also back
+   * `getSyncStates()`'s truthful readout (see below) — the engine no longer
+   * writes `apple_sync_state`, so that table can't answer "what did the
+   * engine actually sync" any more.
    */
   syncStatusRepo?: SyncStatusRepository;
   sourceRecordRepo?: ContactSourceRecordRepository;
   tokenStore?: AppleSyncTokenStore;
   identMapStore?: AppleIdentMapStore;
+  syncConflictRepo?: SyncConflictLookupPort;
 }
 
 /**
@@ -65,6 +81,21 @@ async function clearEngineState(deps: SyncStateOperationsDeps): Promise<void> {
     deps.tokenStore?.clear(),
     deps.identMapStore?.clear(),
   ]);
+}
+
+/**
+ * Coerce a source record's `updatedAt` into a valid `Date` for the
+ * last-synced sort below. `updatedAt` is typed `number` on
+ * `ContactSourceRecordRepository`, but that's not runtime-guaranteed — a
+ * null/undefined/garbage value from a stale or hand-edited row produces
+ * `new Date(NaN)`, whose `.getTime()` is `NaN`. A `NaN` comparator result
+ * makes `Array#sort` ordering unspecified (P8): the sync-states list would
+ * shuffle non-deterministically instead of failing loudly. Falls back to
+ * the epoch so such rows sort as "oldest" deterministically.
+ */
+function toSyncedDate(updatedAt: unknown): Date {
+  const date = new Date(updatedAt as number);
+  return Number.isNaN(date.getTime()) ? new Date(0) : date;
 }
 
 /**
@@ -96,8 +127,28 @@ export async function saveSyncState(
 }
 
 /**
- * Get all sync states using repository.
- * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction.
+ * Get all sync states — the engine's OWN state (Story 53.7 Task 7.1), not the
+ * legacy `apple_sync_state` table. The cutover engine (Story 53.6) never
+ * writes `apple_sync_state`, so the old `syncStateRepo.findAll()` read a
+ * table that was frozen at whatever it held pre-cutover — a stale/empty
+ * readout on any post-cutover install.
+ *
+ * Truthful source: `contact_source_records` (connector='apple', Story 52.1's
+ * raw layer) is the engine's per-contact "I have synced this ident" record —
+ * `ident` there is the SAME value `sync_status.ident`/`SyncConnector.ident`
+ * use (both are `record.remoteId`, the per-container Apple identifier; see
+ * `AppleLocalStore`). `last_synced` uses the source record's own
+ * `updated_at` (last successful capture/write for THAT contact) rather than
+ * a single connector-wide timestamp, so per-row recency stays meaningful.
+ * `sync_status` is `'conflict'` when `sync_conflicts` (Story 53.2) has an
+ * OPEN row for the ident, else `'synced'` — the engine doesn't track a
+ * separate per-item 'pending'/'error' state the way the legacy table did.
+ * `sync_direction` is always `'bidirectional'`: the engine syncs both ways
+ * by design: there's no separate per-item direction to report.
+ *
+ * `sourceRecordRepo`/`syncConflictRepo` are optional (pre-53.6 tests that
+ * don't wire the engine deps) — absent `sourceRecordRepo` degrades to an
+ * empty list rather than falling back to the dead legacy table.
  */
 export async function getSyncStates(
   deps: SyncStateOperationsDeps,
@@ -107,12 +158,53 @@ export async function getSyncStates(
   }
 ): Promise<ServiceResult<SyncState[]>> {
   try {
-    const filterTyped = filter as {
-      status?: 'pending' | 'synced' | 'conflict' | 'error';
-      direction?: 'to_apple' | 'from_apple' | 'bidirectional';
-    };
+    if (!deps.sourceRecordRepo) {
+      return { success: true, data: [] };
+    }
 
-    const states = await deps.syncStateRepo.findAll(filterTyped);
+    const sourceRecords = deps.sourceRecordRepo
+      .getBySourceConnector('apple')
+      .filter((r) => r.remoteId !== null);
+
+    const openConflictIdents = new Set(
+      (deps.syncConflictRepo?.listOpen({ source: 'apple' }) ?? []).map(
+        (c) => c.ident
+      )
+    );
+
+    const entityIds = [...new Set(sourceRecords.map((r) => r.entityId))];
+    const entitiesResult =
+      entityIds.length > 0
+        ? await deps.entityService.getEntitiesByIds(entityIds)
+        : { success: true as const, data: [] };
+    const nameByEntityId = new Map(
+      (entitiesResult.success && entitiesResult.data
+        ? entitiesResult.data
+        : []
+      ).map((e) => [e.id, e.name])
+    );
+
+    let states: SyncState[] = sourceRecords.map((r) => ({
+      id: r.id,
+      contact_id: r.entityId,
+      contact_name: nameByEntityId.get(r.entityId) ?? null,
+      apple_identifier: r.remoteId as string,
+      last_synced: toSyncedDate(r.updatedAt),
+      sync_status: openConflictIdents.has(r.remoteId as string)
+        ? 'conflict'
+        : 'synced',
+      sync_direction: 'bidirectional',
+      metadata: {},
+    }));
+
+    if (filter?.status) {
+      states = states.filter((s) => s.sync_status === filter.status);
+    }
+    if (filter?.direction && filter.direction !== 'bidirectional') {
+      states = [];
+    }
+
+    states.sort((a, b) => b.last_synced.getTime() - a.last_synced.getTime());
 
     return {
       success: true,

@@ -71,7 +71,11 @@ const ROUTES: AuditableRoute[] = [
       await win.evaluate(() => {
         window.location.hash = '#/dashboard';
       });
-      await win.waitForTimeout(1000);
+      // Auto-waiting load signal instead of a fixed sleep: the stat cards
+      // render only once the dashboard route has mounted and loaded.
+      await expect(win.locator('[data-testid="stat-contacts"]')).toBeVisible({
+        timeout: 10000,
+      });
     },
   },
 ];

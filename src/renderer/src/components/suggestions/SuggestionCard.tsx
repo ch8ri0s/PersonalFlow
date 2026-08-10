@@ -149,7 +149,8 @@ const getLinkedInDmaEvidence = (
   // old_company, and must fall through to the position line, not repeat
   // "Acme → Acme".
   const companyChanged =
-    Boolean(evidence.new_company) && evidence.new_company !== evidence.old_company;
+    Boolean(evidence.new_company) &&
+    evidence.new_company !== evidence.old_company;
   if (companyChanged) {
     return t('suggestions.jobChangeLinkedInEvidence', {
       oldCompany: evidence.old_company || '?',
@@ -178,9 +179,10 @@ const getJobChangeSecondaryInfo = (
   payload: Record<string, unknown>,
   t: (key: string, options?: Record<string, unknown>) => string
 ): string | null => {
-  const lines = [getDomainEvidence(payload), getLinkedInDmaEvidence(payload, t)].filter(
-    (line): line is string => Boolean(line)
-  );
+  const lines = [
+    getDomainEvidence(payload),
+    getLinkedInDmaEvidence(payload, t),
+  ].filter((line): line is string => Boolean(line));
   return lines.length > 0 ? lines.join(' · ') : null;
 };
 
@@ -294,6 +296,7 @@ export const SuggestionCard = ({
 
   return (
     <Card
+      data-testid="suggestion-card"
       className={cn(
         'transition-all',
         isSelected && 'ring-2 ring-primary',

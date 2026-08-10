@@ -3,41 +3,44 @@
  * LinkedIn Profile Data Extractor
  * Extracts visible contact data from LinkedIn profile pages.
  *
- * Story 44.4 Task 3.1 — SWAP COMPLETE. There is now exactly ONE
- * implementation of the LinkedIn profile selectors + parsing helpers:
+ * Story 44.4 / 57.3 — single live-DOM selector surface:
+ * The canonical selector list + DOM parsing helpers live in
  * `src/shared/linkedin/profileExtractor.ts`, bundled to
- * `content/_shared-extractor.bundle.js` by
- * `scripts/build-extension-bundle.mjs`. This file no longer carries a
- * mirrored copy of that logic — it is a thin wrapper that adds the
- * two things the shared module deliberately does not do:
+ * `content/_shared-extractor.bundle.js` (see
+ * `scripts/build-extension-bundle.mjs`). The service worker injects
+ * that bundle BEFORE this file INTO THE SAME ISOLATED world
+ * (service-worker.js `handleExtraction`), so
+ * `globalThis.__pf_extract_profile_fields` is callable directly here.
+ * This file no longer hand-rolls LinkedIn DOM selectors — the 10 DOM
+ * fields come entirely from the shared module.
  *
- *   1. the My Network page card walk (the shared module is
- *      profile-page only),
- *   2. SPA readiness waiting + the page-title name fallback.
- *
- * The Voyager API interceptor that used to overlay this data was
- * REMOVED. It was a MAIN-world content script writing
- * `window.__pf_voyager_data`, but this file runs in the ISOLATED world,
- * which has a separate JS global — so the overlay could never actually
- * be read here and every capture had always fallen through to the DOM
- * path below. Rather than bridge the two worlds (which would have meant
- * genuinely harvesting LinkedIn's private internal API), the patch of
- * LinkedIn's `fetch`/`XMLHttpRequest` was deleted outright: it carried
- * real page-breaking and terms-of-service risk while delivering nothing.
- *
- * The service worker injects the bundle BEFORE this file into the SAME
- * (default, ISOLATED) world, so `globalThis.__pf_extract_profile_fields`
- * is callable here. It is NOT injected into the page's MAIN world: the
- * extension has no reason to place its code alongside LinkedIn's own
- * page JS.
- *
- * The AC2 manual parity smoke that blocked this swap is now automated:
- * `tests/unit/shared/linkedin/profileExtractorParity.test.ts` runs both
- * implementations against the committed LinkedIn fixtures and asserts
- * field-by-field equality, plus pins the handful of deliberate
- * divergences. Selector fixes now land in `profileExtractor.ts` ONLY —
- * there is nothing left to mirror here.
+ * What stays in this file (by design):
+ *  - page-type detection (`isProfilePage`/`isNetworkPage`)
+ *  - the SPA settle wait (`waitForProfileContent`)
+ *  - Story 57.1 `meta` (`extraction_source` / `selectorFailure`) — these
+ *    OBSERVE the shared extractor's output; the parsing itself is shared.
+ *    The Voyager-vs-DOM branch this used to choose between is gone (the
+ *    MAIN-world interceptor was unreachable from this ISOLATED-world
+ *    file), so `extraction_source` is now always 'dom'.
+ *  - `linkedin_url` from `location.href` (NOT a DOM selector)
+ *  - the page-title name fallback and `extractNetworkContacts`
+ *  - `splitName` — a pure string helper (not a live-DOM selector),
+ *    reused by the page-title fallback and `extractNetworkContacts`
  */
+
+/** The 10 DOM fields the shared extractor resolves (NO `linkedin_url`). */
+const PROFILE_DOM_FIELDS = [
+  'first_name',
+  'last_name',
+  'headline',
+  'job_title',
+  'company',
+  'location',
+  'profile_photo_url',
+  'company_logo_url',
+  'email',
+  'phone',
+];
 
 /**
  * Detect if current page is a LinkedIn profile
@@ -85,51 +88,12 @@ function waitForProfileContent(timeoutMs = 6000) {
   });
 }
 
-// Every field the shared module reads for a profile capture. One list:
-// the DOM is the only source since the Voyager interceptor was removed.
-const PROFILE_FIELDS = [
-  'first_name',
-  'last_name',
-  'headline',
-  'job_title',
-  'company',
-  'company_logo_url',
-  'location',
-  'profile_photo_url',
-  'email',
-  'phone',
-];
-
 /**
- * Resolve the shared extractor the service worker injected ahead of this
- * file (`content/_shared-extractor.bundle.js`, same ISOLATED world).
- *
- * Throws rather than degrading: a missing global means the injection
- * order broke, and silently returning an empty contact would let the
- * popup save a blank record over a good one.
+ * Empty profile record — every extraction starts from this exact field set
+ * (empty-string defaults are part of the validated contract).
  */
-function getSharedExtractor() {
-  const fn = globalThis.__pf_extract_profile_fields;
-  if (typeof fn !== 'function') {
-    throw new Error(
-      'Shared extractor bundle not injected — expected ' +
-        'globalThis.__pf_extract_profile_fields (content/_shared-extractor.bundle.js)'
-    );
-  }
-  return fn;
-}
-
-/**
- * Extract contact data from an individual LinkedIn profile page.
- *
- * One DOM traversal: the shared module reads each section (top card,
- * experience, contact, photo) at most once for the whole requested
- * field set.
- */
-async function extractProfileData() {
-  const extractFields = getSharedExtractor();
-
-  const data = {
+function emptyProfileData() {
+  return {
     first_name: '',
     last_name: '',
     headline: '',
@@ -142,32 +106,133 @@ async function extractProfileData() {
     email: '',
     phone: '',
   };
+}
 
-  // LinkedIn URL (always available)
+/**
+ * Read the requested DOM fields from the shared extractor bundle.
+ *
+ * The bundle assigns `globalThis.__pf_extract_profile_fields` (injected
+ * ahead of this file, same ISOLATED world). Defensive: if the bundle
+ * did not load, return an empty object so every field coerces to '' and
+ * the Story 57.1 `selectorFailure` signal flags the miss — NEVER throws
+ * (a non-Error throw is stringified rather than dereferenced, so the
+ * catch itself can't blow up and lose the whole capture).
+ *
+ * `fields` lets callers request only what they need. The profile capture
+ * asks for all 10; the narrower `computeNeeds` path still exists so a
+ * caller wanting only contact/location/photo fields can skip the expensive
+ * Experience TreeWalker + getComputedStyle walk.
+ *
+ * Returns a `Partial<Record<field, string|null>>`; each missing value is
+ * `null`, which callers coerce to '' to preserve the empty-string contract.
+ */
+async function extractSharedProfileFields(fields) {
+  const extract = globalThis.__pf_extract_profile_fields;
+  if (typeof extract !== 'function') {
+    console.warn(
+      '[PersonalFLOW] Shared extractor bundle not loaded — DOM fields unavailable'
+    );
+    return {};
+  }
+  try {
+    return (await extract(fields)) || {};
+  } catch (err) {
+    console.warn(
+      '[PersonalFLOW] Shared extractor failed:',
+      err?.message ?? String(err)
+    );
+    return {};
+  }
+}
+
+/** Coerce a shared-extractor value (string | null | undefined) to ''. */
+function coerceField(value) {
+  return value == null ? '' : value;
+}
+
+/**
+ * Story 57.1 — a DOM capture that failed to resolve core identity/role
+ * fields counts as a selector failure (LinkedIn DOM may have drifted).
+ */
+function hasSelectorFailure(data) {
+  return (!data.first_name && !data.last_name) || !data.job_title || !data.company;
+}
+
+/**
+ * Copy the contact/location/photo DOM fields onto `data`. Kept as its own
+ * helper (rather than inlined) because these four were historically read
+ * from the DOM on every branch, and isolating them keeps that intent legible.
+ */
+function applyDomSupplementFields(data, shared) {
+  data.location = coerceField(shared.location);
+  data.profile_photo_url = coerceField(shared.profile_photo_url);
+  data.email = coerceField(shared.email);
+  data.phone = coerceField(shared.phone);
+}
+
+/**
+ * Extract contact data from an individual LinkedIn profile page.
+ * Returns { data, meta } — `meta` records which branch produced the core
+ * fields (Story 57.1 extraction-source telemetry) without touching the
+ * validated `data` field set.
+ *
+ * DOM field values come from the shared extractor
+ * (`__pf_extract_profile_fields`), the single live-DOM selector surface
+ * (Story 57.3).
+ *
+ * `extraction_source` is RETAINED as a wire field — the server schema and
+ * the Story 57.2 capture-health panel consume it — but it is now always
+ * 'dom'. The Voyager branch it used to distinguish has been removed: the
+ * interceptor was a MAIN-world content script writing
+ * `window.__pf_voyager_data`, while this file runs in the ISOLATED world
+ * (separate JS globals, and no bridge existed), so that branch was never
+ * reachable and every capture already took the DOM path. The 57.1 telemetry
+ * was therefore always going to report 'dom' in the field; this makes the
+ * code honest about it instead of implying a choice that never happened.
+ */
+async function extractProfileData() {
+  const data = emptyProfileData();
+
+  // LinkedIn URL (always available; read from location, not a DOM selector)
   data.linkedin_url = cleanLinkedInUrl(window.location.href);
 
-  // --- DOM read via the shared module (the single implementation) ---
-  const dom = await extractFields(PROFILE_FIELDS);
-  for (const field of PROFILE_FIELDS) {
-    // The shared module returns `null` for "requested but unreadable".
-    if (dom[field]) data[field] = dom[field];
-  }
+  const shared = await extractSharedProfileFields(PROFILE_DOM_FIELDS);
+  data.first_name = coerceField(shared.first_name);
+  data.last_name = coerceField(shared.last_name);
+  data.headline = coerceField(shared.headline);
+  data.job_title = coerceField(shared.job_title);
+  data.company = coerceField(shared.company);
+  data.company_logo_url = coerceField(shared.company_logo_url);
+  applyDomSupplementFields(data, shared);
 
-  // Last-resort job title. The shared module deliberately refuses to
-  // synthesize job_title/company from a headline that has no
-  // "<title> at <company>" structure, so a free-form headline never
-  // leaks into BOTH fields. The extension has always kept the
-  // headline as a job-title-of-last-resort when nothing else was
-  // found, and dropping that silently would empty a field users
-  // currently see pre-filled in the popup. Pinned as divergence D1 in
-  // `tests/unit/shared/linkedin/profileExtractorParity.test.ts`.
+  // Parity fallback (P1): the OLD extractor's `parseHeadline` no-match
+  // branch imported the WHOLE headline as job_title when neither
+  // job_title nor company resolved. The shared `mergeExperienceWithHeadline`
+  // only fills from a structured "X at Y" headline, so free-form /
+  // career-break / self-employed headlines would otherwise lose the
+  // job_title they used to populate. Recompute selectorFailure AFTER,
+  // so 57.1 telemetry doesn't flag a now-populated capture.
   if (!data.job_title && !data.company && data.headline) {
     data.job_title = data.headline;
   }
 
-  return data;
+  return {
+    data,
+    meta: {
+      extraction_source: 'dom',
+      selectorFailure: hasSelectorFailure(data),
+    },
+  };
 }
 
+// ─── BEGIN out-of-scope live-DOM surface: My-Network multi-contact parsing ───
+// Story 57.3 deliberately EXCLUDES the My-Network list parser from the
+// single-profile-selector-surface consolidation: it reads a different page
+// (a card grid, not a profile) with its own selector set, and the story
+// scopes to the profile capture path only. The architecture guard
+// (`single-linkedin-dom-extractor.test.ts`) excludes everything between
+// these BEGIN/END sentinels from its "no profile selectors in extractor.js"
+// assertion. Do NOT route single-profile capture through here.
 /**
  * Extract contacts from My Network page
  */
@@ -212,19 +277,16 @@ function extractNetworkContacts() {
 
   return contacts;
 }
+// ─── END out-of-scope live-DOM surface: My-Network multi-contact parsing ───
 
 // --- Helper functions ---
-//
-// Only the two pure string helpers the My Network card walk needs live
-// here. They mirror `splitName` / `cleanLinkedInUrl` from
-// `src/shared/linkedin/profileExtractor` byte-for-byte in behaviour; the
-// parity test asserts that equivalence over a shared input table so the
-// copies cannot drift. They are NOT re-implemented selector logic — the
-// bundle exposes only `__pf_extract_profile_fields`, and the network
-// page is outside the shared (profile-only) module's scope.
 
 /**
- * Split full name into first and last
+ * Split full name into first and last.
+ *
+ * Pure string helper (NOT a live-DOM selector) — kept here because the
+ * page-title name fallback and `extractNetworkContacts` need it and the
+ * shared bundle does not expose `splitName` as a global.
  */
 function splitName(fullName) {
   const parts = fullName.split(/\s+/).filter(Boolean);
@@ -261,7 +323,7 @@ function cleanLinkedInUrl(url) {
       // Wait for LinkedIn's SPA to render the profile container, then settle.
       await waitForProfileContent(6000);
 
-      const data = await extractProfileData();
+      const { data, meta } = await extractProfileData();
 
       // Last-resort name fallback: parse from page title ("Name | LinkedIn")
       if (!data.first_name && !data.last_name) {
@@ -271,11 +333,18 @@ function cleanLinkedInUrl(url) {
           data.first_name = parts.first;
           data.last_name = parts.last;
           console.log('[PersonalFLOW] Name from page title:', data.first_name, data.last_name);
+          // Story 57.1 — names were recovered here, so re-evaluate the
+          // selector-failure signal for the DOM branch rather than reporting
+          // a miss the fallback repaired. Reuse `hasSelectorFailure` so the
+          // predicate can't drift from its definition (P6).
+          if (meta.extraction_source === 'dom') {
+            meta.selectorFailure = hasSelectorFailure(data);
+          }
         }
       }
 
-      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title);
-      window.__personalflow_extraction_result = { type: 'profile', data };
+      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title, '| source:', meta.extraction_source);
+      window.__personalflow_extraction_result = { type: 'profile', data, meta };
 
     } else if (isNetworkPage()) {
       const data = extractNetworkContacts();

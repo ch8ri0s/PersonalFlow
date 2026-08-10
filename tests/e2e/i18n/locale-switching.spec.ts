@@ -4,6 +4,7 @@
  */
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage, SidebarPage } from '../pages';
+import { assertNoRawTranslationKeys } from '../helpers/i18n-scanner';
 
 test.describe('Locale Switching @regression @i18n', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -16,26 +17,21 @@ test.describe('Locale Switching @regression @i18n', () => {
   });
 
   test('should display in default locale on launch', async ({ mainWindow }) => {
-    // The app should render with translated text (not raw keys)
-    await mainWindow.waitForTimeout(1000);
+    // The default route is the dashboard — its header title is rendered
+    // via t('dashboard.title'), "Dashboard" in the default English locale.
+    // A concrete translated string proves i18n initialized, where the old
+    // "body has some text" check passed even with raw keys on screen.
+    await expect(
+      mainWindow.getByRole('heading', { name: 'Dashboard' })
+    ).toBeVisible({ timeout: 10000 });
 
-    // Check that the page has visible text content (not empty)
-    const bodyText = await mainWindow.evaluate(() => {
-      return document.body.innerText.trim();
-    });
-    expect(bodyText.length).toBeGreaterThan(0);
+    // index.html pins lang="en" on <html> (the app never rewrites it), so
+    // the assert is unconditional — no silent warn-and-pass branch.
+    await expect(mainWindow.locator('html')).toHaveAttribute('lang', 'en');
 
-    // Verify the HTML lang attribute is set
-    const htmlLang = await mainWindow.evaluate(() => {
-      return document.documentElement.getAttribute('lang');
-    });
-
-    // lang should be set (e.g., "en", "fr") — if not set, it is a minor issue
-    if (htmlLang) {
-      expect(htmlLang).toMatch(/^[a-z]{2}(-[A-Z]{2})?$/);
-    } else {
-      console.warn('[i18n] HTML lang attribute is not set on <html> element');
-    }
+    // No raw i18n keys (e.g. "sidebar.nav.companies") anywhere on the
+    // launch screen.
+    await assertNoRawTranslationKeys(mainWindow);
   });
 
   test('should switch locale via settings', async ({ mainWindow }) => {
@@ -99,6 +95,14 @@ test.describe('Locale Switching @regression @i18n', () => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.navigateTo('contacts');
     await sidebar.navigateTo('settings');
+    await settingsPage.assertLoaded();
+
+    await expect(title).toHaveText('Paramètres');
+
+    // Reload the renderer entirely: the locale must be re-derived from the
+    // persisted choice on a cold i18n init, not carried in React state.
+    await mainWindow.reload();
+    await settingsPage.navigate();
     await settingsPage.assertLoaded();
 
     await expect(title).toHaveText('Paramètres');

@@ -435,11 +435,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 2
-    }
-  },
   "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1

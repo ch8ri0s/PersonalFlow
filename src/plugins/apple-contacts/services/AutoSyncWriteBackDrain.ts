@@ -4,11 +4,16 @@
  * auto-sync tick.
  *
  * Before this, auto-sync only ever pulled Apple -> PersonalFLOW (via
- * `runAppleSyncOnce`) -- a contact edit made inside PersonalFLOW got queued
- * (once `ContactWriteBackTrigger` was wired up) but only left the queue when
- * a user manually clicked "process write-back queue" in Settings. Sync was
- * therefore pull-only in practice, not the bidirectional behavior the
+ * `runAppleSyncOnce`) -- a queued contact edit only left the queue when a user
+ * manually clicked "process write-back queue" in Settings. Sync was therefore
+ * pull-only in practice, not the bidirectional behavior the
  * `macContacts.writeBackEnabled` setting implies once it's on.
+ *
+ * Post-reconciliation (Story 53.7): KG edit -> Apple writes are driven by the
+ * engine tap (`AppleWriteBackTap`), which projects edits onto the 'apple'
+ * source record for the SyncEngine to copy/delete. This drain keeps the 53.6
+ * write-back queue transport (the engine's upload path) flushing on every
+ * auto-sync pass; it is no longer fed by the retired queue edit-trigger.
  *
  * @module plugins/apple-contacts/services/AutoSyncWriteBackDrain
  */

@@ -68,3 +68,32 @@ export function computeUpdatePreview(captured, stored) {
 
   return rows;
 }
+
+/**
+ * Story 57.1 — true when any form value differs from the values as
+ * originally populated from the capture. A single edited (or added, or
+ * cleared) field flips the whole capture to "edited". Empty vs. absent are
+ * treated identically so an added-then-cleared field does NOT count.
+ */
+export function isFormEdited(formValues, originalValues) {
+  const current = formValues || {};
+  const original = originalValues || {};
+  const keys = new Set([...Object.keys(current), ...Object.keys(original)]);
+  for (const key of keys) {
+    if ((current[key] || '') !== (original[key] || '')) return true;
+  }
+  return false;
+}
+
+/**
+ * Story 57.1 — resolve the final extraction-source tag for the outgoing
+ * payload. `baseSource` is the extractor's provenance ('voyager' | 'dom')
+ * or null when there is no extractor meta. When `edited` is true the tag is
+ * upgraded to 'manual-edit' — BUT only when there is a base provenance to
+ * upgrade: with no base, the result is null regardless of edits.
+ */
+export function resolveExtractionSource(baseSource, edited) {
+  const base = baseSource === 'voyager' || baseSource === 'dom' ? baseSource : null;
+  if (base === null) return null;
+  return edited ? 'manual-edit' : base;
+}

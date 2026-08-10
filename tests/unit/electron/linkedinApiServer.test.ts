@@ -13,6 +13,7 @@ import {
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
+  handleDiagnosticsReport,
   parseJsonBody,
   routeLinkedinApi,
   getLinkedinApiToken,
@@ -168,6 +169,93 @@ describe('linkedinApiServer', () => {
           }),
         })
       );
+    });
+
+    // Story 57.1 — optional extraction_source provenance tag
+    it('accepts a valid extraction_source and the value survives parsing', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-3', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          extraction_source: 'voyager',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+      expect(mockCreateContact).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contact_data: expect.objectContaining({
+            extraction_source: 'voyager',
+          }),
+        })
+      );
+    });
+
+    it('accepts a payload without extraction_source (older extension builds)', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-4', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: { first_name: 'Ada', last_name: 'Lovelace' },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+    });
+
+    it('rejects an invalid extraction_source value', async () => {
+      const body = {
+        contact_data: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          extraction_source: 'telepathy',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+      expect(mockCreateContact).not.toHaveBeenCalled();
     });
   });
 
@@ -1142,6 +1230,38 @@ describe('linkedinApiServer', () => {
       );
     });
 
+    // Story 57.1 — extraction_source is accepted by the schema but must
+    // NEVER be persisted. The update route writes contact_data wholesale
+    // into entity properties, so the handler must strip the tag.
+    it('accepts extraction_source but does not pass it to the workflow', async () => {
+      mockUpdateContact.mockResolvedValue({
+        success: true,
+        data: { contact: { id: 'uuid-1' } },
+      });
+
+      const result = await handleContactUpdate(
+        'uuid-1',
+        {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          job_title: 'CTO',
+          extraction_source: 'manual-edit',
+        },
+        mockUpdateContact
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+
+      expect(mockUpdateContact).toHaveBeenCalledTimes(1);
+      const [, options] = mockUpdateContact.mock.calls[0];
+      expect(options.contact_data).not.toHaveProperty('extraction_source');
+      // The rest of the capture still flows through untouched.
+      expect(options.contact_data).toEqual(
+        expect.objectContaining({ first_name: 'Jane', job_title: 'CTO' })
+      );
+    });
+
     it('returns 500 when updateContact returns failure', async () => {
       mockUpdateContact.mockResolvedValue({
         success: false,
@@ -1276,6 +1396,203 @@ describe('extension liveness', () => {
 
     // Timestamp is unchanged — the self-ping did not count as extension contact.
     expect(getLastExtensionContactAt()).toBe(stampedAt);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Story 57.2 — capture-diagnostics snapshot push
+// ---------------------------------------------------------------------------
+
+describe('diagnostics snapshot push (Story 57.2)', () => {
+  function validSnapshot(overrides: Record<string, unknown> = {}) {
+    return {
+      schema_version: 1,
+      window: 50,
+      counts: { voyager: 41, dom: 7, manual_edit: 2 },
+      selector_failures: 1,
+      queue_depth: 3,
+      overflow: {
+        total_dropped: 12,
+        last_dropped_count: 3,
+        last_overflow_at: 1_700_000_000_000,
+      },
+      ...overrides,
+    };
+  }
+
+  /** Stands in for the settings-backed sink: one latest-wins JSON row. */
+  function createSink() {
+    let stored: any = null;
+    const save = vi.fn(async (snapshot: any) => {
+      stored = snapshot;
+    });
+    return { save, read: () => stored };
+  }
+
+  describe('handleDiagnosticsReport', () => {
+    it('persists a valid snapshot with a server-stamped received_at', async () => {
+      const sink = createSink();
+      const before = Date.now();
+
+      const result = await handleDiagnosticsReport(validSnapshot(), sink.save);
+
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+      const stored = sink.read();
+      expect(stored.counts).toEqual({ voyager: 41, dom: 7, manual_edit: 2 });
+      expect(stored.queue_depth).toBe(3);
+      expect(stored.received_at).toBeGreaterThanOrEqual(before);
+    });
+
+    it('rejects an invalid snapshot with 400 and leaves the prior one intact', async () => {
+      const sink = createSink();
+      await handleDiagnosticsReport(validSnapshot(), sink.save);
+      const priorReceivedAt = sink.read().received_at;
+
+      // Negative count — outside the bounded, non-negative contract.
+      const result = await handleDiagnosticsReport(
+        validSnapshot({ counts: { voyager: -1, dom: 0, manual_edit: 0 } }),
+        sink.save
+      );
+
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+      expect(sink.save).toHaveBeenCalledTimes(1); // no second write
+      expect(sink.read().counts.voyager).toBe(41);
+      expect(sink.read().received_at).toBe(priorReceivedAt);
+    });
+
+    it('rejects an unknown schema_version and unknown keys', async () => {
+      const sink = createSink();
+
+      const versioned = await handleDiagnosticsReport(
+        validSnapshot({ schema_version: 2 }),
+        sink.save
+      );
+      expect(versioned.status).toBe(400);
+
+      const extraKey = await handleDiagnosticsReport(
+        validSnapshot({ per_contact_rows: [{ name: 'Ada' }] }),
+        sink.save
+      );
+      expect(extraKey.status).toBe(400);
+      expect(sink.save).not.toHaveBeenCalled();
+    });
+
+    it('answers 503 (not a false 200) when no sink is wired', async () => {
+      const result = await handleDiagnosticsReport(validSnapshot(), null);
+      expect(result.status).toBe(503);
+      expect(result.body.success).toBe(false);
+    });
+  });
+
+  describe('POST /api/linkedin/diagnostics routing', () => {
+    function createMockRes() {
+      let statusCode = 0;
+      let body = '';
+      return {
+        setHeader() {
+          // no-op
+        },
+        writeHead(code: number) {
+          statusCode = code;
+        },
+        end(data?: string) {
+          body = data || '';
+        },
+        getStatusCode: () => statusCode,
+        getBody: () => body,
+      };
+    }
+
+    function createPostReq(payload: unknown, token?: string) {
+      const raw = Buffer.from(JSON.stringify(payload));
+      return {
+        method: 'POST',
+        url: '/api/linkedin/diagnostics',
+        headers: {
+          origin: 'chrome-extension://abc123',
+          ...(token ? { 'x-pf-token': token } : {}),
+        },
+        // Unique per-test socket key so the shared sliding-window rate
+        // limiter can't leak between cases.
+        socket: {
+          remoteAddress: `10.0.0.${Math.floor(Math.random() * 250) + 1}`,
+        },
+        on(event: string, cb: (...args: any[]) => void) {
+          if (event === 'data') cb(raw);
+          if (event === 'end') cb();
+          return this;
+        },
+        destroy() {
+          // no-op
+        },
+      };
+    }
+
+    const url = new URL('http://localhost:8080/api/linkedin/diagnostics');
+
+    function baseHandlers(saveDiagnostics?: any) {
+      return {
+        createContact: mockCreateContact,
+        searchByLinkedinUrl: mockSearchByLinkedinUrl,
+        searchByName: mockSearchByName,
+        updateContact: mockUpdateContact,
+        saveDiagnostics,
+      };
+    }
+
+    it('persists an authenticated push and reports success', async () => {
+      const sink = createSink();
+      const req = createPostReq(validSnapshot(), getLinkedinApiToken());
+      const res = createMockRes();
+
+      const handled = routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        baseHandlers(sink.save) as any
+      );
+      expect(handled).toBe(true);
+
+      await vi.waitFor(() => expect(res.getStatusCode()).toBe(200));
+      expect(JSON.parse(res.getBody()).success).toBe(true);
+      expect(sink.read().schema_version).toBe(1);
+    });
+
+    it('returns 400 for an invalid payload without touching the prior snapshot', async () => {
+      const sink = createSink();
+      await handleDiagnosticsReport(validSnapshot(), sink.save);
+      const prior = sink.read();
+
+      const req = createPostReq({ nonsense: true }, getLinkedinApiToken());
+      const res = createMockRes();
+      routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        baseHandlers(sink.save) as any
+      );
+
+      await vi.waitFor(() => expect(res.getStatusCode()).toBe(400));
+      expect(sink.read()).toBe(prior);
+    });
+
+    it('returns 401 for an unauthenticated push and never reaches the sink', async () => {
+      const sink = createSink();
+      const req = createPostReq(validSnapshot());
+      const res = createMockRes();
+
+      routeLinkedinApi(
+        req as any,
+        res as any,
+        url,
+        baseHandlers(sink.save) as any
+      );
+
+      expect(res.getStatusCode()).toBe(401);
+      expect(sink.save).not.toHaveBeenCalled();
+    });
   });
 });
 

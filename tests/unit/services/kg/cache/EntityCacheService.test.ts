@@ -240,5 +240,58 @@ describe('EntityCacheService', () => {
       expect(row).not.toBeNull();
       expect(row.id).toBe('contact-1');
     });
+
+    it('current_position reads the canonical works_at title key with legacy fallbacks', async () => {
+      const now = new Date().toISOString();
+      const insertEntity = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`
+      );
+      const insertRelation = db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
+         VALUES (?, ?, ?, 'works_at', ?, 1, ?, ?)`
+      );
+
+      // Canonical writer shape: title wins over a stale legacy job_title.
+      insertEntity.run('contact-t', 'Contact', 'Ada', '{}', now, now);
+      insertEntity.run('company-t', 'Company', 'Rocket Co', '{}', now, now);
+      insertRelation.run(
+        'rel-t',
+        'contact-t',
+        'company-t',
+        JSON.stringify({
+          is_current: true,
+          title: 'Chief Rocketeer',
+          job_title: 'Stale Legacy Title',
+        }),
+        now,
+        now
+      );
+      const titleResult = await service.refreshContactCache('contact-t');
+      expect(titleResult.success).toBe(true);
+      const titleRow = db
+        .prepare('SELECT * FROM contact_list_cache WHERE id = ?')
+        .get('contact-t') as any;
+      expect(titleRow.current_position).toBe('Chief Rocketeer');
+      expect(titleRow.current_company).toBe('Rocket Co');
+
+      // Canonical empty-string title falls through to the legacy position.
+      insertEntity.run('contact-l', 'Contact', 'Lin', '{}', now, now);
+      insertEntity.run('company-l', 'Company', 'Legacy Co', '{}', now, now);
+      insertRelation.run(
+        'rel-l',
+        'contact-l',
+        'company-l',
+        JSON.stringify({ is_current: true, title: '', position: 'CTO' }),
+        now,
+        now
+      );
+      const legacyResult = await service.refreshContactCache('contact-l');
+      expect(legacyResult.success).toBe(true);
+      const legacyRow = db
+        .prepare('SELECT * FROM contact_list_cache WHERE id = ?')
+        .get('contact-l') as any;
+      expect(legacyRow.current_position).toBe('CTO');
+    });
   });
 });

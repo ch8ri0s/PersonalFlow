@@ -14,6 +14,12 @@ import {
   getLastExtensionContactAt,
   isExtensionConnected,
 } from '../server/linkedinApiServer';
+import {
+  LINKEDIN_CAPTURE_DIAGNOSTICS_SETTING_KEY,
+  persistedDiagnosticsSnapshotSchema,
+  toCaptureDiagnostics,
+  type CaptureDiagnostics,
+} from '../diagnostics/captureDiagnosticsContract';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
@@ -432,6 +438,47 @@ export function registerLinkedInHandlers(
         };
       }
       return { success: true, data: { path: extensionPath } };
+    },
+  });
+
+  // LinkedIn: Get Capture Diagnostics (Story 57.2) — reads the latest
+  // snapshot the extension pushed to POST /api/linkedin/diagnostics.
+  //
+  // Returns camelCase directly: `linkedinClient` is created with transforms
+  // DISABLED (see src/renderer/src/ipc/operations/linkedinOperations.ts), so
+  // nothing would rename snake_case keys on the way out.
+  //
+  // `data: null` is the honest "never reported / unreadable" answer — an
+  // absent row, a failed read, and a stored blob that no longer validates
+  // all read as absent rather than crashing the panel.
+  reg({
+    channel: 'linkedin:getCaptureDiagnostics',
+    schema: schemas.linkedIn.getCaptureDiagnostics,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (): Promise<{
+      success: boolean;
+      data: CaptureDiagnostics | null;
+    }> => {
+      const result = await ctx.settingsService.getSetting(
+        LINKEDIN_CAPTURE_DIAGNOSTICS_SETTING_KEY
+      );
+      if (
+        !result.success ||
+        result.data === null ||
+        result.data === undefined
+      ) {
+        return { success: true, data: null };
+      }
+
+      const parsed = persistedDiagnosticsSnapshotSchema.safeParse(result.data);
+      if (!parsed.success) {
+        logger.warn(
+          'Stored LinkedIn capture diagnostics failed validation — treating as absent'
+        );
+        return { success: true, data: null };
+      }
+
+      return { success: true, data: toCaptureDiagnostics(parsed.data) };
     },
   });
 

@@ -9,6 +9,13 @@
  * Priority: user preference > Ollama (local) > Anthropic > OpenAI > Mistral > null
  *
  * null means "fall back to existing Gemma-3-1B-IT path via AIProviderManager".
+ *
+ * Cloud tier gate: while `CLOUD_AI_PROVIDERS_ENABLED` is false
+ * (src/shared/featureFlags.ts), the cloud tier is disabled end-to-end and the
+ * registry FAILS CLOSED to local: stored cloud API keys are never loaded,
+ * cloud providers are never registered, and a stored `ai.mode === 'cloud'`
+ * resolves to `'local'` so selectModel() returns null (in-app SLM) instead of
+ * ever selecting a cloud model.
  */
 
 import { createProviderRegistry, type LanguageModel } from 'ai';
@@ -16,6 +23,7 @@ import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createMistral } from '@ai-sdk/mistral';
 import { createOllama } from 'ai-sdk-ollama';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../shared/featureFlags';
 import { logger } from '../../utils/logger';
 import type { LLMConfig, LLMTask } from './llm-types';
 import { LLMTier } from './llm-types';
@@ -119,11 +127,13 @@ export class LLMProviderRegistry {
     const modeValue = modeResult.data as string | null;
     if (
       modeValue === 'local' ||
-      modeValue === 'cloud' ||
-      modeValue === 'ollama'
+      modeValue === 'ollama' ||
+      (modeValue === 'cloud' && CLOUD_AI_PROVIDERS_ENABLED)
     ) {
       this.mode = modeValue;
     } else {
+      // Fail closed: unknown values AND a stored 'cloud' mode while the cloud
+      // tier is disabled both resolve to 'local' (never to a cloud call).
       this.mode = 'local';
     }
 
@@ -162,6 +172,11 @@ export class LLMProviderRegistry {
   private async loadCloudApiKeys(
     encryptionAvailable: boolean
   ): Promise<[string | null, string | null, string | null]> {
+    // Cloud tier disabled: stored credentials stay in SecureConfigService but
+    // are never loaded into memory, so no code path can reach them.
+    if (!CLOUD_AI_PROVIDERS_ENABLED) {
+      return [null, null, null];
+    }
     if (!encryptionAvailable) {
       return [null, null, null];
     }
@@ -212,18 +227,19 @@ export class LLMProviderRegistry {
       baseURL: `${this.config.ollamaUrl ?? 'http://localhost:11434'}/api`,
     });
 
-    // Tier 3: Cloud providers — only when API key present AND consent granted
-    if (this.config.anthropicApiKey) {
+    // Tier 3: Cloud providers — only when the cloud tier is enabled AND the
+    // API key is present AND consent granted
+    if (CLOUD_AI_PROVIDERS_ENABLED && this.config.anthropicApiKey) {
       providers[LLMTier.CLOUD_ANTHROPIC] = createAnthropic({
         apiKey: this.config.anthropicApiKey,
       });
     }
-    if (this.config.openaiApiKey) {
+    if (CLOUD_AI_PROVIDERS_ENABLED && this.config.openaiApiKey) {
       providers[LLMTier.CLOUD_OPENAI] = createOpenAI({
         apiKey: this.config.openaiApiKey,
       });
     }
-    if (this.config.mistralApiKey) {
+    if (CLOUD_AI_PROVIDERS_ENABLED && this.config.mistralApiKey) {
       providers[LLMTier.CLOUD_MISTRAL] = createMistral({
         apiKey: this.config.mistralApiKey,
       });
@@ -283,6 +299,12 @@ export class LLMProviderRegistry {
     }
 
     // mode === 'cloud'
+    if (!CLOUD_AI_PROVIDERS_ENABLED) {
+      // Defense-in-depth: loadConfig() already coerces a stored 'cloud' mode
+      // to 'local' while the cloud tier is disabled, so this branch should be
+      // unreachable. If it is ever reached anyway, fail closed to local.
+      return null;
+    }
     switch (this.cloudProvider) {
       case 'anthropic':
         if (!this.config.anthropicApiKey) {
@@ -399,6 +421,11 @@ export class LLMProviderRegistry {
       if (key in normalized && typeof normalized[key] === 'string') {
         const trimmed = (normalized[key] as string).trim();
         normalized[key] = trimmed || null;
+      }
+      // Cloud tier disabled: no runtime reconfiguration may re-introduce a
+      // cloud API key (fail closed — keys stay unreachable while flag is off).
+      if (!CLOUD_AI_PROVIDERS_ENABLED) {
+        normalized[key] = null;
       }
     }
 

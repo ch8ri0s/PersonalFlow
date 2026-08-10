@@ -97,8 +97,21 @@
     - Leave required fields empty
     - Attempt to proceed
     - Assert validation error visible
-  spec: tests/e2e/contacts/contact-validation.spec.ts
+  spec: tests/e2e/contacts/contact-create.spec.ts
   added: 2026-04-20
+  last_verified: null
+
+- id: contact-duplicate-email-merge-dialog
+  title: Duplicate email on create surfaces the merge dialog with Create Anyway branch
+  area: contacts
+  priority: 2
+  steps:
+    - Create a contact with an email
+    - Create a second contact with the same email
+    - Assert the Merge Contacts dialog appears listing the first contact
+    - Click Create Anyway and assert both contacts exist
+  spec: tests/e2e/contacts/contact-validation.spec.ts
+  added: 2026-08-07
   last_verified: null
 
 - id: contact-create-link-company
@@ -270,7 +283,11 @@
     - Assert GmailOnboarding screen renders with OAuth CTA
     - Decline / back out
     - Assert user returns to Welcome with no broken state
-  spec: tests/e2e/workflows/onboarding-gmail-path-entry.spec.ts
+  # 2026-08-07: onboarding-gmail-path-entry.spec.ts was deleted — its unique
+  # OAuth-CTA-enabled assertion now lives in the shared entry helper of the
+  # error-paths suite, whose "Cancel during connecting" test also covers the
+  # decline/back-out path with the onboarding-state read-back.
+  spec: tests/e2e/workflows/onboarding-gmail-error-paths.spec.ts
   added: 2026-04-21
   last_verified: null
 

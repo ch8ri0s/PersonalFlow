@@ -36,20 +36,27 @@
  *   - `contact`     — contact-info + profile-photo DOM extraction
  *   - `extract`     — public entry points + field routing
  *
- * LinkedIn DOM contract verification date: 2026-05-14. Update this
+ * LinkedIn DOM contract verification date: 2026-07-24. Update this
  * date and append a note when LinkedIn next changes the DOM and we
  * adjust selectors.
  *
+ * Story 57.3: this module is now the SINGLE live-DOM selector surface.
+ * The extension content script `extensions/linkedin/content/extractor.js`
+ * consumes it via the injected bundle global
+ * `__pf_extract_profile_fields` (same ISOLATED world) instead of
+ * hand-rolling its own selectors — no selector migration was needed
+ * (this module was already a strict superset for the 10 DOM fields).
+ *
  * Why no Voyager interception here: this module is DOM-only by design,
  * for every caller. The Chrome extension used to layer intercepted
- * Voyager data on top of this output via a MAIN-world content script
- * that monkeypatched `XMLHttpRequest` / `fetch`; that interceptor has
- * been REMOVED. It wrote `window.__pf_voyager_data` in the MAIN world
- * while the extension's extractor runs in the ISOLATED world — separate
- * JS globals — so the overlay was never readable and never actually
- * contributed a field. The embedded tab (44.3) could not have adopted
- * that pattern either without breaking its isolated-world privacy
- * boundary; it captures Voyager JSON through its own channel instead.
+ * Voyager data on top of this output via a MAIN-world content script that
+ * monkeypatched `XMLHttpRequest` / `fetch`; that interceptor has been
+ * REMOVED. It wrote `window.__pf_voyager_data` in the MAIN world while the
+ * extension's extractor runs in the ISOLATED world — separate JS globals,
+ * with no bridge — so the overlay was never readable and never actually
+ * contributed a field. The embedded tab (44.3) could not have adopted that
+ * pattern either without breaking its isolated-world privacy boundary; it
+ * captures Voyager JSON through its own channel instead.
  */
 
 // ─────────────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ import { DatabaseEncryptionService } from '../../../services/database/security/D
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 import { readStorageStats } from './storageStats';
-import { resetTestState } from './resetTestState';
+import { resetTestState, execTestSql } from './resetTestState';
 
 /**
  * True only in an automated test run (unit/e2e) on an unpackaged build. Gates
@@ -28,8 +28,20 @@ function isTestEnvironment(): boolean {
 }
 
 /**
+ * Filter keys `buildGetByTypeFilter` knows how to forward to `queryEntities`.
+ * Any other key in `params.filters` is IGNORED — and logged, because a
+ * silently dropped filter widens the result set (the contacts-page company
+ * filter shipped broken for exactly this reason).
+ */
+const FORWARDED_GETBYTYPE_FILTER_KEYS = new Set([
+  'verification_stale',
+  'verification_stale_before',
+  'company_id',
+]);
+
+/**
  * Story 55.3: build the `queryEntities` FILTER arg for `kg:entity:getByType`.
- * The handler otherwise drops `params.filters`; the staleness filter must be
+ * The handler otherwise drops `params.filters`; each supported filter must be
  * explicitly forwarded (the generic `filters` bag is NOT auto-applied by
  * queryEntities). Extracted to keep the handler under the cognitive-complexity
  * budget.
@@ -41,6 +53,20 @@ function buildGetByTypeFilter(params: any): Record<string, unknown> {
     const before = params.filters.verification_stale_before;
     if (typeof before === 'string') {
       filter.verification_stale_before = before;
+    }
+  }
+  // Contacts-page company filter (`?company=` URL param): contacts with a
+  // works_at relation row to this company (see EntityQueryBuilder's
+  // appendCompanyCondition for the exact semantics).
+  const companyId = params.filters?.company_id;
+  if (typeof companyId === 'string' && companyId.length > 0) {
+    filter.company_id = companyId;
+  }
+  for (const key of Object.keys(params.filters ?? {})) {
+    if (!FORWARDED_GETBYTYPE_FILTER_KEYS.has(key)) {
+      logger.warn(
+        `kg:entity:getByType: unsupported filter key '${key}' ignored — not forwarded to queryEntities`
+      );
     }
   }
   return filter;
@@ -417,6 +443,43 @@ export function registerSystemHandlers(
       },
     });
     logger.info('🧪 Test-only handler kg:system:resetTestState registered');
+
+    // ===== TEST-ONLY: RAW SQL FOR E2E SEEDING =====
+    // Satellite tables with no production write channel (ai_suggestions,
+    // sync conflicts, ...) need deterministic e2e seeding. Opening a second
+    // better-sqlite3 connection from the test harness is lock-prone and its
+    // module resolution breaks on CI — seed through the app's own live
+    // handle instead. Same double gate as resetTestState: registered only
+    // under NODE_ENV=test / TESTING=true on an unpackaged build, re-checked
+    // at call time; this channel must never ship to users.
+    factory.register({
+      channel: 'kg:system:execTestSql',
+      schema: undefined,
+      handler: async (params: any) => {
+        if (!isTestEnvironment()) {
+          return { success: false, error: 'execTestSql is test-only' };
+        }
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        const { sql, params: sqlParams = [], mode = 'run' } = params ?? {};
+        if (typeof sql !== 'string' || sql.trim() === '') {
+          return { success: false, error: 'sql (non-empty string) required' };
+        }
+        try {
+          const data = execTestSql(services.db.db, {
+            sql,
+            params: sqlParams,
+            mode,
+          });
+          return { success: true, data };
+        } catch (error: any) {
+          logger.error('kg:system:execTestSql error:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+    logger.info('🧪 Test-only handler kg:system:execTestSql registered');
   }
 
   logger.info('✅ System handlers registered with factory pattern');

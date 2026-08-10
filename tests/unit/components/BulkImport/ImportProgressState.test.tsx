@@ -4,11 +4,12 @@ import { render, screen } from '@testing-library/react';
 import { ImportProgressState } from '../../../../src/renderer/src/components/BulkImport/components/ImportProgressState';
 
 describe('ImportProgressState', () => {
+  // camelCase — the shape bulkImportClient delivers to the renderer
   const defaultProgress = {
-    processed_rows: 50,
-    successful_rows: 48,
-    failed_rows: 2,
-    total_rows: 100,
+    processedRows: 50,
+    successfulRows: 48,
+    failedRows: 2,
+    totalRows: 100,
   };
 
   const defaultOptions = {
@@ -65,7 +66,9 @@ describe('ImportProgressState', () => {
       />
     );
 
-    expect(screen.getByTestId('import-execution-progress-bar')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('import-execution-progress-bar')
+    ).toBeInTheDocument();
   });
 
   it('renders percentage in progress circle', () => {

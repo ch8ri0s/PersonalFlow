@@ -22,20 +22,26 @@
  */
 
 import { logger } from '../../../utils/logger';
-import { contentHash, isChanged } from './contentHash';
-import type { SideStamp } from './contentHash';
+import { contentHash } from './contentHash';
 import {
   decide,
   isOverwriteDecision,
   type Decision,
 } from './syncDecisionTable';
+import {
+  buildIdentState,
+  byCodeUnit,
+  countBasePresent,
+  countStatesPresent,
+  drainRemote,
+  listLocal,
+  rowsEqual,
+  type IdentState,
+} from './syncEngineState';
 import type {
   ConflictOutcome,
   ConflictSink,
-  ConnectorEvent,
-  LocalRecord,
   LocalStore,
-  RawRecord,
   StorageEmptyAbort,
   SyncConnector,
   SyncItemFailure,
@@ -45,35 +51,9 @@ import type {
   TransactionRunner,
 } from './SyncConnector.types';
 
-/** Current state of one side (remote or local) for a single ident. */
-interface SideState {
-  present: boolean;
-  changed: boolean;
-  contentHash: string | null;
-  version: string | null;
-  payload: RawRecord | null;
-}
-
-/** Remote adds a locator ref on top of the common side state. */
-interface RemoteState extends SideState {
-  ref: string | null;
-  /**
-   * A created/updated event arrived without a payload (connector-contract
-   * violation). Set so `applyItem` fails the item loudly instead of
-   * synthesizing a stub that would overwrite a full local record.
-   */
-  invalid?: boolean;
-}
-
-/** Everything the decision table needs for one ident. */
-export interface IdentState {
-  ident: string;
-  base: SyncStatusRow | null;
-  basePresentRemote: boolean;
-  basePresentLocal: boolean;
-  remote: RemoteState;
-  local: SideState;
-}
+// Re-exported so `syncDecisionTable` (and any 53.x consumer) keeps importing
+// the engine's per-ident state shape from './SyncEngine' after the extraction.
+export type { IdentState } from './syncEngineState';
 
 /** Constructor dependencies (options object — never positional). */
 export interface SyncEngineDeps {
@@ -92,26 +72,28 @@ export interface SyncEngineDeps {
    * `RepositoryConflictSink`.
    */
   sink?: ConflictSink;
+  /**
+   * Consecutive failed runs before a per-item is quarantined (Story 53.7 AC5).
+   * Default 5. Quarantine is ON by default and needs NO composition-root
+   * change — the defaults activate it wherever a SyncEngine is constructed.
+   */
+  quarantineCap?: number;
+  /**
+   * Escape hatch to opt a construction site out of quarantine (default on).
+   * When false the engine reverts to pure 53.1 semantics: a failing item holds
+   * the cursor and retries indefinitely.
+   */
+  quarantineEnabled?: boolean;
 }
 
-/** Byte-stable ident ordering for deterministic runs. */
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
-
-function rowsEqual(a: SyncStatusRow, b: SyncStatusRow): boolean {
-  return (
-    a.source === b.source &&
-    a.ident === b.ident &&
-    a.remote_ref === b.remote_ref &&
-    a.remote_version === b.remote_version &&
-    a.local_version === b.local_version &&
-    a.content_hash_remote === b.content_hash_remote &&
-    a.content_hash_local === b.content_hash_local &&
-    a.tombstoned_at === b.tombstoned_at
-  );
+/** Run-scoped state bundled so per-item helpers stay within the param budget. */
+interface RunContext {
+  connector: SyncConnector;
+  source: string;
+  states: Map<string, IdentState>;
+  summary: SyncRunSummary;
+  openConflicts: Set<string>;
+  quarantined: Set<string>;
 }
 
 export class SyncEngine {
@@ -119,12 +101,16 @@ export class SyncEngine {
   private readonly localStore: LocalStore;
   private readonly withTransaction: TransactionRunner;
   private readonly sink: ConflictSink | undefined;
+  private readonly quarantineCap: number;
+  private readonly quarantineEnabled: boolean;
 
   constructor(deps: SyncEngineDeps) {
     this.statusRepo = deps.statusRepo;
     this.localStore = deps.localStore;
     this.withTransaction = deps.withTransaction ?? ((fn) => fn());
     this.sink = deps.sink;
+    this.quarantineCap = deps.quarantineCap ?? 5;
+    this.quarantineEnabled = deps.quarantineEnabled ?? true;
   }
 
   /** Run one full two-way reconciliation for a connector's source. */
@@ -175,6 +161,8 @@ export class SyncEngine {
       aborted: null,
       conflictOutcomes: [],
       failures: [],
+      quarantinedNew: 0,
+      quarantinedSkipped: 0,
       newToken: undefined,
     };
 
@@ -198,24 +186,25 @@ export class SyncEngine {
     const openConflicts =
       (await this.sink?.openIdents?.(source)) ?? new Set<string>();
 
+    // Poison-item quarantine (AC5): idents parked after too many consecutive
+    // failed runs are EXCLUDED before per-item work — their remote events are
+    // skipped (not acked, no state advance) so the cursor is free to advance
+    // for the healthy remainder instead of being pinned forever.
+    const quarantined = this.quarantineEnabled
+      ? this.statusRepo.getQuarantined(source)
+      : new Set<string>();
+
     // Phase 3/4 — decision table + per-item commit with rollback (AC4/AC8).
+    const ctx: RunContext = {
+      connector,
+      source,
+      states,
+      summary,
+      openConflicts,
+      quarantined,
+    };
     for (const ident of idents) {
-      const state = states.get(ident)!;
-      try {
-        await this.applyItem(connector, source, state, summary, openConflicts);
-      } catch (error) {
-        summary.failed += 1;
-        const failure: SyncItemFailure = {
-          ident,
-          error: error instanceof Error ? error.message : String(error),
-        };
-        summary.failures.push(failure);
-        logger.error('Sync item failed; will retry next run:', {
-          source,
-          ident,
-          error: failure.error,
-        });
-      }
+      await this.reconcileOne(ctx, ident);
     }
 
     // Advance the connector cursor only after a fully successful, non-aborted
@@ -420,219 +409,74 @@ export class SyncEngine {
   private commit(fn: () => void): void {
     this.withTransaction(fn);
   }
-}
 
-/** Coalesce a connector's delta feed into a per-ident map (last event wins). */
-async function drainRemote(
-  connector: SyncConnector
-): Promise<Map<string, ConnectorEvent>> {
-  const events = new Map<string, ConnectorEvent>();
-  for await (const event of connector.listChanges()) {
-    events.set(event.ident, event);
-  }
-  return events;
-}
-
-/** Materialize the full local listing into a per-ident map. */
-async function listLocal(
-  localStore: LocalStore
-): Promise<Map<string, LocalRecord>> {
-  const records = await localStore.list();
-  const map = new Map<string, LocalRecord>();
-  for (const record of records) map.set(record.ident, record);
-  return map;
-}
-
-interface BuildArgs {
-  ident: string;
-  base: SyncStatusRow | null;
-  event: ConnectorEvent | undefined;
-  local: LocalRecord | undefined;
-  isFullResync: boolean;
-}
-
-/** Compute the remote + local side states for one ident against the base. */
-function buildIdentState(args: BuildArgs): IdentState {
-  const { ident, base, event, local, isFullResync } = args;
-
-  const basePresentRemote =
-    base !== null &&
-    base.tombstoned_at === null &&
-    base.remote_version !== null;
-  const basePresentLocal =
-    base !== null && base.tombstoned_at === null && base.local_version !== null;
-
-  const remote = buildRemoteState({
-    base,
-    event,
-    basePresentRemote,
-    isFullResync,
-  });
-  const localState = buildLocalState({ base, local, basePresentLocal });
-
-  return {
-    ident,
-    base,
-    basePresentRemote,
-    basePresentLocal,
-    remote,
-    local: localState,
-  };
-}
-
-/** Base remote stamp, or null when the base is absent/tombstoned (new item). */
-function baseRemoteStamp(base: SyncStatusRow | null): SideStamp | null {
-  if (base?.tombstoned_at !== null) return null;
-  return {
-    version: base.remote_version,
-    contentHash: base.content_hash_remote,
-  };
-}
-
-/** Base local stamp, or null when the base is absent/tombstoned (new item). */
-function baseLocalStamp(base: SyncStatusRow | null): SideStamp | null {
-  if (base?.tombstoned_at !== null) return null;
-  return { version: base.local_version, contentHash: base.content_hash_local };
-}
-
-/** Remote side state for a created/updated event carrying a payload. */
-function remoteFromEvent(
-  event: ConnectorEvent,
-  base: SyncStatusRow | null
-): RemoteState {
-  // A created/updated event MUST carry a payload (SyncConnector contract). A
-  // missing one is a connector bug: synthesizing `{ ident }` would hash as
-  // real content and, once treated as "changed", COPY_REMOTE_TO_LOCAL would
-  // overwrite a full local record with a near-empty stub. Flag it invalid and
-  // mirror base (no phantom change); `applyItem` fails the item loudly so the
-  // cursor holds and it retries, rather than losing local data.
-  if (event.payload == null) {
-    return {
-      present: true,
-      changed: false,
-      contentHash: base?.content_hash_remote ?? null,
-      version: event.remoteVersion ?? base?.remote_version ?? null,
-      ref: event.remoteRef ?? base?.remote_ref ?? null,
-      payload: null,
-      invalid: true,
-    };
-  }
-  const payload = event.payload;
-  const hash = contentHash(payload);
-  const version = event.remoteVersion ?? null;
-  return {
-    present: true,
-    changed: isChanged(baseRemoteStamp(base), { version, contentHash: hash }),
-    contentHash: hash,
-    version,
-    ref: event.remoteRef ?? base?.remote_ref ?? null,
-    payload,
-  };
-}
-
-function buildRemoteState(args: {
-  base: SyncStatusRow | null;
-  event: ConnectorEvent | undefined;
-  basePresentRemote: boolean;
-  isFullResync: boolean;
-}): RemoteState {
-  const { base, event, basePresentRemote, isFullResync } = args;
-
-  if (event?.kind === 'deleted') {
-    return {
-      present: false,
-      changed: basePresentRemote, // a delete is a change iff it was present
-      contentHash: null,
-      version: null,
-      ref: null,
-      payload: null,
-    };
+  /**
+   * Reconcile one ident: skip it when quarantined (excluded before per-item
+   * work, AC5), otherwise apply its decision and update the failure streak.
+   * A thrown per-item failure is isolated (logged, counted, rolled back) so the
+   * run continues and the item retries next run (AC8).
+   */
+  private async reconcileOne(ctx: RunContext, ident: string): Promise<void> {
+    const { source, summary } = ctx;
+    if (ctx.quarantined.has(ident)) {
+      summary.quarantinedSkipped += 1;
+      return;
+    }
+    const state = ctx.states.get(ident)!;
+    try {
+      await this.applyItem(
+        ctx.connector,
+        source,
+        state,
+        summary,
+        ctx.openConflicts
+      );
+      this.onItemSuccess(source, ident);
+    } catch (error) {
+      summary.failed += 1;
+      const failure: SyncItemFailure = {
+        ident,
+        error: error instanceof Error ? error.message : String(error),
+      };
+      summary.failures.push(failure);
+      logger.error('Sync item failed; will retry next run:', {
+        source,
+        ident,
+        error: failure.error,
+      });
+      this.onItemFailure(source, ident, summary);
+    }
   }
 
-  if (event) return remoteFromEvent(event, base);
-
-  // No event this run. During a resync-from-empty-token/DropEverything run
-  // (AC4/AC5), the connector's stream is an AUTHORITATIVE full listing: a
-  // previously-synced ident the fresh enumeration does not reassert is
-  // GONE, not merely unreported -- guarded mark-and-sweep (only idents this
-  // source's base snapshot claims to own are ever swept). Outside a resync,
-  // absence of an event means "no change" and the remote side mirrors base.
-  if (isFullResync && basePresentRemote) {
-    return {
-      present: false,
-      changed: true,
-      contentHash: null,
-      version: null,
-      ref: null,
-      payload: null,
-    };
+  /**
+   * An item processed without throwing breaks its failure streak (AC5). The
+   * reset is a single guarded atomic statement, deliberately NOT routed through
+   * `commit()`/the per-item TransactionRunner: that boundary isolates the
+   * base-snapshot DATA mutation, and a poison item's DATA commit must stay
+   * un-fired on a failed run (the per-item-commit invariant, AC8).
+   */
+  private onItemSuccess(source: string, ident: string): void {
+    if (!this.quarantineEnabled) return;
+    this.statusRepo.resetFailure(source, ident);
   }
 
-  // No event: the remote side equals the base snapshot (unchanged).
-  return {
-    present: basePresentRemote,
-    changed: false,
-    contentHash: base?.content_hash_remote ?? null,
-    version: base?.remote_version ?? null,
-    ref: base?.remote_ref ?? null,
-    payload: null,
-  };
-}
-
-function buildLocalState(args: {
-  base: SyncStatusRow | null;
-  local: LocalRecord | undefined;
-  basePresentLocal: boolean;
-}): SideState {
-  const { base, local, basePresentLocal } = args;
-
-  if (local) {
-    const hash = contentHash(local.payload);
-    const version = local.version ?? null;
-    return {
-      present: true,
-      changed: isChanged(baseLocalStamp(base), { version, contentHash: hash }),
-      contentHash: hash,
-      version,
-      payload: local.payload,
-    };
+  /**
+   * A per-item failure bumps the consecutive-failure counter; on reaching the
+   * cap the item is quarantined (AC5). A failing item's runs BEFORE quarantine
+   * still hold the cursor (existing 53.1 behaviour — `summary.failed` is
+   * non-zero); once quarantined it is excluded next run and no longer holds
+   * anything, so the cursor can finally advance.
+   */
+  private onItemFailure(
+    source: string,
+    ident: string,
+    summary: SyncRunSummary
+  ): void {
+    if (!this.quarantineEnabled) return;
+    const count = this.statusRepo.incrementFailure(source, ident);
+    if (count >= this.quarantineCap) {
+      this.statusRepo.markQuarantined(source, ident);
+      summary.quarantinedNew += 1;
+    }
   }
-
-  // Absent now: a change iff it was present in the base snapshot (deletion).
-  return {
-    present: false,
-    changed: basePresentLocal,
-    contentHash: null,
-    version: null,
-    payload: null,
-  };
-}
-
-/** Count base rows present per side (tombstoned rows count as absent). */
-function countBasePresent(rows: SyncStatusRow[]): {
-  remote: number;
-  local: number;
-} {
-  let remote = 0;
-  let local = 0;
-  for (const row of rows) {
-    if (row.tombstoned_at !== null) continue;
-    if (row.remote_version !== null) remote += 1;
-    if (row.local_version !== null) local += 1;
-  }
-  return { remote, local };
-}
-
-/** Count currently-present items per side across all ident states. */
-function countStatesPresent(states: Map<string, IdentState>): {
-  remote: number;
-  local: number;
-} {
-  let remote = 0;
-  let local = 0;
-  for (const state of states.values()) {
-    if (state.remote.present) remote += 1;
-    if (state.local.present) local += 1;
-  }
-  return { remote, local };
 }

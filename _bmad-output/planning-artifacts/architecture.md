@@ -26,6 +26,8 @@ _This document builds collaboratively through step-by-step discovery. Sections a
 
 ## Project Context Analysis
 
+> ⚠️ **STALE FR/NFR NUMBERING (flagged 2026-07-23):** The FR and NFR citations throughout this "Project Context Analysis" section (Requirements Overview, Architecturally Significant FRs, Technical Constraints & Dependencies, Cross-Cutting Concerns) were compiled from an earlier requirements draft and **do not match `prd.md`'s current numbering**. Confirmed mismatches include `FR22` (cited here for Gmail rate limits; current PRD `FR22` = relationship-chain viewing), `FR64` (cited here for cross-platform strategy; current PRD `FR64` = team graph sharing), `FR65-74` (cited here for accessibility/i18n/keyboard-shortcuts/etc.; current PRD `FR65-74` = a different cross-cutting set), `NFR-D8` (cited here for Zod IPC validation; current PRD `NFR-D8` = entity extraction accuracy — the real Zod-validation NFR is `NFR-S7`), and `NFR-P11` (cited here; does not exist in the current PRD, which ends at `NFR-P10`). **Do not trust an individual FR/NFR reference in this section without cross-checking `prd.md` directly.** The architectural decisions and cross-cutting concerns identified below remain substantively valid — only their requirement-ID citations are unreliable. See `implementation-readiness-report-2026-07-23.md` (UX Alignment, W-UX3) for how this was found; a full re-derivation of every citation was deliberately deferred rather than risk introducing new incorrect numbers under the same conditions that caused this drift.
+
 ### Requirements Overview
 
 **Functional Requirements (74 total):**

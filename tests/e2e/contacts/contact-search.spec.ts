@@ -66,23 +66,42 @@ test.describe('Contact Search @regression @contact', () => {
     await contactsPage.clearSearch();
   });
 
-  test('should clear search and show all contacts', async ({ mainWindow }) => {
+  test('should clear search and restore the full contact list', async ({
+    mainWindow,
+  }) => {
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // Get initial row count
+    // Seed one contact so the initial count is meaningfully non-zero
+    // (the worker fixture resets the DB before each test).
+    const timestamp = Date.now().toString().slice(-6);
+    const seededFirstName = `ClearSrch${timestamp}`;
+    await createSearchableContact(
+      mainWindow,
+      contactsPage,
+      seededFirstName,
+      `Restore${timestamp}`
+    );
+
+    // Wait for the async list refresh to land before taking the baseline
+    await expect(contactsPage.getRow(seededFirstName)).toBeVisible({
+      timeout: 10000,
+    });
     const initialCount = await contactsPage.getRowCount();
+    expect(initialCount).toBeGreaterThan(0);
 
-    // Search for something specific
-    await contactsPage.search('zzzzuniquenomatch');
+    // A no-match query must yield exactly zero rows
+    await contactsPage.search('zzzzuniquenomatch', {
+      expectedChange: (count) => count === 0,
+    });
+    expect(await contactsPage.getRowCount()).toBe(0);
 
-    // Clear the search
-    await contactsPage.clearSearch();
-
-    // Row count should return to at least the initial count
-    const restoredCount = await contactsPage.getRowCount();
-    expect(restoredCount).toBeGreaterThanOrEqual(initialCount);
+    // Clearing the search must restore exactly the initial count
+    await contactsPage.clearSearch({
+      expectedChange: (count) => count === initialCount,
+    });
+    expect(await contactsPage.getRowCount()).toBe(initialCount);
   });
 
   test('should show no results for non-matching query', async ({
@@ -121,22 +140,26 @@ test.describe('Contact Search @regression @contact', () => {
       lastName
     );
 
-    // Type incrementally
-    await contactsPage.search(firstName.substring(0, 3));
+    // Runtime-verified 2026-08: the live search path DOES prefix-match — a
+    // 3-char prefix of a unique name returns the contact (despite
+    // sanitizeFtsQuery's quoted tokens; do not "fix" this to expect 0 from
+    // static reading of FullTextSearchService alone). Pin the incremental
+    // narrowing behavior: the contact is already visible at the prefix
+    // stage, and the full unique name narrows to exactly that one row.
+    await contactsPage.search(firstName.substring(0, 3), {
+      expectedChange: (count) => count >= 1,
+    });
+    await expect(contactsPage.getRow(firstName)).toBeVisible({
+      timeout: 10000,
+    });
 
-    // Should have some results
-    const partialCount = await contactsPage.getRowCount();
-
-    // Now type the full name
-    await contactsPage.search(firstName);
-
-    // Should have equal or fewer results (more specific query)
-    const fullCount = await contactsPage.getRowCount();
-    expect(fullCount).toBeLessThanOrEqual(partialCount);
-
-    // The specific contact should be in the results
-    const row = contactsPage.getRow(firstName);
-    await expect(row).toBeVisible({ timeout: 5000 });
+    await contactsPage.search(firstName, {
+      expectedChange: (count) => count === 1,
+    });
+    expect(await contactsPage.getRowCount()).toBe(1);
+    await expect(contactsPage.getRow(firstName)).toBeVisible({
+      timeout: 5000,
+    });
 
     await contactsPage.clearSearch();
   });

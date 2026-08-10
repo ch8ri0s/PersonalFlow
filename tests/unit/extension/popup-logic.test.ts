@@ -13,6 +13,8 @@ import {
   normalizeStoredContact,
   matchedDisplayName,
   isCaptureBlocked,
+  isFormEdited,
+  resolveExtractionSource,
   PREVIEW_FIELDS,
 } from '../../../extensions/linkedin/popup/popup-logic.js';
 
@@ -130,6 +132,65 @@ describe('popup-logic', () => {
     it('is false for nothing at all', () => {
       expect(isCaptureBlocked(null)).toBe(false);
       expect(isCaptureBlocked(undefined)).toBe(false);
+    });
+  });
+
+  // Story 57.1 — manual-edit detection + extraction-source resolution
+  describe('isFormEdited', () => {
+    it('is false when current values equal the originals', () => {
+      const values = { first_name: 'Ada', company: 'Analytical' };
+      expect(isFormEdited(values, { ...values })).toBe(false);
+    });
+
+    it('is true when any single field differs', () => {
+      expect(
+        isFormEdited(
+          { first_name: 'Ada', company: 'NewCo' },
+          { first_name: 'Ada', company: 'Analytical' }
+        )
+      ).toBe(true);
+    });
+
+    it('is true when a field is added with content', () => {
+      expect(
+        isFormEdited({ first_name: 'Ada', phone: '555' }, { first_name: 'Ada' })
+      ).toBe(true);
+    });
+
+    it('treats an added-then-cleared field as not edited (empty === absent)', () => {
+      expect(
+        isFormEdited({ first_name: 'Ada', phone: '' }, { first_name: 'Ada' })
+      ).toBe(false);
+    });
+
+    it('treats missing args as empty objects (not edited)', () => {
+      expect(isFormEdited(undefined, undefined)).toBe(false);
+      expect(isFormEdited({}, undefined)).toBe(false);
+    });
+  });
+
+  describe('resolveExtractionSource', () => {
+    it('preserves the base tag when the form is unedited (voyager)', () => {
+      expect(resolveExtractionSource('voyager', false)).toBe('voyager');
+    });
+
+    it('preserves the base tag when the form is unedited (dom)', () => {
+      expect(resolveExtractionSource('dom', false)).toBe('dom');
+    });
+
+    it("upgrades to 'manual-edit' when the form was edited", () => {
+      expect(resolveExtractionSource('voyager', true)).toBe('manual-edit');
+      expect(resolveExtractionSource('dom', true)).toBe('manual-edit');
+    });
+
+    it('returns null when there is no base provenance, even if edited', () => {
+      expect(resolveExtractionSource(null, true)).toBeNull();
+      expect(resolveExtractionSource(undefined, true)).toBeNull();
+      expect(resolveExtractionSource('bogus', true)).toBeNull();
+    });
+
+    it('returns null for an unedited capture with no base provenance', () => {
+      expect(resolveExtractionSource(null, false)).toBeNull();
     });
   });
 });

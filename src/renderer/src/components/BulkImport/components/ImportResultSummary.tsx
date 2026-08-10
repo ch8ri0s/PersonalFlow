@@ -8,7 +8,7 @@ import React from 'react';
 import { Users, CheckCircle, XCircle, TrendingUp } from 'lucide-react';
 
 interface ImportResult {
-  total_processed: number;
+  totalProcessed: number;
   successful: number;
   failed: number;
 }
@@ -23,7 +23,7 @@ export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
   'data-testid': dataTestId,
 }) => {
   const successRate = Math.round(
-    (result.successful / result.total_processed) * 100
+    (result.successful / result.totalProcessed) * 100
   );
 
   return (
@@ -39,7 +39,7 @@ export const ImportResultSummary: React.FC<ImportResultSummaryProps> = ({
           <div>
             <p className="text-sm text-muted-foreground">Total</p>
             <p className="text-2xl font-bold text-foreground">
-              {result.total_processed}
+              {result.totalProcessed}
             </p>
           </div>
           <Users className="w-8 h-8 text-muted-foreground" />

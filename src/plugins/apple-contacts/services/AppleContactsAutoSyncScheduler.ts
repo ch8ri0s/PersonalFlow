@@ -27,7 +27,7 @@ export interface AutoSyncDependencies {
 export class AppleContactsAutoSyncScheduler {
   private readonly deps: AutoSyncDependencies;
   private poll_interval: ReturnType<typeof setInterval> | null = null;
-  private readonly poll_ms: number;
+  private poll_ms: number;
   /** F6 reentrancy guard: true while a `tick()` is actually running. */
   private tickInFlight = false;
   /** F6: set when a ping/poll arrives WHILE a tick is in flight -- coalesced
@@ -89,6 +89,21 @@ export class AppleContactsAutoSyncScheduler {
       await this.start();
     } else {
       this.stop();
+    }
+  }
+
+  /**
+   * Update the poll cadence at runtime (user changed
+   * macContacts.syncIntervalMinutes in Settings). If the scheduler is
+   * currently running, restarts it immediately on the new cadence rather
+   * than waiting for the next natural stop/start cycle; otherwise just
+   * records the new value for the next `start()`.
+   */
+  async setPollIntervalMs(poll_ms: number): Promise<void> {
+    this.poll_ms = poll_ms;
+    if (this.isRunning()) {
+      this.stop();
+      await this.start();
     }
   }
 

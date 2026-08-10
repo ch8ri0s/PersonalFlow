@@ -8,9 +8,9 @@ import React from 'react';
 import { Users, CheckCircle, AlertCircle, AlertTriangle } from 'lucide-react';
 
 interface ValidationResult {
-  valid_count: number;
-  error_count: number;
-  duplicate_count: number;
+  validCount: number;
+  errorCount: number;
+  duplicateCount: number;
 }
 
 interface ValidationSummaryCardsProps {
@@ -22,7 +22,7 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
   validationResult,
   'data-testid': dataTestId,
 }) => {
-  const totalRows = validationResult.valid_count + validationResult.error_count;
+  const totalRows = validationResult.validCount + validationResult.errorCount;
 
   return (
     <div
@@ -50,7 +50,7 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
           <div>
             <p className="text-sm text-muted-foreground">Valid</p>
             <p className="text-2xl font-bold text-success-600 dark:text-success-400">
-              {validationResult.valid_count}
+              {validationResult.validCount}
             </p>
           </div>
           <CheckCircle className="w-8 h-8 text-success-600 dark:text-success-400" />
@@ -65,7 +65,7 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
           <div>
             <p className="text-sm text-muted-foreground">Errors</p>
             <p className="text-2xl font-bold text-error-600 dark:text-error-300">
-              {validationResult.error_count}
+              {validationResult.errorCount}
             </p>
           </div>
           <AlertCircle className="w-8 h-8 text-error-600 dark:text-error-500" />
@@ -80,7 +80,7 @@ export const ValidationSummaryCards: React.FC<ValidationSummaryCardsProps> = ({
           <div>
             <p className="text-sm text-muted-foreground">Duplicates</p>
             <p className="text-2xl font-bold text-warning-600 dark:text-warning-400">
-              {validationResult.duplicate_count}
+              {validationResult.duplicateCount}
             </p>
           </div>
           <AlertTriangle className="w-8 h-8 text-warning-600 dark:text-warning-400" />

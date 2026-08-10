@@ -49,8 +49,9 @@ export interface LinkedInTabResolverDeps {
  * Story 44.3 — the contact's current employment as needed by the
  * opt-in diff. `relationId` is the `works_at` row ID; `company` is the
  * resolved company entity (looked up via `entityService.getEntity`);
- * `jobTitle` is sourced from the relation's `properties.job_title` (the
- * canonical location, not the hydrated company.position field).
+ * `jobTitle` is sourced from the relation's canonical `properties.title`
+ * key (CompanyRelationManager), with legacy `position` / `job_title`
+ * fallbacks for pre-migration rows.
  */
 export interface CurrentEmployment {
   relationId: string;
@@ -222,6 +223,19 @@ export async function readCurrentEmployment(
     return null;
   }
 
+  // Fix (export-drift train): the query's `is_current: true` filters the
+  // ROW soft-delete/lifecycle flag only. Employment currency lives in the
+  // relation PROPERTIES (`properties.is_current` — canonical per
+  // src/services/kg/CLAUDE.md): a past stint closed by
+  // closePreviousEmployment keeps row is_current=1 but stamps
+  // properties.is_current=false, and must not resolve as current. A missing
+  // property means "current" so legacy rows keep resolving.
+  relations = relations.filter((rel) => {
+    const value = (rel.properties as Record<string, unknown> | undefined)
+      ?.is_current;
+    return value !== false && value !== 0 && value !== 'false';
+  });
+
   if (relations.length === 0) {
     return null;
   }
@@ -249,7 +263,12 @@ export async function readCurrentEmployment(
   }
 
   const props = (chosen.properties ?? {}) as Record<string, unknown>;
-  const jobTitle = readString(props.job_title);
+  // Canonical `title` key first (readString maps '' to null so the
+  // canonical writer's empty title falls through to the legacy keys).
+  const jobTitle =
+    readString(props.title) ??
+    readString(props.position) ??
+    readString(props.job_title);
 
   return {
     relationId: chosen.id,

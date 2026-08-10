@@ -67,8 +67,18 @@ interface ExtractorWindow {
   __personalflow_extraction_result?: unknown;
 }
 
+/**
+ * Story 57.1 wraps the contact in `{ data, meta }` — `meta` carries the
+ * extraction-source / selector-failure telemetry. Parity is about the
+ * contact fields, so every assertion here unwraps `.data`.
+ */
+interface ExtractorResult {
+  data: Contact;
+  meta: { extraction_source: string; selectorFailure: boolean };
+}
+
 interface ExtractorModule {
-  extractProfileData: () => Promise<Contact>;
+  extractProfileData: () => Promise<ExtractorResult>;
   splitName: (full: string) => { first: string; last: string };
   cleanLinkedInUrl: (url: string) => string;
 }
@@ -137,7 +147,7 @@ async function runExtension(): Promise<Contact> {
   };
   const mod = await loadExtensionExtractor(win);
   win.location = { href: PROFILE_HREF, pathname: PROFILE_PATH };
-  return mod.extractProfileData();
+  return (await mod.extractProfileData()).data;
 }
 
 /**
@@ -180,15 +190,28 @@ describe('extension ↔ shared extractor parity (AC2)', () => {
     });
   });
 
-  it('fails loudly when the shared bundle was not injected', async () => {
+  it('does not fail silently when the shared bundle was not injected', async () => {
     loadHtmlBody(await readFile(resolve(FIXTURES, 'profile.html'), 'utf8'));
     const g = globalThis as unknown as { __pf_extract_profile_fields: unknown };
     const saved = g.__pf_extract_profile_fields;
     g.__pf_extract_profile_fields = undefined;
     try {
-      // A silent empty contact would let the popup overwrite a good
-      // record with blanks — the extractor must throw instead.
-      await expect(runExtension()).rejects.toThrow(/bundle not injected/i);
+      // Story 57.1 chose graceful degradation over throwing: a missing
+      // bundle must not crash and lose the whole capture. But an empty
+      // contact must never look like a SUCCESSFUL empty profile, or the
+      // popup could overwrite a good record with blanks — so the miss has
+      // to surface through `selectorFailure`. That flag is the entire
+      // safety mechanism here; assert it, not just the empty fields.
+      const win: ExtractorWindow = {
+        location: { href: 'about:blank', pathname: '/' },
+      };
+      const mod = await loadExtensionExtractor(win);
+      win.location = { href: PROFILE_HREF, pathname: PROFILE_PATH };
+
+      const result = await mod.extractProfileData();
+      expect(result.data.first_name).toBe('');
+      expect(result.data.company).toBe('');
+      expect(result.meta.selectorFailure).toBe(true);
     } finally {
       g.__pf_extract_profile_fields = saved;
     }
@@ -321,8 +344,13 @@ describe('Voyager overlay removal (regression guard)', () => {
 
     // Byte-identical to the pure-DOM extraction: not one overlay value
     // leaks through, and the global is left untouched rather than consumed.
-    expect(await mod.extractProfileData()).toEqual(await runShared());
+    const result = await mod.extractProfileData();
+    expect(result.data).toEqual(await runShared());
     expect(win.__pf_voyager_data).toBeDefined();
+
+    // Story 57.1 telemetry stays honest: with the branch gone, a capture
+    // can never report 'voyager', not even when the global is present.
+    expect(result.meta.extraction_source).toBe('dom');
   });
 });
 

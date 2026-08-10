@@ -34,6 +34,30 @@ const LinkedInDmaStatusLine: FC<{
   consent: LinkedInDmaConsent | null;
   tSettings: TFn;
 }> = ({ connectionStatus, lifecycleState, consent, tSettings }) => {
+  // Checked FIRST: a 403 leaves the connection itself `connected`, so this
+  // state only ever arrives via `lifecycleState`. It must never render the
+  // revoked copy — we cannot tell a regional block from a withdrawn app
+  // permission from a 403 alone, so the copy claims neither cause and the
+  // card offers both remedies (attestation review + reconnect).
+  if (lifecycleState === 'region_blocked') {
+    return (
+      <>
+        <p
+          className="text-xs text-destructive mt-1"
+          data-testid="linkedin-dma-status-line"
+        >
+          {tSettings('linkedinDma.statusRegionBlocked')}
+        </p>
+        <p
+          className="text-xs text-muted-foreground mt-1"
+          data-testid="linkedin-dma-region-blocked-remedies"
+        >
+          {tSettings('linkedinDma.regionBlockedRemedies')}
+        </p>
+      </>
+    );
+  }
+
   if (connectionStatus === 'consent_revoked') {
     return (
       <p
@@ -108,7 +132,13 @@ const LinkedInDmaSyncControls: FC<{
   onSetAutoSync: (enabled: boolean) => void;
   onSetCadence: (days: number) => void;
   tSettings: TFn;
-}> = ({ autoSyncEnabled, cadenceDays, onSetAutoSync, onSetCadence, tSettings }) => (
+}> = ({
+  autoSyncEnabled,
+  cadenceDays,
+  onSetAutoSync,
+  onSetCadence,
+  tSettings,
+}) => (
   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
     <label className="flex items-center gap-2 text-sm">
       <Checkbox
@@ -232,10 +262,16 @@ const LinkedInDmaCard: FC = () => {
   const isConnected = connectionStatus === 'connected';
   const isExpired = connectionStatus === 'expired';
   const isRevoked = connectionStatus === 'consent_revoked';
+  const isRegionBlocked = lifecycleState === 'region_blocked';
+  const truncatedCount = status?.last_pull_truncated_count ?? null;
   const showTimezoneHint = Boolean(status?.timezone_hint) && !attested;
+  // Reconnecting is the second of the two remedies a 403 gets — the first
+  // (review/clear the residency attestation) is the checkbox already
+  // rendered below.
   const showRenew =
     isExpired ||
     isRevoked ||
+    isRegionBlocked ||
     (isConnected && Boolean(consent?.expiring_soon));
 
   const handleAttestationChange = useCallback(
@@ -318,6 +354,16 @@ const LinkedInDmaCard: FC = () => {
             consent={consent}
             tSettings={tSettings}
           />
+          {truncatedCount !== null && (
+            <p
+              className="text-xs text-warning-600 mt-1"
+              data-testid="linkedin-dma-truncation-notice"
+            >
+              {tSettings('linkedinDma.pullTruncated', {
+                count: truncatedCount,
+              })}
+            </p>
+          )}
           {isConnected && (
             <LinkedInDmaSyncControls
               autoSyncEnabled={status?.auto_sync_enabled ?? true}

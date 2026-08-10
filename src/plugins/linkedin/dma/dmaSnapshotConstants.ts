@@ -15,7 +15,7 @@
  */
 
 /**
- * CONFIRMED (not a TODO) by the spike doc: the Member Snapshot API is pinned
+ * CONFIRMED by the spike doc (no live call needed): the Member Snapshot API is pinned
  * to this single version; any other value fails with `426 NONEXISTENT_VERSION`.
  * A fixed constant, not a moving `YYYYMM` value.
  */
@@ -35,17 +35,34 @@ export const DMA_SNAPSHOT_ENDPOINT =
   'https://api.linkedin.com/rest/memberSnapshotData';
 
 /**
- * TODO(59.1-spike-live-confirm): the exact CONNECTIONS JSON key strings are
- * inferred from the PROFILE domain's Title-Case sample (spike doc, "CONNECTIONS
- * field coverage" row), NOT confirmed against a live CONNECTIONS response.
+ * BLOCKED[SPIKE-LIVE-CONFIRM] — this is an EXTERNAL BLOCKER, not deferred
+ * work someone forgot. Nobody can finish it from inside this repo: it needs
+ * one real `domain=CONNECTIONS` response, and LinkedIn has not granted this
+ * app Member Data Portability product access yet (see
+ * `docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md`, "What a
+ * human must still do"). Guessing values here to close it out would be
+ * strictly worse than leaving it open — see the failure mode below.
+ *
+ * What is unknown: the exact CONNECTIONS JSON key strings. They are inferred
+ * from the PROFILE domain's Title-Case sample (spike doc, "CONNECTIONS field
+ * coverage" row), never confirmed against a live CONNECTIONS response.
  * `profileUrl` is an even weaker guess — the spike doc's "Not confirmed" list
  * explicitly flags that neither a profile URL nor a stable per-connection ID
- * field is confirmed present at all. Reconcile every value here (and remove
- * this TODO) against a real response before this is production-verified.
+ * field is confirmed present at all.
  *
  * All payload field access in the client/ingest code MUST go through this
- * object — never a scattered string literal — so this reconciliation is a
- * one-file edit.
+ * object — never a scattered string literal — so the eventual reconciliation
+ * is a one-file edit.
+ *
+ * Being wrong here is not SILENT, which is what makes shipping it acceptable:
+ * `LinkedInDmaSnapshotClient` checks the first page of every pull against
+ * these keys and aborts with a `DmaSchemaMismatchError` (naming both the
+ * expected and the actually-observed keys) if not one record recognizes any
+ * of them. Nothing is persisted on that path.
+ *
+ * TO CLOSE: run one real pull, take the observed-key list out of that error
+ * message, paste it into this object, and drop the BLOCKED marker here and at
+ * its three cross-references (`LinkedInDmaSnapshotClient`, `dmaConsent`).
  */
 export const DMA_CONNECTIONS_FIELD_KEYS = {
   firstName: 'First Name',
@@ -60,7 +77,7 @@ export const DMA_CONNECTIONS_FIELD_KEYS = {
 } as const;
 
 /**
- * TODO(59.1-spike-live-confirm): this app's real numeric quota is not known
+ * BLOCKED[SPIKE-LIVE-CONFIRM]: this app's real numeric quota is not known
  * — only visible in the LinkedIn Developer Portal once product access is
  * granted (spike doc, "still unconfirmed" #3). The values below are
  * placeholder-safe defaults (conservative enough not to hammer LinkedIn
@@ -68,10 +85,35 @@ export const DMA_CONNECTIONS_FIELD_KEYS = {
  * `DeduplicationConfig.ts`'s "one config source" precedent, scaled down to
  * this narrow pull's needs.
  */
-export const DMA_SNAPSHOT_PULL_CONFIG = {
+export interface DmaSnapshotPullConfig {
+  readonly pageSize: number;
+  readonly perRunCap: number;
+  readonly maxBackoffAttempts: number;
+  readonly baseBackoffMs: number;
+  readonly maxBackoffMs: number;
+}
+
+/**
+ * Typed as {@link DmaSnapshotPullConfig} rather than left to `as const`
+ * literal inference on purpose: the client accepts an injected config so
+ * tests can shrink `perRunCap`/`pageSize`, and a literal-typed
+ * `typeof DMA_SNAPSHOT_PULL_CONFIG` would reject every value except the exact
+ * production numbers — making the injection seam untypeable.
+ */
+export const DMA_SNAPSHOT_PULL_CONFIG: DmaSnapshotPullConfig = {
   /** `count` query param per page. */
   pageSize: 50,
-  /** Hard stop on connections yielded in a single run, even mid-page. */
+  /**
+   * Hard stop on connections yielded in a single run, even mid-page.
+   *
+   * Because every run restarts at `start = 0` (no resume cursor exists), a
+   * member with more than this many connections can never reach the
+   * remainder — the cap is a permanent ceiling, not a per-run pace limiter.
+   * A run that hits it is reported honestly (`PullConnectionsResult.truncated`
+   * / `quota_state.truncatedAtCap`) rather than passing for a full snapshot,
+   * but reporting is all that is done: the fix is a persisted cursor, which
+   * is a deferred story.
+   */
   perRunCap: 2000,
   /** Max consecutive 429 retries before the run gives up and fails. */
   maxBackoffAttempts: 5,

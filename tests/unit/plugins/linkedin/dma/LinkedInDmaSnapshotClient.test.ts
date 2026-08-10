@@ -2,6 +2,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   DmaAuthRevokedError,
+  DmaForbiddenError,
+  DmaSchemaMismatchError,
   LinkedInDmaSnapshotClient,
   type RawDmaConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
@@ -276,15 +278,44 @@ describe('LinkedInDmaSnapshotClient', () => {
       );
     });
 
-    it('throws a typed DmaAuthRevokedError on a 403 that is not the "no data found" terminal', async () => {
+    it('throws DmaForbiddenError — NOT DmaAuthRevokedError — on a 403 that is not the "no data found" terminal', async () => {
       const fetchImpl = vi.fn().mockResolvedValueOnce(authFailureResponse(403));
       const client = new LinkedInDmaSnapshotClient({ fetchImpl });
 
-      await expect(async () => {
+      let caught: unknown;
+      try {
         for await (const _c of client.pullConnections('token')) {
           // drain
         }
-      }).rejects.toBeInstanceOf(DmaAuthRevokedError);
+      } catch (error) {
+        caught = error;
+      }
+      // A 403 means "authenticated, but not permitted" (e.g. a non-EEA member
+      // who self-attested wrongly) — calling that a revoked consent invents a
+      // cause the response never gave.
+      expect(caught).toBeInstanceOf(DmaForbiddenError);
+      expect(caught).not.toBeInstanceOf(DmaAuthRevokedError);
+      expect((caught as DmaForbiddenError).status).toBe(403);
+      expect((caught as DmaForbiddenError).name).toBe('DmaForbiddenError');
+    });
+
+    it('treats a 403 whose body says "no data found" as the terminal condition, NOT a refusal', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce({
+        status: 403,
+        ok: false,
+        headers: { get: () => null },
+        json: async () => ({}),
+        text: async () => 'No data found for this memberId',
+      } as unknown as Response);
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token')) {
+        results.push(connection);
+      }
+      // The "no data found" check must stay AHEAD of the status split.
+      expect(results).toHaveLength(0);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
     });
 
     it('treats a 401/403 "no data found" body as the terminal condition, NOT a revocation', async () => {
@@ -350,6 +381,328 @@ describe('LinkedInDmaSnapshotClient', () => {
       }
       expect(results).toHaveLength(0);
       expect(sleep).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('first-page schema guard', () => {
+    const smallConfig = {
+      pageSize: 2,
+      perRunCap: 2000,
+      maxBackoffAttempts: 5,
+      baseBackoffMs: 1,
+      maxBackoffMs: 10,
+    };
+
+    /** A page whose records use keys the code does NOT recognize — what a
+     * live CONNECTIONS response looks like if the inferred Title-Case keys in
+     * `DMA_CONNECTIONS_FIELD_KEYS` are wrong. */
+    function unrecognizedPage(): RawDmaConnection[] {
+      return [
+        {
+          firstName: 'Jane',
+          lastName: 'Doe',
+          companyName: 'Acme',
+          connectedAt: '2024-01-01',
+        },
+        { firstName: 'John', lastName: 'Roe', companyName: 'Globex' },
+      ];
+    }
+
+    async function drain(
+      client: LinkedInDmaSnapshotClient
+    ): Promise<{ results: RawDmaConnection[]; caught: unknown }> {
+      const results: RawDmaConnection[] = [];
+      let caught: unknown;
+      try {
+        for await (const connection of client.pullConnections('token')) {
+          results.push(connection);
+        }
+      } catch (error) {
+        caught = error;
+      }
+      return { results, caught };
+    }
+
+    it('throws DmaSchemaMismatchError before yielding anything when no first-page record carries a recognized key', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(snapshotBody(unrecognizedPage())));
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { results, caught } = await drain(client);
+
+      expect(caught).toBeInstanceOf(DmaSchemaMismatchError);
+      // Nothing escaped to the caller — no record can reach the ingest layer
+      // to be persisted under the collapsed constant remote_id.
+      expect(results).toHaveLength(0);
+      // The bad page cost exactly one request; no further pagination.
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('carries the ACTUAL observed keys of data[0] on the error and in the message', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(snapshotBody(unrecognizedPage())));
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { caught } = await drain(client);
+      const error = caught as DmaSchemaMismatchError;
+
+      expect(error.observedKeys).toEqual([
+        'firstName',
+        'lastName',
+        'companyName',
+        'connectedAt',
+      ]);
+      // The message is the reconciliation artifact: it must name BOTH sides.
+      expect(error.message).toContain("'First Name'");
+      expect(error.message).toContain("'Connected On'");
+      expect(error.message).toContain("'firstName'");
+      expect(error.message).toContain("'connectedAt'");
+      expect(error.message).toContain('DMA_CONNECTIONS_FIELD_KEYS');
+      expect(error.name).toBe('DmaSchemaMismatchError');
+    });
+
+    it('caps the observed keys it reports at 20', async () => {
+      const wideRecord: RawDmaConnection = {};
+      for (let i = 0; i < 40; i++) wideRecord[`unknown_${i}`] = `v${i}`;
+
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([wideRecord])));
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { caught } = await drain(client);
+      const error = caught as DmaSchemaMismatchError;
+
+      expect(error.observedKeys).toHaveLength(20);
+      expect(error.observedKeys[0]).toBe('unknown_0');
+      expect(error.observedKeys[19]).toBe('unknown_19');
+      expect(error.message).toContain('(+20 more)');
+    });
+
+    it('accepts a first page where only SOME records carry a recognized key (sparse records are legal)', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(
+            snapshotBody([
+              { 'Connected On': '01 Jan 2024' }, // the only recognized key
+              { somethingElse: 'x' },
+            ])
+          )
+        )
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { results, caught } = await drain(client);
+
+      expect(caught).toBeUndefined();
+      expect(results).toHaveLength(2);
+    });
+
+    it('leaves a correctly-keyed pull completely unaffected', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 0)))
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 2)))
+        )
+        .mockResolvedValueOnce(noDataFoundResponse());
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { results, caught } = await drain(client);
+
+      expect(caught).toBeUndefined();
+      expect(results).toHaveLength(4);
+      expect(results[0]['First Name']).toBe('First0');
+      expect(fetchImpl).toHaveBeenCalledTimes(3);
+    });
+
+    it('checks the FIRST page only — a later page with unrecognized keys is not re-checked', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 0)))
+        )
+        .mockResolvedValueOnce(jsonResponse(snapshotBody(unrecognizedPage())))
+        .mockResolvedValueOnce(noDataFoundResponse());
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { results, caught } = await drain(client);
+
+      expect(caught).toBeUndefined();
+      expect(results).toHaveLength(4);
+      expect(fetchImpl.mock.calls[1][0]).toContain('start=2');
+    });
+
+    it('does not fire on an empty first page — that is the terminal signal, not a mismatch', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: smallConfig,
+      });
+
+      const { results, caught } = await drain(client);
+
+      expect(caught).toBeUndefined();
+      expect(results).toHaveLength(0);
+    });
+  });
+
+  describe('truncation reporting', () => {
+    it('fires onTruncated exactly once when the run stops at perRunCap mid-page', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 0)))
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 2)))
+        );
+      const onTruncated = vi.fn();
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: {
+          pageSize: 2,
+          perRunCap: 3, // cap lands mid-way through page 2
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token', {
+        onTruncated,
+      })) {
+        results.push(connection);
+      }
+
+      expect(results).toHaveLength(3);
+      expect(results.map((r) => r['First Name'])).toEqual([
+        'First0',
+        'First1',
+        'First2',
+      ]);
+      expect(onTruncated).toHaveBeenCalledTimes(1);
+      // Stopping at the cap must not cost an extra request.
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('fires onTruncated when the cap is reached exactly on a page boundary', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 0)))
+        );
+      const onTruncated = vi.fn();
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: {
+          pageSize: 2,
+          perRunCap: 2,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token', {
+        onTruncated,
+      })) {
+        results.push(connection);
+      }
+
+      expect(results).toHaveLength(2);
+      // Conservative by design: a member holding exactly perRunCap
+      // connections also reports truncated, because proving otherwise costs
+      // a quota'd request.
+      expect(onTruncated).toHaveBeenCalledTimes(1);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('never fires onTruncated for a run that ends on a terminal signal', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(2, 0)))
+        )
+        .mockResolvedValueOnce(noDataFoundResponse());
+      const onTruncated = vi.fn();
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: {
+          pageSize: 2,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token', {
+        onTruncated,
+      })) {
+        results.push(connection);
+      }
+
+      expect(results).toHaveLength(2);
+      expect(onTruncated).not.toHaveBeenCalled();
+    });
+
+    it('never fires onTruncated when the run ends on an empty page', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(snapshotBody(connectionsPage(1, 0)))
+        )
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const onTruncated = vi.fn();
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        pullConfig: {
+          pageSize: 1,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token', {
+        onTruncated,
+      })) {
+        results.push(connection);
+      }
+
+      expect(results).toHaveLength(1);
+      expect(onTruncated).not.toHaveBeenCalled();
     });
   });
 });

@@ -12,6 +12,7 @@ import {
   computeUpdatePreview,
   normalizeStoredContact,
   matchedDisplayName,
+  isCaptureBlocked,
   isFormEdited,
   resolveExtractionSource,
   PREVIEW_FIELDS,
@@ -105,6 +106,32 @@ describe('popup-logic', () => {
       expect(matchedDisplayName({})).toBe('');
       expect(matchedDisplayName(null)).toBe('');
       expect(matchedDisplayName(undefined)).toBe('');
+    });
+  });
+
+  describe('isCaptureBlocked', () => {
+    it('is true for the api-client normalized refusal', () => {
+      expect(isCaptureBlocked({ consent_required: true })).toBe(true);
+    });
+
+    it('is true for a raw body carrying the wire code', () => {
+      expect(isCaptureBlocked({ code: 'consent_required' })).toBe(true);
+    });
+
+    it('is false for a successful result', () => {
+      expect(isCaptureBlocked({ success: true, data: {} })).toBe(false);
+    });
+
+    it('is false for an ordinary failure — those stay retryable', () => {
+      expect(isCaptureBlocked({ success: false, error: 'Save failed' })).toBe(
+        false
+      );
+      expect(isCaptureBlocked({ found: false })).toBe(false);
+    });
+
+    it('is false for nothing at all', () => {
+      expect(isCaptureBlocked(null)).toBe(false);
+      expect(isCaptureBlocked(undefined)).toBe(false);
     });
   });
 

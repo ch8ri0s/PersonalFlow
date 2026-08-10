@@ -17,9 +17,11 @@
  * What stays in this file (by design):
  *  - page-type detection (`isProfilePage`/`isNetworkPage`)
  *  - the SPA settle wait (`waitForProfileContent`)
- *  - the Voyager-vs-DOM branch decision and Story 57.1 `meta`
- *    (`extraction_source` / `selectorFailure`) — these OBSERVE the
- *    shared extractor's output; the parsing itself is shared
+ *  - Story 57.1 `meta` (`extraction_source` / `selectorFailure`) — these
+ *    OBSERVE the shared extractor's output; the parsing itself is shared.
+ *    The Voyager-vs-DOM branch this used to choose between is gone (the
+ *    MAIN-world interceptor was unreachable from this ISOLATED-world
+ *    file), so `extraction_source` is now always 'dom'.
  *  - `linkedin_url` from `location.href` (NOT a DOM selector)
  *  - the page-title name fallback and `extractNetworkContacts`
  *  - `splitName` — a pure string helper (not a live-DOM selector),
@@ -36,21 +38,6 @@ const PROFILE_DOM_FIELDS = [
   'location',
   'profile_photo_url',
   'company_logo_url',
-  'email',
-  'phone',
-];
-
-/**
- * Fields Voyager never carries — the only DOM read the primary (Voyager)
- * path needs. Requesting just these keeps `computeNeeds`→experience:false
- * in the shared extractor, so the costly Experience TreeWalker +
- * getComputedStyle walk does NOT run when fresh Voyager data is present
- * (parity with the old code, which ran zero experience parsing on the
- * Voyager path).
- */
-const VOYAGER_SUPPLEMENT_FIELDS = [
-  'location',
-  'profile_photo_url',
   'email',
   'phone',
 ];
@@ -131,10 +118,10 @@ function emptyProfileData() {
  * (a non-Error throw is stringified rather than dereferenced, so the
  * catch itself can't blow up and lose the whole capture).
  *
- * `fields` lets callers request only what they need: the DOM-fallback
- * branch asks for all 10; the Voyager branch asks only for the fields
- * Voyager doesn't carry (location/photo/email/phone) so the expensive
- * Experience-section walk never runs on the primary path.
+ * `fields` lets callers request only what they need. The profile capture
+ * asks for all 10; the narrower `computeNeeds` path still exists so a
+ * caller wanting only contact/location/photo fields can skip the expensive
+ * Experience TreeWalker + getComputedStyle walk.
  *
  * Returns a `Partial<Record<field, string|null>>`; each missing value is
  * `null`, which callers coerce to '' to preserve the empty-string contract.
@@ -164,18 +151,6 @@ function coerceField(value) {
 }
 
 /**
- * Voyager branch — clean, structured fields, no DOM parsing needed.
- */
-function applyVoyagerFields(data, voyager) {
-  data.first_name = voyager.firstName || '';
-  data.last_name = voyager.lastName || '';
-  data.headline = voyager.headline || '';
-  data.job_title = voyager.jobTitle || '';
-  data.company = voyager.company || '';
-  data.company_logo_url = voyager.companyLogoUrl || '';
-}
-
-/**
  * Story 57.1 — a DOM capture that failed to resolve core identity/role
  * fields counts as a selector failure (LinkedIn DOM may have drifted).
  */
@@ -184,27 +159,11 @@ function hasSelectorFailure(data) {
 }
 
 /**
- * Read the Voyager payload the MAIN-world interceptor left behind, if it
- * belongs to the page currently open. Always clears the global (stale data
- * must never leak into the next capture) and returns the fresh payload or
- * null.
+ * Copy the contact/location/photo DOM fields onto `data`. Kept as its own
+ * helper (rather than inlined) because these four were historically read
+ * from the DOM on every branch, and isolating them keeps that intent legible.
  */
-function takeFreshVoyagerData() {
-  const voyager = window.__pf_voyager_data;
-  if (!voyager) return null;
-  delete window.__pf_voyager_data;
-  const fresh =
-    !voyager.profileUrl ||
-    voyager.profileUrl.includes(window.location.pathname);
-  return fresh ? voyager : null;
-}
-
-/**
- * Copy the shared-extractor DOM fields Voyager doesn't carry onto `data`
- * (location / photo / email / phone). Requested for BOTH branches so
- * these always come from the DOM, matching the old always-from-DOM reads.
- */
-function applyVoyagerSupplementFields(data, shared) {
+function applyDomSupplementFields(data, shared) {
   data.location = coerceField(shared.location);
   data.profile_photo_url = coerceField(shared.profile_photo_url);
   data.email = coerceField(shared.email);
@@ -218,9 +177,18 @@ function applyVoyagerSupplementFields(data, shared) {
  * validated `data` field set.
  *
  * DOM field values come from the shared extractor
- * (`__pf_extract_profile_fields`). The Voyager (primary) branch reads
- * ONLY the fields Voyager doesn't carry (no Experience-section walk); the
- * DOM-fallback branch reads all 10.
+ * (`__pf_extract_profile_fields`), the single live-DOM selector surface
+ * (Story 57.3).
+ *
+ * `extraction_source` is RETAINED as a wire field — the server schema and
+ * the Story 57.2 capture-health panel consume it — but it is now always
+ * 'dom'. The Voyager branch it used to distinguish has been removed: the
+ * interceptor was a MAIN-world content script writing
+ * `window.__pf_voyager_data`, while this file runs in the ISOLATED world
+ * (separate JS globals, and no bridge existed), so that branch was never
+ * reachable and every capture already took the DOM path. The 57.1 telemetry
+ * was therefore always going to report 'dom' in the field; this makes the
+ * code honest about it instead of implying a choice that never happened.
  */
 async function extractProfileData() {
   const data = emptyProfileData();
@@ -228,52 +196,32 @@ async function extractProfileData() {
   // LinkedIn URL (always available; read from location, not a DOM selector)
   data.linkedin_url = cleanLinkedInUrl(window.location.href);
 
-  // --- Voyager API data (primary source) ---
-  // voyager-interceptor.js (MAIN world) writes this when it captures a
-  // /voyager/api/identity/dash/profiles response. Provides clean, structured
-  // firstName/lastName/headline/jobTitle/company — no DOM parsing needed.
-  const voyager = takeFreshVoyagerData();
+  const shared = await extractSharedProfileFields(PROFILE_DOM_FIELDS);
+  data.first_name = coerceField(shared.first_name);
+  data.last_name = coerceField(shared.last_name);
+  data.headline = coerceField(shared.headline);
+  data.job_title = coerceField(shared.job_title);
+  data.company = coerceField(shared.company);
+  data.company_logo_url = coerceField(shared.company_logo_url);
+  applyDomSupplementFields(data, shared);
 
-  // Story 57.1 — record which branch produced the core fields.
-  let extractionSource = 'voyager';
-  let selectorFailure = false;
-
-  if (voyager) {
-    console.log('[PersonalFLOW] Using Voyager data');
-    applyVoyagerFields(data, voyager);
-    // Only the DOM fields Voyager lacks — keeps the Experience walk off
-    // the primary path (P3).
-    const shared = await extractSharedProfileFields(VOYAGER_SUPPLEMENT_FIELDS);
-    applyVoyagerSupplementFields(data, shared);
-  } else {
-    // --- DOM fallback (Voyager call was not observed, or its data is stale) ---
-    console.log('[PersonalFLOW] Voyager data absent — using DOM');
-    extractionSource = 'dom';
-    const shared = await extractSharedProfileFields(PROFILE_DOM_FIELDS);
-    data.first_name = coerceField(shared.first_name);
-    data.last_name = coerceField(shared.last_name);
-    data.headline = coerceField(shared.headline);
-    data.job_title = coerceField(shared.job_title);
-    data.company = coerceField(shared.company);
-    data.company_logo_url = coerceField(shared.company_logo_url);
-    applyVoyagerSupplementFields(data, shared);
-
-    // Parity fallback (P1): the OLD extractor's `parseHeadline` no-match
-    // branch imported the WHOLE headline as job_title when neither
-    // job_title nor company resolved. The shared `mergeExperienceWithHeadline`
-    // only fills from a structured "X at Y" headline, so free-form /
-    // career-break / self-employed headlines would otherwise lose the
-    // job_title they used to populate. Recompute selectorFailure AFTER,
-    // so 57.1 telemetry doesn't flag a now-populated capture.
-    if (!data.job_title && !data.company && data.headline) {
-      data.job_title = data.headline;
-    }
-    selectorFailure = hasSelectorFailure(data);
+  // Parity fallback (P1): the OLD extractor's `parseHeadline` no-match
+  // branch imported the WHOLE headline as job_title when neither
+  // job_title nor company resolved. The shared `mergeExperienceWithHeadline`
+  // only fills from a structured "X at Y" headline, so free-form /
+  // career-break / self-employed headlines would otherwise lose the
+  // job_title they used to populate. Recompute selectorFailure AFTER,
+  // so 57.1 telemetry doesn't flag a now-populated capture.
+  if (!data.job_title && !data.company && data.headline) {
+    data.job_title = data.headline;
   }
 
   return {
     data,
-    meta: { extraction_source: extractionSource, selectorFailure },
+    meta: {
+      extraction_source: 'dom',
+      selectorFailure: hasSelectorFailure(data),
+    },
   };
 }
 

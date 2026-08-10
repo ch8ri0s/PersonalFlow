@@ -74,11 +74,17 @@ vi.mock(
   }
 );
 
-import { LinkedInPlugin } from '../../../../src/plugins/linkedin/index';
+import {
+  LinkedInPlugin,
+  LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY,
+  LINKEDIN_EXTENSION_APPROVAL_REQUIRED_EVENT,
+} from '../../../../src/plugins/linkedin/index';
 import {
   getLinkedinApiToken,
   resetLinkedinApiToken,
+  routeLinkedinApi,
 } from '../../../../src/plugins/linkedin/server/linkedinApiServer';
+import type { LinkedinApiHandlers } from '../../../../src/plugins/linkedin/server/linkedinApiServer';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
@@ -217,6 +223,219 @@ describe('LinkedInPlugin lifecycle', () => {
 
     // Cleanup: leave the shared module-level token in a known state for
     // any other suite relying on resetLinkedinApiToken/getLinkedinApiToken.
+    resetLinkedinApiToken();
+  });
+});
+
+describe('LinkedInPlugin — extension trust-on-first-use wiring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.linkedInServiceImpl = null;
+    mocks.connectorImpl = null;
+    mocks.registerHandlersImpl = null;
+  });
+
+  /**
+   * The pinning deps are built inside the route closure the plugin hands to
+   * httpServer.registerRoutes, so we invoke that closure once (routeLinkedinApi
+   * is mocked in this file) and read the handlers object it forwarded.
+   */
+  /**
+   * Scope the stub to the pin key only — onLoad also reads DMA settings
+   * through the same getSetting mock, and a blanket override would feed them
+   * a value they never expect (or an unhandled rejection).
+   */
+  function stubPinSetting(
+    ctx: PluginContext,
+    outcome: { data: unknown } | { reject: Error }
+  ): void {
+    (ctx.settingsService.getSetting as any).mockImplementation(
+      (key: string) => {
+        if (key !== LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY) {
+          return Promise.resolve({ success: true, data: null });
+        }
+        return 'reject' in outcome
+          ? Promise.reject(outcome.reject)
+          : Promise.resolve({ success: true, data: outcome.data });
+      }
+    );
+  }
+
+  function getRegisteredHandlers(ctx: PluginContext): LinkedinApiHandlers {
+    const registerRoutes = ctx.httpServer.registerRoutes as any;
+    const routeCallback = registerRoutes.mock.calls[0][1];
+    routeCallback({} as any, {} as any, {} as any);
+    const routeMock = routeLinkedinApi as any;
+    return routeMock.mock.calls[routeMock.mock.calls.length - 1][3];
+  }
+
+  it('seeds the approved-id list from settings on load', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    stubPinSetting(ctx, { data: ['pinnedExtA'] });
+
+    await plugin.onLoad(ctx);
+
+    expect(ctx.settingsService.getSetting).toHaveBeenCalledWith(
+      LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY
+    );
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([
+      'pinnedExtA',
+    ]);
+  });
+
+  it('returns an empty list when nothing has been pinned yet', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+
+    await plugin.onLoad(ctx);
+
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([]);
+  });
+
+  it('ignores a corrupt setting value instead of throwing', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    stubPinSetting(ctx, { data: { not: 'an array' } });
+
+    await plugin.onLoad(ctx);
+
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([]);
+  });
+
+  it('drops non-string and blank entries from a persisted list', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    stubPinSetting(ctx, { data: ['  goodExt  ', '', 42, null, 'otherExt'] });
+
+    await plugin.onLoad(ctx);
+
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([
+      'goodExt',
+      'otherExt',
+    ]);
+  });
+
+  it('loads with an empty list when the settings read rejects', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    stubPinSetting(ctx, { reject: new Error('settings unavailable') });
+
+    await plugin.onLoad(ctx);
+
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([]);
+  });
+
+  it('persists a newly pinned id and exposes it synchronously', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+
+    await plugin.onLoad(ctx);
+    const handlers = getRegisteredHandlers(ctx);
+    handlers.recordApprovedExtensionId!('newExt');
+
+    // Visible to the very next request, before the settings write resolves.
+    expect(handlers.getApprovedExtensionIds!()).toEqual(['newExt']);
+    expect(ctx.settingsService.setSetting).toHaveBeenCalledWith({
+      key: LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY,
+      value: ['newExt'],
+      category: 'integrations',
+    });
+  });
+
+  it('does not rewrite settings when the id is already pinned', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    stubPinSetting(ctx, { data: ['pinnedExtA'] });
+
+    await plugin.onLoad(ctx);
+    const handlers = getRegisteredHandlers(ctx);
+    handlers.recordApprovedExtensionId!('pinnedExtA');
+
+    expect(ctx.settingsService.setSetting).not.toHaveBeenCalled();
+    expect(handlers.getApprovedExtensionIds!()).toEqual(['pinnedExtA']);
+  });
+
+  it('survives a rejected settings write without throwing', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    (ctx.settingsService.setSetting as any).mockRejectedValue(
+      new Error('disk full')
+    );
+
+    await plugin.onLoad(ctx);
+    const handlers = getRegisteredHandlers(ctx);
+
+    expect(() => handlers.recordApprovedExtensionId!('newExt')).not.toThrow();
+    await Promise.resolve();
+    expect(handlers.getApprovedExtensionIds!()).toEqual(['newExt']);
+  });
+
+  it('keeps the pin in memory when the settings write reports failure', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    (ctx.settingsService.setSetting as any).mockResolvedValue({
+      success: false,
+      error: 'write refused',
+    });
+
+    await plugin.onLoad(ctx);
+    const handlers = getRegisteredHandlers(ctx);
+    handlers.recordApprovedExtensionId!('newExt');
+    await Promise.resolve();
+
+    // The pin does not survive a restart, but for this session the first
+    // extension still holds it — a second one is still refused.
+    expect(handlers.getApprovedExtensionIds!()).toEqual(['newExt']);
+  });
+
+  it('emits the approval-required event with the rejected extension id', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+
+    await plugin.onLoad(ctx);
+    getRegisteredHandlers(ctx).onExtensionApprovalRequired!('rogueExt');
+
+    expect(ctx.electron.sendToRenderer).toHaveBeenCalledWith(
+      LINKEDIN_EXTENSION_APPROVAL_REQUIRED_EVENT,
+      { extensionId: 'rogueExt' }
+    );
+  });
+
+  it('does not throw when the renderer event send rejects', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+    (ctx.electron.sendToRenderer as any).mockRejectedValue(
+      new Error('no window')
+    );
+
+    await plugin.onLoad(ctx);
+    const handlers = getRegisteredHandlers(ctx);
+
+    expect(() =>
+      handlers.onExtensionApprovalRequired!('rogueExt')
+    ).not.toThrow();
+    await Promise.resolve();
+    expect(ctx.electron.sendToRenderer).toHaveBeenCalledWith(
+      LINKEDIN_EXTENSION_APPROVAL_REQUIRED_EVENT,
+      { extensionId: 'rogueExt' }
+    );
+  });
+
+  it('drops the in-memory pin cache on unload and re-reads settings on reload', async () => {
+    const plugin = new LinkedInPlugin();
+    const ctx = createMockElectronContext();
+
+    await plugin.onLoad(ctx);
+    getRegisteredHandlers(ctx).recordApprovedExtensionId!('newExt');
+
+    await plugin.onUnload();
+    // Settings still say "nothing pinned" (the default mock), so a reload
+    // must not resurrect the id that only ever lived in the cache.
+    await plugin.onLoad(ctx);
+
+    expect(getRegisteredHandlers(ctx).getApprovedExtensionIds!()).toEqual([]);
+
     resetLinkedinApiToken();
   });
 });

@@ -103,7 +103,15 @@ function splitOnSeparator(
 const HEADLINE_STRATEGIES: ReadonlyArray<(h: string) => HeadlineMatch | null> =
   [
     (h) => splitOnSeparator(h, [' at ', ' @ '], { caseInsensitive: true }),
-    (h) => splitOnSeparator(h, [' | ', ' – ', ' — '], { maxCount: 1 }),
+    // Bare `|` / en-dash / em-dash — NOT space-padded. LinkedIn headlines
+    // are hand-typed and `"CTO|Acme"` (no spaces) is common; requiring
+    // `" | "` silently dropped both job_title and company for those
+    // profiles. `splitOnSeparator` trims each side, so the padded form
+    // parses identically. Measured divergence D2 in
+    // `tests/unit/shared/linkedin/profileExtractorParity.test.ts`.
+    (h) => splitOnSeparator(h, ['|', '–', '—'], { maxCount: 1 }),
+    // ` - ` stays space-padded on purpose: a bare `-` would split
+    // hyphenated words ("Co-founder", "e-commerce").
     (h) => splitOnSeparator(h, [' - '], { maxCount: 1 }),
     (h) => splitOnSeparator(h, [', '], {}),
   ];
@@ -115,6 +123,7 @@ const HEADLINE_STRATEGIES: ReadonlyArray<(h: string) => HeadlineMatch | null> =
  *   "Software Engineer at Acme"   → { jobTitle: "Software Engineer", company: "Acme" }
  *   "CEO @ Acme"                  → ditto
  *   "Software Engineer | Acme"    → ditto (single separator only)
+ *   "Software Engineer|Acme"      → ditto (separator need not be padded)
  *   "Software Engineer - Acme"    → ditto (single ` - ` only)
  *   "Software Engineer, Acme"     → ditto
  *   "Expert | Lead | Manager"     → { jobTitle: "<whole>", company: "" }  (list, not pattern)

@@ -17,6 +17,20 @@ export const PREVIEW_FIELDS = [
 ];
 
 /**
+ * True when an API result is PersonalFLOW refusing capture for lack of an
+ * explicit in-app consent (HTTP 403 + `code: 'consent_required'`, normalized
+ * by `utils/api-client.js` into `consent_required: true`).
+ *
+ * Callers must treat this as a terminal, actionable refusal — never as an
+ * offline blip to retry or queue.
+ */
+export function isCaptureBlocked(result) {
+  return (
+    result?.consent_required === true || result?.code === 'consent_required'
+  );
+}
+
+/**
  * Normalize a stored contact reference into a flat properties object.
  * Accepts either the flat `/check` response contact shape or a full
  * entity with a `.properties` bag.

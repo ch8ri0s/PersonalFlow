@@ -142,7 +142,8 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
  * re-enabled (src/shared/featureFlags.ts). Skipped, not deleted, so
  * re-enabling the cloud tier restores this coverage by removing `.skip`.
  */
-test.describe.skip('Settings — AI Mode Switch (cloud tier, flag-gated) @settings @ai', () => {
+test.describe
+  .skip('Settings — AI Mode Switch (cloud tier, flag-gated) @settings @ai', () => {
   let settingsPage: SettingsPage;
 
   test.beforeEach(async ({ mainWindow }) => {

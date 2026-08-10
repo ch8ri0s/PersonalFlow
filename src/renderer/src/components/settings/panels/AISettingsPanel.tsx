@@ -53,7 +53,7 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
     (async () => {
       try {
         const info = (await aiClient.getLocalModelInfo()) as any;
-        if (info && info.success && info.data?.modelId) {
+        if (info?.success && info.data?.modelId) {
           setLocalModelId(info.data.modelId);
         }
       } catch {

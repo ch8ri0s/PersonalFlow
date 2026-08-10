@@ -77,6 +77,11 @@ export const VALID_EVENT_CHANNELS = new Set<string>([
   'linkedin:progress',
   'linkedin:debug',
   'linkedin:contact-imported',
+  // Emitted by linkedinApiServer when an extension origin other than the
+  // pinned one requests an auth token. Without this entry the renderer cannot
+  // subscribe, so a refused extension would fail silently with no user-visible
+  // explanation.
+  'linkedin:extension-approval-required',
   'linkedin-tab:sign-in-detected',
   'linkedin-tab:navigation',
   'kg:change',

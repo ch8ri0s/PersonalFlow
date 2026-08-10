@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+// Matcher TYPES (toBeInTheDocument/toHaveTextContent/toHaveAttribute). The
+// runtime registration lives in tests/setup/vitest.setup.happydom.ts, but
+// `tsconfig.json` excludes `tests/**`, so the global augmentation never
+// reaches this file's program — the same per-file import every other
+// component test uses (StreamlinedMergeDialog.test.tsx, ContextualTip.test.tsx).
+import '@testing-library/jest-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import LinkedInDmaCard from '../../../../../src/renderer/src/components/settings/panels/LinkedInDmaCard';
 
@@ -85,9 +91,12 @@ interface DmaStatus {
     | 'consent_expiring'
     | 'consent_expired'
     | 'consent_revoked'
+    | 'region_blocked'
     | 'error';
   auto_sync_enabled: boolean;
   cadence_days: number;
+  region_blocked_at?: string | null;
+  last_pull_truncated_count?: number | null;
 }
 
 const baseStatus = (overrides: Partial<DmaStatus> = {}): DmaStatus => ({
@@ -299,9 +308,7 @@ describe('LinkedInDmaCard', () => {
   });
 
   describe('Story 59.4 — cadence + consent lifecycle', () => {
-    const connectedStatus = (
-      overrides: Partial<DmaStatus> = {}
-    ): DmaStatus =>
+    const connectedStatus = (overrides: Partial<DmaStatus> = {}): DmaStatus =>
       baseStatus({
         attested: true,
         status: 'connected',
@@ -394,6 +401,78 @@ describe('LinkedInDmaCard', () => {
 
       await waitFor(() => {
         expect(dmaSetCadence).toHaveBeenCalledWith({ cadence_days: 30 });
+      });
+    });
+
+    describe('region_blocked (HTTP 403)', () => {
+      const blockedStatus = (): DmaStatus =>
+        connectedStatus({
+          lifecycle_state: 'region_blocked',
+          region_blocked_at: '2026-07-30T12:00:00.000Z',
+        });
+
+      it('renders the honest 403 copy and NOT the revoked copy', async () => {
+        currentStatus = blockedStatus();
+        render(<LinkedInDmaCard />);
+
+        const statusLine = await screen.findByTestId(
+          'linkedin-dma-status-line'
+        );
+        expect(statusLine).toHaveTextContent('linkedinDma.statusRegionBlocked');
+        // We cannot tell a regional block from a withdrawn app permission
+        // from a 403 alone — claiming "consent revoked" sends the user into
+        // a reconnect loop that cannot succeed.
+        expect(statusLine).not.toHaveTextContent('linkedinDma.statusRevoked');
+        expect(
+          screen.queryByText(/linkedinDma\.statusRevoked/)
+        ).not.toBeInTheDocument();
+        expect(
+          screen.queryByText(/linkedinDma\.statusConnectedUntil/)
+        ).not.toBeInTheDocument();
+      });
+
+      it('offers BOTH remedies: the residency attestation checkbox and a reconnect action', async () => {
+        currentStatus = blockedStatus();
+        render(<LinkedInDmaCard />);
+
+        expect(
+          await screen.findByTestId('linkedin-dma-region-blocked-remedies')
+        ).toHaveTextContent('linkedinDma.regionBlockedRemedies');
+        expect(
+          screen.getByTestId('linkedin-dma-attestation-checkbox')
+        ).toBeInTheDocument();
+
+        const renewButton = screen.getByTestId('linkedin-dma-renew-button');
+        expect(renewButton).toHaveAttribute(
+          'aria-label',
+          'linkedinDma.renewConsent'
+        );
+
+        fireEvent.click(renewButton);
+        await waitFor(() => {
+          expect(dmaStartOAuth).toHaveBeenCalledTimes(1);
+        });
+      });
+    });
+
+    describe('truncation notice', () => {
+      it('shows a one-line note with the synced count when the last pull was truncated', async () => {
+        currentStatus = connectedStatus({ last_pull_truncated_count: 2000 });
+        render(<LinkedInDmaCard />);
+
+        expect(
+          await screen.findByTestId('linkedin-dma-truncation-notice')
+        ).toHaveTextContent('linkedinDma.pullTruncated:{"count":2000}');
+      });
+
+      it('shows nothing when the last pull was not truncated', async () => {
+        currentStatus = connectedStatus({ last_pull_truncated_count: null });
+        render(<LinkedInDmaCard />);
+
+        await screen.findByTestId('linkedin-dma-status-line');
+        expect(
+          screen.queryByTestId('linkedin-dma-truncation-notice')
+        ).not.toBeInTheDocument();
       });
     });
 

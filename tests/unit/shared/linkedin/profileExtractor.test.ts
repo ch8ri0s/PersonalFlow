@@ -134,6 +134,21 @@ describe('parseHeadline', () => {
     ],
     ['Title, Company', 'Software Engineer, Acme', 'Software Engineer', 'Acme'],
     ['trims surrounding whitespace', '  CEO   at   Acme  ', 'CEO', 'Acme'],
+    // Unpadded separators — LinkedIn headlines are hand-typed. Requiring
+    // " | " dropped both fields for these; see divergence D2 in
+    // profileExtractorParity.test.ts.
+    [
+      'Title|Company (unpadded pipe)',
+      'Chief Technology Officer|Hopper Systems',
+      'Chief Technology Officer',
+      'Hopper Systems',
+    ],
+    [
+      'Title—Company (unpadded em-dash)',
+      'Head of Design—Globex',
+      'Head of Design',
+      'Globex',
+    ],
   ])('parses "%s"', (_label, input, jobTitle, company) => {
     expect(parseHeadline(input)).toEqual({ jobTitle, company });
   });

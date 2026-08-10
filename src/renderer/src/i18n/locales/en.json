@@ -606,7 +606,8 @@
     "deleteError": "Failed to delete contact",
     "videoPlatforms": "Video Platforms",
     "mergeSelected": "Merge Selected",
-    "mergeRequiresTwo": "Select exactly 2 contacts to merge"
+    "mergeRequiresTwo": "Select exactly 2 contacts to merge",
+    "tagCenterUnavailable": "Could not centre the graph on this tag — showing all tagged contacts instead."
   },
   "companies": {
     "title": "Company Tracking AI Agent",

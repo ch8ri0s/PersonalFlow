@@ -20,10 +20,12 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 const mockGetTagsWithUsageCount = vi.hoisted(() => vi.fn());
+const mockSearchTagsByName = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../../src/repositories/EntityRepository', () => ({
   EntityRepository: class MockEntityRepository {
     getTagsWithUsageCount = mockGetTagsWithUsageCount;
+    searchTagsByName = mockSearchTagsByName;
   },
 }));
 
@@ -69,6 +71,7 @@ describe('tagHandlers', () => {
   beforeEach(() => {
     registeredHandlers = new Map();
     mockGetTagsWithUsageCount.mockReset();
+    mockSearchTagsByName.mockReset();
 
     mockFactory = {
       register: vi.fn().mockImplementation((config) => {
@@ -85,8 +88,16 @@ describe('tagHandlers', () => {
 
   describe('handler registration', () => {
     it('should register the tag:list handler', () => {
-      expect(mockFactory.register).toHaveBeenCalledTimes(1);
+      expect(mockFactory.register).toHaveBeenCalledTimes(2);
       expect(registeredHandlers.has('tag:list')).toBe(true);
+    });
+
+    it('should register the tag:search handler', () => {
+      // Declared in the renderer contract (tagOperations.ts) and called from
+      // the contact table's tag chips, but unregistered until #743 — the call
+      // resolved to { success: false } and the graph opened uncentred with no
+      // error shown.
+      expect(registeredHandlers.has('tag:search')).toBe(true);
     });
 
     it('should register with correct rate limit', () => {
@@ -299,6 +310,85 @@ describe('tagHandlers', () => {
       expect(result.success).toBe(true);
       expect(result.data[0].usage_count).toBe(0);
       expect(result.data[0].name).toBe('Unused');
+    });
+  });
+
+  describe('tag:search', () => {
+    it('resolves tags by name and returns the IPC payload shape', async () => {
+      const handler = registeredHandlers.get('tag:search');
+      mockSearchTagsByName.mockReturnValue([mockTagEntities[0]]);
+
+      const result = await handler.handler({ query: 'VIP' });
+
+      expect(mockSearchTagsByName).toHaveBeenCalledWith({
+        query: 'VIP',
+        limit: 50,
+      });
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0]).toMatchObject({
+        id: 'tag-1',
+        type: 'Tag',
+        name: 'VIP',
+        properties: { color: 'red' },
+        usage_count: 15,
+      });
+    });
+
+    it('passes an explicit limit through to the repository', async () => {
+      const handler = registeredHandlers.get('tag:search');
+      mockSearchTagsByName.mockReturnValue([]);
+
+      await handler.handler({ query: 'Client', limit: 5 });
+
+      expect(mockSearchTagsByName).toHaveBeenCalledWith({
+        query: 'Client',
+        limit: 5,
+      });
+    });
+
+    it('returns an empty list rather than failing when nothing matches', async () => {
+      const handler = registeredHandlers.get('tag:search');
+      mockSearchTagsByName.mockReturnValue([]);
+
+      const result = await handler.handler({ query: 'no-such-tag' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+
+    it('parses properties that are still stored as a JSON string', async () => {
+      const handler = registeredHandlers.get('tag:search');
+      mockSearchTagsByName.mockReturnValue([
+        { ...mockTagEntities[0], properties: '{"color":"green"}' },
+      ]);
+
+      const result = await handler.handler({ query: 'VIP' });
+
+      expect(result.data[0].properties).toEqual({ color: 'green' });
+    });
+
+    it('reports a repository failure instead of degrading silently', async () => {
+      const handler = registeredHandlers.get('tag:search');
+      mockSearchTagsByName.mockImplementation(() => {
+        throw new Error('db exploded');
+      });
+
+      const result = await handler.handler({ query: 'VIP' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('db exploded');
+    });
+
+    it('fails cleanly when the database is unavailable', async () => {
+      registeredHandlers = new Map();
+      registerTagHandlers(mockFactory, { db: undefined } as any);
+      const handler = registeredHandlers.get('tag:search');
+
+      const result = await handler.handler({ query: 'VIP' });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Database not available');
     });
   });
 });

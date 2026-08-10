@@ -40,12 +40,16 @@
  * date and append a note when LinkedIn next changes the DOM and we
  * adjust selectors.
  *
- * Why no Voyager interceptor here: that path
- * (`extensions/linkedin/content/voyager-interceptor.js`) runs in the
- * MAIN world to monkeypatch `XMLHttpRequest` / `fetch`. The embedded
- * tab cannot adopt that pattern without breaking 44.3's isolated-world
- * privacy boundary. The extension layers Voyager on top of this
- * module's DOM output in its own wrapper — this module is DOM-only.
+ * Why no Voyager interception here: this module is DOM-only by design,
+ * for every caller. The Chrome extension used to layer intercepted
+ * Voyager data on top of this output via a MAIN-world content script
+ * that monkeypatched `XMLHttpRequest` / `fetch`; that interceptor has
+ * been REMOVED. It wrote `window.__pf_voyager_data` in the MAIN world
+ * while the extension's extractor runs in the ISOLATED world — separate
+ * JS globals — so the overlay was never readable and never actually
+ * contributed a field. The embedded tab (44.3) could not have adopted
+ * that pattern either without breaking its isolated-world privacy
+ * boundary; it captures Voyager JSON through its own channel instead.
  */
 
 // ─────────────────────────────────────────────────────────────────────

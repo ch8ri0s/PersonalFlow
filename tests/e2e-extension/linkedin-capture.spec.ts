@@ -14,8 +14,18 @@ import { expect, test, FIXTURE_URLS } from './fixtures/extension.fixture';
  *   2. Read the extraction result
  *   3. Send the contact to the local server via api-client.sendContact
  *
- * This exercises voyager-interceptor.js (MAIN world), extractor.js (ISOLATED
- * world), and api-client.js end-to-end without depending on the popup UI.
+ * This exercises the shared extractor bundle + extractor.js (both ISOLATED
+ * world) and api-client.js end-to-end without depending on the popup UI.
+ *
+ * NOTE: the `__pf_fixture_voyager_fired` waits below are now only "the
+ * fixture page has finished its inline script" barriers. They predate the
+ * removal of `voyager-interceptor.js` (a MAIN-world script whose data the
+ * ISOLATED-world extractor could never read, so it never contributed a
+ * field). The fixture HTML still fires that request, so the waits still
+ * resolve and remain valid settle points — they simply no longer imply
+ * anything about which extraction path ran. Worth replacing with an
+ * explicit DOM-ready barrier next time this spec is touched by someone who
+ * can actually run the e2e suite.
  */
 async function captureAndSend(
   serviceWorker: import('@playwright/test').Worker,
@@ -32,7 +42,15 @@ async function captureAndSend(
     }) => {
       const chromeApi = (globalThis as any).chrome;
 
-      // Step 1: inject extractor
+      // Step 1: inject the shared extractor bundle, then the extractor —
+      // same order and same (default, ISOLATED) world as
+      // background/service-worker.js handleExtraction(). Since the
+      // Story 44.4 Task 3.1 swap, extractor.js CALLS the bundle's
+      // globalThis.__pf_extract_profile_fields and throws without it.
+      await chromeApi.scripting.executeScript({
+        target: { tabId },
+        files: ['content/_shared-extractor.bundle.js'],
+      });
       await chromeApi.scripting.executeScript({
         target: { tabId },
         files: ['content/extractor.js'],

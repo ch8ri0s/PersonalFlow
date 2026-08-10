@@ -356,37 +356,10 @@ test.describe('Bulk Tag Operations @regression @workflows', () => {
     await expect(tagsCell(mainWindow, contactB)).toHaveCount(0);
   });
 
-  /**
-   * PRODUCT BUG (2026-08-09, gap #12 follow-up) — bulk tag REMOVE leaves the
-   * tagged_with graph relation alive (dual-write asymmetry).
-   *
-   * Evidence (static — e2e runs are deferred to the sequential Playwright
-   * phase, but the code path is unambiguous):
-   * - The `contact:bulkUpdateTags` remove branch updates `properties.tags`
-   *   and then calls TagNormalizationService.normalizeEntityTags for the
-   *   relation "sync"
-   *   (src/electron/handlers/migrated/contact/contactBulkOperationsHandlers.ts:221-262).
-   * - normalizeEntityTags is CREATE-ONLY: it early-returns when
-   *   properties.tags is empty and only ever calls ensureTaggedWithRelation
-   *   for tags still present — it never soft-deletes a tagged_with relation
-   *   for a tag that was just removed
-   *   (src/services/kg/workflows/TagNormalizationService.ts:187-224).
-   * - Repo-wide grep: no other writer retires tagged_with relations on tag
-   *   removal (the single-contact `contact:updateTags` handler shares the
-   *   same create-only sync — contactTagHandlers.ts:134-150).
-   *
-   * Consequence: after a bulk remove, graph tag views (tagged_with edges,
-   * e.g. tagLinked seed mode), NodeDetailOverlay's tagged-contact lists, and
-   * tag usage counts (EntityTagRepository counts ACTIVE tagged_with rows)
-   * keep reporting the removed tag. properties.tags (list UI) and the graph
-   * layer permanently disagree.
-   *
-   * Suspected fix location: the remove/set branches of
-   * contactBulkOperationsHandlers.ts:221-231 (and contactTagHandlers.ts
-   * :101-110) must soft-delete tagged_with relations for tags no longer in
-   * newTags — normalizeEntityTags needs a retire pass, not just ensure.
-   */
-  test.fixme('bulk tag remove also retires the tagged_with graph relation', async ({
+  // FIXED (2026-08-10): TagNormalizationService.normalizeEntityTags now
+  // retires (soft-deletes) ACTIVE tagged_with relations for removed tags —
+  // both bulk and single-contact paths flow through the same retire pass.
+  test('bulk tag remove also retires the tagged_with graph relation', async ({
     mainWindow,
   }) => {
     const TAG = 'e2e-stale';
@@ -440,33 +413,10 @@ test.describe('Bulk Tag Operations @regression @workflows', () => {
     }
   });
 
-  /**
-   * PRODUCT BUG (2026-08-09, gap #12 follow-up) — the contacts list does NOT
-   * refresh live after a bulk tag update; the new tags only appear after a
-   * manual reload.
-   *
-   * Evidence (static — same caveat as above):
-   * - `contact:bulkUpdateTags` broadcasts NO `kg:change` event — contrast
-   *   `contact:bulkDelete` (broadcast per deleted contact,
-   *   contactBulkOperationsHandlers.ts:129-137, added as the 2026-08-08
-   *   live-refresh bug fix) and `contact:bulkRestore` (:490-497). The tag
-   *   handler returns at :297-306 without any broadcast, and the underlying
-   *   EntityService.updateEntity does not broadcast either (repo grep:
-   *   broadcastKgChange is only called from handler files).
-   * - The renderer's fallback path is also dead: VirtualizedContactTable
-   *   calls `onBulkOperationComplete?.()` after a successful tag update, but
-   *   the contacts page never passes that prop
-   *   (src/renderer/src/pages/contacts/index.tsx:279-290 — the spread
-   *   `serverTableProps` only carries pagination/sort props, :189-196).
-   * - Per src/renderer/CLAUDE.md: "Live views must react to kg:change
-   *   broadcasts. If a mutation doesn't refresh a view, the handler probably
-   *   forgot to broadcast — fix the broadcast, don't poll."
-   *
-   * Suspected fix: broadcast `kg:change` ({entityType:'contact',
-   * operation:'updated', entityId}) per successfully updated contact in the
-   * bulkUpdateTags handler, mirroring the bulkDelete fix.
-   */
-  test.fixme('contacts list shows the new tags immediately after a bulk tag add (no reload)', async ({
+  // FIXED (2026-08-10): contact:bulkUpdateTags now broadcasts kg:change
+  // ({entityType:'contact', operation:'updated', entityId}) per successfully
+  // updated contact, mirroring the bulkDelete live-refresh pattern.
+  test('contacts list shows the new tags immediately after a bulk tag add (no reload)', async ({
     mainWindow,
   }) => {
     const TAG = 'e2e-live';

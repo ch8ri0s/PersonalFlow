@@ -170,61 +170,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   }, [isContactDetail, enhancementSidebarOpen]);
 
   /**
-   * Handle global contact creation
-   * Uses UnifiedDataService for consistency with Contacts page workflow
+   * Global contact creation callback (topbar / command-palette modal).
+   *
+   * FormVariant's useFormSubmitHandler has ALREADY created the contact
+   * (useStreamlinedWorkflow.createContact) by the time this fires — this is
+   * a post-create notification, mirroring ContactModals.handleCreateSubmit
+   * (pages/contacts). Just close the modal: the kg:change broadcast from the
+   * workflow create invalidates the dataService cache and live views refresh
+   * themselves. Fix: the legacy dataService re-create that used to live here
+   * double-submitted every global create (its raw-shape payload only failed
+   * backend Zod by luck when an empty email row was present).
    */
-
-  const handleContactCreated = async (data: ContactSubmissionData) => {
-    logger.info('Creating contact from topbar', {
-      data,
+  const handleContactCreated = (data: ContactSubmissionData) => {
+    logger.info('Contact created from topbar', {
       hasStreamlinedData: !!data?.streamlinedData,
       hasWorkflowOptions: !!data?.workflowOptions,
     });
-
-    try {
-      // Use UnifiedDataService for consistency (same as Contacts page)
-      const { dataService } = await import('../services/UnifiedDataService');
-
-      logger.debug('Routing through UnifiedDataService', {
-        streamlinedData: data.streamlinedData,
-        workflowOptions: data.workflowOptions,
-        phones: data.streamlinedData?.phones,
-        company: data.streamlinedData?.company,
-        emails: data.streamlinedData?.emails,
-      });
-
-      const result = await dataService.query({
-        entityType: 'contact',
-        operation: 'create',
-        data: data, // Already in streamlinedData format from ContactModal
-      });
-
-      logger.info('Contact creation result', {
-        success: result.success,
-        contactId: result.data?.contactId,
-        error: result.error,
-      });
-
-      if (!result.success) {
-        logger.error('Failed to create contact', { error: result.error });
-        throw new Error(result.error || 'Failed to create contact');
-      }
-
-      // Success - close modal (cache already cleared by UnifiedDataService)
-      setShowGlobalAddModal(false);
-
-      logger.info('Contact created successfully from topbar', {
-        contactId: result.data?.contactId,
-      });
-    } catch (error) {
-      logger.error('Error creating contact from topbar', {
-        error,
-        errorMessage: error instanceof Error ? error.message : 'Unknown error',
-        data,
-      });
-      // Re-throw to let ContactModal handle the error display
-      throw error;
-    }
+    setShowGlobalAddModal(false);
   };
 
   return (

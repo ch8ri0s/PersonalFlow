@@ -142,6 +142,34 @@ describe('ContactHydrationService', () => {
     expect(props.meeting_ids[0].meeting_id).toBe('m-1');
   });
 
+  it('(a2) works_at position prefers the canonical title key over legacy keys', async () => {
+    const contact = insertEntity('Contact', 'Ada');
+    const company = insertEntity('Company', 'Rocket Co');
+
+    insertRelation(contact, company, 'works_at', {
+      is_current: true,
+      title: 'Chief Rocketeer',
+      job_title: 'Stale Legacy Title',
+    });
+
+    const result = await service.hydrateContacts([asEntity(contact)]);
+    const props = result.data![0].properties as Record<string, any>;
+    expect(props.current_position).toBe('Chief Rocketeer');
+
+    // Canonical empty-string title falls through to the legacy key.
+    const contact2 = insertEntity('Contact', 'Lin');
+    const company2 = insertEntity('Company', 'Legacy Co');
+    insertRelation(contact2, company2, 'works_at', {
+      is_current: true,
+      title: '',
+      job_title: 'Legacy Engineer',
+    });
+    const result2 = await service.hydrateContacts([asEntity(contact2)]);
+    expect(
+      (result2.data![0].properties as Record<string, any>).current_position
+    ).toBe('Legacy Engineer');
+  });
+
   it('(b) include flags skip the corresponding relation type', async () => {
     const contact = insertEntity('Contact', 'Bob');
     const email = insertEntity('Email', 'bob@x.com', { address: 'bob@x.com' });

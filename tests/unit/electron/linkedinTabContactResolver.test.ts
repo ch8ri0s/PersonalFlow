@@ -239,6 +239,114 @@ describe('resolveLinkedInNavigationTarget', () => {
     });
   });
 
+  describe('readCurrentEmployment — canonical works_at keys (export-drift train)', () => {
+    const companyDeps = {
+      entityService: {
+        async getEntity(id: string) {
+          return {
+            success: true,
+            data: { id, name: 'Acme Corp', properties: { name: 'Acme Corp' } },
+          } as never;
+        },
+      },
+    };
+
+    function relationWith(properties: Record<string, unknown>, id = 'rel-1') {
+      return {
+        id,
+        from_entity_id: 'contact-1',
+        to_entity_id: 'co-1',
+        relation_type: 'works_at',
+        is_current: true,
+        created_at: '2024-01-01T00:00:00Z',
+        properties,
+      };
+    }
+
+    it('reads the canonical properties.title key, preferring it over legacy keys', async () => {
+      const deps = {
+        ...companyDeps,
+        relationService: {
+          async queryRelations() {
+            return {
+              success: true,
+              data: [
+                relationWith({
+                  is_current: true,
+                  title: 'Chief Rocketeer',
+                  job_title: 'Stale Legacy Title',
+                }),
+              ],
+            } as never;
+          },
+        },
+      };
+      const result = await readCurrentEmployment('contact-1', deps);
+      expect(result?.jobTitle).toBe('Chief Rocketeer');
+    });
+
+    it('empty canonical title falls through to legacy position then job_title', async () => {
+      const deps = {
+        ...companyDeps,
+        relationService: {
+          async queryRelations() {
+            return {
+              success: true,
+              data: [
+                relationWith({ is_current: true, title: '', position: 'CTO' }),
+              ],
+            } as never;
+          },
+        },
+      };
+      const result = await readCurrentEmployment('contact-1', deps);
+      expect(result?.jobTitle).toBe('CTO');
+    });
+
+    it('excludes past stints whose properties.is_current is false (row flag still active)', async () => {
+      const deps = {
+        ...companyDeps,
+        relationService: {
+          async queryRelations() {
+            return {
+              success: true,
+              data: [
+                // closePreviousEmployment leaves the ROW active but stamps
+                // properties.is_current=false — must not resolve as current.
+                relationWith(
+                  {
+                    is_current: false,
+                    title: 'Former Analyst',
+                    end_date: '2022-06-30',
+                  },
+                  'rel-past'
+                ),
+              ],
+            } as never;
+          },
+        },
+      };
+      const result = await readCurrentEmployment('contact-1', deps);
+      expect(result).toBeNull();
+    });
+
+    it('legacy rows without a properties.is_current key still resolve as current', async () => {
+      const deps = {
+        ...companyDeps,
+        relationService: {
+          async queryRelations() {
+            return {
+              success: true,
+              data: [relationWith({ job_title: 'Legacy Engineer' })],
+            } as never;
+          },
+        },
+      };
+      const result = await readCurrentEmployment('contact-1', deps);
+      expect(result?.jobTitle).toBe('Legacy Engineer');
+    });
+  });
+
   describe('with forceSearch: true', () => {
     it('skips the stored URL branch and builds a search query', async () => {
       const deps = makeDeps({

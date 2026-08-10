@@ -1,184 +1,123 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: EUPL-1.2
 
 /**
- * IPC Contract Validation Script
+ * IPC Contract Validation (CLI)
  *
- * Validates the complete IPC contract chain:
- * - preload.ts API definitions
- * - electron/validation/schemas.ts Zod schemas
- * - electron/handlers/*Handlers.ts handler implementations
+ * Reports drift between the renderer IPC contract and the main-process
+ * handler registry, measured against `ipc-mirror-baseline.json`.
  *
- * Catches contract mismatches that would cause runtime failures.
- *
- * Epic 3 Retrospective Action Item #3 (CRITICAL)
+ * The gate that actually blocks CI is the vitest guard
+ * `tests/unit/electron/ipc-contract-mirrors.test.ts`; both share the
+ * extraction logic in `scripts/lib/ipc-mirrors.cjs`, so they cannot disagree.
+ * This script exists for local use and for the `prep-sprint` task.
  *
  * Usage:
  *   npm run validate:ipc
+ *   npm run validate:ipc -- --update-baseline
  *
  * Exit codes:
- *   0 - All IPC contracts valid
- *   1 - Contract violations found
+ *   0 - no new drift, and the baseline is current
+ *   1 - new drift, or the baseline lists violations that are already fixed
  */
 
 const fs = require('fs');
-const path = require('path');
+const {
+  BASELINE_FILE,
+  compareToBaseline,
+  extractDeclaredChannels,
+  extractRegisteredChannels,
+  findUnservedChannels,
+  readBaseline,
+} = require('./lib/ipc-mirrors.cjs');
 
-// ANSI colors
 const colors = {
   reset: '\x1b[0m',
   red: '\x1b[31m',
   green: '\x1b[32m',
   yellow: '\x1b[33m',
   cyan: '\x1b[36m',
+  dim: '\x1b[2m',
 };
 
-// File paths
-const PRELOAD_FILE = path.join(__dirname, '../src/main/preload.ts');
-const SCHEMAS_FILE = path.join(__dirname, '../src/electron/validation/schemas.ts');
-const HANDLERS_DIR = path.join(__dirname, '../src/electron/handlers/migrated');
-
-/**
- * Extract IPC channel definitions from preload.ts
- */
-function extractPreloadChannels() {
-  const content = fs.readFileSync(PRELOAD_FILE, 'utf8');
-  const channels = new Map();
-
-  // Pattern: window.api.<namespace>.<method> or api.<namespace>.<method>
-  // Also matches: ipcRenderer.invoke('<channel>', ...)
-  const invokePattern = /ipcRenderer\.invoke\(['"]([^'"]+)['"]/g;
-  const matches = content.matchAll(invokePattern);
-
-  for (const match of matches) {
-    const channel = match[1];
-    channels.set(channel, {
-      file: 'preload.ts',
-      line: content.substring(0, match.index).split('\n').length
-    });
-  }
-
-  return channels;
+function updateBaseline() {
+  const channels = findUnservedChannels().map((v) => v.channel);
+  const existing = fs.existsSync(BASELINE_FILE)
+    ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'))
+    : {};
+  existing.unservedChannels = channels;
+  fs.writeFileSync(BASELINE_FILE, `${JSON.stringify(existing, null, 2)}\n`);
+  console.log(
+    `${colors.green}✓${colors.reset} Baseline updated: ${channels.length} unserved channels recorded.`
+  );
+  console.log(
+    `${colors.dim}  Review the diff — every entry is a feature that fails silently.${colors.reset}`
+  );
 }
 
-/**
- * Extract schema definitions from schemas.ts
- */
-function extractSchemas() {
-  const content = fs.readFileSync(SCHEMAS_FILE, 'utf8');
-  const schemas = new Map();
-
-  // Pattern: export const <name>Schema = z.object(...)
-  const schemaPattern = /export\s+const\s+(\w+Schema)\s*=/g;
-  const matches = content.matchAll(schemaPattern);
-
-  for (const match of matches) {
-    const schemaName = match[1];
-    schemas.set(schemaName, {
-      file: 'schemas.ts',
-      line: content.substring(0, match.index).split('\n').length
-    });
+function main() {
+  if (process.argv.includes('--update-baseline')) {
+    updateBaseline();
+    return 0;
   }
 
-  return schemas;
-}
+  console.log(`${colors.cyan}IPC Contract Validation${colors.reset}\n`);
 
-/**
- * Extract IPC handler registrations
- */
-function extractHandlers() {
-  const handlers = new Map();
+  const declared = extractDeclaredChannels();
+  const registered = extractRegisteredChannels();
+  const unserved = findUnservedChannels();
+  const { added, removed } = compareToBaseline();
 
-  // Read all handler files
-  const files = fs.readdirSync(HANDLERS_DIR)
-    .filter(f => f.endsWith('Handlers.ts'));
+  console.log(
+    `  renderer contract : ${declared.size} channels declared`
+  );
+  console.log(`  main process      : ${registered.size} channels registered`);
+  console.log(
+    `  unserved          : ${unserved.length} (baseline: ${readBaseline().length})\n`
+  );
 
-  for (const file of files) {
-    const filePath = path.join(HANDLERS_DIR, file);
-    const content = fs.readFileSync(filePath, 'utf8');
+  if (added.length === 0 && removed.length === 0) {
+    console.log(
+      `${colors.green}✓ No new IPC drift.${colors.reset} ${colors.dim}${unserved.length} known violations remain — see ${BASELINE_FILE.split('/').pop()}.${colors.reset}\n`
+    );
+    return 0;
+  }
 
-    // Pattern: ipcMain.handle('<channel>', ...)
-    const handlePattern = /ipcMain\.handle\(['"]([^'"]+)['"]/g;
-    const matches = content.matchAll(handlePattern);
-
-    for (const match of matches) {
-      const channel = match[1];
-      handlers.set(channel, {
-        file,
-        line: content.substring(0, match.index).split('\n').length
-      });
+  if (added.length > 0) {
+    console.log(
+      `${colors.red}✗ NEW channels declared with no handler${colors.reset}`
+    );
+    console.log(
+      `${colors.dim}  Calling these returns { success:false, code:'IPC_ERROR' } — silent failure.${colors.reset}`
+    );
+    const locations = new Map(unserved.map((v) => [v.channel, v.location]));
+    for (const channel of added) {
+      console.log(`    ${channel}  ${colors.dim}${locations.get(channel)}${colors.reset}`);
     }
+    console.log(
+      `\n${colors.dim}  Fix: register a handler (src/electron/CLAUDE.md, 5-step ritual)`
+    );
+    console.log(
+      `  or delete the declaration from src/renderer/src/ipc/operations/.${colors.reset}\n`
+    );
   }
 
-  return handlers;
+  if (removed.length > 0) {
+    console.log(
+      `${colors.yellow}✗ Baseline lists violations that are already fixed${colors.reset}`
+    );
+    for (const channel of removed) {
+      console.log(`    ${channel}`);
+    }
+    console.log(
+      `\n${colors.dim}  Remove them from the baseline in this change — run:`
+    );
+    console.log(
+      `  npm run validate:ipc -- --update-baseline${colors.reset}\n`
+    );
+  }
+
+  return 1;
 }
 
-/**
- * Validate IPC contract consistency
- */
-function validateContracts() {
-  console.log(`${colors.cyan}═══════════════════════════════════════════════════${colors.reset}`);
-  console.log(`${colors.cyan}   IPC Contract Validation${colors.reset}`);
-  console.log(`${colors.cyan}═══════════════════════════════════════════════════${colors.reset}\n`);
-
-  const preloadChannels = extractPreloadChannels();
-  const schemas = extractSchemas();
-  const handlers = extractHandlers();
-
-  console.log(`${colors.cyan}ℹ${colors.reset} Found ${preloadChannels.size} preload channels`);
-  console.log(`${colors.cyan}ℹ${colors.reset} Found ${schemas.size} Zod schemas`);
-  console.log(`${colors.cyan}ℹ${colors.reset} Found ${handlers.size} registered handlers\n`);
-
-  let hasErrors = false;
-
-  // Check 1: Every preload channel has a handler
-  console.log(`${colors.yellow}▸${colors.reset} Validating preload → handler mappings...`);
-
-  for (const [channel, location] of preloadChannels) {
-    if (!handlers.has(channel)) {
-      hasErrors = true;
-      console.log(`  ${colors.red}✗ Missing handler${colors.reset} for channel: ${channel}`);
-      console.log(`    Defined in: ${location.file}:${location.line}`);
-    }
-  }
-
-  if (!hasErrors) {
-    console.log(`  ${colors.green}✓${colors.reset} All preload channels have handlers\n`);
-  } else {
-    console.log('');
-  }
-
-  // Check 2: Every handler has a preload channel
-  console.log(`${colors.yellow}▸${colors.reset} Validating handler → preload mappings...`);
-
-  let orphanCount = 0;
-  for (const [channel, location] of handlers) {
-    if (!preloadChannels.has(channel)) {
-      orphanCount++;
-      console.log(`  ${colors.yellow}⚠${colors.reset} Orphan handler (no preload): ${channel}`);
-      console.log(`    Defined in: ${location.file}:${location.line}`);
-    }
-  }
-
-  if (orphanCount === 0) {
-    console.log(`  ${colors.green}✓${colors.reset} All handlers exposed via preload\n`);
-  } else {
-    console.log(`  ${colors.yellow}ℹ${colors.reset} Found ${orphanCount} orphan handlers (may be internal)\n`);
-  }
-
-  // Summary
-  console.log(`${colors.cyan}═══════════════════════════════════════════════════${colors.reset}`);
-
-  if (hasErrors) {
-    console.log(`${colors.red}✗ IPC contract validation FAILED${colors.reset}`);
-    console.log(`${colors.cyan}═══════════════════════════════════════════════════${colors.reset}\n`);
-    return false;
-  } else {
-    console.log(`${colors.green}✓ All IPC contracts are valid!${colors.reset}`);
-    console.log(`${colors.cyan}═══════════════════════════════════════════════════${colors.reset}\n`);
-    return true;
-  }
-}
-
-// Run validation
-const success = validateContracts();
-process.exit(success ? 0 : 1);
+process.exit(main());

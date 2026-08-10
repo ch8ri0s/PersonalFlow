@@ -198,59 +198,6 @@ export interface IntelligenceDirectOperations {
  */
 export interface RelationshipIntelligenceOperations {
   /**
-   * Get overall network health metrics
-   * Channel: relationship:getNetworkHealth
-   */
-  getNetworkHealth: (params: {
-    userId?: string;
-    includeSegments?: boolean;
-    includeRecommendations?: boolean;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get network trends over time
-   * Channel: relationship:getNetworkTrends
-   */
-  getNetworkTrends: (params: {
-    userId?: string;
-    timeframe?: string;
-    granularity?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get the network graph for visualization
-   * Channel: relationship:getNetworkGraph
-   */
-  getNetworkGraph: (params: {
-    contactId?: string;
-    depth?: number;
-    includeCompanies?: boolean;
-    minStrength?: number;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get influence metrics for a specific contact
-   * Channel: relationship:getInfluenceMetrics
-   */
-  getInfluenceMetrics: (contactId: string) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get influence benchmark data for a contact
-   * Channel: relationship:getInfluenceBenchmark
-   */
-  getInfluenceBenchmark: (contactId: string) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get connection recommendations
-   * Channel: relationship:getConnectionRecommendations
-   */
-  getConnectionRecommendations: (params: {
-    contactId?: string;
-    limit?: number;
-    criteria?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
    * Get engagement suggestions for maintaining relationships
    * Channel: relationship:getEngagementSuggestions
    */
@@ -258,27 +205,6 @@ export interface RelationshipIntelligenceOperations {
     limit?: number;
     urgency?: string;
   }) => Promise<ServiceResult<EngagementSuggestion[]>>;
-
-  /**
-   * Update the status of a recommendation
-   * Channel: relationship:updateRecommendationStatus
-   */
-  updateRecommendationStatus: (params: {
-    recommendationId: string;
-    status: string;
-    timestamp?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get interaction timeline for a contact
-   * Channel: relationship:getInteractionTimeline
-   */
-  getInteractionTimeline: (params: {
-    contactId: string;
-    startDate?: string;
-    endDate?: string;
-    interactionTypes?: string[];
-  }) => Promise<ServiceResult<unknown>>;
 }
 
 // =============================================================================

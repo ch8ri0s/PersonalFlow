@@ -21,7 +21,7 @@
  *   1 - new drift, or the baseline lists violations that are already fixed
  */
 
-const fs = require('fs');
+const fs = require('node:fs');
 const {
   BASELINE_FILE,
   compareToBaseline,

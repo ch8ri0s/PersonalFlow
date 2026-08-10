@@ -23,8 +23,8 @@
  * `tests/unit/electron/ipc-contract-mirrors.test.ts` (CI gate).
  */
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const OPERATIONS_DIR = path.join(
@@ -49,8 +49,16 @@ function isTemplateMarker(channel) {
 }
 
 /** Trailing prose punctuation on a `Channel:` marker is not part of the name. */
+const TRAILING_PUNCTUATION = '.,;)';
 function normalizeChannel(channel) {
-  return channel.replace(/[.,;)]+$/, '');
+  // Scanned rather than matched with /[.,;)]+$/: an anchored one-or-more
+  // quantifier backtracks super-linearly on adversarial input, and a plain
+  // scan is both linear and easier to read.
+  let end = channel.length;
+  while (end > 0 && TRAILING_PUNCTUATION.includes(channel[end - 1])) {
+    end -= 1;
+  }
+  return channel.slice(0, end);
 }
 
 function walkSourceFiles(dir, acc = []) {
@@ -60,7 +68,7 @@ function walkSourceFiles(dir, acc = []) {
       if (!/node_modules|__tests__|__mocks__|\.git/.test(full)) {
         walkSourceFiles(full, acc);
       }
-    } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+    } else if (/\.tsx?$/.test(entry.name) && !entry.name.includes('.test.')) {
       acc.push(full);
     }
   }
@@ -84,7 +92,11 @@ function extractDeclaredChannels() {
       .readFileSync(path.join(OPERATIONS_DIR, file), 'utf8')
       .split('\n');
     lines.forEach((line, i) => {
-      const match = line.match(/^\s*\*\s*Channel:\s*(\S+)/);
+      // Trim first so the pattern can be anchored on `*` with no leading
+      // variable-length whitespace group to backtrack over.
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('*')) return;
+      const match = trimmed.match(/^\*\s*Channel:\s*(\S+)/);
       if (!match) return;
       const channel = normalizeChannel(match[1]);
       if (isTemplateMarker(channel)) return;

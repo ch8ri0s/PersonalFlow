@@ -13,11 +13,13 @@ import {
   lookupContact,
   updateContact,
   checkDuplicate,
+  CONSENT_REQUIRED_MESSAGE,
 } from '../utils/api-client.js';
 import {
   computeUpdatePreview,
   normalizeStoredContact,
   matchedDisplayName,
+  isCaptureBlocked,
 } from './popup-logic.js';
 
 // DOM references
@@ -49,6 +51,23 @@ function showState(stateName) {
   Object.entries(states).forEach(([name, el]) => {
     el.hidden = name !== stateName;
   });
+  // Retry is meaningful for transient failures only; `showCaptureBlocked()`
+  // re-hides it after calling us.
+  const retry = document.getElementById('btn-retry');
+  if (retry) retry.hidden = false;
+}
+
+/**
+ * Show PersonalFLOW's deliberate refusal to capture contacts (no in-app
+ * consent yet). Distinct from a generic failure in two ways the user can act
+ * on: the copy says exactly where to go, and Retry is hidden — retrying can
+ * never succeed until the user allows capture in the app.
+ */
+function showCaptureBlocked() {
+  errorMessage.textContent = CONSENT_REQUIRED_MESSAGE;
+  showState('error');
+  const retry = document.getElementById('btn-retry');
+  if (retry) retry.hidden = true;
 }
 
 /**
@@ -134,7 +153,15 @@ async function handleProfileResult(data) {
   currentContactData = data;
   populateProfileForm(data);
 
-  const matched = await resolveMatchedContact(data);
+  const { matched, blocked } = await resolveMatchedContact(data);
+
+  // The very first knowledge-graph call already told us capture is refused —
+  // say so now instead of letting the user fill in a form that cannot save.
+  if (blocked) {
+    showCaptureBlocked();
+    return;
+  }
+
   if (matched) {
     enterUpdateMode(matched, data);
   }
@@ -144,34 +171,40 @@ async function handleProfileResult(data) {
 
 /**
  * Look up an existing contact for the captured profile — by canonical
- * LinkedIn URL first (authoritative), falling back to name. Returns the
- * matched contact or null; lookup failures fall through to the create flow.
+ * LinkedIn URL first (authoritative), falling back to name.
+ *
+ * Returns `{ matched, blocked }`: `matched` is the existing contact or null
+ * (lookup failures fall through to the create flow), and `blocked` is true
+ * only when PersonalFLOW refused for lack of capture consent — a deliberate
+ * refusal that must surface, not degrade silently into "no match".
  */
 async function resolveMatchedContact(data) {
   if (data.linkedin_url) {
     try {
       const check = await checkDuplicate(data.linkedin_url);
+      if (isCaptureBlocked(check)) return { matched: null, blocked: true };
       if (check.exists && check.contact?.id) {
-        return check.contact;
+        return { matched: check.contact, blocked: false };
       }
     } catch {
       // Duplicate check failed — fall back to normal create flow
     }
-    return null;
+    return { matched: null, blocked: false };
   }
 
   if (data.first_name && data.last_name) {
     try {
       const lookup = await lookupContact(data.first_name, data.last_name);
+      if (isCaptureBlocked(lookup)) return { matched: null, blocked: true };
       if (lookup.found && lookup.contact?.id) {
-        return lookup.contact;
+        return { matched: lookup.contact, blocked: false };
       }
     } catch {
       // Lookup failed — fall back to normal create flow
     }
   }
 
-  return null;
+  return { matched: null, blocked: false };
 }
 
 /**
@@ -399,6 +432,10 @@ function normalizeContactMethods(contactData) {
 /** PUT an update to the matched contact and show the outcome. */
 async function saveExistingContact(contactData) {
   const result = await updateContact(existingContactId, contactData);
+  if (isCaptureBlocked(result)) {
+    showCaptureBlocked();
+    return;
+  }
   if (result.success) {
     successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
     // Clear the match so the finally-block `setUpdateMode(!!existingContactId)`
@@ -415,6 +452,13 @@ async function saveExistingContact(contactData) {
 /** Map a create/check response to the right success / update / error state. */
 function handleCreateResult(result, contactData) {
   const fullName = `${contactData.first_name} ${contactData.last_name}`;
+
+  // Checked FIRST: a refusal must never be reported as a generic save
+  // failure, and must never be queued as if the app were offline.
+  if (isCaptureBlocked(result)) {
+    showCaptureBlocked();
+    return;
+  }
 
   if (result.queued) {
     successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
@@ -461,7 +505,9 @@ async function handleBatchSave() {
     const selected = getSelectedContacts();
     const result = await sendBatchContacts(selected, 'skip');
 
-    if (result.success) {
+    if (isCaptureBlocked(result)) {
+      showCaptureBlocked();
+    } else if (result.success) {
       const imported = result.data.imported || 0;
       const skipped = result.data.skipped || 0;
       successMessage.textContent = `${imported} saved, ${skipped} skipped.`;
@@ -524,7 +570,9 @@ document
         delete contactData.phone;
       }
       const result = await sendContact(contactData, 'create_anyway');
-      if (result.success) {
+      if (isCaptureBlocked(result)) {
+        showCaptureBlocked();
+      } else if (result.success) {
         successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
         showState('success');
       } else {

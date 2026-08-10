@@ -16,6 +16,51 @@ import {
 } from './constants.js';
 
 /**
+ * Machine-readable refusal code the app returns (HTTP 403) when the user has
+ * not explicitly allowed Chrome-extension contact capture in PersonalFLOW.
+ * Must stay in sync with `CAPTURE_CONSENT_REQUIRED_CODE` in
+ * src/plugins/linkedin/server/captureConsentGate.ts.
+ *
+ * This is a DELIBERATE refusal, not an offline blip: it will never succeed on
+ * retry until the user acts, so nothing that hits it is queued for sync.
+ */
+export const CONSENT_REQUIRED_CODE = 'consent_required';
+
+/** Actionable copy shown to the user whenever capture is refused. */
+export const CONSENT_REQUIRED_MESSAGE =
+  'PersonalFLOW has not been allowed to capture LinkedIn contacts yet. ' +
+  'Open PersonalFLOW → Settings → Integrations → LinkedIn to allow contact capture.';
+
+/** True when an HTTP response + parsed body is the app's consent refusal. */
+export function isConsentRefusal(response, payload) {
+  return response?.status === 403 && payload?.code === CONSENT_REQUIRED_CODE;
+}
+
+/**
+ * Uniform refusal object. Every caller returns this shape so the popup can
+ * branch on one flag instead of sniffing status codes, and so no code path
+ * mistakes a refusal for a transient failure worth queueing.
+ */
+function consentRefusal(extra = {}) {
+  return {
+    success: false,
+    consent_required: true,
+    code: CONSENT_REQUIRED_CODE,
+    error: CONSENT_REQUIRED_MESSAGE,
+    ...extra,
+  };
+}
+
+/** Parse a JSON body defensively — a refusal must never throw. */
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+}
+
+/**
  * Get the configured port from storage (default: 8080)
  */
 async function getPort() {
@@ -193,7 +238,11 @@ export async function sendContact(contactData, duplicateHandling = 'check') {
         duplicate_handling: duplicateHandling,
       }),
     });
-    return await response.json();
+    const payload = await readJson(response);
+    // Refused for lack of consent: surface it, do NOT queue and do NOT fall
+    // back to the deep link — the app is reachable and said no on purpose.
+    if (isConsentRefusal(response, payload)) return consentRefusal();
+    return payload;
   }
 
   // Fallback: deep link for single contact
@@ -217,7 +266,10 @@ export async function sendBatchContacts(
         duplicate_handling: duplicateHandling,
       }),
     });
-    return await response.json();
+    const payload = await readJson(response);
+    // Deliberate refusal — never queue it for a retry that cannot succeed.
+    if (isConsentRefusal(response, payload)) return consentRefusal();
+    return payload;
   }
 
   // No HTTP — queue contacts and launch app via deep link
@@ -255,7 +307,11 @@ export async function lookupContact(firstName, lastName) {
       `/lookup?${params.toString()}`,
       { method: 'GET' }
     );
-    return await response.json();
+    const payload = await readJson(response);
+    if (isConsentRefusal(response, payload)) {
+      return consentRefusal({ found: false });
+    }
+    return payload;
   } catch {
     return { found: false };
   }
@@ -279,7 +335,9 @@ export async function updateContact(contactId, contactData) {
       body: JSON.stringify(contactData),
     }
   );
-  return await response.json();
+  const payload = await readJson(response);
+  if (isConsentRefusal(response, payload)) return consentRefusal();
+  return payload;
 }
 
 /**
@@ -295,7 +353,11 @@ export async function checkDuplicate(linkedinUrl) {
       `/check?linkedin_url=${encodeURIComponent(linkedinUrl)}`,
       { method: 'GET' }
     );
-    return await response.json();
+    const payload = await readJson(response);
+    if (isConsentRefusal(response, payload)) {
+      return consentRefusal({ exists: false });
+    }
+    return payload;
   } catch {
     return { exists: false };
   }
@@ -375,6 +437,18 @@ export async function syncQueue() {
     return { synced: 0, error: 'PersonalFLOW not connected' };
 
   const result = await sendBatchContacts(queue, 'skip');
+
+  // Capture is refused on purpose. Keep the queue (the user may allow capture
+  // later) but report the refusal instead of a generic "Sync failed", and let
+  // the caller stop treating this as a retryable transport error.
+  if (result.consent_required) {
+    return {
+      synced: 0,
+      consent_required: true,
+      error: CONSENT_REQUIRED_MESSAGE,
+    };
+  }
+
   if (result.success && !result.queued) {
     // Clear queue on successful sync
     await chrome.storage.local.set({ [STORAGE_KEYS.QUEUE]: [] });

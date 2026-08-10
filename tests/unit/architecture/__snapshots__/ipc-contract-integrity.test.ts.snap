@@ -348,6 +348,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "system:isServiceReady",
   "system:openExternal",
   "tag:list",
+  "tag:search",
   "version:check",
   "version:download",
   "version:getInfo",

@@ -29,7 +29,7 @@ export interface DmaConsentSnapshot {
  * grantedAt + 365d). When `linkedInLifetimeMs` is not provided, the
  * expiry is simply grantedAt + 365d.
  *
- * TODO(59.1-spike): reconcile with LinkedIn's real consent lifetime once
+ * BLOCKED[SPIKE-LIVE-CONFIRM]: reconcile with LinkedIn's real consent lifetime once
  * the AC1 spike (docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md)
  * records it.
  */

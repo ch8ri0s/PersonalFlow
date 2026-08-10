@@ -219,8 +219,9 @@ export function isIdentifiableConnection(
  * Derive a stable `remote_id` for a connection. CONNECTIONS's exact schema
  * does not confirm a bare per-connection id field (spike doc's "Not
  * confirmed" list covers neither a profile URL nor a stable ID field at
- * all) — this is a design decision made HERE, not one of the two spike
- * TODOs: prefer the normalized LinkedIn profile URL when present (a 1:1
+ * all) — this is a design decision made HERE, not one of the two
+ * BLOCKED[SPIKE-LIVE-CONFIRM] items: prefer the normalized LinkedIn profile
+ * URL when present (a 1:1
  * identity key), else fall back to a deterministic hash of
  * (first name + last name + connected-on). The hash fallback is inherently
  * weaker (two different people who share a name AND connected the same day

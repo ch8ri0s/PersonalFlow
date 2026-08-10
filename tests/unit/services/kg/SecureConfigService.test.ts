@@ -383,7 +383,7 @@ describe('SecureConfigService', () => {
 
       // Next call should hit keystore again
       await service.getOAuthConfig('google');
-      expect(vi.mocked(keychain.getPassword).mock.calls.length).toBe(
+      expect(vi.mocked(keychain.getPassword).mock.calls).toHaveLength(
         callCountBefore + 1
       );
     });

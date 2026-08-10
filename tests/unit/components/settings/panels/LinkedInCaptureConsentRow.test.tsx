@@ -146,7 +146,7 @@ describe('LinkedInCaptureConsentRow', () => {
 
   it('opening the dialog alone does not grant anything', async () => {
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
 
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-allow'));
 
@@ -158,7 +158,7 @@ describe('LinkedInCaptureConsentRow', () => {
 
   it('discloses exactly what the extension reads before granting', async () => {
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-allow'));
 
     const dialog = screen.getByTestId('linkedin-capture-consent-dialog');
@@ -181,7 +181,7 @@ describe('LinkedInCaptureConsentRow', () => {
 
   it('cancelling the dialog grants nothing', async () => {
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-allow'));
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-cancel'));
 
@@ -193,7 +193,7 @@ describe('LinkedInCaptureConsentRow', () => {
 
   it('confirming the dialog grants and flips the row to allowed', async () => {
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-allow'));
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-confirm'));
 
@@ -208,7 +208,7 @@ describe('LinkedInCaptureConsentRow', () => {
   it('revoking re-closes the row without any dialog', async () => {
     stored = { granted: true, granted_at: '2026-07-01T00:00:00Z' };
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-revoke'));
+    await screen.findByTestId('linkedin-capture-consent-revoke');
 
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-revoke'));
 
@@ -223,7 +223,7 @@ describe('LinkedInCaptureConsentRow', () => {
   it('surfaces an error and stays closed when the grant fails', async () => {
     setShouldFail = true;
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-allow'));
     fireEvent.click(screen.getByTestId('linkedin-capture-consent-confirm'));
 
@@ -239,7 +239,7 @@ describe('LinkedInCaptureConsentRow', () => {
 
   it('gives the icon-only-free action buttons accessible names', async () => {
     render(<LinkedInCaptureConsentRow />);
-    await waitFor(() => screen.getByTestId('linkedin-capture-consent-allow'));
+    await screen.findByTestId('linkedin-capture-consent-allow');
 
     expect(
       screen.getByTestId('linkedin-capture-consent-allow')

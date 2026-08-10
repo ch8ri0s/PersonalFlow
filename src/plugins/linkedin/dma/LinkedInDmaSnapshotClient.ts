@@ -24,7 +24,7 @@
  * page could come back empty before the documented "No data found" error
  * arrives, which would seal a truncated snapshot as `complete`. Treat this
  * branch as part of the same live-response reconciliation the two
- * TODO(59.1-spike-live-confirm) constants in `dmaSnapshotConstants.ts` need —
+ * BLOCKED[SPIKE-LIVE-CONFIRM] constants in `dmaSnapshotConstants.ts` need —
  * confirm against a real multi-page CONNECTIONS pull whether an intermediate
  * empty page can ever occur before the explicit error.
  */
@@ -41,7 +41,7 @@ import {
 
 /**
  * One element of `elements[0].snapshotData` — a CONNECTIONS record.
- * TODO(59.1-spike-live-confirm): field keys are inferred (see
+ * BLOCKED[SPIKE-LIVE-CONFIRM]: field keys are inferred (see
  * `DMA_CONNECTIONS_FIELD_KEYS`); the shape below is deliberately a loose bag
  * rather than a strict interface so an unrecognized-but-present key from a
  * real response is never dropped (59.3 needs the full raw record).
@@ -114,7 +114,7 @@ export class DmaForbiddenError extends Error {
  * Why this guard exists (the failure it prevents is silent, not loud): every
  * recognized key in `dmaSnapshotConstants.ts` is INFERRED from a sibling
  * PROFILE-domain sample and has never been confirmed against a live
- * CONNECTIONS response (`TODO(59.1-spike-live-confirm)`). If those key strings
+ * CONNECTIONS response (`BLOCKED[SPIKE-LIVE-CONFIRM]`). If those key strings
  * are wrong, `deriveRemoteId` reads `undefined` for every field, falls back to
  * `generateDedupeKey('||')` — a truthy, CONSTANT sha256 — and hands the SAME
  * `remote_id` back for every connection. `contact_source_records` upserts on
@@ -201,7 +201,7 @@ async function safeText(response: Response): Promise<string> {
  *     member who self-attested wrongly) -> {@link DmaForbiddenError}.
  * Every other status stays the generic transient/other failure 59.2 handles.
  *
- * TODO(59.1-spike-live-confirm): refine 403 further by BODY TEXT once a real
+ * BLOCKED[SPIKE-LIVE-CONFIRM]: refine 403 further by BODY TEXT once a real
  * refusal response exists — LinkedIn's 403 body may distinguish "not in an
  * eligible region" from "product access not granted" from "scope missing",
  * which would let the UI name the actual remedy instead of offering both.
@@ -272,7 +272,7 @@ function assertRecognizedConnectionSchema(data: RawDmaConnection[]): void {
     'LinkedIn DMA CONNECTIONS schema mismatch: not one record on the first page carries a recognized field key. ' +
       `Expected one of: ${describeKeys(RECOGNIZED_CONNECTION_KEYS)}; got: ${describeKeys(observedKeys)}. ` +
       'Reconcile DMA_CONNECTIONS_FIELD_KEYS in src/plugins/linkedin/dma/dmaSnapshotConstants.ts ' +
-      '(TODO(59.1-spike-live-confirm)) against the observed keys above, then re-run the pull. ' +
+      '(BLOCKED[SPIKE-LIVE-CONFIRM]) against the observed keys above, then re-run the pull. ' +
       'The run was aborted before persisting anything, because every connection would otherwise ' +
       'have collapsed onto one constant remote_id.',
     observedKeys.slice(0, MAX_OBSERVED_KEYS)

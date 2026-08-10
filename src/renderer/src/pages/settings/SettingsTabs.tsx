@@ -151,14 +151,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
         </TabsContent>
 
         <TabsContent value="ai" data-testid="page-settings-ai-panel">
-          <AISettingsPanel
-            settings={settings}
-            onSettingsChange={(changes) => {
-              updateSettings(changes as Partial<Settings>);
-            }}
-            onShowMessage={showMessage}
-            onManagePrompts={() => setShowPromptModal(true)}
-          />
+          <AISettingsPanel onManagePrompts={() => setShowPromptModal(true)} />
         </TabsContent>
 
         <TabsContent

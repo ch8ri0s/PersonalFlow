@@ -77,7 +77,6 @@ describe('useSettings', () => {
         contactsPerPage: 20,
         companiesPerPage: 20,
         showColumnStats: true,
-        aiModel: 'embedded',
         debugTraces: false,
         opikEnabled: false,
       });

@@ -20,7 +20,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
-import { loadToolGate } from './consent';
+import { loadToolGate, readMcpEnabled } from './consent';
 import type { ToolCategory, ToolGate } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 
@@ -97,17 +97,24 @@ async function main(): Promise<void> {
   console.error('PersonalFLOW MCP Server starting...');
   const services = await headlessInit(cliDbPath);
 
-  // Phase 1.5: Check mcp_enabled setting
+  // Phase 1.5: Master gate — `mcp_enabled` (Settings → Integrations → AI
+  // Agent Access). FAIL CLOSED: seeded default is disabled, and if the
+  // setting cannot be read at all we refuse to serve rather than guess.
+  let mcpEnabled = false;
   try {
-    const settings = await (services.settingsService as any).loadSettings();
-    if (settings?.mcp_enabled === false) {
-      console.error(
-        'PersonalFLOW MCP server is disabled. Enable it in Settings → Integrations → AI Agent Access.'
-      );
-      process.exit(1);
-    }
-  } catch {
-    // If settings can't be read (e.g., first run), default to enabled
+    mcpEnabled = await readMcpEnabled(services.settingsService);
+  } catch (err) {
+    console.error(
+      'PersonalFLOW MCP server: unable to read the mcp_enabled setting — refusing to serve.',
+      err instanceof Error ? err.message : err
+    );
+    process.exit(1);
+  }
+  if (!mcpEnabled) {
+    console.error(
+      'PersonalFLOW MCP server is disabled. Enable it in Settings → Integrations → AI Agent Access.'
+    );
+    process.exit(1);
   }
 
   // Phase 1.6: Load per-category tool consent (Settings → AI Agent Access)

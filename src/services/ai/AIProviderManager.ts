@@ -32,6 +32,7 @@ import {
   type LLMRegistryChatPort,
 } from './helpers/AIProviderHelpers';
 import { getAIConfigDefaults } from '../../config/ai.config';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../shared/featureFlags';
 import type { SettingsService } from '../kg/SettingsService';
 
 /**
@@ -131,8 +132,17 @@ export class AIProviderManager {
       const result = await this.settingsService.getSetting('ai.mode');
       if (result.success && typeof result.data === 'string') {
         const value = result.data as AIMode;
-        if (value === 'local' || value === 'cloud' || value === 'ollama') {
+        if (
+          value === 'local' ||
+          value === 'ollama' ||
+          (value === 'cloud' && CLOUD_AI_PROVIDERS_ENABLED)
+        ) {
           this.config.mode = value;
+        } else if (value === 'cloud') {
+          // Cloud tier disabled (CLOUD_AI_PROVIDERS_ENABLED=false): a stored
+          // 'cloud' mode fails closed to 'local' — never route to a cloud
+          // provider on the strength of a leftover setting.
+          this.config.mode = 'local';
         }
       }
     } catch {

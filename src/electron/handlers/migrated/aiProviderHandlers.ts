@@ -12,6 +12,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';
 import { logger } from '../../../utils/logger';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../shared/featureFlags';
 import { getSharedAuditLogService } from './privacyHandlers';
 
 const VALID_PROVIDERS = ['anthropic', 'openai', 'mistral'] as const;
@@ -196,7 +197,13 @@ async function hasExternalFallback(
     // Ollama not available
   }
 
-  // Check cloud providers (key + global consent)
+  // Check cloud providers (key + global consent). While the cloud tier is
+  // disabled (CLOUD_AI_PROVIDERS_ENABLED=false) a stored cloud key is
+  // unreachable at runtime, so it must NOT count as a fallback that would
+  // allow deleting the local model (fail closed).
+  if (!CLOUD_AI_PROVIDERS_ENABLED) {
+    return { available: false };
+  }
   try {
     const secureConfig = getSecureConfigService(services);
     if (!secureConfig) return { available: false };
@@ -241,6 +248,14 @@ export function registerAiProviderHandlers(
     schema: saveApiKeySchema,
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
+      // Cloud tier disabled: refuse to store new cloud API keys (the renderer
+      // no longer offers this UI; enforce it in the main process too).
+      if (!CLOUD_AI_PROVIDERS_ENABLED) {
+        return {
+          success: false,
+          error: 'CLOUD_AI_PROVIDERS_DISABLED',
+        };
+      }
       const secureConfig = getSecureConfigService(services);
       if (!secureConfig) {
         return {
@@ -371,6 +386,15 @@ export function registerAiProviderHandlers(
         connected: boolean;
         model_name?: string;
         error?: string;
+      }
+
+      // Cloud tier disabled: never contact a cloud endpoint, not even for a
+      // connection test (fail closed).
+      if (!CLOUD_AI_PROVIDERS_ENABLED) {
+        return {
+          success: false,
+          error: 'CLOUD_AI_PROVIDERS_DISABLED',
+        };
       }
 
       try {

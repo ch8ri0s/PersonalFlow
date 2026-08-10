@@ -15,6 +15,16 @@ import { errorResponse } from './utils';
 
 export type ToolCategory = 'read' | 'write' | 'delete';
 
+/** Setting key for the master MCP switch (Settings → AI Agent Access). */
+export const MCP_ENABLED_SETTING_KEY = 'mcp_enabled';
+
+/**
+ * Default for `mcp_enabled` when the setting row is missing: DISABLED.
+ * Must match the seeded default in
+ * `src/services/kg/settings/appSettings/mcpConsentDefaults.ts`.
+ */
+export const MCP_ENABLED_DEFAULT = false;
+
 /** Setting key backing each tool category. */
 export const CONSENT_SETTING_KEYS: Record<ToolCategory, string> = {
   read: 'mcp_allow_read',
@@ -47,6 +57,29 @@ function coerceConsentValue(raw: unknown, fallback: boolean): boolean {
     if (inner === true || inner === false) return inner;
   }
   return fallback;
+}
+
+/**
+ * Read the master `mcp_enabled` switch. Unlike the per-category consent reads
+ * below, this gate FAILS CLOSED:
+ *
+ * - stored `true` (raw boolean or `{ value: true }`) → enabled
+ * - stored `false` or row missing (`data: null`)     → disabled (the seeded
+ *   default is disabled — see `MCP_ENABLED_DEFAULT`)
+ * - unreadable (unsuccessful ServiceResult or thrown error) → THROWS. The
+ *   caller must refuse to serve rather than guess: MCP exposes the whole
+ *   contact graph, so "settings unavailable" is never "enabled".
+ */
+export async function readMcpEnabled(
+  settingsService: SettingsService
+): Promise<boolean> {
+  const result = await settingsService.getSetting(MCP_ENABLED_SETTING_KEY);
+  if (!result?.success) {
+    throw new Error(
+      `Unable to read the '${MCP_ENABLED_SETTING_KEY}' setting — refusing to serve (fail closed)`
+    );
+  }
+  return coerceConsentValue(result.data, MCP_ENABLED_DEFAULT);
 }
 
 async function readConsent(

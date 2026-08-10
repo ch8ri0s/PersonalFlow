@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
+import { CLOUD_AI_PROVIDERS_ENABLED } from '../../../../../shared/featureFlags';
 import { aiClient, settingsClient } from '../../../ipc/clients';
 import { useLocalModelDownload } from './useLocalModelDownload';
 import {
@@ -26,8 +27,15 @@ import type {
 
 type ShowMessage = (type: 'info' | 'error' | 'success', text: string) => void;
 
-function isAIMode(value: unknown): value is AIMode {
-  return value === 'local' || value === 'cloud' || value === 'ollama';
+/**
+ * Modes the UI may enter. While `CLOUD_AI_PROVIDERS_ENABLED` is false a
+ * stored `ai.mode === 'cloud'` is NOT selectable — it resolves to the default
+ * ('local'), mirroring the backend's fail-closed resolution in
+ * LLMProviderRegistry / AIProviderManager.
+ */
+function isSelectableAIMode(value: unknown): value is AIMode {
+  if (value === 'local' || value === 'ollama') return true;
+  return value === 'cloud' && CLOUD_AI_PROVIDERS_ENABLED;
 }
 
 function isProviderName(value: unknown): value is ProviderName {
@@ -72,6 +80,8 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
   });
 
   const loadProviderStatus = useCallback(async () => {
+    // Cloud tier hidden — never query key status or masked keys.
+    if (!CLOUD_AI_PROVIDERS_ENABLED) return;
     try {
       const result = (await aiClient.hasApiKey()) as any;
       if (!result?.success || !result.data) return;
@@ -130,7 +140,7 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
       const result = (await settingsClient.getAll()) as any;
       if (!result?.success || !result.data) return;
       const d = result.data;
-      if (isAIMode(d['ai.mode'])) setMode(d['ai.mode']);
+      if (isSelectableAIMode(d['ai.mode'])) setMode(d['ai.mode']);
       if (isProviderName(d['ai.cloudProvider'])) {
         setCloudProvider(d['ai.cloudProvider']);
       }
@@ -182,15 +192,20 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
     t,
   });
 
+  // While the cloud tier is hidden, a stored cloud key is unreachable at
+  // runtime, so it must not surface anywhere (migration banner) nor count as
+  // a fallback that would allow deleting the local model.
   const hasAnyCloudKey =
-    providers.anthropic.hasKey ||
-    providers.openai.hasKey ||
-    providers.mistral.hasKey;
+    CLOUD_AI_PROVIDERS_ENABLED &&
+    (providers.anthropic.hasKey ||
+      providers.openai.hasKey ||
+      providers.mistral.hasKey);
   const canDeleteLocalModel =
     localModelInstalled &&
     (ollamaRunning || (cloudConsented && hasAnyCloudKey));
   const fallbackProvider = useMemo(() => {
     if (ollamaRunning) return 'Ollama';
+    if (!CLOUD_AI_PROVIDERS_ENABLED) return '';
     if (providers.anthropic.hasKey) return t(PROVIDER_LABELS.anthropic);
     if (providers.openai.hasKey) return t(PROVIDER_LABELS.openai);
     if (providers.mistral.hasKey) return t(PROVIDER_LABELS.mistral);
@@ -220,7 +235,7 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
 
   const handleModeChange = useCallback(
     async (value: string) => {
-      if (!isAIMode(value) || value === mode) return;
+      if (!isSelectableAIMode(value) || value === mode) return;
       if (value === 'cloud' && !cloudConsented) {
         setPendingMode(value);
         setCloudConfirmOpen(true);

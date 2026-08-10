@@ -676,11 +676,7 @@
       },
       "aiModel": {
         "title": "Modèle IA",
-        "description": "Choisissez votre fournisseur et modèle IA"
-      },
-      "apiKey": {
-        "title": "Clé API",
-        "description": "Configurez votre clé API de fournisseur IA externe"
+        "description": "Consultez le modèle d'IA local intégré"
       },
       "prompts": {
         "title": "Gestion des prompts",
@@ -992,13 +988,11 @@
     },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "aiProvider": "Fournisseur d'IA",
     "localModel": "Modèle Local",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
     "useLocalModel": "Utiliser le modèle local",
     "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
-    "apiKey": "Clé API",
     "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
     "clearModelCache": "Vider le cache du modèle",
     "availableModels": "Modèles disponibles",
@@ -1108,7 +1102,6 @@
     "customizePreferences": "Personnalisez vos préférences d'application",
     "aiSettings": "Paramètres IA et Automatisation",
     "modelSelection": "Sélection du Modèle",
-    "apiConfiguration": "Configuration API",
     "modelCache": "Cache du Modèle",
     "clearCache": "Vider le Cache",
     "cacheCleared": "Cache vidé avec succès",
@@ -1189,17 +1182,7 @@
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
     "installedLocalModel": "Modèle Local Installé :",
-    "enhancedLocalModel": "Modèle Local Amélioré",
     "builtInLocalModel": "Modèle local intégré pour les tâches IA",
-    "openaiApiExternal": "Utilisez votre propre clé API OpenAI (les paramètres seront enregistrés après un test réussi)",
-    "enterApiKey": "Entrez votre clé API",
-    "apiKeySavedNotVerified": "API key saved. Validation is not yet available — the key will be verified on first use.",
-    "apiKeySecureNote": "Requis pour les modèles externes. Votre clé API est stockée de manière sécurisée et cryptée.",
-    "apiKeySaved": "Clé API enregistrée",
-    "showApiKey": "Afficher la clé API",
-    "hideApiKey": "Masquer la clé API",
-    "testingConnection": "Test de Connexion...",
-    "testAndSave": "Tester et Enregistrer",
     "customizeAiProcessing": "Personnalisez la façon dont l'IA traite vos données",
     "modifyPrompts": "Modifiez les prompts pour l'analyse de contacts, la classification des e-mails et d'autres fonctionnalités IA",
     "managePrompts": "Gérer les Prompts",
@@ -2565,7 +2548,6 @@
     "searchTags": "Rechercher des étiquettes...",
     "createCustomTag": "Créer une étiquette personnalisée...",
     "enterFirstAndLastName": "Entrez le prénom et le nom",
-    "enterApiKey": "Entrez votre clé API",
     "enterPromptTemplate": "Entrez votre modèle de prompt avec mise en forme enrichie...",
     "askAiAnything": "Posez-moi n'importe quelle question sur vos données CRM...",
     "enterCustomDescription": "Entrez une description personnalisée...",
@@ -3206,11 +3188,11 @@
       "community": "Halo communautaire"
     },
     "hint": {
-      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en \u00e9vidence ses connexions",
+      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en évidence ses connexions",
       "dismiss": "Fermer l'indice"
     },
     "isolate": {
-      "hint": "Affichage des connexions d'un n\u0153ud \u2014 cliquez sur l'arri\u00e8re-plan pour tout afficher"
+      "hint": "Affichage des connexions d'un nœud — cliquez sur l'arrière-plan pour tout afficher"
     },
     "error": {
       "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."

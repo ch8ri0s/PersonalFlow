@@ -16,6 +16,10 @@ import {
   resetLinkedinApiToken,
 } from './server/linkedinApiServer';
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
+import {
+  ExtensionCaptureConsentGate,
+  registerExtensionCaptureConsentHandlers,
+} from './extensionCaptureConsent';
 import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
 import { generateDedupeKey } from '../../utils/hashUtils';
 import { LinkedInDmaService } from './dma/LinkedInDmaService';
@@ -31,6 +35,30 @@ import { LinkedInDmaSnapshotRepository } from '../../repositories/LinkedInDmaSna
 import { LinkedInDmaLifecycleEventRepository } from '../../repositories/LinkedInDmaLifecycleEventRepository';
 
 const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
+
+/**
+ * Settings key holding the trust-on-first-use pin: the Chrome extension IDs
+ * this install has approved to request an API session token. An array of
+ * strings; empty/absent means "nothing pinned yet — the next extension to ask
+ * claims the pin".
+ *
+ * PF_LINKEDIN_EXTENSION_IDS, when set, overrides this entirely (see
+ * `evaluateExtensionOrigin` in ./server/linkedinApiServer.ts).
+ */
+export const LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY =
+  'linkedin_extension_allowed_ids';
+
+/**
+ * Renderer event fired when an extension OTHER than the pinned one asks for a
+ * token and is refused. Payload: `{ extensionId }`.
+ *
+ * NOTE: event channels must also be listed in `VALID_EVENT_CHANNELS`
+ * (src/main/preload/helpers/channels.ts) before the renderer can subscribe —
+ * that, and the approve/deny UI, are a deliberate follow-up. Emission here is
+ * harmless until then (webContents.send with no listener).
+ */
+export const LINKEDIN_EXTENSION_APPROVAL_REQUIRED_EVENT =
+  'linkedin:extension-approval-required';
 
 /**
  * LinkedIn plugin — loads LinkedIn service, HTTP server routes, IPC handlers,
@@ -52,11 +80,43 @@ export class LinkedInPlugin implements Plugin {
    * automatic pulls. */
   private _dmaScheduler: LinkedInDmaSnapshotScheduler | null = null;
   private registeredChannels: string[] = [];
+  /**
+   * Warm in-memory copy of the TOFU pin list. The HTTP router reads this
+   * synchronously while writing a response, so it cannot await settings.
+   */
+  private approvedExtensionIds: string[] = [];
+  /**
+   * Explicit `linkedin_extension_capture` opt-in gate. Seeded FALSE and only
+   * ever raised by an in-app grant — the HTTP capture routes read it
+   * synchronously (see `LinkedinApiHandlers.isCaptureConsentGranted`).
+   */
+  private captureConsentGate: ExtensionCaptureConsentGate | null = null;
 
   async onLoad(ctx: PluginContext): Promise<void> {
     this.context = ctx;
 
     logger.info('LinkedIn plugin loading...');
+
+    // Load the extension pin BEFORE routes are registered — a request that
+    // arrives with an empty cache would otherwise be treated as "first".
+    await this.loadApprovedExtensionIds(ctx);
+
+    // Hydrate the capture-consent gate BEFORE routes are registered, for the
+    // same reason. hydrate() is a pure read: it NEVER writes a consent record,
+    // and it leaves the gate closed on any failure.
+    const captureConsentGate = new ExtensionCaptureConsentGate(
+      ctx.entityService
+    );
+    this.captureConsentGate = captureConsentGate;
+    try {
+      await captureConsentGate.hydrate();
+    } catch (error) {
+      // Fail closed — capture stays refused until the user opts in again.
+      logger.warn(
+        'LinkedIn plugin: could not read extension capture consent; capture stays disabled',
+        { error: error instanceof Error ? error.message : 'unknown' }
+      );
+    }
 
     // Build LinkedInService using context-provided services
     this._linkedInService = new LinkedInService(ctx);
@@ -105,6 +165,29 @@ export class LinkedInPlugin implements Plugin {
           ? (contactId: string, captureData: Record<string, unknown>) =>
               ctx.captureReconciler!.reconcileCapture(contactId, captureData)
           : null,
+        // Trust-on-first-use extension pinning: the first chrome-extension://
+        // origin to fetch a session token is remembered; any other extension
+        // is refused and surfaced to the renderer for approval.
+        getApprovedExtensionIds: () => this.approvedExtensionIds,
+        // Explicit opt-in gate for every knowledge-graph-touching route.
+        // /health and /auth stay open so the extension can still report
+        // status and explain the refusal.
+        isCaptureConsentGranted: () => captureConsentGate.isGranted(),
+        recordApprovedExtensionId: (extensionId: string) =>
+          this.recordApprovedExtensionId(ctx, extensionId),
+        onExtensionApprovalRequired: (extensionId: string) => {
+          void Promise.resolve(
+            ctx.electron.sendToRenderer(
+              LINKEDIN_EXTENSION_APPROVAL_REQUIRED_EVENT,
+              { extensionId }
+            )
+          ).catch((error: unknown) => {
+            logger.warn(
+              'LinkedIn plugin: failed to emit extension approval event',
+              { error: error instanceof Error ? error.message : 'unknown' }
+            );
+          });
+        },
       })
     );
 
@@ -114,6 +197,16 @@ export class LinkedInPlugin implements Plugin {
       ctx.ipcFactory,
       linkedInService,
       ctx
+    );
+
+    // In-app opt-in surface for the capture consent (Settings → Integrations
+    // → LinkedIn). These two channels are the ONLY way `granted: true` is ever
+    // written for `linkedin_extension_capture`.
+    this.registeredChannels.push(
+      ...registerExtensionCaptureConsentHandlers(
+        ctx.ipcFactory,
+        captureConsentGate
+      )
     );
 
     // Register deep link handler for com.personalflow.app://linkedin/import
@@ -147,7 +240,8 @@ export class LinkedInPlugin implements Plugin {
         ctx.db
       );
       const scheduler = new LinkedInDmaSnapshotScheduler({
-        pull: () => dmaService.pullConnectionsSnapshot({ trigger: 'scheduled' }),
+        pull: () =>
+          dmaService.pullConnectionsSnapshot({ trigger: 'scheduled' }),
         getStatus: () => dmaService.getDmaStatus(),
         getConsent: () => getDmaConsent(ctx.entityService),
         checkEligibility: () => checkDmaEligibility(ctx.settingsService),
@@ -193,6 +287,78 @@ export class LinkedInPlugin implements Plugin {
     logger.info(
       `LinkedIn plugin loaded — ${this.registeredChannels.length} IPC channels registered`
     );
+  }
+
+  /**
+   * Hydrate the TOFU pin cache from settings. A read failure degrades to an
+   * empty pin list (i.e. the next extension to ask claims the pin) rather
+   * than locking the extension out of a working install — a settings hiccup
+   * must not break contact capture.
+   */
+  private async loadApprovedExtensionIds(ctx: PluginContext): Promise<void> {
+    this.approvedExtensionIds = [];
+    try {
+      const result = await ctx.settingsService.getSetting(
+        LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY
+      );
+      if (result?.success && Array.isArray(result.data)) {
+        this.approvedExtensionIds = (result.data as unknown[])
+          .filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0
+          )
+          .map((id) => id.trim());
+      }
+    } catch (error) {
+      logger.warn(
+        'LinkedIn plugin: could not read approved extension IDs; falling back to trust-on-first-use',
+        { error: error instanceof Error ? error.message : 'unknown' }
+      );
+    }
+  }
+
+  /**
+   * Pin an extension ID. The in-memory cache is updated first and
+   * synchronously — the very next request may arrive before the settings
+   * write resolves, and it must already see the new pin.
+   */
+  private recordApprovedExtensionId(
+    ctx: PluginContext,
+    extensionId: string
+  ): void {
+    if (!extensionId || this.approvedExtensionIds.includes(extensionId)) return;
+
+    this.approvedExtensionIds = [...this.approvedExtensionIds, extensionId];
+    const value = [...this.approvedExtensionIds];
+
+    void Promise.resolve(
+      ctx.settingsService.setSetting({
+        key: LINKEDIN_EXTENSION_ALLOWED_IDS_SETTING_KEY,
+        value,
+        category: 'integrations',
+      })
+    )
+      .then((result) => {
+        if (result?.success === false) {
+          logger.warn(
+            'LinkedIn plugin: failed to persist approved extension ID',
+            { extension_id: extensionId }
+          );
+          return;
+        }
+        logger.info(
+          'LinkedIn plugin: pinned Chrome extension ID (trust on first use)',
+          { extension_id: extensionId }
+        );
+      })
+      .catch((error: unknown) => {
+        logger.warn(
+          'LinkedIn plugin: failed to persist approved extension ID',
+          {
+            extension_id: extensionId,
+            error: error instanceof Error ? error.message : 'unknown',
+          }
+        );
+      });
   }
 
   async onUnload(): Promise<void> {
@@ -243,6 +409,13 @@ export class LinkedInPlugin implements Plugin {
     this._dmaConnector = null;
     this._dmaScheduler = null;
     this.registeredChannels = [];
+    // The pin itself lives in settings; only the warm cache is dropped, and
+    // onLoad re-hydrates it before any route is served again.
+    this.approvedExtensionIds = [];
+    // Same for consent: the Consent entity survives, the warm boolean does
+    // not — a reloaded plugin re-reads it and stays closed until it does.
+    this.captureConsentGate?.reset();
+    this.captureConsentGate = null;
     this.context = null;
 
     logger.info('LinkedIn plugin unloaded');

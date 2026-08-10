@@ -707,6 +707,335 @@ describe('linkedinApiServer', () => {
         );
       });
     });
+
+    describe('trust-on-first-use extension pinning', () => {
+      const ORIGINAL_ENV = process.env.PF_LINKEDIN_EXTENSION_IDS;
+
+      /**
+       * Handlers wired the way src/plugins/linkedin/index.ts wires them: a
+       * warm in-memory pin list read synchronously, a recorder that appends
+       * to it, and an approval-required notifier.
+       */
+      function createPinningHandlers(initialPinned: string[] = []) {
+        const pinned = [...initialPinned];
+        const recordApprovedExtensionId = vi.fn((id: string) => {
+          if (!pinned.includes(id)) pinned.push(id);
+        });
+        const onExtensionApprovalRequired = vi.fn();
+        return {
+          pinned,
+          recordApprovedExtensionId,
+          onExtensionApprovalRequired,
+          handlers: {
+            createContact: mockCreateContact,
+            searchByLinkedinUrl: mockSearchByLinkedinUrl,
+            searchByName: mockSearchByName,
+            updateContact: mockUpdateContact,
+            getApprovedExtensionIds: () => pinned,
+            recordApprovedExtensionId,
+            onExtensionApprovalRequired,
+          },
+        };
+      }
+
+      function requestAuth(origin: string | undefined, handlers: any) {
+        const req = createMockIncoming('GET', '/api/linkedin/auth', origin);
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/auth');
+        routeLinkedinApi(req as any, res as any, url, handlers);
+        return res;
+      }
+
+      beforeEach(() => {
+        delete process.env.PF_LINKEDIN_EXTENSION_IDS;
+      });
+
+      afterEach(() => {
+        if (ORIGINAL_ENV === undefined) {
+          delete process.env.PF_LINKEDIN_EXTENSION_IDS;
+        } else {
+          process.env.PF_LINKEDIN_EXTENSION_IDS = ORIGINAL_ENV;
+        }
+      });
+
+      it('pins the first extension to ask and hands it the token', () => {
+        const ctx = createPinningHandlers();
+
+        const res = requestAuth('chrome-extension://firstExt', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(JSON.parse(res.getBody()).token).toBe(getLinkedinApiToken());
+        expect(ctx.recordApprovedExtensionId).toHaveBeenCalledWith('firstExt');
+        expect(ctx.pinned).toEqual(['firstExt']);
+        expect(ctx.onExtensionApprovalRequired).not.toHaveBeenCalled();
+      });
+
+      it('refuses a DIFFERENT extension with 403, no token, and an approval event', () => {
+        const ctx = createPinningHandlers();
+        requestAuth('chrome-extension://firstExt', ctx.handlers);
+        ctx.recordApprovedExtensionId.mockClear();
+
+        const res = requestAuth('chrome-extension://rogueExt', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        const body = JSON.parse(res.getBody());
+        expect(body.success).toBe(false);
+        expect(body.token).toBeUndefined();
+        expect(body.error).toBe(
+          'Forbidden: this Chrome extension is not approved for this PersonalFLOW install'
+        );
+        expect(ctx.onExtensionApprovalRequired).toHaveBeenCalledWith(
+          'rogueExt'
+        );
+        // The rogue extension must not steal or share the pin.
+        expect(ctx.recordApprovedExtensionId).not.toHaveBeenCalled();
+        expect(ctx.pinned).toEqual(['firstExt']);
+      });
+
+      it('keeps serving the already-pinned extension on later requests', () => {
+        const ctx = createPinningHandlers(['firstExt']);
+
+        const res = requestAuth('chrome-extension://firstExt', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(JSON.parse(res.getBody()).token).toBe(getLinkedinApiToken());
+        // Already pinned — no duplicate write, no approval prompt.
+        expect(ctx.recordApprovedExtensionId).not.toHaveBeenCalled();
+        expect(ctx.onExtensionApprovalRequired).not.toHaveBeenCalled();
+        expect(ctx.pinned).toEqual(['firstExt']);
+      });
+
+      it('lets PF_LINKEDIN_EXTENSION_IDS win: the env id is served and never pinned', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'opsPinnedExt';
+        const ctx = createPinningHandlers();
+
+        const res = requestAuth(
+          'chrome-extension://opsPinnedExt',
+          ctx.handlers
+        );
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(JSON.parse(res.getBody()).token).toBe(getLinkedinApiToken());
+        expect(ctx.recordApprovedExtensionId).not.toHaveBeenCalled();
+        expect(ctx.pinned).toEqual([]);
+      });
+
+      it('lets PF_LINKEDIN_EXTENSION_IDS win: a TOFU-pinned id is refused when env excludes it', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'opsPinnedExt';
+        const ctx = createPinningHandlers(['firstExt']);
+
+        const res = requestAuth('chrome-extension://firstExt', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).token).toBeUndefined();
+        // Env refusals raise no approval prompt — approving in-app could not
+        // change the outcome while the env var is authoritative.
+        expect(ctx.onExtensionApprovalRequired).not.toHaveBeenCalled();
+      });
+
+      it('still refuses a web-page origin with 403 and raises no approval prompt', () => {
+        const ctx = createPinningHandlers();
+
+        const res = requestAuth('https://evil.com', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).error).toBe(
+          'Forbidden: only Chrome extensions may request auth tokens'
+        );
+        expect(ctx.onExtensionApprovalRequired).not.toHaveBeenCalled();
+        expect(ctx.recordApprovedExtensionId).not.toHaveBeenCalled();
+      });
+
+      it('still refuses a request with no Origin header with 403', () => {
+        const ctx = createPinningHandlers();
+
+        const res = requestAuth(undefined, ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).token).toBeUndefined();
+        expect(ctx.onExtensionApprovalRequired).not.toHaveBeenCalled();
+      });
+
+      it('behaves exactly as before when the pinning deps are absent', () => {
+        const legacyHandlers = {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        };
+
+        const first = requestAuth('chrome-extension://extA', legacyHandlers);
+        const second = requestAuth('chrome-extension://extB', legacyHandlers);
+
+        expect(first.getStatusCode()).toBe(200);
+        expect(JSON.parse(first.getBody()).token).toBe(getLinkedinApiToken());
+        expect(second.getStatusCode()).toBe(200);
+        expect(JSON.parse(second.getBody()).token).toBe(getLinkedinApiToken());
+      });
+
+      it('falls into pinning (not allow-all) when the pin read throws', () => {
+        const recordApprovedExtensionId = vi.fn();
+        const handlers = {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+          getApprovedExtensionIds: () => {
+            throw new Error('settings unavailable');
+          },
+          recordApprovedExtensionId,
+        };
+
+        const res = requestAuth('chrome-extension://extA', handlers);
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(recordApprovedExtensionId).toHaveBeenCalledWith('extA');
+      });
+
+      it('treats a non-array pin list as "nothing pinned yet"', () => {
+        const recordApprovedExtensionId = vi.fn();
+        const handlers = {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+          getApprovedExtensionIds: () => 'corrupt' as unknown as string[],
+          recordApprovedExtensionId,
+        };
+
+        const res = requestAuth('chrome-extension://extA', handlers);
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(recordApprovedExtensionId).toHaveBeenCalledWith('extA');
+      });
+
+      it('refuses cleanly when no approval notifier is wired', () => {
+        const handlers = {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+          getApprovedExtensionIds: () => ['firstExt'],
+        };
+
+        const res = requestAuth('chrome-extension://rogueExt', handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).token).toBeUndefined();
+      });
+
+      it('refuses an extension Origin with an empty id', () => {
+        const ctx = createPinningHandlers();
+
+        const res = requestAuth('chrome-extension://', ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).error).toBe(
+          'Forbidden: only Chrome extensions may request auth tokens'
+        );
+        expect(ctx.recordApprovedExtensionId).not.toHaveBeenCalled();
+      });
+
+      it('does not let a throwing host hook break the auth route', () => {
+        const handlers = {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+          getApprovedExtensionIds: () => [],
+          recordApprovedExtensionId: () => {
+            throw new Error('settings write blew up');
+          },
+        };
+
+        const res = requestAuth('chrome-extension://extA', handlers);
+
+        expect(res.getStatusCode()).toBe(200);
+        expect(JSON.parse(res.getBody()).token).toBe(getLinkedinApiToken());
+      });
+
+      it('strips a path segment from a crafted extension Origin before comparing', () => {
+        const ctx = createPinningHandlers(['firstExt']);
+
+        const res = requestAuth(
+          'chrome-extension://rogueExt/../firstExt',
+          ctx.handlers
+        );
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(ctx.onExtensionApprovalRequired).toHaveBeenCalledWith(
+          'rogueExt'
+        );
+      });
+
+      it('does not echo CORS origin to a non-pinned extension', () => {
+        const ctx = createPinningHandlers(['firstExt']);
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/health',
+          'chrome-extension://rogueExt'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/health');
+
+        routeLinkedinApi(req as any, res as any, url, ctx.handlers);
+
+        expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
+      });
+
+      it('refuses an authenticated write route from a non-pinned extension holding a valid token', () => {
+        const ctx = createPinningHandlers(['firstExt']);
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/check?linkedin_url=https://linkedin.com/in/test',
+          'chrome-extension://rogueExt',
+          { 'x-pf-token': getLinkedinApiToken() }
+        );
+        const res = createMockRes();
+        const url = new URL(
+          'http://localhost:8080/api/linkedin/check?linkedin_url=https://linkedin.com/in/test'
+        );
+
+        routeLinkedinApi(req as any, res as any, url, ctx.handlers);
+
+        expect(res.getStatusCode()).toBe(403);
+        expect(JSON.parse(res.getBody()).error).toBe(
+          'Forbidden: this Chrome extension is not approved for this PersonalFLOW install'
+        );
+        expect(mockSearchByLinkedinUrl).not.toHaveBeenCalled();
+      });
+
+      it('still serves authenticated routes to the pinned extension', async () => {
+        mockSearchByLinkedinUrl.mockResolvedValue(null);
+        const ctx = createPinningHandlers(['firstExt']);
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/check?linkedin_url=https://linkedin.com/in/test',
+          'chrome-extension://firstExt',
+          { 'x-pf-token': getLinkedinApiToken() }
+        );
+        const res = createMockRes();
+        const url = new URL(
+          'http://localhost:8080/api/linkedin/check?linkedin_url=https://linkedin.com/in/test'
+        );
+
+        const handled = routeLinkedinApi(
+          req as any,
+          res as any,
+          url,
+          ctx.handlers
+        );
+        // The check route resolves asynchronously — let it settle.
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(handled).toBe(true);
+        expect(res.getStatusCode()).toBe(200);
+        expect(JSON.parse(res.getBody())).toEqual({ exists: false });
+        expect(mockSearchByLinkedinUrl).toHaveBeenCalledWith(
+          'https://linkedin.com/in/test'
+        );
+      });
+    });
   });
 
   describe('handleNameLookup', () => {

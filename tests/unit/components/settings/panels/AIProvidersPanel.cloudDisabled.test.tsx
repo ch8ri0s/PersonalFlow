@@ -15,7 +15,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 // Required: this project uses the classic JSX transform, so `React` must be
 // in scope even though it is not referenced by name.
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import AIProvidersPanel from '../../../../../src/renderer/src/components/settings/panels/AIProvidersPanel';
 
 // ── Mocks ──
@@ -105,33 +105,27 @@ describe('AIProvidersPanel — cloud tier disabled', () => {
   it('offers only the two local modes and no Cloud option', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId(`${TEST_ID}-mode-selector`)).toBeTruthy()
-    );
+    await screen.findByTestId(`${TEST_ID}-mode-selector`);
 
-    expect(screen.queryByTestId(`${TEST_ID}-mode-option-local`)).toBeTruthy();
-    expect(screen.queryByTestId(`${TEST_ID}-mode-option-ollama`)).toBeTruthy();
+    expect(screen.getByTestId(`${TEST_ID}-mode-option-local`)).toBeTruthy();
+    expect(screen.getByTestId(`${TEST_ID}-mode-option-ollama`)).toBeTruthy();
     expect(screen.queryByTestId(`${TEST_ID}-mode-option-cloud`)).toBeNull();
   });
 
   it('renders no Cloud section', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId(`${TEST_ID}-mode-selector`)).toBeTruthy()
-    );
+    await screen.findByTestId(`${TEST_ID}-mode-selector`);
 
     expect(screen.queryByTestId(`${TEST_ID}-section-cloud`)).toBeNull();
-    expect(screen.queryByTestId(`${TEST_ID}-section-local`)).toBeTruthy();
-    expect(screen.queryByTestId(`${TEST_ID}-section-ollama`)).toBeTruthy();
+    expect(screen.getByTestId(`${TEST_ID}-section-local`)).toBeTruthy();
+    expect(screen.getByTestId(`${TEST_ID}-section-ollama`)).toBeTruthy();
   });
 
   it('never queries cloud key status, even though keys are stored', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId(`${TEST_ID}-mode-selector`)).toBeTruthy()
-    );
+    await screen.findByTestId(`${TEST_ID}-mode-selector`);
 
     // Not merely hidden in the DOM — the panel must not ask about cloud keys
     // at all while the tier is disabled.
@@ -144,9 +138,7 @@ describe('AIProvidersPanel — cloud tier disabled', () => {
     // the banner while the cloud tier is enabled.
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId(`${TEST_ID}-mode-selector`)).toBeTruthy()
-    );
+    await screen.findByTestId(`${TEST_ID}-mode-selector`);
 
     expect(screen.queryByTestId(`${TEST_ID}-migration-banner`)).toBeNull();
   });
@@ -156,9 +148,7 @@ describe('AIProvidersPanel — cloud tier disabled', () => {
 
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId(`${TEST_ID}-mode-selector`)).toBeTruthy()
-    );
+    await screen.findByTestId(`${TEST_ID}-mode-selector`);
 
     // A leftover 'cloud' setting must not select a mode the UI cannot show,
     // mirroring the fail-closed resolution in LLMProviderRegistry.

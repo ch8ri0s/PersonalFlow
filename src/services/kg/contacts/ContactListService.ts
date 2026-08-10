@@ -162,7 +162,14 @@ export class ContactListService extends BaseServiceDB {
             ),
             COALESCE(
               (
-                SELECT json_extract(r.properties, '$.position')
+                -- Fix (export-drift train): '$.title' is the canonical
+                -- works_at title key; '$.position' / '$.job_title' are
+                -- legacy fallbacks. NULLIF skips the canonical writer's ''.
+                SELECT COALESCE(
+                  NULLIF(json_extract(r.properties, '$.title'), ''),
+                  NULLIF(json_extract(r.properties, '$.position'), ''),
+                  json_extract(r.properties, '$.job_title')
+                )
                 FROM entities c JOIN relations r ON r.to_entity_id = c.id
                 WHERE r.from_entity_id = e.id AND r.relation_type = 'works_at'
                   AND r.is_current = 1 AND c.is_current = 1 AND c.type = 'Company'

@@ -62,10 +62,10 @@ export interface TypeCompatibilityRule {
  * - Cycle detection in hierarchical relationships
  */
 export class RelationshipValidator extends BaseService {
-  private typeCompatibilityRules: Map<string, TypeCompatibilityRule> =
+  private readonly typeCompatibilityRules: Map<string, TypeCompatibilityRule> =
     new Map();
-  private cardinalityRules: Map<string, CardinalityRule> = new Map();
-  private customValidators: Map<string, ValidationRule[]> = new Map();
+  private readonly cardinalityRules: Map<string, CardinalityRule> = new Map();
+  private readonly customValidators: Map<string, ValidationRule[]> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipValidator', db as any);
@@ -571,7 +571,10 @@ export class RelationshipValidator extends BaseService {
           const errors: string[] = [];
           const props = context.properties || {};
 
-          if (!props.job_title && !props.position) {
+          // Fix (export-drift train): `title` is the canonical works_at
+          // title key (CompanyRelationManager) — its presence must not
+          // trigger the missing-title warning.
+          if (!props.title && !props.job_title && !props.position) {
             errors.push(
               'Employment relationship missing job_title or position. ' +
                 'Consider adding this information for clarity.'

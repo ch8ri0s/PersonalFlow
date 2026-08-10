@@ -234,9 +234,11 @@ function transformToEmployment(
     relationId: relation.id,
     companyId: relation.to_entity_id || companyEntity?.id || '',
     companyName: companyEntity?.name || companyProps.name || 'Unknown Company',
+    // Fix (export-drift train): `title` is the canonical works_at title key
+    // (CompanyRelationManager) — it must win over the legacy fallbacks.
     position:
-      relationProps.position ||
       relationProps.title ||
+      relationProps.position ||
       relationProps.job_title ||
       undefined,
     startDate: relationProps.start_date || undefined,

@@ -18,13 +18,14 @@
  *
  * Persistence is pinned twice: the row appears in the contacts list (live
  * kg:change-driven refresh) AND survives a full renderer reload (DB truth,
- * not optimistic UI). Exactly ONE row must exist for the name — the global
- * add path routes through FormVariant's workflow create AND AppLayout's
- * handleContactCreated (AppLayout.tsx:177-228), which issues a SECOND
- * dataService create after FormVariant already created the contact; if that
- * second create ever materializes a duplicate row instead of being
- * dedup-intercepted, the toHaveCount(1) assertions here fail — that is a
- * product bug, not a test to loosen.
+ * not optimistic UI). Exactly ONE row must exist for the name — FormVariant's
+ * workflow create is the ONLY create on this path; AppLayout's
+ * handleContactCreated is a post-create notification (close only). It used
+ * to issue a SECOND dataService create (double-submit bug, fixed
+ * 2026-08-10); if a duplicate row or the old "Error creating contact from
+ * topbar" console errors ever reappear, the toHaveCount(1) assertions and
+ * the afterEach console monitor here fail — that is a product bug, not a
+ * test to loosen.
  *
  * @tags @regression @navigation @accessibility @keyboard
  */
@@ -36,6 +37,11 @@ const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
   /Download the React DevTools/,
   /React does not recognize/,
+  // Playwright's page.evaluate (used here for the focus probes and the
+  // post-reload persistence read-back) trips the app's CSP violation
+  // reporter with blockedURI "eval" — test-harness noise, not a product
+  // CSP regression. Same ignore as workflows/bulk-operations.spec.ts:83.
+  /CSP Violation Detected.*blockedURI: eval/,
 ];
 
 /**
@@ -66,18 +72,11 @@ test.describe('Keyboard-Only CRUD @regression @navigation @keyboard', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  // PRODUCT BUG (CONFIRMED on CI 2026-08-09, upgrading the spec header's
-  // suspicion): the global/topbar create path DOUBLE-SUBMITS. FormVariant's
-  // useFormSubmitHandler creates the contact (transformed payload), then
-  // AppLayout.handleContactCreated re-creates via the legacy dataService
-  // path with the RAW form shape — whose empty email row fails backend Zod:
-  // "Invalid request parameters: streamlined_data.emails.0.address: Invalid
-  // email" + "Error creating contact from topbar" land in the console and
-  // trip the afterEach monitor (4 errors). The contact count stays 1 only
-  // because the duplicate create FAILS validation. Fix: drop the redundant
-  // re-create in AppLayout.handleContactCreated (AppLayout.tsx:177-228),
-  // keep refetch+close like ContactModals.handleCreateSubmit. Un-fixme then.
-  test.fixme('creates a contact end-to-end using only the keyboard (Cmd/Ctrl+K palette → /create contact → form → Enter)', async ({
+  // Fixed 2026-08-10: AppLayout.handleContactCreated no longer re-creates
+  // via the legacy dataService path — it is a post-create notification
+  // (close only; FormVariant owns creation). The toHaveCount(1) assertions
+  // below are the regression pin for the double-submit.
+  test('creates a contact end-to-end using only the keyboard (Cmd/Ctrl+K palette → /create contact → form → Enter)', async ({
     mainWindow,
   }) => {
     // Initial navigation to the contacts page (page-object click) — the

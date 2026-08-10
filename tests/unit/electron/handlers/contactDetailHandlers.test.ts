@@ -205,6 +205,48 @@ describe('contactDetailHandlers', () => {
       expect(result.data.employment[0].isCurrent).toBe(true);
     });
 
+    it('employment position prefers the canonical works_at title key over legacy keys', async () => {
+      const handler = registeredHandlers.get('contact:getDetail');
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: mockContactEntity,
+      });
+      mockServices.contactHydrationService!.hydrateContact = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: mockContactEntity });
+      mockServices.kgRelationshipService!.queryRelations = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: [
+            {
+              ...mockWorksAtRelation,
+              properties: {
+                // Canonical writer key must win over the legacy keys.
+                title: 'Chief Rocketeer',
+                position: 'Stale Position',
+                job_title: 'Stale Legacy Title',
+                start_date: '2023-01-01',
+                is_current: true,
+              },
+            },
+          ],
+        });
+      mockServices.kgEntityService!.getEntitiesByIds = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [mockCompanyEntity] });
+
+      const result = await handler.handler({
+        id: 'contact-123',
+        include_employment: true,
+        include_notes: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.employment[0].position).toBe('Chief Rocketeer');
+    });
+
     it('should include notes when requested', async () => {
       const handler = registeredHandlers.get('contact:getDetail');
 

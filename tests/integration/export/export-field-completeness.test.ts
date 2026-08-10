@@ -334,44 +334,23 @@ describe('Export field completeness (CSV + vCard)', () => {
   });
 
   /**
-   * PRODUCT BUG (GAP #3 — entity-mapper key drift, works_at title):
-   *
-   * The canonical write path stores the job title under
-   * `properties.title` on the works_at relation
-   * (src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts:260
-   * — `title: jobTitle || ''`), but ExportService reads
-   * `rel.properties?.job_title`
-   * (src/services/kg/export/ExportService.ts:341). Every contact created
-   * through ContactWorkflowService therefore exports an EMPTY "Job Title"
-   * CSV column and NO vCard TITLE line, even though the title is persisted
-   * and shown in the app (ContactHydrationService reads
-   * `position || job_title`... a second reader drifting from the writer).
-   *
-   * Runtime evidence: seeding job_title 'Chief Rocketeer' via
-   * createContact persists `{"title":"Chief Rocketeer",...}` on the
-   * works_at relation; exportToCsv emits '' for the Job Title column.
-   *
-   * `it.fails` = the assertion below states the CORRECT behavior and is
-   * expected to fail while the bug lives; when the export read path is
-   * fixed this test flips red, prompting removal of the `.fails` marker.
+   * Fixed (export-drift train): ExportService now reads the canonical
+   * `properties.title` key (with legacy `position`/`job_title` fallbacks).
    */
-  it.fails(
-    'CSV Job Title column carries the persisted works_at title (KNOWN PRODUCT BUG: title/job_title key drift)',
-    () => {
-      const { rows } = parseCsvText(csvText);
-      const alice = rows.find((r) => r['First Name'] === ALICE.first_name);
-      // Prove the value IS persisted (guards against a vacuous pin).
-      const rel = env.db
-        .prepare(
-          `SELECT properties FROM relations
+  it('CSV Job Title column carries the persisted works_at title', () => {
+    const { rows } = parseCsvText(csvText);
+    const alice = rows.find((r) => r['First Name'] === ALICE.first_name);
+    // Prove the value IS persisted (guards against a vacuous pin).
+    const rel = env.db
+      .prepare(
+        `SELECT properties FROM relations
            WHERE from_entity_id = ? AND relation_type = 'works_at' AND is_current = 1`
-        )
-        .get(aliceId) as { properties: string };
-      expect(JSON.parse(rel.properties).title).toBe(ALICE.job_title);
-      // Correct behavior: the persisted title reaches the CSV column.
-      expect(alice!['Job Title']).toBe(ALICE.job_title);
-    }
-  );
+      )
+      .get(aliceId) as { properties: string };
+    expect(JSON.parse(rel.properties).title).toBe(ALICE.job_title);
+    // Correct behavior: the persisted title reaches the CSV column.
+    expect(alice!['Job Title']).toBe(ALICE.job_title);
+  });
 
   it('CSV escapes comma, double-quote and embedded newline per RFC-4180 and round-trips exactly', () => {
     const { rows } = parseCsvText(csvText);
@@ -435,23 +414,14 @@ describe('Export field completeness (CSV + vCard)', () => {
   });
 
   /**
-   * PRODUCT BUG — same title/job_title key drift as the CSV pin above:
-   * ExportService.contactToVCard emits TITLE from the (never-written)
-   * `job_title` relation property, so no TITLE line is produced for
-   * workflow-created contacts. See the CSV fixme block for evidence and
-   * root cause (ExportService.ts:341 vs CompanyRelationManager.ts:260).
+   * Fixed (export-drift train): vCard TITLE now reads the canonical
+   * `properties.title` key — same fix as the CSV Job Title column above.
    */
-  it.fails(
-    'vCard emits a TITLE line for the current employment (KNOWN PRODUCT BUG: title/job_title key drift)',
-    () => {
-      const cards = parseVCards(vcardText);
-      const alice = findCard(
-        cards,
-        `FN:${ALICE.first_name} ${ALICE.last_name}`
-      );
-      expect(alice).toContain(`TITLE:${ALICE.job_title}`);
-    }
-  );
+  it('vCard emits a TITLE line for the current employment', () => {
+    const cards = parseVCards(vcardText);
+    const alice = findCard(cards, `FN:${ALICE.first_name} ${ALICE.last_name}`);
+    expect(alice).toContain(`TITLE:${ALICE.job_title}`);
+  });
 
   it('vCard escapes comma and newline in FN and NOTE values', () => {
     const cards = parseVCards(vcardText);
@@ -468,46 +438,29 @@ describe('Export field completeness (CSV + vCard)', () => {
   // -------------------------------------------------------------------------
 
   /**
-   * PRODUCT BUG (works_at currency axis drift):
-   *
-   * Employment currency lives in the relation's `properties.is_current`
-   * (canonical: CompanyRelationManager writes it there; ContactHydrationService
-   * and src/services/kg/CLAUDE.md read it there). ExportService instead
-   * derives `is_current` from the relation ROW soft-delete flag
-   * (src/services/kg/export/ExportService.ts:342 — `rel.is_current !== false`),
-   * so a PAST employment (properties.is_current=false, row still active)
-   * is exported as the CURRENT company/ORG.
-   *
-   * Runtime evidence: Paula has exactly one works_at relation with
-   * `properties.is_current=false` + end_date; exportToCsv emits
-   * 'Bygone Industries' in her Company column and exportToVCard emits
-   * ORG:Bygone Industries.
-   *
-   * Correct behavior asserted below: no current employment -> empty
-   * Company column and no ORG line.
+   * Fixed (export-drift train): employment currency now derives from the
+   * relation's `properties.is_current` (canonical axis); the row flag stays
+   * a soft-delete filter only.
    */
-  it.fails(
-    'past-only employment is NOT exported as current company (KNOWN PRODUCT BUG: row flag used for employment currency)',
-    async () => {
-      const csvPath = join(outDir, 'paula.csv');
-      const csvResult = await exportService.exportToCsv(
-        [paulaId],
-        ['first_name', 'company', 'job_title'],
-        csvPath
-      );
-      expect(csvResult.success).toBe(true);
-      const { rows } = parseCsvText(
-        readFileSync(csvPath, 'utf-8').replace(/^\uFEFF/, '')
-      );
-      expect(rows[0]['Company']).toBe('');
+  it('past-only employment is NOT exported as current company', async () => {
+    const csvPath = join(outDir, 'paula.csv');
+    const csvResult = await exportService.exportToCsv(
+      [paulaId],
+      ['first_name', 'company', 'job_title'],
+      csvPath
+    );
+    expect(csvResult.success).toBe(true);
+    const { rows } = parseCsvText(
+      readFileSync(csvPath, 'utf-8').replace(/^\uFEFF/, '')
+    );
+    expect(rows[0]['Company']).toBe('');
 
-      const vcfPath = join(outDir, 'paula.vcf');
-      const vcfResult = await exportService.exportToVCard([paulaId], vcfPath);
-      expect(vcfResult.success).toBe(true);
-      const paulaCard = parseVCards(readFileSync(vcfPath, 'utf-8'))[0];
-      expect(paulaCard.some((l) => l.startsWith('ORG:'))).toBe(false);
-    }
-  );
+    const vcfPath = join(outDir, 'paula.vcf');
+    const vcfResult = await exportService.exportToVCard([paulaId], vcfPath);
+    expect(vcfResult.success).toBe(true);
+    const paulaCard = parseVCards(readFileSync(vcfPath, 'utf-8'))[0];
+    expect(paulaCard.some((l) => l.startsWith('ORG:'))).toBe(false);
+  });
 
   it('exporting only non-existent ids fails loudly instead of writing an empty file', async () => {
     const result = await exportService.exportToCsv(

@@ -47,6 +47,8 @@ vi.mock(
             success: true,
             data: { connected: true },
           }),
+          // GAP #11: the engine-run gate consults this before every pass.
+          isPrivacyConsentRevoked: vi.fn().mockResolvedValue(false),
         };
       }
     },
@@ -536,6 +538,35 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 1 } });
+      expect(sendToRenderer).not.toHaveBeenCalled();
+    });
+
+    // GAP #11: a revoked Story 6-4 privacy consent for mac_contacts must gate
+    // the ENGINE run too — no pull, no upload, no broadcast — while returning
+    // a clean result so the scheduler keeps ticking (re-grant resumes).
+    it('skips the engine pass entirely when mac_contacts privacy consent is revoked', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      const isPrivacyConsentRevoked = vi.fn().mockResolvedValue(true);
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { connected: true } }),
+        isPrivacyConsentRevoked,
+      });
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+      vi.mocked(runAppleSyncOnce).mockClear();
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: false });
+      expect(isPrivacyConsentRevoked).toHaveBeenCalledTimes(1);
+      expect(runAppleSyncOnce).not.toHaveBeenCalled();
       expect(sendToRenderer).not.toHaveBeenCalled();
     });
   });

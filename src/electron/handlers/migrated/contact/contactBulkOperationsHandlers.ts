@@ -288,6 +288,21 @@ export function registerContactBulkOperationsHandlers(
       const successCount = results.filter((r) => r.success).length;
       const failedCount = results.filter((r) => !r.success).length;
 
+      // Live list views refresh via kg:change — mirrors the bulkDelete
+      // broadcast above. One event per updated contact; the renderer's
+      // subscription manager debounces the burst into a single refetch.
+      // Without this, the contacts list keeps rendering the pre-update
+      // tags until a manual reload.
+      for (const r of results) {
+        if (r.success) {
+          broadcastKgChange({
+            entityType: 'contact',
+            operation: 'updated',
+            entityId: r.id,
+          });
+        }
+      }
+
       logger.info('Bulk update tags completed', {
         total: params.contact_ids.length,
         successful: successCount,

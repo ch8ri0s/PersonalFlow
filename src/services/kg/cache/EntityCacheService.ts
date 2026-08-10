@@ -38,8 +38,8 @@ export interface CacheStats {
 }
 
 export class EntityCacheService extends BaseDatabaseService {
-  private entityCache: LRUCache<string, Entity>;
-  private contactListCache: Map<string, ContactCacheEntry> = new Map();
+  private readonly entityCache: LRUCache<string, Entity>;
+  private readonly contactListCache: Map<string, ContactCacheEntry> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('EntityCacheService', db as any);
@@ -159,7 +159,14 @@ export class EntityCacheService extends BaseDatabaseService {
           ORDER BY r.created_at DESC LIMIT 1
         ),
         current_position = (
-          SELECT json_extract(r.properties, '$.position')
+          -- Fix (export-drift train): '$.title' is the canonical works_at
+          -- title key (CompanyRelationManager); '$.position' / '$.job_title'
+          -- are legacy fallbacks. NULLIF skips the canonical writer's ''.
+          SELECT COALESCE(
+            NULLIF(json_extract(r.properties, '$.title'), ''),
+            NULLIF(json_extract(r.properties, '$.position'), ''),
+            json_extract(r.properties, '$.job_title')
+          )
           FROM entities e JOIN relations r ON r.to_entity_id = e.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'

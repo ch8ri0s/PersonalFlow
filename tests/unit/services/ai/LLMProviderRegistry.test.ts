@@ -12,7 +12,7 @@
  * - AIProviderManager completely unaffected (no imports from LLMProviderRegistry)
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 
 // ─── SDK mocks ───────────────────────────────────────────────────────────────
 

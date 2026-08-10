@@ -5,6 +5,14 @@ import AIProvidersPanel from '../../../../../src/renderer/src/components/setting
 
 // ── Mocks ──
 
+// This file covers the panel as it behaves when the cloud tier is ENABLED, so
+// the cloud UI keeps its coverage while `CLOUD_AI_PROVIDERS_ENABLED` is false
+// in production. The shipped (local-only) rendering is asserted in
+// `AIProvidersPanel.cloudDisabled.test.tsx`.
+vi.mock('../../../../../src/shared/featureFlags', () => ({
+  CLOUD_AI_PROVIDERS_ENABLED: true,
+}));
+
 const mockHasApiKey = vi.fn();
 const mockGetMaskedApiKey = vi.fn();
 const mockSaveApiKey = vi.fn();

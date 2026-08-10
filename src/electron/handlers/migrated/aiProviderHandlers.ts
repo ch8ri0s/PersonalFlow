@@ -181,29 +181,38 @@ function getSecureConfigService(
   return new SecureConfigService(services.db);
 }
 
-async function hasExternalFallback(
-  services: AiProviderHandlerServices
-): Promise<{ available: boolean; fallback_provider?: string }> {
-  // Check Ollama first
+/** True when a local Ollama daemon answers within the probe timeout. */
+async function hasOllamaFallback(): Promise<boolean> {
   try {
     const response = await globalThis.fetch('http://localhost:11434/api/tags', {
       method: 'GET',
       signal: AbortSignal.timeout(2_000),
     });
-    if (response.ok) {
-      return { available: true, fallback_provider: 'Ollama' };
-    }
+    return response.ok;
   } catch {
-    // Ollama not available
+    return false; // Ollama not available
   }
+}
 
-  // Check cloud providers (key + global consent). While the cloud tier is
-  // disabled (CLOUD_AI_PROVIDERS_ENABLED=false) a stored cloud key is
-  // unreachable at runtime, so it must NOT count as a fallback that would
-  // allow deleting the local model (fail closed).
-  if (!CLOUD_AI_PROVIDERS_ENABLED) {
-    return { available: false };
+/** True when global cloud consent has been granted. */
+async function hasCloudConsent(
+  services: AiProviderHandlerServices
+): Promise<boolean> {
+  if (!services.kgSettingsService) {
+    return false;
   }
+  const consentResult =
+    await services.kgSettingsService.getSetting('ai.cloudConsented');
+  return (
+    consentResult.success &&
+    (consentResult.data === true || consentResult.data === 'true')
+  );
+}
+
+/** First cloud provider holding both a stored key and global consent. */
+async function findCloudFallback(
+  services: AiProviderHandlerServices
+): Promise<{ available: boolean; fallback_provider?: string }> {
   try {
     const secureConfig = getSecureConfigService(services);
     if (!secureConfig) return { available: false };
@@ -211,29 +220,35 @@ async function hasExternalFallback(
       const creds = await secureConfig.getIntegrationCredentials(
         integrationId(provider)
       );
-      if (creds?.access_token) {
-        // Check global consent
-        if (services.kgSettingsService) {
-          const consentResult =
-            await services.kgSettingsService.getSetting('ai.cloudConsented');
-          if (
-            consentResult.success &&
-            (consentResult.data === true || consentResult.data === 'true')
-          ) {
-            return {
-              available: true,
-              fallback_provider:
-                provider.charAt(0).toUpperCase() + provider.slice(1),
-            };
-          }
-        }
+      if (creds?.access_token && (await hasCloudConsent(services))) {
+        return {
+          available: true,
+          fallback_provider:
+            provider.charAt(0).toUpperCase() + provider.slice(1),
+        };
       }
     }
   } catch {
     // SecureConfigService not available
   }
-
   return { available: false };
+}
+
+async function hasExternalFallback(
+  services: AiProviderHandlerServices
+): Promise<{ available: boolean; fallback_provider?: string }> {
+  if (await hasOllamaFallback()) {
+    return { available: true, fallback_provider: 'Ollama' };
+  }
+
+  // Cloud providers count only while the cloud tier is enabled. With
+  // CLOUD_AI_PROVIDERS_ENABLED=false a stored cloud key is unreachable at
+  // runtime, so it must NOT count as a fallback that would allow deleting
+  // the local model (fail closed).
+  if (!CLOUD_AI_PROVIDERS_ENABLED) {
+    return { available: false };
+  }
+  return findCloudFallback(services);
 }
 
 // ── Handler Registration ──

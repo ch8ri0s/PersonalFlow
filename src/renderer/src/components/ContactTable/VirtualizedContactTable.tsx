@@ -385,6 +385,12 @@ export const VirtualizedContactTable: React.FC<
       const UUID_RE =
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+      const openTagGraph = (centerId: string | null) => {
+        setGraphCenterEntity(centerId);
+        setGraphViewMode('tagLinked');
+        switchToGraph(location.pathname);
+      };
+
       try {
         const result = await TagService.search(tagName);
         const tagEntity = result.success
@@ -397,17 +403,35 @@ export const VirtualizedContactTable: React.FC<
         const validId =
           tagEntity?.id && UUID_RE.test(tagEntity.id) ? tagEntity.id : null;
 
-        setGraphCenterEntity(validId);
-        setGraphViewMode('tagLinked');
-        switchToGraph(location.pathname);
-      } catch {
-        // Fallback: switch to graph tag view without centering
-        setGraphCenterEntity(null);
-        setGraphViewMode('tagLinked');
-        switchToGraph(location.pathname);
+        // Tell the user when the graph could not be centred. Opening an
+        // uncentred graph silently is indistinguishable from the feature
+        // working badly, which is how this stayed broken (#743).
+        if (!validId) {
+          logger.warn('Tag click could not resolve a tag entity to centre on', {
+            tagName,
+            searchSucceeded: result.success,
+          });
+          toast.warning(tContacts('tagCenterUnavailable'));
+        }
+
+        openTagGraph(validId);
+      } catch (error) {
+        logger.error('Tag click failed to resolve tag entity', {
+          tagName,
+          error,
+        });
+        toast.warning(tContacts('tagCenterUnavailable'));
+        openTagGraph(null);
       }
     },
-    [switchToGraph, setGraphViewMode, setGraphCenterEntity, location.pathname]
+    [
+      switchToGraph,
+      setGraphViewMode,
+      setGraphCenterEntity,
+      location.pathname,
+      toast,
+      tContacts,
+    ]
   );
 
   // Get column definitions from hook

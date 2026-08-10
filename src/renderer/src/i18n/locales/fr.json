@@ -606,7 +606,8 @@
     "videoPlatforms": "Plateformes vidéo",
     "connectionNetwork": "Réseau de connexions",
     "mergeSelected": "Fusionner la sélection",
-    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner"
+    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner",
+    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés."
   },
   "settings": {
     "title": "Paramètres",

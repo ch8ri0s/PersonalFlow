@@ -45,6 +45,10 @@ const config = {
     'dist/assets/**/*',
     'node_modules/**/*',
     'src/database/migrations/**/*',
+    // MCP server (#737). Built by `build:mcp` and spawned by external MCP
+    // clients, so it must also be listed in `asarUnpack` below — an outside
+    // process cannot read a file inside app.asar.
+    'dist-mcp/**/*',
     'package.json',
     // Exclude problematic native binaries
     // NOTE: onnxruntime-node native binary MUST be included — it was previously
@@ -94,7 +98,10 @@ const config = {
     '**/*.node',
     '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
-    '**/database/migrations/**/*'
+    '**/database/migrations/**/*',
+    // Spawned by external MCP clients, which cannot read inside app.asar.
+    // `resolveMcpServerPath()` maps app.asar -> app.asar.unpacked to match.
+    'dist-mcp/**/*'
   ],
 
   // macOS specific configuration

@@ -103,7 +103,21 @@ describe('Settings Database IPC Handlers', () => {
         mockServices.kgSettingsService!.getDatabaseInfo
       ).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
+        expect.any(String),
         expect.any(String)
+      );
+
+      // Third argument is the mcp.json snippet, rendered in the main process
+      // so the settings UI never rebuilds a path or command of its own (#737).
+      const [, serverPath, configJson] = (
+        mockServices.kgSettingsService!.getDatabaseInfo as ReturnType<
+          typeof vi.fn
+        >
+      ).mock.calls[0];
+      const parsed = JSON.parse(configJson);
+      expect(parsed.mcpServers.personalflow.args).toEqual([serverPath]);
+      expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_DB_PATH).toBe(
+        '/mock/userData/database-dev.db'
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');

@@ -3,9 +3,12 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog, app } from 'electron';
-import { join } from 'node:path';
+import { shell, dialog } from 'electron';
 import * as fs from 'node:fs';
+import {
+  buildMcpClientConfigJson,
+  resolveMcpLaunchConfig,
+} from '../../mcp/mcpLaunchConfig';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import { schemas } from '../../validation/schemas';
@@ -249,15 +252,13 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
-      const mcpServerPath = join(
-        app.getAppPath(),
-        'dist-mcp',
-        'mcp',
-        'server.js'
-      );
+      // Path, command and env all come from one resolver so the settings UI
+      // cannot drift from reality again (#737).
+      const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
       const result = await services.kgSettingsService?.getDatabaseInfo(
         paths.dbPath,
-        mcpServerPath
+        serverPath,
+        buildMcpClientConfigJson(paths.dbPath)
       );
       if (!result) {
         return {

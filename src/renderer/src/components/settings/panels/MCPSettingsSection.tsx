@@ -38,6 +38,7 @@ const MCPSettingsSection: FC = () => {
   const [isToggling, setIsToggling] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dbPath, setDbPath] = useState<string>('');
+  const [mcpConfigJson, setMcpConfigJson] = useState<string>('');
   const [mcpServerPath, setMcpServerPath] = useState<string>('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +70,9 @@ const MCPSettingsSection: FC = () => {
         }
         if (dbInfoResult?.success && dbInfoResult.data?.mcp_server_path) {
           setMcpServerPath(dbInfoResult.data.mcp_server_path);
+        }
+        if (dbInfoResult?.success && dbInfoResult.data?.mcp_config_json) {
+          setMcpConfigJson(dbInfoResult.data.mcp_config_json);
         }
       } catch {
         // Best-effort — defaults are sensible
@@ -109,17 +113,19 @@ const MCPSettingsSection: FC = () => {
     [tSettings]
   );
 
+  // Rendered in the main process (#737) so the command, path and env always
+  // match the actual install — packaged builds launch the app binary with
+  // ELECTRON_RUN_AS_NODE=1, dev runs plain `node`. The renderer must not
+  // reconstruct any of that.
   const mcpJsonSnippet = useMemo(
     () =>
+      mcpConfigJson ||
       JSON.stringify(
         {
           mcpServers: {
             personalflow: {
               command: 'node',
-              args: [
-                mcpServerPath ||
-                  '<path-to-personalflow>/dist-mcp/mcp/server.js',
-              ],
+              args: ['<path-to-personalflow>/dist-mcp/mcp/server.js'],
               env: {
                 PERSONALFLOW_DB_PATH: dbPath || '<your-database-path>',
               },
@@ -129,7 +135,7 @@ const MCPSettingsSection: FC = () => {
         null,
         2
       ),
-    [dbPath, mcpServerPath]
+    [dbPath, mcpConfigJson]
   );
 
   const handleCopy = useCallback(async () => {
@@ -216,7 +222,7 @@ const MCPSettingsSection: FC = () => {
                   {tSettings('integrations.mcp.binaryPath')}:
                 </span>
                 <code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-                  dist-mcp/server.js
+                  {mcpServerPath || 'dist-mcp/mcp/server.js'}
                 </code>
               </div>
 

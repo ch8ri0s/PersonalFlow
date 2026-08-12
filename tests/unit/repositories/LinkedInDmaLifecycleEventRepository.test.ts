@@ -117,19 +117,22 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
 
   describe('list', () => {
     it('returns events most-recent-first', () => {
-      const first = repo.record('paused');
-      rawDb
-        .prepare(
-          `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
-        )
-        .run(1000, first.id);
+      const records: typeof repo.record extends (...args: any[]) => infer R ? R[] : never[] = [];
 
-      const second = repo.record('resumed');
-      rawDb
-        .prepare(
-          `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
-        )
-        .run(2000, second.id);
+      // Create events in order: paused, resumed, expiry_warned, consent_expired, consent_revoked
+      const eventOrder = ['paused', 'resumed', 'expiry_warned', 'consent_expired', 'consent_revoked'];
+      for (const event of eventOrder) {
+        records.push(repo.record(event as any));
+      }
+
+      // Set staggered timestamps so most recent-first order is: revoked (5000), expired (4000), warned (3000), resumed (2000), paused (1000)
+      for (let i = 0; i < records.length; i++) {
+        rawDb
+          .prepare(
+            `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
+          )
+          .run((i + 1) * 1000, records[i].id);
+      }
 
       const events = repo.list();
       expect(events.map((e) => e.event)).toEqual([

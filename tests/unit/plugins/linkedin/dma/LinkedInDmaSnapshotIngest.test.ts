@@ -20,13 +20,17 @@ import { LinkedInDmaSnapshotRepository } from '../../../../../src/repositories/L
 import {
   LinkedInDmaSnapshotIngest,
   deriveRemoteId,
+  isIdentifiableConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest';
 import {
   DmaAuthRevokedError,
+  DmaForbiddenError,
+  DmaSchemaMismatchError,
   LinkedInDmaSnapshotClient,
   type RawDmaConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
 import { DMA_CONNECTIONS_FIELD_KEYS } from '../../../../../src/plugins/linkedin/dma/dmaSnapshotConstants';
+import type { DmaSnapshotPullConfig } from '../../../../../src/plugins/linkedin/dma/dmaSnapshotConstants';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -83,6 +87,43 @@ function makeThrowingClient(
       throw new Error(errorMessage);
     },
   };
+}
+
+/** Throws a specific error INSTANCE (not just a message) so the ingest's
+ * `errorKind` classification is exercised against real error types. */
+function makeErrorClient(error: Error) {
+  return {
+    pullConnections: async function* (): AsyncGenerator<RawDmaConnection> {
+      throw error;
+    },
+  };
+}
+
+/** A JSON page response shaped like LinkedIn's memberSnapshotData reply —
+ * used with the REAL `LinkedInDmaSnapshotClient` so the cap/guard chain is
+ * exercised end to end rather than re-implemented as a fake. */
+function snapshotResponse(data: RawDmaConnection[]) {
+  const body = {
+    elements: [{ snapshotDomain: 'CONNECTIONS', snapshotData: data }],
+    paging: { start: 0, count: data.length },
+  };
+  return {
+    status: 200,
+    ok: true,
+    headers: { get: () => null },
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  } as unknown as Response;
+}
+
+function realClient(
+  fetchImpl: ReturnType<typeof vi.fn>,
+  pullConfig: DmaSnapshotPullConfig
+) {
+  return new LinkedInDmaSnapshotClient({
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+    pullConfig,
+  });
 }
 
 describe('LinkedInDmaSnapshotIngest', () => {
@@ -682,7 +723,13 @@ describe('LinkedInDmaSnapshotIngest', () => {
       // dropped from this snapshot entirely.
       const second = makeIngestWithEmitter(
         makeClient([
-          [connection({ 'First Name': 'Alice', 'Last Name': 'A', Company: 'NewCo' })],
+          [
+            connection({
+              'First Name': 'Alice',
+              'Last Name': 'A',
+              Company: 'NewCo',
+            }),
+          ],
         ]),
         emit
       );
@@ -790,6 +837,34 @@ describe('LinkedInDmaSnapshotIngest', () => {
       expect(result.errorKind).toBe('other');
     });
 
+    it('sets errorKind "forbidden" — never "auth_revoked" — when the client throws DmaForbiddenError', async () => {
+      const ingest = makeIngest(
+        makeErrorClient(new DmaForbiddenError('HTTP 403 refused'))
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      // WS-2 renders a different remedy for these two; conflating them tells
+      // an ineligible member their consent was revoked, which is untrue.
+      expect(result.errorKind).toBe('forbidden');
+    });
+
+    it('sets errorKind "schema_mismatch" and never seals the snapshot when the client throws DmaSchemaMismatchError', async () => {
+      const ingest = makeIngest(
+        makeErrorClient(
+          new DmaSchemaMismatchError('keys do not match', ['firstName'])
+        )
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorKind).toBe('schema_mismatch');
+      expect(snapshotRepo.getById(result.snapshotId)?.status).toBe('failed');
+      expect(snapshotRepo.getLatestComplete()).toBeNull();
+    });
+
     it('leaves errorKind undefined on a complete result', async () => {
       const ingest = makeIngest(makeClient([[connection()]]));
 
@@ -797,6 +872,247 @@ describe('LinkedInDmaSnapshotIngest', () => {
 
       expect(result.status).toBe('complete');
       expect(result.errorKind).toBeUndefined();
+    });
+  });
+
+  describe('first-page schema mismatch (end to end through the real client)', () => {
+    const smallConfig = {
+      pageSize: 2,
+      perRunCap: 2000,
+      maxBackoffAttempts: 5,
+      baseBackoffMs: 1,
+      maxBackoffMs: 10,
+    };
+
+    it('fails the run with schema_mismatch and persists NOTHING when the live keys are unrecognized', async () => {
+      // What a live CONNECTIONS response looks like if the inferred
+      // Title-Case keys are wrong. Without the guard, all three records would
+      // hash to the SAME remote_id and collapse into one row while the run
+      // still sealed `complete`.
+      const fetchImpl = vi.fn().mockResolvedValue(
+        snapshotResponse([
+          { firstName: 'Jane', lastName: 'Doe', connectedAt: '2024-01-01' },
+          { firstName: 'John', lastName: 'Roe', connectedAt: '2024-01-02' },
+          { firstName: 'Jill', lastName: 'Poe', connectedAt: '2024-01-03' },
+        ])
+      );
+      const ingest = makeIngest(realClient(fetchImpl, smallConfig));
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorKind).toBe('schema_mismatch');
+      expect(result.connectionsSeen).toBe(0);
+      expect(result.recordsInserted).toBe(0);
+      expect(result.error).toContain('DMA_CONNECTIONS_FIELD_KEYS');
+
+      const rowCount = (
+        rawDb
+          .prepare('SELECT COUNT(*) as c FROM contact_source_records')
+          .get() as { c: number }
+      ).c;
+      expect(rowCount).toBe(0);
+      expect(entityService.createEntity).not.toHaveBeenCalled();
+
+      // Never sealed — a 59.3 diff must not be able to read this run as truth.
+      expect(snapshotRepo.getById(result.snapshotId)?.status).toBe('failed');
+      expect(snapshotRepo.getLatestComplete()).toBeNull();
+    });
+
+    it('completes normally when the first page uses the recognized keys', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          snapshotResponse([
+            connection({ 'First Name': 'Alice', 'Last Name': 'A' }),
+            connection({ 'First Name': 'Bob', 'Last Name': 'B' }),
+          ])
+        )
+        .mockResolvedValueOnce(snapshotResponse([]));
+      const ingest = makeIngest(realClient(fetchImpl, smallConfig));
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.errorKind).toBeUndefined();
+      expect(result.connectionsSeen).toBe(2);
+      expect(result.recordsInserted).toBe(2);
+      // Distinct remote_ids — the collapse the guard exists to prevent did
+      // not happen on a good page either.
+      const remoteIds = (
+        rawDb.prepare('SELECT remote_id FROM contact_source_records').all() as {
+          remote_id: string;
+        }[]
+      ).map((r) => r.remote_id);
+      expect(new Set(remoteIds).size).toBe(2);
+    });
+  });
+
+  describe('truncation honesty (end to end through the real client)', () => {
+    it('stops at perRunCap, reports truncated, and records quotaState.truncatedAtCap', async () => {
+      const page = (offset: number) => [
+        connection({ 'First Name': `P${offset}`, 'Last Name': `L${offset}` }),
+        connection({
+          'First Name': `P${offset + 1}`,
+          'Last Name': `L${offset + 1}`,
+        }),
+      ];
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(snapshotResponse(page(0)))
+        .mockResolvedValueOnce(snapshotResponse(page(2)))
+        .mockResolvedValueOnce(snapshotResponse(page(4)));
+
+      const ingest = makeIngest(
+        realClient(fetchImpl, {
+          pageSize: 2,
+          perRunCap: 3, // the member has more than this available
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        })
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.connectionsSeen).toBe(3);
+      expect(result.recordsInserted).toBe(3);
+      expect(result.truncated).toBe(true);
+      expect(result.quotaState.truncatedAtCap).toBe(true);
+
+      // Persisted in the free-form quota_state JSON — the status column has a
+      // CHECK constraint, so 'complete' is still the only honest status here.
+      const sealed = snapshotRepo.getById(result.snapshotId);
+      expect(sealed?.status).toBe('complete');
+      expect(
+        (sealed?.quotaState as { truncatedAtCap?: boolean }).truncatedAtCap
+      ).toBe(true);
+    });
+
+    it('reports truncated: false for a run that ends on the terminal signal', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(snapshotResponse([connection()]))
+        .mockResolvedValueOnce(snapshotResponse([]));
+
+      const ingest = makeIngest(
+        realClient(fetchImpl, {
+          pageSize: 2,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        })
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.truncated).toBe(false);
+      expect(result.quotaState.truncatedAtCap).toBeUndefined();
+      const sealed = snapshotRepo.getById(result.snapshotId);
+      expect(
+        (sealed?.quotaState as { truncatedAtCap?: boolean }).truncatedAtCap
+      ).toBeUndefined();
+    });
+  });
+
+  describe('unidentifiable-record skip', () => {
+    it('classifies records that carry no identity at all', () => {
+      expect(isIdentifiableConnection({})).toBe(false);
+      expect(
+        isIdentifiableConnection({
+          'First Name': '',
+          'Last Name': '   ',
+          'Connected On': '',
+          Company: 'Acme', // company alone identifies nobody
+        })
+      ).toBe(false);
+      expect(isIdentifiableConnection({ 'Last Name': 'Doe' })).toBe(true);
+      expect(
+        isIdentifiableConnection({ 'Profile Url': 'linkedin.com/in/janedoe' })
+      ).toBe(true);
+      expect(isIdentifiableConnection({ 'Connected On': '01 Jan 2024' })).toBe(
+        true
+      );
+    });
+
+    it('skips an empty record, counts it, and still ingests the rest of the page', async () => {
+      const ingest = makeIngest(
+        makeClient([
+          [
+            connection({ 'First Name': 'Alice', 'Last Name': 'A' }),
+            // No profile URL, no name, no connected-on date: deriveRemoteId
+            // would hash '||' for this and every other such record.
+            { Company: 'Acme', Position: 'Engineer' },
+            connection({ 'First Name': 'Bob', 'Last Name': 'B' }),
+          ],
+        ])
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.recordsSkipped).toBe(1);
+      expect(result.recordsInserted).toBe(2);
+      expect(result.recordsUpdated).toBe(0);
+      // connectionsSeen counts everything the API returned, so the three
+      // counters reconcile against it.
+      expect(result.connectionsSeen).toBe(3);
+
+      const rows = rawDb
+        .prepare('SELECT remote_id FROM contact_source_records')
+        .all() as { remote_id: string }[];
+      expect(rows).toHaveLength(2);
+      // The constant-hash key was never minted.
+      const emptyKey = deriveRemoteId({});
+      expect(rows.some((r) => r.remote_id === emptyKey)).toBe(false);
+      // No entity was provisioned for the skipped record either.
+      expect(entityService.createEntity).toHaveBeenCalledTimes(2);
+    });
+
+    it('two empty records never collapse onto one row — both are skipped', async () => {
+      const ingest = makeIngest(
+        makeClient([[{ Company: 'Acme' }, { Company: 'Globex' }]])
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.recordsSkipped).toBe(2);
+      expect(result.recordsInserted).toBe(0);
+      const rowCount = (
+        rawDb
+          .prepare('SELECT COUNT(*) as c FROM contact_source_records')
+          .get() as { c: number }
+      ).c;
+      expect(rowCount).toBe(0);
+    });
+
+    it('reports recordsSkipped: 0 and truncated: false on an ordinary run', async () => {
+      const ingest = makeIngest(makeClient([[connection()]]));
+
+      const result = await ingest.runPull('token');
+
+      expect(result.recordsSkipped).toBe(0);
+      expect(result.truncated).toBe(false);
+    });
+
+    it('still reports the skipped count on a failed run', async () => {
+      const client = {
+        pullConnections: async function* (): AsyncGenerator<RawDmaConnection> {
+          yield { Company: 'Acme' } as RawDmaConnection;
+          throw new Error('network dropped');
+        },
+      };
+      const ingest = makeIngest(client);
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorKind).toBe('other');
+      expect(result.recordsSkipped).toBe(1);
+      expect(result.recordsInserted).toBe(0);
     });
   });
 

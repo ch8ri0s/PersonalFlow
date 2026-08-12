@@ -45,6 +45,8 @@ import {
   DMA_SOURCE_CONNECTOR,
 } from './dmaConstants';
 import {
+  applyDmaPullOutcome,
+  clearDmaRegionBlocked,
   computeDmaStatus,
   handleDmaConsentRevoked,
   type DmaStatus,
@@ -54,10 +56,15 @@ import {
 // via a relative import. Apple-contacts precedent: src/plugins/apple-contacts/index.ts.
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { LinkedInDmaSnapshotRepository } from '../../../repositories/LinkedInDmaSnapshotRepository';
+import {
+  LinkedInDmaLifecycleEventRepository,
+  type LinkedInDmaLifecycleEvent,
+} from '../../../repositories/LinkedInDmaLifecycleEventRepository';
 import { AISuggestionRepositoryFacade } from '../../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
 import { LinkedInDmaSnapshotClient } from './LinkedInDmaSnapshotClient';
 import {
   LinkedInDmaSnapshotIngest,
+  type DmaPullErrorKind,
   type PullConnectionsResult,
 } from './LinkedInDmaSnapshotIngest';
 import { LinkedInDmaJobChangeEmitter } from './LinkedInDmaJobChangeEmitter';
@@ -97,7 +104,12 @@ export type PullConnectionsRefusalReason =
   | 'consent_expired'
   | 'consent_revoked'
   | 'not_eligible'
-  | 'pull_in_flight';
+  | 'pull_in_flight'
+  /** LinkedIn refused the request with HTTP 403 — NOT a revocation. We
+   * cannot attribute a 403 from the wire alone (regional ineligibility vs.
+   * a withdrawn app permission), so this refusal never destroys consent or
+   * keychain state. */
+  | 'region_blocked';
 
 /** Story 59.4 (AC8): `trigger` threads through to the audit row via
  * `LinkedInDmaSnapshotIngest.runPull`. Defaults to `'manual'` — every 59.2
@@ -271,6 +283,11 @@ export class LinkedInDmaService {
         DMA_OAUTH_STATE_KEY_PREFIX,
         state
       );
+
+      // Reconnecting is one of the two remedies the DMA card offers for a
+      // 403 — clear the marker so a successful reconnect leaves the honest
+      // `region_blocked` state instead of stranding the user in it.
+      await clearDmaRegionBlocked(this.ctx.settingsService);
 
       // Story 59.4 (Task 6): arm the scheduler for a connect that happens
       // mid-session (no restart needed) — a no-op when nothing is listening
@@ -463,12 +480,7 @@ export class LinkedInDmaService {
       });
 
       const result = await ingest.runPull(tokenResult.data, { trigger });
-
-      // Story 59.4 (AC6): a MANUAL pull can also detect revocation — mark
-      // state honestly regardless of who triggered the pull.
-      if (result.status === 'failed' && result.errorKind === 'auth_revoked') {
-        await this.handleConsentRevoked();
-      }
+      await this.reactToPullOutcome(result, trigger);
 
       return { success: true, data: result };
     } catch (error) {
@@ -483,6 +495,88 @@ export class LinkedInDmaService {
             : 'Failed to pull LinkedIn DMA connections snapshot',
       };
     }
+  }
+
+  /**
+   * React to one pull run's outcome — the three failure classes
+   * `DmaPullErrorKind` distinguishes:
+   *
+   *   - `auth_revoked` (HTTP 401) — unchanged: mark consent revoked honestly.
+   *   - `forbidden` (HTTP 403) — record the durable `region_blocked` marker
+   *     and STOP. It must NEVER reach `handleConsentRevoked()`: a 403 is not
+   *     attributable from the wire alone (regional ineligibility vs. a
+   *     withdrawn app permission), and destroying local consent/keychain
+   *     state over a possibly-regional, possibly-reversible refusal sends
+   *     the user into a reconnect loop that cannot succeed.
+   *   - `schema_mismatch` — an APP-SIDE bug, not a user state: logged
+   *     loudly, consent untouched, nothing marked.
+   *
+   * The lifecycle audit row for a 403 is written here only for MANUAL
+   * pulls; a scheduled pull's row is written by
+   * `LinkedInDmaSnapshotScheduler` (which also has to stop itself), so the
+   * two paths never double-append.
+   */
+  private async reactToPullOutcome(
+    result: PullConnectionsResult,
+    trigger: 'manual' | 'scheduled'
+  ): Promise<void> {
+    const errorKind: DmaPullErrorKind | undefined = result.errorKind;
+
+    await applyDmaPullOutcome(this.ctx.settingsService, {
+      status: result.status,
+      errorKind,
+      connectionsSeen: result.connectionsSeen,
+      truncated: result.truncated,
+    });
+
+    if (result.status !== 'failed') {
+      if (result.truncated) {
+        logger.warn(
+          'LinkedIn DMA connections pull was truncated at the run cap',
+          {
+            snapshot_id: result.snapshotId,
+            connections_seen: result.connectionsSeen,
+            records_skipped: result.recordsSkipped,
+          }
+        );
+      }
+      return;
+    }
+
+    if (errorKind === 'auth_revoked') {
+      await this.handleConsentRevoked();
+      return;
+    }
+
+    if (errorKind === 'forbidden') {
+      logger.warn(
+        'LinkedIn DMA pull refused by LinkedIn (HTTP 403) — recorded as region_blocked, consent left intact',
+        { snapshot_id: result.snapshotId, trigger }
+      );
+      if (trigger === 'manual') this.recordLifecycleEvent('region_blocked');
+      return;
+    }
+
+    if (errorKind === 'schema_mismatch') {
+      logger.error(
+        'LinkedIn DMA pull hit a response-schema mismatch — this is an APP-SIDE bug, not a user state. Consent left untouched; the connector keeps running.',
+        { snapshot_id: result.snapshotId, error: result.error }
+      );
+    }
+  }
+
+  /** Append a lifecycle audit row when a database handle is available.
+   * Relative-import precedent (this file, above): plugins may construct a
+   * repository over `ctx.db` via a relative import. */
+  private recordLifecycleEvent(
+    event: LinkedInDmaLifecycleEvent,
+    detail?: string
+  ): void {
+    if (!this.ctx.db) return;
+    new LinkedInDmaLifecycleEventRepository(this.ctx.db).record(
+      event,
+      detail ?? null
+    );
   }
 
   /**

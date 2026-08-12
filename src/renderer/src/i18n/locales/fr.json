@@ -606,7 +606,8 @@
     "videoPlatforms": "Plateformes vidéo",
     "connectionNetwork": "Réseau de connexions",
     "mergeSelected": "Fusionner la sélection",
-    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner"
+    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner",
+    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés."
   },
   "settings": {
     "title": "Paramètres",
@@ -676,11 +677,7 @@
       },
       "aiModel": {
         "title": "Modèle IA",
-        "description": "Choisissez votre fournisseur et modèle IA"
-      },
-      "apiKey": {
-        "title": "Clé API",
-        "description": "Configurez votre clé API de fournisseur IA externe"
+        "description": "Consultez le modèle d'IA local intégré"
       },
       "prompts": {
         "title": "Gestion des prompts",
@@ -992,13 +989,11 @@
     },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "aiProvider": "Fournisseur d'IA",
     "localModel": "Modèle Local",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
     "useLocalModel": "Utiliser le modèle local",
     "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
-    "apiKey": "Clé API",
     "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
     "clearModelCache": "Vider le cache du modèle",
     "availableModels": "Modèles disponibles",
@@ -1108,7 +1103,6 @@
     "customizePreferences": "Personnalisez vos préférences d'application",
     "aiSettings": "Paramètres IA et Automatisation",
     "modelSelection": "Sélection du Modèle",
-    "apiConfiguration": "Configuration API",
     "modelCache": "Cache du Modèle",
     "clearCache": "Vider le Cache",
     "cacheCleared": "Cache vidé avec succès",
@@ -1143,7 +1137,27 @@
       "openFolderSuccess": "Dossier ouvert — chemin copié",
       "openFolderSuccessTip": "Collez le chemin dans le sélecteur « Charger l'extension non empaquetée » de Chrome (⇧⌘G sur Mac).",
       "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
-      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
+      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome.",
+      "consentTitle": "Autorisation de capture de contacts",
+      "consentAllowed": "Autorisée",
+      "consentNotAllowed": "Non autorisée",
+      "consentAllow": "Autoriser la capture",
+      "consentRevoke": "Désactiver la capture",
+      "consentGrantedHint": "L'extension peut enregistrer des contacts à partir des profils LinkedIn que vous ouvrez. Vous pouvez désactiver cette autorisation à tout moment.",
+      "consentBlockedHint": "L'extension ne peut encore rien enregistrer. PersonalFLOW refuse chaque demande de capture tant que vous ne l'autorisez pas ici.",
+      "consentDialogTitle": "Autoriser la capture de contacts LinkedIn ?",
+      "consentDisclosureIntro": "Lors d'une capture, l'extension lit uniquement ce qui est déjà affiché sur la page LinkedIn que vous consultez :",
+      "consentReadsName": "Nom",
+      "consentReadsHeadline": "Titre du profil",
+      "consentReadsJobTitle": "Poste",
+      "consentReadsCompany": "Entreprise",
+      "consentReadsLocation": "Localisation",
+      "consentReadsPhoto": "Photo de profil",
+      "consentReadsContactInfo": "Adresse e-mail et numéro de téléphone — uniquement lorsque le panneau de coordonnées LinkedIn est ouvert",
+      "consentDisclosureFooter": "Rien n'est lu en arrière-plan et rien ne quitte votre appareil : les contacts capturés sont écrits directement dans votre base PersonalFLOW locale.",
+      "consentDialogConfirm": "Autoriser la capture",
+      "consentDialogCancel": "Annuler",
+      "consentError": "Impossible de mettre à jour l'autorisation de capture. Veuillez réessayer."
     },
     "linkedinDma": {
       "title": "Portabilité des données LinkedIn (DMA)",
@@ -1160,6 +1174,9 @@
       "statusExpired": "Consentement expiré. Renouvelez-le pour vous reconnecter.",
       "statusPaused": "La synchronisation automatique est en pause. Réactivez-la pour garder cette connexion à jour.",
       "statusRevoked": "L'accès a été révoqué du côté de LinkedIn. Reconnectez-vous pour le rétablir.",
+      "statusRegionBlocked": "LinkedIn a refusé cette requête (HTTP 403). Cela signifie généralement que votre compte LinkedIn n'est pas éligible à la portabilité des données dans votre région (elle est disponible dans l'EEE et en Suisse), ou que l'autorisation de l'application a été retirée.",
+      "regionBlockedRemedies": "Vérifiez ou décochez votre confirmation EEE/Suisse ci-dessous, puis reconnectez-vous. La réponse de LinkedIn ne permet pas de distinguer ces deux causes.",
+      "pullTruncated": "Seules les {{count}} premières relations ont été synchronisées.",
       "disconnect": "Déconnecter",
       "confirmDisconnectTitle": "Déconnecter la portabilité des données LinkedIn ?",
       "confirmDisconnectDescription": "Cette action révoque l'accès de PersonalFLOW à votre export de portabilité des données LinkedIn. Vous pouvez vous reconnecter à tout moment.",
@@ -1189,17 +1206,7 @@
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
     "installedLocalModel": "Modèle Local Installé :",
-    "enhancedLocalModel": "Modèle Local Amélioré",
     "builtInLocalModel": "Modèle local intégré pour les tâches IA",
-    "openaiApiExternal": "Utilisez votre propre clé API OpenAI (les paramètres seront enregistrés après un test réussi)",
-    "enterApiKey": "Entrez votre clé API",
-    "apiKeySavedNotVerified": "API key saved. Validation is not yet available — the key will be verified on first use.",
-    "apiKeySecureNote": "Requis pour les modèles externes. Votre clé API est stockée de manière sécurisée et cryptée.",
-    "apiKeySaved": "Clé API enregistrée",
-    "showApiKey": "Afficher la clé API",
-    "hideApiKey": "Masquer la clé API",
-    "testingConnection": "Test de Connexion...",
-    "testAndSave": "Tester et Enregistrer",
     "customizeAiProcessing": "Personnalisez la façon dont l'IA traite vos données",
     "modifyPrompts": "Modifiez les prompts pour l'analyse de contacts, la classification des e-mails et d'autres fonctionnalités IA",
     "managePrompts": "Gérer les Prompts",
@@ -2565,7 +2572,6 @@
     "searchTags": "Rechercher des étiquettes...",
     "createCustomTag": "Créer une étiquette personnalisée...",
     "enterFirstAndLastName": "Entrez le prénom et le nom",
-    "enterApiKey": "Entrez votre clé API",
     "enterPromptTemplate": "Entrez votre modèle de prompt avec mise en forme enrichie...",
     "askAiAnything": "Posez-moi n'importe quelle question sur vos données CRM...",
     "enterCustomDescription": "Entrez une description personnalisée...",
@@ -3206,11 +3212,11 @@
       "community": "Halo communautaire"
     },
     "hint": {
-      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en \u00e9vidence ses connexions",
+      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en évidence ses connexions",
       "dismiss": "Fermer l'indice"
     },
     "isolate": {
-      "hint": "Affichage des connexions d'un n\u0153ud \u2014 cliquez sur l'arri\u00e8re-plan pour tout afficher"
+      "hint": "Affichage des connexions d'un nœud — cliquez sur l'arrière-plan pour tout afficher"
     },
     "error": {
       "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."

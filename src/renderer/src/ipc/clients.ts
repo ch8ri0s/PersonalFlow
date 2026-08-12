@@ -586,11 +586,9 @@ export const intelligenceDirectClient =
  *
  * @example
  * ```typescript
- * const health = await relationshipClient.getNetworkHealth({
- *   includeSegments: true,
- *   includeRecommendations: true
+ * const suggestions = await relationshipClient.getEngagementSuggestions({
+ *   limit: 10,
  * });
- * const metrics = await relationshipClient.getInfluenceMetrics('contact-uuid');
  * ```
  */
 export const relationshipClient =

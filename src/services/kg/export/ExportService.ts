@@ -51,6 +51,33 @@ interface ContactExportData {
   updated_at: string;
 }
 
+/**
+ * Read the job title from a `works_at` relation's properties.
+ *
+ * The canonical writer (CompanyRelationManager) stores the title under
+ * `properties.title`; legacy writers used `position`
+ * (RelationshipHelperService) or `job_title` (LinkedIn/Apple importers).
+ * Uses `||` (not `??`) so the canonical writer's empty-string `title`
+ * falls through to the legacy keys on pre-migration rows.
+ */
+function readWorksAtTitle(props: Record<string, any> | undefined): string {
+  return props?.title || props?.position || props?.job_title || '';
+}
+
+/**
+ * Employment currency for a `works_at` relation.
+ *
+ * Currency lives in the relation PROPERTIES (`properties.is_current` —
+ * canonical per src/services/kg/CLAUDE.md). The row-level `is_current`
+ * flag is the soft-delete axis and is only used as a filter upstream
+ * (fetchBatch). A missing property means "current" so legacy rows
+ * written without the key keep exporting.
+ */
+function isEmploymentCurrent(props: Record<string, any> | undefined): boolean {
+  const value = props?.is_current;
+  return value !== false && value !== 0 && value !== 'false';
+}
+
 /** Batch size for chunked processing */
 const BATCH_SIZE = 50;
 
@@ -67,8 +94,8 @@ const UTF8_BOM = '\uFEFF';
 export class ExportService extends DatabaseBaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityServiceFacade,
-    private relationshipService: RelationshipServiceFacade
+    private readonly entityService: EntityServiceFacade,
+    private readonly relationshipService: RelationshipServiceFacade
   ) {
     super('ExportService', db as any);
   }
@@ -338,8 +365,11 @@ export class ExportService extends DatabaseBaseService {
           if (!related) return null;
           return {
             name: related.name || related.properties?.name || '',
-            job_title: rel.properties?.job_title || '',
-            is_current: rel.is_current !== false,
+            // Fix (export-drift train): read the canonical `title` key (with
+            // legacy fallbacks) and derive currency from relation PROPERTIES,
+            // not the row soft-delete flag.
+            job_title: readWorksAtTitle(rel.properties),
+            is_current: isEmploymentCurrent(rel.properties),
           };
         })
         .filter(
@@ -427,10 +457,10 @@ export class ExportService extends DatabaseBaseService {
    */
   private escapeVCardValue(value: string): string {
     return value
-      .replace(/\\/g, '\\\\')
-      .replace(/,/g, '\\,')
-      .replace(/;/g, '\\;')
-      .replace(/\n/g, '\\n');
+      .replaceAll('\\', '\\\\')
+      .replaceAll(',', String.raw`\,`)
+      .replaceAll(';', String.raw`\;`)
+      .replaceAll('\n', String.raw`\n`);
   }
 
   /**
@@ -441,7 +471,7 @@ export class ExportService extends DatabaseBaseService {
       const date = new Date(timestamp);
       return date
         .toISOString()
-        .replace(/[-:]/g, '')
+        .replaceAll(/[-:]/g, '')
         .replace(/\.\d{3}/, '');
     } catch {
       return timestamp;

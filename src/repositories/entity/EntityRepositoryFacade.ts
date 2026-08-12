@@ -232,6 +232,12 @@ export class EntityRepositoryFacade
   }): Array<Entity & { usage_count: number }> {
     return this.tagRepo.getTagsWithUsageCount(options);
   }
+  searchTagsByName(options: {
+    query: string;
+    limit?: number;
+  }): Array<Entity & { usage_count: number }> {
+    return this.tagRepo.searchTagsByName(options);
+  }
   getAvailableTags(options?: { search?: string; limit?: number }): string[] {
     return this.tagRepo.getAvailableTags(options);
   }

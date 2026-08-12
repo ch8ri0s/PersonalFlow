@@ -145,6 +145,10 @@ export function registerLinkedInDmaHandlers(
           lifecycle_state: status.lifecycle_state,
           auto_sync_enabled: status.auto_sync_enabled,
           cadence_days: status.cadence_days,
+          // HTTP-403 marker + last-run truncation: durable pull outcomes
+          // the card reports honestly without a renderer-side pull trigger.
+          region_blocked_at: status.region_blocked_at ?? null,
+          last_pull_truncated_count: status.last_pull_truncated_count ?? null,
         },
       };
     },
@@ -228,6 +232,9 @@ export function registerLinkedInDmaHandlers(
           snapshot_id: result.data.snapshotId,
           status: result.data.status,
           connections_seen: result.data.connectionsSeen,
+          error_kind: result.data.errorKind,
+          truncated: result.data.truncated,
+          records_skipped: result.data.recordsSkipped,
         });
         return { success: true, data: result.data };
       }

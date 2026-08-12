@@ -227,6 +227,45 @@ describe('countVisibleEdges', () => {
     expect(countVisibleEdges(g, ['works_at'])).toBe(1);
     expect(countVisibleEdges(g, ['tagged_with', 'works_at'])).toBe(2);
   });
+
+  it('counts only edges between isolate-visible endpoints while isolating', () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Company');
+    addNode(g, 'n3', 'Contact');
+    addEdge(g, 'n1', 'n2', 'works_at'); // both 1-hop 'in' after isolate(n1)
+    addEdge(g, 'n2', 'n3', 'works_at'); // n3 is 2 hops from n1 → 'out'
+
+    markIsolate(g, 'n1');
+    // Pre-fix count (bare `hidden` attribute, which isolate never writes)
+    // was the full-graph 2 while isolating.
+    expect(countVisibleEdges(g)).toBe(1);
+  });
+
+  it("counts edges whose 'in' endpoint is declutter-hidden (isolate overrides)", () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Company', true, true); // declutter-hidden neighbor
+    addEdge(g, 'n1', 'n2', 'works_at');
+
+    markIsolate(g, 'n1');
+    // n2 is 'in', and isolate overrides declutter hiding (mirrors
+    // countVisibleNodes / the nodeReducer) — the edge still counts.
+    expect(countVisibleEdges(g)).toBe(1);
+  });
+
+  it('restores the pre-isolate edge count after clearIsolate', () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Company');
+    addNode(g, 'n3', 'Contact');
+    addEdge(g, 'n1', 'n2', 'works_at');
+    addEdge(g, 'n2', 'n3', 'works_at');
+
+    markIsolate(g, 'n1');
+    clearIsolate(g);
+    expect(countVisibleEdges(g)).toBe(2);
+  });
 });
 
 // ── showOnlyCurrentEmployment ("show past employment" toggle, Story 61.1 AC6) ──

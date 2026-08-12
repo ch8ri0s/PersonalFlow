@@ -317,4 +317,115 @@ describe('EntityRepository - Tag Methods', () => {
       expect(result).toBe(2); // VIP (deduped), Enterprise
     });
   });
+
+  describe('searchTagsByName', () => {
+    it('matches a tag by exact name', () => {
+      insertTag('tag-1', 'VIP');
+      insertTag('tag-2', 'Partner');
+
+      const result = repository.searchTagsByName({ query: 'VIP' });
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('tag-1');
+      expect(result[0].name).toBe('VIP');
+    });
+
+    it('matches case-insensitively', () => {
+      insertTag('tag-1', 'VIP');
+
+      expect(repository.searchTagsByName({ query: 'vip' })[0]?.id).toBe(
+        'tag-1'
+      );
+      expect(repository.searchTagsByName({ query: 'ViP' })[0]?.id).toBe(
+        'tag-1'
+      );
+    });
+
+    it('matches on substrings', () => {
+      insertTag('tag-1', 'Enterprise Client');
+
+      const result = repository.searchTagsByName({ query: 'client' });
+      expect(result.map((t) => t.id)).toEqual(['tag-1']);
+    });
+
+    it('orders an exact match ahead of more-used partial matches', () => {
+      // 'Client' is the exact match but the least used; without the exact-match
+      // ordering the caller would resolve the wrong tag.
+      insertTag('tag-exact', 'Client');
+      insertTag('tag-popular', 'Client Prospect');
+      insertContact('c-1', 'Alice', []);
+      insertContact('c-2', 'Bob', []);
+      insertTaggedWith('r-1', 'c-1', 'tag-popular');
+      insertTaggedWith('r-2', 'c-2', 'tag-popular');
+
+      const result = repository.searchTagsByName({ query: 'Client' });
+
+      expect(result[0].id).toBe('tag-exact');
+      expect(result.map((t) => t.id)).toContain('tag-popular');
+    });
+
+    it('reports usage_count for matched tags', () => {
+      insertTag('tag-1', 'VIP');
+      insertContact('c-1', 'Alice', []);
+      insertContact('c-2', 'Bob', []);
+      insertTaggedWith('r-1', 'c-1', 'tag-1');
+      insertTaggedWith('r-2', 'c-2', 'tag-1');
+
+      const result = repository.searchTagsByName({ query: 'VIP' });
+      expect(result[0].usage_count).toBe(2);
+    });
+
+    it('ignores soft-deleted (is_current = 0) relations in usage_count', () => {
+      insertTag('tag-1', 'VIP');
+      insertContact('c-1', 'Alice', []);
+      insertContact('c-2', 'Bob', []);
+      insertTaggedWith('r-1', 'c-1', 'tag-1');
+      insertTaggedWith('r-2', 'c-2', 'tag-1', 0);
+
+      const result = repository.searchTagsByName({ query: 'VIP' });
+      expect(result[0].usage_count).toBe(1);
+    });
+
+    it('returns an empty array when nothing matches', () => {
+      insertTag('tag-1', 'VIP');
+
+      expect(repository.searchTagsByName({ query: 'nope' })).toEqual([]);
+    });
+
+    it('finds a rarely-used tag that a usage-ranked page would miss', () => {
+      // The regression this method exists for: resolving a name through
+      // getTagsWithUsageCount's ranked page silently fails for tags outside
+      // the window, which is how a tag click opened an uncentred graph (#743).
+      for (let i = 0; i < 10; i += 1) {
+        insertTag(`popular-${i}`, `Popular ${i}`);
+        insertContact(`c-${i}`, `Contact ${i}`, []);
+        insertTaggedWith(`rel-${i}`, `c-${i}`, `popular-${i}`);
+      }
+      insertTag('tag-rare', 'Rare');
+
+      const ranked = repository.getTagsWithUsageCount({ limit: 5 });
+      expect(ranked.map((t) => t.id)).not.toContain('tag-rare');
+
+      const searched = repository.searchTagsByName({ query: 'Rare' });
+      expect(searched[0].id).toBe('tag-rare');
+    });
+
+    it('honours the limit', () => {
+      insertTag('tag-1', 'Client A');
+      insertTag('tag-2', 'Client B');
+      insertTag('tag-3', 'Client C');
+
+      expect(
+        repository.searchTagsByName({ query: 'Client', limit: 2 })
+      ).toHaveLength(2);
+    });
+
+    it('excludes non-Tag entities whose name matches', () => {
+      insertTag('tag-1', 'Acme');
+      insertCompany('co-1', 'Acme', []);
+
+      const result = repository.searchTagsByName({ query: 'Acme' });
+      expect(result.map((t) => t.id)).toEqual(['tag-1']);
+    });
+  });
 });

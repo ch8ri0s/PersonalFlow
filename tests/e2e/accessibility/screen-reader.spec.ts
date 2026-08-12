@@ -58,14 +58,12 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
         `[a11y] ${iconOnlyButtons.length} icon-only button(s) missing accessible names:\n  ${iconOnlyButtons.join('\n  ')}`
       );
     }
-    // TODO(a11y): ratchet this budget to 0 — needs a local run to enumerate
-    // the current offenders before it can be tightened without flaking CI.
+    // Ratcheted to 0 (2026-08-08): a local enumeration run found no
+    // remaining offenders — the old <10 budget was stale headroom. Any NEW
+    // unlabeled icon-only button now fails here with its testid in the log.
     expect
-      .soft(
-        iconOnlyButtons.length,
-        'too many icon-only buttons lack accessible names'
-      )
-      .toBeLessThan(10);
+      .soft(iconOnlyButtons.length, 'icon-only button(s) lack accessible names')
+      .toBe(0);
 
     // ── Probe 2: modal roles and descriptions (contacts) ────────────
     // The create button is always rendered (contacts/index.tsx:216).
@@ -130,11 +128,9 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
         `[a11y] Heading hierarchy issues:\n  ${headingIssues.join('\n  ')}`
       );
     }
-    // TODO(a11y): ratchet this budget to 0 — needs a local run to enumerate
-    // the current offenders before it can be tightened without flaking CI.
-    expect
-      .soft(headingIssues.length, 'heading hierarchy has too many issues')
-      .toBeLessThan(5);
+    // Ratcheted to 0 (2026-08-08): local enumeration found no remaining
+    // hierarchy issues — the old <5 budget was stale headroom.
+    expect.soft(headingIssues.length, 'heading hierarchy has issues').toBe(0);
 
     // ── Probe 4: alt text on images (contacts) ──────────────────────
     const imagesWithoutAlt = await mainWindow.evaluate(() => {

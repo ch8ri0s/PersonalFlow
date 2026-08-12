@@ -1,4 +1,3 @@
-import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -17,6 +16,23 @@ vi.mock('@tanstack/react-virtual', () => ({
     measureElement: vi.fn(),
   }),
 }));
+
+// Toast spy — the tag-click path must tell the user when it cannot centre
+// the graph, rather than opening an uncentred one silently (#743).
+const mockToastWarning = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', async (original) => {
+  const actual = await original<Record<string, unknown>>();
+  return {
+    ...actual,
+    useToast: () => ({
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: mockToastWarning,
+      dismiss: vi.fn(),
+      successWithUndo: vi.fn(),
+    }),
+  };
+});
 
 // Mock the hooks
 vi.mock(
@@ -384,7 +400,16 @@ describe('VirtualizedContactTable', () => {
       if (channel === 'tag:search') {
         return Promise.resolve({
           success: true,
-          data: [{ id: 'tag-entity-1', name: 'developer', type: 'Tag' }],
+          // Must be a real UUID: the component only centres the graph on an
+          // id matching UUID_RE, so a placeholder id here would exercise the
+          // failure path while looking like a success.
+          data: [
+            {
+              id: '3f1b0c9e-6d2a-4c8b-9f7e-1a2b3c4d5e6f',
+              name: 'developer',
+              type: 'Tag',
+            },
+          ],
         });
       }
       return Promise.resolve({ success: true, data: null });
@@ -408,6 +433,55 @@ describe('VirtualizedContactTable', () => {
         query: 'developer',
         limit: undefined,
       });
+    });
+
+    // Resolution succeeded, so nothing to warn about.
+    expect(mockToastWarning).not.toHaveBeenCalled();
+  });
+
+  it('warns the user when a tag cannot be resolved instead of silently opening an uncentred graph', async () => {
+    // What production actually returned before tag:search had a handler: a
+    // failed ServiceResult. The old code swallowed this and opened the graph
+    // with graphCenterEntity = null and no feedback, which is indistinguishable
+    // from the feature working badly (#743).
+    mockKg.invoke.mockImplementation((channel: string) => {
+      if (channel === 'tag:search') {
+        return Promise.resolve({ success: false, error: 'IPC_ERROR' });
+      }
+      return Promise.resolve({ success: true, data: null });
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText('developer'));
+
+    await waitFor(() => {
+      expect(mockToastWarning).toHaveBeenCalled();
+    });
+  });
+
+  it('warns when the tag search succeeds but returns no matching tag', async () => {
+    mockKg.invoke.mockImplementation((channel: string) => {
+      if (channel === 'tag:search') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return Promise.resolve({ success: true, data: null });
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText('developer'));
+
+    await waitFor(() => {
+      expect(mockToastWarning).toHaveBeenCalled();
     });
   });
 

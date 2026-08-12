@@ -51,6 +51,8 @@ i18n.use(initReactI18next).init({
         },
         contacts: {
           title: 'Contacts',
+          tagCenterUnavailable:
+            'Could not centre the graph on this tag — showing all tagged contacts instead.',
           firstName: 'First Name',
           lastName: 'Last Name',
           email: 'Email',

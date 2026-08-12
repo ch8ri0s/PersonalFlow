@@ -1,10 +1,15 @@
 /**
  * Settings — AI Mode Switch (Layer 1+2)
  *
- * Verifies end-to-end that the user can pick a mode (local / cloud / ollama),
- * that only the active section is editable, and that the mode persists across
- * page navigation. Cloud switch must show a confirmation dialog when consent
- * has not yet been granted.
+ * Verifies end-to-end that the user can pick a mode, that only the active
+ * section is editable, and that the mode persists across page navigation.
+ *
+ * Local-only release: while `CLOUD_AI_PROVIDERS_ENABLED` is false
+ * (src/shared/featureFlags.ts) the Cloud mode is hidden entirely — the mode
+ * selector offers Local SLM and Ollama only, and this suite asserts the cloud
+ * surface is absent. The original cloud-mode specs are preserved in the
+ * skipped describe block at the bottom; un-skip them when the flag is
+ * re-enabled.
  */
 import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage, SidebarPage } from '../pages';
@@ -30,7 +35,7 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('renders mode selector with three options and Local active by default', async ({
+  test('renders mode selector with Local and Ollama options and Local active by default', async ({
     mainWindow,
   }) => {
     const selector = mainWindow.locator(
@@ -41,14 +46,36 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
       mainWindow.locator(`[data-testid="${PANEL}-mode-option-local"]`)
     ).toBeVisible();
     await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-mode-option-cloud"]`)
-    ).toBeVisible();
-    await expect(
       mainWindow.locator(`[data-testid="${PANEL}-mode-option-ollama"]`)
     ).toBeVisible();
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-section-local"]`)
     ).toHaveAttribute('data-active', 'true');
+  });
+
+  test('cloud tier is hidden: no Cloud mode option, section, or usage card', async ({
+    mainWindow,
+  }) => {
+    // Selector is rendered…
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-mode-selector"]`)
+    ).toBeVisible();
+    // …but nothing cloud exists anywhere in the panel.
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-mode-option-cloud"]`)
+    ).toHaveCount(0);
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-section-cloud"]`)
+    ).toHaveCount(0);
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-cloud-provider-select"]`)
+    ).toHaveCount(0);
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-usage"]`)
+    ).toHaveCount(0);
+    await expect(
+      mainWindow.locator(`[data-testid="${PANEL}-migration-banner"]`)
+    ).toHaveCount(0);
   });
 
   test('switching to Ollama flips active section and persists the choice', async ({
@@ -86,6 +113,44 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)
     ).toHaveAttribute('data-active', 'true');
+  });
+
+  test('inactive section click expands it read-only', async ({
+    mainWindow,
+  }) => {
+    // Start in Local mode (default). Click the Ollama section header to expand.
+    const ollamaSection = mainWindow.locator(
+      `[data-testid="${PANEL}-section-ollama"]`
+    );
+    // Read-only hint not visible while collapsed
+    await expect(
+      ollamaSection.getByText('Switch to this mode to edit settings.')
+    ).toHaveCount(0);
+
+    await ollamaSection.locator('.cursor-pointer').first().click();
+
+    // Read-only hint visible, section remains marked as inactive
+    await expect(
+      ollamaSection.getByText('Switch to this mode to edit settings.')
+    ).toBeVisible();
+    await expect(ollamaSection).toHaveAttribute('data-active', 'false');
+  });
+});
+
+/**
+ * Cloud-mode specs — preserved for when `CLOUD_AI_PROVIDERS_ENABLED` is
+ * re-enabled (src/shared/featureFlags.ts). Skipped, not deleted, so
+ * re-enabling the cloud tier restores this coverage by removing `.skip`.
+ */
+test.describe
+  .skip('Settings — AI Mode Switch (cloud tier, flag-gated) @settings @ai', () => {
+  let settingsPage: SettingsPage;
+
+  test.beforeEach(async ({ mainWindow }) => {
+    settingsPage = new SettingsPage(mainWindow);
+    await settingsPage.navigate();
+    await settingsPage.assertLoaded();
+    await settingsPage.clickTab('aiProviders');
   });
 
   test('switching to Cloud shows confirmation dialog when consent missing', async ({
@@ -130,26 +195,5 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-cloud-scope-notice"]`)
     ).toBeVisible();
-  });
-
-  test('inactive section click expands it read-only', async ({
-    mainWindow,
-  }) => {
-    // Start in Local mode (default). Click Cloud section header to expand.
-    const cloudSection = mainWindow.locator(
-      `[data-testid="${PANEL}-section-cloud"]`
-    );
-    // Scope notice should not be visible yet (collapsed)
-    await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-cloud-scope-notice"]`)
-    ).toHaveCount(0);
-
-    await cloudSection.locator('.cursor-pointer').first().click();
-
-    await expect(
-      mainWindow.locator(`[data-testid="${PANEL}-cloud-scope-notice"]`)
-    ).toBeVisible();
-    // Section remains marked as inactive
-    await expect(cloudSection).toHaveAttribute('data-active', 'false');
   });
 });

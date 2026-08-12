@@ -24,6 +24,8 @@ export interface DatabaseInfo {
   observation_count?: number;
   is_encrypted?: boolean;
   mcp_server_path?: string;
+  /** Ready-to-paste mcp.json snippet, rendered in the main process (#737). */
+  mcp_config_json?: string;
   version?: string;
 }
 

@@ -14,13 +14,20 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
 /** The lifecycle transitions Story 59.4 records (Task 5.2). Kept as a
  * union rather than a free-form string so a typo can't silently create a
- * new, never-queried event name. */
+ * new, never-queried event name.
+ *
+ * `region_blocked` (LinkedIn refused a pull with HTTP 403) needs NO
+ * migration: `linkedin_dma_lifecycle_events.event` is a plain `TEXT NOT
+ * NULL` column with no CHECK constraint (see
+ * `src/database/migrations/20260718000000-add-linkedin-dma-snapshot-trigger.ts`),
+ * unlike `linkedin_dma_snapshots.status`, which IS constrained. */
 export type LinkedInDmaLifecycleEvent =
   | 'paused'
   | 'resumed'
   | 'expiry_warned'
   | 'consent_expired'
-  | 'consent_revoked';
+  | 'consent_revoked'
+  | 'region_blocked';
 
 interface LinkedInDmaLifecycleEventRow {
   id: string;

@@ -72,8 +72,8 @@ interface EntityRow {
 }
 
 export class TagNormalizationService extends BaseService {
-  private entityService: TagEntityServiceLike;
-  private relationshipService: TagRelationshipServiceLike;
+  private readonly entityService: TagEntityServiceLike;
+  private readonly relationshipService: TagRelationshipServiceLike;
   private tagCache: Map<string, Entity> | null = null;
 
   constructor(
@@ -183,21 +183,26 @@ export class TagNormalizationService extends BaseService {
    * - Sanitizes properties.tags
    * - Creates Tag entities for each tag
    * - Creates tagged_with relations (idempotent)
+   * - Retires (soft-deletes) ACTIVE tagged_with relations whose tag is no
+   *   longer present in properties.tags — keeps the graph layer in sync
+   *   with the stored tag list on remove/set operations, not just add.
    */
   async normalizeEntityTags(
     entityId: string,
     userId?: string
-  ): Promise<{ tags_created: number; relations_created: number }> {
+  ): Promise<{
+    tags_created: number;
+    relations_created: number;
+    relations_retired: number;
+  }> {
     const entityResult = await this.entityService.getEntity(entityId);
     if (!entityResult.success || !entityResult.data) {
       throw new Error(`Entity not found: ${entityId}`);
     }
 
+    // No early return on an empty tag list: an entity whose tags were all
+    // removed still needs its stale tagged_with relations retired below.
     const rawTags: string[] = entityResult.data.properties?.tags || [];
-    if (rawTags.length === 0) {
-      return { tags_created: 0, relations_created: 0 };
-    }
-
     const cleanedTags = sanitizeTagList(rawTags);
 
     // Update properties.tags with cleaned list if different
@@ -207,11 +212,13 @@ export class TagNormalizationService extends BaseService {
 
     let tagsCreated = 0;
     let relationsCreated = 0;
+    const desiredTagEntityIds = new Set<string>();
 
     for (const tagName of cleanedTags) {
       const { entity: tagEntity, created: tagIsNew } =
         await this.findOrCreateTag(tagName, userId);
       if (tagIsNew) tagsCreated++;
+      desiredTagEntityIds.add(tagEntity.id);
       const relationCreated = await this.ensureTaggedWithRelation(
         entityId,
         tagEntity.id,
@@ -220,7 +227,57 @@ export class TagNormalizationService extends BaseService {
       if (relationCreated) relationsCreated++;
     }
 
-    return { tags_created: tagsCreated, relations_created: relationsCreated };
+    const relationsRetired = await this.retireStaleTaggedWithRelations(
+      entityId,
+      desiredTagEntityIds
+    );
+
+    return {
+      tags_created: tagsCreated,
+      relations_created: relationsCreated,
+      relations_retired: relationsRetired,
+    };
+  }
+
+  /**
+   * Soft-delete ACTIVE tagged_with relations pointing at Tag entities that
+   * are no longer desired. deleteRelation performs the canonical soft delete
+   * (is_current=0 + deleted_at + valid_to written atomically), which frees
+   * the partial unique-active index slot on (from, to, type) — re-adding the
+   * same tag later creates a fresh active relation without a conflict.
+   * Returns the number of relations retired.
+   */
+  private async retireStaleTaggedWithRelations(
+    entityId: string,
+    desiredTagEntityIds: Set<string>
+  ): Promise<number> {
+    const activeResult = await this.relationshipService.queryRelations({
+      from_entity_id: entityId,
+      relation_type: 'tagged_with',
+      is_current: true,
+    });
+    if (!activeResult.success || !activeResult.data) {
+      return 0;
+    }
+
+    let retired = 0;
+    for (const relation of activeResult.data) {
+      if (desiredTagEntityIds.has(relation.to_entity_id)) continue;
+      const deleteResult = await this.relationshipService.deleteRelation(
+        relation.id
+      );
+      if (deleteResult.success) {
+        retired++;
+      } else {
+        logger.warn('Failed to retire stale tagged_with relation', {
+          entityId,
+          relationId: relation.id,
+          tagEntityId: relation.to_entity_id,
+          error: deleteResult.error,
+        });
+      }
+    }
+    return retired;
   }
 
   /**

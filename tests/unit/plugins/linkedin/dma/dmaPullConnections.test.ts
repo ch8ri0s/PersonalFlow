@@ -44,6 +44,18 @@ vi.mock(
   })
 );
 
+const lifecycleRecordMock = vi.fn();
+vi.mock(
+  '../../../../../src/repositories/LinkedInDmaLifecycleEventRepository',
+  () => ({
+    LinkedInDmaLifecycleEventRepository: class {
+      record(event: string, detail?: string | null) {
+        return lifecycleRecordMock(event, detail);
+      }
+    },
+  })
+);
+
 function createFakeEntityStore() {
   const entities: Array<{
     id: string;
@@ -151,7 +163,34 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
   beforeEach(() => {
     runPullMock.mockReset();
     ingestConstructorSpy.mockReset();
+    lifecycleRecordMock.mockReset();
   });
+
+  /** A DMA connector past every gate: connected Integration + granted,
+   * non-expired Consent. Shared by the errorKind-reaction tests below. */
+  async function connectedStore() {
+    const store = createFakeEntityStore();
+    const integration = await store.entityService.createEntity('Integration', {
+      provider: 'linkedin_dma',
+      integration_type: 'linkedin_dma',
+      status: 'connected',
+    });
+    await store.entityService.createEntity('Consent', {
+      consent_type: 'linkedin_dma',
+      granted: true,
+      granted_at: new Date(),
+      expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+    });
+    return { ...store, integrationId: integration.data.id };
+  }
+
+  function settingValue(ctx: PluginContext, key: string): unknown {
+    const calls = (ctx.settingsService.setSetting as any).mock.calls as Array<
+      [{ key: string; value: unknown }]
+    >;
+    const match = calls.filter(([arg]) => arg.key === key).pop();
+    return match ? match[0].value : undefined;
+  }
 
   it('refuses cleanly with a typed reason when not connected (no throw)', async () => {
     const { entityService } = createFakeEntityStore();
@@ -245,6 +284,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
       connectionsSeen: 2,
       recordsInserted: 2,
       recordsUpdated: 0,
+      recordsSkipped: 0,
+      truncated: false,
       quotaState: { backoffEvents: 0 },
     });
 
@@ -282,6 +323,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
       connectionsSeen: 1,
       recordsInserted: 1,
       recordsUpdated: 0,
+      recordsSkipped: 0,
+      truncated: false,
       quotaState: { backoffEvents: 3 },
       error: 'exhausted backoff attempts',
     });
@@ -312,8 +355,40 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
   });
 
   describe('trigger threading (Story 59.4, AC8)', () => {
-    // The default-manual case is pinned by 'runs the pull and returns its
-    // result when every gate passes' above (same runPull assertion).
+    it('defaults to trigger "manual" when no options are passed', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-manual',
+        status: 'complete',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const { entityService } = createFakeEntityStore();
+      await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+
+      await service.pullConnectionsSnapshot();
+
+      expect(runPullMock).toHaveBeenCalledWith('valid-dma-token', {
+        trigger: 'manual',
+      });
+    });
     it('threads trigger "scheduled" through to runPull', async () => {
       runPullMock.mockResolvedValue({
         snapshotId: 'snap-scheduled',
@@ -321,6 +396,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
         connectionsSeen: 0,
         recordsInserted: 0,
         recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
         quotaState: { backoffEvents: 0 },
       });
 
@@ -356,6 +433,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
         connectionsSeen: 0,
         recordsInserted: 0,
         recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
         quotaState: { backoffEvents: 0 },
         error: 'HTTP 401',
         errorKind: 'auth_revoked',
@@ -400,6 +479,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
         connectionsSeen: 0,
         recordsInserted: 0,
         recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
         quotaState: { backoffEvents: 3 },
         error: 'network error',
         errorKind: 'other',
@@ -501,6 +582,192 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
       expect(second.success).toBe(true);
       expect(second.data?.snapshotId).toBe('snap-again');
       expect(runPullMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('HTTP 403 / forbidden is region_blocked, NOT revocation', () => {
+    function forbiddenResult() {
+      return {
+        snapshotId: 'snap-403',
+        status: 'failed',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+        error: 'HTTP 403',
+        errorKind: 'forbidden',
+      };
+    }
+
+    it('does NOT call handleConsentRevoked and leaves consent + Integration intact', async () => {
+      runPullMock.mockResolvedValue(forbiddenResult());
+
+      const { entityService, entities, integrationId } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+      const revokeSpy = vi.spyOn(service, 'handleConsentRevoked');
+
+      const result = await service.pullConnectionsSnapshot();
+
+      // THE POINT: a 403 is not attributable from the wire alone (regional
+      // ineligibility vs. a withdrawn app permission). Destroying local
+      // consent state over it forces a reconnect loop that cannot succeed.
+      expect(revokeSpy).not.toHaveBeenCalled();
+
+      expect(result.success).toBe(true);
+      expect(result.data?.errorKind).toBe('forbidden');
+
+      const integration = entities.find((e) => e.id === integrationId);
+      expect(integration?.properties.status).toBe('connected');
+      expect(integration?.properties.revoked_detected_at).toBeUndefined();
+      expect(
+        entities.find((e) => e.type === 'Consent')?.properties.granted
+      ).toBe(true);
+    });
+
+    it('persists the durable dma_region_blocked_at marker', async () => {
+      runPullMock.mockResolvedValue(forbiddenResult());
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+
+      expect(typeof settingValue(ctx, 'dma_region_blocked_at')).toBe('string');
+    });
+
+    it('appends a region_blocked audit row for a MANUAL pull only (the scheduler owns the scheduled one)', async () => {
+      runPullMock.mockResolvedValue(forbiddenResult());
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+      expect(lifecycleRecordMock).toHaveBeenCalledWith('region_blocked', null);
+
+      lifecycleRecordMock.mockReset();
+      const { entityService: es2 } = await connectedStore();
+      const ctx2 = createMockDmaContext(es2);
+      await new LinkedInDmaService(ctx2).pullConnectionsSnapshot({
+        trigger: 'scheduled',
+      });
+      expect(lifecycleRecordMock).not.toHaveBeenCalled();
+    });
+
+    it('clears the marker once a pull completes again', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-ok',
+        status: 'complete',
+        connectionsSeen: 4,
+        recordsInserted: 4,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+
+      expect(settingValue(ctx, 'dma_region_blocked_at')).toBeNull();
+    });
+  });
+
+  describe('schema_mismatch is an app-side bug, not a user state', () => {
+    it('leaves consent, the Integration marker, and the 403 marker untouched', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-schema',
+        status: 'failed',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        truncated: false,
+        quotaState: { backoffEvents: 0 },
+        error: 'unrecognized CONNECTIONS field keys',
+        errorKind: 'schema_mismatch',
+      });
+
+      const { entityService, entities, integrationId } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+      const revokeSpy = vi.spyOn(service, 'handleConsentRevoked');
+
+      await service.pullConnectionsSnapshot();
+
+      expect(revokeSpy).not.toHaveBeenCalled();
+      const integration = entities.find((e) => e.id === integrationId);
+      expect(integration?.properties.status).toBe('connected');
+      expect(
+        entities.find((e) => e.type === 'Consent')?.properties.granted
+      ).toBe(true);
+      expect(settingValue(ctx, 'dma_region_blocked_at')).toBeUndefined();
+      expect(lifecycleRecordMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('truncation surfacing', () => {
+    it('persists the synced count when the run stopped at the per-run cap', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-truncated',
+        status: 'complete',
+        connectionsSeen: 2000,
+        recordsInserted: 2000,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+        truncated: true,
+        recordsSkipped: 0,
+      });
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+
+      expect(settingValue(ctx, 'dma_last_pull_truncated_count')).toBe(2000);
+    });
+
+    it('clears the count when a later run is not truncated', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-full',
+        status: 'complete',
+        connectionsSeen: 12,
+        recordsInserted: 12,
+        recordsUpdated: 0,
+        recordsSkipped: 0,
+        quotaState: { backoffEvents: 0 },
+        truncated: false,
+      });
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+
+      expect(settingValue(ctx, 'dma_last_pull_truncated_count')).toBeNull();
+    });
+
+    it('records the count from the run that was actually truncated, not the connection cap constant', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-partial',
+        status: 'complete',
+        connectionsSeen: 137,
+        recordsInserted: 130,
+        recordsUpdated: 0,
+        recordsSkipped: 7,
+        truncated: true,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const { entityService } = await connectedStore();
+      const ctx = createMockDmaContext(entityService);
+
+      await new LinkedInDmaService(ctx).pullConnectionsSnapshot();
+
+      expect(settingValue(ctx, 'dma_last_pull_truncated_count')).toBe(137);
     });
   });
 });

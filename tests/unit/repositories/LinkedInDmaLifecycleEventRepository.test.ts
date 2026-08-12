@@ -67,7 +67,9 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
       expect(record.detail).toBe('HTTP 401 auth failure');
 
       const row = rawDb
-        .prepare(`SELECT detail FROM linkedin_dma_lifecycle_events WHERE id = ?`)
+        .prepare(
+          `SELECT detail FROM linkedin_dma_lifecycle_events WHERE id = ?`
+        )
         .get(record.id) as any;
       expect(row.detail).toBe('HTTP 401 auth failure');
     });
@@ -84,16 +86,50 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
         'expiry_warned',
         'consent_expired',
         'consent_revoked',
+        'region_blocked',
       ];
-      const records = eventNames.map((event, index) => {
-        const record = repo.record(event);
-        rawDb
-          .prepare(
-            `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
-          )
-          .run((index + 1) * 1000, record.id);
-        return record;
-      });
+
+      // Test all events record without throwing
+      for (const event of eventNames) {
+        expect(() => repo.record(event)).not.toThrow();
+      }
+      expect(repo.list()).toHaveLength(6);
+      expect(repo.list().map((e) => e.event)).toContain('region_blocked');
+    });
+
+    // The `event` column is a plain `TEXT NOT NULL` with no CHECK
+    // constraint (unlike `linkedin_dma_snapshots.status`), which is exactly
+    // why `region_blocked` needs no migration. This test fails loudly if a
+    // future migration ever adds one without extending it.
+    it('persists region_blocked with a detail and reads it back unchanged', () => {
+      const record = repo.record('region_blocked', 'HTTP 403 from LinkedIn');
+
+      const row = rawDb
+        .prepare(
+          `SELECT event, detail FROM linkedin_dma_lifecycle_events WHERE id = ?`
+        )
+        .get(record.id) as any;
+      expect(row.event).toBe('region_blocked');
+      expect(row.detail).toBe('HTTP 403 from LinkedIn');
+      expect(repo.list()[0].event).toBe('region_blocked');
+    });
+  });
+
+  describe('list', () => {
+    it('returns events most-recent-first', () => {
+      const first = repo.record('paused');
+      rawDb
+        .prepare(
+          `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
+        )
+        .run(1000, first.id);
+
+      const second = repo.record('resumed');
+      rawDb
+        .prepare(
+          `UPDATE linkedin_dma_lifecycle_events SET created_at = ? WHERE id = ?`
+        )
+        .run(2000, second.id);
 
       const events = repo.list();
       expect(events.map((e) => e.event)).toEqual([

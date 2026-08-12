@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Shared types and constants for AIProvidersPanel and its subcomponents.
+ *
+ * NOTE on the cloud tier: `ProviderName`, `ProviderState`, `TokenUsage`,
+ * `PROVIDER_LABELS`, and `ALL_PROVIDERS` describe the cloud provider UI,
+ * which is hidden while `CLOUD_AI_PROVIDERS_ENABLED` is false
+ * (src/shared/featureFlags.ts). They are kept — together with the flag-gated
+ * components that consume them (CloudContent / ProviderCard / UsageCard) — so
+ * re-enabling the cloud tier is a one-line flag change.
  */
 
 export type ProviderName = 'anthropic' | 'openai' | 'mistral';

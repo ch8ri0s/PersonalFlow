@@ -50,8 +50,13 @@
   // style-src is 'self' 'unsafe-inline' with no remote hosts (see
   // src/electron/windowManager.ts and tests/unit/electron/csp-config.test.ts),
   // so CDN <link> injections (Google Fonts / Font Awesome) could never load;
-  // they only produced CSP-violation console errors on every boot. Fonts ship
-  // bundled with the app.
+  // they only produced CSP-violation console errors on every boot.
+  //
+  // The fonts themselves ship with the app: Rethink Sans and Hedvig Letters
+  // Serif are declared in src/renderer/src/styles/fonts.css from woff2 files in
+  // src/renderer/src/assets/fonts, bundled by Vite. Font Awesome was dropped
+  // rather than vendored — the app renders icons with lucide-react and used no
+  // fa-* class anywhere. Story 6-11.
 
   // Listen for system theme changes
   if (window.matchMedia) {

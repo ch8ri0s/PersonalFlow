@@ -132,4 +132,89 @@ describe('computeDmaLifecycleState', () => {
       ).toBe(expected);
     }
   });
+
+  describe('region_blocked (HTTP 403)', () => {
+    it('returns region_blocked when connected and the 403 marker is set', () => {
+      expect(
+        computeDmaLifecycleState(
+          input({ status: 'connected', regionBlocked: true })
+        )
+      ).toBe('region_blocked');
+    });
+
+    it('takes priority over paused and consent_expiring', () => {
+      expect(
+        computeDmaLifecycleState(
+          input({
+            status: 'connected',
+            regionBlocked: true,
+            autoSyncEnabled: false,
+            consentExpiringSoon: true,
+          })
+        )
+      ).toBe('region_blocked');
+    });
+
+    it('NEVER collapses into consent_revoked — a 403 is not a revocation', () => {
+      const state = computeDmaLifecycleState(
+        input({ status: 'connected', regionBlocked: true })
+      );
+      expect(state).not.toBe('consent_revoked');
+      expect(state).not.toBe('error');
+    });
+
+    it('yields to consent_revoked / consent_expired / disconnected, which explain themselves', () => {
+      expect(
+        computeDmaLifecycleState(
+          input({ status: 'consent_revoked', regionBlocked: true })
+        )
+      ).toBe('consent_revoked');
+      expect(
+        computeDmaLifecycleState(
+          input({ status: 'expired', regionBlocked: true })
+        )
+      ).toBe('consent_expired');
+      expect(
+        computeDmaLifecycleState(
+          input({ status: 'disconnected', regionBlocked: true })
+        )
+      ).toBe('disconnected');
+    });
+
+    it('is inert when the marker is absent or explicitly false (behavior of every pre-existing caller)', () => {
+      expect(
+        computeDmaLifecycleState(
+          input({ status: 'connected', regionBlocked: false })
+        )
+      ).toBe('connected');
+      expect(computeDmaLifecycleState(input({ status: 'connected' }))).toBe(
+        'connected'
+      );
+    });
+  });
+
+  it('never produces error', () => {
+    const statuses: DmaLifecycleStateInput['status'][] = [
+      'disconnected',
+      'connected',
+      'expired',
+      'consent_revoked',
+    ];
+    for (const status of statuses) {
+      for (const consentExpiringSoon of [true, false]) {
+        for (const autoSyncEnabled of [true, false]) {
+          for (const regionBlocked of [true, false]) {
+            expect(
+              computeDmaLifecycleState({
+                status,
+                consentExpiringSoon,
+                autoSyncEnabled,
+                regionBlocked,
+              })
+            ).not.toBe('error');
+          }
+        }
+      }
+    }
+  });
 });

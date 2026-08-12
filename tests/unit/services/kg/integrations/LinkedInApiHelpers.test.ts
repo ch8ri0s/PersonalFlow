@@ -4,9 +4,8 @@
  *
  * Tests for all exported helpers:
  *   - buildLinkedInAuthHeaders
- *   - fetchLinkedInProfile
- *   - fetchLinkedInEmail
- *   - extractNameFromProfile
+ *   - fetchLinkedInUserInfo      (OIDC; replaced /v2/me + /v2/emailAddress)
+ *   - validateLinkedInIdToken    (OIDC id_token claim checks)
  *   - storeTokensInKeychain
  *   - getTokensFromKeychain
  *   - getValidAccessToken
@@ -43,12 +42,13 @@ vi.mock('../../../../../src/utils/logger', () => ({
 
 import {
   buildLinkedInAuthHeaders,
-  fetchLinkedInProfile,
-  fetchLinkedInEmail,
-  extractNameFromProfile,
+  fetchLinkedInUserInfo,
+  validateLinkedInIdToken,
   storeTokensInKeychain,
   getTokensFromKeychain,
   getValidAccessToken,
+  LINKEDIN_USERINFO_URL,
+  LINKEDIN_OIDC_ISSUER,
 } from '../../../../../src/plugins/linkedin/services/LinkedInApiHelpers';
 import type { OAuthTokens } from '../../../../../src/plugins/linkedin/services/LinkedInService';
 
@@ -71,7 +71,28 @@ function makeTokens(overrides: Partial<OAuthTokens> = {}): OAuthTokens {
     refresh_token: 'test-refresh-token',
     expires_at: new Date(Date.now() + 3600_000).toISOString(), // 1 hour from now
     token_type: 'Bearer',
-    scope: 'r_liteprofile',
+    scope: 'openid profile email',
+    ...overrides,
+  };
+}
+
+/** Build an unsigned JWT with the given payload (signature is never checked). */
+function makeIdToken(payload: Record<string, unknown>): string {
+  const b64 = (obj: Record<string, unknown>) =>
+    Buffer.from(JSON.stringify(obj)).toString('base64url');
+  return `${b64({ alg: 'RS256', kid: 'k1' })}.${b64(payload)}.c2lnbmF0dXJl`;
+}
+
+const NOW = new Date('2026-01-01T00:00:00Z');
+const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
+
+function makeClaims(overrides: Record<string, unknown> = {}) {
+  return {
+    iss: LINKEDIN_OIDC_ISSUER,
+    aud: 'client-abc',
+    sub: 'subject-123',
+    exp: NOW_SECONDS + 3600,
+    iat: NOW_SECONDS - 10,
     ...overrides,
   };
 }
@@ -104,10 +125,10 @@ describe('buildLinkedInAuthHeaders', () => {
 });
 
 // ---------------------------------------------------------------------------
-// fetchLinkedInProfile
+// fetchLinkedInUserInfo (OIDC)
 // ---------------------------------------------------------------------------
 
-describe('fetchLinkedInProfile', () => {
+describe('fetchLinkedInUserInfo', () => {
   const originalFetch = global.fetch;
 
   afterEach(() => {
@@ -115,70 +136,91 @@ describe('fetchLinkedInProfile', () => {
     vi.clearAllMocks();
   });
 
-  it('returns the profile payload on a successful 200 response', async () => {
+  it('returns the full OIDC claim set on a successful 200 response', async () => {
     const payload = {
-      id: 'profile-123',
-      firstName: { localized: { en_US: 'Alice' } },
-      lastName: { localized: { en_US: 'Smith' } },
+      sub: 'oidc-sub-123',
+      name: 'Alice Smith',
+      given_name: 'Alice',
+      family_name: 'Smith',
+      email: 'alice@example.com',
+      email_verified: true,
+      picture: 'https://media.licdn.com/dms/image/alice.jpg',
     };
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue(payload),
     });
 
-    const result = await fetchLinkedInProfile('my-token');
+    const result = await fetchLinkedInUserInfo('my-token');
 
-    expect(result.id).toBe('profile-123');
-    expect(result.firstName?.localized?.en_US).toBe('Alice');
+    expect(result.sub).toBe('oidc-sub-123');
+    expect(result.name).toBe('Alice Smith');
+    expect(result.given_name).toBe('Alice');
+    expect(result.family_name).toBe('Smith');
+    expect(result.email).toBe('alice@example.com');
+    expect(result.picture).toBe('https://media.licdn.com/dms/image/alice.jpg');
   });
 
-  it('calls the correct LinkedIn API endpoint', async () => {
-    const payload = { id: 'x' };
+  it('calls /v2/userinfo — not the retired /v2/me or /v2/emailAddress', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: vi.fn().mockResolvedValue(payload),
+      json: vi.fn().mockResolvedValue({ sub: 'x' }),
     });
 
-    await fetchLinkedInProfile('my-token');
+    await fetchLinkedInUserInfo('my-token');
 
+    expect(LINKEDIN_USERINFO_URL).toBe('https://api.linkedin.com/v2/userinfo');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(global.fetch).toHaveBeenCalledWith(
-      'https://api.linkedin.com/v2/me',
+      'https://api.linkedin.com/v2/userinfo',
       expect.objectContaining({
         headers: expect.objectContaining({ Authorization: 'Bearer my-token' }),
       })
     );
   });
 
-  it('throws when the response is not ok', async () => {
+  it('throws with the HTTP status when the response is not ok', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,
-      status: 401,
+      status: 403,
+      statusText: 'Forbidden',
     });
 
-    await expect(fetchLinkedInProfile('bad-token')).rejects.toThrow(
-      'Failed to get LinkedIn profile'
+    await expect(fetchLinkedInUserInfo('bad-token')).rejects.toThrow(
+      'Failed to get LinkedIn userinfo: 403 Forbidden'
     );
   });
 
-  it('throws when the payload has no id field', async () => {
+  it('throws when the payload has no sub claim', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: vi.fn().mockResolvedValue({ notId: 'something' }),
+      json: vi.fn().mockResolvedValue({ name: 'Alice' }),
     });
 
-    await expect(fetchLinkedInProfile('my-token')).rejects.toThrow(
-      'Unexpected LinkedIn profile payload'
+    await expect(fetchLinkedInUserInfo('my-token')).rejects.toThrow(
+      'Unexpected LinkedIn userinfo payload: missing "sub"'
     );
   });
 
-  it('throws when the payload id is not a string', async () => {
+  it('throws when sub is not a string', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: vi.fn().mockResolvedValue({ id: 42 }),
+      json: vi.fn().mockResolvedValue({ sub: 42 }),
     });
 
-    await expect(fetchLinkedInProfile('my-token')).rejects.toThrow(
-      'Unexpected LinkedIn profile payload'
+    await expect(fetchLinkedInUserInfo('my-token')).rejects.toThrow(
+      'missing "sub"'
+    );
+  });
+
+  it('throws when sub is an empty string', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: vi.fn().mockResolvedValue({ sub: '' }),
+    });
+
+    await expect(fetchLinkedInUserInfo('my-token')).rejects.toThrow(
+      'missing "sub"'
     );
   });
 
@@ -188,140 +230,196 @@ describe('fetchLinkedInProfile', () => {
       json: vi.fn().mockResolvedValue(null),
     });
 
-    await expect(fetchLinkedInProfile('my-token')).rejects.toThrow(
-      'Unexpected LinkedIn profile payload'
+    await expect(fetchLinkedInUserInfo('my-token')).rejects.toThrow(
+      'Unexpected LinkedIn userinfo payload'
     );
   });
 });
 
 // ---------------------------------------------------------------------------
-// fetchLinkedInEmail
+// validateLinkedInIdToken (OIDC)
 // ---------------------------------------------------------------------------
 
-describe('fetchLinkedInEmail', () => {
-  const originalFetch = global.fetch;
-
-  afterEach(() => {
-    global.fetch = originalFetch;
-    vi.clearAllMocks();
-  });
-
-  it('returns the primary email address on success', async () => {
-    const payload = {
-      elements: [{ 'handle~': { emailAddress: 'alice@example.com' } }],
-    };
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue(payload),
+describe('validateLinkedInIdToken', () => {
+  it('accepts a well-formed token and returns the decoded claims', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims()),
+      client_id: 'client-abc',
+      now: NOW,
     });
 
-    const email = await fetchLinkedInEmail('my-token');
-
-    expect(email).toBe('alice@example.com');
+    expect(result.valid).toBe(true);
+    expect(result.valid && result.claims.sub).toBe('subject-123');
+    expect(result.valid && result.claims.iss).toBe(LINKEDIN_OIDC_ISSUER);
+    expect(result.valid && result.claims.aud).toBe('client-abc');
   });
 
-  it('calls the email endpoint with proper auth headers', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({ elements: [] }),
+  it('accepts an aud array that contains the client_id', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ aud: ['other-app', 'client-abc'] })),
+      client_id: 'client-abc',
+      now: NOW,
     });
 
-    await fetchLinkedInEmail('my-token');
+    expect(result.valid).toBe(true);
+  });
 
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining('emailAddress'),
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer my-token' }),
-      })
+  it('rejects a token minted for a different aud', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ aud: 'someone-elses-app' })),
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'id_token aud does not match the configured client_id'
     );
   });
 
-  it('throws when the response is not ok', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
+  it('rejects an aud array that does not contain the client_id', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ aud: ['a', 'b'] })),
+      client_id: 'client-abc',
+      now: NOW,
     });
 
-    await expect(fetchLinkedInEmail('my-token')).rejects.toThrow(
-      'Failed to get LinkedIn email'
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toContain('aud');
+  });
+
+  it('rejects an expired token (exp beyond the clock-skew allowance)', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ exp: NOW_SECONDS - 600 })),
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'id_token has expired'
     );
   });
 
-  it('returns an empty string when elements array is empty', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({ elements: [] }),
+  it('tolerates an exp that just passed, within the 300s clock skew', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ exp: NOW_SECONDS - 60 })),
+      client_id: 'client-abc',
+      now: NOW,
     });
 
-    const email = await fetchLinkedInEmail('my-token');
-    expect(email).toBe('');
+    expect(result.valid).toBe(true);
   });
 
-  it('returns an empty string when elements is missing', async () => {
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: vi.fn().mockResolvedValue({}),
+  it('rejects a token from an unexpected issuer', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(
+        makeClaims({ iss: 'https://evil.example.com/oauth' })
+      ),
+      client_id: 'client-abc',
+      now: NOW,
     });
 
-    const email = await fetchLinkedInEmail('my-token');
-    expect(email).toBe('');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// extractNameFromProfile
-// ---------------------------------------------------------------------------
-
-describe('extractNameFromProfile', () => {
-  it('returns the full name when both first and last name are present', () => {
-    const profile = {
-      id: 'x',
-      firstName: { localized: { en_US: 'Alice' } },
-      lastName: { localized: { en_US: 'Smith' } },
-    };
-    expect(extractNameFromProfile(profile)).toBe('Alice Smith');
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'Unexpected id_token issuer: https://evil.example.com/oauth'
+    );
   });
 
-  it('returns just the first name when last name is absent', () => {
-    const profile = {
-      id: 'x',
-      firstName: { localized: { en_US: 'Alice' } },
-    };
-    expect(extractNameFromProfile(profile)).toBe('Alice');
+  it('rejects a token with no exp claim', () => {
+    const { exp: _exp, ...noExp } = makeClaims();
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(noExp),
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'id_token is missing an expiry (exp)'
+    );
   });
 
-  it('returns just the last name when first name is absent', () => {
-    const profile = {
-      id: 'x',
-      lastName: { localized: { en_US: 'Smith' } },
-    };
-    expect(extractNameFromProfile(profile)).toBe('Smith');
+  it('rejects a token with no sub claim', () => {
+    const { sub: _sub, ...noSub } = makeClaims();
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(noSub),
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'id_token is missing a subject (sub)'
+    );
   });
 
-  it('returns undefined when both names are absent', () => {
-    const profile = { id: 'x' };
-    expect(extractNameFromProfile(profile)).toBeUndefined();
+  it('rejects a token that is not yet valid (nbf in the future)', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims({ nbf: NOW_SECONDS + 3600 })),
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'id_token is not yet valid (nbf)'
+    );
   });
 
-  it('returns undefined when both localised fields are empty strings', () => {
-    const profile = {
-      id: 'x',
-      firstName: { localized: { en_US: '' } },
-      lastName: { localized: { en_US: '' } },
-    };
-    expect(extractNameFromProfile(profile)).toBeUndefined();
+  it('rejects a JWT that does not have three segments', () => {
+    const result = validateLinkedInIdToken({
+      id_token: 'header.payload',
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'Malformed id_token: expected 3 segments'
+    );
   });
 
-  it('trims the concatenated name correctly (no leading/trailing spaces)', () => {
-    const profile = {
-      id: 'x',
-      firstName: { localized: { en_US: 'Alice' } },
-      lastName: { localized: {} }, // en_US missing
-    };
-    const name = extractNameFromProfile(profile);
-    expect(name).toBe('Alice');
-    expect(name?.startsWith(' ')).toBe(false);
-    expect(name?.endsWith(' ')).toBe(false);
+  it('rejects a JWT whose payload segment is not decodable JSON', () => {
+    const result = validateLinkedInIdToken({
+      id_token: 'aGVhZGVy.$$$not-base64$$$.c2ln',
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'Malformed id_token: undecodable payload'
+    );
+  });
+
+  it('rejects a JWT whose payload decodes to a JSON array, not an object', () => {
+    const payload = Buffer.from(JSON.stringify([1, 2, 3])).toString(
+      'base64url'
+    );
+    const result = validateLinkedInIdToken({
+      id_token: `aGVhZGVy.${payload}.c2ln`,
+      client_id: 'client-abc',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'Malformed id_token: undecodable payload'
+    );
+  });
+
+  it('refuses to validate when no client_id is configured', () => {
+    const result = validateLinkedInIdToken({
+      id_token: makeIdToken(makeClaims()),
+      client_id: '',
+      now: NOW,
+    });
+
+    expect(result.valid).toBe(false);
+    expect(result.valid === false && result.reason).toBe(
+      'No client_id configured to validate aud'
+    );
   });
 });
 

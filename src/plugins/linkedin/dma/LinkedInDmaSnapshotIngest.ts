@@ -53,6 +53,8 @@ import {
 } from './LinkedInDmaSnapshotDiff';
 import {
   DmaAuthRevokedError,
+  DmaForbiddenError,
+  DmaSchemaMismatchError,
   type DmaBackoffEvent,
   type LinkedInDmaSnapshotClient,
   type RawDmaConnection,
@@ -63,27 +65,69 @@ import {
 export interface DmaQuotaState {
   backoffEvents: number;
   last429At?: string;
+  /**
+   * `true` when the run stopped at `perRunCap` instead of at a terminal
+   * signal from LinkedIn — i.e. this snapshot is a PREFIX of the member's
+   * connections, not all of them.
+   *
+   * Deliberately recorded here rather than as a new
+   * `linkedin_dma_snapshots.status` value: that column carries a SQL CHECK
+   * constraint (`'in_progress' | 'complete' | 'failed'`), so a fourth status
+   * would need a migration; `quota_state` is free-form JSON and needs none.
+   */
+  truncatedAtCap?: boolean;
 }
+
+/**
+ * Classification of a `failed` result. WS-2 (scheduler/status/UI) branches on
+ * these exact string values — treat the union as a published contract.
+ *
+ * - `'auth_revoked'` — a {@link DmaAuthRevokedError} (HTTP 401): the token is
+ *   invalid/revoked. "Stop immediately, mark revoked, do not retry."
+ * - `'forbidden'` — a {@link DmaForbiddenError} (HTTP 403): authenticated but
+ *   not permitted (most plausibly product/geo eligibility). NOT a revocation
+ *   — reporting it as one fabricates a cause for the user.
+ * - `'schema_mismatch'` — a {@link DmaSchemaMismatchError}: LinkedIn's live
+ *   CONNECTIONS keys don't match the inferred `DMA_CONNECTIONS_FIELD_KEYS`.
+ *   Nothing was persisted; needs a code fix, not a retry.
+ * - `'other'` — every other mid-run failure (network errors, exhausted 429
+ *   backoff, …): 59.2's transient-failure domain, retried next cadence.
+ */
+export type DmaPullErrorKind =
+  | 'auth_revoked'
+  | 'forbidden'
+  | 'schema_mismatch'
+  | 'other';
 
 export interface PullConnectionsResult {
   snapshotId: string;
   status: 'complete' | 'failed';
+  /** Connections received from the API, INCLUDING any counted in
+   * `recordsSkipped` — so `recordsInserted + recordsUpdated + recordsSkipped`
+   * always reconciles to this number. */
   connectionsSeen: number;
   recordsInserted: number;
   recordsUpdated: number;
+  /** Connections that carried no usable identity at all and were therefore
+   * never persisted — see {@link isIdentifiableConnection}. */
+  recordsSkipped: number;
+  /** `true` when the run stopped at `perRunCap` rather than at a terminal
+   * signal from LinkedIn: this snapshot is a PREFIX of the member's
+   * connections. A `complete` status still means "the run finished cleanly",
+   * NOT "everything was pulled" — those are different claims and this flag is
+   * the only one that answers the second. */
+  truncated: boolean;
   quotaState: DmaQuotaState;
   error?: string;
-  /**
-   * Story 59.4 (AC6): classifies a `failed` result. `'auth_revoked'` iff the
-   * failure was a {@link DmaAuthRevokedError} (a 401/403 auth failure that
-   * is NOT the "no data found" terminal condition) — the signal the
-   * scheduler treats as "stop immediately, mark revoked, do not retry".
-   * `'other'` covers every other mid-run failure (network errors, exhausted
-   * 429 backoff, etc.) — 59.2's existing transient-failure domain, where the
-   * scheduler just logs and lets the next cadence-due tick retry naturally.
-   * `undefined` on a `complete` result.
-   */
-  errorKind?: 'auth_revoked' | 'other';
+  /** See {@link DmaPullErrorKind}. `undefined` on a `complete` result. */
+  errorKind?: DmaPullErrorKind;
+}
+
+function classifyPullError(error: unknown): DmaPullErrorKind {
+  if (error instanceof DmaAuthRevokedError) return 'auth_revoked';
+  if (error instanceof DmaForbiddenError) return 'forbidden';
+  if (error instanceof DmaSchemaMismatchError) return 'schema_mismatch';
+  return 'other';
 }
 
 export interface LinkedInDmaSnapshotIngestDeps {
@@ -139,12 +183,45 @@ function readConnectionField(payload: unknown, key: string): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+/** A raw field is "present" only when it is a non-blank string — a key that
+ * exists with `''`/`'   '` carries no identity and must not be treated as if
+ * it did. */
+function hasValue(connection: RawDmaConnection, key: string): boolean {
+  const value = connection[key];
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * Defense in depth behind the client's first-page schema guard: a connection
+ * with NO profile URL and no first name, last name or connected-on date
+ * carries nothing to identify it by. `deriveRemoteId` would hash `'||'` for
+ * it — a truthy, CONSTANT sha256 — and every such record would upsert onto
+ * the same `(connector, remote_id)` row, silently overwriting each other.
+ *
+ * The client's guard catches a WHOLESALE key mismatch on page one; this
+ * catches the single genuinely-empty record that slips through an otherwise
+ * correct page. Such a record is worth nothing downstream anyway (no entity
+ * can be resolved or created from it), so skipping is strictly better than
+ * minting a collision key for it.
+ */
+export function isIdentifiableConnection(
+  connection: RawDmaConnection
+): boolean {
+  if (hasValue(connection, DMA_CONNECTIONS_FIELD_KEYS.profileUrl)) return true;
+  return (
+    hasValue(connection, DMA_CONNECTIONS_FIELD_KEYS.firstName) ||
+    hasValue(connection, DMA_CONNECTIONS_FIELD_KEYS.lastName) ||
+    hasValue(connection, DMA_CONNECTIONS_FIELD_KEYS.connectedOn)
+  );
+}
+
 /**
  * Derive a stable `remote_id` for a connection. CONNECTIONS's exact schema
  * does not confirm a bare per-connection id field (spike doc's "Not
  * confirmed" list covers neither a profile URL nor a stable ID field at
- * all) — this is a design decision made HERE, not one of the two spike
- * TODOs: prefer the normalized LinkedIn profile URL when present (a 1:1
+ * all) — this is a design decision made HERE, not one of the two
+ * BLOCKED[SPIKE-LIVE-CONFIRM] items: prefer the normalized LinkedIn profile
+ * URL when present (a 1:1
  * identity key), else fall back to a deterministic hash of
  * (first name + last name + connected-on). The hash fallback is inherently
  * weaker (two different people who share a name AND connected the same day
@@ -198,6 +275,8 @@ export class LinkedInDmaSnapshotIngest {
     let connectionsSeen = 0;
     let recordsInserted = 0;
     let recordsUpdated = 0;
+    let recordsSkipped = 0;
+    let truncated = false;
     const prevEntries: PrevConnectionEntry[] = [];
     const nextEntries: NextConnectionEntry[] = [];
 
@@ -211,12 +290,28 @@ export class LinkedInDmaSnapshotIngest {
       });
     };
 
+    // Fired at most once per run by the client, when it stopped at
+    // `perRunCap`. Recorded in the free-form `quota_state` JSON — NOT as a
+    // snapshot status, which is CHECK-constrained (see `DmaQuotaState`).
+    const onTruncated = (): void => {
+      truncated = true;
+      quotaState.truncatedAtCap = true;
+      logger.warn(
+        "LinkedIn DMA pull stopped at the per-run cap — this snapshot is a PREFIX of the member's connections, not all of them (no resume cursor exists; the remainder is unreachable until one is built)",
+        { snapshot_id: snapshot.id }
+      );
+    };
+
     try {
       for await (const connection of this.deps.client.pullConnections(
         accessToken,
-        { onBackoff }
+        { onBackoff, onTruncated }
       )) {
         connectionsSeen++;
+        if (!isIdentifiableConnection(connection)) {
+          recordsSkipped++;
+          continue;
+        }
         const { inserted, prevEntry, nextEntry } = await this.ingestOne(
           connection,
           snapshot.id
@@ -232,11 +327,12 @@ export class LinkedInDmaSnapshotIngest {
       this.deps.snapshotRepo.markFailed(snapshot.id, quotaState);
       const message =
         error instanceof Error ? error.message : 'LinkedIn DMA pull failed';
-      const errorKind: 'auth_revoked' | 'other' =
-        error instanceof DmaAuthRevokedError ? 'auth_revoked' : 'other';
+      const errorKind = classifyPullError(error);
+      this.warnSkippedOnce(snapshot.id, recordsSkipped);
       logger.error('LinkedIn DMA connections pull failed mid-run', {
         snapshot_id: snapshot.id,
         connections_seen: connectionsSeen,
+        records_skipped: recordsSkipped,
         error: message,
         error_kind: errorKind,
       });
@@ -246,14 +342,24 @@ export class LinkedInDmaSnapshotIngest {
         connectionsSeen,
         recordsInserted,
         recordsUpdated,
+        recordsSkipped,
+        truncated,
         quotaState,
         error: message,
         errorKind,
       };
     }
 
+    this.warnSkippedOnce(snapshot.id, recordsSkipped);
+
     // Seal is the LAST write of a successful run (backfill-idempotency-seal
     // pattern) — every source record above has already been persisted.
+    // `connectionCount`/`connectionsSeen` stay "what the API returned", so on
+    // a run with skipped records they exceed the number of rows actually
+    // persisted by exactly `recordsSkipped` (which the row has no column for;
+    // it is in the result and the run log). Left as-is deliberately rather
+    // than quietly redefined — the counts are unchanged for every run that
+    // skips nothing, which is every run where the schema is right.
     const sealed = this.deps.snapshotRepo.sealComplete(snapshot.id, {
       connectionCount: connectionsSeen,
       connectionsSeen,
@@ -291,6 +397,8 @@ export class LinkedInDmaSnapshotIngest {
       connections_seen: connectionsSeen,
       records_inserted: recordsInserted,
       records_updated: recordsUpdated,
+      records_skipped: recordsSkipped,
+      truncated_at_cap: truncated,
     });
 
     // Story 59.3: diff this snapshot against each connection's PRIOR
@@ -314,8 +422,21 @@ export class LinkedInDmaSnapshotIngest {
       connectionsSeen,
       recordsInserted,
       recordsUpdated,
+      recordsSkipped,
+      truncated,
       quotaState,
     };
+  }
+
+  /** One line per RUN (not per record) summarising unidentifiable records
+   * that were dropped — a per-record log would drown the run's real signal
+   * on a wholesale schema problem. Called on exactly one of the two exits. */
+  private warnSkippedOnce(snapshotId: string, recordsSkipped: number): void {
+    if (recordsSkipped === 0) return;
+    logger.warn(
+      'LinkedIn DMA pull skipped connections with no usable identity (no profile URL, no name, no connected-on date) — they were NOT persisted',
+      { snapshot_id: snapshotId, records_skipped: recordsSkipped }
+    );
   }
 
   private failStaleInProgressRuns(): void {

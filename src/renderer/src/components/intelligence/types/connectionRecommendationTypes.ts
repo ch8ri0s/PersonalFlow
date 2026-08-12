@@ -2,8 +2,16 @@
 /**
  * Types for the Connection Recommendations feature.
  *
- * Shared across ConnectionRecommendationsPanel, RecommendationCard,
- * EngagementSuggestionsTab, and the useConnectionRecommendations hook.
+ * Only `EngagementSuggestion` is live today: it types the
+ * `relationship:getEngagementSuggestions` operation in
+ * `src/renderer/src/ipc/operations/intelligenceOperations.ts`, which is the
+ * one channel of this family that a main-process handler actually serves
+ * (`relationshipHandlers.ts`).
+ *
+ * The remaining types describe the not-yet-built recommendations UI. The
+ * components this file previously claimed to be shared with
+ * (ConnectionRecommendationsPanel, RecommendationCard, EngagementSuggestionsTab)
+ * have never existed — see issue #741 for the surfacing work.
  *
  * Field names use snake_case to match backend convention (IPC returns snake_case).
  */

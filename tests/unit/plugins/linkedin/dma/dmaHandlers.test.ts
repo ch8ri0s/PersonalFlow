@@ -118,6 +118,47 @@ describe('LinkedIn DMA IPC Handlers', () => {
         expect.objectContaining({ granted: true, expired: false })
       );
     });
+
+    it('surfaces the region_blocked lifecycle state and its 403 timestamp', async () => {
+      (mockDmaService.getDmaStatus as any).mockResolvedValue({
+        connected: true,
+        status: 'connected',
+        integration_id: 'int-1',
+        consent: null,
+        lifecycle_state: 'region_blocked',
+        auto_sync_enabled: true,
+        cadence_days: 21,
+        region_blocked_at: '2026-07-30T12:00:00.000Z',
+        last_pull_truncated_count: null,
+      });
+
+      const handler = registeredHandlers.get('linkedin:dmaGetStatus');
+      const result = await handler.handler();
+
+      expect(result.data.lifecycle_state).toBe('region_blocked');
+      expect(result.data.region_blocked_at).toBe('2026-07-30T12:00:00.000Z');
+      // A 403 must NOT be reported as a revocation anywhere on the wire.
+      expect(result.data.status).not.toBe('consent_revoked');
+    });
+
+    it('surfaces the last run truncation count, defaulting absent fields to null', async () => {
+      (mockDmaService.getDmaStatus as any).mockResolvedValue({
+        connected: true,
+        status: 'connected',
+        integration_id: 'int-1',
+        consent: null,
+        lifecycle_state: 'connected',
+        auto_sync_enabled: true,
+        cadence_days: 21,
+        last_pull_truncated_count: 2000,
+      });
+
+      const handler = registeredHandlers.get('linkedin:dmaGetStatus');
+      const result = await handler.handler();
+
+      expect(result.data.last_pull_truncated_count).toBe(2000);
+      expect(result.data.region_blocked_at).toBeNull();
+    });
   });
 
   describe('linkedin:dmaSetAttestation handler', () => {
@@ -206,6 +247,8 @@ describe('LinkedIn DMA IPC Handlers', () => {
           connectionsSeen: 3,
           recordsInserted: 3,
           recordsUpdated: 0,
+          recordsSkipped: 0,
+          truncated: false,
           quotaState: { backoffEvents: 0 },
         },
       });
@@ -263,12 +306,7 @@ describe('LinkedIn DMA IPC Handlers', () => {
     it('does not throw when no scheduler is wired (db-gated feature absent)', async () => {
       const { factory: soloFactory, registeredHandlers: soloHandlers } =
         makeMockFactory();
-      registerLinkedInDmaHandlers(
-        soloFactory,
-        mockDmaService,
-        mockCtx,
-        null
-      );
+      registerLinkedInDmaHandlers(soloFactory, mockDmaService, mockCtx, null);
       const handler = soloHandlers.get('linkedin:dmaSetAutoSync')!;
       const result = await handler.handler({ enabled: true });
       expect(result.success).toBe(true);

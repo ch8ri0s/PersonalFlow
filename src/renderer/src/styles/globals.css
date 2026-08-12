@@ -6,6 +6,9 @@
 
 @import "tailwindcss";
 
+/* Self-hosted typography — no outbound request for fonts (Story 6-11). */
+@import "./fonts.css";
+
 @source "src/renderer/src/**/*.{js,ts,jsx,tsx}";
 @source "src/renderer/index.html";
 

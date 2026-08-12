@@ -154,6 +154,7 @@ export const SyncConflictCard = ({
 
   return (
     <Card
+      data-testid="sync-conflict-card"
       className={cn('transition-all', className)}
       aria-label={t('syncConflicts.cardAriaLabel', { source: conflict.source })}
     >

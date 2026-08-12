@@ -221,6 +221,20 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // Several OTHER apple-contacts integration files (e.g.
+            // apple-contacts-sync-flow.test.ts, apple-sync-full-loop.test.ts)
+            // import AppleContactsSyncService without ever mocking
+            // MacContactsBridge. MacContactsBridge holds a real in-process
+            // singleton (`static instance`); under isolate:false, whichever
+            // file's import resolves first wins the shared module registry.
+            // If one of those unmocked files loads first, the REAL bridge
+            // gets cached into AppleContactsWriteBack.ts's binding, and this
+            // file's own vi.mock()/vi.spyOn() re-pointing only patches its
+            // OWN local reference — never the already-cached real class the
+            // production code actually calls — so the "drains the queue"
+            // assertions flake depending on file execution order. See
+            // node-db-isolated below.
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +255,7 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

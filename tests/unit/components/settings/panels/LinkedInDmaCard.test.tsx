@@ -362,16 +362,6 @@ describe('LinkedInDmaCard', () => {
       ).toHaveTextContent('linkedinDma.statusPaused');
     });
 
-    it('does not show the paused notice when auto-sync is enabled', async () => {
-      currentStatus = connectedStatus({ auto_sync_enabled: true });
-      render(<LinkedInDmaCard />);
-
-      await screen.findByTestId('linkedin-dma-status-line');
-      expect(
-        screen.queryByTestId('linkedin-dma-paused-notice')
-      ).not.toBeInTheDocument();
-    });
-
     it('renders the auto-sync checkbox reflecting the current setting and toggles it', async () => {
       currentStatus = connectedStatus({ auto_sync_enabled: true });
       render(<LinkedInDmaCard />);

@@ -235,8 +235,20 @@ describe('EmailMetadataTagWorkflow — interaction recording (Story 55.4)', () =
     await wf.runBatch([env]);
     await wf.runBatch([env]); // overlapping window re-scan
     expect(recorder.rowCount).toBe(2); // still just alice + bob
-    // The store saw repeated calls but deduped them.
-    expect(recorder.calls.length).toBeGreaterThan(recorder.rowCount);
+
+    // The dedup only works because the re-scan repeats the IDENTICAL natural
+    // key (contact_id, source, source_ref) — if any component drifted between
+    // runs (e.g. a regenerated ref), every re-scan would insert new rows.
+    const keyOf = (c: (typeof recorder.calls)[number]) =>
+      `${c.contact_id}|${c.source}|${c.source_ref}`;
+    expect(recorder.calls).toHaveLength(4); // 2 contacts × 2 runs
+    const firstRunKeys = recorder.calls.slice(0, 2).map(keyOf).sort();
+    const secondRunKeys = recorder.calls.slice(2).map(keyOf).sort();
+    expect(firstRunKeys).toEqual([
+      'c-alice|gmail|m1',
+      'c-bob|gmail|m1',
+    ]);
+    expect(secondRunKeys).toEqual(firstRunKeys);
   });
 
   it('best-effort: a recordInteraction that throws does not abort the batch — remaining messages still recorded', async () => {

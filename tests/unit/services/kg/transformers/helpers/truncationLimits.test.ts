@@ -13,10 +13,14 @@ import {
 } from '../../../../../../src/services/kg/transformers/helpers/truncationLimits';
 
 describe('truncationLimits (Story 51.5)', () => {
-  it('exports the documented unified caps', () => {
-    expect(SANITIZE_MAX_CHARS).toBe(2_000);
-    expect(VISIBLE_TEXT_MAX_CHARS).toBe(8_000);
-    expect(VOYAGER_JSON_MAX_CHARS).toBe(12_000);
+  // The wide caps' VALUES are no longer pinned here as bare literals — their
+  // behavioral effect (the 8000/12000 caps, not the 2000 default, are the ones
+  // actually plumbed into the LinkedIn extractor) is pinned by the cap-plumbing
+  // test in LinkedInProfileLLMExtractor.test.ts. Their ORDERING remains a cheap
+  // structural invariant worth guarding.
+  it('orders the caps default < visible-text < voyager-json', () => {
+    expect(SANITIZE_MAX_CHARS).toBeLessThan(VISIBLE_TEXT_MAX_CHARS);
+    expect(VISIBLE_TEXT_MAX_CHARS).toBeLessThan(VOYAGER_JSON_MAX_CHARS);
   });
 
   describe('truncateAtBoundary (prose)', () => {
@@ -78,6 +82,56 @@ describe('truncationLimits (Story 51.5)', () => {
         true
       );
       expect(body.length).toBeLessThanOrEqual(40);
+    });
+
+    // Property assertion across several JSON inputs and EVERY cut length: the
+    // emitted body is always a verbatim prefix of the source that ENDS on a
+    // JSON structural character — i.e. the truncation never slices a token
+    // (string value, number, key) in half.
+    //
+    // NOTE (deviation from the raw review recommendation): the recommendation
+    // phrased this as "the body never contains an odd number of unescaped
+    // double-quotes". That property is FALSE for the shipped function — a cut
+    // that lands right after a value's OPENING quote (`{"a":"`) legitimately
+    // ends on a structural `"` and leaves an odd quote count, yet splits no
+    // token (the whole value is cleanly dropped). The prefix + structural-char
+    // invariant below is the true, regression-catching form: a regression to a
+    // blind `substring(0, N)` hard cut would end mid-token on a non-structural
+    // char and fail it. Verified against the source before pinning.
+    it('never splits a token: body is a prefix ending on a structural char, for every cut length', () => {
+      const JSON_STRUCTURAL = new Set([',', '{', '}', '[', ']', '"']);
+      const inputs = [
+        JSON.stringify({
+          first_name: 'Sarah',
+          last_name: 'Chen',
+          headline: 'Head of Partnerships at Stripe in San Francisco',
+        }),
+        JSON.stringify({
+          about: 'Engineering leader, mentor, and conference speaker',
+          skills: ['Robotics', 'Machine Learning', 'Systems'],
+          years: 12,
+        }),
+        JSON.stringify({
+          experiences: [
+            { company: 'Acme Corp', title: 'Senior Engineer' },
+            { company: 'Globex', title: 'Staff Engineer' },
+          ],
+        }),
+      ];
+
+      for (const json of inputs) {
+        // Cover every cut length that actually truncates (max < length).
+        for (let max = 8; max < json.length; max++) {
+          const out = truncateJsonAtBoundary(json, max);
+          expect(out.endsWith(TRUNCATION_MARKER)).toBe(true);
+          const body = out.slice(0, out.length - TRUNCATION_MARKER.length);
+          // (1) verbatim prefix of the source — no rewriting of content.
+          expect(json.startsWith(body)).toBe(true);
+          // (2) ends on a JSON structural char — never mid-token.
+          expect(body.length).toBeGreaterThan(0);
+          expect(JSON_STRUCTURAL.has(body[body.length - 1])).toBe(true);
+        }
+      }
     });
   });
 });

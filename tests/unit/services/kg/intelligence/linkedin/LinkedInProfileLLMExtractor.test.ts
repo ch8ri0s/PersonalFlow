@@ -231,6 +231,55 @@ describe('LinkedInProfileLLMExtractor', () => {
     });
   });
 
+  describe('content-cap plumbing (Story 51.5 AC6 — the wide caps are wired, not the 2000 default)', () => {
+    function userTurnFor(chat: ReturnType<typeof vi.fn>): string {
+      const messages = chat.mock.calls[0][0] as Array<{
+        role: string;
+        content: string;
+      }>;
+      return messages.find((m) => m.role === 'user')!.content;
+    }
+
+    it('feeds a ~11KB voyager blob through the 12000-char cap — content past char 2500 reaches the user turn', async () => {
+      // Marker sits ~char 3000 of the stringified JSON: PAST the 2000 default
+      // SANITIZE cap but WELL within VOYAGER_JSON_MAX_CHARS (12000). If the
+      // extractor regressed to the narrow default, this marker would be
+      // truncated out of the prompt.
+      const marker = 'VOYAGER_DEEP_MARKER_7799';
+      const voyagerJson = {
+        about: 'A'.repeat(3000) + marker + 'B'.repeat(8000),
+      };
+      const blobLen = JSON.stringify(voyagerJson).length;
+      expect(blobLen).toBeGreaterThan(10_000);
+      expect(blobLen).toBeLessThan(12_000); // under the cap → passes whole
+
+      const { port, chat } = fakeChat(RICH_JSON);
+      const res = await new LinkedInProfileLLMExtractor(port).extractRichProfile(
+        { visibleText: 'benign top card', voyagerJson }
+      );
+      expect(res.success).toBe(true);
+
+      const userTurn = userTurnFor(chat);
+      expect(userTurn.indexOf(marker)).toBeGreaterThan(2500);
+    });
+
+    it('feeds a ~7KB visible-text blob through the 8000-char cap — content past char 2500 reaches the user turn', async () => {
+      const marker = 'VISIBLE_DEEP_MARKER_5511';
+      const visibleText = 'A'.repeat(3000) + ` ${marker} ` + 'B'.repeat(4000);
+      expect(visibleText.length).toBeGreaterThan(7000);
+      expect(visibleText.length).toBeLessThan(8000); // under the cap
+
+      const { port, chat } = fakeChat(RICH_JSON);
+      const res = await new LinkedInProfileLLMExtractor(port).extractRichProfile(
+        { visibleText }
+      );
+      expect(res.success).toBe(true);
+
+      const userTurn = userTurnFor(chat);
+      expect(userTurn.indexOf(marker)).toBeGreaterThan(2500);
+    });
+  });
+
   describe('validate-and-retry (Story 51.3, AC1/AC2/AC3/AC7)', () => {
     function fakeChatSequence(responses: Array<string | Error>): {
       port: ProfileChatPort;

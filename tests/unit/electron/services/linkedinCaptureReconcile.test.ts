@@ -49,6 +49,7 @@ interface MockSetup {
   endRelation: ReturnType<typeof vi.fn>;
   updateRelation: ReturnType<typeof vi.fn>;
   updateEntity: ReturnType<typeof vi.fn>;
+  markVerified: ReturnType<typeof vi.fn>;
   observationCreate: ReturnType<typeof vi.fn>;
   suggestionCreate: ReturnType<typeof vi.fn>;
   suggestionFindWithOptions: ReturnType<typeof vi.fn>;
@@ -160,15 +161,16 @@ function makeMockDeps(
     data: { id: 'contact-123', properties: contactProps },
   });
 
+  const markVerified = vi.fn().mockResolvedValue({
+    success: true,
+    data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
+  });
   const entityService: EntityWriteServiceLike = {
     getEntity,
     createEntity,
     queryEntities,
     updateEntity,
-    markVerified: vi.fn().mockResolvedValue({
-      success: true,
-      data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
-    }),
+    markVerified,
   };
   const relationService: RelationshipServiceLike = {
     getContactRelations: vi.fn(),
@@ -206,6 +208,7 @@ function makeMockDeps(
     endRelation,
     updateRelation,
     updateEntity,
+    markVerified,
     observationCreate,
     suggestionCreate,
     suggestionFindWithOptions,
@@ -729,6 +732,88 @@ describe('applyConfirmedConflict', () => {
     }
     expect(mock.createRelation).not.toHaveBeenCalled();
     expect(mock.endRelation).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// 8b. Story 55.1 AC4 — capture apply is a verification event
+// ─────────────────────────────────────────────────────────────────────
+
+describe('reconcileCapture — markVerified on the capture-apply path (Story 55.1 AC4)', () => {
+  it('a Branch-B apply (job_title patch through runApplyDiff) stamps markVerified once', async () => {
+    const mock = makeMockDeps({
+      currentEmployment: {
+        relationId: 'rel-1',
+        companyId: 'company-acme',
+        companyName: 'Acme Corp',
+        jobTitle: null,
+      },
+    });
+    const capture = makeCapture({
+      company: 'acme corp',
+      job_title: 'Staff Engineer',
+    });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/)
+    );
+  });
+
+  it('a location-only fill stamps markVerified', async () => {
+    const mock = makeMockDeps({ contactProps: { location: null } });
+    const capture = makeCapture({ location: 'Paris, France' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.any(String)
+    );
+  });
+
+  it('a capture with nothing new is still a verification event (no-changes check stamps)', async () => {
+    const mock = makeMockDeps({
+      currentEmployment: {
+        relationId: 'rel-1',
+        companyId: 'company-acme',
+        companyName: 'Acme Corp',
+        jobTitle: 'Engineer',
+      },
+    });
+    const capture = makeCapture(); // no company/job_title/location at all
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    // The check-against-source happened (linkedin_diff_checked observation),
+    // so the contact is stamped verified even though nothing changed.
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+  });
+
+  it('KNOWN GAP: a Branch-A company-only fill does NOT stamp markVerified (pins current behavior)', async () => {
+    // Branch A (first works_at, no prior employment, no location fill) writes
+    // the relation via createInitialEmployment WITHOUT routing through
+    // runApplyDiff — the only place the verification stamp lives — so this
+    // apply path currently skips the Story 55.1 stamp. Pinned deliberately:
+    // if someone fixes AC4 for Branch A, this test must be flipped to
+    // toHaveBeenCalledTimes(1) rather than left silently green.
+    const mock = makeMockDeps({ currentEmployment: null });
+    const capture = makeCapture({ company: 'Acme Corp' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.appliedFields).toContain('company');
+    }
+    expect(mock.markVerified).not.toHaveBeenCalled();
   });
 });
 

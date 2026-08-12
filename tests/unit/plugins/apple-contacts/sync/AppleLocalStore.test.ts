@@ -12,6 +12,7 @@ vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
+import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import {
   AppleLocalStore,
@@ -60,37 +61,29 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
   let repo: ContactSourceRecordRepository;
   let store: AppleLocalStore;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
     rawDb = new Database(':memory:');
     rawDb.pragma('foreign_keys = ON');
+    // `entities` is a minimal FK-target stub (the real table lives in the
+    // monolithic KG core migration); `contact_source_records` runs the REAL
+    // 52.1 migration's up() so schema drift fails here instead of silently
+    // diverging from production (test-debt review STRENGTHEN #3).
     rawDb.exec(`
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
         is_current INTEGER NOT NULL DEFAULT 1
       );
-      CREATE TABLE contact_source_records (
-        id           TEXT PRIMARY KEY,
-        entity_id    TEXT NOT NULL,
-        connector    TEXT NOT NULL,
-        remote_id    TEXT,
-        payload      TEXT NOT NULL,
-        provenance   TEXT NOT NULL,
-        observed_at  INTEGER NOT NULL,
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
-      );
-      CREATE INDEX idx_contact_source_records_entity ON contact_source_records(entity_id);
-      CREATE INDEX idx_contact_source_records_conn_remote ON contact_source_records(connector, remote_id);
     `);
+    await upContactSourceRecords(rawDb);
     repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
     store = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
   });
 
   afterEach(() => {
     rawDb.close();
+    vi.restoreAllMocks();
   });
 
   it('write() stores container_id + container_identifier on the apple raw record', async () => {

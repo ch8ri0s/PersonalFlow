@@ -417,10 +417,21 @@ describe('AppleSyncConnector', () => {
         transactionAuthor: PERSONALFLOW_TRANSACTION_AUTHOR,
       });
 
+      // Discriminating event (test-debt review STRENGTHEN #1): a genuinely
+      // NEW remote change for a DIFFERENT ident arrives after the upload.
+      // The drain must stay live — only the suppressed ident is absent. An
+      // implementation that "passes" by dropping the whole drain (instead of
+      // just not resurfacing the tagged write) fails here.
+      bridge.change({
+        type: 'add',
+        contact_id: 'other',
+        contact: { first_name: 'Omar' },
+      });
+
       // Nothing was `.change()`-scripted on the bridge for 'local-only' --
       // the real native filter's job is precisely to keep it that way.
       const events = await drain(connector);
-      expect(events).toEqual([]);
+      expect(events.map((e) => e.ident)).toEqual(['other']);
     });
   });
 });

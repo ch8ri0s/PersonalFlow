@@ -44,6 +44,7 @@ import {
 } from '../../src/database/migrations/20260713010000-cutover-apple-sync-state-to-sync-status';
 
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
+import { contentHash } from '../../src/services/kg/sync/contentHash';
 import { SyncStatusRepository } from '../../src/services/kg/sync/SyncStatusRepository';
 import { SyncConflictRepository } from '../../src/services/kg/sync/SyncConflictRepository';
 import { SyncEngine } from '../../src/services/kg/sync/SyncEngine';
@@ -612,6 +613,20 @@ describe('Story 53.6 — Apple sync cutover', () => {
     }
 
     expect(countContacts(db)).toBe(COUNT);
+
+    // Spot-check (test-debt review STRENGTHEN 8): the migration INLINES its
+    // own copy of contentHash (migrations must be self-contained), so the
+    // seeded content_hash_local must equal what the CANONICAL engine
+    // contentHash computes for the same seeded source-record payload — any
+    // behavioral drift between the two copies makes the first post-cutover
+    // sync misread every contact as changed, and must fail right here.
+    const spot = seeded[0];
+    const spotRow = statusRepo.getOne('apple', spot.appleIdentifier)!;
+    const spotPayload = getSourceRecordPayload(db, spot.appleIdentifier);
+    expect(Object.keys(spotPayload).length).toBeGreaterThan(0); // record seeded
+    expect(spotRow.content_hash_local).toBe(
+      contentHash(spotPayload as Parameters<typeof contentHash>[0])
+    );
 
     // Idempotent re-run: no growth in row count.
     await cutoverUp(db);

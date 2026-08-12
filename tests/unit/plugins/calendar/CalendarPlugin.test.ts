@@ -306,6 +306,35 @@ describe('CalendarPlugin', () => {
     });
   });
 
+  describe('interaction store wiring (Story 55.4)', () => {
+    it('injects a real ContactInteractionRepository built from ctx.db into the sync service deps', async () => {
+      // A regression here silently kills calendar interaction recording (the
+      // sync service treats a missing interactionRepo as "not wired" and
+      // degrades without erroring), so the constructed dep is pinned.
+      const { ContactInteractionRepository } = await import(
+        '../../../../src/repositories/ContactInteractionRepository'
+      );
+      const syncServiceArgs: unknown[][] = [];
+      mocks.syncServiceImpl = (...args: unknown[]) => {
+        syncServiceArgs.push(args);
+        return {
+          syncCalendar: vi.fn(),
+        };
+      };
+
+      const plugin = new CalendarPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      expect(syncServiceArgs).toHaveLength(1);
+      const deps = syncServiceArgs[0][0] as {
+        interactionRepo?: unknown;
+      };
+      expect(deps.interactionRepo).toBeInstanceOf(ContactInteractionRepository);
+    });
+  });
+
   describe('IPC channel registration', () => {
     it('captures exactly the 6 calendar:* channels registered during onLoad', async () => {
       const plugin = new CalendarPlugin();

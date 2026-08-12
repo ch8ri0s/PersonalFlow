@@ -4,6 +4,9 @@
  * resolution policy at sync time: `review` leaves the conflict open for the
  * Review Inbox; `prefer_local`/`prefer_remote` auto-resolve every field from
  * that side immediately, so the conflict is never left open.
+ *
+ * Wired at the composition root since Story 53.7 (composeAppleSyncEngine) —
+ * the per-source resolution policy is live in production.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 

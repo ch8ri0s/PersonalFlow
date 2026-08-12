@@ -94,21 +94,42 @@ describe('EntityQueryBuilder — interaction-recency sort (Story 55.5)', () => {
     expect(top.last_interaction_type).toBe('meeting');
   });
 
-  it('EXPLAIN QUERY PLAN uses idx_entities_last_interaction for the recency order', () => {
-    // The index serves the interaction-recency ordering. Note: the CASE-prefixed
-    // NULL-partition in buildOrderClause forces a temp B-tree for the full sort
-    // (SQLite can't drive an index off a CASE leading term), but the index is
-    // what makes the underlying `last_interaction_at DESC` order/range cheap —
-    // asserting it here proves the migration index is present and usable.
+  it('EXPLAIN QUERY PLAN uses idx_entities_last_interaction for the recency order (derived from the emitted clause)', () => {
+    // Couple the EXPLAIN to what the builder ACTUALLY emits: extract the
+    // timestamp ordering term from buildOrderClause's real output instead of
+    // hand-writing it (a hand-written copy could silently drift from
+    // production). Note: the CASE-prefixed NULL-partition in the full clause
+    // forces a temp B-tree (SQLite can't drive an index off a CASE leading
+    // term) — see the assertion below — but the index is what makes the
+    // underlying timestamp ordering cheap; planning the extracted term proves
+    // the migration index matches the column the builder really sorts on.
+    const clause = (builder as any).buildOrderClause({
+      order_by: 'last_interaction',
+    }) as string;
+    const match = /(\b\w*last_interaction\w*\b\s+DESC)/.exec(clause);
+    expect(match).not.toBeNull(); // the clause must sort a last_interaction column DESC
     const plan = realDb
       .prepare(
-        `EXPLAIN QUERY PLAN
-         SELECT * FROM entities
-         ORDER BY last_interaction_at DESC`
+        `EXPLAIN QUERY PLAN SELECT * FROM entities ORDER BY ${match![1]}`
       )
       .all() as Array<{ detail: string }>;
     expect(plan.map((r) => r.detail).join('\n')).toContain(
       'idx_entities_last_interaction'
+    );
+  });
+
+  it('the FULL emitted clause needs a temp B-tree (documents the CASE NULL-partition cost)', () => {
+    // Pin the known planner behavior for the complete clause so a future
+    // improvement (or regression) in how the NULL partition is expressed
+    // surfaces here instead of silently changing query cost.
+    const clause = (builder as any).buildOrderClause({
+      order_by: 'last_interaction',
+    }) as string;
+    const plan = realDb
+      .prepare(`EXPLAIN QUERY PLAN SELECT * FROM entities ${clause}`)
+      .all() as Array<{ detail: string }>;
+    expect(plan.map((r) => r.detail).join('\n')).toContain(
+      'USE TEMP B-TREE FOR ORDER BY'
     );
   });
 });

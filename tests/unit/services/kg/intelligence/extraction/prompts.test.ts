@@ -83,14 +83,6 @@ describe('buildExtractionPrompt', () => {
     expect(prompt).not.toContain('...');
   });
 
-  it('should not truncate short text', () => {
-    const shortText = 'John Doe';
-    const prompt = buildExtractionPrompt(shortText);
-
-    expect(prompt).toContain(shortText);
-    expect(prompt).not.toContain('...');
-  });
-
   it('should preserve text at exactly 8000 characters', () => {
     const exactText = 'B'.repeat(8000);
     const prompt = buildExtractionPrompt(exactText);

@@ -81,6 +81,43 @@ describe('sanitizeForPrompt (Story 51.5 — non-destructive)', () => {
     it('control characters are stripped', () => {
       expect(sanitizeForPrompt('a\x00b\x07c\x1Fd')).toBe('abcd');
     });
+
+    // DEFERRED-WORK PIN (deferred-work.md:64 — "MED — sanitizer does not strip
+    // Unicode bidi/format characters"): the sanitizer strips C0/C1 controls but
+    // NOT U+202E (RLO) or U+200B (zero-width space). Structural isolation still
+    // holds (these chars cannot close a delimiter — the injection gate proves
+    // the payload stays wrapped as data), so this is a display-level RTL/hidden
+    // spoofing gap, not a containment break. This test PINS the current
+    // pass-through so that when Story 51.5's promptSafety gains the planned
+    // `\p{Cf}` + bidi-override strip, this test goes RED and must be flipped to
+    // assert removal — a deliberate tripwire, not an endorsement.
+    it('currently passes Unicode bidi/zero-width chars through (deferred strip — flip when fixed)', () => {
+      // Built from char codes — these characters are invisible/unsafe as source
+      // literals. RLO = U+202E (right-to-left override), ZWSP = U+200B.
+      const RLO = String.fromCharCode(0x202e);
+      const ZWSP = String.fromCharCode(0x200b);
+      const out = sanitizeForPrompt(`Engineer ${RLO}reversed${ZWSP} data`);
+      expect(out).toContain(RLO);
+      expect(out).toContain(ZWSP);
+    });
+
+    // Backslash composition canary (promptSafety.ts:46-47): backslashes are
+    // doubled FIRST, then tags escaped — so a lone backslash is doubled
+    // EXACTLY once (not quadrupled), and the escaper's own `\<`/`\>` are not
+    // re-doubled. A regression that reordered the two passes, or re-ran the
+    // backslash doubling, would over-escape and corrupt file paths / tags.
+    it('doubles a literal backslash run exactly once (not quadrupled)', () => {
+      // C:\Users\bio → C:\\Users\\bio (each single \ becomes exactly \\).
+      expect(sanitizeForPrompt(String.raw`C:\Users\bio`)).toBe(
+        String.raw`C:\\Users\\bio`
+      );
+    });
+
+    it('emits an escaped tag as exactly \\<tag\\> — the escape backslashes are not re-doubled', () => {
+      // The escaper injects `\<` and `\>`; those backslashes must reach the
+      // model as single escapes, so the output is `\<tag\>`, never `\\<tag\\>`.
+      expect(sanitizeForPrompt('<tag>')).toBe(String.raw`\<tag\>`);
+    });
   });
 
   describe('boundary-aware truncation (AC4)', () => {

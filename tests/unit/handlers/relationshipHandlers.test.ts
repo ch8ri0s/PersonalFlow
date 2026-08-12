@@ -69,9 +69,50 @@ describe('relationshipHandlers', () => {
     expect(registeredConfigs[0].channel).toBe(
       'relationship:getEngagementSuggestions'
     );
-    // Handler ships with request validation + rate limiting.
-    expect(registeredConfigs[0].schema).toBeDefined();
-    expect(registeredConfigs[0].rateLimit).toBeDefined();
+    // Handler ships with the exact documented rate limit.
+    expect(registeredConfigs[0].rateLimit).toEqual({
+      maxRequests: 120,
+      windowMs: 60000,
+    });
+  });
+
+  it('schema drops an unrecognized urgency (.catch(undefined)) instead of rejecting, and the handler then returns all tiers', async () => {
+    // Seed one contact per urgency tier: >365d = high, >180d = medium, else low.
+    const seedContact = (id: string, name: string, agoDays: number) => {
+      db.prepare(
+        'INSERT INTO entities (id, last_verified_at) VALUES (?, ?)'
+      ).run(id, new Date(Date.now() - agoDays * MS_PER_DAY).toISOString());
+      db.prepare(
+        'INSERT INTO contact_list_cache (id, name, primary_email) VALUES (?, ?, ?)'
+      ).run(id, name, `${id}@x.io`);
+    };
+    seedContact('c-high', 'High Tier', 400);
+    seedContact('c-med', 'Medium Tier', 200);
+    seedContact('c-low', 'Low Tier', 10);
+
+    registerRelationshipHandlers(mockFactory as any, { db: dbAccess });
+    const config = registeredConfigs[0];
+
+    // The registered Zod schema itself turns a bogus urgency into undefined
+    // (an optional narrowing must never hard-fail the whole request)...
+    const parsed = config.schema.parse({ urgency: 'bogus' });
+    expect(parsed).toEqual({ urgency: undefined });
+    // ...while valid values survive intact.
+    expect(config.schema.parse({ urgency: 'high', limit: 3 })).toEqual({
+      urgency: 'high',
+      limit: 3,
+    });
+
+    // Feeding the schema-validated params to the handler drops the tier
+    // filter entirely — all three tiers come back, stalest first.
+    const handler = registered.get('relationship:getEngagementSuggestions')!;
+    const result = await handler(parsed);
+    expect(result.success).toBe(true);
+    expect(result.data.map((s: any) => s.urgency)).toEqual([
+      'high',
+      'medium',
+      'low',
+    ]);
   });
 
   it('returns a snake_case EngagementSuggestion payload on the happy path', async () => {

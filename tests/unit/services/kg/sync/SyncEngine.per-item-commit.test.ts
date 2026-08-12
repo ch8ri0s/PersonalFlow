@@ -75,4 +75,5 @@ describe('SyncEngine per-item commit + failure isolation (AC8)', () => {
     // Clean run advances the cursor.
     expect(second.newToken).toBe('tok-advanced');
   });
+
 });

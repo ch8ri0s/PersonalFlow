@@ -421,6 +421,60 @@ describe('useContactsLogic', () => {
       expect(useCompany).toHaveBeenCalledWith('');
     });
 
+    it('builds verification_stale filters from ?stale=1 in the URL (Story 55.3)', () => {
+      const wrapperWithStale = ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => (
+        <MemoryRouter initialEntries={['/?stale=1']}>{children}</MemoryRouter>
+      );
+
+      const { result } = renderHook(() => useContactsLogic(), {
+        wrapper: wrapperWithStale,
+      });
+
+      expect(result.current.verificationStale).toBe(true);
+      // The dashboard tile deep-links to ?stale=1 — the built backend filters
+      // MUST carry verification_stale: true or the list silently shows all.
+      expect(useContacts).toHaveBeenCalledWith(
+        { verification_stale: true },
+        undefined,
+        expect.objectContaining({ limit: 20, offset: 0 })
+      );
+    });
+
+    it('combines the staleness filter with the company filter', () => {
+      const wrapperWithBoth = ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => (
+        <MemoryRouter initialEntries={['/?company=company-1&stale=1']}>
+          {children}
+        </MemoryRouter>
+      );
+
+      renderHook(() => useContactsLogic(), { wrapper: wrapperWithBoth });
+
+      expect(useContacts).toHaveBeenCalledWith(
+        { company_id: 'company-1', verification_stale: true },
+        undefined,
+        expect.anything()
+      );
+    });
+
+    it('passes NO filters (undefined) when neither stale nor company is in the URL', () => {
+      const { result } = renderHook(() => useContactsLogic(), { wrapper });
+
+      expect(result.current.verificationStale).toBe(false);
+      expect(useContacts).toHaveBeenCalledWith(
+        undefined,
+        undefined,
+        expect.anything()
+      );
+    });
+
     it('should resolve companyFilterName from the targeted useCompany lookup', () => {
       (useCompany as any).mockReturnValue({
         data: { id: 'company-42', name: 'Acme Corp' },

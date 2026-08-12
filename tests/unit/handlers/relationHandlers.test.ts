@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerRelationHandlers } from '../../../src/electron/handlers/migrated/relationHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { schemas } from '../../../src/electron/validation/schemas';
 import type { Services } from '../../../src/types/serviceManager';
 import {
   makeMockFactory,
@@ -52,6 +53,18 @@ describe('Relation IPC Handlers', () => {
         'kg:relation:employerAsOf',
         'kg:relation:contactsAtCompany',
       ]);
+    });
+
+    it('binds the Story 56.2 channels to their OWN Zod schemas (identity, not just presence)', () => {
+      // A copy-pasted registration that reuses another channel's schema (e.g.
+      // relation.query) would still "have a schema" but silently accept the
+      // wrong payload shape. Pin schema IDENTITY to the exported schema module.
+      expect(registeredHandlers.get('kg:relation:employerAsOf')!.schema).toBe(
+        schemas.relation.employerAsOf
+      );
+      expect(
+        registeredHandlers.get('kg:relation:contactsAtCompany')!.schema
+      ).toBe(schemas.relation.contactsAtCompany);
     });
   });
 

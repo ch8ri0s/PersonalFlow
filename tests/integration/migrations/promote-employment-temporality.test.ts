@@ -96,12 +96,10 @@ describe('promote-employment-temporality migration', () => {
     expect(indexExists(db, 'idx_entities_temporal')).toBe(false);
   });
 
-  it('adds VIRTUAL generated works_at_* columns + the partial range index', async () => {
-    await promote.up(db);
-    expect(columns(db, 'relations')).toContain('works_at_start_date');
-    expect(columns(db, 'relations')).toContain('works_at_end_date');
-    expect(indexExists(db, INDEX_NAME)).toBe(true);
-  });
+  // NOTE: a former "adds VIRTUAL generated works_at_* columns + the partial
+  // range index" existence check was deleted as subsumed: the AC4 backfill test
+  // reads both generated columns' VALUES, and the AC5 plan test proves the
+  // index exists AND is used (a stronger claim than bare existence).
 
   it('generated columns derive from properties JSON written AFTER the migration (AC6)', async () => {
     await promote.up(db);

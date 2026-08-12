@@ -7,6 +7,7 @@ import {
   LinkedInDmaSnapshotClient,
   type RawDmaConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
+import { DMA_SNAPSHOT_PULL_CONFIG } from '../../../../../src/plugins/linkedin/dma/dmaSnapshotConstants';
 
 function jsonResponse(body: unknown, init: { status?: number } = {}) {
   const status = init.status ?? 200;
@@ -225,6 +226,69 @@ describe('LinkedInDmaSnapshotClient', () => {
       expect(fetchImpl.mock.calls[1][0]).toContain('start=0');
     });
 
+    it('honors an RFC 7231 HTTP-date Retry-After (sleeps until that date, not the exponential default)', async () => {
+      const retryAtMs = 5000;
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(
+          rateLimitedResponse(new Date(Date.now() + retryAtMs).toUTCString())
+        )
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const sleep = vi.fn().mockResolvedValue(undefined);
+
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        sleep,
+        pullConfig: {
+          pageSize: 1,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 60000, // large enough that the date is NOT the cap
+        },
+      });
+
+      for await (const _c of client.pullConnections('token')) {
+        // drain
+      }
+
+      expect(sleep).toHaveBeenCalledTimes(1);
+      const waitMs = sleep.mock.calls[0][0] as number;
+      // toUTCString truncates to whole seconds and a little wall-clock time
+      // elapses before computeBackoffMs runs — the wait must still be within
+      // one second of the header's date, never the 1ms exponential default
+      // and never the 60000ms cap.
+      expect(waitMs).toBeGreaterThan(retryAtMs - 1500);
+      expect(waitMs).toBeLessThanOrEqual(retryAtMs);
+    });
+
+    it('caps a huge Retry-After seconds value at maxBackoffMs', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(rateLimitedResponse('999999'))
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const sleep = vi.fn().mockResolvedValue(undefined);
+
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        sleep,
+        pullConfig: {
+          pageSize: 1,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      for await (const _c of client.pullConnections('token')) {
+        // drain
+      }
+
+      expect(sleep).toHaveBeenCalledTimes(1);
+      expect(sleep.mock.calls[0][0]).toBe(10);
+    });
+
     it('throws after exhausting maxBackoffAttempts consecutive 429s', async () => {
       const fetchImpl = vi.fn().mockResolvedValue(rateLimitedResponse('0'));
       const sleep = vi.fn().mockResolvedValue(undefined);
@@ -357,30 +421,23 @@ describe('LinkedInDmaSnapshotClient', () => {
       expect(caught).not.toBeInstanceOf(DmaAuthRevokedError);
     });
 
-    it('keeps the 429 backoff path untouched — a 429 never becomes DmaAuthRevokedError', async () => {
+  });
+
+  describe('default pull config', () => {
+    it('a client constructed without pullConfig requests DMA_SNAPSHOT_PULL_CONFIG.pageSize per page', async () => {
       const fetchImpl = vi
         .fn()
-        .mockResolvedValueOnce(rateLimitedResponse('0'))
         .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
-      const sleep = vi.fn().mockResolvedValue(undefined);
-      const client = new LinkedInDmaSnapshotClient({
-        fetchImpl,
-        sleep,
-        pullConfig: {
-          pageSize: 1,
-          perRunCap: 2000,
-          maxBackoffAttempts: 5,
-          baseBackoffMs: 1,
-          maxBackoffMs: 10,
-        },
-      });
 
-      const results: RawDmaConnection[] = [];
-      for await (const connection of client.pullConnections('token')) {
-        results.push(connection);
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+      for await (const _c of client.pullConnections('token')) {
+        // drain
       }
-      expect(results).toHaveLength(0);
-      expect(sleep).toHaveBeenCalledTimes(1);
+
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      const url = fetchImpl.mock.calls[0][0] as string;
+      expect(url).toContain(`count=${DMA_SNAPSHOT_PULL_CONFIG.pageSize}`);
+      expect(url).toContain('start=0');
     });
   });
 

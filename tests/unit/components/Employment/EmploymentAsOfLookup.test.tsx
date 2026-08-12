@@ -39,9 +39,13 @@ function setDate(value: string): void {
 }
 
 describe('EmploymentAsOfLookup (Story 56.2 AC5)', () => {
-  it('renders an accessible, labelled date input', () => {
+  it('renders an accessible, labelled DATE input', () => {
     render(<EmploymentAsOfLookup contactId="c1" t={mockT} />);
-    expect(screen.getByLabelText('Employer as of date')).toBeTruthy();
+    const input = screen.getByLabelText('Employer as of date');
+    // Content assertions, not existence: the label must resolve to the actual
+    // date input the lookup is driven by.
+    expect(input).toHaveAttribute('type', 'date');
+    expect(input).toHaveAttribute('data-testid', 'employment-asof-input');
   });
 
   it('looks up and displays the employer active on the chosen date', async () => {
@@ -67,8 +71,14 @@ describe('EmploymentAsOfLookup (Story 56.2 AC5)', () => {
       contactId: 'c1',
       date: '2021-06-01',
     });
-    await waitFor(() => expect(screen.getByText('Acme')).toBeTruthy());
-    expect(screen.getByText(/Engineer/)).toBeTruthy();
+    // The result item renders "<company> — <title>" (the component's full
+    // employment line; it intentionally renders no dates — a full time-scrubber
+    // with date ranges is out of the story's scope).
+    await waitFor(() =>
+      expect(screen.getByTestId('employment-asof-item')).toHaveTextContent(
+        'Acme — Engineer'
+      )
+    );
   });
 
   it('shows the empty message when no employer was active on that date', async () => {
@@ -78,8 +88,12 @@ describe('EmploymentAsOfLookup (Story 56.2 AC5)', () => {
     setDate('2019-01-01');
 
     await waitFor(() =>
-      expect(screen.getByText('No employer on this date')).toBeTruthy()
+      expect(screen.getByTestId('employment-asof-result')).toHaveTextContent(
+        'No employer on this date'
+      )
     );
+    // Empty state renders no employment items.
+    expect(screen.queryByTestId('employment-asof-item')).toBeNull();
   });
 
   it('surfaces a backend error', async () => {
@@ -88,12 +102,83 @@ describe('EmploymentAsOfLookup (Story 56.2 AC5)', () => {
     render(<EmploymentAsOfLookup contactId="c1" t={mockT} />);
     setDate('2021-01-01');
 
-    await waitFor(() => expect(screen.getByText('boom')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId('employment-asof-result')).toHaveTextContent(
+        'boom'
+      )
+    );
+    expect(screen.queryByTestId('employment-asof-item')).toBeNull();
   });
 
   it('clearing the date resets the result without calling the backend', () => {
     render(<EmploymentAsOfLookup contactId="c1" t={mockT} />);
     setDate('');
     expect(employerAsOf).not.toHaveBeenCalled();
+  });
+
+  it('a stale (slower) earlier lookup cannot overwrite the newer date result', async () => {
+    // Pins the useEmployerAsOf sequence-token guard (review P2): two lookups
+    // race, the FIRST resolves LAST — its stale payload must be dropped, and
+    // the rendered employer must belong to the SECOND (newest) date.
+    let resolveFirst!: (v: unknown) => void;
+    let resolveSecond!: (v: unknown) => void;
+    employerAsOf
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveFirst = resolve))
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveSecond = resolve))
+      );
+
+    render(<EmploymentAsOfLookup contactId="c1" t={mockT} />);
+    setDate('2018-06-01'); // lookup #1 (will be superseded)
+    setDate('2023-06-01'); // lookup #2 (the date the user actually wants)
+    expect(employerAsOf).toHaveBeenCalledTimes(2);
+
+    // Newest request resolves first…
+    resolveSecond({
+      success: true,
+      data: [
+        {
+          relationId: 'r2',
+          companyId: 'globex',
+          companyName: 'Globex',
+          jobTitle: 'Lead',
+          startDate: '2022-01-01',
+          endDate: null,
+          isCurrent: true,
+        },
+      ],
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId('employment-asof-item')).toHaveTextContent(
+        'Globex — Lead'
+      )
+    );
+
+    // …then the stale first request finally lands with a DIFFERENT employer.
+    resolveFirst({
+      success: true,
+      data: [
+        {
+          relationId: 'r1',
+          companyId: 'acme',
+          companyName: 'Acme',
+          jobTitle: 'Engineer',
+          startDate: '2015-01-01',
+          endDate: '2019-12-31',
+          isCurrent: false,
+        },
+      ],
+    });
+    // Deterministically flush the stale request's continuation (the hook's
+    // `.then` was attached before ours, so awaiting the same promise
+    // guarantees the guard code has run) before asserting nothing changed.
+    await employerAsOf.mock.results[0].value;
+    // The stale payload must be dropped: still Globex, never Acme.
+    expect(screen.getByTestId('employment-asof-item')).toHaveTextContent(
+      'Globex — Lead'
+    );
+    expect(screen.queryByText(/Acme/)).toBeNull();
   });
 });

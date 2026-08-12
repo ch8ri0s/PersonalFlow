@@ -74,8 +74,13 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
       expect(row.detail).toBe('HTTP 401 auth failure');
     });
 
-    it('records every distinct lifecycle transition without throwing', () => {
-      const events: Array<Parameters<typeof repo.record>[0]> = [
+  });
+
+  describe('list', () => {
+    it('returns every distinct lifecycle transition most-recent-first', () => {
+      // All five transition names in one append sequence — also covers "each
+      // distinct event inserts and reads back" without a separate loop test.
+      const eventNames: Array<Parameters<typeof repo.record>[0]> = [
         'paused',
         'resumed',
         'expiry_warned',
@@ -83,7 +88,9 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
         'consent_revoked',
         'region_blocked',
       ];
-      for (const event of events) {
+
+      // Test all events record without throwing
+      for (const event of eventNames) {
         expect(() => repo.record(event)).not.toThrow();
       }
       expect(repo.list()).toHaveLength(6);
@@ -125,7 +132,16 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
         .run(2000, second.id);
 
       const events = repo.list();
-      expect(events.map((e) => e.id)).toEqual([second.id, first.id]);
+      expect(events.map((e) => e.event)).toEqual([
+        'consent_revoked',
+        'consent_expired',
+        'expiry_warned',
+        'resumed',
+        'paused',
+      ]);
+      expect(events.map((e) => e.id)).toEqual(
+        records.map((r) => r.id).reverse()
+      );
     });
 
     it('caps results to the given limit', () => {

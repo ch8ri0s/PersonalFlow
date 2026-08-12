@@ -27,6 +27,7 @@ import {
 } from '../../../../../src/services/kg/sync/ConflictResolutionService';
 import { SyncConflictRepository } from '../../../../../src/services/kg/sync/SyncConflictRepository';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
+import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { ObservationRepository } from '../../../../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
@@ -100,24 +101,16 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     rawDb = new Database(':memory:');
     rawDb.pragma('foreign_keys = ON');
+    // `entities`/`observations` are minimal FK-target stubs (the real tables
+    // live in the monolithic KG core migration, too heavy for this unit
+    // fixture); `contact_source_records` and `sync_conflicts` run the REAL
+    // migrations' up() so schema drift fails here instead of silently
+    // diverging from production (test-debt review STRENGTHEN #3).
     rawDb.exec(`
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
         is_current INTEGER NOT NULL DEFAULT 1
-      );
-      CREATE TABLE contact_source_records (
-        id           TEXT PRIMARY KEY,
-        entity_id    TEXT NOT NULL,
-        connector    TEXT NOT NULL,
-        remote_id    TEXT,
-        payload      TEXT NOT NULL,
-        provenance   TEXT NOT NULL,
-        observed_at  INTEGER NOT NULL,
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
       );
       CREATE TABLE observations (
         id TEXT PRIMARY KEY,
@@ -132,6 +125,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       );
       INSERT INTO entities VALUES ('e1', 'Contact', 1);
     `);
+    await upContactSourceRecords(rawDb);
     // Review finding #7: exercise the real migration's up() for the
     // sync_conflicts table instead of hand-duplicating its DDL.
     await upSyncConflicts(rawDb);

@@ -104,6 +104,7 @@ export type PullConnectionsRefusalReason =
   | 'consent_expired'
   | 'consent_revoked'
   | 'not_eligible'
+  | 'pull_in_flight'
   /** LinkedIn refused the request with HTTP 403 — NOT a revocation. We
    * cannot attribute a 403 from the wire alone (regional ineligibility vs.
    * a withdrawn app permission), so this refusal never destroys consent or
@@ -127,6 +128,13 @@ export class LinkedInDmaService {
    * symmetry. */
   private onDidConnectCallback: (() => void) | null = null;
   private onDidDisconnectCallback: (() => void) | null = null;
+  /** Single-flight guard for `pullConnectionsSnapshot` (AC7). The scheduler's
+   * own `pullInFlight` flag only protects scheduler ticks — this one covers
+   * EVERY caller of this (shared) service instance, including the
+   * `linkedin:dmaPullConnections` manual IPC path, so a concurrent manual
+   * pull can never race an active run and hijack its `in_progress` row via
+   * the ingest's stale-run cleanup. */
+  private pullInFlight = false;
 
   constructor(ctx: PluginContext) {
     if (!ctx)
@@ -402,6 +410,31 @@ export class LinkedInDmaService {
    */
   async pullConnectionsSnapshot(
     options: PullConnectionsSnapshotOptions = {}
+  ): Promise<ServiceResult<PullConnectionsResult>> {
+    // Single-flight (AC7): a concurrent pull — from any trigger — is refused
+    // with a typed reason rather than allowed to race the active run (whose
+    // `in_progress` row it would otherwise mark failed at its own start).
+    if (this.pullInFlight) {
+      return {
+        success: false,
+        error:
+          'A LinkedIn DMA connections pull is already in progress. Wait for it to finish before starting another.',
+        code: 'pull_in_flight' as PullConnectionsRefusalReason,
+      };
+    }
+    this.pullInFlight = true;
+    try {
+      return await this.runPullConnectionsSnapshot(options);
+    } finally {
+      this.pullInFlight = false;
+    }
+  }
+
+  /** The pre-59.4-race body of {@link pullConnectionsSnapshot}, unchanged —
+   * split out so the single-flight guard above can wrap it in one
+   * `try/finally` without re-indenting the whole flow. */
+  private async runPullConnectionsSnapshot(
+    options: PullConnectionsSnapshotOptions
   ): Promise<ServiceResult<PullConnectionsResult>> {
     const trigger = options.trigger ?? 'manual';
     try {

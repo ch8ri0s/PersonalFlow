@@ -28,7 +28,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { MODEL_ID, assertModelCached } from './modelCache.mjs';
 
@@ -147,7 +147,7 @@ function readJson(filePath) {
  *      (`bootstrap: true` / `review_required_before_gating: true`) — losing
  *      the entry loses that unresolved-floor marker too.
  */
-function buildBaselineMetrics(observedMetricsWithTolerance, existingBaselineEntries) {
+export function buildBaselineMetrics(observedMetricsWithTolerance, existingBaselineEntries) {
   const result = {};
   for (const [name, entry] of Object.entries(observedMetricsWithTolerance)) {
     const existing = existingBaselineEntries[name];
@@ -318,4 +318,12 @@ function main() {
   }
 }
 
-main();
+// Only run the model-backed eval as a CLI entry point (`npm run eval:prompts`
+// / `eval:prompts:baseline`). Importing `buildBaselineMetrics` for the unit
+// test (tests/unit/eval/runEvalWriteBaseline.test.ts) must NOT spawn promptfoo
+// or touch the filesystem — mirrors ratchet.mjs's isMain guard.
+const isMain =
+  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) {
+  main();
+}

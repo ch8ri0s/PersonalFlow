@@ -127,6 +127,56 @@ describe('decideRatchet (Story 51.7)', () => {
     expect(decision.shouldAdvance).toBe(false);
   });
 
+  it('does not advance when one metric improves but another regresses (fail dominates improve)', () => {
+    // a improves beyond tolerance, b regresses below floor — a passing
+    // improvement must NEVER mask a regression: shouldAdvance stays false and
+    // exactly the regressed metric is reported.
+    const latest = {
+      metrics: {
+        classification_accuracy: { score: 0.9, fixtures: 12 }, // improved
+        extraction_f1: { score: 0.5, fixtures: 12 }, // regressed
+      },
+    };
+    const baseline = {
+      metrics: {
+        classification_accuracy: { score: 0.7, tolerance: 0.05 },
+        extraction_f1: { score: 0.73, tolerance: 0.05 },
+      },
+    };
+
+    const decision = decideRatchet(latest, baseline);
+
+    expect(decision.failed).toHaveLength(1);
+    expect(decision.failed[0].metric).toBe('extraction_f1');
+    expect(decision.improved.map((m) => m.metric)).toEqual([
+      'classification_accuracy',
+    ]);
+    // A regression forces no-advance even though a sibling improved.
+    expect(decision.shouldAdvance).toBe(false);
+  });
+
+  it('fails a metric whose observed score is Infinity with a non-finite reason', () => {
+    const latest = {
+      metrics: { injection_resistance: { score: Infinity, fixtures: 6 } },
+    };
+    const baseline = {
+      metrics: { injection_resistance: { score: 0.83, tolerance: 0.02 } },
+    };
+
+    const decision = decideRatchet(latest, baseline);
+
+    expect(decision.failed).toHaveLength(1);
+    expect(decision.failed[0].metric).toBe('injection_resistance');
+    expect(decision.failed[0].reason).toContain('non-finite');
+    expect(decision.improved).toHaveLength(0);
+    expect(decision.withinTolerance).toHaveLength(0);
+    expect(decision.shouldAdvance).toBe(false);
+    // The floor is never overwritten with a bad observation.
+    expect(decision.candidateMetrics.injection_resistance).toEqual(
+      baseline.metrics.injection_resistance
+    );
+  });
+
   it('carries a metric forward untouched when this run observed nothing for it', () => {
     const latest = { metrics: {} };
     const baseline = {

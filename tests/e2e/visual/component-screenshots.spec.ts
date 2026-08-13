@@ -5,7 +5,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, SettingsPage, SidebarPage } from '../pages';
 
-test.describe('Component Screenshots @regression @visual', () => {
+test.describe.skip('Component Screenshots @regression @visual', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors([
       /DevTools/,

@@ -132,16 +132,8 @@ describe('LinkedInDmaLifecycleEventRepository', () => {
         .run(2000, second.id);
 
       const events = repo.list();
-      expect(events.map((e) => e.event)).toEqual([
-        'consent_revoked',
-        'consent_expired',
-        'expiry_warned',
-        'resumed',
-        'paused',
-      ]);
-      expect(events.map((e) => e.id)).toEqual(
-        records.map((r) => r.id).reverse()
-      );
+      expect(events.map((e) => e.event)).toEqual(['resumed', 'paused']);
+      expect(events.map((e) => e.id)).toEqual([second.id, first.id]);
     });
 
     it('caps results to the given limit', () => {

@@ -131,7 +131,7 @@
     "pretest:mcp": "node scripts/native-cache-manager.cjs ensure node",
     "test:mcp": "vitest run tests/unit/mcp",
     "start:mcp": "node scripts/start-mcp-server.cjs",
-    "pretest:integration": "node scripts/native-cache-manager.cjs ensure node",
+    "pretest:integration": "node scripts/native-cache-manager.cjs ensure node && node scripts/ensure-mac-helper.cjs",
     "pretest:coverage": "node scripts/native-cache-manager.cjs ensure node",
     "pretest:force": "node scripts/rebuild-native.cjs node",
     "test": "cross-env NODE_ENV=test vitest",

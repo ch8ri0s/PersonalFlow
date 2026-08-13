@@ -21,6 +21,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
 import { loadToolGate, readMcpEnabled } from './consent';
+import { installAuditLogging } from './audit';
 import type { ToolCategory, ToolGate } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 
@@ -127,6 +128,11 @@ async function main(): Promise<void> {
     name: 'personalflow',
     version: '0.1.0',
   });
+
+  // Phase 2.5: Audit every tool invocation (#744). Must run BEFORE plugins
+  // register, since it works by wrapping `server.registerTool` — that is what
+  // makes a tool added later audited without its author doing anything.
+  installAuditLogging(server, services.auditLogService);
 
   // Phase 3: Load plugins
   const plugins = await loadPlugins(server, services, gate);

@@ -386,6 +386,8 @@ export class LinkedInDmaSnapshotIngest {
         connectionsSeen,
         recordsInserted,
         recordsUpdated,
+        recordsSkipped: 0,
+        truncated: false,
         quotaState,
         error: message,
         errorKind: 'other',

@@ -7,6 +7,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { AuditLogService } from '../services/kg/privacy/AuditLogService';
 import type { ToolGate } from './consent';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { RelationshipService } from '../services/kg/RelationshipService.types';
@@ -36,6 +37,8 @@ export interface ServiceContainer {
   duplicateDetectionService: DuplicateDetectionService;
   entityMergeService: EntityMergeService;
   contactWorkflowService: ContactWorkflowService;
+  /** Records every MCP tool invocation (#744). */
+  auditLogService: AuditLogService;
 }
 
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */

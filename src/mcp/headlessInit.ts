@@ -18,6 +18,7 @@ import type { McpServices } from '../core/composition/types';
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { McpAdapter } from '../core/composition/adapters/McpAdapter';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
+import { AuditLogService } from '../services/kg/privacy/AuditLogService';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
 import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
@@ -86,6 +87,18 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   );
   await duplicateDetectionService.initialize();
 
+  // Audit sink for MCP tool invocations (#744). Same service the Settings →
+  // Privacy audit log reads, so agent activity appears alongside imports and
+  // exports rather than in a parallel log of its own.
+  // Not initialize()d on purpose: AuditLogService writes solely through
+  // entityService (already initialized by the composition root) and never
+  // touches `this.db`, so BaseService's connection check would add a
+  // dependency on the db handle's shape for no benefit.
+  const auditLogService = new AuditLogService(
+    mcp.infrastructure.db as any,
+    mcp.kgCore.entityService as any
+  );
+
   return {
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
@@ -98,6 +111,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     duplicateDetectionService,
     entityMergeService: mcp.workflows.entityMergeService,
     contactWorkflowService: mcp.workflows.contactWorkflowService,
+    auditLogService,
   };
 }
 

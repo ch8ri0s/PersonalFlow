@@ -172,13 +172,23 @@ export default defineConfig({
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      sourcemap: true,
+      sourcemap: process.env.NODE_ENV !== 'production',
+      minify: 'terser',
+      terserOptions: {
+        compress: { drop_console: false },
+        output: { comments: false },
+      },
       // Explicitly disable SSR for Electron app
       ssr: false,
       // Optimize for SPA (Single Page Application)
       rollupOptions: {
         output: {
-          manualChunks: undefined,
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react'],
+            'vendor-graph': ['sigma', 'graphology', '@react-sigma/core'],
+            'vendor-table': ['@tanstack/react-table', '@tanstack/react-virtual'],
+          },
         },
       },
     },

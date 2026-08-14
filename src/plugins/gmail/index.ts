@@ -79,7 +79,7 @@ export class GmailPlugin
     logger.info('Gmail plugin loading...');
 
     try {
-      // Build GmailService and GmailScanService using IPluginContext services.
+      // Build GmailService and GmailScanService using PluginContext services.
       // These use `import type` only — value imports go through context.
       this._gmailService = new GmailService(
         ctx.entityService as any,

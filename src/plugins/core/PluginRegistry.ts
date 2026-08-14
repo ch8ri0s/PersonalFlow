@@ -32,7 +32,7 @@ export class PluginRegistry {
   /**
    * Load all enabled plugins.
    *
-   * @param contextFactory - builds a per-plugin IPluginContext (each plugin
+   * @param contextFactory - builds a per-plugin PluginContext (each plugin
    *   gets its own PluginSettingsAccessor with unique key prefix).
    */
   async loadAll(

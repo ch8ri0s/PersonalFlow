@@ -133,7 +133,7 @@ passing it.
 ### Plugin boundary for the Gmail gate
 
 The gate lives under `src/plugins/gmail/`, so ADR-011 applies: plugins reach core
-services through `IPluginContext` rather than constructing them.
+services through `PluginContext` rather than constructing them.
 
 `appleConsentGate` is the right template here, contrary to how it first reads.
 It imports `ConsentService` as a **type only** and receives the instance as a
@@ -152,7 +152,7 @@ plugin. That is what the Gmail work must not copy.
 
 Stated as a rule: the gate function depends on a narrowed **type** and takes its
 dependency injected; the plugin's composition point resolves `ConsentService`
-from `IPluginContext`; neither constructs a core service directly.
+from `PluginContext`; neither constructs a core service directly.
 
 The two rejected placements, recorded so the choice is not relitigated:
 

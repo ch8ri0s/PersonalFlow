@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-08-08 # Epic 61 CLOSED on dev: final merge #720 landed red (7 e2e failures; E2E is not a required check) and was stabilized by #726 + the merge train #722/#723/#725. Also landed: e2e no-BS remediation (#722 — 199→149 tests, silent gates removed, layout barriers on __pfLayoutSettled), 8 product-bug fixes (#723 — company filter, delete-Undo/FTS triggers, note title, Create Anyway, CSV import, bulk refresh/restore, import history), GraphHiddenCountChip Escape fix (#725), committed node_modules symlink removed (#724). Dev e2e fully green for the first time since the epic merged. Session follow-ups ledgered in deferred-work.md (2026-08-08 section).
+last_updated: 2026-08-14 # Architecture-Remediation Batch (Epics 50-59) STATUS AUDIT: R1/R2/R3-part1/R4-part1-2 shipped; R3-part2 (Epic 54) ready-to-start, no tech blocker (Epic 53 unblocked 2026-07-21); R4-part3 (Epic 59) in-review awaiting AC1 human LinkedIn business-verification + live OAuth grant. Epic 61 post-merge cleanup underway (deferred-work.md ledger); dev e2e 149 tests, fully green. See full audit: #50-60 8 done + 2 ready + 1 review.
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system

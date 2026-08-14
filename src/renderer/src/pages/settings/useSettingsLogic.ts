@@ -107,6 +107,13 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       tabId: 'privacy',
     },
     {
+      id: 'consent',
+      title: tSettings('items.consent.title'),
+      description: tSettings('items.consent.description'),
+      keywords: ['permission', 'access', 'integration consent'],
+      tabId: 'integrations', // consent is managed per integration, not here
+    },
+    {
       id: 'telemetry',
       title: tSettings('items.telemetry.title'),
       description: tSettings('items.telemetry.description'),
@@ -121,13 +128,6 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       tabId: 'privacy',
     },
     // Integrations tab
-    {
-      id: 'consent',
-      title: tSettings('items.consent.title'),
-      description: tSettings('items.consent.description'),
-      keywords: ['permission', 'access', 'integration consent'],
-      tabId: 'integrations',
-    },
     {
       id: 'gmail',
       title: tSettings('items.gmail.title'),

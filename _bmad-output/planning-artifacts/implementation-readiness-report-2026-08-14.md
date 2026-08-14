@@ -8,8 +8,11 @@ stepsCompleted:
     'step-05-epic-quality-review',
     'step-06-final-assessment',
   ]
-readinessStatus: 'NEEDS WORK'
+readinessStatus: 'NEEDS WORK (as assessed) — blocking findings since resolved; see Addendum'
 blockingFindings: ['F1', 'F2', 'F5', 'F9']
+blockingFindingsResolved: ['F1', 'F2', 'F5', 'F9']
+openFindings: ['F3', 'F6', 'F10']
+addendum: '2026-08-14 — F1/F2/F5/F9 closed in the epic (FR32–FR37, Story 62.6); epic now 6 stories / 58 ACs / 37 FRs. Status not re-declared READY; that needs a fresh pass.'
 findings:
   - 'F1 CRITICAL — NFR-I4: CONSENT_REQUIRED / CONSENT_UNAVAILABLE have no renderer story or AC'
   - 'F2 HIGH — FR55 + Integration Boundaries: mac_contacts consent is not per-direction'
@@ -658,3 +661,53 @@ particular would be worth having before implementation begins.
 `epics/epic-62-consent-on-activation.md`,
 `docs/superpowers/specs/2026-08-13-consent-on-activation-design.md`,
 `ux-design-specification.md`
+
+---
+
+## Addendum — 2026-08-14: Blocking Findings Resolved
+
+The four blocking findings were addressed in
+`epics/epic-62-consent-on-activation.md` after this assessment was issued. The
+assessment body above is left unedited as the record of what was found.
+
+| ID | Status | Resolution |
+|---|---|---|
+| **F1** | ✅ Resolved | New **Story 62.6 — "Understand why an integration stopped"** (6 ACs) plus **FR34–FR36**. The renderer maps each code to its own message, offers an affordance opening the consent row, and all five `getValidAccessToken` callers are enumerated for audit rather than sampled. An AC explicitly forbids reporting a consent-blocked integration as disconnected. |
+| **F2** | ✅ Resolved | **FR32–FR33** and five reworked Story 62.4 ACs. Write-back now requires **both** the `mac_contacts` read consent and `macContacts.writeBackEnabled`; each of the four consent combinations has its own AC, and one AC asserts that granting read consent must not modify `writeBackEnabled` as a side effect. No second `IntegrationType` was introduced — the existing setting already carries write-direction meaning. |
+| **F5** | ✅ Resolved | **FR37** and two new Story 62.2 ACs. The dialog now presents the UX-specified "You can" section — revoke in Settings, view in the audit log, export or delete — and names the audit log explicitly. One AC states that a dialog showing what is taken without what is retained fails the criterion. The UX document was added to `inputDocuments`, `uxDocumentIncluded` flipped to `true`, and a real **UX Design Requirements** section (UX-DR1–UX-DR3) replaced the "not applicable" note. |
+| **F9** | ✅ Resolved | **FR29** now specifies **three consecutive failed startups**, with the rationale for that number stated, a persisted counter that survives restarts, and a reset on first success. Story 62.1 gained three ACs covering the threshold, the below-threshold quiet case, and counter reset/persistence. |
+
+### Epic state after resolution
+
+| | Before | After |
+|---|---|---|
+| Stories | 5 | **6** |
+| Acceptance criteria | 44 | **58** |
+| Functional requirements | FR1–FR31 | **FR1–FR37** |
+| FR coverage | 31/31 | **37/37, verified** |
+| UX document | excluded | **included**, with UX-DR1–3 |
+
+Story 62.6 is sequenced last because it consumes the error codes Stories 62.3
+and 62.4 introduce — placing it earlier would leave it nothing to surface. It is
+recorded in the epic as a **release prerequisite**, not an optional tail: until
+it ships, a refused operation still presents itself as a broken connection.
+
+### Findings still open
+
+- **F3** (medium) — partly discharged by F5: the "You can" section now tells the
+  user at *connect* time that they can export or delete their data. A
+  revoke-time statement about already-imported data is still absent.
+- **F6** (medium) — Integration Consent Flow step 4, "success confirmation with
+  audit info", remains unimplemented and is now explicitly recorded in the
+  epic's UX section as deferred.
+- **F10** (minor) — the backfill idempotency AC still omits its "seal is unset"
+  precondition.
+- **F4, F8, F11** — informational or accepted; no action intended.
+
+### Status
+
+The four findings that blocked implementation are closed. Three non-blocking
+items remain (F3, F6, F10), each a small additive edit. This addendum does not
+re-declare the epic READY: that judgement belongs to a fresh assessment pass
+over the revised document, ideally by a reviewer who did not author either the
+epic or these fixes.

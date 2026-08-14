@@ -111,7 +111,7 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       title: tSettings('items.consent.title'),
       description: tSettings('items.consent.description'),
       keywords: ['permission', 'access', 'integration consent'],
-      tabId: 'privacy',
+      tabId: 'integrations', // consent is managed per integration, not here
     },
     {
       id: 'telemetry',

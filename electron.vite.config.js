@@ -176,7 +176,7 @@ export default defineConfig({
       minify: 'terser',
       terserOptions: {
         compress: { drop_console: false },
-        output: { comments: false },
+        format: { comments: false },
       },
       // Explicitly disable SSR for Electron app
       ssr: false,

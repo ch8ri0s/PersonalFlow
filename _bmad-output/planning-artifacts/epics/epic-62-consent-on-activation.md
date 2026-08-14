@@ -116,6 +116,8 @@ Electron application.
 **Disclosure completeness**
 
 - FR37: The consent dialog states what the user retains, not only what is accessed. Alongside the manifest's accessed / not-accessed lists it presents a "You can" section covering: revoke access at any time in Settings; view everything synced in the audit log; export or delete the data at any time. The audit log is named explicitly, per the UX specification's Consent Dialogs pattern.
+- FR38: Connecting an integration ends in a **success confirmation that names the audit entry just written** — step 4 of the UX specification's Integration Consent Flow. The confirmation states that consent was recorded and points to where it can be inspected, so the grant is observable to the user rather than only to the database.
+- FR39: The revoke confirmation states **what happens to data already imported**: it is retained in the Knowledge Graph and simply stops being refreshed, and the user may export or delete it at any time. This closes the second clause of PRD FR27, which requires revocation to carry "clear confirmation of what happens to already-imported data". Revocation stops future processing; it is not a deletion, and the dialog must not let a user infer otherwise.
 
 ### NonFunctional Requirements
 
@@ -163,15 +165,18 @@ dedicated **Consent Dialogs** pattern section. The readiness assessment
 - **UX-DR3:** Plain language throughout, no legal jargon; bulleted access list;
   Cancel always available. Already satisfied by the manifest copy and the
   Decline control.
+- **UX-DR4:** The full five-step Integration Consent Flow is implemented — user
+  initiates, dialog explains access, OAuth/permission prompt, **success
+  confirmation with audit info**, settings shows connected status. Step 4 was
+  missing in the first revision (assessment finding F6). Covered by FR38 and
+  Story 62.2.
 
 **Not addressed in this epic, recorded deliberately:**
 
-- **Integration Consent Flow step 4** — "success confirmation with audit info"
-  after connecting (assessment finding F6). Deferred; it belongs with the
-  connect-success path rather than the consent dialog.
 - **Adaptive Consent Depth** — the specification's persona-adaptive consent
   concept (streamlined vs. detailed/auditable). Out of scope for one epic; the
-  restored `IntegrationDataAccess` expand/collapse partially serves it.
+  restored `IntegrationDataAccess` expand/collapse partially serves it, and the
+  full concept spans more surfaces than consent dialogs. Assessment finding F8.
 
 ### FR Coverage Map
 
@@ -244,8 +249,10 @@ dedicated **Consent Dialogs** pattern section. The readiness assessment
 **Disclosure completeness**
 
 - FR37: Epic 62 — Dialog presents a "You can" control section and names the audit log
+- FR38: Epic 62 — Connect ends in a success confirmation naming the audit entry just written
+- FR39: Epic 62 — Revoke confirmation states that imported data is retained, stops refreshing, and remains exportable/deletable
 
-**Coverage: 37/37 FRs mapped. No gaps.**
+**Coverage: 39/39 FRs mapped. No gaps.**
 
 ## Epic List
 
@@ -257,7 +264,7 @@ process, and can be withdrawn at any time without dismantling the integration or
 re-authenticating to restore it. Existing connected users are grandfathered by a
 sealed backfill that never claims they clicked Allow.
 
-**FRs covered:** FR1–FR37 (all 37)
+**FRs covered:** FR1–FR39 (all 39)
 
 **Story ordering within the epic** carries the safety sequencing that a release
 boundary cannot: backfill and seal → activation dialog → Gmail gate → Apple gate
@@ -350,9 +357,10 @@ So that the audit log tells the truth about how my consent was obtained.
 **When** the app starts
 **Then** the backfill performs no reads or writes and returns immediately
 
-**Given** the backfill has already created a Consent entity for an integration (FR15)
+**Given** the backfill has already created a Consent entity for an integration **and the seal is unset**, so a retry is reachable (FR15)
 **When** the backfill runs a second time
 **Then** exactly one Consent entity exists for that integration type and no duplicate is written
+**And** the pre-existing record is left untouched — the guard skips it rather than rewriting it, so a `user_granted` record is never restamped as `grandfathered`
 
 **Given** the `gmail` write succeeds but the `mac_contacts` write throws (FR16)
 **When** the backfill completes
@@ -430,9 +438,16 @@ So that my consent is informed and I can decline without connecting.
 **Then** the connect action is NOT invoked
 **And** the failure is surfaced to me, so activation never proceeds on an unrecorded consent
 
+**Given** I chose Allow and the connect action then completed successfully (FR38, UX Integration Consent Flow step 4)
+**When** the flow finishes
+**Then** a success confirmation states that my consent was recorded
+**And** it names the audit entry just written and points to where the audit log can be inspected
+**And** the confirmation appears after the connect action resolves, not merely after the grant write, so it never claims success for an integration that failed to connect
+
 **Given** I chose Allow and then abandoned the OAuth flow
 **When** I return to the Integrations tab
 **Then** consent remains recorded as granted
+**And** no success confirmation was shown, since the connect action never resolved
 **And** clicking Connect again proceeds without re-showing the disclosure
 
 **Given** the consent dialog renders (FR37, UX-DR1)
@@ -583,6 +598,17 @@ So that stopping data access costs one click and restoring it does not mean re-a
 **When** I revoke
 **Then** the next Gmail token acquisition or Apple operation is refused
 **And** the integration remains connected, with stored credentials untouched
+
+**Given** I am about to revoke consent for an integration that has already imported data (FR39, PRD FR27)
+**When** the revoke confirmation is shown
+**Then** it states plainly that data already imported is **retained** in the Knowledge Graph and simply stops being refreshed
+**And** it states that I can export or delete that data at any time
+**And** it does not imply that revoking deletes anything — revocation stops future processing, and a user must not be able to infer deletion from the wording
+
+**Given** I have revoked consent (FR39)
+**When** I inspect the contacts imported before revocation
+**Then** they are still present and unchanged
+**And** the behaviour matches what the revoke confirmation told me would happen
 
 **Given** I revoked consent for Gmail (FR22, FR23)
 **When** I re-grant via Review and allow

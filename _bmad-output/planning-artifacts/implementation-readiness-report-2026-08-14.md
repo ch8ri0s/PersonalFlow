@@ -8,11 +8,14 @@ stepsCompleted:
     'step-05-epic-quality-review',
     'step-06-final-assessment',
   ]
-readinessStatus: 'NEEDS WORK (as assessed) — blocking findings since resolved; see Addendum'
+readinessStatus: 'NEEDS WORK (as assessed) — every actionable finding since resolved; see Addenda 1 and 2'
 blockingFindings: ['F1', 'F2', 'F5', 'F9']
-blockingFindingsResolved: ['F1', 'F2', 'F5', 'F9']
-openFindings: ['F3', 'F6', 'F10']
-addendum: '2026-08-14 — F1/F2/F5/F9 closed in the epic (FR32–FR37, Story 62.6); epic now 6 stories / 58 ACs / 37 FRs. Status not re-declared READY; that needs a fresh pass.'
+findingsResolved: ['F1', 'F2', 'F3', 'F5', 'F6', 'F9', 'F10']
+findingsOpenByIntent: ['F4', 'F8', 'F11']
+addenda:
+  - '2026-08-14 #1 — F1/F2/F5/F9 closed (FR32–FR37, Story 62.6); epic 6 stories / 58 ACs / 37 FRs'
+  - '2026-08-14 #2 — F3/F6/F10 closed (FR38–FR39, AC edits); epic 6 stories / 61 ACs / 39 FRs, coverage 39/39 verified'
+statusCaveat: 'Not re-declared READY. Epic, assessment and fixes were all authored by the same session; a fresh independent pass over the revised document is the remaining gap.'
 findings:
   - 'F1 CRITICAL — NFR-I4: CONSENT_REQUIRED / CONSENT_UNAVAILABLE have no renderer story or AC'
   - 'F2 HIGH — FR55 + Integration Boundaries: mac_contacts consent is not per-direction'
@@ -711,3 +714,55 @@ items remain (F3, F6, F10), each a small additive edit. This addendum does not
 re-declare the epic READY: that judgement belongs to a fresh assessment pass
 over the revised document, ideally by a reviewer who did not author either the
 epic or these fixes.
+
+---
+
+## Addendum 2 — 2026-08-14: Remaining Findings Resolved
+
+The three findings left open by Addendum 1 are now closed.
+
+| ID | Status | Resolution |
+|---|---|---|
+| **F3** | ✅ Resolved | **FR39** and two Story 62.5 ACs. The revoke confirmation now states that already-imported data is **retained** and simply stops being refreshed, and that it can be exported or deleted at any time. One AC requires the wording not to let a user infer deletion; a second asserts the behaviour actually matches — contacts imported before revocation are still present afterwards. This closes the second clause of PRD FR27, which Addendum 1 left only partly discharged by F5's connect-time disclosure. |
+| **F6** | ✅ Resolved | **FR38** and two Story 62.2 ACs. Step 4 of the UX Integration Consent Flow — success confirmation with audit info — is implemented: the confirmation names the audit entry just written and points to the audit log. A second AC pins the ordering, requiring the confirmation to appear only after the connect action resolves, so it never claims success for an integration that failed to connect. The epic's UX section gains **UX-DR4** and no longer records step 4 as deferred. |
+| **F10** | ✅ Resolved | The backfill idempotency AC now carries its "**and the seal is unset**" precondition, making the retry path reachable and the criterion testable. An extra clause was added while there: the guard must *skip* a pre-existing record rather than rewrite it, so a `user_granted` record is never restamped as `grandfathered` — the same defect F2 guarded against, reached by a different route. |
+
+### Epic state after both addenda
+
+| | As assessed | After Addendum 1 | After Addendum 2 |
+|---|---|---|---|
+| Stories | 5 | 6 | **6** |
+| Acceptance criteria | 44 | 58 | **61** |
+| Functional requirements | FR1–FR31 | FR1–FR37 | **FR1–FR39** |
+| FR coverage | 31/31 | 37/37 | **39/39, verified** |
+
+### All findings, final state
+
+| ID | Severity | Status |
+|---|---|---|
+| F1 | 🔴 Critical | ✅ Resolved (Addendum 1) |
+| F2 | 🟠 High | ✅ Resolved (Addendum 1) |
+| F5 | 🟠 High | ✅ Resolved (Addendum 1) |
+| F9 | 🟠 Major | ✅ Resolved (Addendum 1) |
+| F3 | 🟡 Medium | ✅ Resolved (Addendum 2) |
+| F6 | 🟡 Medium | ✅ Resolved (Addendum 2) |
+| F10 | 🟡 Minor | ✅ Resolved (Addendum 2) |
+| F4 | ⚪ Info | Open by intent — three parallel consent stores; follow-up beyond this epic |
+| F7 | ⚪ Note | Cross-reference only; superseded by F3's resolution |
+| F8 | ⚪ Info | Open by intent — Adaptive Consent Depth, recorded in the epic's UX section |
+| F11 | ⚪ Minor | Accepted deviation — Story 62.1's thin user value, recorded |
+
+**Seven of eleven findings resolved. The remaining four require no action** —
+two informational follow-ups beyond this epic's scope, one cross-reference, and
+one consciously accepted deviation.
+
+### Status
+
+Every actionable finding from this assessment is closed. The status line at the
+top of this report still reads NEEDS WORK because that was the finding **as
+assessed**, and rewriting it would destroy the record. Whether the revised epic
+is READY is a question for a fresh assessment pass over the current document —
+one that should be run by a reviewer who authored neither the epic, this
+assessment, nor these fixes. All three so far have been the same session, and
+that is the largest remaining weakness in this artefact, not any individual
+finding.

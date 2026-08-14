@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.0] - 2026-08-14
 
-Development window: 2026-05-22 → 2026-08-13 (735 non-merge commits).
+Development window: 2026-05-22 → 2026-08-14 (743 non-merge commits).
 
 This release closes Epics 30/31 (graph), 44 (LinkedIn), 46 (metadata linking),
 50–52 (capture, local AI, deduplication), 53 (two-way sync), 55–56 (freshness and
@@ -113,7 +113,7 @@ temporal employment), 57–59 (capture health, trust map, LinkedIn DMA) and 61
 
 ### 🐛 Bug Fixes
 
-203 fixes landed across the graph renderer, deduplication and merge semantics,
+206 fixes landed across the graph renderer, deduplication and merge semantics,
 IPC contracts, OAuth and integration lifecycles, temporal/employment queries,
 migrations, and the test suites. Notable areas:
 
@@ -148,8 +148,10 @@ shapes, and test-collection guards.
 
 ### 📝 Documentation
 
-117 documentation commits, including the Epic 58 trust map and root sweep, and
-removal of artifacts that no longer reflected the shipped code.
+118 documentation commits, including the Epic 58 trust map and root sweep, ADRs
+0032–0034 (cloud-AI tier feature flag, IPC three-mirror contract ratchet,
+extension capture consent and TOFU origin pin), and removal of artifacts that no
+longer reflected the shipped code.
 
 ### 💥 Breaking Changes
 

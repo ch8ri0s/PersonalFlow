@@ -9,6 +9,7 @@ import {
   createRelationshipServiceFacade,
   createSearchServiceFacade,
   createDatabaseWrapper,
+  ensureMigratedContactListCacheTable,
 } from '../../../helpers/facade-factory';
 import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
@@ -25,6 +26,7 @@ import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistor
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import type { DatabaseService } from '../../../../src/types/services';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -180,6 +182,9 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   // Apply full KG schema
   db.exec(KG_SCHEMA);
 
+  // EntityCacheService/ContactListService require the migrated cache table
+  ensureMigratedContactListCacheTable(db);
+
   // Create database service wrapper with all required methods
   const dbService = {
     db,
@@ -202,9 +207,25 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
         throw error;
       }
     },
-    run: (sql: string) => db.prepare(sql).run(),
-    get: (sql: string) => db.prepare(sql).get(),
-  };
+    // Faithfully implement the IDatabaseAccess async API: forward bound
+    // params to the prepared statement. The prior signatures dropped the
+    // `params` argument, so any parameterized run/get (e.g. the dismissed
+    // email blocklist writes/reads) threw "expects N bound parameters" and
+    // was silently swallowed by the services' try/catch.
+    run: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).run(...(params as never[])),
+    get: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).get(...(params as never[])),
+    all: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).all(...(params as never[])),
+    // Type-only cast: the wrapper deliberately implements just the subset of
+    // IDatabaseAccess/DatabaseService these integration tests exercise
+    // (prepare/exec/commitTransaction/rollbackTransaction are intentionally
+    // absent — a service reaching for them here should fail loudly). The cast
+    // keeps the standalone e2e-extension tsc project (which imports this file
+    // through the LinkedIn server harness) compiling without widening the
+    // wrapper's runtime surface.
+  } as unknown as IDatabaseAccess & DatabaseService;
 
   // Initialize core KG services using facade factory pattern
   // This ensures all specialized sub-services are properly initialized

@@ -17,93 +17,8 @@ import { Button } from '../../ui/shadcn/button';
 import { Badge } from '../../ui/shadcn/badge';
 import { ConfidenceBadge } from '../ai/ConfidenceBadge';
 import { cn } from '../../lib/utils';
+import { typeIcons } from './SuggestionTypeIcons';
 import type { Suggestion, SuggestionType } from '../../hooks/ai/useSuggestions';
-
-/**
- * Icon components for each suggestion type
- */
-const typeIcons: Record<SuggestionType, React.ReactNode> = {
-  contact: (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-      />
-    </svg>
-  ),
-  company: (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-      />
-    </svg>
-  ),
-  email: (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-      />
-    </svg>
-  ),
-  phone: (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"
-      />
-    </svg>
-  ),
-  relationship: (
-    <svg
-      className="h-5 w-5"
-      fill="none"
-      stroke="currentColor"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-    >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeWidth={2}
-        d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
-      />
-    </svg>
-  ),
-};
 
 /**
  * i18n keys for suggestion type labels
@@ -114,6 +29,7 @@ const typeLabelKeys: Record<SuggestionType, string> = {
   email: 'suggestions.email',
   phone: 'suggestions.phone',
   relationship: 'suggestions.relationship',
+  job_change: 'suggestions.jobChange',
 };
 
 export interface SuggestionCardProps {
@@ -178,43 +94,181 @@ const getDisplayName = (
     company: () => getCompanyDisplayName(payload, t),
     email: () => (payload.address as string) || t('suggestions.unknownEmail'),
     phone: () => (payload.number as string) || t('suggestions.unknownPhone'),
-    relationship: () => t('suggestions.newRelationship'),
+    relationship: () =>
+      payload.kind === 'employment_conflict'
+        ? (payload.extracted_company_name as string) ||
+          t('suggestions.employmentConflict')
+        : t('suggestions.newRelationship'),
+    job_change: () => t('suggestions.jobChangeTitle'),
   };
 
   return handlers[suggestionType]?.() ?? t('suggestions.unknown');
 };
 
 /**
- * Get secondary info from suggestion payload
+ * Story 55.6 — evidence for a job-change hint: "newco.com → OldCo" (new sender
+ * domain vs the recorded current employer). Domain-only, never the full sender
+ * address (PII). No domain -> no domain evidence (`null`): a Story 59.3
+ * standalone event also carries `current_company` (mirroring 55.6's payload
+ * keys, see `LinkedInDmaJobChangeEmitter`) but has no `sender_domain` — this
+ * must NOT fall back to a bare, redundant company name line when combined
+ * with `getLinkedInDmaEvidence`'s own line below.
  */
-function getSecondaryInfo(suggestion: Suggestion): string | null {
+const getDomainEvidence = (payload: Record<string, unknown>): string | null => {
+  const domain = (payload.sender_domain as string) || '';
+  if (!domain) return null;
+  const company = (payload.current_company as string) || '';
+  return company ? `${domain} → ${company}` : domain;
+};
+
+/**
+ * Story 59.3 — evidence line for a `payload.linkedin_dma` block: a directly
+ * observed LinkedIn company/position change, either on a standalone DMA
+ * event or coalesced into a 55.6 hint. Company change takes priority when
+ * both changed (a company change is the stronger signal); falls back to the
+ * position-only i18n variant when only the title changed.
+ */
+const getLinkedInDmaEvidence = (
+  payload: Record<string, unknown>,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string | null => {
+  const evidence = payload.linkedin_dma as
+    | {
+        old_company?: string | null;
+        new_company?: string | null;
+        old_position?: string | null;
+        new_position?: string | null;
+      }
+    | undefined;
+  if (!evidence) return null;
+
+  // The evidence block always carries both new_company/new_position (the
+  // diff's JobChange VO), even when only ONE of them actually changed — so
+  // presence alone isn't "changed". Compare against the old value: a
+  // position-only change still has a truthy new_company equal to
+  // old_company, and must fall through to the position line, not repeat
+  // "Acme → Acme".
+  const companyChanged =
+    Boolean(evidence.new_company) &&
+    evidence.new_company !== evidence.old_company;
+  if (companyChanged) {
+    return t('suggestions.jobChangeLinkedInEvidence', {
+      oldCompany: evidence.old_company || '?',
+      newCompany: evidence.new_company,
+    });
+  }
+  const positionChanged =
+    Boolean(evidence.new_position) &&
+    evidence.new_position !== evidence.old_position;
+  if (positionChanged) {
+    return t('suggestions.jobChangeLinkedInEvidencePosition', {
+      oldPosition: evidence.old_position || '?',
+      newPosition: evidence.new_position,
+    });
+  }
+  return null;
+};
+
+/**
+ * Story 55.6 + 59.3 combined evidence for a `job_change` suggestion. A
+ * coalesced item can carry BOTH the original email-domain evidence and the
+ * LinkedIn-DMA evidence — both lines are shown, joined with ' · ', keeping
+ * the single-string `secondaryInfo` rendering mechanism unchanged.
+ */
+const getJobChangeSecondaryInfo = (
+  payload: Record<string, unknown>,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string | null => {
+  const lines = [
+    getDomainEvidence(payload),
+    getLinkedInDmaEvidence(payload, t),
+  ].filter((line): line is string => Boolean(line));
+  return lines.length > 0 ? lines.join(' · ') : null;
+};
+
+/**
+ * Get secondary info from suggestion payload. Dispatch record (not a switch) so
+ * the per-type `||` fallback chains live in their own function scopes and don't
+ * inflate this function's complexity.
+ */
+function getSecondaryInfo(
+  suggestion: Suggestion,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string | null {
   const { payload, suggestionType } = suggestion;
 
-  switch (suggestionType) {
-    case 'contact':
-      return (
-        (payload.email as string) ||
-        (payload.job_title as string) ||
-        (payload.jobTitle as string) ||
-        (payload.title as string) ||
-        (payload.company as string) ||
-        null
-      );
+  const handlers: Record<string, () => string | null> = {
+    contact: () =>
+      (payload.email as string) ||
+      (payload.job_title as string) ||
+      (payload.jobTitle as string) ||
+      (payload.title as string) ||
+      (payload.company as string) ||
+      null,
+    company: () =>
+      (payload.industry as string) || (payload.website as string) || null,
+    email: () => (payload.type as string) || 'email',
+    phone: () => (payload.type as string) || 'phone',
+    // Story 56.3 — employment conflict: show extracted vs existing company + periods.
+    relationship: () =>
+      payload.kind === 'employment_conflict'
+        ? employmentConflictSecondary(payload, t)
+        : null,
+    job_change: () => getJobChangeSecondaryInfo(payload, t),
+  };
 
-    case 'company':
-      return (
-        (payload.industry as string) || (payload.website as string) || null
-      );
+  return handlers[suggestionType]?.() ?? null;
+}
 
-    case 'email':
-      return (payload.type as string) || 'email';
+/**
+ * Story 56.3 — display year (or "Present" for an open/null end) from an
+ * ISO-ish "YYYY" / "YYYY-MM" period boundary. Backend semantics (see
+ * `employmentOverlap.ts`): a null `start` is unbounded past, a null `end`
+ * is "open / still current".
+ */
+function displayPeriodBound(
+  value: unknown,
+  isEnd: boolean,
+  t: (key: string) => string
+): string {
+  if (typeof value === 'string' && value.length >= 4) return value.slice(0, 4);
+  return isEnd ? t('suggestions.present') : '?';
+}
 
-    case 'phone':
-      return (payload.type as string) || 'phone';
+function formatPeriod(
+  start: unknown,
+  end: unknown,
+  t: (key: string) => string
+): string {
+  return `${displayPeriodBound(start, false, t)}–${displayPeriodBound(end, true, t)}`;
+}
 
-    default:
-      return null;
-  }
+/**
+ * Story 56.3 — "extracted (period) ↔ existing (period)" evidence line for an
+ * employment conflict, so AC4 shows the overlapping windows, not just names.
+ */
+function employmentConflictSecondary(
+  payload: Record<string, unknown>,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string {
+  const extractedCompany = (payload.extracted_company_name as string) || '?';
+  const existingCompany = (payload.existing_company_name as string) || '?';
+  const extractedPeriod = formatPeriod(
+    payload.period_start,
+    payload.period_end,
+    t
+  );
+  const existingPeriod = formatPeriod(
+    payload.existing_period_start,
+    payload.existing_period_end,
+    t
+  );
+  return t('suggestions.employmentConflictEvidence', {
+    extractedCompany,
+    extractedPeriod,
+    existingCompany,
+    existingPeriod,
+  });
 }
 
 export const SuggestionCard = ({
@@ -229,7 +283,7 @@ export const SuggestionCard = ({
 }: SuggestionCardProps) => {
   const { t } = useTranslation();
   const displayName = getDisplayName(suggestion, t);
-  const secondaryInfo = getSecondaryInfo(suggestion);
+  const secondaryInfo = getSecondaryInfo(suggestion, t);
   const icon = typeIcons[suggestion.suggestionType];
   const typeLabel = t(typeLabelKeys[suggestion.suggestionType]);
   const classificationLabelKey =
@@ -242,6 +296,7 @@ export const SuggestionCard = ({
 
   return (
     <Card
+      data-testid="suggestion-card"
       className={cn(
         'transition-all',
         isSelected && 'ring-2 ring-primary',

@@ -8,33 +8,33 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Unmock better-sqlite3 to use real in-memory database
 vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
+import type BetterSqlite3Ciphers from 'better-sqlite3-multiple-ciphers';
 import {
   AISuggestionRepository,
   type CreateSuggestionInput,
   type SuggestionStatus,
 } from '../../../src/repositories/AISuggestionRepository';
+// Build `ai_suggestions` from the REAL migrations so the CHECK constraints
+// (suggestion_type whitelist incl. 'job_change', confidence range, status
+// whitelist) are live in these tests. The previous hand-rolled schema had NO
+// CHECK — 'job_change' inserts passed even before migration 20260713020000.
+import { up as fixAiSuggestionsSchemaUp } from '../../../src/database/migrations/20260218100000-fix-ai-suggestions-schema';
+import { up as widenJobChangeUp } from '../../../src/database/migrations/20260713020000-widen-suggestion-type-job-change';
 
-// Create in-memory database with required tables
+// Create in-memory database with the migration-built schema
 function createTestDatabase(): Database.Database {
   const db = new Database(':memory:');
+  const migrationDb = db as unknown as BetterSqlite3Ciphers.Database;
 
-  // Create tables
+  // Real schema: base corrective migration, then the job_change CHECK widening.
+  fixAiSuggestionsSchemaUp(migrationDb);
+  widenJobChangeUp(migrationDb);
+
+  // Audit table (created by an earlier base migration in production; the repo
+  // only needs its columns here).
   db.exec(`
-    CREATE TABLE ai_suggestions (
-      id TEXT PRIMARY KEY,
-      suggestion_type TEXT NOT NULL,
-      payload TEXT NOT NULL,
-      confidence REAL NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      source_context TEXT,
-      parent_operation_id TEXT,
-      reviewed_at TEXT,
-      reviewed_by TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-
     CREATE TABLE ai_suggestion_audit (
       id TEXT PRIMARY KEY,
       suggestion_id TEXT NOT NULL,
@@ -44,10 +44,6 @@ function createTestDatabase(): Database.Database {
       original_payload TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
-
-    CREATE INDEX idx_suggestions_status ON ai_suggestions(status);
-    CREATE INDEX idx_suggestions_type ON ai_suggestions(suggestion_type);
-    CREATE INDEX idx_suggestions_confidence ON ai_suggestions(confidence DESC);
   `);
 
   return db;
@@ -97,6 +93,26 @@ describe('AISuggestionRepository', () => {
       expect(row.status).toBe('pending');
       expect(row.source_context).toBe('gmail_import');
       expect(JSON.parse(row.payload)).toEqual(input.payload);
+    });
+
+    it('accepts job_change and rejects an unknown suggestion_type (the real CHECK is live)', async () => {
+      // 'job_change' is legal ONLY because migration 20260713020000 widened
+      // the CHECK — this insert proves the widened whitelist is actually
+      // enforced in this test DB rather than mocked away.
+      const row = await repo.create({
+        suggestionType: 'job_change',
+        payload: { contact_id: 'c-1', sender_domain: 'newco.com' },
+        confidence: 0.6,
+      });
+      expect(row.suggestion_type).toBe('job_change');
+
+      await expect(
+        repo.create({
+          suggestionType: 'not_a_real_type' as any,
+          payload: {},
+          confidence: 0.5,
+        })
+      ).rejects.toThrow(/CHECK/i);
     });
 
     it('should create audit entry for creation', async () => {
@@ -151,6 +167,60 @@ describe('AISuggestionRepository', () => {
       expect(entity?.suggestionType).toBe('contact');
       expect(entity?.sourceContext).toBe('test_source');
       expect(entity?.payload).toEqual(input.payload);
+    });
+  });
+
+  describe('updatePayload', () => {
+    it('should replace the payload without touching status or reviewed_at (Story 59.3)', async () => {
+      const created = await repo.create({
+        suggestionType: 'job_change',
+        payload: { contact_id: 'c-1', sender_domain: 'newco.com' },
+        confidence: 0.6,
+        sourceContext: 'job_change_domain_v1',
+      });
+
+      const updated = await repo.updatePayload(created.id, {
+        contact_id: 'c-1',
+        sender_domain: 'newco.com',
+        linkedin_dma: { new_company: 'NewCo', dedup_key: 'k1' },
+      });
+
+      expect(updated).not.toBeNull();
+      expect(updated?.status).toBe('pending');
+      expect(updated?.reviewed_at).toBeNull();
+      expect(JSON.parse(updated!.payload)).toEqual({
+        contact_id: 'c-1',
+        sender_domain: 'newco.com',
+        linkedin_dma: { new_company: 'NewCo', dedup_key: 'k1' },
+      });
+
+      // Persisted — a fresh read sees the same replaced payload.
+      const reread = await repo.findById(created.id);
+      expect(JSON.parse(reread!.payload).linkedin_dma).toEqual({
+        new_company: 'NewCo',
+        dedup_key: 'k1',
+      });
+    });
+
+    it('should write no audit row (no status transition)', async () => {
+      const created = await repo.create({
+        suggestionType: 'job_change',
+        payload: { contact_id: 'c-1' },
+        confidence: 0.6,
+      });
+      const auditsBefore = await repo.getAuditHistory(created.id);
+
+      await repo.updatePayload(created.id, { contact_id: 'c-1', extra: true });
+
+      const auditsAfter = await repo.getAuditHistory(created.id);
+      expect(auditsAfter).toHaveLength(auditsBefore.length);
+    });
+
+    it('should return null for a non-existent id', async () => {
+      const result = await repo.updatePayload('non-existent-id', {
+        anything: true,
+      });
+      expect(result).toBeNull();
     });
   });
 
@@ -239,6 +309,39 @@ describe('AISuggestionRepository', () => {
 
       expect(page1).toHaveLength(2);
       expect(page2).toHaveLength(1);
+    });
+
+    it('filters by entityId via json_extract on the payload (patch)', async () => {
+      // Flood the table with suggestions for OTHER contacts, then queue one
+      // for the target. With an entityId filter pushed into SQL, the target's
+      // conflict is still found under a small LIMIT — it never scrolls off a
+      // capped page the way an unscoped scan + JS post-filter would.
+      for (let i = 0; i < 250; i++) {
+        await repo.create({
+          suggestionType: 'contact',
+          payload: { entity_id: `other-${i}`, field: 'company' },
+          confidence: 1,
+          sourceContext: 'linkedin_capture',
+        });
+      }
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { entity_id: 'target-123', field: 'company' },
+        confidence: 1,
+        sourceContext: 'linkedin_capture',
+      });
+
+      const results = await repo.findWithOptions({
+        suggestionType: 'contact',
+        sourceContext: 'linkedin_capture',
+        entityId: 'target-123',
+        limit: 10,
+      });
+
+      expect(results).toHaveLength(1);
+      expect((results[0].payload as { entity_id?: string }).entity_id).toBe(
+        'target-123'
+      );
     });
   });
 

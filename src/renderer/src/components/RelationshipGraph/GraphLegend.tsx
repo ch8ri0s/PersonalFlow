@@ -2,12 +2,13 @@
 /**
  * Graph Legend
  *
- * Displays the 3 core entity types with color coding.
+ * Displays entity types, edge types, and analytics indicators.
+ * When `standalone` is true (sigma mode), renders as an absolutely-positioned
+ * div rather than a ReactFlow Panel (which requires a ReactFlow context).
  */
 
 import React from 'react';
-import { Panel } from '@xyflow/react';
-import { useTranslation } from '../../hooks';
+import { useTranslation } from '../../hooks/app/useTranslation';
 
 export const ENTITY_COLORS = {
   Contact: '#3b82f6', // blue
@@ -26,8 +27,42 @@ const LEGEND_TYPES = [
   { type: 'Tag', color: ENTITY_COLORS.Tag },
 ] as const;
 
+const EDGE_TYPES = [
+  {
+    key: 'worksAtCurrent',
+    color: '#10b981',
+    dashArray: undefined,
+    i18nKey: 'legend.worksAtCurrent',
+  },
+  {
+    key: 'worksAtFormer',
+    color: '#10b981',
+    dashArray: '4,3',
+    i18nKey: 'legend.worksAtFormer',
+  },
+  {
+    key: 'taggedWith',
+    color: '#ec4899',
+    dashArray: '6,4',
+    i18nKey: 'legend.taggedWith',
+  },
+  {
+    key: 'social',
+    color: '#94a3b8',
+    dashArray: '2,3',
+    i18nKey: 'legend.social',
+  },
+] as const;
+
+const ANALYTICS_INDICATORS = [
+  { key: 'bridge', i18nKey: 'legend.bridge' },
+  { key: 'community', i18nKey: 'legend.community' },
+] as const;
+
 export interface GraphLegendProps {
   className?: string;
+  /** @deprecated Sigma is now the only renderer; always renders as positioned div */
+  standalone?: boolean;
 }
 
 const LEGEND_I18N_KEYS: Record<string, string> = {
@@ -36,14 +71,13 @@ const LEGEND_I18N_KEYS: Record<string, string> = {
   Tag: 'legend.tag',
 };
 
-export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
+const LegendContent: React.FC = () => {
   const { tGraphMode } = useTranslation();
+
   return (
-    <Panel
-      position="bottom-left"
-      className={`bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`}
-    >
-      <div className="flex gap-3">
+    <>
+      {/* Entity types */}
+      <div className="flex gap-3 flex-wrap">
         {LEGEND_TYPES.map(({ type, color }) => (
           <div key={type} className="flex items-center gap-1.5">
             <div
@@ -59,6 +93,78 @@ export const GraphLegend: React.FC<GraphLegendProps> = ({ className = '' }) => {
           </div>
         ))}
       </div>
-    </Panel>
+
+      {/* Edge types */}
+      <div className="flex gap-3 flex-wrap mt-2">
+        {EDGE_TYPES.map(({ key, color, dashArray, i18nKey }) => (
+          <div key={key} className="flex items-center gap-1.5">
+            <svg width="16" height="8" aria-hidden="true">
+              <line
+                x1="0"
+                y1="4"
+                x2="16"
+                y2="4"
+                stroke={color}
+                strokeWidth="2"
+                strokeDasharray={dashArray}
+              />
+            </svg>
+            <span className="text-muted-foreground text-xs">
+              {tGraphMode(i18nKey)}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {/* Analytics indicators */}
+      <div className="flex gap-3 flex-wrap mt-2">
+        {/* Bridge contact: amber glow ring */}
+        <div className="flex items-center gap-1.5">
+          <svg width="12" height="12" aria-hidden="true">
+            <circle
+              cx="6"
+              cy="6"
+              r="4"
+              fill="none"
+              stroke="#f59e0b"
+              strokeWidth="2"
+            />
+          </svg>
+          <span className="text-muted-foreground text-xs">
+            {tGraphMode(ANALYTICS_INDICATORS[0].i18nKey)}
+          </span>
+        </div>
+        {/* Community halo: dashed circle */}
+        <div className="flex items-center gap-1.5">
+          <svg width="12" height="12" aria-hidden="true">
+            <circle
+              cx="6"
+              cy="6"
+              r="4"
+              fill="none"
+              stroke="#8b5cf6"
+              strokeWidth="1.5"
+              strokeDasharray="3,2"
+            />
+          </svg>
+          <span className="text-muted-foreground text-xs">
+            {tGraphMode(ANALYTICS_INDICATORS[1].i18nKey)}
+          </span>
+        </div>
+      </div>
+    </>
+  );
+};
+
+export const GraphLegend: React.FC<GraphLegendProps> = ({
+  className = '',
+  standalone: _standalone,
+}) => {
+  const panelClass = `bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`;
+
+  return (
+    <div className={`absolute bottom-4 left-4 z-10 ${panelClass}`}>
+      <LegendContent />
+    </div>
   );
 };

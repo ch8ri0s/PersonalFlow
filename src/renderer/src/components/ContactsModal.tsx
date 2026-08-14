@@ -10,11 +10,11 @@ import {
   Mail,
   Phone,
   Briefcase,
-  Linkedin,
   ExternalLink,
   AlertCircle,
   Crown,
 } from 'lucide-react';
+import { LinkedInIcon } from './icons/LinkedInIcon';
 
 import {
   Avatar,
@@ -248,7 +248,7 @@ const ContactsModal: React.FC<ContactsModalProps> = ({
 
                         {contact.linkedin && (
                           <div className="flex items-center text-sm text-[var(--color-brand-600)] dark:text-[var(--color-brand-400)]">
-                            <Linkedin className="h-3 w-3 mr-1" />
+                            <LinkedInIcon className="h-3 w-3 mr-1" />
                             <span className="truncate">LinkedIn Profile</span>
                             <ExternalLink className="h-3 w-3 ml-1" />
                           </div>

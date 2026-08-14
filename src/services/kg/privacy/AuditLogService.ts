@@ -8,10 +8,9 @@
  * Story 6-6: View Audit Log
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { Entity } from '../EntityService.types';
-import type { EntityServiceFacade } from '../EntityServiceFacade';
+import type { Entity, EntityService } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
@@ -74,7 +73,7 @@ const CLEANUP_BATCH_SIZE = 100;
 export class AuditLogService extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityServiceFacade
+    private entityService: EntityService
   ) {
     super('AuditLogService', db as any);
   }
@@ -114,6 +113,9 @@ export class AuditLogService extends BaseService {
           );
         }
 
+        // non-null asserted after !success guard above — ServiceResult is not
+        // a discriminated union in TS so the narrowing can't be expressed
+        // structurally.
         const entity = createResult.data as Entity;
 
         return {

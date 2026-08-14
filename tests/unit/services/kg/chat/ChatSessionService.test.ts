@@ -337,7 +337,10 @@ describe('ChatSessionService', () => {
       expect(savedRow.user_id).toBeNull();
     });
 
-    it('should not throw on repository error', async () => {
+    it('should not throw on repository error and report failure', async () => {
+      // Epic 38 close-out: persistence failures must not crash the chat
+      // flow, but they DO surface as `false` so the IPC handler can
+      // return an honest ServiceResult instead of success:true.
       mockRepo.saveMessage.mockRejectedValueOnce(new Error('DB error'));
 
       await expect(
@@ -351,7 +354,7 @@ describe('ChatSessionService', () => {
           },
           'user-1'
         )
-      ).resolves.toBeUndefined();
+      ).resolves.toBe(false);
     });
   });
 

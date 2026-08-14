@@ -3,20 +3,23 @@
  * Unit tests for GoogleCalendarConnector.
  *
  * All Google Calendar API calls are stubbed via a `fetch` mock. The connector's
- * two collaborators — `entityService` and `oauthService` — are lightweight
- * vi.fn() stubs. No real network, no real DB.
+ * sole collaborator — `oauthService` (an oauth-core token provider) — is a
+ * lightweight vi.fn() stub. The connector honours whatever `accountId` it is
+ * handed (account discovery is the resolver's job), so there is no entity
+ * lookup to stub. No real network, no real DB.
  *
- * Covers (per spec):
+ * Covers:
  *  1. listCalendars() happy path
- *  2. listCalendars() with no Gmail integration
- *  3. pullEvents() initial full sync (null cursor)
- *  4. pullEvents() incremental with syncToken
- *  5. pullEvents() 410 GONE triggers full resync
- *  6. pullEvents() pagination
- *  7. pullEvents() isCancelled mapping
- *  8. pullEvents() all-day event mapping
- *  9. testConnection() returns ok=true on 200
- * 10. testConnection() returns ok=false on 401
+ *  2. listCalendars() with no obtainable token
+ *  3. accountId is forwarded to the token provider
+ *  4. pullEvents() initial full sync (null cursor)
+ *  5. pullEvents() incremental with syncToken
+ *  6. pullEvents() 410 GONE triggers full resync
+ *  7. pullEvents() pagination
+ *  8. pullEvents() isCancelled mapping
+ *  9. pullEvents() all-day event mapping
+ * 10. testConnection() returns ok=true on 200
+ * 11. testConnection() returns ok=false on 401
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GoogleCalendarConnector } from '../../../../src/plugins/calendar/connectors/GoogleCalendarConnector';
@@ -34,20 +37,6 @@ function makeOAuthService(token: string | null = 'tok-abc') {
         ? { success: true as const, data: token }
         : { success: false as const, error: 'no token' }
     ),
-  };
-}
-
-function makeEntityService(integrationIds: string[] = ['int-123']) {
-  return {
-    queryEntities: vi.fn(async () => ({
-      success: true as const,
-      data: {
-        entities: integrationIds.map((id) => ({ id })),
-        total: integrationIds.length,
-        limit: 1,
-        offset: 0,
-      },
-    })),
   };
 }
 
@@ -83,7 +72,6 @@ describe('GoogleCalendarConnector', () => {
     it('returns mapped calendars on happy path', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(
@@ -115,17 +103,29 @@ describe('GoogleCalendarConnector', () => {
       expect(fetchArgs[1]?.headers?.Authorization).toBe('Bearer tok-abc');
     });
 
-    it('returns [] when no Gmail integration exists', async () => {
+    it('returns [] when no access token can be obtained', async () => {
       const connector = new GoogleCalendarConnector({
-        oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService([]),
+        oauthService: makeOAuthService(null),
       });
 
       const result = await connector.listCalendars('acct-1');
 
       expect(result).toEqual([]);
-      // fetch should never be called when integration is missing
+      // fetch must never fire when the token cannot be resolved
       expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('forwards the given accountId to the token provider', async () => {
+      const oauthService = makeOAuthService('tok-abc');
+      const connector = new GoogleCalendarConnector({ oauthService });
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
+
+      await connector.listCalendars('acct-xyz');
+
+      // The connector honours the accountId it is handed rather than looking
+      // one up — the resolver decides which account this is.
+      expect(oauthService.getValidAccessToken).toHaveBeenCalledWith('acct-xyz');
     });
   });
 
@@ -133,7 +133,6 @@ describe('GoogleCalendarConnector', () => {
     it('initial full sync (null cursor) returns events + nextCursor', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(
@@ -175,10 +174,49 @@ describe('GoogleCalendarConnector', () => {
       }
     });
 
+    it('full pull never sends orderBy (it suppresses nextSyncToken) and asks for deleted events', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({ items: [], nextSyncToken: 'tok-next' })
+      );
+
+      await connector.pullEvents('acct-1', 'cal-primary', null);
+
+      const params = new URL(mockFetch.mock.calls[0][0] as string).searchParams;
+      // orderBy=startTime makes Google omit nextSyncToken from the response,
+      // which permanently disables incremental sync — it must never come back.
+      expect(params.has('orderBy')).toBe(false);
+      expect(params.get('showDeleted')).toBe('true');
+      expect(params.get('timeMin')).not.toBeNull();
+      expect(params.get('singleEvents')).toBe('true');
+    });
+
+    it('incremental pull sends neither orderBy nor timeMin alongside syncToken', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({ items: [], nextSyncToken: 'tok-after' })
+      );
+
+      await connector.pullEvents('acct-1', 'cal-primary', {
+        kind: 'google-sync-token',
+        token: 'tok-prev',
+      });
+
+      const params = new URL(mockFetch.mock.calls[0][0] as string).searchParams;
+      expect(params.get('syncToken')).toBe('tok-prev');
+      expect(params.has('orderBy')).toBe(false);
+      expect(params.has('timeMin')).toBe(false);
+    });
+
     it('incremental sync forwards syncToken in the URL', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(
@@ -197,7 +235,6 @@ describe('GoogleCalendarConnector', () => {
     it('410 GONE triggers full resync', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(errorResponse(410, 'Gone'));
@@ -214,7 +251,6 @@ describe('GoogleCalendarConnector', () => {
     it('paginates via nextPageToken and collects all events', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch
@@ -258,7 +294,6 @@ describe('GoogleCalendarConnector', () => {
     it('maps event status="cancelled" to isCancelled=true', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(
@@ -282,10 +317,29 @@ describe('GoogleCalendarConnector', () => {
       expect(result.events[0].isCancelled).toBe(true);
     });
 
+    it('maps a cancellation stub WITHOUT start/end to a cancelled event (not dropped)', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      // Google cancellation stubs carry only id + status — no start/end.
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ id: 'evt-stub', status: 'cancelled' }],
+          nextSyncToken: 'tok-x',
+        })
+      );
+
+      const result = await connector.pullEvents('acct-1', 'cal-primary', null);
+
+      expect(result.events).toHaveLength(1);
+      expect(result.events[0].externalId).toBe('evt-stub');
+      expect(result.events[0].isCancelled).toBe(true);
+    });
+
     it('maps all-day events (start.date) to isAllDay=true with date string', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(
@@ -309,13 +363,50 @@ describe('GoogleCalendarConnector', () => {
       expect(result.events[0].isAllDay).toBe(true);
       expect(result.events[0].startAt).toBe('2026-05-01');
     });
+
+    it('rejects on a transient network error instead of faking an empty success', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockRejectedValueOnce(new Error('ECONNRESET'));
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', {
+          kind: 'google-sync-token',
+          token: 'tok-valid',
+        })
+      ).rejects.toThrow('ECONNRESET');
+    });
+
+    it('rejects on a non-410 HTTP error', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(errorResponse(500, 'Server Error'));
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', null)
+      ).rejects.toThrow('500');
+    });
+
+    it('rejects when no access token can be obtained', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService(null),
+      });
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', null)
+      ).rejects.toThrow('no valid access token');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('testConnection()', () => {
     it('returns { ok: true } when the calendarList ping succeeds', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
@@ -328,7 +419,6 @@ describe('GoogleCalendarConnector', () => {
     it('returns { ok: false } on 401 Unauthorized', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
-        entityService: makeEntityService(['int-123']),
       });
 
       mockFetch.mockResolvedValueOnce(errorResponse(401, 'Unauthorized'));

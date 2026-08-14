@@ -6,24 +6,51 @@
  * Reuses the contact search logic from useContactTextSearch.
  */
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, {
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+  useEffect,
+} from 'react';
 import { Search, X } from 'lucide-react';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
+import { annotateSearchResults } from '../../components/RelationshipGraph/graphSearchVisibility';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 
-export const GraphSearchOverlay: React.FC = () => {
+interface GraphSearchOverlayProps {
+  /** Focus a result through the canvas's own click path (Story 61.4). */
+  onFocusEntity?: (entityId: string) => void;
+  /** Post-`nodeReducer` visibility probe; absent means "do not flag". */
+  isEntityVisible?: (entityId: string) => boolean;
+  /** Re-render signal for the ref-pulled probe (Story 61.4). */
+  graphRevision?: number;
+}
+
+export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
+  onFocusEntity,
+  isEntityVisible,
+  graphRevision = 0,
+}) => {
   const { tGraphMode } = useTranslation();
   const [inputValue, setInputValue] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
   const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
-  const setGraphCenterEntity = useUIStore(
-    (state) => state.setGraphCenterEntity
-  );
   const { results, isSearching, setSearchQuery, clearSearch } =
     useContactTextSearch({ debounceMs: 100, limit: 10 });
+
+  const annotatedResults = useMemo(
+    () =>
+      annotateSearchResults(
+        results.map((result) => ({ id: result.entity.id, result })),
+        isEntityVisible
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, isEntityVisible, graphRevision]
+  );
 
   // Focus input on mount
   useEffect(() => {
@@ -40,12 +67,18 @@ export const GraphSearchOverlay: React.FC = () => {
     return () => clearSearch();
   }, [clearSearch]);
 
+  /**
+   * Focus the match — it used to call `setGraphCenterEntity`, which re-seeds a
+   * 2-hop ego network: an entirely different semantic from "frame this node"
+   * (Story 61.4). A match that is not in the current view is a no-op inside
+   * `focusEntity`, so camera, dimming, chip and selection stay untouched.
+   */
   const handleSelect = useCallback(
     (entityId: string) => {
-      setGraphCenterEntity(entityId);
+      onFocusEntity?.(entityId);
       closeGraphSearch();
     },
-    [setGraphCenterEntity, closeGraphSearch]
+    [onFocusEntity, closeGraphSearch]
   );
 
   const handleKeyDown = useCallback(
@@ -111,7 +144,7 @@ export const GraphSearchOverlay: React.FC = () => {
             </div>
           )}
 
-          {results.map((result) => {
+          {annotatedResults.map(({ result, notInThisView }) => {
             const entity = result.entity;
             const entityType = entity.type || 'Contact';
             const color =
@@ -121,6 +154,7 @@ export const GraphSearchOverlay: React.FC = () => {
             return (
               <button
                 key={entity.id}
+                type="button"
                 onClick={() => handleSelect(entity.id)}
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted text-left transition-colors"
                 data-testid={`graph-search-result-${entity.id}`}
@@ -141,6 +175,15 @@ export const GraphSearchOverlay: React.FC = () => {
                     </div>
                   )}
                 </div>
+                {notInThisView && (
+                  <span
+                    className="text-[10px] text-muted-foreground border border-border rounded-full px-1.5 py-0 shrink-0"
+                    aria-label={tGraphMode('search.notInViewHint')}
+                    data-testid={`graph-search-not-in-view-badge-${entity.id}`}
+                  >
+                    {tGraphMode('search.notInView')}
+                  </span>
+                )}
                 <span className="text-xs text-muted-foreground shrink-0">
                   {entityType}
                 </span>

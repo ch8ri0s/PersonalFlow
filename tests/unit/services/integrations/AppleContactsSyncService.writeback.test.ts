@@ -23,16 +23,14 @@ const mockBridge = {
   getStatus: vi.fn().mockResolvedValue({ authorized: true }),
 };
 
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: () => mockBridge,
-  },
-}));
-
-// Mock legacy bridge
-vi.mock('../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
-  getMacContactsBridge: vi.fn(),
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: () => mockBridge,
+    },
+  })
+);
 
 // Mock PlatformChecker
 vi.mock('../../../../src/utils/PlatformChecker', () => ({
@@ -57,20 +55,23 @@ const mockSyncStateRepo = {
   getStats: vi.fn(),
 };
 
-vi.mock('../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository', () => ({
-  AppleSyncStateRepository: class {
-    findByContactId = mockSyncStateRepo.findByContactId;
-    findByAppleId = mockSyncStateRepo.findByAppleId;
-    findById = mockSyncStateRepo.findById;
-    findAll = mockSyncStateRepo.findAll;
-    findPendingConflicts = mockSyncStateRepo.findPendingConflicts;
-    save = mockSyncStateRepo.save;
-    updateStatus = mockSyncStateRepo.updateStatus;
-    delete = mockSyncStateRepo.delete;
-    deleteByContactId = mockSyncStateRepo.deleteByContactId;
-    getStats = mockSyncStateRepo.getStats;
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository',
+  () => ({
+    AppleSyncStateRepository: class {
+      findByContactId = mockSyncStateRepo.findByContactId;
+      findByAppleId = mockSyncStateRepo.findByAppleId;
+      findById = mockSyncStateRepo.findById;
+      findAll = mockSyncStateRepo.findAll;
+      findPendingConflicts = mockSyncStateRepo.findPendingConflicts;
+      save = mockSyncStateRepo.save;
+      updateStatus = mockSyncStateRepo.updateStatus;
+      delete = mockSyncStateRepo.delete;
+      deleteByContactId = mockSyncStateRepo.deleteByContactId;
+      getStats = mockSyncStateRepo.getStats;
+    },
+  })
+);
 
 function createMockDb(): any {
   return {
@@ -141,6 +142,14 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       createMockTransactionManager()
     );
     service.setWriteBackRepo(mockWriteBackRepo);
+    // The write-back consent gate (`macContacts.writeBackEnabled`) is now
+    // re-checked inside the service (fail-closed when no settings service is
+    // injected). These Story 9.3 tests exercise the sync mechanics, so grant
+    // consent explicitly; the gate's own refusal paths are covered in
+    // tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
+    service.setSettingsService({
+      getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+    } as any);
   });
 
   describe('syncContactToApple', () => {
@@ -240,7 +249,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       expect(result.error).toContain('Contact not found');
     });
 
-    it('should fail if no sync state', async () => {
+    it('should fail if no sync state or source record exists', async () => {
       mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: { id: 'c1', properties: {} },
@@ -250,7 +259,10 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       const result = await service.syncContactToApple('c1');
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('No sync state');
+      // Story 53.6 (AC3): the legacy apple_sync_state lookup is now only one
+      // of two ident-resolution paths (the other being the 52.1 source
+      // record layer) -- this asserts neither resolved an ident.
+      expect(result.error).toContain('No Apple sync record found');
     });
 
     it('should handle permission revocation error', async () => {
@@ -423,6 +435,134 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         succeeded: 0,
         failed: 0,
       });
+    });
+  });
+
+  // Story 53.7 Task 7.0: prove `writeBackDeps` is composed with the REAL
+  // `ContactHydrationService` (not left unwired) -- a mock-echo would just
+  // assert `contactHydration` is present on the deps object; this instead
+  // drives an actual `syncContactToApple()` call through a SQL-shaped mock db
+  // so the assertion only passes if the real hydration query path ran.
+  describe('contactHydration composition (Story 53.7 Task 7.0)', () => {
+    function createSqlAwareMockDb(hydrationRows: unknown[]): any {
+      // `ContactRelationRepository` (via `BaseRepository.prepare()`) reaches
+      // through `db.db.prepare(...)` -- the raw better-sqlite3 handle, NOT
+      // `IDatabaseAccess.prepare()` -- while every other repo here
+      // (`ContactSourceRecordRepository`, `AppleSyncStateRepository`, ...)
+      // calls `db.prepare(...)` directly. Both must be wired for a real
+      // `ContactHydrationService` to actually run in this test.
+      const statementFor = (sql: string) => ({
+        run: vi.fn(),
+        get: vi.fn(),
+        all: vi.fn(() =>
+          sql.includes('FROM relations r') ? hydrationRows : []
+        ),
+      });
+      return {
+        prepare: vi.fn(statementFor),
+        db: { prepare: vi.fn(statementFor) },
+      };
+    }
+
+    it('diffs KG-hydrated emails against Apple through the real ContactHydrationService', async () => {
+      const hydrationRows = [
+        {
+          contact_id: 'contact-1',
+          relation_type: 'has_email',
+          relation_properties: JSON.stringify({
+            is_primary: true,
+            type: 'work',
+          }),
+          entity_id: 'email-1',
+          entity_name: null,
+          entity_properties: JSON.stringify({ address: 'jane@newco.com' }),
+        },
+      ];
+      const db = createSqlAwareMockDb(hydrationRows);
+      const entityService = createMockEntityService();
+      entityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'contact-1', properties: {} },
+      });
+
+      const svc = new AppleContactsSyncService(
+        db,
+        entityService,
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+      svc.setWriteBackRepo(createMockWriteBackRepo());
+      // Grant the reconciled write-back consent gate (Side A guarantee) so this
+      // Task 7.0 hydration-composition test reaches the emails diff.
+      svc.setSettingsService({
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+      } as any);
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      // No `first_name`/etc. fields -- keeps the scalar FIELD_MAP diff a
+      // no-op so the assertion below isolates the emails diff.
+      mockBridge.getById.mockResolvedValue({ id: 'APPLE-1', methods: [] });
+      mockBridge.update.mockResolvedValue({ id: 'APPLE-1' });
+
+      const result = await svc.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toContain('emails');
+      expect(mockBridge.update).toHaveBeenCalledWith(
+        'APPLE-1',
+        expect.objectContaining({
+          emails: [{ value: 'jane@newco.com', label: 'work' }],
+        })
+      );
+    });
+
+    it('is a no-op when the contact has no KG email/phone relations', async () => {
+      const db = createSqlAwareMockDb([]);
+      const entityService = createMockEntityService();
+      entityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'contact-1', properties: {} },
+      });
+
+      const svc = new AppleContactsSyncService(
+        db,
+        entityService,
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+      svc.setWriteBackRepo(createMockWriteBackRepo());
+      // Grant the reconciled write-back consent gate (Side A guarantee) so this
+      // Task 7.0 no-op test reaches the (empty) methods diff.
+      svc.setSettingsService({
+        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+      } as any);
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      mockBridge.getById.mockResolvedValue({ id: 'APPLE-1', methods: [] });
+
+      const result = await svc.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toEqual([]);
+      expect(mockBridge.update).not.toHaveBeenCalled();
     });
   });
 

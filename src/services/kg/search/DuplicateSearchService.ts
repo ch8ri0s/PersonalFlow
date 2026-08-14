@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 
 /* eslint-disable sonarjs/cognitive-complexity -- Complex duplicate detection algorithms inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Duplicate detection requires multiple conditional branches for different entity types */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
@@ -18,25 +17,31 @@ import { logService, structuredLogger } from '../../../utils/logging';
 import { StringSimilarityHelper, EntityQueryHelper } from './helpers';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 import { isContact } from '../entityType';
+import {
+  calculateContactSimilarity,
+  calculateSimilarity,
+  createSearchTextFromProperties,
+  identifyMatchingFields,
+  rowToEntity,
+} from './duplicateSearch/scoring';
 
-export interface DuplicateSearchOptions {
-  entity_type: EntityType;
-  properties: Record<string, any>;
-  similarity_threshold?: number;
-  max_results?: number;
-}
-
-export interface SearchResult<T = Entity> {
-  entity: T;
-  score?: number;
-  similarity?: number;
-  relations?: any[];
-  highlights?: string[];
-}
+export type {
+  DuplicateSearchOptions,
+  SearchResult,
+} from './duplicateSearch/types';
+import type {
+  DuplicateSearchOptions,
+  SearchResult,
+} from './duplicateSearch/types';
 
 /**
  * DuplicateSearchService
  * Handles duplicate detection using fuzzy matching and vector similarity
+ *
+ * Pure scoring / similarity / row-mapping helpers live in
+ * ./duplicateSearch/scoring; the public option and result types live in
+ * ./duplicateSearch/types and are re-exported from this module so existing
+ * importers stay untouched.
  *
  * @deprecated Use DeduplicationService instead. Owner: Epic A3.1.
  * Exit condition: all callers migrated.
@@ -90,7 +95,7 @@ export class DuplicateSearchService extends BaseService {
         const {
           entity_type,
           properties,
-          similarity_threshold = 0.7,
+          similarity_threshold = 0.954,
           max_results = 10,
         } = options;
 
@@ -240,8 +245,8 @@ export class DuplicateSearchService extends BaseService {
   async findVectorDuplicates(
     entityType: EntityType,
     properties: Record<string, any>,
-    threshold: number,
-    maxResults: number
+    threshold = 0.954,
+    maxResults = 10
   ): Promise<SearchResult[]> {
     // Check if required services are available
     if (!this.transformersService || !this.vectorRepository) {
@@ -251,10 +256,7 @@ export class DuplicateSearchService extends BaseService {
 
     try {
       // 1. Create searchable text from entity properties
-      const searchText = this.createSearchTextFromProperties(
-        entityType,
-        properties
-      );
+      const searchText = createSearchTextFromProperties(entityType, properties);
 
       if (!searchText) {
         logger.warn('Could not create search text for duplicate detection', {
@@ -278,10 +280,9 @@ export class DuplicateSearchService extends BaseService {
       const queryEmbedding = embeddingResult.data.embedding;
 
       // 3. Search for similar entities using VectorRepository
-      // Convert similarity threshold to distance threshold
-      // similarity = 1 / (1 + distance)
-      // distance = (1 / similarity) - 1
-      const distanceThreshold = threshold > 0 ? 1 / threshold - 1 : undefined;
+      // Convert cosine similarity threshold to cosine distance threshold.
+      // similarity = 1 − distance/2  →  distance = 2*(1 − similarity)
+      const distanceThreshold = threshold > 0 ? 2 * (1 - threshold) : undefined;
 
       const vectorResults = await this.vectorRepository.searchSimilar(
         queryEmbedding,
@@ -292,11 +293,16 @@ export class DuplicateSearchService extends BaseService {
         }
       );
 
-      // 4. Hydrate entities and build SearchResult objects
+      // 4. Hydrate entities and build SearchResult objects. Batch-fetch
+      //    all candidate entities in a single query instead of one
+      //    getEntityById per vector hit (N+1).
       const results: SearchResult[] = [];
+      const entitiesById = await this.getEntitiesByIds(
+        vectorResults.map((vectorResult) => vectorResult.id)
+      );
 
       for (const vectorResult of vectorResults) {
-        const entity = await this.getEntityById(vectorResult.id);
+        const entity = entitiesById.get(vectorResult.id);
 
         if (!entity) {
           continue;
@@ -311,7 +317,7 @@ export class DuplicateSearchService extends BaseService {
         const similarity = vectorResult.similarity ?? 0;
         if (similarity >= threshold) {
           // Identify which fields match
-          const matchingFields = this.identifyMatchingFields(
+          const matchingFields = identifyMatchingFields(
             properties,
             entity.properties || {}
           );
@@ -368,56 +374,36 @@ export class DuplicateSearchService extends BaseService {
       emailsToSearch.push(contactData.email);
     }
 
+    // Collect candidate contact ids from has_email relations across all
+    // matched Email entities, then hydrate them in a single batched query
+    // instead of one getEntityById per relation (N+1). The previous
+    // per-iteration debug logging echoed raw email addresses into the
+    // logs — dropped here as a privacy bonus.
+    const emailContactIds: string[] = [];
     for (const email of emailsToSearch) {
-      logger.debug('[findDuplicateContacts] Searching for email:', { email });
       const emailEntities = await this.findByEmail(email);
-      logger.debug('[findDuplicateContacts] Found email entities:', {
-        count: emailEntities.length,
-      });
-
       for (const emailEntity of emailEntities) {
-        logger.debug('[findDuplicateContacts] Email entity:', {
-          id: emailEntity.id,
-          type: emailEntity.type,
-        });
-
-        // Email entities found - now find the Contact entities that have these emails
-        // Search for has_email relations pointing to this Email entity
         const relations = this.relationRepository.queryRelations({
           to_entity_id: emailEntity.id,
           relation_type: 'has_email',
         });
-        logger.debug('[findDuplicateContacts] Found has_email relations:', {
-          count: relations.length,
-        });
-
-        // For each relation, get the Contact entity
         for (const relation of relations) {
-          logger.debug('[findDuplicateContacts] Relation from_entity_id:', {
-            from_entity_id: relation.from_entity_id,
-          });
-          const contactEntity = await this.getEntityById(
-            relation.from_entity_id
-          );
-          logger.debug('[findDuplicateContacts] Contact entity:', {
-            entity: contactEntity
-              ? { id: contactEntity.id, type: contactEntity.type }
-              : 'null',
-          });
-
-          if (
-            contactEntity &&
-            isContact(contactEntity) &&
-            !duplicates.find((d) => d.entity.id === contactEntity.id)
-          ) {
-            logger.debug('[findDuplicateContacts] Adding contact as duplicate');
-            duplicates.push({
-              entity: contactEntity,
-              similarity: 1.0,
-              highlights: ['email'],
-            });
-          }
+          emailContactIds.push(relation.from_entity_id);
         }
+      }
+    }
+
+    const emailContacts = await this.getEntitiesByIds(emailContactIds);
+    for (const contactEntity of emailContacts.values()) {
+      if (
+        isContact(contactEntity) &&
+        !duplicates.find((d) => d.entity.id === contactEntity.id)
+      ) {
+        duplicates.push({
+          entity: contactEntity,
+          similarity: 1.0,
+          highlights: ['email'],
+        });
       }
     }
 
@@ -434,34 +420,34 @@ export class DuplicateSearchService extends BaseService {
       phonesToSearch.push(contactData.phone);
     }
 
+    // Same batched pattern for has_phone relations. The dedup check
+    // against `duplicates` still prevents re-adding a contact already
+    // matched by email above.
+    const phoneContactIds: string[] = [];
     for (const phone of phonesToSearch) {
       const phoneEntities = await this.findByPhone(phone);
-
       for (const phoneEntity of phoneEntities) {
-        // Phone entities found - now find the Contact entities that have these phones
-        // Search for has_phone relations pointing to this Phone entity
         const relations = this.relationRepository.queryRelations({
           to_entity_id: phoneEntity.id,
           relation_type: 'has_phone',
         });
-
-        // For each relation, get the Contact entity
         for (const relation of relations) {
-          const contactEntity = await this.getEntityById(
-            relation.from_entity_id
-          );
-          if (
-            contactEntity &&
-            isContact(contactEntity) &&
-            !duplicates.find((d) => d.entity.id === contactEntity.id)
-          ) {
-            duplicates.push({
-              entity: contactEntity,
-              similarity: 1.0,
-              highlights: ['phone'],
-            });
-          }
+          phoneContactIds.push(relation.from_entity_id);
         }
+      }
+    }
+
+    const phoneContacts = await this.getEntitiesByIds(phoneContactIds);
+    for (const contactEntity of phoneContacts.values()) {
+      if (
+        isContact(contactEntity) &&
+        !duplicates.find((d) => d.entity.id === contactEntity.id)
+      ) {
+        duplicates.push({
+          entity: contactEntity,
+          similarity: 1.0,
+          highlights: ['phone'],
+        });
       }
     }
 
@@ -476,9 +462,10 @@ export class DuplicateSearchService extends BaseService {
           continue;
         }
 
-        const similarity = this.calculateContactSimilarity(
+        const similarity = calculateContactSimilarity(
           contactData,
-          match.properties || {}
+          match.properties || {},
+          this.stringSimilarity.bind(this)
         );
         if (similarity >= threshold) {
           duplicates.push({
@@ -497,59 +484,14 @@ export class DuplicateSearchService extends BaseService {
   }
 
   /**
-   * Create searchable text from entity properties for embedding generation
+   * Calculate similarity between two objects. Retained for API parity;
+   * delegates to the pure scoring helper.
    */
-  private createSearchTextFromProperties(
-    entityType: EntityType,
-    properties: Record<string, any>
-  ): string {
-    // Build text representation based on entity type
-    const parts: string[] = [];
-
-    if (entityType === 'Contact') {
-      if (properties.first_name) parts.push(properties.first_name);
-      if (properties.last_name) parts.push(properties.last_name);
-      if (properties.job_title) parts.push(properties.job_title);
-      if (properties.company) parts.push(properties.company);
-      if (properties.bio) parts.push(properties.bio);
-    } else if (entityType === 'Company') {
-      if (properties.name) parts.push(properties.name);
-      if (properties.description) parts.push(properties.description);
-      if (properties.industry) parts.push(properties.industry);
-      if (properties.location) parts.push(properties.location);
-    } else {
-      // Generic approach for other entity types
-      if (properties.name) parts.push(properties.name);
-      Object.values(properties).forEach((value) => {
-        if (
-          typeof value === 'string' &&
-          value.length > 0 &&
-          value.length < 200
-        ) {
-          parts.push(value);
-        }
-      });
-    }
-
-    return parts.join(' ').trim();
-  }
-
-  /**
-   * Identify which fields match between two entities
-   */
-  private identifyMatchingFields(
-    props1: Record<string, any>,
-    props2: Record<string, any>
-  ): string[] {
-    const matches: string[] = [];
-
-    for (const key of Object.keys(props1)) {
-      if (props2[key] && props1[key] === props2[key]) {
-        matches.push(key);
-      }
-    }
-
-    return matches;
+  private calculateSimilarity(
+    obj1: Record<string, any>,
+    obj2: Record<string, any>
+  ): number {
+    return calculateSimilarity(obj1, obj2, this.stringSimilarity.bind(this));
   }
 
   /**
@@ -557,7 +499,7 @@ export class DuplicateSearchService extends BaseService {
    */
   private async findByEmail(email: string): Promise<Entity[]> {
     return this.queryHelper.findByEmail(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       email,
       this.rowToEntity.bind(this)
     );
@@ -565,7 +507,7 @@ export class DuplicateSearchService extends BaseService {
 
   private async findByPhone(phone: string): Promise<Entity[]> {
     return this.queryHelper.findByPhone(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       phone,
       this.rowToEntity.bind(this)
     );
@@ -576,7 +518,7 @@ export class DuplicateSearchService extends BaseService {
     entityType: EntityType
   ): Promise<Entity[]> {
     return this.queryHelper.searchByName(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       name,
       entityType,
       this.rowToEntity.bind(this)
@@ -584,100 +526,17 @@ export class DuplicateSearchService extends BaseService {
   }
 
   /**
-   * Helper to get entity by ID
+   * Batch-hydrate entities by ID in a single query (avoids N+1
+   * per-id round trips). Returns a Map keyed by entity id.
    */
-  private async getEntityById(entityId: string): Promise<Entity | null> {
-    return this.queryHelper.getEntityById(
-      this.db!.db,
-      entityId,
+  private async getEntitiesByIds(
+    entityIds: string[]
+  ): Promise<Map<string, Entity>> {
+    return this.queryHelper.getEntitiesByIds(
+      this.db as IDatabaseAccess,
+      entityIds,
       this.rowToEntity.bind(this)
     );
-  }
-
-  /**
-   * Calculate similarity between two objects
-   */
-  private calculateSimilarity(
-    obj1: Record<string, any>,
-    obj2: Record<string, any>
-  ): number {
-    const keys1 = new Set(Object.keys(obj1));
-    const keys2 = new Set(Object.keys(obj2));
-    const allKeys = new Set([...keys1, ...keys2]);
-
-    let matches = 0;
-    let total = 0;
-
-    for (const key of allKeys) {
-      total++;
-      const val1 = obj1[key];
-      const val2 = obj2[key];
-
-      if (val1 && val2) {
-        if (typeof val1 === 'string' && typeof val2 === 'string') {
-          const similarity = this.stringSimilarity(
-            val1.toLowerCase(),
-            val2.toLowerCase()
-          );
-          matches += similarity;
-        } else if (val1 === val2) {
-          matches += 1;
-        }
-      }
-    }
-
-    return total > 0 ? matches / total : 0;
-  }
-
-  /**
-   * Calculate contact-specific similarity
-   */
-  private calculateContactSimilarity(
-    contact1: Record<string, any>,
-    contact2: Record<string, any>
-  ): number {
-    let score = 0;
-    let factors = 0;
-
-    // Name similarity (high weight)
-    if (contact1.first_name && contact2.first_name) {
-      score +=
-        this.stringSimilarity(
-          contact1.first_name.toLowerCase(),
-          contact2.first_name.toLowerCase()
-        ) * 0.4;
-      factors += 0.4;
-    }
-
-    if (contact1.last_name && contact2.last_name) {
-      score +=
-        this.stringSimilarity(
-          contact1.last_name.toLowerCase(),
-          contact2.last_name.toLowerCase()
-        ) * 0.4;
-      factors += 0.4;
-    }
-
-    // Email similarity (exact match)
-    if (contact1.email && contact2.email) {
-      score +=
-        (contact1.email.toLowerCase() === contact2.email.toLowerCase()
-          ? 1
-          : 0) * 0.3;
-      factors += 0.3;
-    }
-
-    // Company similarity
-    if (contact1.company && contact2.company) {
-      score +=
-        this.stringSimilarity(
-          contact1.company.toLowerCase(),
-          contact2.company.toLowerCase()
-        ) * 0.2;
-      factors += 0.2;
-    }
-
-    return factors > 0 ? score / factors : 0;
   }
 
   /**
@@ -692,22 +551,6 @@ export class DuplicateSearchService extends BaseService {
   }
 
   private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
+    return rowToEntity(row);
   }
 }

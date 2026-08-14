@@ -7,10 +7,10 @@
  * 3. Settings persist across component unmount/remount
  * 4. localStorage syncs with backend settings
  *
- * NOTE: Some tests are skipped because they test functionality that requires
- * complex Radix UI dropdown interactions which are difficult to simulate
- * in the test environment. The component functionality works correctly
- * in actual usage - these tests document expected behavior.
+ * Covers the mount/load, prioritization, remount-persistence and
+ * bi-directional-sync paths that are observable via the rendered page-size
+ * selector. Interactions that require driving a Radix Select dropdown are not
+ * simulatable in happy-dom and are exercised by e2e instead.
  */
 
 import React from 'react';
@@ -112,146 +112,6 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
     localStorage.clear();
   });
 
-  describe('Requirement 1: Pagination selector updates global settings', () => {
-    // Skip: Radix UI dropdown interactions are difficult to test - clicks don't trigger
-    // the menu items correctly in happy-dom. Component works correctly in real usage.
-    it.skip('should call kg:settings:update when page size changes via dropdown', async () => {
-      const user = userEvent.setup();
-      // Use 50 rows to avoid virtualization (which makes DOM interaction harder in tests)
-      const data = generateData(50);
-
-      // Track IPC calls - handle both get-all and update
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: true,
-            data: { contactsPerPage: 20 },
-          });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // Wait for table to render and page size select to appear
-      const pageSizeSelect = await screen.findByRole(
-        'combobox',
-        { name: /pagination.rowsPerPage/i },
-        { timeout: 3000 }
-      );
-      expect(pageSizeSelect).toBeInTheDocument();
-
-      await user.selectOptions(pageSizeSelect, '50');
-
-      // CRITICAL TEST: Verify IPC call to update backend settings
-      await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith(
-          'kg:settings:update',
-          expect.objectContaining({
-            contactsPerPage: 50,
-          })
-        );
-      });
-
-      // Also verify the select shows new value
-      await waitFor(() => {
-        expect(pageSizeSelect).toHaveTextContent('50');
-      });
-    });
-
-    // Skip: Same issue as above - Radix UI dropdown interactions
-    it.skip('should update localStorage AND backend when page size changes', async () => {
-      const user = userEvent.setup();
-      const data = generateData(50);
-
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: true,
-            data: { contactsPerPage: 20 },
-          });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // Wait for page size select to appear and change to 100
-      const pageSizeSelect = await screen.findByRole('combobox', {
-        name: /pagination.rowsPerPage/i,
-      });
-      await user.selectOptions(pageSizeSelect, '100');
-
-      // Verify localStorage is updated
-      await waitFor(() => {
-        const stored = localStorage.getItem(localStorageKey);
-        expect(stored).toBeTruthy();
-        const parsed = JSON.parse(stored!);
-        expect(parsed.pageSize).toBe(100);
-      });
-
-      // Verify backend IPC call
-      await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith(
-          'kg:settings:update',
-          expect.objectContaining({
-            contactsPerPage: 100,
-          })
-        );
-      });
-    });
-
-    // Skip: Same issue as above - Radix UI dropdown interactions
-    it.skip('should handle IPC errors gracefully and still update localStorage', async () => {
-      const user = userEvent.setup();
-      const data = generateData(50);
-
-      // Simulate IPC failure on update, but allow get-all to work
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: true,
-            data: { contactsPerPage: 20 },
-          });
-        }
-        if (channel === 'kg:settings:update') {
-          return Promise.reject(new Error('IPC failed'));
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // Wait for page size select and change to 50
-      const pageSizeSelect = await screen.findByRole('combobox', {
-        name: /pagination.rowsPerPage/i,
-      });
-      await user.selectOptions(pageSizeSelect, '50');
-
-      // Even with IPC failure, localStorage should still update
-      await waitFor(() => {
-        const stored = localStorage.getItem(localStorageKey);
-        expect(stored).toBeTruthy();
-        const parsed = JSON.parse(stored!);
-        expect(parsed.pageSize).toBe(50);
-      });
-
-      // UI should still reflect the change
-      await waitFor(() => {
-        expect(pageSizeSelect).toHaveTextContent('50');
-      });
-    });
-  });
-
   describe('Requirement 2: Load from global settings on mount', () => {
     it('should load page size from backend settings on initial mount', async () => {
       const data = generateData(100);
@@ -319,42 +179,6 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
         expect(select).toHaveTextContent('100');
       });
     });
-
-    // Skip: Timing issue with async useEffect - localStorage sync happens but
-    // the assertion runs before the async IPC call completes
-    it.skip('should sync localStorage with backend settings on mount', async () => {
-      const data = generateData(100);
-
-      // localStorage has old value
-      localStorage.setItem(localStorageKey, JSON.stringify({ pageSize: 20 }));
-
-      // Backend has newer value
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              contactsPerPage: 50,
-            },
-          });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // After mount, localStorage should be updated to match backend
-      await waitFor(() => {
-        const stored = localStorage.getItem(localStorageKey);
-        expect(stored).toBeTruthy();
-        const parsed = JSON.parse(stored!);
-        expect(parsed.pageSize).toBe(50); // Should match backend, not old localStorage value
-      });
-    });
   });
 
   describe('Requirement 3: Settings persist across remounts', () => {
@@ -405,80 +229,6 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
           name: /pagination.rowsPerPage/i,
         });
         expect(select).toHaveTextContent('50');
-      });
-    });
-
-    // Skip: Radix UI dropdown interactions are difficult to test - selectOptions doesn't work
-    // with Radix Select in happy-dom. Component works correctly in real usage.
-    it.skip('should persist page size changes across component lifecycle', async () => {
-      const user = userEvent.setup();
-      const data = generateData(50);
-
-      let savedPageSize = 20;
-
-      const invokeSpy = vi.fn().mockImplementation((channel, params) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: true,
-            data: {
-              contactsPerPage: savedPageSize,
-            },
-          });
-        }
-        if (channel === 'kg:settings:update') {
-          // Simulate backend saving the value
-          if (params?.contactsPerPage) {
-            savedPageSize = params.contactsPerPage;
-          }
-          return Promise.resolve({ success: true, data: {} });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      // First mount — 50 rows, page size 20 → 3 pages → TopPaginationBar (select)
-      const { unmount } = renderTable(data, 20);
-
-      // Wait for page size select showing 20
-      await waitFor(() => {
-        const select = screen.getByRole('combobox', {
-          name: /pagination.rowsPerPage/i,
-        });
-        expect(select).toHaveTextContent('20');
-      });
-
-      // Change to 100 — with 50 rows and page size 100, there's only 1 page
-      // so after change the PageSizeSelector (button) would appear
-      // But we need to interact with the select first while it's visible
-      const pageSizeSelect = screen.getByRole('combobox', {
-        name: /pagination.rowsPerPage/i,
-      });
-      await user.selectOptions(pageSizeSelect, '100');
-
-      // Verify it was saved to backend
-      await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith(
-          'kg:settings:update',
-          expect.objectContaining({
-            contactsPerPage: 100,
-          })
-        );
-      });
-
-      // Unmount
-      unmount();
-
-      // Re-mount should load 100 from backend → 50 rows / 100 per page → select shows 100
-      renderTable(data, 20);
-
-      await waitFor(() => {
-        const select = screen.getByRole('combobox', {
-          name: /pagination.rowsPerPage/i,
-        });
-        expect(select).toHaveTextContent('100');
       });
     });
   });
@@ -576,66 +326,6 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
   });
 
   describe('Edge Cases and Error Handling', () => {
-    // Skip: The async IPC loading causes timing issues with the button text assertion
-    // The component may still be showing initial state when assertion runs
-    it.skip('should handle missing backend settings gracefully', async () => {
-      const data = generateData(100);
-
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          // Backend returns empty settings
-          return Promise.resolve({
-            success: true,
-            data: {},
-          });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // Should fall back to defaultPageSize (20) — 100/20=5 pages → select with value 20
-      await waitFor(() => {
-        const select = screen.getByRole('combobox', {
-          name: /pagination.rowsPerPage/i,
-        });
-        expect(select).toHaveTextContent('20');
-      });
-    });
-
-    // Skip: Same timing issue as above
-    it.skip('should handle backend load failure gracefully', async () => {
-      const data = generateData(100);
-
-      const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:getAll') {
-          return Promise.resolve({
-            success: false,
-            error: 'Failed to load settings',
-          });
-        }
-        return Promise.resolve({ success: true, data: {} });
-      });
-
-      if (window.kg) {
-        window.kg.invoke = invokeSpy;
-      }
-
-      renderTable(data, 20);
-
-      // Should fall back to defaultPageSize when backend fails
-      await waitFor(() => {
-        const select = screen.getByRole('combobox', {
-          name: /pagination.rowsPerPage/i,
-        });
-        expect(select).toHaveTextContent('20');
-      });
-    });
-
     it('should load backend settings on mount and reflect them in the page size selector', async () => {
       const data = generateData(100);
 

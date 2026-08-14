@@ -6,28 +6,41 @@
  *
  * Routes:
  * - GET  /api/linkedin/health             → Connection check
+ * - GET  /api/linkedin/auth               → Session token (pinned extension only)
  * - GET  /api/linkedin/lookup             → Name lookup (existing contact detection)
  * - GET  /api/linkedin/check              → Duplicate check by linkedin_url
  * - POST /api/linkedin/contact            → Single contact import
  * - PUT  /api/linkedin/contact/:id        → Update existing contact
  * - POST /api/linkedin/contacts/batch     → Batch contact import
+ * - POST /api/linkedin/diagnostics        → Capture-diagnostics snapshot push
  */
 
-import { IncomingMessage, ServerResponse } from 'http';
-import { URL } from 'url';
-import { randomUUID, timingSafeEqual } from 'crypto';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { URL } from 'node:url';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 
 import type {
   CreateContactFn,
+  SaveDiagnosticsFn,
   SearchByLinkedinUrlFn,
   SearchByNameFn,
   UpdateContactFn,
 } from './linkedinApiHandlers';
+import type { ReconcileCaptureFn } from './linkedinImportRouting';
+// Extension-origin admission (TOFU pinning + the ops env override) lives in
+// its own module — see that file's header for why the port is declared there
+// rather than imported from here.
+import {
+  evaluateExtensionOrigin,
+  isAllowedExtensionOrigin,
+} from './extensionOriginPolicy';
+import { enforceCaptureConsent } from './captureConsentGate';
 
 import {
   handleContactImport,
   handleBatchImport,
+  handleDiagnosticsReport,
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
@@ -37,6 +50,7 @@ import {
 export {
   handleContactImport,
   handleBatchImport,
+  handleDiagnosticsReport,
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
@@ -114,6 +128,43 @@ export function resetLinkedinApiToken(): void {
   sessionToken = randomUUID();
 }
 
+// --- Extension liveness ---
+//
+// Tracks the last time a genuine Chrome-extension request reached this server.
+// This is the real "the extension is installed and actively talking to us"
+// signal — distinct from "our local server is up" (which is always true while
+// the app runs, so the /health self-ping cannot tell the two apart).
+//
+// The extension pings every ~60s (chrome.alarms 'healthCheck') and, on each
+// success, refreshes its token via GET /api/linkedin/auth — a cross-origin
+// request that carries a `chrome-extension://` Origin. The app's own
+// main-process self-ping to /health has no Origin, so it never counts here.
+let lastExtensionContactAt: number | null = null;
+
+/**
+ * Extension is considered connected if it contacted within this window. The
+ * heartbeat is ~60s, so 120s tolerates one missed beat without flickering.
+ */
+export const EXTENSION_CONTACT_WINDOW_MS = 120_000;
+
+/** Stamp that a genuine extension request just reached the server. */
+export function recordExtensionContact(): void {
+  lastExtensionContactAt = Date.now();
+}
+
+/** Epoch ms of the last extension contact, or null if never seen this launch. */
+export function getLastExtensionContactAt(): number | null {
+  return lastExtensionContactAt;
+}
+
+/** Whether the extension has contacted the server within the freshness window. */
+export function isExtensionConnected(now: number = Date.now()): boolean {
+  return (
+    lastExtensionContactAt !== null &&
+    now - lastExtensionContactAt < EXTENSION_CONTACT_WINDOW_MS
+  );
+}
+
 /**
  * Parse JSON body from incoming HTTP request
  */
@@ -154,9 +205,13 @@ export function handleHealthCheck(): { status: string } {
 
 // --- CORS & Auth ---
 
-function setCorsHeaders(res: ServerResponse, origin?: string): void {
-  if (origin && origin.startsWith('chrome-extension://')) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
+function setCorsHeaders(
+  res: ServerResponse,
+  origin?: string,
+  handlers?: Pick<LinkedinApiHandlers, 'getApprovedExtensionIds'>
+): void {
+  if (isAllowedExtensionOrigin(origin, handlers)) {
+    res.setHeader('Access-Control-Allow-Origin', origin as string);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-PF-Token');
@@ -181,6 +236,62 @@ export interface LinkedinApiHandlers {
   searchByName: SearchByNameFn;
   updateContact: UpdateContactFn;
   onContactImported?: (data: any) => void;
+  /**
+   * Story 50.5 — routes a matched capture's company/job_title/location
+   * through the diff/apply reconciliation engine. Optional: `undefined`
+   * (e.g. `captureReconciler` not yet wired at boot) falls back to the
+   * pre-50.5 blind update inside `routeSingleCapture`.
+   */
+  reconcileCapture?: ReconcileCaptureFn | null;
+
+  // --- Trust-on-first-use extension pinning (optional; see
+  // `evaluateExtensionOrigin`). All three are optional so a handlers object
+  // built without them degrades to the pre-pinning behavior instead of
+  // throwing or locking the extension out.
+
+  /**
+   * Synchronously read the extension IDs this install has approved.
+   * MUST be sync — `routeLinkedinApi` writes its response inline, so the host
+   * keeps a warm in-memory cache and persists asynchronously behind it.
+   * Omitted → no pin store → legacy allow-any-extension behavior.
+   */
+  getApprovedExtensionIds?: () => string[];
+
+  /**
+   * Persist a newly pinned extension ID (fire-and-forget on the host side).
+   * Called at most once per install while the pin list is empty.
+   */
+  recordApprovedExtensionId?: (extensionId: string) => void;
+
+  /**
+   * Notify the host that an unapproved extension asked for a token and was
+   * refused, so it can surface an approve/deny prompt. Fired only for TOFU
+   * refusals — when PF_LINKEDIN_EXTENSION_IDS is authoritative, an in-app
+   * approval could not change the outcome, so no prompt is raised.
+   */
+  onExtensionApprovalRequired?: (extensionId: string) => void;
+
+  /**
+   * Synchronous read of the `linkedin_extension_capture` Consent entity —
+   * "has the user explicitly allowed the Chrome extension to capture contacts
+   * into the knowledge graph?"
+   *
+   * MUST be sync for the same reason as `getApprovedExtensionIds`: the router
+   * writes its response inline and cannot await. The host keeps a warm boolean
+   * (`ExtensionCaptureConsentGate`) whose authoritative value is the Consent
+   * entity.
+   *
+   * Optional so a handlers object built WITHOUT it behaves exactly as before
+   * (no gate). Every production wiring in `src/plugins/linkedin/index.ts`
+   * supplies it, and the gate itself fails closed.
+   */
+  isCaptureConsentGranted?: () => boolean;
+  /**
+   * Story 57.2 — persists the extension's pushed capture-diagnostics
+   * snapshot. Optional: when the host hasn't wired a sink, the route
+   * answers 503 rather than silently claiming the push landed.
+   */
+  saveDiagnostics?: SaveDiagnosticsFn | null;
 }
 
 // --- Route helpers ---
@@ -226,20 +337,91 @@ function handleAsyncRoute(
 
 // --- Unauthenticated routes ---
 
+/** Best-effort host callback — a throwing host must never break the route. */
+function safeInvokeHostHook(
+  hook: ((extensionId: string) => void) | undefined,
+  extensionId: string,
+  hookName: string
+): void {
+  if (!hook) return;
+  try {
+    hook(extensionId);
+  } catch (error) {
+    logger.warn(`LinkedIn API: ${hookName} hook failed`, {
+      extension_id: extensionId,
+      error: (error as Error).message,
+    });
+  }
+}
+
+/**
+ * GET /api/linkedin/auth — hands the per-session X-PF-Token to the extension.
+ *
+ * This is the only route that discloses the token, so it is where the pin is
+ * claimed and enforced: the first extension to ask is remembered, and every
+ * other extension ID is refused thereafter.
+ */
+function handleAuthRoute(
+  res: ServerResponse,
+  origin: string,
+  handlers: LinkedinApiHandlers
+): void {
+  const decision = evaluateExtensionOrigin(origin, handlers);
+
+  if (!decision.allowed) {
+    if (decision.reason === 'not_pinned' && decision.extension_id) {
+      logger.warn(
+        'LinkedIn API: refused auth token for an unapproved Chrome extension',
+        { extension_id: decision.extension_id }
+      );
+      safeInvokeHostHook(
+        handlers.onExtensionApprovalRequired,
+        decision.extension_id,
+        'onExtensionApprovalRequired'
+      );
+    }
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error:
+          decision.reason === 'not_extension'
+            ? 'Forbidden: only Chrome extensions may request auth tokens'
+            : 'Forbidden: this Chrome extension is not approved for this PersonalFLOW install',
+      })
+    );
+    return;
+  }
+
+  // Trust on first use: claim the pin BEFORE handing out the token, so a
+  // second extension racing the first cannot also be treated as "first".
+  if (decision.pinnable) {
+    safeInvokeHostHook(
+      handlers.recordApprovedExtensionId,
+      decision.extension_id,
+      'recordApprovedExtensionId'
+    );
+  }
+
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ token: sessionToken }));
+}
+
 function handleUnauthenticatedRoute(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
-  origin: string
+  origin: string,
+  handlers: LinkedinApiHandlers
 ): boolean {
   if (req.method === 'OPTIONS') {
-    setCorsHeaders(res, origin);
+    setCorsHeaders(res, origin, handlers);
     res.writeHead(204);
     res.end();
     return true;
   }
 
-  setCorsHeaders(res, origin);
+  setCorsHeaders(res, origin, handlers);
 
   if (req.method === 'GET' && url.pathname === '/api/linkedin/health') {
     const result = handleHealthCheck();
@@ -249,18 +431,7 @@ function handleUnauthenticatedRoute(
   }
 
   if (req.method === 'GET' && url.pathname === '/api/linkedin/auth') {
-    if (!origin || !origin.startsWith('chrome-extension://')) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          success: false,
-          error: 'Forbidden: only Chrome extensions may request auth tokens',
-        })
-      );
-      return true;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ token: sessionToken }));
+    handleAuthRoute(res, origin, handlers);
     return true;
   }
 
@@ -297,14 +468,21 @@ function enforceRateLimit(
   return true;
 }
 
-function routeAuthenticatedApi(
+/**
+ * Routes that never create or mutate a Contact: the two read-only lookups
+ * (`/lookup`, `/check`) and the diagnostics report, which persists exactly
+ * one aggregate settings row and touches no contact data.
+ *
+ * Grouped apart from `routeContactWriteApi` — the routes that DO write
+ * contacts — so the contact-mutating surface stays small and obvious. Both
+ * sit behind the same auth gate and rate limiter in `routeAuthenticatedApi`.
+ */
+function routeNonContactApi(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
   handlers: LinkedinApiHandlers
 ): boolean {
-  if (enforceRateLimit(req, res, url)) return true;
-
   if (req.method === 'GET' && url.pathname === '/api/linkedin/lookup') {
     const firstName = url.searchParams.get('first_name') || '';
     const lastName = url.searchParams.get('last_name') || '';
@@ -314,6 +492,36 @@ function routeAuthenticatedApi(
     return true;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/linkedin/check') {
+    const linkedinUrl = url.searchParams.get('linkedin_url') || '';
+    handleAsyncRoute(res, 'check', () =>
+      handleDuplicateCheck(linkedinUrl, handlers.searchByLinkedinUrl)
+    );
+    return true;
+  }
+
+  // Story 57.2: the extension→app diagnostics PUSH — the only direction that
+  // exists (the app is the server and cannot read chrome.storage.local).
+  // Authenticated and rate-limited exactly like its siblings.
+  if (req.method === 'POST' && url.pathname === '/api/linkedin/diagnostics') {
+    handleAsyncRoute(res, 'diagnostics', () =>
+      parseJsonBody(req).then((body) =>
+        handleDiagnosticsReport(body, handlers.saveDiagnostics)
+      )
+    );
+    return true;
+  }
+
+  return false;
+}
+
+/** Contact create/update routes — the only ones that persist a capture. */
+function routeContactWriteApi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  handlers: LinkedinApiHandlers
+): boolean {
   const updateMatch = url.pathname.match(
     /^\/api\/linkedin\/contact\/([a-f0-9-]+)$/
   );
@@ -339,7 +547,9 @@ function routeAuthenticatedApi(
           handleContactImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact,
+            handlers.reconcileCapture
           )
         ),
       handlers.onContactImported
@@ -359,7 +569,9 @@ function routeAuthenticatedApi(
           handleBatchImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact,
+            handlers.reconcileCapture
           )
         ),
       handlers.onContactImported
@@ -367,15 +579,21 @@ function routeAuthenticatedApi(
     return true;
   }
 
-  if (req.method === 'GET' && url.pathname === '/api/linkedin/check') {
-    const linkedinUrl = url.searchParams.get('linkedin_url') || '';
-    handleAsyncRoute(res, 'check', () =>
-      handleDuplicateCheck(linkedinUrl, handlers.searchByLinkedinUrl)
-    );
-    return true;
-  }
-
   return false;
+}
+
+function routeAuthenticatedApi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  handlers: LinkedinApiHandlers
+): boolean {
+  if (enforceRateLimit(req, res, url)) return true;
+
+  return (
+    routeNonContactApi(req, res, url, handlers) ||
+    routeContactWriteApi(req, res, url, handlers)
+  );
 }
 
 // --- Main router ---
@@ -392,7 +610,14 @@ export function routeLinkedinApi(
     return false;
   }
 
-  if (handleUnauthenticatedRoute(req, res, url, origin)) {
+  // Genuine extension traffic carries a chrome-extension:// Origin (the app's
+  // own main-process self-ping does not). Stamp liveness before routing so the
+  // health poll can report whether the extension is actually installed/active.
+  if (isAllowedExtensionOrigin(origin, handlers)) {
+    recordExtensionContact();
+  }
+
+  if (handleUnauthenticatedRoute(req, res, url, origin, handlers)) {
     return true;
   }
 
@@ -404,6 +629,36 @@ export function routeLinkedinApi(
         error: 'Unauthorized: missing or invalid X-PF-Token header',
       })
     );
+    return true;
+  }
+
+  // Defense in depth: a token minted before the pin existed (or leaked to a
+  // second extension any other way) is still refused on the write routes if
+  // the caller's Origin is an extension we have not approved. Chrome forbids
+  // an extension from forging its own Origin header, so this is a real gate
+  // for extension callers; a no-Origin caller (the app itself) is unaffected.
+  const originDecision = evaluateExtensionOrigin(origin, handlers);
+  if (!originDecision.allowed && originDecision.extension_id) {
+    logger.warn('LinkedIn API: refused request from an unapproved extension', {
+      extension_id: originDecision.extension_id,
+      pathname: url.pathname,
+    });
+    res.writeHead(403, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        success: false,
+        error:
+          'Forbidden: this Chrome extension is not approved for this PersonalFLOW install',
+      })
+    );
+    return true;
+  }
+
+  // Explicit opt-in gate: no `linkedin_extension_capture` consent, no
+  // knowledge-graph access. Deliberately AFTER auth/pinning (so an unapproved
+  // extension still learns it is unapproved, not "unconsented") and BEFORE any
+  // route dispatch, so nothing below can read or write the graph.
+  if (enforceCaptureConsent(res, url, handlers.isCaptureConsentGranted)) {
     return true;
   }
 

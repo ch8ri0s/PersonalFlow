@@ -17,7 +17,7 @@ import {
   TooltipTrigger,
 } from '../../ui';
 import { getInitials } from '../../utils/getInitials';
-import { tid, type NavItem } from './components';
+import { tid, type NavItem } from './navShared';
 
 /** Badge sub-component shared by Collapsed and Expanded nav items */
 const NavBadge: React.FC<{

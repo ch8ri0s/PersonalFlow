@@ -81,18 +81,9 @@ describe('useContactBulkOperations', () => {
             { id: '3', success: true },
           ],
           snapshots: [
-            {
-              id: '1',
-              data: { type: 'Contact', properties: { first_name: 'John' } },
-            },
-            {
-              id: '2',
-              data: { type: 'Contact', properties: { first_name: 'Jane' } },
-            },
-            {
-              id: '3',
-              data: { type: 'Contact', properties: { first_name: 'Bob' } },
-            },
+            { id: '1', deletedAt: '2026-08-08T10:00:00.000Z' },
+            { id: '2', deletedAt: '2026-08-08T10:00:00.100Z' },
+            { id: '3', deletedAt: '2026-08-08T10:00:00.200Z' },
           ],
         },
       });
@@ -201,14 +192,8 @@ describe('useContactBulkOperations', () => {
             { id: '2', success: true },
           ],
           snapshots: [
-            {
-              id: '1',
-              data: { type: 'Contact', properties: { first_name: 'John' } },
-            },
-            {
-              id: '2',
-              data: { type: 'Contact', properties: { first_name: 'Jane' } },
-            },
+            { id: '1', deletedAt: '2026-08-08T10:00:00.000Z' },
+            { id: '2', deletedAt: '2026-08-08T10:00:00.100Z' },
           ],
         },
       });
@@ -241,16 +226,13 @@ describe('useContactBulkOperations', () => {
         undoResult = await result.current.undoBulkDelete();
       });
 
+      // The hook passes the captured (id, deletedAt) snapshots straight
+      // through — the IPC client layer (mocked here) owns the
+      // camelCase→snake_case key transform to the backend's `deleted_at`.
       expect(mockContactClient.bulkRestore).toHaveBeenCalledWith({
         snapshots: [
-          {
-            id: '1',
-            data: { type: 'Contact', properties: { first_name: 'John' } },
-          },
-          {
-            id: '2',
-            data: { type: 'Contact', properties: { first_name: 'Jane' } },
-          },
+          { id: '1', deletedAt: '2026-08-08T10:00:00.000Z' },
+          { id: '2', deletedAt: '2026-08-08T10:00:00.100Z' },
         ],
       });
       expect(undoResult.successful).toBe(2);
@@ -265,7 +247,7 @@ describe('useContactBulkOperations', () => {
           successful: 1,
           failed: 0,
           results: [{ id: '1', success: true }],
-          snapshots: [{ id: '1', data: { type: 'Contact', properties: {} } }],
+          snapshots: [{ id: '1', deletedAt: '2026-08-08T10:00:00.000Z' }],
         },
       });
 
@@ -303,7 +285,7 @@ describe('useContactBulkOperations', () => {
           successful: 1,
           failed: 0,
           results: [{ id: '1', success: true }],
-          snapshots: [{ id: '1', data: { type: 'Contact', properties: {} } }],
+          snapshots: [{ id: '1', deletedAt: '2026-08-08T10:00:00.000Z' }],
         },
       });
 
@@ -552,7 +534,7 @@ describe('useContactBulkOperations', () => {
           successful: 1,
           failed: 0,
           results: [{ id: '1', success: true }],
-          snapshots: [{ id: '1', data: { type: 'Contact', properties: {} } }],
+          snapshots: [{ id: '1', deletedAt: '2026-08-08T10:00:00.000Z' }],
         },
       });
 
@@ -583,7 +565,7 @@ describe('useContactBulkOperations', () => {
           successful: 1,
           failed: 0,
           results: [{ id: '1', success: true }],
-          snapshots: [{ id: '1', data: { type: 'Contact', properties: {} } }],
+          snapshots: [{ id: '1', deletedAt: '2026-08-08T10:00:00.000Z' }],
         },
       });
 
@@ -612,7 +594,7 @@ describe('useContactBulkOperations', () => {
           successful: 1,
           failed: 0,
           results: [{ id: '1', success: true }],
-          snapshots: [{ id: '1', data: { type: 'Contact', properties: {} } }],
+          snapshots: [{ id: '1', deletedAt: '2026-08-08T10:00:00.000Z' }],
         },
       });
 

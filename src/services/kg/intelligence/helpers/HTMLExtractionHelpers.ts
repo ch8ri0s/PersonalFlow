@@ -6,11 +6,7 @@
  * Used by EntityExtractionService to keep the main service file smaller.
  */
 
-import type {
-  HTMLParserService,
-  LinkedInProfileData,
-  CompanyData,
-} from '../../HTMLParserService';
+import type { HTMLParserService, CompanyData } from '../../HTMLParserService';
 import type { ExtractedEntity } from '../../IntelligenceService.types';
 import {
   convertLinkedInToContact,
@@ -116,20 +112,6 @@ export async function extractCompanyFromHTML(
     const companyEntity = convertToCompanyEntity(companyResult.data);
     if (companyEntity) entities.push(companyEntity);
   }
-}
-
-/**
- * Parse LinkedIn profile from HTML
- */
-export async function parseLinkedInProfile(
-  htmlParserService: HTMLParserService,
-  html: string
-): Promise<LinkedInProfileData> {
-  const profileResult = await htmlParserService.parseLinkedInProfile(html);
-  if (!profileResult.success || !profileResult.data) {
-    throw new Error('Failed to extract LinkedIn profile data');
-  }
-  return profileResult.data;
 }
 
 /**

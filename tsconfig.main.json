@@ -16,6 +16,7 @@
     "emitDecoratorMetadata": false,
     "outDir": "dist-electron/main",
     "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
     "allowJs": true,
     "checkJs": false,
     "types": ["node", "electron"]
@@ -44,6 +45,7 @@
     "src/utils/test-mocks.ts",
     "cypress.config.ts",
     "vitest.config.ts",
+    "vitest.stryker.config.ts",
     "playwright.config.js",
     "**/__mocks__/**/*",
     "**/setupTests.*",

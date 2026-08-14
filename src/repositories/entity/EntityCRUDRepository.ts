@@ -9,8 +9,8 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '../BaseRepository';
+import type { Entity, EntityType } from '../../types/kg/entity.types';
 import type {
-  Entity,
   EntityCreateData,
   EntityUpdateData,
 } from '../interfaces/IEntityRepository';
@@ -35,17 +35,19 @@ export class EntityCRUDRepository extends BaseRepository<
     const id = uuidv4();
     const now = new Date();
 
+    const nowIso = now.toISOString();
     const entity: Entity = {
       id,
-      type: data.type,
+      type: data.type as EntityType,
       name: data.name,
       properties: data.properties,
       confidence: data.confidence ?? 1,
       source: data.source ?? 'manual',
       embedding: data.embedding,
-      is_current: true,
-      created_at: now,
-      updated_at: now,
+      is_current: 1,
+      created_at: nowIso,
+      updated_at: nowIso,
+      deleted_at: null,
       created_by: data.created_by ?? '',
       updated_by: data.updated_by ?? '',
     };
@@ -95,8 +97,8 @@ export class EntityCRUDRepository extends BaseRepository<
       entity.source,
       entity.embedding,
       boolToSqlite(entity.is_current),
-      entity.created_at.toISOString(),
-      entity.updated_at.toISOString(),
+      entity.created_at!,
+      entity.updated_at!,
       entity.created_by,
       entity.updated_by,
     ];

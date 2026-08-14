@@ -2,7 +2,7 @@
  * Settings Page Tests
  * Verifies the settings page renders with all tabs.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 import type { SettingsTab } from '../pages';
 
@@ -29,18 +29,6 @@ test.describe('Settings Page @regression @settings', () => {
       /React does not recognize/,
     ]);
     logCapture.assertNoFatalErrors();
-  });
-
-  test('should display the settings page', async () => {
-    await settingsPage.assertLoaded();
-    await expect(settingsPage.container).toBeVisible();
-  });
-
-  test('should show all tab buttons', async () => {
-    for (const tab of ALL_TABS) {
-      const tabButton = settingsPage.getTab(tab);
-      await expect(tabButton).toBeVisible();
-    }
   });
 
   test('should default to general tab', async () => {

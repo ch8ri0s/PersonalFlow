@@ -133,6 +133,34 @@ function registerAdvancedSearchHandlers(
     },
   });
 
+  // Hybrid Search (RRF + heading boost + MMR)
+  factory.register({
+    channel: 'kg:search:hybrid',
+    schema: schemas.search.hybrid,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Hybrid search', params);
+      const result = await services.kgSearchService?.hybridSearch({
+        query: params.query,
+        entity_types: params.entity_types,
+        top_k: params.top_k,
+        candidate_multiplier: params.candidate_multiplier,
+        rrf_k: params.rrf_k,
+        heading_boost: params.heading_boost,
+        mmr_lambda: params.mmr_lambda,
+        similarity_threshold: params.similarity_threshold,
+      });
+      if (!result) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return result;
+    },
+  });
+
   // Find Duplicates
   factory.register({
     channel: 'kg:search:duplicates',

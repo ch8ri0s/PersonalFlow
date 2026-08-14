@@ -15,7 +15,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { RelationType } from '../RelationshipService.types';
@@ -62,10 +62,10 @@ export interface TypeCompatibilityRule {
  * - Cycle detection in hierarchical relationships
  */
 export class RelationshipValidator extends BaseService {
-  private typeCompatibilityRules: Map<string, TypeCompatibilityRule> =
+  private readonly typeCompatibilityRules: Map<string, TypeCompatibilityRule> =
     new Map();
-  private cardinalityRules: Map<string, CardinalityRule> = new Map();
-  private customValidators: Map<string, ValidationRule[]> = new Map();
+  private readonly cardinalityRules: Map<string, CardinalityRule> = new Map();
+  private readonly customValidators: Map<string, ValidationRule[]> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipValidator', db as any);
@@ -571,7 +571,10 @@ export class RelationshipValidator extends BaseService {
           const errors: string[] = [];
           const props = context.properties || {};
 
-          if (!props.job_title && !props.position) {
+          // Fix (export-drift train): `title` is the canonical works_at
+          // title key (CompanyRelationManager) — its presence must not
+          // trigger the missing-title warning.
+          if (!props.title && !props.job_title && !props.position) {
             errors.push(
               'Employment relationship missing job_title or position. ' +
                 'Consider adding this information for clarity.'
@@ -637,14 +640,13 @@ export class RelationshipValidator extends BaseService {
   // ==========================================
 
   private async fetchEntity(entityId: string): Promise<any> {
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
-    const stmt = db.prepare(
-      'SELECT * FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL'
+    // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+    // `all(...)[0]` (union-safe) matches the single-row `.get()` for a PK filter.
+    const rows = await this.db!.all(
+      'SELECT * FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL',
+      [entityId]
     );
-    const row = stmt.get(entityId) as any;
+    const row = rows[0];
 
     if (!row) return null;
 
@@ -660,19 +662,17 @@ export class RelationshipValidator extends BaseService {
     fromEntityId: string,
     relationType: string
   ): Promise<any[]> {
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
-    const stmt = db.prepare(`
+    // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+    const rows = await this.db!.all(
+      `
       SELECT * FROM relations
       WHERE from_entity_id = ?
         AND relation_type = ?
         AND is_current = 1
         AND deleted_at IS NULL
-    `);
-
-    const rows = stmt.all(fromEntityId, relationType) as any[];
+    `,
+      [fromEntityId, relationType]
+    );
 
     return rows.map((row) => ({
       id: row.id,

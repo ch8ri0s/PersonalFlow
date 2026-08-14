@@ -85,6 +85,13 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
     return this.crud.delete(id);
   }
 
+  async updatePayload(
+    id: string,
+    payload: Record<string, unknown>
+  ): Promise<AISuggestionRow | null> {
+    return this.crud.updatePayload(id, payload);
+  }
+
   async approve(id: string, userId: string): Promise<AISuggestion | null> {
     return this.crud.approve(id, userId);
   }

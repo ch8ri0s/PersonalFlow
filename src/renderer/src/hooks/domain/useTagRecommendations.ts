@@ -2,12 +2,70 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { logger } from '../../utils/logger';
 import { contactClient, companyClient, tagClient } from '../../ipc/clients';
-import type {
-  TagRecommendation,
-  ExistingTag,
-  TagCluster,
-  TagTab,
-} from '../../components/intelligence/TagRecommendationPanel.types';
+
+/**
+ * Tag recommendation from backend intelligence service
+ */
+export interface TagRecommendation {
+  id: string;
+  name: string;
+  category:
+    | 'skill'
+    | 'industry'
+    | 'role'
+    | 'interest'
+    | 'location'
+    | 'relationship'
+    | 'project'
+    | 'custom';
+  confidence_score: number; // 0-1 scale
+  reasoning: {
+    source:
+      | 'profile_analysis'
+      | 'content_analysis'
+      | 'network_analysis'
+      | 'behavioral_pattern'
+      | 'manual_rule';
+    evidence: string[];
+    related_contacts?: Array<{
+      id: string;
+      name: string;
+      shared_tags: string[];
+    }>;
+  };
+  usage_stats?: {
+    total_contacts: number;
+    recent_usage: number;
+    trend: 'rising' | 'stable' | 'declining';
+  };
+  suggested_context?: string;
+  auto_apply?: boolean;
+}
+
+/**
+ * Existing tag in the system
+ */
+export interface ExistingTag {
+  id: string;
+  name: string;
+  category: string;
+  usage_count: number;
+  color?: string;
+  description?: string;
+}
+
+/**
+ * Tag cluster for organization
+ */
+export interface TagCluster {
+  id: string;
+  name: string;
+  tags: string[];
+  theme: string;
+  confidence: number;
+}
+
+export type TagTab = 'recommendations' | 'clusters' | 'popular';
 
 interface UseTagRecommendationsOptions {
   contactId?: string;

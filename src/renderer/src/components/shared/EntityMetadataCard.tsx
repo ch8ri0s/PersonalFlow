@@ -7,13 +7,25 @@
 
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardHeader } from '../../ui';
+import { Button, Card, CardContent, CardHeader } from '../../ui';
 
 export interface EntityMetadataCardProps {
   /** Creation timestamp */
   createdAt?: string;
   /** Last update timestamp */
   updatedAt?: string;
+  /**
+   * Story 55.1: last real verification timestamp. `null`/undefined renders as
+   * "never verified" — distinct from `updatedAt` ("last touched").
+   */
+  lastVerifiedAt?: string | null;
+  /**
+   * When provided, renders a "Mark verified" action that stamps
+   * `last_verified_at` without changing any field.
+   */
+  onMarkVerified?: () => void;
+  /** Disables the mark-verified action while a request is in flight. */
+  isVerifying?: boolean;
   /** Data source */
   source?: string;
   /** Test ID */
@@ -23,6 +35,9 @@ export interface EntityMetadataCardProps {
 export const EntityMetadataCard: React.FC<EntityMetadataCardProps> = ({
   createdAt,
   updatedAt,
+  lastVerifiedAt,
+  onMarkVerified,
+  isVerifying,
   source,
   'data-testid': dataTestId,
 }) => {
@@ -60,6 +75,35 @@ export const EntityMetadataCard: React.FC<EntityMetadataCardProps> = ({
               {t('common.source')}
             </p>
             <p className="text-sm">{source}</p>
+          </div>
+        )}
+        {onMarkVerified && (
+          <div
+            className="flex items-end justify-between gap-3"
+            data-testid={dataTestId ? `${dataTestId}-verified` : undefined}
+          >
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                {t('contacts.lastVerified', 'Last verified')}
+              </p>
+              <p className="text-sm">
+                {lastVerifiedAt
+                  ? new Date(lastVerifiedAt).toLocaleDateString()
+                  : t('contacts.neverVerified', 'Never verified')}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onMarkVerified}
+              disabled={isVerifying}
+              aria-label={t('contacts.markVerified', 'Mark verified')}
+              data-testid={
+                dataTestId ? `${dataTestId}-mark-verified` : undefined
+              }
+            >
+              {t('contacts.markVerified', 'Mark verified')}
+            </Button>
           </div>
         )}
       </CardContent>

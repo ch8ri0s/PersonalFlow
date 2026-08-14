@@ -14,6 +14,7 @@ import {
   createSuggestionsFromScan,
 } from './gmailScanSuggestions';
 import { registerGmailDataHandlers } from './gmailDataHandlers';
+import { GmailOAuthTokenStore } from '../services/oauth/GmailOAuthTokenStore';
 
 /**
  * Return the first Gmail Integration entity, or null if none exists.
@@ -104,6 +105,29 @@ export function registerGmailHandlers(
         };
       }
 
+      // The entity flag says 'connected', but it can go stale if the keychain
+      // token was cleared out-of-band. Verify a usable credential actually
+      // exists before reporting connected — otherwise the renderer shows a
+      // dead "Connected" integration with a Refresh button that can only fail.
+      // Short-circuiting here also avoids a futile refresh (and its error
+      // noise) on every status poll. getValidAccessToken/refreshTokens have
+      // already reconciled the entity to 'disconnected' in this case.
+      if (
+        gmailService.hasStoredCredentials &&
+        !(await gmailService.hasStoredCredentials(integration.id))
+      ) {
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: 'Reconnect required',
+            integration_id: integration.id,
+            email: integration.properties?.user_email,
+          },
+        };
+      }
+
       // Check OAuth tokens and last scan timestamp in parallel
 
       const [authResult, scanTimestampResult] = await Promise.all([
@@ -165,7 +189,7 @@ export function registerGmailHandlers(
     handler: async () => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.startOAuthFlow) {
+      if (!gmailService?.startOAuthFlow) {
         return {
           success: false,
           error: 'Gmail service not available',
@@ -208,7 +232,7 @@ export function registerGmailHandlers(
     handler: async (params) => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.handleCallback) {
+      if (!gmailService?.handleCallback) {
         return {
           success: false,
           error: 'Gmail service not available',
@@ -361,6 +385,20 @@ export function registerGmailHandlers(
         }
       }
 
+      // Delete OAuth tokens from secure storage (best-effort, don't block disconnect)
+      try {
+        const tokenStore = new GmailOAuthTokenStore(services.secureStorage);
+        await tokenStore.delete(integration.id);
+      } catch (error) {
+        logger.warn(
+          'Failed to delete OAuth tokens during fallback disconnect:',
+          {
+            error: error instanceof Error ? error.message : String(error),
+            integration_id: integration.id,
+          }
+        );
+      }
+
       await services.kgEntityService?.updateEntity(integration.id, {
         status: 'disconnected',
         disconnected_at: new Date(),
@@ -418,7 +456,7 @@ export function registerGmailHandlers(
     handler: async () => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.refreshTokens) {
+      if (!gmailService?.refreshTokens) {
         return {
           success: false,
           error: 'Gmail service not available',
@@ -534,6 +572,23 @@ export function registerGmailHandlers(
 
   // Scan-related handlers are in gmailScanSuggestions.ts
   channels.push(...registerGmailScanHandlers(factory, services));
+
+  // Bridge the main-process loopback OAuth completion to the renderer. The RFC
+  // 8252 flow exchanges the code entirely in the main process, so the renderer
+  // never learns authorization succeeded and its cached status stays "not
+  // connected" until a manual refresh. Forward the service's completion signal
+  // as a `gmail:oauth:completed` event so status hooks can refetch immediately.
+  const gmailService = services.gmailService;
+  if (gmailService && typeof gmailService.onOAuthCompleted === 'function') {
+    gmailService.onOAuthCompleted(
+      (data: { integration_id: string; email: string }) => {
+        const mainWindow = getMainWindow();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('gmail:oauth:completed', data);
+        }
+      }
+    );
+  }
 
   logger.info('Gmail handlers registered with factory');
   return channels;

@@ -19,6 +19,7 @@ import type { EntityService } from '../../EntityServiceFacade';
 import type { RelationshipServiceFacade } from '../../RelationshipServiceFacade';
 import type { SearchServiceFacade } from '../../SearchServiceFacade';
 import type { ContactRelationService } from '../ContactRelationService';
+import type { UnifiedDedupMatcher } from '../deduplication/scoring/UnifiedDedupMatcher';
 
 /**
  * Narrow dependency slices for the contact-workflow modules — Phase 3.1
@@ -73,6 +74,13 @@ export interface ContactWorkflowFacadeServices {
   dedupeKeyService?: DedupeKeyService;
   /** Story 4.1: Background duplicate detection. Omit to disable. */
   duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  /**
+   * Story 52.4 Phase 3: routes the creation-time auto-merge decision
+   * through the one-engine Fellegi-Sunter matcher. Optional — omitting it
+   * leaves `ContactCreationWorkflow.trySimilarityDedup` on its pre-52.4
+   * fallback behavior.
+   */
+  unifiedMatcher?: UnifiedDedupMatcher;
 }
 
 // Contact workflow types
@@ -132,7 +140,12 @@ export interface ContactCreationWorkflowOptions {
 }
 
 export interface ContactCreationResult {
-  contact: Entity;
+  /**
+   * The created (or merged) contact entity. `null` only during workflow
+   * setup before the deduplication/creation stage writes it; readers
+   * MUST narrow against null before accessing fields.
+   */
+  contact: Entity | null;
   was_merged: boolean;
   created_relations: Relation[];
   duplicates_found: Entity[];

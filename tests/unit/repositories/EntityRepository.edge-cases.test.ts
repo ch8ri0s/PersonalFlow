@@ -17,10 +17,7 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
 import type { DatabaseService } from '../../../src/types/services';
-import type {
-  Entity,
-  EntityCreateData,
-} from '../../../src/repositories/interfaces/IEntityRepository';
+import type { Entity } from '../../../src/types/kg/entity.types';
 
 describe('EntityRepository Security Tests', () => {
   let db: Database.Database;

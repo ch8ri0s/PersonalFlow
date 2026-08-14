@@ -1,6 +1,6 @@
 /**
  * Keyboard Navigation Tests
- * Verifies keyboard accessibility: Escape, Tab, focus trapping, shortcuts.
+ * Verifies keyboard accessibility: Escape, focus trapping, shortcuts.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, SidebarPage } from '../pages';
@@ -30,62 +30,29 @@ test.describe('Keyboard Navigation @regression @navigation', () => {
     await expect(modal).not.toBeVisible({ timeout: 5000 });
   });
 
-  test('should navigate with Tab key', async ({ mainWindow }) => {
+  test('should open and close the command palette with Cmd/Ctrl+K', async ({
+    mainWindow,
+  }) => {
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // Press Tab to move focus
-    await mainWindow.keyboard.press('Tab');
-    await mainWindow.waitForTimeout(200);
-
-    // An element should be focused
-    const focusedTag = await mainWindow.evaluate(() => {
-      const el = document.activeElement;
-      return el ? el.tagName.toLowerCase() : null;
-    });
-    expect(focusedTag).toBeTruthy();
-
-    // Tab again
-    await mainWindow.keyboard.press('Tab');
-    await mainWindow.waitForTimeout(200);
-
-    // Focus should have moved
-    const newFocusedTag = await mainWindow.evaluate(() => {
-      const el = document.activeElement;
-      return el ? el.tagName.toLowerCase() : null;
-    });
-    expect(newFocusedTag).toBeTruthy();
-  });
-
-  test('should support keyboard shortcuts', async ({ mainWindow }) => {
-    // Test common keyboard shortcuts like Ctrl/Cmd+K for command palette
-    const isMac = process.platform === 'darwin';
-    const modifier = isMac ? 'Meta' : 'Control';
-
-    // Try Cmd/Ctrl+K for command palette (if implemented)
+    // Cmd+K on macOS, Ctrl+K elsewhere (useCommandPalette.ts listens for
+    // metaKey || ctrlKey + 'k' globally in AppLayout).
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
     await mainWindow.keyboard.press(`${modifier}+k`);
-    await mainWindow.waitForTimeout(500);
 
-    const commandPalette = mainWindow
-      .locator(
-        '[data-testid="command-palette"], [data-testid*="command"], [role="combobox"]'
-      )
-      .first();
+    // The palette input autofocuses when the dialog opens
+    // (CommandPalette.tsx Command.Input autoFocus).
+    const paletteInput = mainWindow.locator(
+      '[data-testid="command-palette-input"]'
+    );
+    await expect(paletteInput).toBeVisible();
+    await expect(paletteInput).toBeFocused();
 
-    const hasCommandPalette = await commandPalette
-      .isVisible()
-      .catch(() => false);
-    if (hasCommandPalette) {
-      await expect(commandPalette).toBeVisible();
-      // Close it
-      await mainWindow.keyboard.press('Escape');
-      await mainWindow.waitForTimeout(300);
-    }
-
-    // Verify app is still functional after shortcut attempt
-    const root = mainWindow.locator('#root');
-    await expect(root).not.toBeEmpty();
+    // Escape closes the palette.
+    await mainWindow.keyboard.press('Escape');
+    await expect(paletteInput).not.toBeVisible();
   });
 
   test('should not trap focus outside modals', async ({ mainWindow }) => {

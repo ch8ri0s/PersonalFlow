@@ -14,7 +14,7 @@
  */
 
 import { logger } from '../../../utils/logger.js';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../core/types';
@@ -49,8 +49,8 @@ export interface GmailDisconnectSuggestionRepoLike {
 }
 
 export class GmailService {
-  private entityService: EntityService;
-  private oauth: GmailOAuthService;
+  private readonly entityService: EntityService;
+  private readonly oauth: GmailOAuthService;
 
   constructor(
     entityService: EntityService,
@@ -98,12 +98,27 @@ export class GmailService {
     return this.oauth.handleCallback(code, state);
   }
 
+  /**
+   * Subscribe to successful loopback OAuth completions. The IPC layer uses this
+   * to forward a `gmail:oauth:completed` event to the renderer so the UI can
+   * refresh its status once the main-process token exchange finishes.
+   */
+  onOAuthCompleted(
+    listener: (data: { integration_id: string; email: string }) => void
+  ): () => void {
+    return this.oauth.onOAuthCompleted(listener);
+  }
+
   refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {
     return this.oauth.refreshTokens(integration_id);
   }
 
   isAuthenticated(integration_id: string): Promise<boolean> {
     return this.oauth.isAuthenticated(integration_id);
+  }
+
+  hasStoredCredentials(integration_id: string): Promise<boolean> {
+    return this.oauth.hasStoredCredentials(integration_id);
   }
 
   getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
@@ -212,17 +227,48 @@ export class GmailService {
         type: 'Integration',
         properties: { provider: 'gmail', status: 'connected' },
       });
+      const entity =
+        integrations.success && integrations.data
+          ? integrations.data.entities[0]
+          : undefined;
+      if (!entity) {
+        return false;
+      }
 
-      return !!(
-        integrations.success &&
-        integrations.data &&
-        integrations.data.entities.length > 0
-      );
+      // Trust but verify: the entity's 'connected' flag can go stale if the
+      // keychain token is cleared out-of-band (OS keychain reset, revoke).
+      // Confirm a usable credential actually exists before reporting
+      // connected — otherwise the UI advertises a dead integration.
+      return await this.hasStoredCredentials(entity.id);
     } catch (error) {
       logger.error('Gmail connection check error:', {
         error: error instanceof Error ? error.message : String(error),
       });
       return false;
+    }
+  }
+
+  /**
+   * Return the id of the connected Gmail Integration entity, or null when no
+   * Gmail account is connected. Used by the Epic 46 header-envelope stream to
+   * obtain a valid access token.
+   */
+  async getConnectedIntegrationId(): Promise<string | null> {
+    try {
+      const integrations = await this.entityService.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail', status: 'connected' },
+      });
+      const entity =
+        integrations.success && integrations.data
+          ? integrations.data.entities[0]
+          : undefined;
+      return entity?.id ?? null;
+    } catch (error) {
+      logger.error('Gmail integration lookup error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
     }
   }
 

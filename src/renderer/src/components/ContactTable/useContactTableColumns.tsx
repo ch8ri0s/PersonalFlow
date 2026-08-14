@@ -17,8 +17,15 @@ import {
   Edit2,
   Trash2,
   Eye,
+  ShieldCheck,
+  ShieldAlert,
+  ShieldQuestion,
+  CalendarDays,
+  CalendarClock,
+  CircleDashed,
 } from 'lucide-react';
 import { Contact } from '../../types/contacts';
+import { verificationStatus } from '../../utils/staleness';
 import { Button, Badge, Avatar, AvatarImage, AvatarFallback } from '../ui';
 import { Link } from 'react-router-dom';
 import {
@@ -378,6 +385,107 @@ export const useContactTableColumns = ({
           );
         },
         size: 150,
+      },
+      {
+        // Story 55.3: verification-staleness column. `id` is the DB order key
+        // forwarded to getByType (dedicated stalest-first branch in
+        // EntityQueryBuilder). Staleness is conveyed by icon + TEXT + aria-label
+        // — never color alone (a11y).
+        id: 'verification_staleness',
+        header: tContacts('lastVerified'),
+        accessorFn: (contact) => contact.lastVerifiedAt ?? null,
+        cell: ({ row }) => {
+          const contact = row.original;
+          const status = verificationStatus(contact.lastVerifiedAt);
+          const dateText = contact.lastVerifiedAt
+            ? new Date(contact.lastVerifiedAt).toLocaleDateString()
+            : null;
+
+          let StatusIcon = ShieldQuestion;
+          let text = tContacts('neverVerified');
+          let ariaLabel = tContacts('neverVerified');
+          if (status === 'stale' && dateText) {
+            StatusIcon = ShieldAlert;
+            text = dateText;
+            ariaLabel = tContacts('verifiedStaleOn', { date: dateText });
+          } else if (status === 'fresh' && dateText) {
+            StatusIcon = ShieldCheck;
+            text = dateText;
+            ariaLabel = tContacts('verifiedOn', { date: dateText });
+          }
+
+          return (
+            <div
+              className="flex items-center gap-2"
+              data-testid={`virtualized-contact-table-verification-${contact.id}`}
+              aria-label={ariaLabel}
+            >
+              <StatusIcon
+                className="h-4 w-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span className="text-sm text-foreground">{text}</span>
+            </div>
+          );
+        },
+        size: 160,
+      },
+      {
+        // Story 55.5: last-interaction column. `id` is the DB order key
+        // forwarded to getByType (dedicated most-recent-first branch in
+        // EntityQueryBuilder; never-interacted sorts last). Recency is conveyed
+        // by icon + TEXT + aria-label — never color alone (a11y).
+        id: 'last_interaction',
+        header: tContacts('lastInteraction'),
+        accessorFn: (contact) => contact.lastInteractionAt ?? null,
+        cell: ({ row }) => {
+          const contact = row.original;
+          const at = contact.lastInteractionAt;
+          if (!at) {
+            return (
+              <div
+                className="flex items-center gap-2"
+                data-testid={`virtualized-contact-table-interaction-${contact.id}`}
+                aria-label={tContacts('noInteraction')}
+              >
+                <CircleDashed
+                  className="h-4 w-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span className="text-sm text-muted-foreground">
+                  {tContacts('noInteraction')}
+                </span>
+              </div>
+            );
+          }
+
+          const dateText = new Date(at).toLocaleDateString();
+          let InteractionIcon = CalendarClock;
+          let labelKey = 'interactionOn';
+          if (contact.lastInteractionType === 'email') {
+            InteractionIcon = Mail;
+            labelKey = 'interactionEmailedOn';
+          } else if (contact.lastInteractionType === 'meeting') {
+            InteractionIcon = CalendarDays;
+            labelKey = 'interactionMetOn';
+          }
+          const text = tContacts(labelKey, { date: dateText });
+
+          return (
+            <div
+              className="flex items-center gap-2"
+              data-testid={`virtualized-contact-table-interaction-${contact.id}`}
+              aria-label={text}
+            >
+              <InteractionIcon
+                className="h-4 w-4 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <span className="text-sm text-foreground">{text}</span>
+            </div>
+          );
+        },
+        size: 180,
       },
       {
         id: 'actions',

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-/* eslint-disable max-lines -- Service facade delegates to extracted modules; length comes from delegate wiring */
 /**
  * Apple Contacts Sync Service for Knowledge Graph
  * Handles bidirectional sync with macOS Contacts app
@@ -7,10 +6,14 @@
  *
  * SECURITY: All user input is validated with Zod schemas
  * SECURITY: Platform detection uses injectable interface for testing
+ *
+ * This is a thin facade that delegates self-contained logic to sibling
+ * modules under ./appleContactsSync/ and the existing AppleContacts* modules.
+ * The public method surface is preserved for IPC handlers and importers.
  */
 
 import { DatabaseService as BaseServiceDB } from '../../../services/BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type {
   Entity,
@@ -31,12 +34,31 @@ import type {
   WriteBackQueueRepository,
   WriteBackQueueStats,
 } from '../repositories/WriteBackQueueRepository';
+import { SyncStatusRepository } from '../../../services/kg/sync/SyncStatusRepository';
+import {
+  SyncConflictRepository,
+  type SyncConflict,
+} from '../../../services/kg/sync/SyncConflictRepository';
+import {
+  AppleSyncTokenStore,
+  type AppleSyncTokenSettingsPort,
+} from '../sync/AppleSyncTokenStore';
+import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
+import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
+import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import { isPrivacyConsentRevoked } from './appleConsentGate';
+import { getAppleSyncHealth, type AppleSyncHealth } from './appleSyncHealth';
+import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
+import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
 import * as formatConversion from './AppleContactsFormatConversion';
 import * as companyHandler from './AppleContactsCompanyHandler';
 import * as importSync from './AppleContactsImportSync';
+import * as syncState from './appleContactsSync/SyncStateOperations';
+import * as status from './appleContactsSync/StatusOperations';
 
 // Types re-exported for backward compatibility
 export type {
@@ -46,21 +68,35 @@ export type {
 import type { AppleContact } from '../types/AppleContactsSyncService.types';
 
 export class AppleContactsSyncService extends BaseServiceDB {
-  private entityService: EntityService;
-  private relationshipService: RelationshipService;
-  private searchService: SearchService;
-  private transactionManager: TransactionManager;
-  private platformChecker: IPlatformChecker;
-  private syncStateRepo: AppleSyncStateRepository;
+  private readonly entityService: EntityService;
+  private readonly relationshipService: RelationshipService;
+  private readonly searchService: SearchService;
+  private readonly transactionManager: TransactionManager;
+  private readonly platformChecker: IPlatformChecker;
+  private readonly syncStateRepo: AppleSyncStateRepository;
+  private readonly syncStatusRepo: SyncStatusRepository;
+  private readonly syncConflictRepo: SyncConflictRepository;
+  private readonly sourceRecordRepo: ContactSourceRecordRepository;
+  /** Story 53.7 Task 7.0: real hydration port so write-back's email/phone
+   * diff (AC2) actually runs in production, not just in tests that inject a
+   * fake. Composed here (not via `PluginContext`, which has no hydration
+   * seam) from the same `db` this service already receives. */
+  private readonly contactHydrationService: ContactHydrationService;
+  /** GAP #11: Story 6-4 privacy-consent reader over the SAME db/entity stack
+   * this service already receives — the persisted Consent entity is consulted
+   * at CALL time by {@link isPrivacyConsentRevoked}, never cached. */
+  private readonly consentService: ConsentService;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
+  /** The engine's live upload/delete port (Story 53.6 Task 3) — set once
+   * `buildEngineSyncComposition` constructs the `AppleSyncConnector`. Null
+   * until then (or on non-macOS), in which case write-back drains no-op. */
+  private syncConnector?: AppleSyncUploadPort;
   protected initialized: boolean = false;
 
   /** Cached status snapshot — invalidated after permission/import changes */
-  private cachedStatus:
-    | Awaited<ReturnType<typeof this.getStatus>>['data']
-    | null = null;
+  private cachedStatus: status.AppleContactsStatus | null = null;
   /** Promise for the in-flight bridge warm-up started during init */
   private bridgeReadyPromise: Promise<void> | null = null;
 
@@ -84,6 +120,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
     // ARCHITECTURE: Sync state repository for operational metadata
     // See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
     this.syncStateRepo = new AppleSyncStateRepository(db);
+    // Story 53.6: engine-backed sync-status/conflict reads + the 52.1 raw
+    // source-record layer, for the health readout and write-back re-routing.
+    this.syncStatusRepo = new SyncStatusRepository(db);
+    this.syncConflictRepo = new SyncConflictRepository(db);
+    this.sourceRecordRepo = new ContactSourceRecordRepository(db);
+    this.contactHydrationService = new ContactHydrationService(db);
+    // GAP #11: consent gate reads the persisted Story 6-4 Consent entity via
+    // the injected entity service (the ConsentService parameter type names the
+    // concrete facade; the injected EntityService is that same facade at
+    // runtime — the integration test composes it identically).
+    this.consentService = new ConsentService(
+      db,
+      entityService as unknown as EntityServiceFacade
+    );
   }
 
   /**
@@ -106,6 +156,16 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   setWriteBackRepo(repo: WriteBackQueueRepository): void {
     this.writeBackRepo = repo;
+  }
+
+  /**
+   * Set the live engine upload/delete port (Story 53.6, Task 3) so
+   * write-back drains through `AppleSyncConnector` instead of the bridge
+   * directly. Set once by `AppleContactsPlugin.onLoad()` after
+   * `buildEngineSyncComposition` constructs the connector.
+   */
+  setSyncConnector(connector: AppleSyncUploadPort): void {
+    this.syncConnector = connector;
   }
 
   /** Attempt to enable bridge with exponential backoff retries */
@@ -144,11 +204,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   protected async initializeService(): Promise<void> {
+    // Story 53.7 Task 7.0: bring up the hydration port write-back consults on
+    // every syncContactToApple() call. Non-fatal on failure — write-back
+    // degrades to its pre-AC2 no-diff behavior (same as an unwired port).
+    await this.contactHydrationService.initialize().catch((error) => {
+      logger.warn('ContactHydrationService init failed (non-fatal)', {
+        error: (error as Error).message,
+      });
+    });
+
     // Auto-enable bridge on macOS if user previously connected successfully.
     // Fire-and-forget: store the promise so getStatus() can await it on first
     // call without blocking the entire app initialization sequence.
     if (this.isMacOS()) {
-      const wasConnected = await this.getConnectionFlag();
+      const wasConnected = await status.getConnectionFlag(this.statusDeps);
       if (wasConnected) {
         this.bridgeReadyPromise = this.enableBridgeWithRetry().then(
           async () => {
@@ -167,51 +236,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     logger.info('AppleContactsSyncService initialized');
-  }
-
-  /** Persist that the user has connected Apple Contacts */
-  private async saveConnectionFlag(): Promise<void> {
-    if (!this.settingsService) return;
-    try {
-      await this.settingsService.setSetting({
-        key: 'macContacts.connected',
-        value: true,
-        category: 'integrations',
-      });
-    } catch (error) {
-      logger.warn('saveConnectionFlag failed (non-fatal)', {
-        error: (error as Error).message,
-      });
-    }
-  }
-
-  /** Clear the user-level connection flag (app-level disconnect). */
-  private async clearConnectionFlag(): Promise<void> {
-    if (!this.settingsService) return;
-    try {
-      await this.settingsService.setSetting({
-        key: 'macContacts.connected',
-        value: false,
-        category: 'integrations',
-      });
-    } catch (error) {
-      logger.warn('clearConnectionFlag failed (non-fatal)', {
-        error: (error as Error).message,
-      });
-    }
-  }
-
-  /** Check if the user previously connected Apple Contacts */
-  private async getConnectionFlag(): Promise<boolean> {
-    if (!this.settingsService) return false;
-    try {
-      const result = await this.settingsService.getSetting(
-        'macContacts.connected'
-      );
-      return result.success && result.data === true;
-    } catch {
-      return false;
-    }
   }
 
   /**
@@ -242,18 +266,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * Get Apple Contacts integration status
    * Required by IPC handlers for UI status display
    */
-  async getStatus(): Promise<
-    ServiceResult<{
-      connected: boolean;
-      available: boolean;
-      permission?: 'notDetermined' | 'restricted' | 'denied' | 'authorized';
-      canRequest?: boolean;
-      lastSync?: string;
-      contactCount?: number;
-      sampleNames?: string[];
-      reason?: string;
-    }>
-  > {
+  async getStatus(): Promise<ServiceResult<status.AppleContactsStatus>> {
     await this.ensureInitialized();
     // Await any in-flight bridge warm-up before reading status the first time
     if (this.bridgeReadyPromise) {
@@ -261,14 +274,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
 
     if (!this.isMacOS()) {
-      return {
-        success: true,
-        data: {
-          connected: false,
-          available: false,
-          reason: 'Not running on macOS',
-        },
-      };
+      return status.buildStatus(this.statusDeps);
     }
 
     // Return cached status if available — callers that need fresh data
@@ -277,81 +283,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
       return { success: true, data: this.cachedStatus };
     }
 
-    try {
-      const bridge = MacContactsBridge.getInstance();
-      const status = await bridge.getStatus();
-      const isAuthorized = status.authorized;
-      // App-level connection: requires BOTH macOS TCC authorization AND an
-      // explicit user connect. Disconnect() clears the flag so a user who
-      // disconnects stays disconnected even though TCC remains granted at OS level.
-      const hasConnectionFlag = await this.getConnectionFlag();
-      const isConnected = isAuthorized && hasConnectionFlag;
-
-      const { contactCount, sampleNames } = isConnected
-        ? await this.fetchContactPreview(bridge)
-        : {};
-      const lastSync = isConnected ? await this.fetchLastSync() : undefined;
-
-      this.cachedStatus = {
-        connected: isConnected,
-        available: status.supported,
-        permission:
-          status.permission ?? (isAuthorized ? 'authorized' : 'notDetermined'),
-        canRequest:
-          status.permission !== 'denied' &&
-          status.permission !== 'restricted' &&
-          !isConnected,
-        lastSync,
-        contactCount,
-        sampleNames,
-      };
-
-      return { success: true, data: this.cachedStatus };
-    } catch (error) {
-      logger.error('Failed to get Apple Contacts status:', {
-        error: error as Error,
-      });
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
+    const result = await status.buildStatus(this.statusDeps);
+    if (result.success && result.data) {
+      this.cachedStatus = result.data;
     }
-  }
-
-  private async fetchContactPreview(
-    bridge: MacContactsBridge
-  ): Promise<{ contactCount?: number; sampleNames?: string[] }> {
-    try {
-      const macContacts = await bridge.list();
-      return {
-        contactCount: macContacts.length,
-        sampleNames: macContacts
-          .slice(0, 3)
-          .map((c) => [c.first_name, c.last_name].filter(Boolean).join(' '))
-          .filter((name) => name.length > 0),
-      };
-    } catch {
-      return {};
-    }
-  }
-
-  private async fetchLastSync(): Promise<string | undefined> {
-    const syncStatesResult = await this.getSyncStates();
-    if (!syncStatesResult.success || !syncStatesResult.data?.length) {
-      return undefined;
-    }
-    const mostRecent = syncStatesResult.data.reduce((latest, current) => {
-      const cur = current.last_synced
-        ? new Date(current.last_synced)
-        : new Date(0);
-      const lat = latest.last_synced
-        ? new Date(latest.last_synced)
-        : new Date(0);
-      return cur > lat ? current : latest;
-    });
-    return mostRecent.last_synced
-      ? new Date(mostRecent.last_synced).toISOString()
-      : undefined;
+    return result;
   }
 
   /**
@@ -365,42 +301,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }>
   > {
     await this.ensureInitialized();
-
-    if (!this.isMacOS()) {
-      return {
-        success: false,
-        error: 'Not running on macOS',
-      };
-    }
-
-    try {
-      // Use Swift MacContactsBridge to get actual permission status
-      const bridge = MacContactsBridge.getInstance();
-      const status = await bridge.getStatus();
-
-      logger.debug('Apple Contacts permission status:', status);
-
-      return {
-        success: true,
-        data: {
-          status:
-            status.permission ??
-            (status.authorized ? 'authorized' : 'notDetermined'),
-          canRequest:
-            status.permission !== 'denied' &&
-            status.permission !== 'restricted' &&
-            !status.authorized,
-        },
-      };
-    } catch (error) {
-      logger.error('Failed to get permission status:', {
-        error: error as Error,
-      });
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    return status.getPermissionStatus(this.statusDeps);
   }
 
   /**
@@ -408,12 +309,18 @@ export class AppleContactsSyncService extends BaseServiceDB {
    *
    * macOS TCC permission cannot be revoked programmatically (the user must do
    * that in System Settings → Privacy & Security → Contacts). What we *can*
-   * do is clear our app-level connection flag so getStatus() reports
-   * `connected: false` until the user explicitly reconnects.
+   * do is clear our app-level connection flag, delete all `apple_sync_state`
+   * rows, and reset import-related settings (`macContacts.lastImportAt`,
+   * `macContacts.lastImportStats`, `macContacts.importDismissed`) so
+   * getStatus() reports `connected: false` and the UI shows a clean slate
+   * until the user explicitly reconnects and re-imports. Contact entities
+   * are intentionally NOT soft-deleted — that destructive path is
+   * resetAllImports(), not disconnect().
    */
   async disconnect(): Promise<ServiceResult<void>> {
     try {
-      await this.clearConnectionFlag();
+      await syncState.clearSyncStateOnDisconnect(this.syncStateDeps);
+      await status.clearConnectionFlag(this.statusDeps);
       this.invalidateStatusCache();
       // Drop the warm-up promise so a future reconnect starts fresh.
       this.bridgeReadyPromise = null;
@@ -432,70 +339,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * Required by IPC handlers for permission flow
    */
   async requestPermission(): Promise<ServiceResult<{ granted: boolean }>> {
-    logger.info('[Service] requestPermission called');
-
-    if (!this.isMacOS()) {
-      logger.error('[Service] Not running on macOS', {
-        platform: process.platform,
-      });
-      return {
-        success: false,
-        error: 'Not running on macOS',
-      };
-    }
-
-    try {
-      logger.info('[Service] Requesting permission via Swift bridge...');
-
-      // Use Swift MacContactsBridge to request OS-level permission
-      const bridge = MacContactsBridge.getInstance();
-      const status = await bridge.enable();
-
-      // If the helper couldn't start, propagate as failure so the renderer's
-      // toast and permission modal show a consistent error state instead of
-      // "success with denied permission" (the pre-fix UX bug).
-      if (status.error) {
-        logger.error('[Service] Bridge returned error during enable:', {
-          error: status.error,
-          supported: status.supported,
-        });
-        return {
-          success: false,
-          error: status.error,
-        };
-      }
-
-      const granted = status.authorized;
-
-      logger.info('[Service] Bridge returned permission result:', {
-        granted,
-        supported: status.supported,
-        connected: status.connected,
-      });
-
-      // Persist connection flag so we auto-reconnect on next startup
-      if (granted) {
-        await this.saveConnectionFlag();
-      }
-
-      // Permission state changed — refresh status on next call
-      this.invalidateStatusCache();
-
-      return {
-        success: true,
-        data: { granted },
-      };
-    } catch (error) {
-      logger.error('[Service] Failed to request permission:', {
-        error: error as Error,
-        message: (error as Error).message,
-        stack: (error as Error).stack,
-      });
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    return status.requestPermission(this.statusDeps, {
+      invalidateStatusCache: () => this.invalidateStatusCache(),
+    });
   }
 
   /**
@@ -529,10 +375,25 @@ export class AppleContactsSyncService extends BaseServiceDB {
   async syncFromApple(
     options: SyncOptions = {}
   ): Promise<ServiceResult<SyncResult>> {
+    // GAP #11: revoked Story 6-4 privacy consent gates EVERY Apple-touching
+    // entrypoint (importContacts/syncContacts funnel through here).
+    if (await this.isPrivacyConsentRevoked()) {
+      return {
+        success: false,
+        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
+      };
+    }
     return importSync.syncFromApple(this.importSyncDeps, options);
   }
 
   async syncToApple(contactId: string): Promise<ServiceResult<SyncState>> {
+    // GAP #11: same main-process privacy-consent gate as syncFromApple.
+    if (await this.isPrivacyConsentRevoked()) {
+      return {
+        success: false,
+        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
+      };
+    }
     return importSync.syncToApple(this.importSyncDeps, contactId);
   }
 
@@ -543,30 +404,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
-   * Get sync state by Apple identifier using repository
-   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
-   */
-  private async getSyncStateByAppleId(
-    appleId: string
-  ): Promise<SyncState | null> {
-    try {
-      return await this.syncStateRepo.findByAppleId(appleId);
-    } catch (error) {
-      logger.error('Get sync state error:', error as Error);
-      return null;
-    }
-  }
-
-  /**
-   * Save sync state using repository
-   * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
-   * See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
-   */
-  private async saveSyncState(state: SyncState): Promise<void> {
-    await this.syncStateRepo.save(state);
-  }
-
-  /**
    * Get all sync states using repository
    * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
    */
@@ -574,64 +411,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     status?: string;
     direction?: string;
   }): Promise<ServiceResult<SyncState[]>> {
-    try {
-      const filterTyped = filter as {
-        status?: 'pending' | 'synced' | 'conflict' | 'error';
-        direction?: 'to_apple' | 'from_apple' | 'bidirectional';
-      };
-
-      const states = await this.syncStateRepo.findAll(filterTyped);
-
-      return {
-        success: true,
-        data: states,
-      };
-    } catch (error) {
-      logger.error('Get sync states error:', error as Error);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
-  }
-
-  /**
-   * Collect company IDs linked to contacts via works_at relations.
-   * Delegates to RelationshipService so the chunked-IN query stays inside
-   * the repository layer instead of bypassing it with raw SQL.
-   */
-  private async collectLinkedCompanyIds(
-    contactIds: string[]
-  ): Promise<Set<string>> {
-    const result = await this.relationshipService.findToEntityIdsByFromIds(
-      contactIds,
-      'works_at'
-    );
-    return new Set(result.success && result.data ? result.data : []);
-  }
-
-  /**
-   * Find and delete orphan companies with no active works_at relations.
-   * Delegates to RelationshipService for the orphan-detection query so the
-   * chunked-IN logic lives in the repository layer.
-   */
-  private async deleteOrphanCompanies(
-    companyIds: Set<string>
-  ): Promise<number> {
-    if (companyIds.size === 0) return 0;
-    const orphanResult = await this.relationshipService.findOrphanedEntityIds(
-      [...companyIds],
-      'works_at'
-    );
-    const orphanIds =
-      orphanResult.success && orphanResult.data ? orphanResult.data : [];
-
-    let count = 0;
-    for (const id of orphanIds) {
-      const r = await this.entityService.deleteEntity(id).catch(() => null);
-      if (r?.success) count++;
-    }
-    return count;
+    return syncState.getSyncStates(this.syncStateDeps, filter);
   }
 
   /** Reset all Apple Contacts imports: soft-deletes entities, orphan companies, and clears sync states. */
@@ -643,62 +423,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
       deleted_orphan_companies: number;
     }>
   > {
-    try {
-      return await this.transactionManager.withTransaction(async () => {
-        const contactIds = await this.syncStateRepo.deleteAll();
-        const companyIds =
-          contactIds.length > 0
-            ? await this.collectLinkedCompanyIds(contactIds)
-            : new Set<string>();
-
-        // Soft-delete contact entities (cascades relations)
-        let deleted_contacts = 0;
-        for (const id of contactIds) {
-          const r = await this.entityService.deleteEntity(id).catch(() => null);
-          if (r?.success) deleted_contacts++;
-        }
-
-        const deleted_orphan_companies =
-          companyIds.size > 0
-            ? await this.deleteOrphanCompanies(companyIds)
-            : 0;
-
-        // Clear import-related settings
-        if (this.settingsService) {
-          const clear = (key: string) =>
-            this.settingsService!.setSetting({
-              key,
-              value: null,
-              category: 'integrations',
-            });
-          await Promise.allSettled([
-            clear('macContacts.lastImportAt'),
-            clear('macContacts.lastImportStats'),
-          ]);
-        }
-        const count = deleted_contacts + deleted_orphan_companies;
-        logger.info('Apple Contacts import reset', {
-          deleted_contacts,
-          deleted_orphan_companies,
-          sync_states: contactIds.length,
-          count,
-        });
-        return {
-          success: true as const,
-          data: {
-            count,
-            deleted_contacts,
-            deleted_sync_states: contactIds.length,
-            deleted_orphan_companies,
-          },
-        };
-      });
-    } catch (error) {
-      logger.error('Failed to reset Apple Contacts imports:', {
-        error: error as Error,
-      });
-      return { success: false, error: (error as Error).message };
-    }
+    return syncState.resetAllImports(this.syncStateDeps);
   }
 
   /**
@@ -706,17 +431,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction
    */
   async deleteSyncState(syncStateId: string): Promise<ServiceResult<void>> {
-    try {
-      await this.syncStateRepo.delete(syncStateId);
-
-      return { success: true };
-    } catch (error) {
-      logger.error('Delete sync state error:', error as Error);
-      return {
-        success: false,
-        error: (error as Error).message,
-      };
-    }
+    return syncState.deleteSyncState(this.syncStateDeps, syncStateId);
   }
 
   /**
@@ -770,6 +485,39 @@ export class AppleContactsSyncService extends BaseServiceDB {
   // DEPS GETTERS (for extracted modules)
   // ============================================================
 
+  private get statusDeps(): status.StatusOperationsDeps {
+    return {
+      settingsService: this.settingsService,
+      isMacOS: () => this.isMacOS(),
+      getLastSyncCompletedAt: () =>
+        new AppleSyncTokenStore(
+          this.settingsAsTokenPort()
+        ).loadLastSyncCompletedAt(),
+    };
+  }
+
+  private get syncStateDeps(): syncState.SyncStateOperationsDeps {
+    return {
+      entityService: this.entityService,
+      relationshipService: this.relationshipService,
+      transactionManager: this.transactionManager,
+      syncStateRepo: this.syncStateRepo,
+      settingsService: this.settingsService,
+      // Story 53.6 Patch F (AC6): reset/disconnect must ALSO clear the
+      // engine's own state, or post-cutover sync_status/token/ident-map/
+      // apple contact_source_records survive a "reset" and resurrect/mis-key
+      // the next engine run.
+      syncStatusRepo: this.syncStatusRepo,
+      sourceRecordRepo: this.sourceRecordRepo,
+      tokenStore: new AppleSyncTokenStore(this.settingsAsTokenPort()),
+      identMapStore: new AppleIdentMapStore(this.settingsAsTokenPort()),
+      // Story 53.7 Task 7.1: getSyncStates()'s truthful readout consults
+      // sync_conflicts to mark a row 'conflict' -- same source getSyncHealth's
+      // pending_conflicts uses.
+      syncConflictRepo: this.syncConflictRepo,
+    };
+  }
+
   private get contactMethodSyncDeps(): contactMethodSync.ContactMethodSyncDeps {
     return {
       entityService: this.entityService,
@@ -798,8 +546,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
       generateId: () => this.generateId(),
       macRecordToAppleContact: (record) =>
         formatConversion.macRecordToAppleContact(record),
-      getSyncStateByAppleId: (appleId) => this.getSyncStateByAppleId(appleId),
-      saveSyncState: (state) => this.saveSyncState(state),
+      getSyncStateByAppleId: (appleId) =>
+        syncState.getSyncStateByAppleId(this.syncStateDeps, appleId),
+      saveSyncState: (state) =>
+        syncState.saveSyncState(this.syncStateDeps, state),
       getContactMethods: (contactId) =>
         contactMethodSync.getContactMethods(
           this.contactMethodSyncDeps,
@@ -817,9 +567,48 @@ export class AppleContactsSyncService extends BaseServiceDB {
     return {
       entityService: this.entityService,
       syncStateRepo: this.syncStateRepo,
+      sourceRecordRepo: this.sourceRecordRepo,
       writeBackRepo: this.writeBackRepo!,
+      connector: this.syncConnector ?? null,
+      // Gap 1: re-consult the engine's open `sync_conflicts` before writing.
+      conflictRepo: this.syncConflictRepo,
+      // Gap 2: main-process consent re-check, mirroring the IPC handler gate.
+      isWriteBackEnabled: () => this.isWriteBackEnabled(),
+      // GAP #11: Story 6-4 privacy-consent revocation gate, call-time.
+      isPrivacyConsentRevoked: () => this.isPrivacyConsentRevoked(),
       isMacOS: () => this.isMacOS(),
+      // Story 53.7 Task 7.0: the real hydration port -- the composition site
+      // for WriteBackDeps -- so computeContactMethodsDiff (AC2) actually
+      // diffs/pushes emails+phones in production instead of silently no-op'ing
+      // (the pre-Task-7.0 default of an unwired `undefined` port).
+      contactHydration: this.contactHydrationService,
     };
+  }
+
+  /**
+   * Consent gate (`macContacts.writeBackEnabled`) re-checked inside the
+   * main-process service — the same setting the IPC handler consults — so a
+   * direct service call cannot perform a live macOS write without consent.
+   */
+  private async isWriteBackEnabled(): Promise<boolean> {
+    const result = await this.settingsService?.getSetting(
+      'macContacts.writeBackEnabled'
+    );
+    return result?.success === true && result?.data === true;
+  }
+
+  /**
+   * GAP #11: Story 6-4 privacy-consent gate for the `mac_contacts` connector,
+   * enforced in the MAIN process at CALL time (never cached), so a
+   * revocation via `kg:privacy:revokeConsent` takes effect on the very next
+   * Apple-touching operation. Policy + read live in `appleConsentGate.ts`
+   * (absent/unreadable consent is NOT a revocation — see that module).
+   *
+   * Public so the plugin composition root (engine sync runs) can consult the
+   * same gate as the write-back and import paths.
+   */
+  async isPrivacyConsentRevoked(): Promise<boolean> {
+    return isPrivacyConsentRevoked(this.consentService);
   }
 
   async syncContactToApple(
@@ -846,5 +635,127 @@ export class AppleContactsSyncService extends BaseServiceDB {
       };
     }
     return writeBack.getWriteBackQueueStats(this.writeBackRepo);
+  }
+
+  // ============================================================
+  // SYNC-HEALTH READOUT (Story 53.6, AC4 — seed of UX-DR5)
+  // ============================================================
+
+  /**
+   * Minimal per-connector sync-health readout: last sync (display-only —
+   * never fed back into a sync decision), token state, and the open
+   * `sync_conflicts` count (Story 53.2's `SyncConflictRepository`, reused
+   * — no new conflict plumbing). `token_state` is 'present' once the
+   * engine connector has persisted a cursor, else 'resync-pending' (the
+   * next run will be a full resync — this store cannot distinguish
+   * "never synced" from "cleared after an expired-token resync", both of
+   * which correctly resolve to the same next action).
+   *
+   * Story 53.6 Patch J (health honesty): `last_sync` is now the
+   * `AppleSyncTokenStore`'s own "last fully successful run" completion
+   * marker, NOT `MAX(sync_status.updated_at)` — that column is stamped by
+   * the cutover MIGRATION itself (and by every base-snapshot write), so
+   * before any real engine run it wrongly reported "just synced" for a
+   * connector that has never actually run.
+   */
+  async getSyncHealth(): Promise<ServiceResult<AppleSyncHealth>> {
+    const tokenStore = new AppleSyncTokenStore(this.settingsAsTokenPort());
+    return getAppleSyncHealth({
+      loadToken: () => tokenStore.load(),
+      loadLastSyncCompletedAt: () => tokenStore.loadLastSyncCompletedAt(),
+      countOpenConflicts: () =>
+        this.syncConflictRepo.listOpen({ source: 'apple' }).length,
+      countQuarantined: () => this.syncStatusRepo.countQuarantined('apple'),
+    });
+  }
+
+  /**
+   * Un-quarantine poison item(s) so the next engine run retries them (Story
+   * 53.7 Task 5.4). Clears `sync_status.quarantined_at`/`failure_count` via
+   * `SyncStatusRepository.clearQuarantine()` -- the SAME reset the engine's
+   * own success path uses (`resetFailure`) -- for one `ident`, or every
+   * currently-quarantined ident when none is given. This only lifts the
+   * quarantine flag; it does not itself trigger a sync run (the next poll /
+   * watch / manual sync picks the un-quarantined ident back up).
+   *
+   * Review P3(a): clearing quarantine alone cannot recover a REMOTE-origin
+   * dropped delta -- the connector's cursor already advanced past the failed
+   * remote event when the item was quarantined, so a plain incremental run
+   * would never re-see it. When anything was actually cleared, ALSO clear
+   * the persisted `AppleSyncTokenStore` cursor so the NEXT engine run takes
+   * the proven empty-token -> full-resync path (AC5 semantics,
+   * `composeAppleSyncEngine`'s `ensureCutoverForcesFreshResync` companion
+   * behaviour) and re-delivers every remote record, including the one that
+   * triggered quarantine. Skipped when nothing was actually quarantined
+   * (`cleared === 0`) -- a no-op retry must not force an unrelated resync.
+   *
+   * Review P3(b): `cleared` is now the REAL count of rows the UPDATE
+   * touched (`SyncStatusRepository.clearQuarantine`'s return value), not
+   * `targets.length` -- passing an `ident` that was never quarantined
+   * previously reported `cleared: 1` even though nothing changed.
+   */
+  async retryQuarantined(
+    ident?: string
+  ): Promise<ServiceResult<{ cleared: number }>> {
+    try {
+      const targets = ident
+        ? [ident]
+        : [...this.syncStatusRepo.getQuarantined('apple')];
+      let cleared = 0;
+      for (const target of targets) {
+        cleared += this.syncStatusRepo.clearQuarantine('apple', target);
+      }
+      if (cleared > 0) {
+        await new AppleSyncTokenStore(this.settingsAsTokenPort()).clear();
+      }
+      return { success: true, data: { cleared } };
+    } catch (error) {
+      logger.error('Failed to retry quarantined Apple sync item(s)', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        ident,
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * Open Apple `sync_conflicts` (Story 53.2's `SyncConflictRepository`),
+   * for the conflict-review UI. Story 53.6 Patch G (AC4/AC6): the health
+   * readout counts these same `sync_conflicts` rows, but
+   * `macContacts:getConflicts` previously read `apple_sync_state` rows with
+   * `status = 'conflict'` — a status only the deleted
+   * `MacContactsChangeDetector` ever wrote, so the review list was always
+   * empty while the readout showed a non-zero count. Re-pointed to the same
+   * source of truth the readout uses.
+   */
+  async getOpenSyncConflicts(): Promise<ServiceResult<SyncConflict[]>> {
+    try {
+      const conflicts = this.syncConflictRepo.listOpen({ source: 'apple' });
+      return { success: true, data: conflicts };
+    } catch (error) {
+      logger.error('Failed to load open Apple sync conflicts', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /** Narrow settings port for `AppleSyncTokenStore` — degrades to "no
+   * token" when settingsService hasn't been injected (never throws). */
+  private settingsAsTokenPort(): AppleSyncTokenSettingsPort {
+    const settings = this.settingsService;
+    if (!settings) {
+      return {
+        getSetting: async () => ({ success: false }),
+        setSetting: async () => ({ success: false }),
+      };
+    }
+    return settings as unknown as AppleSyncTokenSettingsPort;
   }
 }

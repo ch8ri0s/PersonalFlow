@@ -6,7 +6,7 @@
 
 import { logger } from '../../../../utils/logger';
 import type { Entity } from '../../EntityService.types';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import {
   MergeHistoryRepository,
   type MergeHistory,

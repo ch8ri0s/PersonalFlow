@@ -27,6 +27,7 @@
 import type { Entity } from '../../../../types/kg';
 import type {
   DeduplicationStrategy,
+  NormalizedEntity,
   NormalizedEntityWithDedupeKeys,
   SimilarityScore,
   FieldWeights,
@@ -34,12 +35,14 @@ import type {
 import {
   normalizePhone,
   normalizeCompanyName,
-  generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../../utils/helpers/blockingKeys';
 import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
+  generateDedupeKey,
 } from '../../../../utils/hashUtils';
+import { normalizeLinkedInUrlOrNull } from '../../../../shared/linkedin/normalizeUrl';
 import {
   EmailNormalizer,
   NameNormalizer,
@@ -57,7 +60,7 @@ import * as fuzz from 'fuzzball';
 function doubleMetaphone(str: string): [string, string] {
   if (!str) return ['', ''];
 
-  const input = str.toUpperCase().replace(/[^A-Z]/g, '');
+  const input = str.toUpperCase().replaceAll(/[^A-Z]/g, '');
   if (!input) return ['', ''];
 
   let primary = '';
@@ -397,6 +400,7 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
           email: emailAddress,
           phone: phoneNumber,
           last_name: properties.last_name,
+          linkedin_url: properties.linkedin_url,
         },
       },
       'Contact'
@@ -448,10 +452,17 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
     const normalizedEmails = this.emailNormalizer.normalizeAllUnique(allEmails);
     const normalizedPhones = this.phoneNormalizer.normalizeAllUnique(allPhones);
 
+    // Story 50.2: hash the canonical LinkedIn URL (same computation as
+    // DedupeKeyService so both key-generation paths agree).
+    const canonicalUrl = properties.linkedin_url
+      ? normalizeLinkedInUrlOrNull(String(properties.linkedin_url))
+      : null;
+
     return {
       primary_key: generatePrimaryDedupeKey(normalizedEmail, normalizedPhone),
       email_keys: generateDedupeKeys(normalizedEmails),
       phone_keys: generateDedupeKeys(normalizedPhones),
+      linkedin_url_key: canonicalUrl ? generateDedupeKey(canonicalUrl) : '',
       generated_at: new Date().toISOString(),
     };
   }
@@ -566,6 +577,28 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
   /**
    * Calculate similarity between two contact entities
    *
+   * Thin wrapper: normalizes both raw entities (including hash-based dedupe
+   * key generation) and delegates the actual scoring to
+   * `calculateSimilarityFromNormalized`. Callers that already hold
+   * normalized entities (e.g. the Comparison pipeline stage, which receives
+   * entities the Preprocessing stage already normalized) should call
+   * `calculateSimilarityFromNormalized` directly to avoid repeating
+   * normalization work per pair.
+   *
+   * @param entity1 - First contact entity
+   * @param entity2 - Second contact entity
+   * @returns Similarity score with field breakdown
+   */
+  calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
+    return this.calculateSimilarityFromNormalized(
+      this.normalizeEntity(entity1),
+      this.normalizeEntity(entity2)
+    );
+  }
+
+  /**
+   * Calculate similarity between two ALREADY-normalized contact entities.
+   *
    * Uses a 3-step approach for name matching:
    * 1. Fuzzy matching (Jaro-Winkler) - catches typos like "Fedrer" vs "Federer"
    * 2. Phonetic matching (Double Metaphone) - catches "Stephen" vs "Steven"
@@ -576,17 +609,21 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
    * - Fuzzy matching for company names
    * - Weighted average for overall score
    *
-   * @param entity1 - First contact entity
-   * @param entity2 - Second contact entity
+   * Does NOT re-normalize and does NOT regenerate dedupe keys (SHA-256
+   * hashes) — both inputs are expected to already carry `normalizedFields`
+   * from the Preprocessing stage.
+   *
+   * @param normalized1 - First already-normalized contact entity
+   * @param normalized2 - Second already-normalized contact entity
    * @returns Similarity score with field breakdown
    *
    * Note: Multi-field similarity calculation with various algorithms
    */
   // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
-  calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
-    const normalized1 = this.normalizeEntity(entity1);
-    const normalized2 = this.normalizeEntity(entity2);
-
+  calculateSimilarityFromNormalized(
+    normalized1: NormalizedEntity,
+    normalized2: NormalizedEntity
+  ): SimilarityScore {
     const fieldScores: Record<string, number> = {};
     let weightedSum = 0;
     let totalWeight = 0;
@@ -785,6 +822,7 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
           email: emailAddress,
           phone: phoneNumber,
           last_name: properties.last_name,
+          linkedin_url: properties.linkedin_url,
         },
       },
       'Contact'

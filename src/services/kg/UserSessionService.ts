@@ -22,7 +22,7 @@
 
 import * as crypto from 'node:crypto';
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { SessionEntity, SessionOptions } from './UserService.types';
 import {
   filterActiveSessions,

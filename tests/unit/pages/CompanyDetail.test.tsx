@@ -9,7 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import CompanyDetail from '../../../src/renderer/src/pages/CompanyDetail';
-import type { Company, Note } from '../../../src/renderer/src/types/entities';
+import type { Company } from '../../../src/renderer/src/types/entities';
 import type { ContactWithEmployment } from '../../../src/renderer/src/hooks/domain/useCompanyDetail';
 
 // Mock navigate function
@@ -268,15 +268,6 @@ const createMockContact = (
   ...overrides,
 });
 
-const createMockNote = (overrides: Partial<Note> = {}): Note => ({
-  id: 'note-789',
-  type: 'Note',
-  content: 'Great partnership opportunity discussed in Q4 meeting.',
-  created_at: '2024-01-20T10:00:00Z',
-  updated_at: '2024-01-20T10:00:00Z',
-  ...overrides,
-});
-
 describe('CompanyDetail Page', () => {
   const user = userEvent.setup();
 
@@ -497,11 +488,25 @@ describe('CompanyDetail Page', () => {
       expect(screen.getByTestId('contact-contact-2')).toBeInTheDocument();
     });
 
-    it('should fetch notes via has_note relationships', async () => {
+    it('should fetch notes via the contact:getNotes handler', async () => {
       const mockCompany = createMockCompany();
-      const mockNotes = [
-        createMockNote({ id: 'note-1', content: 'Note 1' }),
-        createMockNote({ id: 'note-2', content: 'Note 2' }),
+      // Backend shape: note fields nested in properties, snake_case
+      // timestamps on the entity row (the IPC client camelizes them).
+      const mockNoteEntities = [
+        {
+          id: 'note-1',
+          type: 'Note',
+          properties: { title: 'Note 1', content: 'Note 1 body' },
+          created_at: '2024-01-20T10:00:00Z',
+          updated_at: '2024-01-20T10:00:00Z',
+        },
+        {
+          id: 'note-2',
+          type: 'Note',
+          properties: { title: 'Note 2', content: 'Note 2 body' },
+          created_at: '2024-01-21T10:00:00Z',
+          updated_at: '2024-01-21T10:00:00Z',
+        },
       ];
 
       window.kg.entity.get = vi.fn().mockResolvedValue({
@@ -509,30 +514,23 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.invoke = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
-      });
-
-      const mockTraverse = vi.fn().mockImplementation((companyId, options) => {
-        if (
-          options.relation_type === 'has_note' &&
-          options.direction === 'outgoing'
-        ) {
-          return Promise.resolve({ success: true, data: mockNotes });
+      const mockInvoke = vi.fn().mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          return Promise.resolve({ success: true, data: mockNoteEntities });
         }
-        return Promise.resolve({ success: true, data: [] });
+        return Promise.resolve({
+          success: true,
+          data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+        });
       });
-
-      window.kg.relation.traverse = mockTraverse;
+      window.kg.invoke = mockInvoke;
 
       renderCompanyDetail();
 
       await waitFor(() => {
-        expect(mockTraverse).toHaveBeenCalledWith('company-123', {
-          depth: 1,
-          relation_type: 'has_note',
-          direction: 'outgoing',
+        // contactClient transforms params to snake_case
+        expect(mockInvoke).toHaveBeenCalledWith('contact:getNotes', {
+          contact_id: 'company-123',
         });
       });
 
@@ -666,9 +664,19 @@ describe('CompanyDetail Page', () => {
 
     it('should show notes count in Notes tab', async () => {
       const mockCompany = createMockCompany();
-      const mockNotes = [
-        createMockNote({ id: 'note-1' }),
-        createMockNote({ id: 'note-2' }),
+      const mockNoteEntities = [
+        {
+          id: 'note-1',
+          type: 'Note',
+          properties: { title: 'First', content: 'First note' },
+          created_at: '2024-01-20T10:00:00Z',
+        },
+        {
+          id: 'note-2',
+          type: 'Note',
+          properties: { title: 'Second', content: 'Second note' },
+          created_at: '2024-01-21T10:00:00Z',
+        },
       ];
 
       window.kg.entity.get = vi.fn().mockResolvedValue({
@@ -676,19 +684,15 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.invoke = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
-      });
-
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'has_note') {
-            return Promise.resolve({ success: true, data: mockNotes });
-          }
-          return Promise.resolve({ success: true, data: [] });
+      window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          return Promise.resolve({ success: true, data: mockNoteEntities });
+        }
+        return Promise.resolve({
+          success: true,
+          data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
         });
+      });
 
       renderCompanyDetail();
 
@@ -1217,22 +1221,18 @@ describe('CompanyDetail Page', () => {
         data: mockCompany,
       });
 
-      window.kg.invoke = vi.fn().mockResolvedValue({
-        success: true,
-        data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
-      });
-
-      window.kg.relation.traverse = vi
-        .fn()
-        .mockImplementation((companyId, options) => {
-          if (options.relation_type === 'has_note') {
-            return Promise.resolve({
-              success: false,
-              error: 'Failed to fetch notes',
-            });
-          }
-          return Promise.resolve({ success: true, data: [] });
+      window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
+        if (channel === 'contact:getNotes') {
+          return Promise.resolve({
+            success: false,
+            error: 'Failed to fetch notes',
+          });
+        }
+        return Promise.resolve({
+          success: true,
+          data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
         });
+      });
 
       renderCompanyDetail();
 

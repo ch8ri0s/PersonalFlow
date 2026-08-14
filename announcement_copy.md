@@ -77,9 +77,9 @@ PersonalFLOW — a private, local-first CRM built on a knowledge graph. Designed
 
 ## Notes
 
-- **Visual**: Attach `personalflow_teaser_linkedin.png` (static) or `personalflow_teaser.gif` (animated) to LinkedIn and the main tweet
+- **Visual**: Attach `assets/personalflow_teaser_linkedin.png` (static) or `assets/personalflow_teaser.gif` (animated) to LinkedIn and the main tweet
 - **Animated GIF**: cycles through Graph view (3350 nodes), Companies view (978 orgs), and Onboarding — eye-catching on feeds
 - **LinkedIn**: longer personal format works well — birthday angle + personal kids line creates authenticity
 - **Twitter/X**: thread gives 3 shots at engagement; single tweet is a punchy fallback
-- **Reddit**: use `personalflow_teaser_reddit.png` (1200x628)
-- **Product Hunt**: use `personalflow_teaser_producthunt.png` (1270x760) when ready
+- **Reddit**: use `assets/personalflow_teaser_reddit.png` (1200x628)
+- **Product Hunt**: use `assets/personalflow_teaser_producthunt.png` (1270x760) when ready

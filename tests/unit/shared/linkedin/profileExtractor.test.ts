@@ -22,6 +22,7 @@ import {
   LINKEDIN_PROFILE_SELECTORS,
   cleanLinkedInUrl,
   extractProfileFields,
+  extractProfileContentBlob,
   parseHeadline,
   splitName,
   type ProfileFieldKey,
@@ -45,6 +46,40 @@ function loadFixture(htmlBody: string): void {
     document.body.appendChild(document.importNode(node, true));
   }
 }
+
+describe('extractProfileContentBlob (P2 — rich content capture)', () => {
+  it('captures the main column text (about + experience) as one blob', () => {
+    loadFixture(`
+      <div class="scaffold-layout__main">
+        <section><h2>About</h2><p>Builder of local-first software.</p></section>
+        <section data-section="experience">
+          <h2>Experience</h2>
+          <div>Staff Engineer · Acme Corp · 2021 - Present</div>
+          <div>Senior Engineer · Globex · 2018 - 2021</div>
+        </section>
+      </div>
+      <aside>unrelated sidebar noise</aside>
+    `);
+    const { visibleText } = extractProfileContentBlob();
+    expect(visibleText).toContain('Builder of local-first software');
+    expect(visibleText).toContain('Staff Engineer');
+    expect(visibleText).toContain('Globex');
+    // Scoped to the main column — sidebar noise is excluded.
+    expect(visibleText).not.toContain('sidebar noise');
+  });
+
+  it('caps the blob length to protect the model context window', () => {
+    loadFixture(`<main><p>${'A'.repeat(20_000)}</p></main>`);
+    const { visibleText } = extractProfileContentBlob(5_000);
+    expect(visibleText.length).toBe(5_000);
+  });
+
+  it('falls back to document body when no profile root is present', () => {
+    loadFixture(`<div>Loose profile text without a main container</div>`);
+    const { visibleText } = extractProfileContentBlob();
+    expect(visibleText).toContain('Loose profile text');
+  });
+});
 
 describe('splitName', () => {
   it.each([
@@ -99,6 +134,21 @@ describe('parseHeadline', () => {
     ],
     ['Title, Company', 'Software Engineer, Acme', 'Software Engineer', 'Acme'],
     ['trims surrounding whitespace', '  CEO   at   Acme  ', 'CEO', 'Acme'],
+    // Unpadded separators — LinkedIn headlines are hand-typed. Requiring
+    // " | " dropped both fields for these; see divergence D2 in
+    // profileExtractorParity.test.ts.
+    [
+      'Title|Company (unpadded pipe)',
+      'Chief Technology Officer|Hopper Systems',
+      'Chief Technology Officer',
+      'Hopper Systems',
+    ],
+    [
+      'Title—Company (unpadded em-dash)',
+      'Head of Design—Globex',
+      'Head of Design',
+      'Globex',
+    ],
   ])('parses "%s"', (_label, input, jobTitle, company) => {
     expect(parseHeadline(input)).toEqual({ jobTitle, company });
   });

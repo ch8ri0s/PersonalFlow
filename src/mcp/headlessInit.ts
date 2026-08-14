@@ -9,15 +9,21 @@
  * Story 32.1, refactored in A1.3
  */
 
-import { join, dirname } from 'path';
-import { homedir } from 'os';
-import { existsSync, mkdirSync } from 'fs';
+import { join, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { existsSync, mkdirSync } from 'node:fs';
 import type { ServiceContainer } from './types';
 import type { McpServices } from '../core/composition/types';
 
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { McpAdapter } from '../core/composition/adapters/McpAdapter';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
+import { AuditLogService } from '../services/kg/privacy/AuditLogService';
+import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
+import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
+import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
+import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
 
 /**
  * Resolve the database path from multiple sources.
@@ -51,12 +57,47 @@ export function resolveNotesDir(): string {
  * since ServiceContainer.duplicateDetectionService expects this specific class.
  */
 async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
+  // Story 52.4 Phase 3: mirror the UnifiedDedupMatcher wiring Phase 2 added
+  // for the live pipeline, so the headless MCP path's on-demand scan also
+  // routes through the one-engine Fellegi-Sunter matcher.
+  const aggregationRuleRepo = new AggregationRuleRepository(
+    mcp.infrastructure.db as any
+  );
+  const contactSourceRecordRepo = new ContactSourceRecordRepository(
+    mcp.infrastructure.db as any
+  );
+  const aggregateRecomputeService = new AggregateRecomputeService({
+    ruleRepo: aggregationRuleRepo,
+    sourceRecordRepo: contactSourceRecordRepo,
+  });
+  const aggregationRuleService = new AggregationRuleService({
+    ruleRepo: aggregationRuleRepo,
+    recomputeService: aggregateRecomputeService,
+  });
+  const unifiedDedupMatcher = new UnifiedDedupMatcher({
+    sourceRecordRepo: contactSourceRecordRepo,
+    aggregationRuleService,
+  });
+
   const duplicateDetectionService = new DuplicateDetectionService(
     mcp.infrastructure.db as any,
     mcp.infrastructure.repositoryManager,
-    mcp.kgCore.searchService
+    mcp.kgCore.searchService,
+    unifiedDedupMatcher
   );
   await duplicateDetectionService.initialize();
+
+  // Audit sink for MCP tool invocations (#744). Same service the Settings →
+  // Privacy audit log reads, so agent activity appears alongside imports and
+  // exports rather than in a parallel log of its own.
+  // Not initialize()d on purpose: AuditLogService writes solely through
+  // entityService (already initialized by the composition root) and never
+  // touches `this.db`, so BaseService's connection check would add a
+  // dependency on the db handle's shape for no benefit.
+  const auditLogService = new AuditLogService(
+    mcp.infrastructure.db as any,
+    mcp.kgCore.entityService as any
+  );
 
   return {
     db: mcp.infrastructure.db,
@@ -70,6 +111,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     duplicateDetectionService,
     entityMergeService: mcp.workflows.entityMergeService,
     contactWorkflowService: mcp.workflows.contactWorkflowService,
+    auditLogService,
   };
 }
 

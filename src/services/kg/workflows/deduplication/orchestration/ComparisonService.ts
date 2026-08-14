@@ -15,8 +15,9 @@
  * @module orchestration/ComparisonService
  */
 
+import { setImmediate } from 'node:timers';
 import type { Entity, EntityType } from '../../../../../types/kg';
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type {
   DeduplicationStrategy,
   NormalizedEntity,
@@ -24,14 +25,25 @@ import type {
 } from '../interfaces';
 import type { ContactDeduplicationStrategy } from '../ContactDeduplicationStrategy';
 import type { CompanyDeduplicationStrategy } from '../CompanyDeduplicationStrategy';
+import type { UnifiedDedupMatcher } from '../scoring/UnifiedDedupMatcher';
+import type { ComparisonResult } from './DeduplicationOrchestrator.types';
+
+// ComparisonResult is defined in DeduplicationOrchestrator.types (relocated to
+// break an import cycle) and re-exported here for backward compatibility.
+export type { ComparisonResult };
 
 /**
- * Comparison result with pair and score
+ * Number of pairs processed in `batchCompare` before yielding to the event
+ * loop.
+ *
+ * `batchCompare` runs on the Electron main process. Each pair costs a
+ * handful of string-similarity computations (fuzzball ratios, a bounded
+ * metaphone pass) that are individually sub-millisecond, but a scan with
+ * thousands of candidate pairs can still add up to a long unbroken
+ * main-thread run that blocks all IPC. Yielding every 250 pairs keeps the
+ * process responsive without requiring a worker-thread rewrite.
  */
-export interface ComparisonResult {
-  pair: [NormalizedEntity, NormalizedEntity];
-  score: SimilarityScore;
-}
+const COMPARISON_YIELD_CHUNK_SIZE = 250;
 
 /**
  * Comparison Service for entity similarity calculation
@@ -40,13 +52,46 @@ export interface ComparisonResult {
  * Uses dependency injection for testability.
  */
 export class ComparisonService {
+  /**
+   * @param unifiedMatcher - Story 52.4 Phase 2: when provided, Contact pairs
+   * are scored via `UnifiedDedupMatcher.scoreNormalized` (Fellegi-Sunter)
+   * instead of `ContactDeduplicationStrategy.calculateSimilarityFromNormalized`.
+   * Optional so existing callers/tests that construct `ComparisonService`
+   * directly keep the legacy strategy-based scoring. Company pairs are NEVER
+   * routed through the matcher — `CompanyDeduplicationStrategy` stays the
+   * sole scorer for Company comparisons.
+   */
   constructor(
     private readonly contactStrategy: ContactDeduplicationStrategy,
-    private readonly companyStrategy: CompanyDeduplicationStrategy
+    private readonly companyStrategy: CompanyDeduplicationStrategy,
+    private readonly unifiedMatcher?: UnifiedDedupMatcher
   ) {}
 
   /**
+   * Scores a normalized pair, routing Contact pairs through the injected
+   * `UnifiedDedupMatcher` (if present) and leaving Company pairs on their
+   * existing strategy. The returned `SimilarityScore` shape is identical
+   * either way, so callers (ClusteringService/DuplicateGroupBuilder/etc.)
+   * are unaffected.
+   */
+  private scoreNormalizedPair(
+    strategy: DeduplicationStrategy<Entity>,
+    entity1: NormalizedEntity,
+    entity2: NormalizedEntity,
+    type: EntityType
+  ): SimilarityScore {
+    if (type === 'Contact' && this.unifiedMatcher) {
+      return this.unifiedMatcher.scoreNormalized(entity1, entity2);
+    }
+    return strategy.calculateSimilarityFromNormalized(entity1, entity2);
+  }
+
+  /**
    * Compare two entities and return similarity score
+   *
+   * Both entities are expected to already be normalized (as produced by the
+   * Preprocessing pipeline stage). Scoring reads `normalizedFields` directly
+   * and never re-normalizes or regenerates hash-based dedupe keys.
    *
    * @param entity1 - First normalized entity
    * @param entity2 - Second normalized entity
@@ -75,24 +120,18 @@ export class ComparisonService {
         };
       }
 
-      // Convert normalized entities back to Entity format for strategy
-      const originalEntity1 = entity1.originalEntity;
-      const originalEntity2 = entity2.originalEntity;
-
-      // Ensure original entities exist
-      if (!originalEntity1 || !originalEntity2) {
+      if (!entity1.normalizedFields || !entity2.normalizedFields) {
         return {
           success: false,
-          error: 'Missing original entity data for comparison',
+          error: 'Missing normalized field data for comparison',
           code: 400,
         };
       }
 
-      // Delegate similarity calculation to strategy
-      const score = strategy.calculateSimilarity(
-        originalEntity1,
-        originalEntity2
-      );
+      // Both entities were already normalized by the Preprocessing stage —
+      // score them directly instead of re-normalizing (which would also
+      // regenerate SHA-256 dedupe-key hashes never used by scoring).
+      const score = this.scoreNormalizedPair(strategy, entity1, entity2, type);
 
       return {
         success: true,
@@ -113,20 +152,22 @@ export class ComparisonService {
    *
    * Processes pairs sequentially but with optimized error handling.
    * Continues processing on individual errors rather than failing entirely.
+   * Yields to the event loop every `COMPARISON_YIELD_CHUNK_SIZE` pairs so a
+   * large scan doesn't block IPC/the renderer for its entire duration.
    *
    * @param pairs - Array of entity pairs to compare
    * @param type - Entity type for all pairs
    * @returns ServiceResult with array of ComparisonResult
    *
    * @example
-   * const result = service.batchCompare(candidatePairs, 'Contact');
+   * const result = await service.batchCompare(candidatePairs, 'Contact');
    * const duplicates = result.data.filter(r => r.score.overall > 0.85);
    */
 
-  batchCompare(
+  async batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
     type: EntityType
-  ): ServiceResult<ComparisonResult[]> {
+  ): Promise<ServiceResult<ComparisonResult[]>> {
     try {
       // Handle empty array
       if (pairs.length === 0) {
@@ -151,28 +192,12 @@ export class ComparisonService {
       const results: ComparisonResult[] = [];
       const errors: string[] = [];
 
-      for (const pair of pairs) {
-        try {
-          const [entity1, entity2] = pair;
+      for (let i = 0; i < pairs.length; i++) {
+        this.compareNormalizedPair(strategy, type, pairs[i], results, errors);
 
-          // Ensure original entities exist
-          if (!entity1.originalEntity || !entity2.originalEntity) {
-            errors.push(
-              `Pair (${pair[0].id}, ${pair[1].id}): Missing original entity data`
-            );
-            continue;
-          }
-
-          const score = strategy.calculateSimilarity(
-            entity1.originalEntity,
-            entity2.originalEntity
-          );
-          results.push({ pair, score });
-        } catch (error) {
-          // Log error but continue processing
-          errors.push(
-            `Pair (${pair[0].id}, ${pair[1].id}): ${error instanceof Error ? error.message : String(error)}`
-          );
+        const isLastPair = i === pairs.length - 1;
+        if (!isLastPair && (i + 1) % COMPARISON_YIELD_CHUNK_SIZE === 0) {
+          await new Promise<void>((resolve) => setImmediate(resolve));
         }
       }
 
@@ -192,6 +217,39 @@ export class ComparisonService {
         error: `Batch comparison failed: ${error instanceof Error ? error.message : String(error)}`,
         code: 500,
       };
+    }
+  }
+
+  /**
+   * Score a single pre-normalized pair, appending the result or the error.
+   *
+   * Already normalized by Preprocessing — never re-normalize (or regenerate
+   * dedupe-key hashes) per pair here. Errors are collected, not thrown, so
+   * one bad pair never fails the whole batch.
+   */
+  private compareNormalizedPair(
+    strategy: DeduplicationStrategy<Entity>,
+    type: EntityType,
+    pair: [NormalizedEntity, NormalizedEntity],
+    results: ComparisonResult[],
+    errors: string[]
+  ): void {
+    try {
+      const [entity1, entity2] = pair;
+
+      if (!entity1.normalizedFields || !entity2.normalizedFields) {
+        errors.push(
+          `Pair (${pair[0].id}, ${pair[1].id}): Missing normalized field data`
+        );
+        return;
+      }
+
+      const score = this.scoreNormalizedPair(strategy, entity1, entity2, type);
+      results.push({ pair, score });
+    } catch (error) {
+      errors.push(
+        `Pair (${pair[0].id}, ${pair[1].id}): ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 

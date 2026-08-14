@@ -10,6 +10,107 @@ import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { buildManualSourceRecordInput } from '../../../services/kg/workflows/contactWorkflow/sourceRecordTap';
+
+/**
+ * Best-effort tap: record `entity_field_provenance` rows for a Contact
+ * after its raw `manual` source record was just written (Story 52.5 Phase
+ * B, AC4/AC5). Computes the golden view from the entity's full
+ * `contact_source_records` set so the displayed value and its provenance
+ * row can never disagree. Never throws — swallows all errors so a
+ * provenance-write hiccup never breaks the update return path.
+ */
+function writeFieldProvenance(
+  services: EntityHandlerServices,
+  entityId: string,
+  existingProperties: Record<string, unknown>
+): void {
+  if (!services.fieldProvenanceRepository || !services.survivorshipService)
+    return;
+  try {
+    const records =
+      services.contactSourceRecordRepository?.getByEntity(entityId) ?? [];
+    // Include pins so a pinned field's provenance names the pinned source, not
+    // the un-pinned winner the read overlay would override (Story 52.5 review,
+    // AC4).
+    const pins = services.fieldPinRepository?.getByEntity(entityId) ?? [];
+    const { provenance } = services.survivorshipService.computeGoldenView(
+      entityId,
+      records,
+      { existingProperties, pins }
+    );
+    services.fieldProvenanceRepository.upsertBatch(
+      entityId,
+      provenance.map((p) => ({
+        field: p.field,
+        source: p.source,
+        confidence: p.confidence,
+        set_at: p.setAt,
+      }))
+    );
+  } catch (error) {
+    logger.warn('kg:entity:update: field provenance write failed', {
+      entityId,
+      error: (error as Error).message,
+    });
+  }
+}
+
+/**
+ * Best-effort tap: record a `manual` source-record row for a Contact after
+ * a successful `kg:entity:update` (Story 52.1 Phase B), then delegate to
+ * `writeFieldProvenance` (Story 52.5 Phase B) so the raw record and its
+ * provenance rows are decided together. Never throws — a source-record
+ * write failure must never break the update return path (AC6: zero read
+ * regression). When the source-record write itself fails, the provenance
+ * write is skipped entirely — there's nothing new to compute provenance
+ * from. Extracted to a module-level function to keep the
+ * `kg:entity:update` handler's cognitive complexity in bounds.
+ */
+function writeManualSourceRecord(
+  services: EntityHandlerServices,
+  entity: { type: string },
+  entityId: string,
+  updateData: unknown
+): void {
+  if (!isContact(entity) || !services.contactSourceRecordRepository) return;
+  let mergedPayload: Record<string, unknown>;
+  try {
+    // Accumulate rather than replace: a single-field manual edit must not wipe
+    // fields the user set in an earlier edit. Shallow-merge the patch onto the
+    // existing manual payload (an explicit null in the patch still clears a
+    // field). The manual record is 52.5 survivorship's source of truth for the
+    // `manual` tier, so it must hold every manually-set value. (52.1 review)
+    const existing =
+      services.contactSourceRecordRepository.getByConnectorRemoteId(
+        'manual',
+        entityId
+      );
+    const existingPayload =
+      existing?.payload && typeof existing.payload === 'object'
+        ? (existing.payload as Record<string, unknown>)
+        : {};
+    const patch =
+      updateData && typeof updateData === 'object'
+        ? (updateData as Record<string, unknown>)
+        : {};
+    mergedPayload = { ...existingPayload, ...patch };
+
+    const sourceRecord = buildManualSourceRecordInput(
+      entityId,
+      mergedPayload,
+      Date.now()
+    );
+    services.contactSourceRecordRepository.upsert(sourceRecord, 'manual');
+  } catch (error) {
+    logger.warn('kg:entity:update: source record write failed', {
+      entityId,
+      error: (error as Error).message,
+    });
+    return;
+  }
+  writeFieldProvenance(services, entityId, mergedPayload);
+}
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
@@ -118,6 +219,37 @@ export function registerEntityHandlers(
     },
   });
 
+  // Entity Mark Verified (Story 55.1) — stamp last_verified_at without a
+  // field change. Reuses the already-whitelisted `kg:entity:` prefix.
+  factory.register({
+    channel: 'kg:entity:markVerified',
+    schema: schemas.entity.markVerified,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      const result = await services.kgEntityService.markVerified(params.id);
+
+      // Broadcast so open list/detail views refresh the freshness state.
+      // Only on success — a not-found must not masquerade as a change.
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.id,
+        });
+      }
+
+      return result;
+    },
+  });
+
   // Entity Update
   factory.register({
     channel: 'kg:entity:update',
@@ -189,6 +321,16 @@ export function registerEntityHandlers(
             });
           }
         }
+        // Story 52.1 Phase B — raw source-record tap. A manual field edit
+        // on a Contact records a `manual` connector row in the raw
+        // source-record layer. Write happens BEFORE the kg:change
+        // broadcast, mirroring the observation write above.
+        writeManualSourceRecord(
+          services,
+          entityResult.data,
+          params.id,
+          params.data
+        );
         // System-wide kg:change emit (Story 44.2 deferred-work P1).
         // entityResult.data.type carries the canonical PascalCase form;
         // the helper lowercases for the renderer cache contract.

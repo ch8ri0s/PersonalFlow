@@ -10,8 +10,17 @@
  */
 export interface VectorSearchResult {
   id: string;
-  distance: number; // L2 distance (lower is more similar)
-  similarity?: number; // Optional similarity score (0-1, higher is more similar)
+  /**
+   * Cosine similarity in [0, 1]. Formula: 1 − distance/2
+   * where distance is sqlite-vec cosine distance ∈ [0, 2].
+   * 1 = identical, 0 = maximally dissimilar.
+   */
+  similarity: number;
+  /**
+   * @deprecated Cosine distance ∈ [0, 2]. Available for one release for
+   * backward compat. Do not derive thresholds from this value — use similarity.
+   */
+  distance?: number;
 }
 
 /**
@@ -21,7 +30,17 @@ export interface VectorSearchOptions {
   /** Maximum number of results to return */
   limit?: number;
 
-  /** Distance threshold - only return results with distance < threshold */
+  /**
+   * Inclusive lower bound on cosine similarity in [0, 1].
+   * Converted internally to a distance threshold: 2*(1−threshold).
+   * Preferred over distanceThreshold.
+   */
+  similarityThreshold?: number;
+
+  /**
+   * @deprecated Use similarityThreshold. Will be removed in the next major release.
+   * Cosine distance upper bound ∈ [0, 2].
+   */
   distanceThreshold?: number;
 
   /** Entity type filter (e.g., 'Contact', 'Company') */

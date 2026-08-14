@@ -25,12 +25,12 @@
 import fs from 'node:fs';
 import * as path from 'node:path';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { DatabaseEncryptionService } from '../../database/security/DatabaseEncryptionService';
-import { paths } from '../../../electron/appSetup';
+import { paths } from '../../../config/applicationPaths';
 import { AppSettingsService } from './appSettings/AppSettingsService';
 import { UserPreferencesService } from './preferences/UserPreferencesService';
 import { GdprConsentService } from './gdpr/GdprConsentService';
@@ -57,6 +57,8 @@ export interface DatabaseInfo {
   file_size_bytes: number;
   last_modified: string;
   mcp_server_path?: string;
+  /** Ready-to-paste mcp.json snippet, rendered in the main process (#737). */
+  mcp_config_json?: string;
 }
 
 export interface EncryptionStatus {
@@ -333,7 +335,8 @@ export class SettingsServiceFacade extends BaseService {
    */
   async getDatabaseInfo(
     dbPath: string,
-    mcpServerPath?: string
+    mcpServerPath?: string,
+    mcpConfigJson?: string
   ): Promise<ServiceResult<DatabaseInfo>> {
     return safeExecute(
       async () => {
@@ -353,6 +356,10 @@ export class SettingsServiceFacade extends BaseService {
           file_size_bytes: stats.size,
           last_modified: stats.mtime.toISOString(),
           ...(mcpServerPath ? { mcp_server_path: mcpServerPath } : {}),
+          // Rendered in the main process so the settings UI never rebuilds a
+          // path or command of its own (#737). Flat string, not a nested
+          // object, so the preload key transform cannot drop fields.
+          ...(mcpConfigJson ? { mcp_config_json: mcpConfigJson } : {}),
         };
       },
       { service: this.serviceName, operation: 'getDatabaseInfo' }

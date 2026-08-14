@@ -1,0 +1,49 @@
+# Services — Backend Conventions
+
+Backend layer: `snake_case` for all properties, parameters, and object keys (the preload layer transforms to camelCase for the renderer). Full naming guide: `/docs/04-specification/patterns/naming-conventions.md`.
+
+## Service architecture (what actually exists)
+
+Facade services + specialized sub-services — the old "7 Facades" model is **DEAD**; don't implement from docs that mention it.
+
+- Facades: `kg/EntityServiceFacade.ts`, `kg/RelationshipServiceFacade.ts`, `kg/SearchServiceFacade.ts`, `kg/IntelligenceServiceFacade.ts`
+- Plain services: `kg/SettingsService.ts`, `kg/UserService.ts`, `kg/AIWorkflowService.ts`
+- Specialized: `kg/workflows/` (incl. `deduplication/`, `merge/`), `kg/integrations/`, `kg/intelligence/`, `kg/transformers/` — enumerate, don't trust lists
+- KG-layer specifics (dedup thresholds, merge/provenance split, prompts): `kg/CLAUDE.md`
+
+```typescript
+// Production code — type-only imports (avoid circular deps)
+import type { Entity, EntityType } from './kg/EntityService.types';
+// Tests — import the facade
+import { EntityService } from './kg/EntityServiceFacade';
+```
+
+## Non-obvious rules (violations fail silently)
+
+**`ServiceResult.data` is NOT a discriminated union** — `.data` stays `T | undefined` even after `if (!result.success) return;`. Always guard `|| !data` and hoist before spreading.
+
+**Mutations must broadcast** — any write path that bypasses `dataService.query` (merge, undo, importers, plugins) leaves live views stale. Emit `kg:change` via `broadcastKgChange()` with **lowercase** `entityType`. Typo'd payload fields are dropped silently.
+
+**Data access goes through repositories** (`src/repositories/`), not direct DB calls from services.
+
+## Error types
+
+| Error                | When                    |
+| -------------------- | ----------------------- |
+| EntityNotFoundError  | Entity doesn't exist    |
+| ValidationError      | Invalid input data      |
+| DuplicateEntityError | Entity already exists   |
+| RelationError        | Relationship constraint |
+| DatabaseError        | SQLite errors           |
+
+Throw from services; handlers convert to `ServiceResult` errors.
+
+## Testing services
+
+Unit tests colocate under `__tests__/` (mocked deps, vitest `node` project). Integration tests live in `tests/integration/` (REAL SQLite, `node-db` project) and **do not run on PR CI** — see `tests/CLAUDE.md`. Test data uses `snake_case`.
+
+## Troubleshooting
+
+- **SQLITE_CORRUPT** (dev): `rm ~/Library/Application\ Support/PersonalFlow/database-dev.db && npm run migration:up`
+- **SQLITE_LOCKED**: use the singleton — `DatabaseManager.getInstance()`
+- **Ollama connection failed**: falls back to Transformers.js automatically

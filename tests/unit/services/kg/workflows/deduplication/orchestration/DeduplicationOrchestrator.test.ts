@@ -18,6 +18,7 @@ import { MatchingService } from '../../../../../../../src/services/kg/workflows/
 import { ClusteringService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ClusteringService';
 import { ContactDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
 import { CompanyDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import { DEFAULT_DEDUP_CONFIG } from '../../../../../../../src/services/kg/workflows/deduplication/config/DeduplicationConfig';
 import type { Entity } from '../../../../../../../src/types/kg';
 
 describe('DeduplicationOrchestrator', () => {
@@ -627,7 +628,12 @@ describe('DeduplicationOrchestrator', () => {
       expect(
         result.data!.stageMetrics.matching.pairsMatched
       ).toBeGreaterThanOrEqual(0);
-      expect(result.data!.stageMetrics.matching.threshold).toBe(0.8);
+      // Story 52.4 Phase 2 (AC2): the orchestrator's default threshold now
+      // traces to the single `DeduplicationConfig.thresholds.reviewThreshold`
+      // source (0.65) — the old divergent 0.8 literal was removed.
+      expect(result.data!.stageMetrics.matching.threshold).toBe(
+        DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold
+      );
 
       // Clustering metrics
       expect(
@@ -734,6 +740,46 @@ describe('DeduplicationOrchestrator', () => {
       expect(result.success).toBe(true);
       // Should have limited to 5 pairs
       expect(result.data!.totalComparisons).toBe(5);
+    });
+
+    it('should surface truncation (audit finding #3) when candidate pairs exceed maxCandidates', async () => {
+      // 10 entities without blocking = C(10,2) = 45 possible pairs
+      const entities: Entity[] = Array.from({ length: 10 }, (_, i) => ({
+        id: `c${i}`,
+        type: 'Contact',
+        properties: { email: `user${i}@example.com` },
+      }));
+
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        maxCandidates: 5,
+        useBlocking: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.truncated).toBe(true);
+      expect(result.data!.droppedPairs).toBe(45 - 5);
+      expect(result.data!.stageMetrics.blocking.truncated).toBe(true);
+      expect(result.data!.stageMetrics.blocking.droppedPairs).toBe(45 - 5);
+    });
+
+    it('should not report truncation when candidate pairs are within maxCandidates', async () => {
+      const entities: Entity[] = Array.from({ length: 4 }, (_, i) => ({
+        id: `c${i}`,
+        type: 'Contact',
+        properties: { email: `user${i}@example.com` },
+      }));
+
+      // 4 entities without blocking = C(4,2) = 6 pairs, well under the cap
+      const result = await orchestrator.deduplicate(entities, 'Contact', {
+        maxCandidates: 1000,
+        useBlocking: false,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.truncated).toBe(false);
+      expect(result.data!.droppedPairs).toBe(0);
+      expect(result.data!.stageMetrics.blocking.truncated).toBe(false);
+      expect(result.data!.stageMetrics.blocking.droppedPairs).toBe(0);
     });
   });
 

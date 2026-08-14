@@ -111,9 +111,32 @@ export class CompanyRelationManager {
     industry?: string,
     userId?: string
   ): Promise<Entity | null> {
+    const { entity } = await this.findOrCreateCompanyDetailed(
+      companyName,
+      industry,
+      userId
+    );
+    return entity;
+  }
+
+  /**
+   * Like {@link findOrCreateCompany} but also reports whether the company was
+   * NEWLY created (vs an existing exact match was reused). Callers that need to
+   * broadcast a `kg:change` for a freshly-minted Company entity (e.g. the
+   * career-history backfill) read the `created` flag; the plain
+   * `findOrCreateCompany` wrapper preserves the original entity-only contract.
+   */
+  async findOrCreateCompanyDetailed(
+    companyName: string,
+    industry?: string,
+    userId?: string
+  ): Promise<{ entity: Entity | null; created: boolean }> {
     const normalized = this.normalizeCompanyName(companyName);
 
-    const findOrCreate = async (): Promise<Entity | null> => {
+    const findOrCreate = async (): Promise<{
+      entity: Entity | null;
+      created: boolean;
+    }> => {
       const searchResult = await this.searchService.searchByName(
         normalized,
         'Company'
@@ -138,7 +161,7 @@ export class CompanyRelationManager {
               companyId: exactMatches[0].id,
             });
           }
-          return exactMatches[0];
+          return { entity: exactMatches[0], created: false };
         }
 
         logger.info('No exact company match found, creating new', {
@@ -161,14 +184,14 @@ export class CompanyRelationManager {
           companyName: normalized,
           companyId: result.data.id,
         });
-        return result.data;
+        return { entity: result.data, created: true };
       }
 
       logger.error('Failed to create company', {
         companyName: normalized,
         error: result.error,
       });
-      return null;
+      return { entity: null, created: false };
     };
 
     // Wrap in transaction to prevent TOCTOU duplicate creation
@@ -193,13 +216,27 @@ export class CompanyRelationManager {
     company: Entity,
     options: {
       jobTitle?: string;
-      startDate?: string;
+      // `null` = explicitly dateless (store NULL start, review D2); omit/undefined
+      // keeps the legacy "default to now()" behavior for callers like Story 1.8.
+      startDate?: string | null;
       userId?: string;
       endDate?: string;
       isCurrent?: boolean;
+      // Review D3: provenance carried onto the relation itself (not just an
+      // observation). Optional — omit for the legacy default.
+      source?: string;
+      confidence?: number;
     } = {}
   ): Promise<Relation | null> {
-    const { jobTitle, startDate, userId, endDate, isCurrent } = options;
+    const {
+      jobTitle,
+      startDate,
+      userId,
+      endDate,
+      isCurrent,
+      source,
+      confidence,
+    } = options;
     // Determine is_current value
     // Story 1.8 AC #3: If endDate is set and isCurrent not explicitly true, set is_current = false
     let isCurrentValue = isCurrent ?? true;
@@ -221,10 +258,15 @@ export class CompanyRelationManager {
         type: 'works_at',
         properties: {
           title: jobTitle || '',
-          start_date: startDate || new Date().toISOString(),
+          start_date:
+            startDate === null
+              ? undefined
+              : startDate || new Date().toISOString(),
           end_date: isCurrentValue ? undefined : endDate,
           is_current: isCurrentValue,
         },
+        source,
+        confidence,
         userId,
       });
 

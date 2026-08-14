@@ -9,8 +9,8 @@ import type {
 import {
   normalizeCompanyName,
   normalizeDomain,
-  generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../../utils/helpers/blockingKeys';
 import { DEFAULT_DEDUP_CONFIG } from './config/DeduplicationConfig';
 import * as fuzz from 'fuzzball';
 
@@ -89,12 +89,31 @@ export class CompanyDeduplicationStrategy implements DeduplicationStrategy<Entit
 
   /**
    * Calculate similarity between two companies
+   *
+   * Thin wrapper: normalizes both raw entities and delegates the actual
+   * scoring to `calculateSimilarityFromNormalized`. Callers that already
+   * hold normalized entities (e.g. the Comparison pipeline stage) should
+   * call `calculateSimilarityFromNormalized` directly to avoid repeating
+   * normalization work per pair.
    */
 
   calculateSimilarity(entity1: Entity, entity2: Entity): SimilarityScore {
-    const norm1 = this.normalizeEntity(entity1);
-    const norm2 = this.normalizeEntity(entity2);
+    return this.calculateSimilarityFromNormalized(
+      this.normalizeEntity(entity1),
+      this.normalizeEntity(entity2)
+    );
+  }
 
+  /**
+   * Calculate similarity between two ALREADY-normalized company entities.
+   *
+   * Does NOT re-normalize — both inputs are expected to already carry
+   * `normalizedFields` from the Preprocessing stage.
+   */
+  calculateSimilarityFromNormalized(
+    norm1: NormalizedEntity,
+    norm2: NormalizedEntity
+  ): SimilarityScore {
     const fieldScores: Record<string, number> = {};
 
     // Domain comparison (exact match after normalization)

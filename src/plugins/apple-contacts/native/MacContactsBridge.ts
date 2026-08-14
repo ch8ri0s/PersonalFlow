@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
-import path from 'path';
-import fs from 'fs';
-import { randomUUID } from 'crypto';
+import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
+import {
+  emptyChanges,
+  fetchChangesWithFallback,
+  parseHelperChangeResult,
+  type HelperChangeResult,
+  type MacContactsChanges,
+} from './helpers/change-history';
 
-export interface MacContactsStatus {
-  platform: NodeJS.Platform;
-  supported: boolean;
-  authorized: boolean;
-  connected: boolean;
-  permission?: 'authorized' | 'denied' | 'restricted' | 'notDetermined';
-  error?: string;
-}
+import type {
+  MacContactsStatus,
+  MacContactRecord,
+} from './MacContactsBridge.types';
 
-export interface MacContactRecord {
-  id: string;
-  first_name?: string;
-  last_name?: string;
-  organization?: string;
-  job_title?: string;
-  methods?: Array<{
-    method_type: 'email' | 'phone' | 'address' | 'social' | 'meeting';
-    subtype?: string | null;
-    value: string;
-    is_primary?: boolean;
-  }>;
-}
+export type {
+  MacContactsStatus,
+  MacContactRecord,
+} from './MacContactsBridge.types';
+
+// Change-history wire types + mapping live in ./helpers/change-history
+// (pinned to the Swift helper's ChangeResult/ChangeEvent structs).
+export type {
+  MacContactsChangeEvent,
+  MacContactsChanges,
+} from './helpers/change-history';
 
 interface RpcRequest {
   id: string;
@@ -62,7 +63,7 @@ export class MacContactsBridge {
 
   private enabled = false;
   private helper?: ChildProcessWithoutNullStreams;
-  private pending = new Map<
+  private readonly pending = new Map<
     string,
     { resolve: (v: any) => void; reject: (e: any) => void }
   >();
@@ -393,72 +394,103 @@ export class MacContactsBridge {
   async getById(id: string): Promise<MacContactRecord | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
-      const rec = await this.call<MacContactRecord>('getById', { id });
-      return rec || null;
+      return (await this.call<MacContactRecord>('getById', { id })) || null;
     } catch {
       return null;
     }
   }
 
-  async getChanges(sinceToken?: string): Promise<{
-    contacts: MacContactRecord[];
-    deletes: string[];
-    nextToken?: string;
-  }> {
-    if (!(await this.getStatus()).authorized)
-      return { contacts: [], deletes: [] };
-    try {
-      const result = await this.call<{
-        contacts: MacContactRecord[];
-        deletes: string[];
-        nextToken?: string;
-      }>('getChanges', { sinceToken });
-      return result || { contacts: [], deletes: [] };
-    } catch {
-      return { contacts: [], deletes: [] };
-    }
+  /**
+   * Fetch contact changes from the Swift helper.
+   *
+   * Wire contract (source of truth: `handleGetChanges` in
+   * native/mac/ContactsHelper/Sources/main.swift):
+   * - Request param is `token` (base64 archived CNChangeHistory token).
+   *   No/empty token makes the helper perform a full sync.
+   * - Response carries the NEW token in `token` (not `nextToken`), plus
+   *   `full_sync`, `changes` (incremental) and `contacts` (full sync).
+   *
+   * If the helper rejects an incremental request (expired/invalid token,
+   * `CNChangeHistoryFetchRequest` unavailable on the OS), retry once without
+   * a token so the helper answers with a clean full resync.
+   */
+  async getChanges(sinceToken?: string): Promise<MacContactsChanges> {
+    if (!(await this.getStatus()).authorized) return emptyChanges();
+    return fetchChangesWithFallback({
+      fetch: (token) => this.fetchChanges(token),
+      sinceToken,
+    });
   }
 
-  // New write capabilities for two-way sync
-  async create(
-    contact: Omit<MacContactRecord, 'id'>
-  ): Promise<MacContactRecord | null> {
+  /** Single RPC round-trip for getChanges; maps the helper payload to the normalized shape. */
+  private async fetchChanges(sinceToken?: string): Promise<MacContactsChanges> {
+    const raw = await this.call<HelperChangeResult>(
+      'getChanges',
+      // Helper reads params["token"] — nil/empty means full sync.
+      sinceToken ? { token: sinceToken } : undefined
+    );
+    return parseHelperChangeResult(raw);
+  }
+
+  // New write capabilities for two-way sync. `options.transactionAuthor`
+  // (Story 53.5 AC3) is forwarded to the Swift helper, which sets
+  // `CNSaveRequest.transactionAuthor` when present -- write-side echo
+  // suppression, paired with the 53.4 fetch-side
+  // `excludedTransactionAuthors`. Optional/additive: existing callers that
+  // don't pass it keep the prior (untagged) behavior.
+  // Shared authorized-guard + RPC + error-logging for the write methods; null
+  // on unauthorized/failure so each caller maps its own fallback. DRYs the
+  // triplicated boilerplate to keep this file within max-lines after the merge.
+  private async authorizedWrite<T>(
+    method: RpcRequest['method'],
+    params: Record<string, unknown>,
+    failMessage: string,
+    logContext: Record<string, unknown> = {}
+  ): Promise<T | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
-      const created = await this.call<MacContactRecord>('create', { contact });
-      return created || null;
+      return (await this.call<T>(method, params)) || null;
     } catch (error) {
-      logger.error('Failed to create Apple Contact', { error });
+      logger.error(failMessage, { ...logContext, error });
       return null;
     }
+  }
+
+  async create(
+    contact: Omit<MacContactRecord, 'id'>,
+    options?: { transactionAuthor?: string }
+  ): Promise<MacContactRecord | null> {
+    return this.authorizedWrite<MacContactRecord>(
+      'create',
+      { contact, transactionAuthor: options?.transactionAuthor },
+      'Failed to create Apple Contact'
+    );
   }
 
   async update(
     id: string,
-    contact: Partial<MacContactRecord>
+    contact: Partial<MacContactRecord>,
+    options?: { transactionAuthor?: string }
   ): Promise<MacContactRecord | null> {
-    if (!(await this.getStatus()).authorized) return null;
-    try {
-      const updated = await this.call<MacContactRecord>('update', {
-        id,
-        fields: contact,
-      });
-      return updated || null;
-    } catch (error) {
-      logger.error('Failed to update Apple Contact', { id, error });
-      return null;
-    }
+    return this.authorizedWrite<MacContactRecord>(
+      'update',
+      { id, fields: contact, transactionAuthor: options?.transactionAuthor },
+      'Failed to update Apple Contact',
+      { id }
+    );
   }
 
-  async delete(id: string): Promise<boolean> {
-    if (!(await this.getStatus()).authorized) return false;
-    try {
-      const result = await this.call<{ success: boolean }>('delete', { id });
-      return result?.success || false;
-    } catch (error) {
-      logger.error('Failed to delete Apple Contact', { id, error });
-      return false;
-    }
+  async delete(
+    id: string,
+    options?: { transactionAuthor?: string }
+  ): Promise<boolean> {
+    const result = await this.authorizedWrite<{ success: boolean }>(
+      'delete',
+      { id, transactionAuthor: options?.transactionAuthor },
+      'Failed to delete Apple Contact',
+      { id }
+    );
+    return result?.success || false;
   }
 
   async bulkImport(params?: {

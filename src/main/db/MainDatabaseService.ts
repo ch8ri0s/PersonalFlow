@@ -14,7 +14,7 @@ import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { SecurityValidator } from '../../utils/securityValidation';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
-import { performance } from 'perf_hooks';
+import { performance } from 'node:perf_hooks';
 import {
   shouldMigrateToEncrypted,
   performEncryptionMigration,
@@ -416,6 +416,13 @@ export class MainDatabaseService implements IDatabaseAccess {
       logger.error('Database run error', error as Error);
       throw error;
     }
+  }
+
+  // Execute one or more statements with no result set (DDL / batch). Runs the
+  // whole string at once (not statement-cached); errors propagate to the caller.
+  exec(sql: string): void {
+    if (!this._db) throw new Error('Database not initialized');
+    this._db.exec(sql);
   }
 
   async all(sql: string, params?: any[]): Promise<any[]> {

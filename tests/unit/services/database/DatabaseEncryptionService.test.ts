@@ -34,8 +34,8 @@ vi.mock('electron', () => ({
   },
 }));
 
-// Mock appSetup paths (required by SecureStorageService constructor)
-vi.mock('../../../../src/electron/appSetup', () => ({
+// Mock application paths (required by SecureStorageService constructor)
+vi.mock('../../../../src/config/applicationPaths', () => ({
   paths: {
     encryptionKeyPath: '/tmp/test-personalflow/.encryption.key',
     dbPath: '/tmp/test-personalflow/database.db',

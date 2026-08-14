@@ -10,7 +10,7 @@
  * Storage limits: Max 100 entries to prevent unbounded growth.
  */
 import { DatabaseService } from '../../services/BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import { logger } from '../../utils/logger';

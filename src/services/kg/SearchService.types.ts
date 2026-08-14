@@ -8,10 +8,42 @@
  * @module SearchService.types
  */
 
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService.types';
-import type { SearchServiceFacade } from './SearchServiceFacade';
+import type { RequestContext } from '../../types/RequestContext';
+
+// ── Network / path / degree result types. Canonical home is this leaf module;
+// the search services and repositories that produce them re-import from here.
+export interface PathResult {
+  path: string[];
+  relations: Relation[];
+  found: boolean;
+}
+
+export interface ConnectionDegreeStats {
+  degree1: number;
+  degree2: number;
+  degree3: number;
+}
+
+export interface DegreeConnection {
+  entity: Entity;
+  degree: 1 | 2 | 3;
+  viaEntities: Entity[];
+  viaRelations: string[];
+}
+
+export interface DegreeConnectionResult {
+  connections: DegreeConnection[];
+  total: number;
+  hasMore: boolean;
+}
+
+export interface DegreeConnectionOptions {
+  limit: number;
+  offset: number;
+}
 
 // VectorService types (to be replaced by TransformersService)
 export interface VectorSearchResult {
@@ -45,6 +77,24 @@ export interface SearchOptions {
 export interface SemanticSearchOptions extends SearchOptions {
   use_embeddings?: boolean;
   similarity_threshold?: number;
+}
+
+export interface HybridSearchOptions {
+  query: string;
+  entity_types?: EntityType[];
+  top_k?: number; // default 5
+  candidate_multiplier?: number; // default 3
+  rrf_k?: number; // default 60
+  heading_boost?: number; // default 0.05
+  mmr_lambda?: number; // default 0.7
+  similarity_threshold?: number; // applied to vector candidates only
+}
+
+export interface HybridSearchResult<T = Entity> extends SearchResult<T> {
+  score: number; // normalised to [0, 1]
+  bm25_rank?: number; // 1-indexed; undefined if not in BM25 results
+  vector_rank?: number; // 1-indexed; undefined if not in vector results
+  boosted_terms?: string[]; // query terms that triggered name-match boost
 }
 
 export interface DuplicateSearchOptions {
@@ -97,23 +147,130 @@ export interface CompanyDashboardItem {
 }
 
 /**
- * Canonical SearchService type — aliases to the production facade.
+ * SearchService — structural public contract for SearchServiceFacade.
  *
- * Earlier this file declared a separate `SearchService` interface that drifted
- * from `SearchServiceFacade`'s actual surface (missing `quickSearch`,
- * `getConnectionDegrees`, `getConnectionsByDegree`, `findAllPaths`; mismatched
- * arities on `searchByName`/`semanticSearch`/`fullTextSearch`/`findByEmail`/
- * `findByPhone`/`findDuplicates`; finder return types differed `Entity | null`
- * vs `Entity[]`).
- *
- * Aliasing eliminates the drift and makes the facade the single source of
- * truth, mirroring the `EntityService = EntityServiceFacade` alias landed in
- * Phase 1.3 (PR #266). Nothing implemented or mocked the prior interface.
- *
- * Import this for type annotations on `SearchService` references; the alias
- * preserves all existing `import { SearchService } from '...'` consumer paths.
+ * A hand-written interface (not a `= SearchServiceFacade` class alias) so this
+ * module stays a dependency leaf and does not import the facade — that alias
+ * was a load-bearing edge in a large services/repositories/types import cycle.
+ * Drift is prevented structurally: `SearchServiceFacade implements
+ * SearchService`, so the build fails if the facade stops satisfying it. The
+ * interface is the subset of the facade surface typed consumers rely on.
  */
-export type SearchService = SearchServiceFacade;
+export interface SearchService {
+  // Inherited from BaseService
+  initialize(): Promise<void>;
+  isInitialized(): boolean;
+  getServiceName(): string;
+  shutdown(): Promise<void>;
+
+  clearStatementCache(): void;
+  search(
+    options: SearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<SearchResult[]>>;
+  semanticSearch(
+    options: SemanticSearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<SearchResult[]>>;
+  hybridSearch(
+    options: HybridSearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<HybridSearchResult[]>>;
+  findByProperty(
+    entity_type: EntityType,
+    property_path: string,
+    value: any,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>>;
+  findByEmail(
+    email: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>>;
+  findByPhone(
+    phone: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>>;
+  findCompanyByDomain(domain: string): Promise<ServiceResult<Entity[]>>;
+  findDuplicates(
+    options: DuplicateSearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<SearchResult[]>>;
+  getEntityNetwork(
+    entityId: string,
+    depth?: number,
+    relationTypes?: string[]
+  ): Promise<ServiceResult<EntityNetwork>>;
+  fullTextSearch(
+    query: string,
+    entityTypes?: EntityType[]
+  ): Promise<ServiceResult<SearchResult[]>>;
+  searchEntities(
+    query: EntityQuery,
+    context?: RequestContext
+  ): Promise<ServiceResult<Entity[]>>;
+  searchByName(
+    name: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<Entity[]>>;
+  searchByExactName(
+    firstName: string,
+    lastName: string,
+    entityType?: EntityType
+  ): Promise<ServiceResult<Entity[]>>;
+  getCompanyDashboard(
+    options?: CompanyDashboardOptions
+  ): Promise<ServiceResult<CompanyDashboardItem[]>>;
+  findVectorDuplicates(
+    entityType: EntityType,
+    properties: Record<string, any>,
+    threshold: number,
+    maxResults: number
+  ): Promise<SearchResult[]>;
+  findDuplicateContacts(
+    contactData: Record<string, any>,
+    threshold: number,
+    maxResults: number
+  ): Promise<SearchResult[]>;
+  createSearchTextFromProperties(
+    entityType: EntityType,
+    properties: Record<string, any>
+  ): string;
+  identifyMatchingFields(
+    props1: Record<string, any>,
+    props2: Record<string, any>
+  ): string[];
+  vectorSemanticSearch(options: SemanticSearchOptions): Promise<SearchResult[]>;
+  clearPathCache(): void;
+  invalidatePathCacheForEntity(entityId: string): void;
+  getPathCacheStats(): { size: number; maxSize: number };
+  findAllPaths(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number,
+    maxPaths?: number,
+    timeoutMs?: number
+  ): Promise<
+    ServiceResult<{
+      paths: Array<{ path: string[]; relations: Relation[] }>;
+      found: boolean;
+      totalPathsFound: number;
+    }>
+  >;
+  findPath(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number,
+    timeoutMs?: number
+  ): Promise<ServiceResult<PathResult>>;
+  getConnectionDegrees(
+    entityId: string
+  ): Promise<ServiceResult<ConnectionDegreeStats>>;
+  getConnectionsByDegree(
+    entityId: string,
+    degree: 2 | 3,
+    options: DegreeConnectionOptions
+  ): Promise<ServiceResult<DegreeConnectionResult>>;
+}
 
 /**
  * EntityQuery — query DSL consumed by EntitySearchService.searchByQuery and

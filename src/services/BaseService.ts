@@ -26,6 +26,25 @@ import { withRetry, RETRY_PRESETS } from '../utils/retry';
 type DbParam = IDatabaseAccess | DatabaseServiceType;
 
 /**
+ * Extract a string|number `code` field from a thrown error if present.
+ *
+ * Duck-typed: error classes that want their `code` propagated through
+ * `BaseService.handleError` declare a `readonly code` property of type
+ * `string | number`. Other shapes (boolean, object, null, undefined) are
+ * silently dropped — the resulting `ServiceResult` simply has no `code` key.
+ *
+ * See `docs/05-implementation/2026-05-27-baseservice-code-propagation/`
+ * for the contract this implements.
+ */
+function readErrorCode(error: Error): string | number | undefined {
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' || typeof code === 'number') {
+    return code;
+  }
+  return undefined;
+}
+
+/**
  * Abstract base class for all services
  * Provides common initialization patterns and error handling
  * Eliminates code duplication across service implementations
@@ -321,10 +340,13 @@ export abstract class BaseService {
       ...additionalContext,
     });
 
+    const errorCode = readErrorCode(error);
+
     return {
       success: false,
       data: null as T,
       error: error.message,
+      ...(errorCode === undefined ? {} : { code: errorCode }),
       metadata: {
         requestId: context.requestId,
         service: this.serviceName,
@@ -423,10 +445,13 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        // Single-hop canonical prepare (LRU-cached) — no raw better-sqlite3
+        // handle. Kept synchronous so the many inheriting services are unchanged.
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.all(...params);
       },
       params
@@ -440,10 +465,11 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.get(...params) || null;
       },
       params
@@ -460,10 +486,11 @@ export abstract class DatabaseService extends BaseService {
     const result = monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.run(...params);
       },
       params

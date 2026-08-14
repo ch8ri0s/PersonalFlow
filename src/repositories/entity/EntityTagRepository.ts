@@ -7,7 +7,7 @@
  */
 
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
-import type { Entity } from '../interfaces/IEntityRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 
@@ -43,6 +43,45 @@ export class EntityTagRepository extends BaseEntitySliceRepository {
     `;
 
     const rows = this.executeQuery<any>(sql, [limit]);
+    return rows.map((row) => ({
+      ...mapRowToEntity(row),
+      usage_count: row.usage_count,
+    }));
+  }
+
+  /**
+   * Search Tag entities by name (case-insensitive substring match).
+   * Used by the tag:search handler.
+   *
+   * Distinct from `getTagsWithUsageCount`, which is a usage-ranked listing
+   * capped at a page size: resolving a tag name through that listing silently
+   * fails for any tag outside the window, which is the bug this query exists
+   * to avoid. Exact matches are ordered first so a caller looking for one
+   * specific tag finds it at the head of the list.
+   */
+  searchTagsByName(options: {
+    query: string;
+    limit?: number;
+  }): Array<Entity & { usage_count: number }> {
+    const limit = options.limit ?? 50;
+    const query = options.query.trim();
+
+    const sql = `
+      SELECT e.id, e.type, e.name, e.properties, e.is_current,
+             e.created_at, e.updated_at,
+             COUNT(r.id) as usage_count
+      FROM entities e
+      LEFT JOIN relations r ON r.to_entity_id = e.id
+        AND r.relation_type = 'tagged_with' AND r.is_current = 1
+      WHERE e.type = 'Tag' AND e.is_current = 1
+        AND LOWER(e.name) LIKE LOWER(?)
+      GROUP BY e.id
+      ORDER BY CASE WHEN LOWER(e.name) = LOWER(?) THEN 0 ELSE 1 END,
+               usage_count DESC
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<any>(sql, [`%${query}%`, query, limit]);
     return rows.map((row) => ({
       ...mapRowToEntity(row),
       usage_count: row.usage_count,

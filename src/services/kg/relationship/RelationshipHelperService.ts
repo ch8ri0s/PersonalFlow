@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
@@ -24,7 +24,7 @@ interface RelationshipToMerge {
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipHelperService extends BaseService {
-  private crudService: RelationshipCRUDService;
+  private readonly crudService: RelationshipCRUDService;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipHelperService', db as any);
@@ -369,13 +369,14 @@ export class RelationshipHelperService extends BaseService {
     }
 
     try {
-      const db = this.db!.db;
-      if (!db) {
-        throw new Error('Database not initialized');
-      }
-
-      const transaction = db.transaction(() => {
-        const stmt = db.prepare(`
+      // Canonical IDatabaseAccess transaction + single-hop prepare — no raw
+      // better-sqlite3 handle. withTransaction runs the callback synchronously
+      // inside a transaction, matching the prior db.transaction() semantics.
+      // (withTransaction/prepare live on IDatabaseAccess, not the legacy half of
+      // the DbParam union; this.db is always the IDatabaseAccess impl at runtime.)
+      const idb = this.db as IDatabaseAccess;
+      idb.withTransaction(() => {
+        const stmt = idb.prepare(`
           INSERT INTO relations (
             id, from_entity_id, to_entity_id, relation_type,
             properties, confidence, source,
@@ -401,7 +402,6 @@ export class RelationshipHelperService extends BaseService {
         }
       });
 
-      transaction();
       return toCreate.length;
     } catch (error) {
       errors.push(
@@ -482,9 +482,36 @@ export class RelationshipHelperService extends BaseService {
           relation_type: 'works_at',
         });
 
+        // A stint is current when properties.is_current is true or absent —
+        // only an explicit `false` marks it historical.
         const existingCurrent = existingResult.data?.find(
-          (r) => !r.properties?.is_current || r.properties?.is_current !== false
+          (r) => r.properties?.is_current !== false
         );
+
+        // Same company: graceful no-op — update the position only if the
+        // payload carries a change, otherwise return the existing stint
+        // untouched. Avoids INSERTing a second active works_at row for the
+        // same (from, to, type), which would violate the
+        // idx_relations_unique_active partial UNIQUE index.
+        if (existingCurrent?.to_entity_id === newCompanyId) {
+          const currentPosition = existingCurrent.properties?.position;
+          if (jobTitle !== undefined && jobTitle !== currentPosition) {
+            const updateResult = await this.crudService.updateRelation(
+              existingCurrent.id,
+              {
+                properties: {
+                  ...existingCurrent.properties,
+                  position: jobTitle,
+                },
+              }
+            );
+            if (!updateResult.data) {
+              throw new Error('Failed to update existing works_at relation');
+            }
+            return { historical: undefined, current: updateResult.data };
+          }
+          return { historical: undefined, current: existingCurrent };
+        }
 
         let historical: Relation | undefined;
 
@@ -573,10 +600,6 @@ export class RelationshipHelperService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
@@ -598,8 +621,8 @@ export class RelationshipHelperService extends BaseService {
         .join(' UNION ALL ');
 
       const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-      const stmt = db.prepare(queries);
-      const rows = stmt.all(...params) as any[];
+      // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+      const rows = await this.db!.all(queries, params);
 
       // Add to set
       for (const row of rows) {

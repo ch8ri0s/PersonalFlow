@@ -26,10 +26,14 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../../../types/kg';
 import { logger } from '../../../utils/logger';
+import { ContactRelationRepository } from '../../../repositories/ContactRelationRepository';
+import type { HydrationRow } from '../../../repositories/ContactRelationRepository';
+
+export type { HydrationRow };
 
 /**
  * Hydrated email structure
@@ -100,25 +104,16 @@ export interface HydrationOptions {
 }
 
 /**
- * Row type for the hydration query result
- */
-interface HydrationRow {
-  contact_id: string;
-  relation_type: string;
-  relation_properties: string | null;
-  entity_id: string;
-  entity_name: string | null;
-  entity_properties: string | null;
-}
-
-/**
  * Contact Hydration Service
  *
  * Batch hydration of contacts with their related emails and phones
  */
 export class ContactHydrationService extends BaseService {
+  private readonly contactRelationRepository: ContactRelationRepository;
+
   constructor(db: IDatabaseAccess) {
     super('ContactHydrationService', db as any);
+    this.contactRelationRepository = new ContactRelationRepository(db);
   }
 
   /**
@@ -323,38 +318,21 @@ export class ContactHydrationService extends BaseService {
     includeCompany: boolean = true,
     includeMeetingIds: boolean = true
   ): Promise<Map<string, ContactRelationsMap>> {
-    // Build relation type filter
+    // Build relation type filter (bare strings, bound as parameters)
     const relationTypes: string[] = [];
-    if (includeEmails) relationTypes.push("'has_email'");
-    if (includePhones) relationTypes.push("'has_phone'");
-    if (includeCompany) relationTypes.push("'works_at'");
-    if (includeMeetingIds) relationTypes.push("'has_meeting_id'");
+    if (includeEmails) relationTypes.push('has_email');
+    if (includePhones) relationTypes.push('has_phone');
+    if (includeCompany) relationTypes.push('works_at');
+    if (includeMeetingIds) relationTypes.push('has_meeting_id');
 
     if (relationTypes.length === 0) {
       return new Map();
     }
 
-    // Build query with proper placeholders
-    const placeholders = contactIds.map(() => '?').join(',');
-    const sql = `
-      SELECT
-        r.from_entity_id as contact_id,
-        r.relation_type,
-        r.properties as relation_properties,
-        e.id as entity_id,
-        e.name as entity_name,
-        e.properties as entity_properties
-      FROM relations r
-      INNER JOIN entities e ON r.to_entity_id = e.id
-      WHERE r.from_entity_id IN (${placeholders})
-        AND r.relation_type IN (${relationTypes.join(',')})
-        AND r.deleted_at IS NULL
-        AND e.is_current = 1
-        AND e.deleted_at IS NULL
-      ORDER BY r.from_entity_id, r.relation_type, r.created_at DESC
-    `;
-
-    const rows = await this.executeRawQuery<HydrationRow>(sql, contactIds);
+    const rows = this.contactRelationRepository.findHydrationRowsForContacts(
+      contactIds,
+      relationTypes
+    );
 
     // Build lookup map
     const relationMap = new Map<string, ContactRelationsMap>();
@@ -494,23 +472,15 @@ export class ContactHydrationService extends BaseService {
       contactRelations.company = {
         id: row.entity_id,
         name: (row.entity_name || entityProps.name || '') as string,
-        position: (relationProps.position || relationProps.job_title) as
-          | string
-          | undefined,
+        // Fix (export-drift train): the canonical writer stores the job
+        // title under `title` (CompanyRelationManager); `position` and
+        // `job_title` are legacy keys kept as fallbacks for old rows.
+        position: (relationProps.title ||
+          relationProps.position ||
+          relationProps.job_title) as string | undefined,
         is_current: true,
       };
     }
-  }
-
-  /**
-   * Execute raw SQL query
-   */
-  private async executeRawQuery<R>(sql: string, params: any[]): Promise<R[]> {
-    if (!this.db?.db?.prepare) {
-      throw new Error('Database not available');
-    }
-    const stmt = this.db.db.prepare(sql);
-    return stmt.all(...params) as R[];
   }
 
   /**

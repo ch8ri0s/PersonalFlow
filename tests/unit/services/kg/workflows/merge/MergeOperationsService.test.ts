@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MergeOperationsService } from '../../../../../../src/services/kg/workflows/merge/MergeOperationsService';
 import type { ServiceResult } from '../../../../../../src/types/services';
 import type { Relation } from '../../../../../../src/services/kg/RelationshipService.types';
+import type { Entity } from '../../../../../../src/services/kg/EntityService.types';
 
 // Mock relationship service
 function createMockRelationshipService() {
@@ -27,10 +28,9 @@ function createMockRelationshipService() {
         _direction: 'incoming' | 'outgoing' | 'both'
       ): Promise<ServiceResult<Relation[]>> => {
         const entityRelations = relations.filter(
-          (r) =>
-            r.from_entity_id === entityId || r.to_entity_id === entityId
+          (r) => r.from_entity_id === entityId || r.to_entity_id === entityId
         );
-        return { data: entityRelations, error: null };
+        return { success: true, data: entityRelations };
       }
     ),
 
@@ -40,7 +40,7 @@ function createMockRelationshipService() {
         _to: string,
         _type: string
       ): Promise<ServiceResult<boolean>> => {
-        return { data: false, error: null };
+        return { success: true, data: false };
       }
     ),
 
@@ -59,12 +59,12 @@ function createMockRelationshipService() {
           properties: options.properties,
           is_current: true,
         };
-        return { data: newRelation, error: null };
+        return { success: true, data: newRelation };
       }
     ),
 
     deleteRelation: vi.fn(async (_id: string): Promise<ServiceResult<void>> => {
-      return { data: undefined, error: null };
+      return { success: true, data: undefined };
     }),
 
     updateRelation: vi.fn(
@@ -76,7 +76,7 @@ function createMockRelationshipService() {
         if (relation) {
           Object.assign(relation, updates);
         }
-        return { data: relation || null, error: null };
+        return { success: true, data: relation || null };
       }
     ),
   };
@@ -395,6 +395,205 @@ describe('MergeOperationsService', () => {
       expect(result.data!.transferred_count).toBe(2);
       expect(result.data!.transferred_email_ids).toContain('email-dup1');
       expect(result.data!.transferred_email_ids).toContain('email-dup2');
+    });
+  });
+
+  describe('failure paths (merge atomicity)', () => {
+    const representativeId = 'contact-rep';
+    const duplicateId = 'contact-dup1';
+    const emailRelation = {
+      id: 'rel-1',
+      from_entity_id: duplicateId,
+      to_entity_id: 'email-1',
+      relation_type: 'has_email',
+      properties: { value: 'john@example.com' },
+      is_current: true,
+    };
+
+    it('does not delete the original relation when re-create fails (selective merge)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'insert failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to transfer relation rel-1/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete of the original relation (selective merge)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.deleteRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'delete failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to delete original relation rel-1/);
+    });
+
+    it('does not delete the original relation when re-create fails (transferEntityRelations)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'insert failed',
+      });
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to transfer relation rel-1/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete of an unselected relation', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.deleteRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'delete failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          [], // email NOT selected -> delete path
+          []
+        )
+      ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
+    });
+  });
+});
+
+/**
+ * mergeProperties — the method the source-of-truth map names as the authority
+ * for stored merge VALUES (it wins over GoldenRecordBuilder's provenance rows).
+ * The fills-only guard and the strict confidence comparison are each one
+ * character away from silent, irreversible data loss on every auto-merge, so
+ * these tests pin the exact surviving value per strategy rather than "a merge
+ * happened".
+ */
+describe('MergeOperationsService.mergeProperties', () => {
+  let service: MergeOperationsService;
+
+  const entity = (
+    id: string,
+    properties: Record<string, unknown>,
+    confidence?: number
+  ): Entity =>
+    ({
+      id,
+      type: 'Contact',
+      name: id,
+      properties,
+      ...(confidence === undefined ? {} : { confidence }),
+    }) as unknown as Entity;
+
+  beforeEach(() => {
+    // relationshipService is unused by mergeProperties; a bare stub suffices.
+    service = new MergeOperationsService({} as unknown as never);
+  });
+
+  describe("strategy 'properties' (fills-only)", () => {
+    it('keeps the primary value and never overwrites it from a duplicate', () => {
+      const primary = entity('primary', { email: 'a@x.com' });
+      const duplicate = entity('dup', {
+        email: 'b@x.com',
+        phone: '+41790000000',
+      });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      // Primary's existing value survives; the empty phone is filled in.
+      expect(merged.email).toBe('a@x.com');
+      expect(merged.phone).toBe('+41790000000');
+    });
+
+    it('fills a field that is empty-string on the primary', () => {
+      const primary = entity('primary', { email: '' });
+      const duplicate = entity('dup', { email: 'b@x.com' });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      expect(merged.email).toBe('b@x.com');
+    });
+  });
+
+  describe("strategy 'confidence'", () => {
+    it('overwrites with the duplicate only when its confidence is strictly higher', () => {
+      const primary = entity('primary', { email: 'a@x.com' }, 0.5);
+      const duplicate = entity('dup', { email: 'b@x.com' }, 0.9);
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      expect(merged.email).toBe('b@x.com');
+    });
+
+    it('keeps the primary value on an equal-confidence tie (strict > guard)', () => {
+      const primary = entity('primary', { email: 'a@x.com' }, 0.8);
+      const duplicate = entity('dup', { email: 'b@x.com' }, 0.8);
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      // A `>`→`>=` regression would let equal-confidence duplicates clobber
+      // the primary non-deterministically.
+      expect(merged.email).toBe('a@x.com');
+    });
+  });
+
+  describe('customProperties (FieldSelections map)', () => {
+    it("resolves a value that is an entity ID to that entity's field value", () => {
+      const primary = entity('primary', { email: 'a@x.com' });
+      const duplicate = entity('dup', { email: 'b@x.com' });
+
+      // Selecting the duplicate's id for `email` must pull the duplicate's
+      // actual email, not store the literal id string.
+      const merged = service.mergeProperties(primary, [duplicate], 'manual', {
+        email: duplicate.id,
+      });
+
+      expect(merged.email).toBe('b@x.com');
+    });
+
+    it('uses a non-entity-ID value as a literal', () => {
+      const primary = entity('primary', { nickname: 'Bobby' });
+      const duplicate = entity('dup', {});
+
+      const merged = service.mergeProperties(primary, [duplicate], 'manual', {
+        nickname: 'Rob',
+      });
+
+      expect(merged.nickname).toBe('Rob');
     });
   });
 });

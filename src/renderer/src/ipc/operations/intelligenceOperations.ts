@@ -17,6 +17,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { EngagementSuggestion } from '../../components/intelligence/types/connectionRecommendationTypes';
 
 // =============================================================================
 // Intelligence Direct Operations (window.kg.intelligence.*)
@@ -27,6 +28,15 @@ import type { ServiceResult } from '../createIPCClient';
  * These provide AI text generation, entity extraction, embedding generation,
  * and queue management for asynchronous AI tasks.
  */
+/** Story 56.3 — outcome counts of a career-history backfill. */
+export interface CareerBackfillResult {
+  created: number;
+  skipped: number;
+  conflicts: number;
+  skippedCurrent: number;
+  skippedNoCompany: number;
+}
+
 export interface IntelligenceDirectOperations {
   /**
    * Generate text using the local AI model
@@ -36,6 +46,24 @@ export interface IntelligenceDirectOperations {
     prompt: string,
     options?: Record<string, unknown>
   ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Story 56.3 — persist extracted experiences[] as dated works_at history.
+   * Uses: window.kg.intelligence.backfillCareerHistory
+   */
+  backfillCareerHistory: (params: {
+    contact_id: string;
+    experiences: Array<{
+      company: string;
+      title?: string;
+      start_date?: string;
+      end_date?: string;
+      is_current?: boolean;
+      location?: string;
+    }>;
+    source?: string;
+    confidence?: number;
+  }) => Promise<ServiceResult<CareerBackfillResult>>;
 
   /**
    * Enrich an entity with AI-generated data
@@ -170,87 +198,13 @@ export interface IntelligenceDirectOperations {
  */
 export interface RelationshipIntelligenceOperations {
   /**
-   * Get overall network health metrics
-   * Channel: relationship:getNetworkHealth
-   */
-  getNetworkHealth: (params: {
-    userId?: string;
-    includeSegments?: boolean;
-    includeRecommendations?: boolean;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get network trends over time
-   * Channel: relationship:getNetworkTrends
-   */
-  getNetworkTrends: (params: {
-    userId?: string;
-    timeframe?: string;
-    granularity?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get the network graph for visualization
-   * Channel: relationship:getNetworkGraph
-   */
-  getNetworkGraph: (params: {
-    contactId?: string;
-    depth?: number;
-    includeCompanies?: boolean;
-    minStrength?: number;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get influence metrics for a specific contact
-   * Channel: relationship:getInfluenceMetrics
-   */
-  getInfluenceMetrics: (contactId: string) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get influence benchmark data for a contact
-   * Channel: relationship:getInfluenceBenchmark
-   */
-  getInfluenceBenchmark: (contactId: string) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get connection recommendations
-   * Channel: relationship:getConnectionRecommendations
-   */
-  getConnectionRecommendations: (params: {
-    contactId?: string;
-    limit?: number;
-    criteria?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
    * Get engagement suggestions for maintaining relationships
    * Channel: relationship:getEngagementSuggestions
    */
   getEngagementSuggestions: (params: {
     limit?: number;
     urgency?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Update the status of a recommendation
-   * Channel: relationship:updateRecommendationStatus
-   */
-  updateRecommendationStatus: (params: {
-    recommendationId: string;
-    status: string;
-    timestamp?: string;
-  }) => Promise<ServiceResult<unknown>>;
-
-  /**
-   * Get interaction timeline for a contact
-   * Channel: relationship:getInteractionTimeline
-   */
-  getInteractionTimeline: (params: {
-    contactId: string;
-    startDate?: string;
-    endDate?: string;
-    interactionTypes?: string[];
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<EngagementSuggestion[]>>;
 }
 
 // =============================================================================

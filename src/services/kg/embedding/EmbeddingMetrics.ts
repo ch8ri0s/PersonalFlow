@@ -37,7 +37,7 @@ export async function getFailedEmbeddings(
     return repoEntities.map((e) => ({
       ...e,
       deleted_at: null,
-    })) as unknown as Entity[];
+    }));
   } catch (error) {
     logger.error('Failed to get failed embeddings', error as Error);
     return [];

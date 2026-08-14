@@ -4,22 +4,31 @@
  *
  * Tests the collapsible graph sidebar component including:
  * - Collapsed state rendering with compact stats
- * - Expanded state rendering with full stats, view mode selector, degree selector, network stats
+ * - Expanded state rendering with full stats, view mode selector, network stats
  * - View mode selector dispatches setGraphViewMode
- * - Degree selector dispatches setGraphDegrees
  * - Collapse/expand button interactions
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { GraphSidebar } from '../GraphSidebar';
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
 
-const mockSetGraphDegrees = vi.fn();
 const mockSetGraphViewMode = vi.fn();
+const mockSwitchToClassic = vi.fn();
+const mockNavigate = vi.fn();
+
+vi.mock('react-router-dom', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>(
+      'react-router-dom'
+    );
+  return { ...actual, useNavigate: () => mockNavigate };
+});
 
 const DEFAULT_GRAPH_STATS = {
   nodeCount: 42,
@@ -32,10 +41,7 @@ const DEFAULT_GRAPH_STATS = {
 };
 
 let mockGraphModeState = {
-  degrees: 2,
   graphViewMode: 'workRelationships' as string,
-  selectedRelations: [] as string[],
-  selectedTags: [] as string[],
   graphStats: { ...DEFAULT_GRAPH_STATS },
 };
 
@@ -43,16 +49,12 @@ vi.mock('../../../stores/uiStore', () => ({
   useUIStore: vi.fn((selector: (state: any) => any) => {
     const state = {
       graphMode: mockGraphModeState,
-      setGraphDegrees: mockSetGraphDegrees,
       setGraphViewMode: mockSetGraphViewMode,
+      switchToClassic: mockSwitchToClassic,
     };
     return typeof selector === 'function' ? selector(state) : state;
   }),
   selectGraphMode: (state: any) => state.graphMode,
-}));
-
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('../../../hooks', () => ({
@@ -93,8 +95,28 @@ vi.mock('../components', () => ({
       P{isDev && <span data-testid={`${fallbackPrefix}-dev-badge`}>DEV</span>}
     </div>
   ),
-  BrandMark: () => <div data-testid="brand-mark">P</div>,
-  BrandLockup: () => <div data-testid="brand-lockup">PersonalFLOW</div>,
+  BrandMark: () => (
+    <div data-testid="graph-sidebar-logo">
+      <button
+        data-testid="graph-sidebar-expand-button"
+        aria-label="graphMode.sidebar.expand"
+      />
+    </div>
+  ),
+  BrandLockup: () => (
+    <div data-testid="graph-sidebar-logo">
+      <span>Personal</span>
+      <span>FLOW</span>
+      <div>
+        <span>graphMode.sidebar.title</span>
+        <span>graphMode.sidebar.subtitle</span>
+      </div>
+      <button
+        data-testid="graph-sidebar-collapse-button"
+        aria-label="graphMode.sidebar.collapse"
+      />
+    </div>
+  ),
   useDarkModeShadow: () =>
     '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)',
 }));
@@ -122,7 +144,11 @@ const defaultProps = {
 
 function renderGraphSidebar(overrides: Partial<typeof defaultProps> = {}) {
   const props = { ...defaultProps, ...overrides };
-  return render(<GraphSidebar {...props} />);
+  return render(
+    <MemoryRouter>
+      <GraphSidebar {...props} />
+    </MemoryRouter>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -133,10 +159,7 @@ describe('GraphSidebar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGraphModeState = {
-      degrees: 2,
       graphViewMode: 'workRelationships',
-      selectedRelations: [],
-      selectedTags: [],
       graphStats: {
         ...DEFAULT_GRAPH_STATS,
         entityTypeCounts: { ...DEFAULT_GRAPH_STATS.entityTypeCounts },
@@ -186,9 +209,19 @@ describe('GraphSidebar', () => {
       expect(edgeSection).toHaveTextContent('graphMode.sidebar.links');
     });
 
-    it('renders the brand mark', () => {
+    it('renders the sidebar logo', () => {
       renderGraphSidebar({ collapsed: true });
-      expect(screen.getByTestId('brand-mark')).toBeInTheDocument();
+      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
+    });
+
+    it('renders the expand button with proper aria-label', () => {
+      renderGraphSidebar({ collapsed: true });
+      const expandBtn = screen.getByTestId('graph-sidebar-expand-button');
+      expect(expandBtn).toBeInTheDocument();
+      expect(expandBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.expand'
+      );
     });
 
     it('renders with updated stats when graphStats change', () => {
@@ -202,6 +235,13 @@ describe('GraphSidebar', () => {
       expect(screen.getByTestId('graph-sidebar-edge-count')).toHaveTextContent(
         '200'
       );
+    });
+
+    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
+      renderGraphSidebar({ collapsed: true });
+      fireEvent.click(screen.getByLabelText('navigation.settings'));
+      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/settings');
     });
   });
 
@@ -243,42 +283,40 @@ describe('GraphSidebar', () => {
       ).toBeInTheDocument();
     });
 
-    it('renders the degree selector with all 3 options', () => {
+    it('renders the collapse button with proper aria-label', () => {
       renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-degree-1')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-degree-2')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-degree-3')).toBeInTheDocument();
+      const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
+      expect(collapseBtn).toBeInTheDocument();
+      expect(collapseBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.collapse'
+      );
     });
 
-    it('renders the degree label', () => {
+    it('renders the sidebar logo', () => {
       renderGraphSidebar();
+      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
+    });
+
+    it('renders the PersonalFLOW brand name', () => {
+      renderGraphSidebar();
+      expect(screen.getByText(/Personal/)).toBeInTheDocument();
+      expect(screen.getByText('FLOW')).toBeInTheDocument();
+    });
+
+    it('renders the title and subtitle', () => {
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
       expect(
-        screen.getByText('graphMode.sidebar.degreeLabel')
+        screen.getByText('graphMode.sidebar.subtitle')
       ).toBeInTheDocument();
     });
 
-    it('highlights the currently selected degree button', () => {
-      mockGraphModeState.degrees = 2;
+    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
       renderGraphSidebar();
-      const deg2 = screen.getByTestId('graph-sidebar-degree-2');
-      expect(deg2).toHaveAttribute('data-variant', 'default');
-      const deg1 = screen.getByTestId('graph-sidebar-degree-1');
-      expect(deg1).toHaveAttribute('data-variant', 'outline');
-      const deg3 = screen.getByTestId('graph-sidebar-degree-3');
-      expect(deg3).toHaveAttribute('data-variant', 'outline');
-    });
-
-    it('renders the brand lockup', () => {
-      renderGraphSidebar();
-      expect(screen.getByTestId('brand-lockup')).toBeInTheDocument();
-    });
-
-    it('renders the degree description text for the selected degree', () => {
-      mockGraphModeState.degrees = 1;
-      renderGraphSidebar();
-      expect(
-        screen.getByText('graphMode.sidebar.degree1Desc')
-      ).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('graph-sidebar-settings'));
+      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/settings');
     });
   });
 
@@ -364,66 +402,34 @@ describe('GraphSidebar', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 4. Degree button dispatches setGraphDegrees
+  // 4. Collapse/expand state rendering
   // -------------------------------------------------------------------------
 
-  describe('degree selector interactions', () => {
-    it('calls setGraphDegrees with 1 when degree 1 is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-1'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(1);
-    });
-
-    it('calls setGraphDegrees with 2 when degree 2 is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-2'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(2);
-    });
-
-    it('calls setGraphDegrees with 3 when degree 3 is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-3'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(3);
-    });
-
-    it('calls setGraphDegrees even when clicking the already-selected degree', () => {
-      mockGraphModeState.degrees = 2;
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-2'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(2);
-    });
-
-    it('updates the degree description when a different degree is active', () => {
-      mockGraphModeState.degrees = 3;
-      renderGraphSidebar();
+  describe('collapse and expand state', () => {
+    it('renders the collapsed sidebar when collapsed=true', () => {
+      renderGraphSidebar({ collapsed: true });
+      expect(screen.getByTestId('graph-sidebar-collapsed')).toBeInTheDocument();
       expect(
-        screen.getByText('graphMode.sidebar.degree3Desc')
-      ).toBeInTheDocument();
+        screen.queryByTestId('graph-sidebar-expanded')
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders the expanded sidebar when collapsed=false', () => {
+      renderGraphSidebar({ collapsed: false });
+      expect(screen.getByTestId('graph-sidebar-expanded')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('graph-sidebar-collapsed')
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not call store actions when simply rendering', () => {
+      renderGraphSidebar({ collapsed: false });
+      expect(mockSetGraphViewMode).not.toHaveBeenCalled();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 5. Settings button
-  // -------------------------------------------------------------------------
-
-  describe('settings button', () => {
-    it('renders settings button in expanded state', () => {
-      renderGraphSidebar({ collapsed: false });
-      expect(screen.getByTestId('graph-sidebar-settings')).toBeInTheDocument();
-    });
-
-    it('renders settings button with navigation label in expanded state', () => {
-      renderGraphSidebar({ collapsed: false });
-      const settingsBtn = screen.getByTestId('graph-sidebar-settings');
-      expect(settingsBtn).toHaveTextContent('navigation.settings');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 6. Network stats card
+  // 5. Network stats card
   // -------------------------------------------------------------------------
 
   describe('network stats card', () => {

@@ -12,7 +12,7 @@
  */
 
 import { logger } from '../../utils/logger.js';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { BaseService } from '../BaseService.js';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { PlatformSecureStorage } from './PlatformSecureStorage.js';
@@ -21,9 +21,29 @@ import type { OAuthConfig } from './PlatformSecureStorage.js';
 // Re-export OAuthConfig for backward compatibility
 export type { OAuthConfig };
 
+/**
+ * Canonical LinkedIn *identity* OAuth scopes — "Sign In with LinkedIn using
+ * OpenID Connect". This array is the SINGLE definition for the LinkedIn
+ * identity flow; `LinkedInService.getOAuthConfig()` reads it back through
+ * `getOAuthCredential('linkedin', 'scopes')` rather than declaring a second
+ * array of its own.
+ *
+ * The legacy set (`r_liteprofile`, `r_emailaddress`, `w_member_social`) is
+ * deprecated by LinkedIn and must NOT be reintroduced here.
+ *
+ * NOTE: the DMA connector (`r_dma_portability_3rd_party`) is a deliberately
+ * separate OAuth identity and does NOT source its scopes from here — see
+ * `src/plugins/linkedin/dma/LinkedInDmaService.ts`.
+ */
+export const LINKEDIN_OIDC_SCOPES: readonly string[] = [
+  'openid',
+  'profile',
+  'email',
+];
+
 export class SecureConfigService extends BaseService {
-  private cache: Map<string, any> = new Map();
-  private platformStorage: PlatformSecureStorage;
+  private readonly cache: Map<string, any> = new Map();
+  private readonly platformStorage: PlatformSecureStorage;
 
   constructor(db: IDatabaseAccess) {
     super('SecureConfigService', db as any);
@@ -166,7 +186,7 @@ export class SecureConfigService extends BaseService {
           redirect_uri:
             process.env.LINKEDIN_REDIRECT_URI ||
             'http://localhost:3003/auth/linkedin/callback',
-          scopes: ['openid', 'profile', 'email'],
+          scopes: [...LINKEDIN_OIDC_SCOPES],
         };
 
       default:
@@ -176,15 +196,44 @@ export class SecureConfigService extends BaseService {
 
   /**
    * Get OAuth credential by key (for backward compatibility)
+   *
+   * `'scopes'` is not a secret — it is a protocol constant — but it is served
+   * through the same accessor because that is the only surface plugins get
+   * (`PluginContext.secureConfig`). Returned comma-separated, matching the
+   * array-join convention of `getStandardOAuthCredential`.
    */
   async getOAuthCredential(
     provider: string,
-    key: 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
+    key:
+      | 'client_id'
+      | 'client_secret'
+      | 'api_key'
+      | 'endpoint'
+      | 'host'
+      | 'scopes'
   ): Promise<string | null> {
     try {
       // Handle standard OAuth providers (google, linkedin)
       if (provider === 'google' || provider === 'linkedin') {
+        // Scopes are resolved from the canonical env-backed definition rather
+        // than the keystore: a keystore entry written by an older build can
+        // hold a stale scope set (e.g. LinkedIn's deprecated pre-OIDC scopes),
+        // and serving that would silently resurrect a broken authorization
+        // request. They are also not secret, so no keystore round-trip is
+        // warranted — and unlike client_id/client_secret they must resolve
+        // even when credentials are not configured yet.
+        if (key === 'scopes') {
+          return this.getOAuthFromEnv(provider).scopes.join(',');
+        }
         return this.getStandardOAuthCredential(provider, key);
+      }
+
+      // Microsoft identity platform (Outlook/Graph calendar). Public desktop
+      // client — client_id from env; no client_secret (PKCE). Absent env =>
+      // null, so the Calendar plugin simply does not register the Microsoft
+      // connector (no inert capability).
+      if (provider === 'microsoft') {
+        return this.getMicrosoftCredential(key);
       }
 
       // Handle special service providers (opik, posthog)
@@ -241,6 +290,21 @@ export class SecureConfigService extends BaseService {
     }
     if (key === 'endpoint') {
       return process.env.OPIK_ENDPOINT || null;
+    }
+    return null;
+  }
+
+  /**
+   * Get Microsoft identity-platform OAuth credential from environment.
+   * Public desktop clients use PKCE with no client_secret, so only
+   * `client_id` is expected; a missing env var returns null.
+   */
+  private getMicrosoftCredential(key: string): string | null {
+    if (key === 'client_id') {
+      return process.env.MICROSOFT_CLIENT_ID || null;
+    }
+    if (key === 'client_secret') {
+      return process.env.MICROSOFT_CLIENT_SECRET || null;
     }
     return null;
   }

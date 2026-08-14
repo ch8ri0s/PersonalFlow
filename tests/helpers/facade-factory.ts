@@ -12,6 +12,7 @@ import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceServiceFacade } from '../../src/services/kg/IntelligenceServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 
 // Import specialized services for EntityServiceFacade
 import {
@@ -45,14 +46,80 @@ import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { AIProviderManager } from '../../src/services/ai/AIProviderManager';
 import type { HTMLParserService } from '../../src/services/kg/HTMLParserService';
 import type { StructuredOutputValidator } from '../../src/services/kg/StructuredOutputValidator';
+import type { TransformersService } from '../../src/services/kg/TransformersService';
+import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
+
+/**
+ * Test fixture for the contact_list_cache table in its MIGRATED shape
+ * (migration 20251008000000-add-contact-list-cache — note: no updated_at
+ * column). EntityCacheService/ContactListService no longer create the table
+ * themselves (they fail loudly if migrations haven't run), so test databases
+ * need this fixture. Triggers and FKs are intentionally omitted — unit tests
+ * exercise the services' own SQL, not the trigger machinery (covered by
+ * tests/integration/ContactListCache.test.ts against the real migration).
+ */
+export function ensureMigratedContactListCacheTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_list_cache (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      first_name TEXT,
+      last_name TEXT,
+      primary_email TEXT,
+      primary_phone TEXT,
+      email_count INTEGER DEFAULT 0,
+      phone_count INTEGER DEFAULT 0,
+      current_company TEXT,
+      current_company_id TEXT,
+      current_position TEXT,
+      linkedin_url TEXT,
+      tags TEXT,
+      tag_count INTEGER DEFAULT 0,
+      last_interaction_date TEXT,
+      last_interaction_type TEXT,
+      note_count INTEGER DEFAULT 0,
+      meeting_count INTEGER DEFAULT 0,
+      confidence REAL DEFAULT 1.0,
+      created_at TEXT,
+      cached_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Tolerate unusable handles (e.g. tests that deliberately pass a CLOSED
+    // database to assert graceful service-level error handling). The service
+    // under test then surfaces its own error, which is what those tests pin.
+  }
+}
 
 /**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
-export function createDatabaseWrapper(db: Database): any {
+export function createDatabaseWrapper(db: Database.Database): any {
+  ensureMigratedContactListCacheTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
+    // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
+    // that route reads/writes through IDatabaseAccess.get/all/run (rather than
+    // the raw .db.prepare() primitive) work against the test database.
+    get: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.get(...params) : stmt.get();
+    },
+    all: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.all(...params) : stmt.all();
+    },
+    run: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.run(...params) : stmt.run();
+    },
+    prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     isConnected: () => true,
     initialize: async () => {},
     shutdown: async () => {},
@@ -80,7 +147,10 @@ export function createDatabaseWrapper(db: Database): any {
  * @param db - The better-sqlite3 Database instance
  * @returns A DatabaseService-compatible wrapper with nested transaction support
  */
-export function createTransactionEnabledDatabaseWrapper(db: Database): any {
+export function createTransactionEnabledDatabaseWrapper(
+  db: Database.Database
+): any {
+  ensureMigratedContactListCacheTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 
@@ -97,6 +167,7 @@ export function createTransactionEnabledDatabaseWrapper(db: Database): any {
       });
     },
     prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     isConnected: () => true,
     initialize: async () => {},
     shutdown: async () => {},
@@ -154,7 +225,9 @@ export function createTransactionEnabledDatabaseWrapper(db: Database): any {
 /**
  * Create EntityServiceFacade with all specialized services
  */
-export function createEntityServiceFacade(db: Database): EntityServiceFacade {
+export function createEntityServiceFacade(
+  db: Database.Database
+): EntityServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
   const transactionManager = new TransactionManager(dbWrapper);
 
@@ -210,7 +283,7 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
  * Create RelationshipServiceFacade with all specialized services
  */
 export function createRelationshipServiceFacade(
-  db: Database
+  db: Database.Database
 ): RelationshipServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
@@ -219,20 +292,34 @@ export function createRelationshipServiceFacade(
 }
 
 /**
- * Create SearchServiceFacade with all specialized services
+ * Create SearchServiceFacade with all specialized services.
+ *
+ * Pass `transformersService` and `vectorRepository` (e.g. from
+ * `tests/helpers/mock-ai-services.ts`) when integration tests need a working
+ * hybrid- or semantic-search path. Omit for FTS- and structured-query-only
+ * tests.
  */
-export function createSearchServiceFacade(db: Database): SearchServiceFacade {
+export function createSearchServiceFacade(
+  db: Database.Database,
+  transformersService?: TransformersService,
+  vectorRepository?: IVectorRepository
+): SearchServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
-  // Create facade (it creates its own specialized services internally)
-  return new SearchServiceFacade(dbWrapper);
+  return new SearchServiceFacade(
+    dbWrapper,
+    /* vectorService */ undefined,
+    /* opikService */ undefined,
+    transformersService,
+    vectorRepository
+  );
 }
 
 /**
  * Create IntelligenceServiceFacade with all specialized services
  */
 export function createIntelligenceServiceFacade(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade,
@@ -242,6 +329,13 @@ export function createIntelligenceServiceFacade(
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
+  // EmbeddingService persists embeddings through the canonical repository
+  // layer (no direct-SQL fallback), so the facade now requires a real
+  // EntityRepository wired to the same test database. Construct it from the
+  // shared dbWrapper so entity reads/writes and embedding persistence hit the
+  // same underlying better-sqlite3 handle.
+  const entityRepository = new EntityRepository(dbWrapper);
+
   // Create facade (it will create specialized services internally)
   return new IntelligenceServiceFacade(
     dbWrapper,
@@ -250,7 +344,10 @@ export function createIntelligenceServiceFacade(
     searchService,
     aiProvider,
     htmlParserService,
-    validatorService
+    validatorService,
+    /* suggestionService */ undefined,
+    /* auditLogService */ undefined,
+    entityRepository
   );
 }
 
@@ -258,7 +355,7 @@ export function createIntelligenceServiceFacade(
  * Create ContactWorkflowService with all required dependencies
  */
 export function createContactWorkflowService(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade
@@ -294,7 +391,7 @@ export function createContactWorkflowService(
  * Create all facades for comprehensive integration testing
  */
 export function createAllFacades(
-  db: Database,
+  db: Database.Database,
   aiProvider?: AIProviderManager,
   htmlParserService?: HTMLParserService,
   validatorService?: StructuredOutputValidator
@@ -319,3 +416,7 @@ export function createAllFacades(
     intelligenceService,
   };
 }
+
+// Re-export the lightweight vector-repository mock so existing call sites that
+// import it from the facade factory keep working.
+export { createMockVectorRepository } from './mock-vector-repository';

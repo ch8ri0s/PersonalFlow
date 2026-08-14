@@ -15,7 +15,10 @@ export type SuggestionType =
   | 'company'
   | 'relationship'
   | 'email'
-  | 'phone';
+  | 'phone'
+  // Story 55.6 — a "possible job change — verify on LinkedIn" hint emitted
+  // when an inbound corporate sender domain contradicts the recorded employer.
+  | 'job_change';
 
 /**
  * Status of a suggestion in the approval workflow
@@ -107,6 +110,16 @@ export interface SuggestionQueryOptions {
   status?: SuggestionStatus | SuggestionStatus[];
   suggestionType?: SuggestionType | SuggestionType[];
   sourceContext?: string;
+  /**
+   * Filter to suggestions whose JSON `payload` carries `entity_id` equal
+   * to this value. `ai_suggestions` has no `entity_id` column — the id
+   * lives inside the payload blob — so the filter is pushed down via
+   * `json_extract(payload, '$.entity_id')` rather than post-filtering in
+   * JS. Story 50.6 conflict-idempotency: scope the scan to one contact so
+   * a target's conflict is still found beyond the `LIMIT` when many other
+   * contacts have queued suggestions.
+   */
+  entityId?: string;
   minConfidence?: number;
   maxConfidence?: number;
   limit?: number;

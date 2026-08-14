@@ -24,8 +24,10 @@ const isEmptyArray = (value: unknown): boolean =>
 
 /**
  * Format an email object for display: "roger@rolex.com (work, primary)"
+ * Exported for reuse by MergeReviewPanel's per-value star-pick chips, which
+ * need to format a single array item rather than the whole array.
  */
-const formatEmail = (email: Record<string, unknown>): string => {
+export const formatEmail = (email: Record<string, unknown>): string => {
   const address = String(email.address || email.value || '');
   const tags: string[] = [];
   if (email.type) tags.push(String(email.type));
@@ -35,8 +37,9 @@ const formatEmail = (email: Record<string, unknown>): string => {
 
 /**
  * Format a phone object for display: "+41 79 123 45 67 (mobile, primary)"
+ * Exported for reuse by MergeReviewPanel's per-value star-pick chips.
  */
-const formatPhone = (phone: Record<string, unknown>): string => {
+export const formatPhone = (phone: Record<string, unknown>): string => {
   const number = String(phone.number || phone.value || '');
   const tags: string[] = [];
   if (phone.type) tags.push(String(phone.type));

@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
 import { RequestContext } from '../../types/RequestContext';
@@ -49,11 +49,15 @@ interface RateLimitEntry {
 }
 
 export class IPCHandlerFactory {
-  private handlers = new Map<string, IPCHandlerConfig<any, any>>();
-  private rateLimits = new Map<string, Map<string, RateLimitEntry>>();
-  private registeredChannels = new Set<string>();
-  private userSessionManager: UserSessionManager;
+  private readonly handlers = new Map<string, IPCHandlerConfig<any, any>>();
+  private readonly rateLimits = new Map<string, Map<string, RateLimitEntry>>();
+  private readonly registeredChannels = new Set<string>();
+  private readonly userSessionManager: UserSessionManager;
   private securityConfig: IPCSecurityConfig;
+  // Channel names are fixed at register() time, so the whitelist decision is
+  // computed once per channel instead of per invocation; cleared whenever the
+  // security config (and thus the whitelist) changes.
+  private readonly whitelistDecisions = new Map<string, boolean>();
 
   constructor(
     userSessionManager: UserSessionManager,
@@ -68,6 +72,7 @@ export class IPCHandlerFactory {
    */
   public setSecurityConfig(config: Partial<IPCSecurityConfig>): void {
     this.securityConfig = { ...this.securityConfig, ...config };
+    this.whitelistDecisions.clear();
     logger.info('IPC security configuration updated', { config });
   }
 
@@ -136,10 +141,16 @@ export class IPCHandlerFactory {
         });
 
         try {
-          // 1. Channel whitelist validation
-          if (
-            !isChannelWhitelisted(channel, this.securityConfig.channelWhitelist)
-          ) {
+          // 1. Channel whitelist validation (decision cached per channel)
+          let channelAllowed = this.whitelistDecisions.get(channel);
+          if (channelAllowed === undefined) {
+            channelAllowed = isChannelWhitelisted(
+              channel,
+              this.securityConfig.channelWhitelist
+            );
+            this.whitelistDecisions.set(channel, channelAllowed);
+          }
+          if (!channelAllowed) {
             logger.warn(`Blocked non-whitelisted IPC channel: ${channel}`, {
               requestId: requestContext.requestId,
               correlationId: requestContext.correlationId,
@@ -373,6 +384,21 @@ export class IPCHandlerFactory {
     this.registeredChannels.clear();
     this.rateLimits.clear();
     logger.info('All IPC handlers unregistered');
+  }
+
+  /**
+   * Clear accumulated rate-limit counters for every channel WITHOUT
+   * unregistering the handlers themselves. The per-channel maps are retained
+   * (kept empty) so registered channels keep their rate-limit config.
+   *
+   * Used by the test-only `kg:system:resetTestState` handler: a worker-scoped
+   * e2e run reuses one Electron process across many tests, so per-test seeding
+   * would otherwise trip rate limits that a per-test relaunch used to reset.
+   */
+  clearRateLimits(): void {
+    for (const channelMap of this.rateLimits.values()) {
+      channelMap.clear();
+    }
   }
 
   /**

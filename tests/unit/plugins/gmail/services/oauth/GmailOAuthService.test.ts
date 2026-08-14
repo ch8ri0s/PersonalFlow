@@ -317,6 +317,94 @@ describe('GmailOAuthService', () => {
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('refreshes when expires_at is inside the 5-minute buffer even though it has not passed', async () => {
+      // Regression: getValidAccessToken used to only refresh once ALREADY past
+      // expires_at, so a token with a couple of minutes left was handed to the
+      // API and 401'd mid-request. It must now honour the same 5-min buffer as
+      // isAuthenticated and refresh proactively.
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'about-to-expire',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() + 2 * 60 * 1000), // 2 min → inside buffer
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'pre-refreshed',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('pre-refreshed');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes at most once when expires_at is missing (no per-call refresh storm)', async () => {
+      // Regression: with no expires_at but a refresh_token, needsRefresh was
+      // true on EVERY call → one network refresh per API request. The refreshed
+      // token now carries a synthesized expires_at (helper defaults expires_in
+      // to 3600s), so a single refresh is trusted thereafter.
+      const { service, secureStorage } = buildHarness();
+
+      // Stateful keychain: getPassword returns whatever setPassword last wrote,
+      // so the refreshed token actually persists between calls.
+      const store = new Map<string, string>();
+      store.set(
+        `${KEYCHAIN_SERVICE}:${INTEGRATION_ID}`,
+        JSON.stringify(
+          makeTokens({
+            access_token: 'no-expiry',
+            refresh_token: 'rt',
+            expires_at: undefined,
+            expires_in: undefined,
+          })
+        )
+      );
+      (
+        secureStorage.getPassword as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        async (svc: string, account: string) =>
+          store.get(`${svc}:${account}`) ?? null
+      );
+      (
+        secureStorage.setPassword as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        async (svc: string, account: string, value: string) => {
+          store.set(`${svc}:${account}`, value);
+        }
+      );
+
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          access_token: 'rotated',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      // First call refreshes once (unknown expiry + refresh_token present).
+      const r1 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r1.success).toBe(true);
+      expect(r1.data).toBe('rotated');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      // Subsequent calls trust the now-dated token — no further refreshes.
+      const r2 = await service.getValidAccessToken(INTEGRATION_ID);
+      const r3 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r2.data).toBe('rotated');
+      expect(r3.data).toBe('rotated');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('does NOT refresh when expires_at is missing and refresh_token is also missing', async () => {
       const { service, secureStorage } = buildHarness();
       primeKeychainTokens(
@@ -620,6 +708,116 @@ describe('GmailOAuthService', () => {
         KEYCHAIN_SERVICE,
         INTEGRATION_ID
       );
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // onOAuthCompleted — RFC 8252 loopback completion bridge.
+  //
+  // Regression: the loopback flow exchanges the OAuth code entirely in the
+  // main process, so the renderer never learned authorization succeeded and
+  // its cached status stayed "not connected" after a real browser approval.
+  // The IPC layer subscribes to this signal to forward it to the renderer.
+  // ──────────────────────────────────────────────────────────────────────
+  describe('onOAuthCompleted (loopback completion bridge)', () => {
+    /**
+     * Run startOAuthFlow (which registers the loopback callback), then invoke
+     * the captured callback with the given data — mirroring what the real
+     * OAuthRedirectHandler does when Google redirects to the loopback server.
+     */
+    async function driveLoopbackCallback(
+      service: GmailOAuthService,
+      callbackData: { code: string; state: string; error?: string }
+    ): Promise<void> {
+      const redirectHandler = (service as unknown as { redirectHandler: any })
+        .redirectHandler;
+      (
+        redirectHandler.startLoopbackServer as ReturnType<typeof vi.fn>
+      ).mockResolvedValue('http://127.0.0.1:54321/callback');
+      let captured: ((d: unknown) => Promise<void>) | undefined;
+      (
+        redirectHandler.registerCallback as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        (_state: string, cb: (d: unknown) => Promise<void>) => {
+          captured = cb;
+        }
+      );
+
+      await service.startOAuthFlow({
+        client_id: 'cid',
+        client_secret: 'secret',
+      });
+      if (!captured) throw new Error('registerCallback was never invoked');
+      await captured(callbackData);
+    }
+
+    it('notifies listeners after a successful loopback token exchange', async () => {
+      const { service } = buildHarness();
+      vi.spyOn(service, 'handleCallback').mockResolvedValue({
+        success: true,
+        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+      });
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith({
+        integration_id: INTEGRATION_ID,
+        email: 'oschaer@gmail.com',
+      });
+    });
+
+    it('does not notify when the token exchange fails', async () => {
+      const { service } = buildHarness();
+      vi.spyOn(service, 'handleCallback').mockResolvedValue({
+        success: false,
+        error: 'token exchange failed',
+      });
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('neither exchanges nor notifies when the callback carries an OAuth error', async () => {
+      const { service } = buildHarness();
+      const handleSpy = vi.spyOn(service, 'handleCallback');
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, {
+        code: '',
+        state: 'st',
+        error: 'access_denied',
+      });
+
+      expect(handleSpy).not.toHaveBeenCalled();
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('stops notifying after unsubscribe', () => {
+      const { service } = buildHarness();
+      const listener = vi.fn();
+      const unsubscribe = service.onOAuthCompleted(listener);
+      unsubscribe();
+
+      (
+        service as unknown as {
+          emitOAuthCompleted: (d: {
+            integration_id: string;
+            email: string;
+          }) => void;
+        }
+      ).emitOAuthCompleted({
+        integration_id: INTEGRATION_ID,
+        email: 'oschaer@gmail.com',
+      });
+
+      expect(listener).not.toHaveBeenCalled();
     });
   });
 });

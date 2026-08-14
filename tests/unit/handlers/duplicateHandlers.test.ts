@@ -6,27 +6,31 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerDuplicateHandlers } from '../../../src/electron/handlers/migrated/duplicateHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/services';
+// serviceManager's Services (db: IDatabaseAccess + full facade interfaces incl.
+// review.createManualGroup and detect.runHistoricalSweep), not the narrow
+// aggregate `types/services` Services — matching what registerHandlers.ts
+// passes. The handler test kit (makeMockFactory/expectRegisteredChannels) is
+// dev's shared harness.
+import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Duplicate IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
   let registeredHandlers: Map<string, any>;
+  let mockPreparedStatement: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
+    ({ factory, registeredHandlers } = makeMockFactory());
 
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    // Story 52.6 — FieldPinRepository.pin/unpin call `db.prepare(sql).run(...)`
+    // synchronously; a minimal prepare/run stub is enough for the handler
+    // (real repository logic runs, only the SQL execution is faked).
+    mockPreparedStatement = { run: vi.fn() };
 
     // Create mock services
     mockServices = {
@@ -38,10 +42,17 @@ describe('Duplicate IPC Handlers', () => {
           getBatchQueue: vi.fn(),
           markAsReviewed: vi.fn(),
           dismissGroup: vi.fn(),
+          createManualGroup: vi.fn(),
+        },
+        detect: {
+          runHistoricalSweep: vi.fn(),
         },
       },
       kgEntityService: {
         getEntity: vi.fn(),
+      },
+      db: {
+        prepare: vi.fn().mockReturnValue(mockPreparedStatement),
       },
     } as any;
 
@@ -50,83 +61,26 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 8 duplicate handlers', () => {
+    it('registers its channels', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
-      expect(factory.register).toHaveBeenCalledTimes(8);
-    });
-
-    it('should register duplicate:find-all handler', () => {
-      expect(registeredHandlers.has('duplicate:find-all')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-all');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:find-for-entity handler', () => {
-      expect(registeredHandlers.has('duplicate:find-for-entity')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-for-entity');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-groups handler', () => {
-      expect(registeredHandlers.has('duplicate:get-groups')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-groups');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-group handler', () => {
-      expect(registeredHandlers.has('duplicate:get-group')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-batch handler', () => {
-      expect(registeredHandlers.has('duplicate:create-batch')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:create-batch');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-batch-queue handler', () => {
-      expect(registeredHandlers.has('duplicate:get-batch-queue')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-batch-queue');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:mark-reviewed handler', () => {
-      expect(registeredHandlers.has('duplicate:mark-reviewed')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:mark-reviewed');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:dismiss handler', () => {
-      expect(registeredHandlers.has('duplicate:dismiss')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:dismiss');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
+      // Story 52.6 added duplicate:pin-field / duplicate:unpin-field;
+      // Story 52.7 review added duplicate:run-historical-sweep.
+      expectRegisteredChannels(factory, [
+        'duplicate:find-all',
+        'duplicate:find-for-entity',
+        'duplicate:get-groups',
+        'duplicate:get-group',
+        'duplicate:create-manual-group',
+        'duplicate:create-batch',
+        'duplicate:get-batch-queue',
+        'duplicate:mark-reviewed',
+        'duplicate:dismiss',
+        'duplicate:pin-field',
+        'duplicate:unpin-field',
+        'duplicate:run-historical-sweep',
+      ]);
     });
   });
 
@@ -157,7 +111,10 @@ describe('Duplicate IPC Handlers', () => {
         mockServices.duplicatesFacade!.review.detectDuplicates
       ).toHaveBeenCalledWith({
         entity_type: 'Contact',
-        threshold: 0.85,
+        // No literal default — an omitted threshold flows through as undefined
+        // so DeduplicationConfig is the single source of truth (Story 52.4
+        // review; was a divergent 0.85 forced here).
+        threshold: undefined,
         // Hardcoded by the handler — DuplicateReviewService runs the
         // rules-based pipeline regardless. detection_method was removed
         // from the IPC schema (vector lives on duplicate:run-scan).
@@ -392,6 +349,57 @@ describe('Duplicate IPC Handlers', () => {
     });
   });
 
+  describe('duplicate:create-manual-group Handler', () => {
+    it('should create a manual group from selected entities', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          id: 'group-manual-1',
+          entity_type: 'Contact',
+          confidence_score: 1.0,
+          detection_method: 'manual',
+          status: 'pending',
+          members: [
+            { entity_id: 'e1', is_representative: true },
+            { entity_id: 'e2', is_representative: false },
+          ],
+        },
+      };
+
+      mockServices.duplicatesFacade!.review.createManualGroup = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('duplicate:create-manual-group');
+      const result = await handler.handler({
+        entity_ids: ['e1', 'e2'],
+        entity_type: 'Contact',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.duplicatesFacade!.review.createManualGroup
+      ).toHaveBeenCalledWith(['e1', 'e2'], 'Contact');
+    });
+
+    it('should propagate service errors', async () => {
+      mockServices.duplicatesFacade!.review.createManualGroup = vi
+        .fn()
+        .mockRejectedValue(new Error('Entity not found: e2'));
+
+      const handler = registeredHandlers.get('duplicate:create-manual-group');
+      const result = await handler.handler({
+        entity_ids: ['e1', 'e2'],
+        entity_type: 'Contact',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Entity not found: e2',
+      });
+    });
+  });
+
   describe('duplicate:create-batch Handler', () => {
     it('should return not supported error', async () => {
       const handler = registeredHandlers.get('duplicate:create-batch');
@@ -555,6 +563,157 @@ describe('Duplicate IPC Handlers', () => {
       expect(result).toEqual({
         success: false,
         error: 'Dismissal failed',
+      });
+    });
+  });
+
+  describe('duplicate:run-historical-sweep Handler', () => {
+    it('delegates to detect.runHistoricalSweep and returns its result', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          scanned: 10,
+          queued: 2,
+          autoMerged: 1,
+          skippedKeepSeparate: 0,
+          truncatedCandidates: 0,
+        },
+      };
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
+      const result = await handler.handler({}, null, { userId: 'user-123' });
+
+      expect(result).toEqual(mockResult);
+      // No auto_merge passed → undefined options (service default applies).
+      expect(
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep
+      ).toHaveBeenCalledWith(undefined);
+    });
+
+    it('forwards auto_merge=false as { autoMerge: false }', async () => {
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
+      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
+      await handler.handler({ auto_merge: false }, null, { userId: 'u' });
+
+      expect(
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep
+      ).toHaveBeenCalledWith({ autoMerge: false });
+    });
+  });
+
+  describe('duplicate:pin-field Handler', () => {
+    it('should pin a field via FieldPinRepository', async () => {
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({ success: true });
+      expect(mockServices.db!.prepare).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO contact_field_pins')
+      );
+      expect(mockPreparedStatement.run).toHaveBeenCalledWith(
+        'entity-123',
+        'company',
+        JSON.stringify('Acme Corp'),
+        expect.any(Number)
+      );
+    });
+
+    it('should return SERVICE_UNAVAILABLE when db is not ready', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null } as any;
+      registerDuplicateHandlers(factory, servicesWithoutDb);
+
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Database not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('should return a ServiceResult error when the repository throws', async () => {
+      mockPreparedStatement.run.mockImplementation(() => {
+        throw new Error('DB write failed');
+      });
+
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'DB write failed',
+      });
+    });
+  });
+
+  describe('duplicate:unpin-field Handler', () => {
+    it('should unpin a field via FieldPinRepository', async () => {
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({ success: true });
+      expect(mockServices.db!.prepare).toHaveBeenCalledWith(
+        expect.stringContaining('DELETE FROM contact_field_pins')
+      );
+      expect(mockPreparedStatement.run).toHaveBeenCalledWith(
+        'entity-123',
+        'company'
+      );
+    });
+
+    it('should return SERVICE_UNAVAILABLE when db is not ready', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null } as any;
+      registerDuplicateHandlers(factory, servicesWithoutDb);
+
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Database not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('should return a ServiceResult error when the repository throws', async () => {
+      mockPreparedStatement.run.mockImplementation(() => {
+        throw new Error('DB write failed');
+      });
+
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'DB write failed',
       });
     });
   });

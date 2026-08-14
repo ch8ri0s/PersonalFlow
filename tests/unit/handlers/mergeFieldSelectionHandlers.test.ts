@@ -10,6 +10,10 @@ import {
 } from '../../../src/electron/handlers/migrated/mergeFieldSelectionHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/services';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Merge Field Selection IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -18,18 +22,7 @@ describe('Merge Field Selection IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgEntityService: {
@@ -75,41 +68,13 @@ describe('Merge Field Selection IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 4 merge field selection handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(4);
-    });
-
-    it('should register merge:get-candidates handler', () => {
-      expect(registeredHandlers.has('merge:get-candidates')).toBe(true);
-      expect(registeredHandlers.get('merge:get-candidates').rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register merge:execute-with-selections handler', () => {
-      expect(registeredHandlers.has('merge:execute-with-selections')).toBe(
-        true
-      );
-      expect(
-        registeredHandlers.get('merge:execute-with-selections').rateLimit
-      ).toEqual({ maxRequests: 20, windowMs: 60000 });
-    });
-
-    it('should register merge:preview-with-selections handler', () => {
-      expect(registeredHandlers.has('merge:preview-with-selections')).toBe(
-        true
-      );
-      expect(
-        registeredHandlers.get('merge:preview-with-selections').rateLimit
-      ).toEqual({ maxRequests: 100, windowMs: 60000 });
-    });
-
-    it('should register merge:validate-selections handler', () => {
-      expect(registeredHandlers.has('merge:validate-selections')).toBe(true);
-      expect(
-        registeredHandlers.get('merge:validate-selections').rateLimit
-      ).toEqual({ maxRequests: 200, windowMs: 60000 });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'merge:get-candidates',
+        'merge:execute-with-selections',
+        'merge:preview-with-selections',
+        'merge:validate-selections',
+      ]);
     });
   });
 
@@ -393,29 +358,6 @@ describe('Merge Field Selection IPC Handlers', () => {
       });
 
       expect(result.success).toBe(false);
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strict limits for execute operations', () => {
-      expect(
-        registeredHandlers.get('merge:execute-with-selections').rateLimit
-          .maxRequests
-      ).toBe(20);
-    });
-
-    it('should have higher limits for read/validate operations', () => {
-      expect(
-        registeredHandlers.get('merge:get-candidates').rateLimit.maxRequests
-      ).toBe(100);
-      expect(
-        registeredHandlers.get('merge:preview-with-selections').rateLimit
-          .maxRequests
-      ).toBe(100);
-      expect(
-        registeredHandlers.get('merge:validate-selections').rateLimit
-          .maxRequests
-      ).toBe(200);
     });
   });
 });

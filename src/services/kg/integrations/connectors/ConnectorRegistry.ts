@@ -12,7 +12,7 @@ import type {
   ConnectorConfig,
   ValidationResult,
 } from './types';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 /**
  * ConnectorRegistry manages all available data connectors

@@ -7,18 +7,26 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   winner_id: z.string().describe('Contact ID to keep (winner)'),
-  loser_id: z.string().describe('Contact ID to merge into winner (will be soft-deleted)'),
+  loser_id: z
+    .string()
+    .describe('Contact ID to merge into winner (will be soft-deleted)'),
   preview: z
     .boolean()
     .optional()
-    .describe('If true, shows what would happen without merging (default: false)'),
+    .describe(
+      'If true, shows what would happen without merging (default: false)'
+    ),
 };
 
-type MergeToolResult = ReturnType<typeof textResponse> | ReturnType<typeof errorResponse>;
+type MergeToolResult =
+  | ReturnType<typeof textResponse>
+  | ReturnType<typeof errorResponse>;
 
 /** Preview what a merge would do without performing it. */
 async function previewMerge(
@@ -32,7 +40,9 @@ async function previewMerge(
   ]);
 
   if (!winnerRes.success || !loserRes.success) {
-    return errorResponse(`Error: One or both contacts not found. Winner: ${winnerRes.success}, Loser: ${loserRes.success}`);
+    return errorResponse(
+      `Error: One or both contacts not found. Winner: ${winnerRes.success}, Loser: ${loserRes.success}`
+    );
   }
 
   const winner = winnerRes.data;
@@ -40,7 +50,9 @@ async function previewMerge(
 
   let loser_rel_count = 0;
   try {
-    const relRes = await (services.relationshipService as any).getRelations(loser_id);
+    const relRes = await (services.relationshipService as any).getRelations(
+      loser_id
+    );
     if (relRes.success && relRes.data) {
       loser_rel_count = relRes.data.length;
     }
@@ -79,7 +91,9 @@ async function executeMerge(
   });
 
   if (!result.success) {
-    return errorResponse(`Error merging contacts: ${result.error || 'Merge failed'}`);
+    return errorResponse(
+      `Error merging contacts: ${result.error || 'Merge failed'}`
+    );
   }
 
   const merged = result.data;
@@ -96,7 +110,11 @@ async function executeMerge(
   });
 }
 
-export function registerMergeContacts(server: McpServer, services: ServiceContainer): void {
+export function registerMergeContacts(
+  server: McpServer,
+  services: ServiceContainer,
+  gate: ToolGate
+): void {
   server.registerTool(
     'merge-contacts',
     {
@@ -107,6 +125,9 @@ export function registerMergeContacts(server: McpServer, services: ServiceContai
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { winner_id, loser_id, preview = false } = args;
 
         if (preview) {

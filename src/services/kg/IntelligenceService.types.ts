@@ -10,7 +10,7 @@
 
 import type { Entity, EntityType } from './EntityService.types';
 import type { RelationType } from './RelationshipService.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
 export interface EmbeddingOptions {
   text: string;
@@ -80,7 +80,7 @@ export interface InsightGeneration {
 }
 
 // Re-export ServiceResult for convenience
-export type { ServiceResult } from '../../types/services';
+export type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
 /**
  * IntelligenceService Interface
@@ -107,9 +107,6 @@ export interface IntelligenceService {
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>>;
   extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>>;
-  processLinkedInProfile(
-    html: string
-  ): Promise<ServiceResult<ExtractedEntity[]>>;
   processCompanyWebsite(
     html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;

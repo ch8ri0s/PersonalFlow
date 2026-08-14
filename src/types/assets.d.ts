@@ -18,3 +18,7 @@ declare module '*.ico' {
   const src: string;
   export default src;
 }
+
+// Side-effect CSS imports (e.g. `import './styles.css'`) — TypeScript 6 requires
+// a module declaration for side-effect imports.
+declare module '*.css';

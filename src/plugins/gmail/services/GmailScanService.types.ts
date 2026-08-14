@@ -126,6 +126,9 @@ export const GMAIL_SCAN_CONFIG = {
     'To',
     'Cc',
     'Date',
+    // Subject powers Epic 46 email-metadata tag inference. Header-only —
+    // still no body access; the Gmail API accepts extra metadataHeaders free.
+    'Subject',
     'List-Unsubscribe',
     'Precedence',
     'Auto-Submitted',

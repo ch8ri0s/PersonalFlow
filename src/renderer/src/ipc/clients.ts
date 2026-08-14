@@ -79,6 +79,7 @@ import type {
   BookmarkDirectOperations,
   RelationDirectOperations,
 } from './operations/graphOperations';
+import type { RelationOperations } from './operations/relationOperations';
 import type {
   VersionDirectOperations,
   UserDirectOperations,
@@ -96,6 +97,7 @@ import type {
   GmailScanOperations,
 } from './operations/gmailOperations';
 import type { LinkedInOperations } from './operations/linkedinOperations';
+import type { SyncConflictOperations } from './operations/syncConflictOperations';
 
 /**
  * Default configuration for all clients
@@ -243,9 +245,26 @@ export const tagEntityClient = createDirectIPCClient<TagEntityOperations>(
  * await duplicateClient.markReviewed('group-uuid', 'merge');
  * ```
  */
+/**
+ * Duplicate client config: outgoing camelCase params get transformed to
+ * snake_case for the backend, but responses come back snake_case verbatim —
+ * same rationale as `mergeDirectConfig` below. The duplicate review UI
+ * (comparisonUtils member matching via `entity_id`, `field_scores` similarity
+ * lookups, ComparisonHeader's `confidence_score`/`match_type`, and
+ * DuplicateGroupCard's `properties.first_name` reads) is typed against the
+ * snake_case contract. The auto camelCase transform was silently renaming
+ * those keys, losing similarity scores and confidence in the side-by-side
+ * review.
+ */
+const duplicateConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: true,
+  transformToCamelCase: false,
+};
+
 export const duplicateClient = createIPCClient<DuplicateOperations>(
   'duplicate',
-  defaultConfig
+  duplicateConfig
 );
 
 /**
@@ -254,7 +273,37 @@ export const duplicateClient = createIPCClient<DuplicateOperations>(
  * Provides direct access to window.kg.duplicate methods.
  */
 export const duplicateDirectClient =
-  createDirectIPCClient<DuplicateDirectOperations>('duplicate', defaultConfig);
+  createDirectIPCClient<DuplicateDirectOperations>(
+    'duplicate',
+    duplicateConfig
+  );
+
+/**
+ * Duplicate Pin Client (Story 52.6)
+ *
+ * Direct access to `window.kg.duplicate.pinField` / `.unpinField`. This is
+ * a *separate* client from `duplicateDirectClient` above because it needs
+ * the opposite transform setting: `pinField`/`unpinField` accept camelCase
+ * params (`{ entityId, field, value }`) directly on the preload function —
+ * the same "camelCase JS signature, snake_case wire payload built
+ * internally" pattern as `createManualGroup`. Routing this call through
+ * `duplicateConfig` (transformToSnakeCase: true) would rewrite `entityId`
+ * to `entity_id` *before* it ever reaches the preload's own destructuring,
+ * silently dropping the argument — the exact class of bug already on record
+ * for `findAll`'s `entityType`/`similarityThreshold` params on this same
+ * shared client (see the comment above). `value` also travels verbatim:
+ * for multi-value fields it can be a nested object (an email/phone entry)
+ * whose keys must not be rewritten.
+ */
+const duplicatePinConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
+};
+
+export const duplicatePinClient = createDirectIPCClient<
+  Pick<DuplicateDirectOperations, 'pinField' | 'unpinField'>
+>('duplicate', duplicatePinConfig);
 
 /**
  * Merge IPC Client
@@ -360,14 +409,16 @@ export const relationDirectClient =
  * KG Relation Invoke Client
  *
  * Uses invoke pattern for kg:relation:* channels.
- * Used for batch operations not available on the direct relation API.
+ * Used for batch and query operations not available on the direct relation API.
  */
-export const kgRelationClient = createIPCClient<{
-  getBatch: (params: {
-    entity_ids: string[];
-    relation_types: string[];
-  }) => Promise<ServiceResult<Record<string, unknown[]>>>;
-}>('kg:relation', defaultConfig);
+export const kgRelationClient = createIPCClient<
+  RelationOperations & {
+    getBatch: (params: {
+      entity_ids: string[];
+      relation_types?: string[];
+    }) => Promise<ServiceResult<Record<string, unknown[]>>>;
+  }
+>('kg:relation', defaultConfig);
 
 /**
  * KG Entity Invoke Client
@@ -378,6 +429,18 @@ export const kgRelationClient = createIPCClient<{
 export const kgEntityClient = createIPCClient<{
   getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }>('kg:entity', defaultConfig);
+
+/**
+ * Sync Conflict Client
+ *
+ * Uses invoke pattern for kg:sync:conflict:* channels (Story 53.2).
+ * Backs the Review Inbox's sync-conflict card: list open conflicts and
+ * apply a per-field resolution.
+ */
+export const syncConflictClient = createIPCClient<SyncConflictOperations>(
+  'kg:sync:conflict',
+  defaultConfig
+);
 
 /**
  * Navigation Direct Client
@@ -523,11 +586,9 @@ export const intelligenceDirectClient =
  *
  * @example
  * ```typescript
- * const health = await relationshipClient.getNetworkHealth({
- *   includeSegments: true,
- *   includeRecommendations: true
+ * const suggestions = await relationshipClient.getEngagementSuggestions({
+ *   limit: 10,
  * });
- * const metrics = await relationshipClient.getInfluenceMetrics('contact-uuid');
  * ```
  */
 export const relationshipClient =
@@ -727,7 +788,7 @@ const integrationConfig: IPCClientConfig = {
  * ```typescript
  * const status = await appleSyncClient.getStatus();
  * const result = await appleSyncClient.import({ direction: 'from_apple', auto_deduplicate: true });
- * await appleSyncClient.acceptChange({ changeId: 'uuid-1' });
+ * const health = await appleSyncClient.getSyncHealth();
  * ```
  */
 export const appleSyncClient = createIPCClient<AppleSyncOperations>(

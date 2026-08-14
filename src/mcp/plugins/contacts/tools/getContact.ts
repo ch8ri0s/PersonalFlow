@@ -7,7 +7,11 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
-import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  mapEntityToContact,
+} from '../../../utils';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID'),
@@ -32,9 +36,14 @@ function mapRelation(rel: any, contact_id: string): Record<string, any> {
 }
 
 /** Fetch and map relationships for a contact. */
-async function fetchRelationships(services: ServiceContainer, id: string): Promise<any[]> {
+async function fetchRelationships(
+  services: ServiceContainer,
+  id: string
+): Promise<any[]> {
   try {
-    const relResult = await (services.relationshipService as any).getRelations(id);
+    const relResult = await (services.relationshipService as any).getRelations(
+      id
+    );
     if (!relResult.success || !relResult.data) return [];
 
     return relResult.data.map((rel: any) => mapRelation(rel, id));
@@ -68,24 +77,32 @@ async function fetchNotes(
   id: string
 ): Promise<{ notes: string; noteCount: number }> {
   try {
-    const noteRels = await (services.relationshipService as any).queryRelations({
-      from_entity_id: id,
-      relation_type: 'has_note',
-    });
+    const noteRels = await (services.relationshipService as any).queryRelations(
+      {
+        from_entity_id: id,
+        relation_type: 'has_note',
+      }
+    );
 
     if (!noteRels.success || !noteRels.data || noteRels.data.length === 0) {
       return { notes: '', noteCount: 0 };
     }
 
     const noteIds = noteRels.data.map((r: any) => r.to_entity_id);
-    const notesResult = await (services.entityService as any).getEntitiesByIds(noteIds);
+    const notesResult = await (services.entityService as any).getEntitiesByIds(
+      noteIds
+    );
 
     if (!notesResult.success || !notesResult.data) {
       return { notes: '', noteCount: 0 };
     }
 
     const noteContents = (
-      await Promise.all(notesResult.data.map((noteEntity: any) => readNoteContent(services, noteEntity)))
+      await Promise.all(
+        notesResult.data.map((noteEntity: any) =>
+          readNoteContent(services, noteEntity)
+        )
+      )
     ).filter((c): c is string => c != null);
 
     return {
@@ -106,7 +123,11 @@ function buildContactProfile(
   noteCount: number
 ): Record<string, any> {
   return {
-    contact: mapEntityToContact(entity, { phones: true, linkedin: true, created_at: true }),
+    contact: mapEntityToContact(entity, {
+      phones: true,
+      linkedin: true,
+      created_at: true,
+    }),
     relationships,
     notes,
     stats: {
@@ -116,7 +137,10 @@ function buildContactProfile(
   };
 }
 
-export function registerGetContact(server: McpServer, services: ServiceContainer): void {
+export function registerGetContact(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'get-contact',
     {
@@ -129,7 +153,9 @@ export function registerGetContact(server: McpServer, services: ServiceContainer
       try {
         const { id } = args;
 
-        const entityResult = await (services.entityService as any).getEntity(id);
+        const entityResult = await (services.entityService as any).getEntity(
+          id
+        );
         if (!entityResult.success || !entityResult.data) {
           return errorResponse(`Contact not found: ${id}`);
         }
@@ -137,11 +163,18 @@ export function registerGetContact(server: McpServer, services: ServiceContainer
         const entity = entityResult.data;
         const relationships = await fetchRelationships(services, id);
         const { notes, noteCount } = await fetchNotes(services, id);
-        const response = buildContactProfile(entity, relationships, notes, noteCount);
+        const response = buildContactProfile(
+          entity,
+          relationships,
+          notes,
+          noteCount
+        );
 
         return textResponse(response);
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to get contact'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to get contact'}`
+        );
       }
     }
   );

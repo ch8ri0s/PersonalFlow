@@ -21,11 +21,12 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { extractEntities } from '../helpers/extractEntities';
+import { MCP_CONSENT_DEFAULT_SETTINGS } from './mcpConsentDefaults';
 import type {
   AppSettingsServiceServices,
   SettingEntity,
@@ -479,14 +480,7 @@ export class AppSettingsService extends BaseService {
           'Whether user has previously connected Apple Contacts (for auto-reconnect)',
         is_user_configurable: false,
       },
-      {
-        key: 'mcp_enabled',
-        value: false,
-        category: 'integrations',
-        description:
-          'Enable AI agent access via MCP (Model Context Protocol) server',
-        is_user_configurable: true,
-      },
+      ...MCP_CONSENT_DEFAULT_SETTINGS,
       {
         key: 'app.autoUpdate',
         value: true,
@@ -556,7 +550,9 @@ export class AppSettingsService extends BaseService {
       },
       {
         key: 'privacy.crash_reporting_enabled',
-        value: true,
+        // Off by default like every other outbound path (Story 6-10). No crash
+        // reporter is wired up today; if one is added it must stay opt-in.
+        value: false,
         category: 'privacy',
         description: 'Enable crash reporting',
         is_user_configurable: true,

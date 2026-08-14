@@ -52,6 +52,17 @@ export const searchCompanyDashboardSchema = z.object({
   order_direction: z.enum(['ASC', 'DESC']).optional().default('ASC'),
 });
 
+export const searchHybridSchema = z.object({
+  query: z.string().min(1),
+  entity_types: z.array(entityTypeSchema).optional(),
+  top_k: z.number().int().positive().max(50).optional().default(5),
+  candidate_multiplier: z.number().int().min(1).max(10).optional().default(3),
+  rrf_k: z.number().int().positive().optional().default(60),
+  heading_boost: z.number().min(0).max(1).optional().default(0.05),
+  mmr_lambda: z.number().min(0).max(1).optional().default(0.7),
+  similarity_threshold: z.number().min(0).max(1).optional(),
+});
+
 // Story 3-5: Find path between two entities in Knowledge Graph
 export const searchFindPathSchema = z.object({
   from_entity_id: uuidSchema,
@@ -86,6 +97,7 @@ export const searchSchemas = {
   semantic: searchSemanticSchema,
   duplicates: searchDuplicatesSchema,
   fullText: searchFullTextSchema,
+  hybrid: searchHybridSchema,
   companyDashboard: searchCompanyDashboardSchema,
   findPath: searchFindPathSchema,
   findAllPaths: searchFindAllPathsSchema,

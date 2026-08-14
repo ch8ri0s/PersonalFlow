@@ -400,64 +400,91 @@ describe('useCompanyDetail', () => {
   });
 
   describe('loading notes', () => {
-    it('should fetch notes using relation traverse', async () => {
+    // Notes are fetched via the dedicated contact:getNotes handler and
+    // projected through mapNoteEntityToNote — NOT via kg:relation:traverse
+    // (the retired path that rendered "Untitled / Invalid Date"). See the
+    // colocated src/renderer/src/hooks/domain/__tests__/useCompanyDetail
+    // notes suite for the full mapping contract.
+    const mockGetNotes = (noteEntities: unknown[] | { fail: true }) => {
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+          });
+        }
+        if (channel === 'contact:getNotes') {
+          if (!Array.isArray(noteEntities)) {
+            return Promise.resolve({ success: false, error: 'Failed' });
+          }
+          return Promise.resolve({ success: true, data: noteEntities });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
+    };
+
+    it('should fetch notes via contact:getNotes', async () => {
+      mockGetNotes([]);
       renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
-          depth: 1,
-          relation_type: 'has_note',
-          direction: 'outgoing',
+        // contactClient transforms request keys to snake_case
+        expect(mockInvoke).toHaveBeenCalledWith('contact:getNotes', {
+          contact_id: 'company-1',
         });
       });
     });
 
-    it('should set notes on successful fetch', async () => {
-      const mockNotes = [
-        createMockNote({ id: 'note-1' }),
-        createMockNote({ id: 'note-2', content: 'Another note' }),
-      ];
-
-      // Use mockImplementation to return correct data based on relation_type
-      // since useEffect order is not guaranteed
-      mockRelationTraverse.mockImplementation(
-        (_companyId: string, options: { relation_type: string }) => {
-          if (options.relation_type === 'has_note') {
-            return Promise.resolve({ success: true, data: mockNotes });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        }
-      );
+    it('should set mapped notes on successful fetch', async () => {
+      mockGetNotes([
+        {
+          id: 'note-1',
+          type: 'Note',
+          properties: { title: 'First', content: 'Test note content' },
+          createdAt: '2024-01-01T00:00:00Z',
+        },
+        {
+          id: 'note-2',
+          type: 'Note',
+          properties: { title: 'Second', content: 'Another note' },
+          createdAt: '2024-01-02T00:00:00Z',
+        },
+      ]);
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
-      // relationDirectClient transforms response keys to camelCase
       await waitFor(() => {
         expect(result.current.notes).toHaveLength(2);
         expect(result.current.notes[0].id).toBe('note-1');
+        expect(result.current.notes[0].title).toBe('First');
         expect(result.current.notes[1].id).toBe('note-2');
+        expect(result.current.notes[1].content).toBe('Another note');
       });
     });
 
     it('should set isLoadingNotes during notes fetch', async () => {
       let resolveNotes: ((value: any) => void) | undefined;
-
-      mockRelationTraverse
-        .mockResolvedValueOnce({ success: true, data: [] }) // contacts
-        .mockReturnValueOnce(
-          new Promise((resolve) => {
+      mockInvoke.mockImplementation((channel: string) => {
+        if (channel === 'company:getContacts') {
+          return Promise.resolve({
+            success: true,
+            data: { contacts: [], totalCurrent: 0, totalFormer: 0 },
+          });
+        }
+        if (channel === 'contact:getNotes') {
+          return new Promise((resolve) => {
             resolveNotes = resolve;
-          })
-        ); // notes
+          });
+        }
+        return Promise.resolve({ success: true, data: null });
+      });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
-      // Wait for initial loading to complete and notes loading to start
       await waitFor(() => {
         expect(result.current.isLoadingNotes).toBe(true);
       });
 
-      // Resolve notes
       resolveNotes!({ success: true, data: [] });
 
       await waitFor(() => {
@@ -466,15 +493,14 @@ describe('useCompanyDetail', () => {
     });
 
     it('should set empty notes on notes fetch failure', async () => {
-      mockRelationTraverse
-        .mockResolvedValueOnce({ success: true, data: [] }) // contacts
-        .mockResolvedValueOnce({ success: false, error: 'Failed' }); // notes
+      mockGetNotes({ fail: true });
 
       const { result } = renderHook(() => useCompanyDetail('company-1'));
 
       await waitFor(() => {
-        expect(result.current.notes).toEqual([]);
+        expect(result.current.isLoadingNotes).toBe(false);
       });
+      expect(result.current.notes).toEqual([]);
     });
 
     it('should not fetch notes when companyId is undefined', async () => {
@@ -483,9 +509,10 @@ describe('useCompanyDetail', () => {
       // Give time for any async calls
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      // Should not have called traverse for notes (or anything)
-      // since company loading would fail first
-      expect(mockRelationTraverse).not.toHaveBeenCalled();
+      expect(mockInvoke).not.toHaveBeenCalledWith(
+        'contact:getNotes',
+        expect.anything()
+      );
     });
   });
 
@@ -547,10 +574,8 @@ describe('useCompanyDetail', () => {
       });
 
       await waitFor(() => {
-        expect(mockRelationTraverse).toHaveBeenCalledWith('company-1', {
-          depth: 1,
-          relation_type: 'has_note',
-          direction: 'outgoing',
+        expect(mockInvoke).toHaveBeenCalledWith('contact:getNotes', {
+          contact_id: 'company-1',
         });
       });
     });

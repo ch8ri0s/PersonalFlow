@@ -4,6 +4,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+vi.unmock('better-sqlite3-multiple-ciphers');
+vi.unmock('better-sqlite3');
+vi.unmock('fs');
+
 vi.mock('../../../src/utils/logger', () => ({
   logger: {
     info: vi.fn(),
@@ -13,11 +17,13 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
+import Database from 'better-sqlite3-multiple-ciphers';
 import {
   OfflineQueueService,
   OperationExecutor,
 } from '../../../src/services/OfflineQueueService';
 import { NetworkStatusService } from '../../../src/services/NetworkStatusService';
+import { OfflineQueueRepository } from '../../../src/repositories/OfflineQueueRepository';
 
 // Create a minimal mock of NetworkStatusService
 function createMockNetworkService(online = true) {
@@ -160,9 +166,9 @@ describe('OfflineQueueService', () => {
       );
       service = new OfflineQueueService(networkService);
 
-      const executor: OperationExecutor = vi.fn().mockRejectedValue(
-        new Error('Network timeout')
-      );
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockRejectedValue(new Error('Network timeout'));
       service.registerExecutor('gmail_sync', executor);
       service.enqueue({
         type: 'gmail_sync',
@@ -200,10 +206,9 @@ describe('OfflineQueueService', () => {
         resolveFirst = resolve;
       });
 
-      const executor: OperationExecutor = vi.fn().mockImplementation(
-        () =>
-          firstPromise.then(() => ({ success: true }))
-      );
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockImplementation(() => firstPromise.then(() => ({ success: true })));
       service.registerExecutor('slow_op', executor);
       service.enqueue({ type: 'slow_op', payload: {} });
 
@@ -282,6 +287,149 @@ describe('OfflineQueueService', () => {
       const ops = service.getQueuedOperations();
       expect(ops).toHaveLength(1);
       expect(ops[0].type).toBe('op1');
+    });
+  });
+
+  describe('persistence via OfflineQueueRepository', () => {
+    function createTestDb() {
+      const sqliteDb = new Database(':memory:');
+      sqliteDb.exec(`
+        CREATE TABLE offline_queue (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          retry_count INTEGER NOT NULL DEFAULT 0,
+          max_retries INTEGER NOT NULL DEFAULT 3,
+          last_error TEXT
+        );
+        CREATE INDEX idx_offline_queue_created_at ON offline_queue(created_at);
+      `);
+      const dbService = {
+        db: sqliteDb,
+        withTransaction<R>(cb: () => R): R {
+          return sqliteDb.transaction(cb)();
+        },
+      } as any;
+      return { sqliteDb, dbService };
+    }
+
+    let sqliteDb: Database.Database;
+    let repository: OfflineQueueRepository;
+
+    beforeEach(() => {
+      const testDb = createTestDb();
+      sqliteDb = testDb.sqliteDb;
+      repository = new OfflineQueueRepository(testDb.dbService);
+      // online so processQueue runs
+      (networkService.isOnline as ReturnType<typeof vi.fn>).mockReturnValue(
+        true
+      );
+    });
+
+    afterEach(() => {
+      sqliteDb.close();
+    });
+
+    it('(a) enqueue persists a row that survives a fresh start()->loadPersistedQueue()', () => {
+      service = new OfflineQueueService(networkService, { repository });
+      service.enqueue({ type: 'gmail_sync', payload: { account_id: 'x' } });
+
+      // Row is persisted (serialized JSON string)
+      const persisted = repository.findAllOrdered();
+      expect(persisted).toHaveLength(1);
+      expect(persisted[0].payload).toBe(JSON.stringify({ account_id: 'x' }));
+
+      // Fresh service over the SAME db loads it back, payload restored to object
+      const fresh = new OfflineQueueService(networkService, { repository });
+      fresh.start();
+      const loaded = fresh.getQueuedOperations();
+      expect(loaded).toHaveLength(1);
+      expect(loaded[0].type).toBe('gmail_sync');
+      expect(loaded[0].payload).toEqual({ account_id: 'x' });
+      fresh.stop();
+    });
+
+    it('(b) start() loads two pre-seeded rows in created_at order and dedupes by id', () => {
+      repository.insertOperation({
+        id: 'op-late',
+        type: 'gmail_sync',
+        payload: JSON.stringify({ n: 2 }),
+        created_at: '2026-01-02T00:00:00.000Z',
+        retry_count: 0,
+        max_retries: 3,
+        last_error: null,
+      });
+      repository.insertOperation({
+        id: 'op-early',
+        type: 'gmail_sync',
+        payload: JSON.stringify({ n: 1 }),
+        created_at: '2026-01-01T00:00:00.000Z',
+        retry_count: 0,
+        max_retries: 3,
+        last_error: null,
+      });
+
+      service = new OfflineQueueService(networkService, { repository });
+      service.start();
+      // start() a second time should not duplicate ids in memory
+      service.start();
+
+      const ops = service.getQueuedOperations();
+      expect(ops.map((o) => o.id)).toEqual(['op-early', 'op-late']);
+    });
+
+    it('(c) retry outcome calls updateRetryState (DB retry_count/last_error updated)', async () => {
+      service = new OfflineQueueService(networkService, { repository });
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'temporary' });
+      service.registerExecutor('gmail_sync', executor);
+      service.enqueue({ type: 'gmail_sync', payload: {}, max_retries: 5 });
+
+      await service.processQueue();
+
+      const [row] = repository.findAllOrdered();
+      expect(row).toBeDefined();
+      expect(row.retry_count).toBe(1);
+      expect(row.last_error).toBe('temporary');
+    });
+
+    it('(d) processed outcome calls removeOperation (row gone)', async () => {
+      service = new OfflineQueueService(networkService, { repository });
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      service.registerExecutor('gmail_sync', executor);
+      service.enqueue({ type: 'gmail_sync', payload: {} });
+
+      await service.processQueue();
+
+      expect(repository.findAllOrdered()).toHaveLength(0);
+    });
+
+    it('(e) repository=null path: all four persistence helpers early-return without throwing', async () => {
+      service = new OfflineQueueService(networkService); // no repository
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+      service.registerExecutor('gmail_sync', executor);
+
+      // enqueue -> persistOperation; start -> loadPersistedQueue;
+      // processQueue (success) -> removePersistedOperation
+      expect(() => {
+        service.enqueue({ type: 'gmail_sync', payload: {} });
+        service.start();
+      }).not.toThrow();
+      await expect(service.processQueue()).resolves.toBeDefined();
+
+      // retry path -> updatePersistedOperation, also no throw
+      const failExec: OperationExecutor = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'x' });
+      service.registerExecutor('retry_op', failExec);
+      service.enqueue({ type: 'retry_op', payload: {}, max_retries: 5 });
+      await expect(service.processQueue()).resolves.toBeDefined();
     });
   });
 });

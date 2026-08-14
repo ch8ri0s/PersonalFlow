@@ -89,6 +89,45 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('Email')).toBeInTheDocument();
     });
 
+    it('should render an employment-conflict relationship with extracted vs existing, including periods (Story 56.3)', () => {
+      renderCard({
+        suggestionType: 'relationship',
+        payload: {
+          kind: 'employment_conflict',
+          extracted_company_name: 'Globex',
+          existing_company_name: 'Acme',
+          period_start: '2021-03',
+          period_end: '2021-11',
+          existing_period_start: '2020-01',
+          existing_period_end: '2022-06',
+        },
+      });
+
+      expect(screen.getByText('Globex')).toBeInTheDocument();
+      expect(
+        screen.getByText('Globex (2021–2021) ↔ Acme (2020–2022)')
+      ).toBeInTheDocument();
+    });
+
+    it('should render "Present" for an open (null) employment-conflict end date (Story 56.3)', () => {
+      renderCard({
+        suggestionType: 'relationship',
+        payload: {
+          kind: 'employment_conflict',
+          extracted_company_name: 'Globex',
+          existing_company_name: 'Acme',
+          period_start: '2021-03',
+          period_end: null,
+          existing_period_start: '2020-01',
+          existing_period_end: '2022-06',
+        },
+      });
+
+      expect(
+        screen.getByText('Globex (2021–Present) ↔ Acme (2020–2022)')
+      ).toBeInTheDocument();
+    });
+
     it('should render phone suggestion with number and type', () => {
       renderCard({
         suggestionType: 'phone',
@@ -108,6 +147,103 @@ describe('SuggestionCard', () => {
 
       expect(screen.getByText('New Relationship')).toBeInTheDocument();
       expect(screen.getByText('Relationship')).toBeInTheDocument();
+    });
+
+    it('should render job_change hint with title, evidence, and type label (Story 55.6)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+          current_company_id: 'company-old',
+        },
+      });
+
+      expect(
+        screen.getByText('Possible job change — verify on LinkedIn')
+      ).toBeInTheDocument();
+      // Evidence: sender domain → vs current company (domain-only, no PII).
+      expect(screen.getByText('newco.com → OldCo')).toBeInTheDocument();
+      expect(screen.getByText('Job change')).toBeInTheDocument();
+      // Accept + dismiss controls carry accessible names.
+      expect(
+        screen.getByRole('button', { name: /approve/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /dismiss/i })
+      ).toBeInTheDocument();
+    });
+
+    it('should render a standalone LinkedIn-DMA job-change event with the company-change evidence line (Story 59.3)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_linkedin_dma_v1',
+        payload: {
+          kind: 'linkedin_dma_job_change',
+          entity_id: 'entity-1',
+          contact_id: 'entity-1',
+          current_company: 'OldCo',
+          linkedin_dma: {
+            old_company: 'OldCo',
+            new_company: 'NewCo',
+            old_position: 'Engineer',
+            new_position: 'Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('Possible job change — verify on LinkedIn')
+      ).toBeInTheDocument();
+      expect(screen.getByText('LinkedIn: OldCo → NewCo')).toBeInTheDocument();
+    });
+
+    it('should render the position-only evidence variant when only the title changed (Story 59.3)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_linkedin_dma_v1',
+        payload: {
+          kind: 'linkedin_dma_job_change',
+          entity_id: 'entity-1',
+          contact_id: 'entity-1',
+          current_company: 'Acme',
+          linkedin_dma: {
+            old_company: 'Acme',
+            new_company: 'Acme',
+            old_position: 'Engineer',
+            new_position: 'Senior Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('LinkedIn: Engineer → Senior Engineer')
+      ).toBeInTheDocument();
+    });
+
+    it('should render BOTH the domain evidence and the LinkedIn-DMA evidence for a coalesced job_change item (Story 59.3 AC5)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+          current_company_id: 'company-old',
+          linkedin_dma: {
+            old_company: 'OldCo',
+            new_company: 'NewCo',
+            old_position: 'Engineer',
+            new_position: 'Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('newco.com → OldCo · LinkedIn: OldCo → NewCo')
+      ).toBeInTheDocument();
     });
 
     it('should not render source context when absent', () => {
@@ -383,6 +519,31 @@ describe('SuggestionCard', () => {
       fireEvent.click(screen.getByRole('button', { name: /snooze/i }));
 
       expect(mockOnApprove).not.toHaveBeenCalled();
+      expect(mockOnDismiss).not.toHaveBeenCalled();
+      expect(mockOnDefer).not.toHaveBeenCalled();
+    });
+
+    it('accepting a job_change hint fires onApprove with the suggestion id (Story 55.6 accept seam)', () => {
+      // NOTE: v1 does NOT implement navigate('/contacts/<id>') on accept — no
+      // navigation call exists anywhere in the suggestions inbox. The accept
+      // action seam (onApprove with the card's id, carrying a contact_id
+      // payload) is what any future accept-routing must flow through, so it
+      // is pinned here for the job_change card specifically.
+      renderCard({
+        id: 'sug-jc-1',
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+        },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+      expect(mockOnApprove).toHaveBeenCalledWith('sug-jc-1');
+      expect(mockOnApprove).toHaveBeenCalledTimes(1);
+      // Approve is an approval, not a dismiss/defer.
       expect(mockOnDismiss).not.toHaveBeenCalled();
       expect(mockOnDefer).not.toHaveBeenCalled();
     });

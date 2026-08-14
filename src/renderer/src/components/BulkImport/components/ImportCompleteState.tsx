@@ -11,11 +11,11 @@ import { ImportResultSummary } from './ImportResultSummary';
 import { ErrorTable } from './ErrorTable';
 
 interface ImportResult {
-  total_processed: number;
+  totalProcessed: number;
   successful: number;
   failed: number;
   errors: Array<{
-    row_number: number;
+    rowNumber: number;
     error: string;
   }>;
 }
@@ -50,7 +50,7 @@ export const ImportCompleteState: React.FC<ImportCompleteStateProps> = ({
           Import Complete!
         </h3>
         <p className="text-sm text-muted-foreground mt-1">
-          Successfully imported {result.successful} of {result.total_processed}{' '}
+          Successfully imported {result.successful} of {result.totalProcessed}{' '}
           contacts
         </p>
       </div>

@@ -115,8 +115,9 @@ The patterns in this guide must support PersonalFLOW's global budgets:
   rule above).
 - IPC channel adds are additive; shape changes are breaking and the
   renderer's Zod schema must move in the same commit.
-- **Check:** translation-coverage test fails on missing keys;
-  contract-diff in CI vs. previous tag.
+- **Check:** `tests/unit/architecture/locale-parity.test.ts` fails on
+  missing/mismatched keys between locales; contract-diff in CI vs.
+  previous tag.
 
 ## Core Patterns
 

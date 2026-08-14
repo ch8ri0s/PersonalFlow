@@ -262,7 +262,7 @@ export class ChatSessionService {
     session_id: string,
     message: ChatMessageData,
     user_id: string | null
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       const row: ChatMessageRow = {
         id: message.id,
@@ -277,10 +277,19 @@ export class ChatSessionService {
         is_current: 1,
       };
       await this.repository.saveMessage(row);
+      return true;
     } catch (error) {
+      // Epic 38 close-out: report the failure to the caller instead of
+      // swallowing it — the save-message handler previously returned
+      // success:true even when the repository write failed (e.g. the
+      // 64 KiB content cap), so the renderer believed the message was
+      // persisted. The catch stays (persistence failures must never
+      // crash the chat flow), but the boolean lets the handler surface
+      // an honest ServiceResult.
       logger.error('ChatSessionService: failed to save message', {
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
   }
 

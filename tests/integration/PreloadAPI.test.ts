@@ -21,6 +21,16 @@ const mockContextBridge = {
 vi.mock('electron', () => ({
   contextBridge: mockContextBridge,
   ipcRenderer: mockIpcRenderer,
+  // Under the node-db lane's shared module registry (isolate: false), this
+  // per-file mock is what ANY later-loaded module sees. electronLogger.ts
+  // dereferences app.isReady() at import — a partial mock without `app`
+  // poisons every subsequent suite that imports the logger. isReady: false
+  // keeps the logger on its safe no-file-transport branch.
+  app: {
+    isPackaged: false,
+    isReady: vi.fn(() => false),
+    getPath: vi.fn(() => '/mock-path'),
+  },
 }));
 
 describe('Preload API Integration Tests', () => {

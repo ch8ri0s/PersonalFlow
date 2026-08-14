@@ -59,32 +59,32 @@ interface ColumnMapping {
 }
 
 interface ValidationError {
-  row_number: number;
-  field_name: string;
-  error_type: string;
-  error_message: string;
+  rowNumber: number;
+  fieldName: string;
+  errorType: string;
+  errorMessage: string;
 }
 
 interface ValidationResult {
-  session_id: string;
-  valid_count: number;
-  error_count: number;
-  duplicate_count: number;
+  sessionId: string;
+  validCount: number;
+  errorCount: number;
+  duplicateCount: number;
   errors: ValidationError[];
-  validated_at: string;
+  validatedAt: string;
 }
 
 interface ImportResult {
-  session_id: string;
-  total_processed: number;
+  sessionId: string;
+  totalProcessed: number;
   successful: number;
   failed: number;
   skipped: number;
   errors: Array<{
-    row_number: number;
+    rowNumber: number;
     error: string;
   }>;
-  completed_at: string;
+  completedAt: string;
 }
 
 const ImportContacts: React.FC = () => {
@@ -421,8 +421,8 @@ const ImportContacts: React.FC = () => {
             <ImportOptionsPanel
               onOptionsConfigured={handleOptionsConfigured}
               onBack={handleBackToValidation}
-              validRowCount={validationResult.valid_count}
-              duplicateCount={validationResult.duplicate_count}
+              validRowCount={validationResult.validCount}
+              duplicateCount={validationResult.duplicateCount}
             />
           )}
 

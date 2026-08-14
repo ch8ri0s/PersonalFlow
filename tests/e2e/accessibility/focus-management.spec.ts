@@ -1,6 +1,13 @@
 /**
  * Focus Management Tests
  * Verifies keyboard navigation, focus trapping, and focus restoration.
+ *
+ * Consolidation note: these five focus checks previously launched Electron
+ * five times. They are independent behavioural probes over the SAME running
+ * app, so we run them all inside ONE launch. Independent verifications use
+ * `expect.soft` so a failure in one probe still lets the others run and
+ * reports every failing probe by name — you never lose coverage to an
+ * early hard-fail.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, SidebarPage, SettingsPage } from '../pages';
@@ -15,83 +22,48 @@ test.describe('Focus Management @regression @a11y', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should trap focus inside open modals', async ({ mainWindow }) => {
-    const contactsPage = new ContactsListPage(mainWindow);
-    await contactsPage.navigate();
-    await contactsPage.assertLoaded();
-
-    // Open the create contact modal
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available');
-      return;
-    }
-
-    await contactsPage.clickCreateContact();
-
-    // Modal should be visible
-    const dialog = mainWindow.locator('[role="dialog"]').first();
-    await expect(dialog).toBeVisible();
-
-    // Tab several times — focus should stay within the dialog
-    for (let tabCount = 0; tabCount < 15; tabCount++) {
-      await mainWindow.keyboard.press('Tab');
-    }
-
-    // After tabbing, the focused element should still be inside the dialog
-    const focusedInsideDialog = await mainWindow.evaluate(() => {
-      const activeElement = document.activeElement;
-      const dialog = document.querySelector('[role="dialog"]');
-      return dialog?.contains(activeElement) ?? false;
-    });
-
-    expect(focusedInsideDialog).toBe(true);
-
-    // Clean up: close modal
-    await mainWindow.keyboard.press('Escape');
-  });
-
-  test('should return focus to trigger after modal closes', async ({
+  test('should manage focus across modals, sidebar, and route navigation', async ({
     mainWindow,
   }) => {
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
+    // ── Probe 1: focus trapping inside an open modal ────────────────
+    // The create button is always rendered on the contacts page
+    // (contacts/index.tsx:216, exercised by contact-create.spec.ts).
+    // Assert it with an auto-waiting expect rather than a zero-wait
+    // isVisible() snapshot — the snapshot races React's render and would
+    // silently skip this a11y coverage on a slow/CI run.
+    await expect(contactsPage.createButton).toBeVisible();
+    await contactsPage.clickCreateContact();
 
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available');
-      return;
-    }
-
-    // Focus and click the create button
-    await contactsPage.createButton.focus();
-    await contactsPage.createButton.click();
-
-    // Wait for modal to open
     const dialog = mainWindow.locator('[role="dialog"]').first();
     await expect(dialog).toBeVisible();
 
-    // Close the modal with Escape
+    // Tab several times — focus should stay within the dialog.
+    for (let tabCount = 0; tabCount < 15; tabCount++) {
+      await mainWindow.keyboard.press('Tab');
+    }
+
+    const focusedInsideDialog = await mainWindow.evaluate(() => {
+      const activeElement = document.activeElement;
+      const dialog = document.querySelector('[role="dialog"]');
+      return dialog?.contains(activeElement) ?? false;
+    });
+    expect
+      .soft(focusedInsideDialog, 'focus should stay trapped in modal')
+      .toBe(true);
+
+    // ── Probe 2: focus restoration to the trigger on close ──────────
+    // Close the modal with Escape and confirm focus is NOT dumped on
+    // <body>/<html>. ContactModal captures the trigger element at
+    // open-time and restores focus on close via `triggerRef.current.focus()`
+    // (src/renderer/src/components/ContactModal/ContactModal.tsx:90). The
+    // restore runs in a React effect AFTER the dialog unmounts, so poll
+    // until focus lands on a meaningful element before asserting.
     await mainWindow.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-
-    // ContactModal captures the trigger element at open-time and
-    // restores focus on close via `triggerRef.current.focus()` (see
-    // src/renderer/src/components/ContactModal/ContactModal.tsx:90).
-    // The restore runs in a React effect AFTER the dialog unmounts —
-    // `dialog.waitFor({ state: 'hidden' })` only guarantees DOM
-    // removal, so a single-shot `evaluate(() => document.activeElement)`
-    // can snapshot focus before the restore effect fires. Poll
-    // until focus lands on a meaningful element (not body/html) so the
-    // assertion runs against settled state instead of racing the
-    // restore.
     await mainWindow
       .waitForFunction(
         () => {
@@ -117,48 +89,34 @@ test.describe('Focus Management @regression @a11y', () => {
         isHtml: activeElement === document.documentElement,
       };
     });
+    expect
+      .soft(
+        focusState.isBody || focusState.isHtml,
+        `Focus should be restored after modal close, got activeElement=<${focusState.tagName} data-testid="${focusState.testId}">`
+      )
+      .toBe(false);
 
-    expect(
-      focusState.isBody || focusState.isHtml,
-      `Focus should be restored after modal close, got activeElement=<${focusState.tagName} data-testid="${focusState.testId}">`
-    ).toBe(false);
-  });
-
-  test('should have visible focus indicators on interactive elements', async ({
-    mainWindow,
-  }) => {
-    const contactsPage = new ContactsListPage(mainWindow);
-    await contactsPage.navigate();
-    await contactsPage.assertLoaded();
-
-    // Tab to the first interactive element
+    // ── Probe 3: visible focus indicator on the first interactive el ─
     await mainWindow.keyboard.press('Tab');
-
-    // Check that the focused element has a visible outline or ring
     const hasFocusIndicator = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
       if (!activeElement || activeElement === document.body) return false;
-
       const styles = window.getComputedStyle(activeElement);
-      const outline = styles.outline;
       const outlineWidth = parseFloat(styles.outlineWidth);
       const boxShadow = styles.boxShadow;
-
-      // Check for visible outline or box-shadow (Tailwind uses ring-* which is box-shadow)
       const hasOutline = outlineWidth > 0 && styles.outlineStyle !== 'none';
       const hasBoxShadow = boxShadow !== 'none' && boxShadow !== '';
-
       return hasOutline || hasBoxShadow;
     });
-
-    // This is a soft check — not all designs use outline; some use box-shadow or ring
-    if (!hasFocusIndicator) {
-      console.warn(
-        '[a11y] First focused element may not have a visible focus indicator'
-      );
-    }
-
-    // At minimum, tabbing should move focus to a focusable element
+    // Promoted from warn to assertion (2026-08-08): a local run confirmed
+    // the first-tabbed control ships a visible indicator (outline or
+    // box-shadow ring — both count; not all designs use outline).
+    expect
+      .soft(
+        hasFocusIndicator,
+        'first focused element has no visible focus indicator'
+      )
+      .toBe(true);
     const hasFocusedElement = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
       return (
@@ -167,16 +125,13 @@ test.describe('Focus Management @regression @a11y', () => {
         activeElement !== document.documentElement
       );
     });
-    expect(hasFocusedElement).toBe(true);
-  });
+    expect
+      .soft(hasFocusedElement, 'tab should move focus to a focusable element')
+      .toBe(true);
 
-  test('should support tab navigation through sidebar', async ({
-    mainWindow,
-  }) => {
+    // ── Probe 4: tab navigation through the sidebar ─────────────────
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.assertVisible();
-
-    // Focus the sidebar area by clicking on it first
     const sidebarContainer = mainWindow
       .locator(
         '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
@@ -184,7 +139,6 @@ test.describe('Focus Management @regression @a11y', () => {
       .first();
     await sidebarContainer.click();
 
-    // Tab through sidebar links
     const focusedElements: string[] = [];
     for (let tabCount = 0; tabCount < 10; tabCount++) {
       await mainWindow.keyboard.press('Tab');
@@ -196,46 +150,41 @@ test.describe('Focus Management @regression @a11y', () => {
       });
       focusedElements.push(tagName);
     }
-
-    // At least some focusable elements should be found
     const nonNullFocused = focusedElements.filter(
       (el) => el !== 'none' && !el.startsWith('body')
     );
-    expect(nonNullFocused.length).toBeGreaterThan(0);
-  });
+    expect
+      .soft(
+        nonNullFocused.length,
+        'tabbing should find focusable sidebar elements'
+      )
+      .toBeGreaterThan(0);
 
-  test('should not lose focus when navigating routes', async ({
-    mainWindow,
-  }) => {
-    const sidebar = new SidebarPage(mainWindow);
-
-    // Navigate to contacts
+    // ── Probe 5: focus survives route navigation ────────────────────
     await sidebar.navigateTo('contacts');
     await mainWindow.waitForTimeout(500);
-
-    // Verify focus is not lost (not stuck on body)
-    // After route navigation, focus should be on a meaningful element or the page container
-    const focusAfterNavigation = await mainWindow.evaluate(() => {
-      const activeElement = document.activeElement;
-      return {
-        tagName: activeElement?.tagName ?? 'null',
-        hasTestId: activeElement?.hasAttribute('data-testid') ?? false,
-      };
-    });
-
-    // Navigate to settings
     await sidebar.navigateTo('settings');
     await mainWindow.waitForTimeout(500);
 
-    // The page should be functional after navigation
     const settingsPage = new SettingsPage(mainWindow);
     await settingsPage.assertLoaded();
 
-    // Tab should work after navigation
     await mainWindow.keyboard.press('Tab');
-    const hasFocusTarget = await mainWindow.evaluate(() => {
-      return document.activeElement !== null;
+    // `document.activeElement !== null` is unfailable (it falls back to
+    // <body>) — assert Tab actually moved focus onto a real element.
+    const postNavFocus = await mainWindow.evaluate(() => {
+      const ae = document.activeElement;
+      return {
+        tagName: ae?.tagName ?? null,
+        isBody: ae?.tagName === 'BODY',
+        isHtml: ae === document.documentElement,
+      };
     });
-    expect(hasFocusTarget).toBe(true);
+    expect
+      .soft(
+        postNavFocus.isBody || postNavFocus.isHtml,
+        `tab after route navigation should move focus off <body>, got <${postNavFocus.tagName}>`
+      )
+      .toBe(false);
   });
 });

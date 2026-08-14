@@ -9,7 +9,8 @@
  * Confirms before disabling (destructive action).
  */
 import React, { FC, useState } from 'react';
-import { Mail, BookUser, Linkedin, AlertTriangle } from 'lucide-react';
+import { Mail, BookUser, AlertTriangle } from 'lucide-react';
+import { LinkedInIcon } from '../../icons/LinkedInIcon';
 import {
   Card,
   CardContent,
@@ -57,7 +58,7 @@ const INTEGRATION_META: IntegrationMeta[] = [
   },
   {
     type: 'linkedin',
-    icon: <Linkedin className="h-4 w-4" />,
+    icon: <LinkedInIcon className="h-4 w-4" />,
     labelKey: 'consentLinkedInLabel',
     descriptionKey: 'consentLinkedInDescription',
   },

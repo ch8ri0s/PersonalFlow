@@ -6,7 +6,6 @@
  * Implements human-in-the-loop pattern for AI actions.
  */
 
-import * as React from 'react';
 import { Button } from '../../ui/shadcn/button';
 import { Badge } from '../../ui/shadcn/badge';
 import {
@@ -16,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../ui/shadcn/select';
-import { ChevronDown, ArrowUpDown } from 'lucide-react';
+import { ChevronDown, ArrowUpDown, Tags } from 'lucide-react';
 import { SuggestionCard } from './SuggestionCard';
 import type {
   SuggestionStatus,
@@ -28,6 +27,7 @@ import { cn } from '../../lib/utils';
 import { useTranslation } from 'react-i18next';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { useSuggestionsInbox } from './useSuggestionsInbox';
+import { useTagScan } from './useTagScan';
 
 export interface SuggestionsInboxProps {
   className?: string;
@@ -107,6 +107,8 @@ interface FilterBarProps {
   pendingCount: number;
   isLoading: boolean;
   onRefresh: () => void;
+  onScan: () => void;
+  isScanning: boolean;
 }
 
 const FilterBar = ({
@@ -121,6 +123,8 @@ const FilterBar = ({
   pendingCount,
   isLoading,
   onRefresh,
+  onScan,
+  isScanning,
 }: FilterBarProps) => {
   const { t } = useTranslation();
 
@@ -214,7 +218,22 @@ const FilterBar = ({
           {pendingCount} {t('suggestions.pending').toLowerCase()}
         </Badge>
       )}
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5"
+          onClick={onScan}
+          disabled={isScanning}
+        >
+          <Tags
+            className={cn('h-3.5 w-3.5', isScanning && 'animate-pulse')}
+            aria-hidden="true"
+          />
+          {isScanning
+            ? t('suggestions.scanningForTags')
+            : t('suggestions.scanForTags')}
+        </Button>
         <Button
           variant="ghost"
           size="sm"
@@ -320,6 +339,7 @@ const ErrorBanner = ({
 
 export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
   const inbox = useSuggestionsInbox();
+  const { isScanning, scan: handleScan } = useTagScan(inbox.refresh);
 
   return (
     <div className={cn('flex flex-col h-full', className)}>
@@ -345,6 +365,8 @@ export const SuggestionsInbox = ({ className }: SuggestionsInboxProps) => {
         pendingCount={inbox.counts?.pending ?? 0}
         isLoading={inbox.isLoading}
         onRefresh={inbox.refresh}
+        onScan={handleScan}
+        isScanning={isScanning}
       />
 
       {inbox.statusFilter === 'pending' && inbox.suggestions.length > 0 && (

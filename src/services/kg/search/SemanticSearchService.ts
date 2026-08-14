@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
@@ -158,9 +158,7 @@ export class SemanticSearchService extends BaseService {
         queryEmbedding,
         {
           limit: options.limit || 20,
-          distanceThreshold: options.similarity_threshold
-            ? 1 / options.similarity_threshold - 1
-            : undefined,
+          similarityThreshold: options.similarity_threshold,
           entityType: options.entity_types?.[0], // Use first type if multiple specified
         }
       );
@@ -225,9 +223,7 @@ export class SemanticSearchService extends BaseService {
 
   private batchFetchEntities(ids: string[]): Map<string, Entity> {
     const entities = this.entityRepository.batchGetByIds(ids);
-    return new Map(
-      entities.map((entity) => [entity.id, entity as unknown as Entity])
-    );
+    return new Map(entities.map((entity) => [entity.id, entity]));
   }
 
   private batchFetchRelations(
@@ -359,7 +355,7 @@ export class SemanticSearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    return this.entityRepository.findById(entityId) as unknown as Entity | null;
+    return this.entityRepository.findById(entityId);
   }
 
   /**

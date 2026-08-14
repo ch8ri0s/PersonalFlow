@@ -1,0 +1,41 @@
+# Tests — Projects, Routing, CI Split
+
+## Three vitest projects (vitest.config.ts)
+
+| Project     | Env       | Parallelism              | DB              | Runs                                           |
+| ----------- | --------- | ------------------------ | --------------- | ---------------------------------------------- |
+| `node`      | node      | parallel (4 workers)     | mocked          | unit tests, colocated `src/**/*.test.ts`       |
+| `node-db`   | node      | **sequential, 1 worker** | **real SQLite** | `tests/integration/**/*.ts`, perf              |
+| `happy-dom` | happy-dom | parallel                 | mocked          | React: `*.test.tsx` (incl. integration `.tsx`) |
+
+Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put the right extension on the right test or it runs in the wrong world.
+
+## ⚠️ CI split — the trap
+
+- PR gate = `test:ci:unit`, which **excludes `tests/integration/**`**. PRs also run "Integration (related, observe)" — integration tests *related* to the diff, **observe-only (warns, never blocks)**. The full suite runs **nightly** (`test:ci:full`). Green PR ≠ integration tests pass — run `npm run test:integration` locally when touching covered areas (especially dedup/merge).
+- `@visual` e2e tests are excluded from CI (baselines are local-macOS only); `test:e2e:ci` skips them.
+
+## Gates a PR must clear
+
+- **Diff coverage ≥80% on changed lines** (ADR-014, `scripts/diff-coverage.cjs`, enforcing).
+- `check:repo-coverage` — every repository class needs a test.
+- Stryker `mutation:diff` on changed dedup/IPC/normalization files — observe-only for now.
+- Coverage thresholds are per-glob only (`src/utils/**`, `src/electron/oauth/**`) and CI-only — global thresholds are intentionally off because better-sqlite3/electron are globally mocked.
+
+## Helpers (real paths — older skills cite fabricated ones)
+
+- `TestDatabase` / `createTestDatabase()` / `setupTestDatabase()` → `tests/helpers/test-database.ts` (`db.instance` = raw better-sqlite3 handle). ⚠️ Beware the smaller twin `tests/helpers/testDatabase.ts` — different helper. `@tests/setup/test-utilities` does NOT exist.
+- React render helpers → `src/utils/test-utils.tsx` (`render` = customRender + `@testing-library/react` re-exports) or `src/renderer/src/test-utils/render.tsx`. `@tests/helpers/renderWithProviders` does NOT exist.
+- New translation keys must be added to the i18n mock in `tests/setup/vitest.setup.ts`.
+
+## Running
+
+```bash
+npm run test:dev            # fast local (SKIP_REBUILD=true)
+npx vitest run <path>       # single file
+npm test -- -t "name"       # single test by name
+npm run test:integration    # the suite PR CI skips
+npm run test:e2e            # Playwright (tests/e2e/, tests/e2e-extension/)
+```
+
+Conventions: backend test data `snake_case`, frontend `camelCase`; environment directive comments (`// @vitest-environment happy-dom`) where a file needs to override; assert on actual values, not `toBeTruthy()`.

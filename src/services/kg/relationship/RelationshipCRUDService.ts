@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
@@ -116,11 +116,8 @@ export class RelationshipCRUDService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const db = this.db!.db;
-      if (!db) {
-        throw new Error('Database not initialized');
-      }
-      this.stmtCache.set(sql, db.prepare(sql));
+      // Single-hop IDatabaseAccess.prepare — no raw better-sqlite3 handle.
+      this.stmtCache.set(sql, this.db!.prepare(sql));
     }
     const stmt = this.stmtCache.get(sql);
     if (!stmt) {
@@ -258,20 +255,32 @@ export class RelationshipCRUDService extends BaseService {
 
         // 2. Soft delete - WORKAROUND: Remove is_current from WHERE due to better-sqlite3 bug
         // We already validated is_current in step 1 with application-level filtering
+        //
+        // ✅ TOMBSTONE CONSISTENCY: is_current, deleted_at, and valid_to are
+        // written atomically here so the idx_relations_unique_active partial
+        // UNIQUE index (keyed on `deleted_at IS NULL`) and other deleted_at
+        // readers (orphan cleanup, restore) see this row as deleted.
+        //
+        // ✅ AUDIT TRAIL: created_by is NEVER overwritten on delete — it
+        // records who created the relation, not who deleted it. Only
+        // updated_by (the deleting user) and updated_at are stamped.
         const stmt = this.prepare(`
         UPDATE relations
         SET
           is_current = ?,
+          deleted_at = ?,
           valid_to = ?,
           updated_at = ?,
-          created_by = ?
+          updated_by = ?
         WHERE id = ?
       `);
 
+        const now = new Date().toISOString();
         const result = stmt.run(
           0, // is_current = 0
-          new Date().toISOString(),
-          new Date().toISOString(),
+          now,
+          now,
+          now,
           userId,
           id
         );

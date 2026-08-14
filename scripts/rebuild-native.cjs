@@ -57,6 +57,7 @@ function getElectronABI() {
   try {
     // Electron ABI version mapping
     const electronABIMap = {
+      '42': '146',
       '41': '145',
       '40': '143',
       '39': '140',

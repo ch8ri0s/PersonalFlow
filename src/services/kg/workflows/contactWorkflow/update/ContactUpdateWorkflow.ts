@@ -12,7 +12,7 @@
  * and error semantics are preserved verbatim.
  */
 
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { TransactionManager } from '../../../TransactionManager';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
@@ -466,9 +466,10 @@ export class ContactUpdateWorkflow {
   }
 
   /**
-   * Stage 5: Regenerate dedupe keys when emails or phones were modified.
-   * Failures are logged and surfaced via `updateResult.warnings` — they
-   * do NOT fail the overall update.
+   * Stage 5: Regenerate dedupe keys when emails, phones, or the LinkedIn URL
+   * were modified. A changed `linkedin_url` must refresh `linkedin_url_key`,
+   * otherwise a stale identity key survives the edit. Failures are logged and
+   * surfaced via `updateResult.warnings` — they do NOT fail the overall update.
    */
   private async regenerateDedupeKeysIfNeeded(
     contactId: string,
@@ -476,13 +477,15 @@ export class ContactUpdateWorkflow {
     traceId: string | undefined,
     updateResult: ContactUpdateResult
   ): Promise<void> {
-    const emailsOrPhonesChanged =
+    const linkedinUrlChanged = options.contact_data?.linkedin_url !== undefined;
+    const dedupeKeyInputsChanged =
       options.add_emails?.length ||
       options.remove_emails?.length ||
       options.add_phones?.length ||
-      options.remove_phones?.length;
+      options.remove_phones?.length ||
+      linkedinUrlChanged;
 
-    if (!this.dedupeKeyService || !emailsOrPhonesChanged) {
+    if (!this.dedupeKeyService || !dedupeKeyInputsChanged) {
       return;
     }
 

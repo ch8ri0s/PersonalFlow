@@ -76,13 +76,18 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'ai:*',
     'suggestion:*',
 
+    // Relationship intelligence — exact-channel entry (Story 55.2). Kept
+    // narrow rather than a broad 'relationship:*' prefix so only the one live
+    // reconnect-suggestions channel is whitelisted; the other relationship:*
+    // methods remain dead/unimplemented and should not be reachable yet.
+    'relationship:getEngagementSuggestions',
+
     // Update channels
     'update:*',
     'version:*',
 
-    // Activity, metrics, and tag channels
+    // Activity and tag channels
     'activity:*',
-    'metrics:*',
     'tag:*',
   ],
 
@@ -136,6 +141,23 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
  * isChannelWhitelisted('entity:create', ['entity:*']) // true
  * isChannelWhitelisted('malicious:hack', ['entity:*']) // false
  */
+// Compiled wildcard patterns, memoized by pattern string. This function runs
+// on every IPC invocation across ~40 whitelist patterns; rebuilding each
+// RegExp per call was measurable overhead on the hottest path in the app.
+const compiledWhitelistPatterns = new Map<string, RegExp>();
+
+function getWhitelistRegex(pattern: string): RegExp {
+  let regex = compiledWhitelistPatterns.get(pattern);
+  if (!regex) {
+    const regexPattern = pattern
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
+    regex = new RegExp(`^${regexPattern}$`);
+    compiledWhitelistPatterns.set(pattern, regex);
+  }
+  return regex;
+}
+
 export function isChannelWhitelisted(
   channel: string,
   whitelist: string[]
@@ -145,14 +167,7 @@ export function isChannelWhitelisted(
   }
 
   for (const pattern of whitelist) {
-    // Convert wildcard pattern to regex
-    const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
-
-    const regex = new RegExp(`^${regexPattern}$`);
-
-    if (regex.test(channel)) {
+    if (getWhitelistRegex(pattern).test(channel)) {
       return true;
     }
   }
@@ -180,8 +195,8 @@ export function isOriginTrusted(
   for (const pattern of trustedOrigins) {
     // Convert wildcard pattern to regex
     const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
 
     const regex = new RegExp(`^${regexPattern}$`);
 
@@ -207,8 +222,10 @@ export function calculatePayloadSize(payload: unknown): number {
   try {
     // Serialize to JSON to get approximate size
     const serialized = JSON.stringify(payload);
-    // Calculate byte size (UTF-8 encoding)
-    return new Blob([serialized]).size;
+    // Byte size in UTF-8 without materializing a second copy of the payload
+    // (the previous new Blob([serialized]) duplicated up to maxPayloadSize
+    // bytes on every IPC call)
+    return Buffer.byteLength(serialized, 'utf8');
   } catch {
     // If serialization fails, estimate based on string representation
     return String(payload).length * 2; // Approximate UTF-8 byte size

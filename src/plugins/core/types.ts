@@ -9,7 +9,10 @@
  * See CONTEXT.md "Extension layer" and ADR-011 for the canonical terms.
  */
 
-import type { EntityService } from '../../services/kg/EntityService.types';
+import type {
+  Entity,
+  EntityService,
+} from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
@@ -142,6 +145,75 @@ export interface SecureConfigAccess {
   ): Promise<string | undefined>;
 }
 
+/**
+ * Story 50.5 — outcome of routing a matched LinkedIn capture through the
+ * shared diff/apply reconciliation engine.
+ */
+export interface CaptureReconcileSummary {
+  /** Fields auto-applied through the diff/apply engine this call. */
+  appliedFields: string[];
+  /** Fields that disagreed with an already-stored value and were queued to the Review Inbox instead. */
+  conflictFields: string[];
+  /** Count of NEW Review Inbox suggestions created (excludes already-queued matches). */
+  queuedConflicts: number;
+  /** Fields applied successfully whose post-commit provenance observation write failed (empty on the happy path). */
+  provenanceIncompleteFields: string[];
+}
+
+/**
+ * Story 50.5 — reconciles a matched LinkedIn capture's company/job_title/
+ * location against the contact's stored values via the diff/apply engine.
+ * Plugins access this ONLY through `PluginContext.captureReconciler` — the
+ * concrete engine lives in `src/electron/services/linkedinCaptureReconcile.ts`
+ * and is off-limits to direct plugin imports (see the plugin boundary
+ * ESLint rule).
+ */
+export interface CaptureReconciliationAccess {
+  reconcileCapture(
+    contactId: string,
+    capture: Record<string, unknown>
+  ): Promise<{
+    success: boolean;
+    data?: CaptureReconcileSummary;
+    error?: string;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// Post-commit entity-change subscription (Story 53.7 AC1)
+// ---------------------------------------------------------------------------
+
+/**
+ * A single post-commit KG entity mutation, normalized for plugin consumers.
+ *
+ * Fires AFTER the KG transaction commits (sourced from the main-process
+ * `EntityEventEmitter`, Story 45.1 post-commit semantics) so a plugin that
+ * projects the edit onto its own connector's local side (e.g. the Apple
+ * write-back tap, Story 53.7) never dirties that side for a KG write that
+ * ultimately rolled back.
+ */
+export interface PluginEntityChange {
+  readonly operation: 'created' | 'updated' | 'deleted';
+  readonly entityId: string;
+  /** The entity's `type` (e.g. `'Contact'`) — never lowercased here. */
+  readonly entityType: string;
+  /** Post-mutation state. Present for `created`/`updated`; the last-known
+   * state for `deleted`. Absent only when the host could not capture it. */
+  readonly entity?: Entity;
+  /** Pre-mutation state — present for `updated` (and `deleted` where the host
+   * captured it) so consumers can diff old vs new field values. */
+  readonly oldEntity?: Entity;
+}
+
+/**
+ * Subscribe to post-commit entity mutations. Returns an unsubscribe function
+ * the caller MUST invoke on plugin unload/rollback (the underlying
+ * `EntityService.onEntityEvent` has no per-listener removal, so the host
+ * manages a fan-out registry behind this hook and the returned closure removes
+ * exactly this listener — no cross-load leak).
+ */
+export type PluginEntityChangeUnsubscribe = () => void;
+
 // ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
@@ -197,6 +269,21 @@ export interface PluginContext {
   readonly electron: ElectronAccess;
   /** Secure config — read-only access to encrypted OAuth credentials. */
   readonly secureConfig: SecureConfigAccess;
+  /**
+   * Story 50.5 — LinkedIn capture reconciliation through the diff/apply
+   * engine. `null` when the host hasn't wired it yet (boot-time gating,
+   * mirroring `db` / `auditLogService`'s existing pattern) — callers must
+   * fall back gracefully rather than throw.
+   */
+  readonly captureReconciler: CaptureReconciliationAccess | null;
+  /**
+   * Story 53.7 (AC1) — subscribe to post-commit KG entity mutations. Wired in
+   * `PluginContextFactory` from the `EntityService` event bus; the returned
+   * function unsubscribes exactly this listener.
+   */
+  readonly onEntityChange: (
+    listener: (change: PluginEntityChange) => void
+  ) => PluginEntityChangeUnsubscribe;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,4 +296,55 @@ export interface PluginContext {
  */
 export interface IScanCapablePlugin extends Plugin {
   readonly scanService: { startScan(): Promise<unknown> } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Email/metadata header envelope (Epic 46)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalized header-only envelope consumed by the email-metadata tag workflow
+ * (Epic 46). A connector plugin (Gmail today; Outlook 365 later) emits one of
+ * these per synced message; calendar events are adapted into the same shape via
+ * `calendarEventToEnvelope` so a single workflow serves both sources.
+ *
+ * Header-only contract — see Epic 46 NFR-EM1. Body, snippet, attachments, and
+ * BCC MUST NOT be added to this type. The privacy boundary is enforced at the
+ * type level: a future change that tried to add body data would be a visible,
+ * review-failing diff everywhere downstream.
+ */
+export interface EmailHeaderEnvelope {
+  /** Stable per-message id from the source (Gmail messageId, calendar externalId). */
+  readonly messageId: string;
+  /** ISO-8601 UTC instant the message/event occurred. */
+  readonly internalDate: string;
+  /** Subject / event title. Empty string when absent — never null/undefined. */
+  readonly subject: string;
+  /** Sender / organizer email, lowercased + trimmed. Empty string when absent. */
+  readonly fromEmail: string;
+  /** To recipients / attendees, lowercased + trimmed. Empty array, never null. */
+  readonly toEmails: string[];
+  /** CC recipients, lowercased + trimmed. Empty array, never null. */
+  readonly ccEmails: string[];
+  /** Which connector produced this envelope. */
+  readonly sourcePlugin: 'gmail' | 'outlook' | 'calendar';
+}
+
+/** Options narrowing which envelopes a connector streams. */
+export interface EmitHeadersOptions {
+  /** Only emit envelopes with `internalDate` >= this ISO-8601 instant. */
+  readonly sinceInternalDate?: string;
+  /** Stop after this many envelopes. Unbounded when omitted. */
+  readonly limit?: number;
+}
+
+/**
+ * Optional capability: a plugin that can stream header envelopes. Non-mail
+ * plugins (LinkedIn, Apple Contacts) do not implement this.
+ *
+ * The `isEmailHeaderEmitter` type guard lives in `./emailHeaderEmitter` because
+ * `types.ts` is enforced as a pure-type file (no runtime declarations).
+ */
+export interface IEmailHeaderEmittingPlugin extends Plugin {
+  emitHeaders(options?: EmitHeadersOptions): AsyncIterable<EmailHeaderEnvelope>;
 }

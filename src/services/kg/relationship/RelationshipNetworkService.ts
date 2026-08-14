@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 
@@ -56,11 +56,8 @@ export class RelationshipNetworkService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const db = this.db!.db;
-      if (!db) {
-        throw new Error('Database not initialized');
-      }
-      this.stmtCache.set(sql, db.prepare(sql));
+      // Single-hop IDatabaseAccess.prepare — no raw better-sqlite3 handle.
+      this.stmtCache.set(sql, this.db!.prepare(sql));
     }
     const stmt = this.stmtCache.get(sql);
     if (!stmt) {
@@ -282,13 +279,8 @@ export class RelationshipNetworkService extends BaseService {
           direction
         );
 
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-
-        const stmt = db.prepare(cteQuery);
-        const rows = stmt.all(...params) as any[];
+        // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+        const rows = await this.db!.all(cteQuery, params);
 
         const entities = new Set<string>();
         const relations: Relation[] = [];
@@ -342,12 +334,8 @@ export class RelationshipNetworkService extends BaseService {
           direction
         );
 
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-
-        const rows = db.prepare(cteQuery).all(...params) as any[];
+        // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+        const rows = await this.db!.all(cteQuery, params);
 
         const nodeMap = new Map<string, NetworkNode>();
         nodeMap.set(rootEntity.id, {
@@ -391,12 +379,8 @@ export class RelationshipNetworkService extends BaseService {
    * Gets and validates root entity
    */
   private getRootEntity(entityId: string): any {
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
-
-    const stmt = db.prepare(
+    // Single-hop IDatabaseAccess.prepare — no raw better-sqlite3 handle.
+    const stmt = this.db!.prepare(
       'SELECT * FROM entities WHERE id = ? AND is_current = 1'
     );
     const rootRow = stmt.get(entityId) as any;
@@ -523,7 +507,6 @@ export class RelationshipNetworkService extends BaseService {
         validateDepth(maxDepth);
 
         const rootEntity = validateAndGetEntity(
-          this.db!.db,
           entityId,
           this.prepare.bind(this),
           rowToEntity

@@ -12,7 +12,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
@@ -27,7 +27,6 @@ import { tryRegistryExtraction } from './helpers/LLMExtractionHelpers';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import {
-  convertLinkedInToContact,
   convertToCompanyEntity,
   isValidPersonName,
 } from './helpers/EntityExtractionHelpers';
@@ -37,7 +36,6 @@ import {
   parseHTMLContent,
   extractLinkedInFromHTML,
   extractCompanyFromHTML,
-  parseLinkedInProfile,
   parseCompanyWebsite,
 } from './helpers/HTMLExtractionHelpers';
 import {
@@ -374,7 +372,7 @@ export class EntityExtractionService extends BaseService {
       (match) => ({
         type: 'Phone',
         name: match[0],
-        properties: { number: match[0].replace(/\D/g, '') },
+        properties: { number: match[0].replaceAll(/\D/g, '') },
         confidence: 0.85,
       })
     );
@@ -468,52 +466,6 @@ export class EntityExtractionService extends BaseService {
     );
   }
 
-  async processLinkedInProfile(
-    html: string,
-    options: { stageSuggestion?: boolean } = {}
-  ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return safeExecute(
-      async () => {
-        if (!this.htmlParserService) {
-          throw new Error('HTMLParserService not initialized');
-        }
-
-        const profileData = await parseLinkedInProfile(
-          this.htmlParserService,
-          html
-        );
-        const contactEntity = convertLinkedInToContact(
-          profileData,
-          profileData.profileUrl || ''
-        );
-        if (!contactEntity) {
-          throw new Error('Failed to convert LinkedIn profile to contact');
-        }
-
-        if (options.stageSuggestion && this.suggestionService) {
-          const suggestionIds = await this.stageAsSuggestions(
-            [contactEntity],
-            'linkedin_profile'
-          );
-          return { suggestionIds, staged: true };
-        }
-
-        const createdContact = await this.entityService.createEntity(
-          'Contact',
-          contactEntity.properties
-        );
-
-        await this.createExperienceRelationships(
-          profileData.experience,
-          createdContact.data!.id
-        );
-
-        return createdContact.data;
-      },
-      { service: this.serviceName, operation: 'processLinkedInProfile' }
-    );
-  }
-
   async processCompanyWebsite(
     html: string,
     options: { stageSuggestion?: boolean } = {}
@@ -548,27 +500,5 @@ export class EntityExtractionService extends BaseService {
       },
       { service: this.serviceName, operation: 'processCompanyWebsite' }
     );
-  }
-
-  private async createExperienceRelationships(
-    experience:
-      | Array<{ company?: string; title?: string; duration?: string }>
-      | undefined,
-    contactId: string
-  ): Promise<void> {
-    if (!experience) return;
-
-    for (const exp of experience) {
-      const companyEntity = await this.entityService.createEntity('Company', {
-        company_name: exp.company,
-      });
-
-      await this.relationshipService.createRelation({
-        from: contactId,
-        to: companyEntity.data!.id,
-        type: 'works_at',
-        properties: { title: exp.title, duration: exp.duration },
-      });
-    }
   }
 }

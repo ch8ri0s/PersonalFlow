@@ -7,6 +7,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerAnalyticsHandlers } from '../../../src/electron/handlers/migrated/analyticsHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
@@ -35,6 +40,7 @@ vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
 }));
 
 describe('Analytics IPC Handlers (Story 28.3)', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
   let mockServices: Services;
   let mockPostHogService: any;
@@ -42,12 +48,7 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-    const factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockPostHogService = {
       start: vi.fn().mockResolvedValue({ success: true, data: true }),
@@ -72,20 +73,14 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register exactly 4 handlers', () => {
-      expect(registeredHandlers.size).toBe(4);
-    });
-
-    it('should register getStatus, page, track, flush', () => {
-      expect(registeredHandlers.has('analytics:getStatus')).toBe(true);
-      expect(registeredHandlers.has('analytics:page')).toBe(true);
-      expect(registeredHandlers.has('analytics:track')).toBe(true);
-      expect(registeredHandlers.has('analytics:flush')).toBe(true);
-    });
-
-    it('should NOT register requestConsent or setConsent (removed)', () => {
-      expect(registeredHandlers.has('analytics:requestConsent')).toBe(false);
-      expect(registeredHandlers.has('analytics:setConsent')).toBe(false);
+    it('registers its channels', () => {
+      // Exact set also proves requestConsent/setConsent are NOT registered.
+      expectRegisteredChannels(factory, [
+        'analytics:getStatus',
+        'analytics:page',
+        'analytics:track',
+        'analytics:flush',
+      ]);
     });
   });
 
@@ -192,6 +187,20 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       });
     });
 
+    it('should redact record ids from the tracked route', async () => {
+      mockPostHogService.isClientLoaded.mockReturnValue(true);
+
+      const handler = registeredHandlers.get('analytics:page');
+      const result = await handler.handler({
+        page: '/contacts/c0ffee00-dead-beef-cafe-000000000000',
+      });
+
+      expect(result.data.page).toBe('/contacts/:id');
+      expect(mockPostHogService.capture).toHaveBeenCalledWith('$pageview', {
+        $current_url: '/contacts/:id',
+      });
+    });
+
     it('should return provider_not_active when PostHog service is null', async () => {
       mockServices.postHogAnalyticsService = undefined as any;
 
@@ -253,9 +262,29 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
       const result = await handler.handler({ event: 'app_opened' });
 
       expect(result.data.tracked).toBe(true);
+      // The sanitizer always hands PostHog a concrete (empty) property bag.
+      expect(mockPostHogService.capture).toHaveBeenCalledWith('app_opened', {});
+    });
+
+    it('should strip contact data from event properties', async () => {
+      mockPostHogService.isClientLoaded.mockReturnValue(true);
+
+      const handler = registeredHandlers.get('analytics:track');
+      await handler.handler({
+        event: 'contact_field_edited',
+        properties: {
+          contactId: 'c0ffee00-dead-beef-cafe-000000000000',
+          oldValue: 'jane@example.com',
+          newValue: 'jane.doe@example.com',
+          query: 'Jane Doe',
+          fieldName: 'email',
+          hasChanged: true,
+        },
+      });
+
       expect(mockPostHogService.capture).toHaveBeenCalledWith(
-        'app_opened',
-        undefined
+        'contact_field_edited',
+        { fieldName: 'email', hasChanged: true }
       );
     });
 

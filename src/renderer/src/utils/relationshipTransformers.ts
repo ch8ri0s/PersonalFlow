@@ -78,6 +78,11 @@ export interface FrontendRelation {
   strength?: number;
   confidence?: number;
   source?: string;
+  /**
+   * @deprecated Backing column dropped by migration 20260712000000 (Story
+   * 56.1) — always `undefined`. Employment start lives in
+   * `properties.start_date`. Do not read.
+   */
   validFrom?: Date | string;
   validTo?: Date | string;
   isCurrent?: boolean;
@@ -98,6 +103,10 @@ export interface BackendRelation {
   strength?: number;
   confidence?: number;
   source?: string;
+  /**
+   * @deprecated Column dropped by migration 20260712000000 (Story 56.1) —
+   * always `undefined`. Employment start lives in `properties.start_date`.
+   */
   valid_from?: Date | string;
   valid_to?: Date | string;
   is_current?: boolean | number; // SQLite stores as 0/1
@@ -140,7 +149,7 @@ export function transformRelationType(
   }
 
   // Generic snake_case to camelCase conversion
-  return backendType.replace(/_([a-z])/g, (_, letter) =>
+  return backendType.replaceAll(/_([a-z])/g, (_, letter) =>
     letter.toUpperCase()
   ) as FrontendRelationType;
 }
@@ -178,7 +187,7 @@ export function reverseTransformRelationType(
   }
 
   // Generic camelCase to snake_case conversion
-  return frontendType.replace(
+  return frontendType.replaceAll(
     /[A-Z]/g,
     (letter) => `_${letter.toLowerCase()}`
   ) as BackendRelationType;
@@ -320,7 +329,7 @@ export function formatRelationLabel(
 
   // Fallback: convert camelCase to Title Case
   return relationType
-    .replace(/([A-Z])/g, ' $1')
+    .replaceAll(/([A-Z])/g, ' $1')
     .replace(/^./, (str) => str.toUpperCase())
     .trim();
 }

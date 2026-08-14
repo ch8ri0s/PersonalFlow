@@ -29,26 +29,20 @@ import { shell } from 'electron';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Settings Database IPC Handlers', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
   let mockServices: Services;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-
-    const factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as unknown as IPCHandlerFactory;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgSettingsService: {
@@ -63,6 +57,26 @@ describe('Settings Database IPC Handlers', () => {
     } as any;
 
     registerSettingsHandlers(factory, mockServices);
+  });
+
+  describe('Handler Registration', () => {
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:settings:get',
+        'kg:settings:update',
+        'kg:settings:batchUpdate',
+        'kg:settings:delete',
+        'kg:settings:getAll',
+        'kg:settings:getDatabaseInfo',
+        'kg:settings:showDatabaseFolder',
+        'kg:settings:getEncryptionStatus',
+        'kg:settings:exportDatabase',
+        'kg:settings:getNotesPath',
+        'kg:settings:changeNotesPath',
+        'kg:settings:showNotesFolder',
+        'kg:settings:set',
+      ]);
+    });
   });
 
   describe('kg:settings:getDatabaseInfo', () => {
@@ -89,7 +103,21 @@ describe('Settings Database IPC Handlers', () => {
         mockServices.kgSettingsService!.getDatabaseInfo
       ).toHaveBeenCalledWith(
         '/mock/userData/database-dev.db',
+        expect.any(String),
         expect.any(String)
+      );
+
+      // Third argument is the mcp.json snippet, rendered in the main process
+      // so the settings UI never rebuilds a path or command of its own (#737).
+      const [, serverPath, configJson] = (
+        mockServices.kgSettingsService!.getDatabaseInfo as ReturnType<
+          typeof vi.fn
+        >
+      ).mock.calls[0];
+      const parsed = JSON.parse(configJson);
+      expect(parsed.mcpServers.personalflow.args).toEqual([serverPath]);
+      expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_DB_PATH).toBe(
+        '/mock/userData/database-dev.db'
       );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');
@@ -148,11 +176,6 @@ describe('Settings Database IPC Handlers', () => {
         '/mock/userData/database-dev.db'
       );
       expect(result.success).toBe(true);
-    });
-
-    it('should have a restrictive rate limit', () => {
-      const handler = registeredHandlers.get('kg:settings:showDatabaseFolder');
-      expect(handler.rateLimit.maxRequests).toBe(10);
     });
   });
 

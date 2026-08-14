@@ -2,7 +2,7 @@
  * Base Page Object Model
  * Provides common navigation, modal, and assertion helpers.
  */
-import { Page, Locator, expect } from '@playwright/test';
+import { Page } from '@playwright/test';
 import { assertNoRawTranslationKeys } from '../helpers/i18n-scanner';
 
 export abstract class BasePage {
@@ -56,9 +56,19 @@ export abstract class BasePage {
   async waitForLoaded(testId: string, timeout = 10_000): Promise<void> {
     // Wait for the page container to exist
     await this.page.locator(`[data-testid="${testId}"]`).waitFor({ timeout });
-    // Wait for any loading indicators to disappear
+    // Wait for any loading indicator to disappear. A zero-wait `count()`
+    // here is a race: the container often mounts a frame BEFORE the page
+    // kicks off its data fetch, so `count()` returns 0, the guard is
+    // skipped, and the caller proceeds against a page that is about to
+    // flip into its loading state. Instead, give the indicator a short
+    // window to appear at all; only if it does appear do we wait for it
+    // to go away ('hidden' also covers detached in Playwright semantics).
     const loading = this.page.locator(`[data-testid="${testId}-loading"]`);
-    if ((await loading.count()) > 0) {
+    const appeared = await loading
+      .waitFor({ state: 'attached', timeout: 500 })
+      .then(() => true)
+      .catch(() => false); // never appeared within the window — page rendered instantly
+    if (appeared) {
       await loading.waitFor({ state: 'hidden', timeout });
     }
   }

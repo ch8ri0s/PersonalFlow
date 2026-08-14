@@ -132,7 +132,11 @@ export async function handleExtractionFlow(options: {
   // here means we're already inside a query→extract fallback and must
   // stop to avoid looping.
   const redirect = readIntentRedirect(result);
-  if (!result.success && redirect.redirect_to === 'query' && options.sessionId) {
+  if (
+    !result.success &&
+    redirect.redirect_to === 'query' &&
+    options.sessionId
+  ) {
     return handleQueryFlow({
       messageText: options.messageText,
       sessionId: options.sessionId,

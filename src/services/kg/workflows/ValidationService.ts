@@ -6,13 +6,13 @@
  * Feature: 001-csv-bulk-import
  */
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import type { CountryCode } from 'libphonenumber-js';
 
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
 import type { RepositoryManager } from '../../../repositories/RepositoryManager';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   ValidationResult,
   ValidationError,

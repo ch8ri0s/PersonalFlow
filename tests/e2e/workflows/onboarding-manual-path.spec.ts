@@ -19,7 +19,7 @@
  * We reset via IPC + localStorage clear + hard reload to force the Welcome
  * screen, following the same pattern as onboarding-welcome-screen.spec.ts.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test.describe('Onboarding manual path @regression @workflows @onboarding @manual', () => {
   test('manual onboarding path completes without triggering OAuth or external auth', async ({
@@ -91,6 +91,15 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
       '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
     );
     await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
+
+    // ── Assert onboarding completion is persisted in the DB ────────────
+    // The sidebar rendering only proves renderer state; the IPC read-back
+    // proves completeOnboarding() actually wrote completed=true to SQLite
+    // (same pattern as onboarding-gmail-error-paths.spec.ts).
+    const status = await mainWindow.evaluate(async () =>
+      globalThis.kg.user.getOnboarding()
+    );
+    expect(status.data?.completed).toBe(true);
 
     // ── Assert no OAuth requests were made ─────────────────────────────
     expect(oauthRequests).toHaveLength(0);

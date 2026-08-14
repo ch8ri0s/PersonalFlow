@@ -9,7 +9,7 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   Entity,
@@ -25,6 +25,7 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
+import type { EntityService } from './EntityService.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
@@ -56,18 +57,18 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  * - EntityValidationService: Validation
  */
 
-export class EntityServiceFacade extends BaseService {
-  private entityRepository: EntityRepository;
+export class EntityServiceFacade extends BaseService implements EntityService {
+  private readonly entityRepository: EntityRepository;
   private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: IDatabaseAccess,
-    private entityCRUD: EntityCRUDFacade,
-    private entityBatch: EntityBatchService,
-    private entityQuery: EntityQueryBuilder,
-    private entityCache: EntityCacheService,
-    private contactList: ContactListService,
+    private readonly entityCRUD: EntityCRUDFacade,
+    private readonly entityBatch: EntityBatchService,
+    private readonly entityQuery: EntityQueryBuilder,
+    private readonly entityCache: EntityCacheService,
+    private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
     entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
   ) {
@@ -82,6 +83,11 @@ export class EntityServiceFacade extends BaseService {
    */
   onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
     this.entityEventEmitter.on(event, handler);
+  }
+
+  /** Remove a handler previously registered via {@link onEntityEvent}. */
+  offEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.off(event, handler);
   }
 
   protected async initializeService(): Promise<void> {
@@ -267,11 +273,57 @@ export class EntityServiceFacade extends BaseService {
     return result;
   }
 
+  /**
+   * Story 55.1: mark an entity verified — stamp `last_verified_at = at`
+   * (defaults to now) via the dedicated write path, leaving `updated_at`
+   * untouched. Used by explicit "mark verified" actions and by the LinkedIn
+   * embedded-tab/capture apply paths. Does NOT emit an edit event or write an
+   * audit observation of an edit — verification is not a field change.
+   */
+  async markVerified(
+    id: string,
+    at?: string
+  ): Promise<ServiceResult<{ lastVerifiedAt: string }>> {
+    const when = at ?? new Date().toISOString();
+    const changed = this.entityCRUD.markVerified(id, when);
+    if (!changed) {
+      return {
+        success: false,
+        error: `Entity ${id} not found`,
+        code: 'ENTITY_NOT_FOUND',
+      };
+    }
+    return { success: true, data: { lastVerifiedAt: when } };
+  }
+
   async deleteEntity(
     id: string,
     userId?: string
   ): Promise<ServiceResult<DeleteEntityResult>> {
-    return this.entityCRUD.delete(id, { userId });
+    // Snapshot the pre-delete entity so the 'deleted' event can carry the
+    // last-known state (the EntityEventType contract has always declared
+    // 'deleted'; it was simply never emitted — Story 53.7 completes it so the
+    // Apple write-back tap's soft-delete → tombstone path is reachable, not
+    // dead code). Fetched before delegating, mirroring updateEntity's snapshot.
+    const beforeResult = await this.getEntity(id);
+    const oldEntity =
+      beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
+
+    const result = await this.entityCRUD.delete(id, { userId });
+
+    // Emit after successful soft-delete (Story 45.1 post-commit semantics).
+    // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
+    // may be undefined if the row was already gone; subscribers guard on it.
+    if (result.success && oldEntity) {
+      void this.entityEventEmitter.emitAsync('deleted', {
+        entity: oldEntity,
+        oldEntity,
+        userId,
+        timestamp: new Date(),
+      });
+    }
+
+    return result;
   }
 
   async getCascadeImpact(
@@ -446,11 +498,7 @@ export class EntityServiceFacade extends BaseService {
    * Returns entities ordered by created_at DESC
    */
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
-    // Cast is safe: the raw rows include all Entity fields (deleted_at etc.) even
-    // though IEntityRepository.Entity does not declare them.
-    const entities = (await this.entityRepository.getEntityHistory(
-      id
-    )) as unknown as Entity[];
+    const entities = await this.entityRepository.getEntityHistory(id);
     return {
       success: true,
       data: entities,

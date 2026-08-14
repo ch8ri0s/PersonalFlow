@@ -49,11 +49,21 @@ describe('EntitySearchService', () => {
       const result = await service.searchByName('John Doe', 'Contact');
       expect(result.success).toBe(true);
     });
+
+    it('should search by exact first + last name', async () => {
+      const result = await service.searchByExactName('John', 'Doe', 'Contact');
+      expect(result.success).toBe(true);
+      expect(Array.isArray(result.data)).toBe(true);
+    });
   });
 
   describe('Property Search', () => {
     it('should find by property', async () => {
-      const result = await service.findByProperty('Contact', 'email', 'john@example.com');
+      const result = await service.findByProperty(
+        'Contact',
+        'email',
+        'john@example.com'
+      );
       expect(result.success).toBe(true);
     });
 

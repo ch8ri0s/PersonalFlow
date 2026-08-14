@@ -128,9 +128,6 @@ vi.mock('../../../src/electron/handlers/migrated/systemHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/updateHandlers', () => ({
   registerUpdateHandlers: vi.fn(),
 }));
-vi.mock('../../../src/electron/handlers/migrated/metricsHandlers', () => ({
-  registerMetricsHandlers: vi.fn(),
-}));
 vi.mock('../../../src/electron/handlers/migrated/networkHandlers', () => ({
   registerNetworkHandlers: vi.fn(),
 }));
@@ -191,6 +188,12 @@ vi.mock('../../../src/electron/handlers/migrated/tagHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/bulkImportHandlers', () => ({
   registerBulkImportHandlers: vi.fn(),
 }));
+// Mocked so the Story 55.4/55.6 wiring test below can inspect the EXACT deps
+// registerHandlersWithFactory constructs for the email-tag workflow.
+vi.mock(
+  '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers',
+  () => ({ registerEmailTagWorkflowHandlers: vi.fn() })
+);
 
 // DuplicateGroupRepository and MergeFieldSelectionService are instantiated
 // inside registerPrivacyAndExportHandlers when services.db is truthy.
@@ -205,7 +208,12 @@ vi.mock(
 );
 
 describe('registerSystemHandlersOnly', () => {
-  it('is a no-op that does not throw', async () => {
+  // vi.resetModules() forces a fresh re-evaluation of the ENTIRE handler
+  // import graph (hundreds of modules) on the dynamic import below — under
+  // 4-worker CI contention that regularly exceeds the default 5s timeout
+  // (recurring one-off CI failure across unrelated PRs). The generous
+  // timeout reflects real import cost, not slow logic.
+  it('is a no-op that does not throw', { timeout: 30000 }, async () => {
     vi.resetModules();
     const { registerSystemHandlersOnly } =
       await import('../../../src/electron/handlers/registerHandlers');
@@ -219,6 +227,110 @@ describe('shutdownHandlers', () => {
       await import('../../../src/electron/handlers/registerHandlers');
     // shutdownHandlers when factory is null should be a no-op
     await expect(shutdownHandlers()).resolves.toBeUndefined();
+  });
+});
+
+describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
+  // A one-line condition regression here would silently kill interaction
+  // recording + job-change hints (the workflow degrades to tag-only without
+  // erroring), so the wiring is pinned: when the db + suggestion repo are
+  // ready, registerHandlersWithFactory must hand the email-tag workflow REAL
+  // ContactInteractionRepository / JobChangeHintService instances.
+  it('constructs a real ContactInteractionRepository and JobChangeHintService when db + suggestionRepository are ready', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerEmailTagWorkflowHandlers },
+      { ContactInteractionRepository },
+      { JobChangeHintService },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import(
+        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
+      ),
+      import('../../../src/repositories/ContactInteractionRepository'),
+      import('../../../src/services/kg/workflows/JobChangeHintService'),
+    ]);
+
+    vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: { create: vi.fn(), findWithOptions: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    expect(registerEmailTagWorkflowHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerEmailTagWorkflowHandlers).mock
+      .calls[0][1] as any;
+    expect(deps.contactInteractionRepository).toBeInstanceOf(
+      ContactInteractionRepository
+    );
+    expect(deps.jobChangeHintService).toBeInstanceOf(JobChangeHintService);
+    // The workflow must see the SAME suggestion repo the rest of the app uses.
+    expect(deps.suggestionRepository).toBe(mockServices.suggestionRepository);
+
+    await shutdownHandlers();
+  });
+
+  it('passes null stores when the db is not ready (workflow degrades to tag-only, never crashes)', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerEmailTagWorkflowHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import(
+        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
+      ),
+    ]);
+
+    vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
+    const mockServices = {
+      db: null,
+      suggestionRepository: { create: vi.fn(), findWithOptions: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const deps = vi.mocked(registerEmailTagWorkflowHandlers).mock
+      .calls[0][1] as any;
+    expect(deps.contactInteractionRepository).toBeNull();
+    expect(deps.jobChangeHintService).toBeNull();
+
+    await shutdownHandlers();
+  });
+
+  it('passes a null jobChangeHintService (but a real interaction repo) when only the suggestion repo is missing', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerEmailTagWorkflowHandlers },
+      { ContactInteractionRepository },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import(
+        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
+      ),
+      import('../../../src/repositories/ContactInteractionRepository'),
+    ]);
+
+    vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: null,
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const deps = vi.mocked(registerEmailTagWorkflowHandlers).mock
+      .calls[0][1] as any;
+    expect(deps.contactInteractionRepository).toBeInstanceOf(
+      ContactInteractionRepository
+    );
+    expect(deps.jobChangeHintService).toBeNull();
+
+    await shutdownHandlers();
   });
 });
 

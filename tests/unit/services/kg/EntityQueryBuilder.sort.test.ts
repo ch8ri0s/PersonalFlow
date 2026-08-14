@@ -137,7 +137,7 @@ describe('EntityQueryBuilder — sort field mapping', () => {
     insertRel.run('r2', 'co1', 'c2');
     insertRel.run('r3', 'co2', 'c3');
 
-    db = { db: realDb };
+    db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
     builder = new EntityQueryBuilder(db as any);
   });
 
@@ -247,5 +247,102 @@ describe('EntityQueryBuilder — sort field mapping', () => {
       (e: any) => e.properties.industry
     );
     expect(industries).toEqual(['Manufacturing', 'Tech']);
+  });
+});
+
+describe('EntityQueryBuilder — getEntityNavigation', () => {
+  let db: any;
+  let builder: EntityQueryBuilder;
+
+  beforeAll(() => {
+    const realDb = new Database(':memory:');
+
+    realDb.exec(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        properties JSON,
+        confidence REAL DEFAULT 1.0,
+        source TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        deleted_at DATETIME,
+        is_current INTEGER DEFAULT 1,
+        created_by TEXT,
+        updated_by TEXT
+      )
+    `);
+
+    const insert = realDb.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current, created_at)
+       VALUES (?, ?, ?, ?, 1, ?)`
+    );
+
+    // Distinct created_at timestamps for the primary ordering scenarios.
+    insert.run('c1', 'Contact', 'Alice', '{}', '2025-01-01T00:00:00Z');
+    insert.run('c2', 'Contact', 'Bob', '{}', '2025-01-02T00:00:00Z');
+    insert.run('c3', 'Contact', 'Charlie', '{}', '2025-01-03T00:00:00Z');
+
+    // Two Contacts sharing one created_at to exercise the id tie-break branch.
+    insert.run('t-a', 'Tie', 'TieA', '{}', '2025-03-01T00:00:00Z');
+    insert.run('t-b', 'Tie', 'TieB', '{}', '2025-03-01T00:00:00Z');
+
+    db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
+    builder = new EntityQueryBuilder(db as any);
+  });
+
+  afterAll(() => {
+    db.db.close();
+  });
+
+  it('Scenario A: infers type from DB for a middle element', async () => {
+    const result = await builder.getEntityNavigation('c2');
+    expect(result.success).toBe(true);
+    expect(result.data!.previousId).toBe('c1');
+    expect(result.data!.nextId).toBe('c3');
+    expect(result.data!.currentPosition).toBe(2);
+    expect(result.data!.totalItems).toBe(3);
+  });
+
+  it('Scenario B: explicit type, first element has no previous', async () => {
+    const result = await builder.getEntityNavigation('c1', 'Contact' as any);
+    expect(result.success).toBe(true);
+    expect(result.data!.previousId).toBeUndefined();
+    expect(result.data!.nextId).toBe('c2');
+    expect(result.data!.currentPosition).toBe(1);
+    expect(result.data!.totalItems).toBe(3);
+  });
+
+  it('Scenario C: last element has no next', async () => {
+    const result = await builder.getEntityNavigation('c3', 'Contact' as any);
+    expect(result.success).toBe(true);
+    expect(result.data!.nextId).toBeUndefined();
+    expect(result.data!.previousId).toBe('c2');
+    expect(result.data!.currentPosition).toBe(3);
+    expect(result.data!.totalItems).toBe(3);
+  });
+
+  it('Scenario D: unknown id with no type returns early null-shape', async () => {
+    const result = await builder.getEntityNavigation('does-not-exist');
+    expect(result.success).toBe(true);
+    expect(result.data!.previousId).toBeUndefined();
+    expect(result.data!.nextId).toBeUndefined();
+    expect(result.data!.currentPosition).toBeUndefined();
+    expect(result.data!.totalItems).toBeUndefined();
+  });
+
+  it('Scenario E: tie-break on equal created_at uses id secondary sort', async () => {
+    // t-a and t-b share created_at; from t-a, next must be t-b (id >),
+    // and from t-b, previous must be t-a (id <).
+    const fromA = await builder.getEntityNavigation('t-a', 'Tie' as any);
+    expect(fromA.success).toBe(true);
+    expect(fromA.data!.nextId).toBe('t-b');
+    expect(fromA.data!.previousId).toBeUndefined();
+
+    const fromB = await builder.getEntityNavigation('t-b', 'Tie' as any);
+    expect(fromB.success).toBe(true);
+    expect(fromB.data!.previousId).toBe('t-a');
+    expect(fromB.data!.nextId).toBeUndefined();
   });
 });

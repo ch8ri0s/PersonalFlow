@@ -13,7 +13,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AIProviderManager } from '../../ai/AIProviderManager';
 import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
@@ -39,8 +39,8 @@ export class EmbeddingService extends BaseService {
   constructor(
     db: IDatabaseAccess,
     private entityService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
-    private entityRepository?: IEntityRepository
+    private entityRepository: IEntityRepository, // Required: canonical persistence path
+    private aiProvider?: AIProviderManager // AI provider abstraction
   ) {
     super('EmbeddingService', db as any);
     this.queue = new EmbeddingQueue();
@@ -97,21 +97,17 @@ export class EmbeddingService extends BaseService {
     return safeExecute(
       async () => {
         const buffer = Buffer.from(embedding.buffer);
-        if (this.entityRepository) {
-          await this.entityRepository.updateEmbedding(entity_id, buffer);
-        } else {
-          const stmt = (this.db as any).db.prepare(`
-            UPDATE entities
-            SET embedding = ?,
-                embedding_model = 'local',
-                embedding_version = '1.0',
-                embedding_generated_at = CURRENT_TIMESTAMP,
-                embedding_dimensions = ?,
-                embedding_status = 'ready'
-            WHERE id = ?
-          `);
-          stmt.run(buffer, embedding.length, entity_id);
-        }
+        // Canonical metadata-complete path: persist the BLOB plus all
+        // provenance metadata, then mark status 'ready'. updateEmbeddingFull
+        // does not touch embedding_status, so the explicit call is required
+        // to preserve the previous fallback behaviour.
+        this.entityRepository.updateEmbeddingFull(entity_id, {
+          embedding: buffer,
+          embeddingModel: 'local',
+          embeddingVersion: '1.0',
+          embeddingDimensions: embedding.length,
+        });
+        await this.entityRepository.updateEmbeddingStatus(entity_id, 'ready');
       },
       {
         service: this.serviceName,
@@ -291,16 +287,7 @@ export class EmbeddingService extends BaseService {
     entityId: string,
     status: 'none' | 'pending' | 'ready' | 'failed'
   ): Promise<void> {
-    if (this.entityRepository) {
-      await this.entityRepository.updateEmbeddingStatus(entityId, status);
-    } else {
-      const stmt = (this.db as any).db.prepare(`
-        UPDATE entities
-        SET embedding_status = ?
-        WHERE id = ?
-      `);
-      stmt.run(status, entityId);
-    }
+    await this.entityRepository.updateEmbeddingStatus(entityId, status);
   }
 
   /**
@@ -312,22 +299,9 @@ export class EmbeddingService extends BaseService {
     errorMessage: string
   ): Promise<void> {
     try {
-      if (this.entityRepository) {
-        await this.entityRepository.trackEmbeddingError(entityId, entityType, {
-          message: errorMessage,
-        });
-      } else {
-        const { randomUUID } = await import('crypto');
-        const stmt = (this.db as any).db.prepare(`
-          INSERT INTO embeddings_errors (id, entity_id, entity_type, error_message, created_at)
-          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
-          ON CONFLICT(entity_id) DO UPDATE SET
-            error_message = excluded.error_message,
-            attempt_count = attempt_count + 1,
-            last_attempt_at = CURRENT_TIMESTAMP
-        `);
-        stmt.run(randomUUID(), entityId, entityType, errorMessage);
-      }
+      await this.entityRepository.trackEmbeddingError(entityId, entityType, {
+        message: errorMessage,
+      });
     } catch {
       // Ignore error recording failures
     }
@@ -345,40 +319,12 @@ export class EmbeddingService extends BaseService {
   ): Promise<ServiceResult<Entity[]>> {
     return safeExecute(
       async () => {
-        const {
-          entityTypes = ['Contact', 'Company'],
-          limit = 100,
-          includeRetries = true,
-        } = options;
-
-        const statusCondition = includeRetries
-          ? "embedding_status IS NULL OR embedding_status IN ('none', 'pending', 'failed')"
-          : "embedding_status IS NULL OR embedding_status = 'none'";
-
-        const typeCondition =
-          entityTypes.length > 0
-            ? `AND type IN (${entityTypes.map(() => '?').join(', ')})`
-            : '';
-
-        const stmt = (this.db as any).db.prepare(`
-          SELECT id, type, properties
-          FROM entities
-          WHERE deleted_at IS NULL
-            AND (${statusCondition})
-            ${typeCondition}
-          ORDER BY created_at DESC
-          LIMIT ?
-        `);
-
-        const params = [...entityTypes, limit];
-        const rows = typeCondition ? stmt.all(...params) : stmt.all(limit);
-
-        return rows.map((row: any) => ({
-          id: row.id,
-          type: row.type,
-          properties: JSON.parse(row.properties || '{}'),
-          observations: [],
-        }));
+        const { entityTypes, limit, includeRetries } = options;
+        return this.entityRepository.findNeedingEmbeddings({
+          entityTypes,
+          limit,
+          includeRetries,
+        });
       },
       {
         service: this.serviceName,
@@ -497,35 +443,15 @@ export class EmbeddingService extends BaseService {
   > {
     return safeExecute(
       async () => {
-        const typeCondition =
-          entityTypes.length > 0
-            ? `AND type IN (${entityTypes.map(() => '?').join(', ')})`
-            : '';
-
-        const stmt = (this.db as any).db.prepare(`
-          SELECT
-            COUNT(*) as total,
-            SUM(CASE WHEN embedding_status = 'ready' THEN 1 ELSE 0 END) as with_embeddings,
-            SUM(CASE WHEN embedding_status = 'pending' THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN embedding_status = 'failed' THEN 1 ELSE 0 END) as failed,
-            SUM(CASE WHEN embedding_status IS NULL OR embedding_status = 'none' THEN 1 ELSE 0 END) as none
-          FROM entities
-          WHERE deleted_at IS NULL
-            ${typeCondition}
-        `);
-
-        const row =
-          entityTypes.length > 0 ? stmt.get(...entityTypes) : stmt.get();
-
-        const total = row.total || 0;
-        const withEmbeddings = row.with_embeddings || 0;
+        const counts =
+          await this.entityRepository.getEmbeddingCoverage(entityTypes);
+        const total = counts.total || 0;
+        const withEmbeddings = counts.withEmbeddings || 0;
 
         return {
+          ...counts,
           total,
           withEmbeddings,
-          pending: row.pending || 0,
-          failed: row.failed || 0,
-          none: row.none || 0,
           coverage: total > 0 ? (withEmbeddings / total) * 100 : 0,
         };
       },

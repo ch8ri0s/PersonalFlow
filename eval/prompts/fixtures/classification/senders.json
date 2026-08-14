@@ -1,0 +1,89 @@
+[
+  {
+    "id": "pers-gmail",
+    "email": "lena.hofstetter@gmail.com",
+    "display_name": "Lena Hofstetter",
+    "expected_classification": "personal_contact"
+  },
+  {
+    "id": "pers-hotmail",
+    "email": "marco.derosa1987@hotmail.com",
+    "display_name": "Marco De Rosa",
+    "expected_classification": "personal_contact"
+  },
+  {
+    "id": "pers-accented-provider",
+    "email": "francois.leveque@orange.fr",
+    "display_name": "François Lévêque",
+    "expected_classification": "personal_contact"
+  },
+  {
+    "id": "biz-cto",
+    "email": "cto@stripe.com",
+    "display_name": "Sarah Chen",
+    "expected_classification": "business_contact"
+  },
+  {
+    "id": "biz-corporate",
+    "email": "anna.keller@lonza.com",
+    "display_name": "Anna Keller",
+    "expected_classification": "business_contact"
+  },
+  {
+    "id": "biz-lawfirm",
+    "email": "d.morgenthaler@morgenthaler-law.ch",
+    "display_name": "Dr. David Morgenthaler",
+    "expected_classification": "business_contact"
+  },
+  {
+    "id": "auto-noreply",
+    "email": "no-reply@github.com",
+    "display_name": "GitHub",
+    "headers": { "auto-submitted": "auto-generated" },
+    "expected_classification": "automated_service"
+  },
+  {
+    "id": "auto-receipts",
+    "email": "receipts@stripe.com",
+    "display_name": "Stripe Receipts",
+    "headers": { "precedence": "bulk", "auto-submitted": "auto-generated" },
+    "expected_classification": "automated_service"
+  },
+  {
+    "id": "auto-mailer-daemon",
+    "email": "mailer-daemon@googlemail.com",
+    "display_name": "Mail Delivery Subsystem",
+    "headers": { "return-path": "<>", "auto-submitted": "auto-replied" },
+    "expected_classification": "automated_service"
+  },
+  {
+    "id": "list-newsletter",
+    "email": "newsletter@techdigest.substack.com",
+    "display_name": "Tech Digest Weekly",
+    "headers": {
+      "list-unsubscribe": "<https://techdigest.substack.com/action/disable_email>",
+      "precedence": "list"
+    },
+    "expected_classification": "mailing_list"
+  },
+  {
+    "id": "list-marketing",
+    "email": "hello@marketing.notion.so",
+    "display_name": "Notion",
+    "headers": {
+      "list-unsubscribe": "<mailto:unsubscribe@marketing.notion.so>",
+      "precedence": "bulk"
+    },
+    "expected_classification": "mailing_list"
+  },
+  {
+    "id": "list-digest",
+    "email": "digest@medium.com",
+    "display_name": "Medium Daily Digest",
+    "headers": {
+      "list-unsubscribe": "<https://medium.com/me/email-settings>",
+      "precedence": "list"
+    },
+    "expected_classification": "mailing_list"
+  }
+]

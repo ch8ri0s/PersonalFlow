@@ -16,12 +16,17 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from './EntityService.types';
 import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
 import type { AIProviderManager } from '../ai/AIProviderManager';
+import {
+  LinkedInProfileEnricher,
+  type EnrichResult,
+} from './intelligence/linkedin/LinkedInProfileEnricher';
+import type { ExtractRichProfileInput } from './intelligence/linkedin/LinkedInProfileLLMExtractor';
 import type {
   EmbeddingOptions,
   EntityExtractionOptions,
@@ -52,6 +57,18 @@ import {
   InsightsService,
 } from './intelligence';
 import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
+import { safeExecute } from '../../utils/modernErrorHandling';
+import { CompanyRelationManager } from './workflows/contactRelation/company/CompanyRelationManager';
+import { TransactionManager } from './TransactionManager';
+import { AISuggestionRepositoryFacade } from '../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import {
+  CareerHistoryBackfillService,
+  type BackfillProfile,
+  type BackfillOptions,
+  type BackfillResult,
+  type BackfillDeps,
+} from './intelligence/linkedin/CareerHistoryBackfillService';
 import type { AuditLogService } from './privacy/AuditLogService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 
@@ -59,24 +76,24 @@ import type { IEntityRepository } from '../../repositories/interfaces/IEntityRep
  * Facade for IntelligenceService that delegates to specialized services
  */
 export class IntelligenceServiceFacade extends BaseService {
-  private embeddingService: EmbeddingService;
-  private entityExtractionService: EntityExtractionService;
-  private relationshipInferenceService: RelationshipInferenceService;
-  private duplicationIntelligenceService: DuplicationIntelligenceService;
-  private insightsService: InsightsService;
+  private readonly embeddingService: EmbeddingService;
+  private readonly entityExtractionService: EntityExtractionService;
+  private readonly relationshipInferenceService: RelationshipInferenceService;
+  private readonly duplicationIntelligenceService: DuplicationIntelligenceService;
+  private readonly insightsService: InsightsService;
 
   // eslint-disable-next-line max-params
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private relationshipService: any, // Will be injected
-    private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
-    private htmlParserService?: HTMLParserService, // Optional HTML parser service
-    private validatorService?: StructuredOutputValidator, // Optional validator service
-    private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
-    private auditLogService?: AuditLogService,
-    private entityRepository?: IEntityRepository,
+    private readonly entityService: any, // Will be injected
+    private readonly relationshipService: any, // Will be injected
+    private readonly searchService: any, // Will be injected
+    private readonly aiProvider?: AIProviderManager, // AI provider abstraction
+    private readonly htmlParserService?: HTMLParserService, // Optional HTML parser service
+    private readonly validatorService?: StructuredOutputValidator, // Optional validator service
+    private readonly suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
+    private readonly auditLogService?: AuditLogService,
+    private readonly entityRepository?: IEntityRepository,
     llmDeps?: {
       llmRegistry?: LLMProviderRegistry;
       settingsService?: SettingsService;
@@ -84,12 +101,21 @@ export class IntelligenceServiceFacade extends BaseService {
   ) {
     super('IntelligenceService', db as any);
 
+    // EmbeddingService now routes all persistence through the canonical
+    // repository layer, so entityRepository is required (no direct-SQL
+    // fallback remains). Production always wires repositoryManager.entities.
+    if (!entityRepository) {
+      throw new Error(
+        'IntelligenceServiceFacade requires entityRepository for EmbeddingService persistence'
+      );
+    }
+
     // Initialize specialized services with AI provider
     this.embeddingService = new EmbeddingService(
       db,
       entityService,
-      aiProvider,
-      entityRepository
+      entityRepository,
+      aiProvider
     );
 
     this.entityExtractionService = new EntityExtractionService(db, {
@@ -210,6 +236,85 @@ export class IntelligenceServiceFacade extends BaseService {
   }
 
   /**
+   * LLM-assisted rich LinkedIn profile extraction (P3). Takes captured
+   * profile content (visible text + optional Voyager JSON) and returns a
+   * validated rich profile (experiences/education/skills/about) via the
+   * active AI provider. Routing follows `ai.mode` (local gemma → Ollama →
+   * consented cloud) — model choice is configuration, not code.
+   *
+   * Delegates to: LinkedInProfileEnricher (→ AIProviderManager.chat()).
+   * Returns a typed `provider_unavailable` result rather than throwing when
+   * no AI provider is configured/available.
+   */
+  async enrichLinkedInProfile(
+    input: ExtractRichProfileInput
+  ): Promise<EnrichResult> {
+    if (!this.aiProvider) {
+      return {
+        success: false,
+        error: 'provider_unavailable',
+        detail: 'AI provider is not configured.',
+      };
+    }
+    const ai = this.aiProvider;
+    const enricher = new LinkedInProfileEnricher({
+      chat: (messages) => ai.chat(messages),
+      getStatus: async () => {
+        const status = await ai.getAIStatus();
+        // Gate on chat serveability, not the coarse `available` (Story
+        // 51.2, AC6): enrichment IS a chat call, and `available` was the
+        // exact false positive of UU-1 (provider "available" while chat()
+        // threw). The enricher port stays narrow.
+        return {
+          available: status.available && status.capabilities.chat,
+          provider: status.provider,
+        };
+      },
+    });
+    return enricher.enrich(input);
+  }
+
+  /**
+   * Story 56.3 — persist an extracted rich-profile's `experiences[]` as dated
+   * historical `works_at` relations (the write step `enrichLinkedInProfile`
+   * deliberately stops before). Composes the canonical company-resolve +
+   * works_at writer, dedups by company+period, and routes different-company
+   * overlaps to the Review Inbox as `employment_conflict` suggestions.
+   *
+   * Wiring: CompanyRelationManager holds the TransactionManager (each write is
+   * atomic + the resolved company is committed before the relation validator
+   * runs); the backfill itself is NOT given one — nesting has no guard and the
+   * backfill is idempotent, so a mid-batch retry is safe.
+   */
+  async backfillCareerHistory(
+    contactId: string,
+    profile: BackfillProfile,
+    options: BackfillOptions
+  ): Promise<ServiceResult<BackfillResult>> {
+    return safeExecute(
+      async () => {
+        const db = this.db as unknown as IDatabaseAccess;
+        const companyRelationManager = new CompanyRelationManager({
+          entityService: this.entityService,
+          relationshipService: this.relationshipService,
+          searchService: this.searchService,
+          transactionManager: new TransactionManager(db),
+        });
+        const deps = {
+          companyRelationManager,
+          relationshipService: this.relationshipService,
+          suggestionRepo: new AISuggestionRepositoryFacade(db),
+          observationRepo: new ObservationRepository(db),
+          entityService: this.entityService, // review P6 — resolve existing company names
+        } as unknown as BackfillDeps;
+        const service = new CareerHistoryBackfillService(deps);
+        return service.backfill(contactId, profile, options);
+      },
+      { service: this.serviceName, operation: 'backfillCareerHistory' }
+    );
+  }
+
+  /**
    * Extract entities and stage them as suggestions for human review
    * This is the recommended method for AI extraction as it respects human-in-the-loop
    * Delegates to: EntityExtractionService
@@ -218,16 +323,6 @@ export class IntelligenceServiceFacade extends BaseService {
     options: EntityExtractionOptions & { sourceContext?: string }
   ): Promise<ServiceResult<string[]>> {
     return this.entityExtractionService.extractAndStageSuggestions(options);
-  }
-
-  /**
-   * Process LinkedIn profile HTML
-   * Delegates to: EntityExtractionService
-   */
-  async processLinkedInProfile(
-    html: string
-  ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return this.entityExtractionService.processLinkedInProfile(html);
   }
 
   /**
@@ -573,6 +668,7 @@ export class IntelligenceServiceFacade extends BaseService {
           ],
           lastCheckedAt: null,
           providerDetails: {},
+          capabilities: { chat: false, generate: false, embed: false },
         },
       };
     }

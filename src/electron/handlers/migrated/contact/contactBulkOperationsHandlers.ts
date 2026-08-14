@@ -10,6 +10,7 @@ import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import { isContact } from '../../../../services/kg/entityType';
+import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 
 /**
  * Concurrency limit for parallel batch operations
@@ -42,11 +43,13 @@ interface BulkExportParams {
 
 /**
  * Bulk restore request params
- * Each snapshot must include the deletedAt timestamp captured during deletion
+ * Each snapshot must include the deleted_at timestamp captured during deletion
  * so that restoreEntity can match the soft-delete transaction exactly.
+ * snake_case at the IPC boundary — the renderer client transforms its
+ * camelCase `deletedAt` to `deleted_at` before invoke.
  */
 interface BulkRestoreParams {
-  snapshots: Array<{ id: string; deletedAt: string }>;
+  snapshots: Array<{ id: string; deleted_at: string }>;
 }
 
 /**
@@ -75,7 +78,10 @@ export function registerContactBulkOperationsHandlers(
 
       const results: Array<{ id: string; success: boolean; error?: string }> =
         [];
-      const snapshots: Array<{ id: string; deletedAt: string }> = [];
+      // snake_case at the IPC boundary — round-trips through the renderer
+      // client (camelCase `deletedAt` in the renderer) back into
+      // contact:bulkRestore, whose schema expects `deleted_at`.
+      const snapshots: Array<{ id: string; deleted_at: string }> = [];
 
       // Perform deletions in parallel batches and capture deletedAt from result
       const deleteContact = async (contactId: string) => {
@@ -85,7 +91,7 @@ export function registerContactBulkOperationsHandlers(
           if (deleteResult.success && deleteResult.data?.deletedAt) {
             snapshots.push({
               id: contactId,
-              deletedAt: deleteResult.data.deletedAt,
+              deleted_at: deleteResult.data.deletedAt,
             });
           }
           return {
@@ -113,6 +119,22 @@ export function registerContactBulkOperationsHandlers(
 
       const successCount = results.filter((r) => r.success).length;
       const failedCount = results.filter((r) => !r.success).length;
+
+      // System-wide kg:change emit — mirrors the single kg:entity:delete
+      // handler. Without it the renderer's UnifiedData cache is never
+      // invalidated and the contacts list keeps showing the deleted rows
+      // until a manual reload. One event per deleted contact; the
+      // renderer's subscription manager debounces the burst into a single
+      // refetch.
+      for (const r of results) {
+        if (r.success) {
+          broadcastKgChange({
+            entityType: 'contact',
+            operation: 'deleted',
+            entityId: r.id,
+          });
+        }
+      }
 
       logger.info('Bulk delete completed', {
         total: params.contact_ids.length,
@@ -266,6 +288,21 @@ export function registerContactBulkOperationsHandlers(
       const successCount = results.filter((r) => r.success).length;
       const failedCount = results.filter((r) => !r.success).length;
 
+      // Live list views refresh via kg:change — mirrors the bulkDelete
+      // broadcast above. One event per updated contact; the renderer's
+      // subscription manager debounces the burst into a single refetch.
+      // Without this, the contacts list keeps rendering the pre-update
+      // tags until a manual reload.
+      for (const r of results) {
+        if (r.success) {
+          broadcastKgChange({
+            entityType: 'contact',
+            operation: 'updated',
+            entityId: r.id,
+          });
+        }
+      }
+
       logger.info('Bulk update tags completed', {
         total: params.contact_ids.length,
         successful: successCount,
@@ -399,7 +436,7 @@ export function registerContactBulkOperationsHandlers(
             phone ? `TEL;TYPE=CELL:${phone}` : '',
             company ? `ORG:${company}` : '',
             jobTitle ? `TITLE:${jobTitle}` : '',
-            bio ? `NOTE:${bio.replace(/\n/g, '\\n')}` : '',
+            bio ? `NOTE:${bio.replaceAll('\n', String.raw`\n`)}` : '',
             website ? `URL:${website}` : '',
             linkedinUrl ? `X-SOCIALPROFILE;TYPE=linkedin:${linkedinUrl}` : '',
             location ? `ADR;TYPE=WORK:;;${location};;;;` : '',
@@ -455,14 +492,24 @@ export function registerContactBulkOperationsHandlers(
         [];
 
       // Restore soft-deleted entities using their recorded deletion timestamp.
-      // restoreEntity matches on (id, deletedAt) to un-set deleted_at/valid_to
+      // restoreEntity matches on (id, deleted_at) to un-set deleted_at/valid_to
       // and restores all relations soft-deleted at the same timestamp.
       for (const snapshot of params.snapshots) {
         try {
           const restoreResult = await services.kgEntityService.restoreEntity(
             snapshot.id,
-            snapshot.deletedAt
+            snapshot.deleted_at
           );
+
+          if (restoreResult.success) {
+            // Restored rows must reappear in live list views without a
+            // reload — same kg:change contract as the delete broadcast.
+            broadcastKgChange({
+              entityType: 'contact',
+              operation: 'created',
+              entityId: snapshot.id,
+            });
+          }
 
           results.push({
             id: snapshot.id,

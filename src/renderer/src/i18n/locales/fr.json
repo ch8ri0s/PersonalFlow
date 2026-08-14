@@ -205,13 +205,31 @@
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
     "totalCompanies": "Total des entreprises",
+    "unverifiedContacts": "Non vérifiés depuis 6+ mois",
+    "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
     "loadingData": "Chargement des données du tableau de bord..."
   },
   "suggestions": {
     "title": "Suggestions IA",
     "description": "Examinez et approuvez les entités extraites par l'IA avant de les ajouter à votre Knowledge Graph",
+    "reconnect": {
+      "title": "Reprendre contact avec {{name}}",
+      "description": "Cela fait {{days}} jours depuis votre dernier contact avec {{name}}."
+    },
+    "action": {
+      "email": "Envoyer un e-mail de suivi",
+      "phone": "Passer un appel",
+      "linkedin": "Envoyer un message sur LinkedIn",
+      "meeting": "Planifier une réunion"
+    },
     "inbox": "Boîte de suggestions",
+    "scanForTags": "Rechercher des tags",
+    "scanningForTags": "Analyse…",
+    "scanTagsComplete": "{{count}} suggestion de tag trouvée",
+    "scanTagsComplete_plural": "{{count}} suggestions de tag trouvées",
+    "scanTagsNone": "Aucune nouvelle suggestion de tag",
+    "scanTagsFailed": "Échec de l'analyse des tags",
     "pending": "En attente",
     "approved": "Approuvé",
     "dismissed": "Rejeté",
@@ -232,6 +250,12 @@
     "email": "Email",
     "phone": "Téléphone",
     "relationship": "Relation",
+    "jobChange": "Changement de poste",
+    "jobChangeTitle": "Changement de poste possible — à vérifier sur LinkedIn",
+    "jobChangeLinkedInEvidence": "LinkedIn : {{oldCompany}} → {{newCompany}}",
+    "jobChangeLinkedInEvidencePosition": "LinkedIn : {{oldPosition}} → {{newPosition}}",
+    "present": "Actuel",
+    "employmentConflictEvidence": "{{extractedCompany}} ({{extractedPeriod}}) ↔ {{existingCompany}} ({{existingPeriod}})",
     "highConfidence": "Élevée (>80%)",
     "mediumConfidence": "Moyenne (50-80%)",
     "lowConfidence": "Faible (<50%)",
@@ -270,6 +294,7 @@
     "unknownEmail": "E-mail inconnu",
     "unknownPhone": "Téléphone inconnu",
     "newRelationship": "Nouvelle relation",
+    "employmentConflict": "Conflit d'emploi",
     "unknown": "Inconnu",
     "approveDescription": "L'entité a été créée dans votre Knowledge Graph.",
     "approvalFailed": "Échec de l'approbation",
@@ -332,6 +357,11 @@
     "metadata": "Métadonnées",
     "created": "Créé",
     "lastUpdated": "Dernière mise à jour",
+    "lastVerified": "Dernière vérification",
+    "neverVerified": "Jamais vérifié",
+    "markVerified": "Marquer comme vérifié",
+    "markVerifiedSuccess": "Contact marqué comme vérifié",
+    "markVerifiedError": "Impossible de marquer le contact comme vérifié",
     "loadingContacts": "Chargement des contacts...",
     "loadingDetails": "Chargement des détails du contact...",
     "notFound": "Contact introuvable",
@@ -365,6 +395,7 @@
     "cascadeImpactUnavailable": "Information d'impact non disponible",
     "companyDetails": "Détails de l'entreprise",
     "changeCompany": "Changer d'entreprise",
+    "viewInGraph": "Voir dans le graphe",
     "viewFullProfile": "Voir le profil complet",
     "companyName": "Nom de l'entreprise",
     "position": "Poste",
@@ -377,6 +408,13 @@
     "noContactMethods": "Aucune méthode de contact disponible",
     "employmentHistory": "Historique d'emploi",
     "noEmploymentHistory": "Aucun historique d'emploi disponible",
+    "asOfDateLabel": "Employeur à la date",
+    "asOfLoading": "Recherche…",
+    "asOfNoEmployer": "Aucun employeur à cette date",
+    "coworkers": "Collègues",
+    "coworkersAt": "Collègues chez {{company}}",
+    "coworkersLoading": "Chargement des collègues…",
+    "noCoworkers": "Aucun autre contact enregistré dans cette entreprise pour l'instant",
     "current": "Actuel",
     "concurrent": "Simultané",
     "deleteNote": "Supprimer la note",
@@ -403,6 +441,14 @@
     "loadingNotes": "Chargement des notes...",
     "tags": "Étiquettes",
     "lastContacted": "Dernier Contact",
+    "verifiedOn": "Vérifié le {{date}}",
+    "verifiedStaleOn": "Vérifié le {{date}} — à revérifier",
+    "filterUnverified": "Non vérifiés 6+ mois",
+    "lastInteraction": "Dernière interaction",
+    "noInteraction": "Aucune interaction",
+    "interactionEmailedOn": "E-mail le {{date}}",
+    "interactionMetOn": "Rencontré le {{date}}",
+    "interactionOn": "Interaction le {{date}}",
     "addNote": "Ajouter une Note",
     "addTag": "Ajouter une Étiquette",
     "contactsPerPage": "Contacts par Page",
@@ -558,7 +604,10 @@
     "deleteSuccess": "Contact supprimé avec succès",
     "deleteError": "Échec de la suppression du contact",
     "videoPlatforms": "Plateformes vidéo",
-    "connectionNetwork": "Réseau de connexions"
+    "connectionNetwork": "Réseau de connexions",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner",
+    "tagCenterUnavailable": "Impossible de centrer le graphe sur cette étiquette — affichage de tous les contacts étiquetés."
   },
   "settings": {
     "title": "Paramètres",
@@ -628,11 +677,7 @@
       },
       "aiModel": {
         "title": "Modèle IA",
-        "description": "Choisissez votre fournisseur et modèle IA"
-      },
-      "apiKey": {
-        "title": "Clé API",
-        "description": "Configurez votre clé API de fournisseur IA externe"
+        "description": "Consultez le modèle d'IA local intégré"
       },
       "prompts": {
         "title": "Gestion des prompts",
@@ -649,6 +694,14 @@
       "aiProviders": {
         "title": "Fournisseurs IA",
         "description": "Configurer les fournisseurs IA cloud, clés API, Ollama et le modèle local"
+      },
+      "captureHealth": {
+        "title": "Santé des captures",
+        "description": "Consultez les performances des captures de profils LinkedIn et détectez les changements du DOM"
+      },
+      "connectorSyncHealth": {
+        "title": "Santé de synchronisation des connecteurs",
+        "description": "Consultez la dernière synchronisation, l'état du jeton et les conflits en attente par connecteur"
       }
     },
     "integrationServices": {
@@ -820,6 +873,29 @@
         "resetFailed": "Échec de la suppression des contacts importés",
         "autoSyncLabel": "Synchronisation automatique",
         "autoSyncDescription": "Détecter automatiquement les changements depuis Contacts Apple",
+        "autoSyncIntervalLabel": "Synchroniser toutes les",
+        "autoSyncIntervalUnit": "minutes",
+        "syncIntervalUpdateFailed": "Échec de la mise à jour de l'intervalle de synchronisation",
+        "syncHealth": {
+          "title": "État de la synchronisation",
+          "lastSync": "Dernière synchronisation : {{time}}",
+          "lastSyncNever": "Dernière synchronisation : jamais",
+          "tokenStatePresent": "À jour",
+          "tokenStateResyncPending": "Resynchronisation complète en attente",
+          "pendingConflicts": "{{count}} conflit à examiner",
+          "pendingConflicts_other": "{{count}} conflits à examiner",
+          "noConflicts": "Aucun conflit",
+          "quarantinedTitle": "Contacts ignorés",
+          "quarantinedCount": "{{count}} contact ignoré après des échecs répétés",
+          "quarantinedCount_other": "{{count}} contacts ignorés après des échecs répétés",
+          "noQuarantined": "Aucun contact ignoré",
+          "retryQuarantined": "Réessayer",
+          "retryingQuarantined": "Nouvelle tentative…",
+          "retryQuarantinedSuccess": "{{count}} contact libéré ; une resynchronisation complète va démarrer",
+          "retryQuarantinedSuccess_other": "{{count}} contacts libérés ; une resynchronisation complète va démarrer",
+          "retryQuarantinedNone": "Aucun contact ignoré à réessayer",
+          "retryQuarantinedError": "Échec de la nouvelle tentative pour les contacts ignorés"
+        },
         "conflict": {
           "title": "Résoudre les conflits de synchronisation",
           "description": "Examiner et résoudre les conflits entre PersonalFLOW et Contacts Apple",
@@ -852,7 +928,7 @@
       "mcp": {
         "title": "Accès Agent IA (MCP)",
         "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
-        "dataAccess": "Les agents IA peuvent créer, lire, mettre à jour et rechercher des contacts, entreprises, relations et observations dans votre graphe de connaissances.",
+        "dataAccess": "Les agents IA peuvent rechercher, lire, créer et mettre à jour des contacts, entreprises, relations et observations dans votre graphe de connaissances. La suppression est une autorisation distincte, désactivée par défaut.",
         "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
         "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
         "configTitle": "Configuration MCP",
@@ -864,7 +940,22 @@
         "copiedMessage": "Copié dans le presse-papiers",
         "enabled": "Activé",
         "disabled": "Désactivé",
-        "toggleLabel": "Activer l'accès agent IA via MCP"
+        "toggleLabel": "Activer l'accès agent IA via MCP",
+        "permissionsTitle": "Autorisations",
+        "allowRead": {
+          "label": "Lecture du graphe",
+          "description": "Rechercher et interroger les contacts, entreprises et relations"
+        },
+        "allowWrite": {
+          "label": "Création & mise à jour",
+          "description": "Ajouter ou modifier des contacts, notes, liens et fusionner les doublons"
+        },
+        "allowDelete": {
+          "label": "Suppression",
+          "description": "Supprimer des contacts et retirer des relations (désactivé par défaut)"
+        },
+        "permissionEnabledNote": "Redémarrez le serveur MCP dans votre client IA pour que les nouvelles autorisations prennent effet.",
+        "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
       }
     },
     "privacy": "Confidentialité",
@@ -898,13 +989,11 @@
     },
     "enableAI": "Activer les fonctionnalités IA",
     "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "aiProvider": "Fournisseur d'IA",
     "localModel": "Modèle Local",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
     "useLocalModel": "Utiliser le modèle local",
     "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
-    "apiKey": "Clé API",
     "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
     "clearModelCache": "Vider le cache du modèle",
     "availableModels": "Modèles disponibles",
@@ -915,8 +1004,71 @@
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
       "aiProviders": "Fournisseurs IA",
+      "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
       "analytics": "Analytique"
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "description": "Santé locale des captures et des synchronisations. Tout ce qui figure sur cette page reste sur votre appareil.",
+      "loading": "Chargement des diagnostics…",
+      "refresh": "Actualiser les diagnostics",
+      "lastReported": "Dernier rapport le {{time}}",
+      "error": {
+        "title": "Diagnostics indisponibles",
+        "description": "Impossible de lire les données de diagnostic. Essayez d'actualiser."
+      },
+      "notReported": {
+        "title": "Aucun rapport pour le moment",
+        "description": "L'extension navigateur LinkedIn n'a encore transmis aucun diagnostic de capture. Installez l'extension, capturez un profil, puis actualisez."
+      },
+      "empty": {
+        "title": "Aucune capture enregistrée pour le moment",
+        "description": "Des diagnostics ont été transmis, mais aucune capture de profil n'a encore eu lieu."
+      },
+      "captureHealth": {
+        "title": "Santé des captures",
+        "window": "Calculé sur les {{count}} dernières captures (fenêtre de {{window}})",
+        "shareValue": "{{percent}} % ({{count}})",
+        "selectorFailureRate": "Taux d'échec des sélecteurs",
+        "sources": {
+          "voyager": "Capture structurée (Voyager)",
+          "dom": "Repli sur la page (DOM)",
+          "manualEdit": "Modifié manuellement"
+        },
+        "driftWarning": {
+          "title": "LinkedIn a peut-être changé",
+          "description": "La plupart des captures récentes ont utilisé le repli sur la page au lieu du chemin structuré : la qualité des captures risque de se dégrader."
+        }
+      },
+      "queue": {
+        "title": "File d'attente hors ligne",
+        "depth": "Captures en attente de synchronisation",
+        "overflow": {
+          "title": "Des captures ont été abandonnées",
+          "description": "{{count}} captures en file d'attente ont été abandonnées car la file hors ligne était pleine. Dernière occurrence : {{time}}.",
+          "none": "Aucune capture n'a été abandonnée.",
+          "unknownTime": "inconnue"
+        }
+      },
+      "syncHealth": {
+        "title": "Santé de synchronisation des connecteurs",
+        "description": "Affichée par connecteur, lorsque celui-ci la fournit.",
+        "notAvailable": "Santé de synchronisation indisponible pour ce connecteur",
+        "lastSync": "Dernière synchronisation",
+        "lastSyncNever": "Jamais",
+        "tokenState": "Jeton de synchronisation",
+        "tokenStatePresent": "Présent",
+        "tokenStateResyncPending": "Resynchronisation complète en attente",
+        "pendingConflicts": "Conflits en attente",
+        "quarantined": "Éléments en quarantaine"
+      },
+      "connectors": {
+        "appleContacts": "Contacts Apple",
+        "gmail": "Gmail",
+        "linkedin": "LinkedIn",
+        "calendar": "Agenda"
+      }
     },
     "profile": {
       "title": "Profil Utilisateur",
@@ -951,7 +1103,6 @@
     "customizePreferences": "Personnalisez vos préférences d'application",
     "aiSettings": "Paramètres IA et Automatisation",
     "modelSelection": "Sélection du Modèle",
-    "apiConfiguration": "Configuration API",
     "modelCache": "Cache du Modèle",
     "clearCache": "Vider le Cache",
     "cacheCleared": "Cache vidé avec succès",
@@ -986,7 +1137,55 @@
       "openFolderSuccess": "Dossier ouvert — chemin copié",
       "openFolderSuccessTip": "Collez le chemin dans le sélecteur « Charger l'extension non empaquetée » de Chrome (⇧⌘G sur Mac).",
       "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
-      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
+      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome.",
+      "consentTitle": "Autorisation de capture de contacts",
+      "consentAllowed": "Autorisée",
+      "consentNotAllowed": "Non autorisée",
+      "consentAllow": "Autoriser la capture",
+      "consentRevoke": "Désactiver la capture",
+      "consentGrantedHint": "L'extension peut enregistrer des contacts à partir des profils LinkedIn que vous ouvrez. Vous pouvez désactiver cette autorisation à tout moment.",
+      "consentBlockedHint": "L'extension ne peut encore rien enregistrer. PersonalFLOW refuse chaque demande de capture tant que vous ne l'autorisez pas ici.",
+      "consentDialogTitle": "Autoriser la capture de contacts LinkedIn ?",
+      "consentDisclosureIntro": "Lors d'une capture, l'extension lit uniquement ce qui est déjà affiché sur la page LinkedIn que vous consultez :",
+      "consentReadsName": "Nom",
+      "consentReadsHeadline": "Titre du profil",
+      "consentReadsJobTitle": "Poste",
+      "consentReadsCompany": "Entreprise",
+      "consentReadsLocation": "Localisation",
+      "consentReadsPhoto": "Photo de profil",
+      "consentReadsContactInfo": "Adresse e-mail et numéro de téléphone — uniquement lorsque le panneau de coordonnées LinkedIn est ouvert",
+      "consentDisclosureFooter": "Rien n'est lu en arrière-plan et rien ne quitte votre appareil : les contacts capturés sont écrits directement dans votre base PersonalFLOW locale.",
+      "consentDialogConfirm": "Autoriser la capture",
+      "consentDialogCancel": "Annuler",
+      "consentError": "Impossible de mettre à jour l'autorisation de capture. Veuillez réessayer."
+    },
+    "linkedinDma": {
+      "title": "Portabilité des données LinkedIn (DMA)",
+      "description": "Importez votre réseau et vos messages LinkedIn via l'API de portabilité des données du Digital Markets Act de l'UE.",
+      "optInCloudLabel": "Connexion cloud facultative",
+      "attestationLabel": "Je me trouve dans l'EEE ou en Suisse",
+      "timezoneHint": "Votre fuseau horaire système semble se situer dans l'EEE ou en Suisse — vous pouvez le confirmer ci-dessous.",
+      "geoGateExplanation": "Disponible dans l'EEE et en Suisse, car cette fonctionnalité repose sur le droit européen à la portabilité des données.",
+      "connect": "Connecter",
+      "renewConsent": "Renouveler le consentement",
+      "statusDisconnected": "Non connecté",
+      "statusConnectedUntil": "Connecté — accès valable jusqu'au {{date}}",
+      "statusExpiringSoon": "Votre consentement expire bientôt. Renouvelez-le pour conserver cette connexion active.",
+      "statusExpired": "Consentement expiré. Renouvelez-le pour vous reconnecter.",
+      "statusPaused": "La synchronisation automatique est en pause. Réactivez-la pour garder cette connexion à jour.",
+      "statusRevoked": "L'accès a été révoqué du côté de LinkedIn. Reconnectez-vous pour le rétablir.",
+      "statusRegionBlocked": "LinkedIn a refusé cette requête (HTTP 403). Cela signifie généralement que votre compte LinkedIn n'est pas éligible à la portabilité des données dans votre région (elle est disponible dans l'EEE et en Suisse), ou que l'autorisation de l'application a été retirée.",
+      "regionBlockedRemedies": "Vérifiez ou décochez votre confirmation EEE/Suisse ci-dessous, puis reconnectez-vous. La réponse de LinkedIn ne permet pas de distinguer ces deux causes.",
+      "pullTruncated": "Seules les {{count}} premières relations ont été synchronisées.",
+      "disconnect": "Déconnecter",
+      "confirmDisconnectTitle": "Déconnecter la portabilité des données LinkedIn ?",
+      "confirmDisconnectDescription": "Cette action révoque l'accès de PersonalFLOW à votre export de portabilité des données LinkedIn. Vous pouvez vous reconnecter à tout moment.",
+      "confirmDisconnectConfirm": "Déconnecter",
+      "deleteSourceRecordsLabel": "Supprimer aussi les données de contact importées par cette connexion",
+      "genericError": "Une erreur s'est produite. Veuillez réessayer.",
+      "autoSyncLabel": "Synchroniser automatiquement les connexions",
+      "cadenceLabel": "Fréquence de synchronisation",
+      "cadenceDaysOption": "Tous les {{days}} jours"
     },
     "gmailHelp": "Guide de connexion Gmail",
     "connected": "Connecté",
@@ -1007,17 +1206,7 @@
     "promptsReset": "Tous les prompts ont été réinitialisés aux valeurs par défaut",
     "failedToResetPrompts": "Échec de la réinitialisation des prompts",
     "installedLocalModel": "Modèle Local Installé :",
-    "enhancedLocalModel": "Modèle Local Amélioré",
     "builtInLocalModel": "Modèle local intégré pour les tâches IA",
-    "openaiApiExternal": "Utilisez votre propre clé API OpenAI (les paramètres seront enregistrés après un test réussi)",
-    "enterApiKey": "Entrez votre clé API",
-    "apiKeySavedNotVerified": "API key saved. Validation is not yet available — the key will be verified on first use.",
-    "apiKeySecureNote": "Requis pour les modèles externes. Votre clé API est stockée de manière sécurisée et cryptée.",
-    "apiKeySaved": "Clé API enregistrée",
-    "showApiKey": "Afficher la clé API",
-    "hideApiKey": "Masquer la clé API",
-    "testingConnection": "Test de Connexion...",
-    "testAndSave": "Tester et Enregistrer",
     "customizeAiProcessing": "Personnalisez la façon dont l'IA traite vos données",
     "modifyPrompts": "Modifiez les prompts pour l'analyse de contacts, la classification des e-mails et d'autres fonctionnalités IA",
     "managePrompts": "Gérer les Prompts",
@@ -1237,6 +1426,14 @@
     "privacy.commitments.automatic": "Automatique",
     "privacy.allowlist.googleapis": "Synchronisation Gmail (autorisée par l'utilisateur)",
     "privacy.allowlist.googleOAuth": "Authentification Google OAuth",
+    "privacy.allowlist.posthog": "Télémétrie d'usage anonyme (désactivée par défaut, sur consentement uniquement)",
+    "privacy.allowlist.licdn": "Ressources statiques LinkedIn (onglet LinkedIn intégré)",
+    "privacy.allowlist.linkedin": "Capture de profils et API LinkedIn (autorisée par l'utilisateur)",
+    "privacy.allowlist.microsoftGraph": "Synchronisation du calendrier Outlook / Microsoft (autorisée par l'utilisateur)",
+    "privacy.allowlist.microsoftOAuth": "Authentification Microsoft OAuth",
+    "privacy.allowlist.anthropic": "Fournisseur Anthropic (uniquement avec votre propre clé API)",
+    "privacy.allowlist.openai": "Fournisseur OpenAI (uniquement avec votre propre clé API)",
+    "privacy.allowlist.mistral": "Fournisseur Mistral (uniquement avec votre propre clé API)",
     "privacy.allowlist.updateServer": "Vérification des mises à jour de l'application",
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",
@@ -1720,7 +1917,11 @@
     "domainPlaceholder": "ex. exemple.com",
     "selectIndustry": "Sélectionner le secteur",
     "locationPlaceholder": "ex. Paris, France",
-    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà"
+    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà",
+    "selected": "sélectionnée(s)",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 entreprises à fusionner",
+    "clearSelection": "Effacer la sélection"
   },
   "companyDuplicates": {
     "panelTitle": "Entreprises en double",
@@ -1758,17 +1959,6 @@
   "network": {
     "title": "Graphique de Réseau",
     "description": "Explorez les relations entre contacts et entreprises",
-    "depth": "Profondeur",
-    "relations": "Relations",
-    "worksAt": "Travaille chez",
-    "workedAt": "A travaillé chez",
-    "colleagues": "Collègues",
-    "managerOf": "Manager de",
-    "reportsTo": "Rapporte à",
-    "tags": "Tags",
-    "interactedWith": "A interagi avec",
-    "degree": "degré",
-    "degrees": "degrés",
     "searchPlaceholder": "Rechercher des contacts ou entreprises...",
     "searching": "Recherche en cours…",
     "noResults": "Aucun résultat",
@@ -2043,6 +2233,14 @@
     "entityAPrimary": "Entité A (Principal)",
     "entityB": "Entité B",
     "undoReason": "Entrez une raison pour annuler cette fusion...",
+    "historicalSweep": {
+      "description": "Analysez toute votre liste de contacts existante à la recherche de doublons créés avant l'activation de la déduplication.",
+      "run": "Analyser les contacts existants",
+      "running": "Analyse en cours…",
+      "complete": "Analyse historique terminée",
+      "summary": "{{scanned}} contacts analysés — {{autoMerged}} fusionnés automatiquement, {{queued}} en attente de révision.",
+      "failed": "L'analyse historique n'a pas pu être terminée. Veuillez réessayer."
+    },
     "tabs": {
       "duplicates": "Doublons",
       "mergeHistory": "Historique des Fusions"
@@ -2262,7 +2460,31 @@
       "allReviewed": "Tous les doublons examinés",
       "summary": "{{merges}} fusions, {{skipped}} passés",
       "empty": "(vide)",
-      "moreFields": "+{{count}} de plus"
+      "moreFields": "+{{count}} de plus",
+      "mergePanel": {
+        "title": "Vérifier la correspondance",
+        "whyFlagged": "Voici pourquoi cette paire a été signalée comme doublon potentiel",
+        "tableCaption": "Comparaison champ par champ expliquant pourquoi cette paire a été signalée, avec les valeurs des deux fiches",
+        "fieldColumn": "Champ",
+        "matchColumn": "Correspondance",
+        "agrees": "Concorde",
+        "differs": "Diffère",
+        "missing": "Manquant",
+        "matchStrength": "{{percent}}% de correspondance",
+        "setPrimary": "Marquer « {{value}} » comme principal",
+        "primary": "Principal",
+        "confirm": "Confirmer et fusionner",
+        "dismiss": "Pas un doublon",
+        "actionsLabel": "Actions de vérification de fusion",
+        "insufficientEntities": "Ce groupe de doublons ne contient pas assez d'entités à examiner.",
+        "unsupportedGroupSize": "Ce groupe contient plus de deux fiches. La fusion est désactivée ici — résolvez-le depuis la vue complète des doublons pour ne perdre aucune fiche.",
+        "errors": {
+          "mergeFailed": "Échec de la fusion de ces fiches",
+          "pinFailed": "Les fiches ont été fusionnées, mais l'enregistrement d'une ou plusieurs valeurs principales a échoué",
+          "pinPartial": "Les fiches ont été fusionnées, mais une ou plusieurs valeurs principales n'ont pas pu être enregistrées",
+          "dismissFailed": "Échec du rejet de cette paire de doublons"
+        }
+      }
     },
     "mergeDialog": {
       "title": "Doublon de contact potentiel détecté",
@@ -2323,6 +2545,12 @@
       "name": "Nom",
       "noCompany": "Aucune entreprise",
       "selectFields": "Sélectionnez les champs pour voir l'aperçu"
+    },
+    "manualMerge": {
+      "title": "Fusionner les fiches",
+      "description": "Comparez les deux fiches sélectionnées côte à côte et choisissez les valeurs à conserver avant la fusion.",
+      "errorCreatingGroup": "Impossible de préparer la comparaison de fusion",
+      "errorMerging": "Échec de la fusion des fiches"
     }
   },
   "placeholders": {
@@ -2344,7 +2572,6 @@
     "searchTags": "Rechercher des étiquettes...",
     "createCustomTag": "Créer une étiquette personnalisée...",
     "enterFirstAndLastName": "Entrez le prénom et le nom",
-    "enterApiKey": "Entrez votre clé API",
     "enterPromptTemplate": "Entrez votre modèle de prompt avec mise en forme enrichie...",
     "askAiAnything": "Posez-moi n'importe quelle question sur vos données CRM...",
     "enterCustomDescription": "Entrez une description personnalisée...",
@@ -2452,7 +2679,20 @@
     "text": "Texte",
     "fallbackTooltip": "Ce résultat a été trouvé par recherche textuelle. La pertinence sémantique n'est pas disponible.",
     "partialResults": "Certains résultats peuvent être incomplets. La recherche sémantique n'est pas disponible pour toutes les entités.",
-    "relevanceScore": "{{percentage}}% de pertinence"
+    "relevanceScore": "{{percentage}}% de pertinence",
+    "badge": {
+      "semantic": "Correspondance sémantique"
+    },
+    "fallback": {
+      "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
+    },
+    "error": {
+      "serviceUnavailable": "Service de recherche indisponible"
+    },
+    "results": {
+      "count_one": "{{count}} résultat",
+      "count_other": "{{count}} résultats"
+    }
   },
   "connectionPath": {
     "searching": "Recherche du chemin de connexion...",
@@ -2585,6 +2825,7 @@
     "companies": "Entreprises",
     "duplicates": "Doublons",
     "suggestions": "Suggestions IA",
+    "recheckQueue": "File de revérification",
     "network": "Réseau",
     "bookmarks": "Favoris",
     "settings": "Paramètres",
@@ -2612,6 +2853,12 @@
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
     }
+  },
+  "recheckQueue": {
+    "title": "File de revérification",
+    "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
+    "empty": "Aucun contact à revérifier pour le moment.",
+    "openContact": "Ouvrir {{name}} pour revérifier"
   },
   "merge": {
     "success": {
@@ -2907,7 +3154,9 @@
       "noResults": "Aucune entité trouvée",
       "searching": "Recherche en cours...",
       "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances"
+      "description": "Rechercher des entités dans le graphe de connaissances",
+      "notInView": "Absent de cette vue",
+      "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },
     "nodeDetail": {
       "title": "Détails de l'entité",
@@ -2916,14 +3165,12 @@
       "relationships": "Relations",
       "type": "Type",
       "close": "Fermer les détails",
-      "notFound": "Entité introuvable"
-    },
-    "filter": {
-      "title": "Filtres",
-      "degrees": "Degrés de séparation",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "close": "Fermer les filtres"
+      "notFound": "Entité introuvable",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "Aucun contact lié pour le moment",
+        "unknown": "Contact sans nom"
+      }
     },
     "keyboard": {
       "escape": "Fermer les panneaux",
@@ -2940,35 +3187,54 @@
       "nodes": "Nœuds",
       "links": "Liens",
       "entityTypes": "Types d'entités",
-      "controls": "Contrôles",
-      "degreeLabel": "Profondeur du réseau",
-      "degree1Desc": "Connexions directes uniquement",
-      "degree2Desc": "Connexions et leurs connexions",
-      "degree3Desc": "Réseau étendu",
       "viewMode": "Mode de vue",
-      "allRelationships": "Toutes les relations",
-      "allRelationshipsDesc": "Voir toutes les connexions",
       "workRelationships": "Relations professionnelles",
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
       "networkStats": "Statistiques du réseau",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "tags": "Tags",
-      "allTags": "Tous les tags",
-      "tagFilterActive": "Vue par tag active",
       "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral",
-      "degree1Label": "Niveau 1",
-      "degree2Label": "Niveau 2",
-      "degree3Label": "Niveau 3"
+      "expand": "Développer le panneau latéral"
     },
     "legend": {
       "title": "Types d'entités",
       "contact": "Contact",
       "company": "Entreprise",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Travaille à (actuel)",
+      "worksAtFormer": "Travaille à (ancien)",
+      "taggedWith": "Tagué avec",
+      "social": "Connaît / Social",
+      "reportsTo": "Rapporte à",
+      "manages": "Gère",
+      "colleagues": "Collègues",
+      "bridge": "Contact pont",
+      "community": "Halo communautaire"
+    },
+    "hint": {
+      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en évidence ses connexions",
+      "dismiss": "Fermer l'indice"
+    },
+    "isolate": {
+      "hint": "Affichage des connexions d'un nœud — cliquez sur l'arrière-plan pour tout afficher"
+    },
+    "error": {
+      "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
+    },
+    "controls": {
+      "resetToSeed": "Revenir à la vue initiale",
+      "hideLabels": "Masquer les étiquettes",
+      "showLabels": "Afficher les étiquettes",
+      "hidePastEmployment": "Masquer les emplois passés",
+      "showPastEmployment": "Afficher les emplois passés",
+      "mode": {
+        "label": "Mode du graphe",
+        "companies": "Entreprises",
+        "tags": "Étiquettes"
+      }
+    },
+    "warning": {
+      "largeGraph": "Graphe large — les performances peuvent varier"
     },
     "help": {
       "title": "Aide du graphe",
@@ -2996,10 +3262,55 @@
       "viewDetails": "Voir les détails",
       "openIn": "Ouvrir dans {{type}}",
       "edit": "Modifier",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "inferredLabel": "Connexion suggérée",
+      "confirmInference": "Confirmer la connexion",
+      "dismissInference": "Ignorer la suggestion"
     },
-    "nodeDetails": {
-      "connections": "Connexions ({{count}})"
+    "focus": {
+      "label": "Ciblé : {{name}}",
+      "escHint": "Échap pour quitter",
+      "clear": "Effacer le ciblage"
+    },
+    "declutter": {
+      "summary": "{{label}} — {{reason}}",
+      "contactsHidden_one": "{{count}} contact non affiché",
+      "contactsHidden_other": "{{count}} contacts non affichés",
+      "companiesHidden_one": "{{count}} entreprise non affichée",
+      "companiesHidden_other": "{{count}} entreprises non affichées",
+      "tagsPruned_one": "{{count}} étiquette masquée — un seul contact",
+      "tagsPruned_other": "{{count}} étiquettes masquées — un seul contact",
+      "explainTitle": "Pourquoi certains nœuds sont masqués",
+      "filtersActive": "Des filtres actifs restreignent aussi cette vue : tout ce qui est masqué ne manque pas forcément de données.",
+      "reason": {
+        "workRelationships": "aucune information d'employeur",
+        "tagLinked": "aucune étiquette",
+        "tagLinkedPruned": "aucune étiquette partagée",
+        "filtered": "filtres ou données manquantes"
+      },
+      "cta": {
+        "workRelationships": "Ajoutez un employeur pour les voir ici",
+        "tagLinked": "Étiquetez vos contacts pour les voir ici",
+        "tagLinkedPruned": "Partagez une étiquette avec d'autres contacts pour les voir ici"
+      }
+    },
+    "emptyState": {
+      "generic": {
+        "title": "Aucune donnée de réseau à afficher",
+        "description": "Sélectionnez un contact ou une entreprise pour visualiser ses relations",
+        "tipLabel": "Astuce :",
+        "tip": "Le graphe de connaissances visualise les connexions entre contacts, entreprises, étiquettes et autres entités de votre CRM."
+      },
+      "workRelationships": {
+        "title": "Aucune entreprise à afficher",
+        "description": "Ajoutez les informations d'employeur à vos contacts, ou importez-les depuis LinkedIn, pour voir le réseau d'entreprises.",
+        "cta": "Importer depuis LinkedIn"
+      },
+      "tagLinked": {
+        "title": "Aucune étiquette à afficher",
+        "description": "Une étiquette apparaît ici dès qu'un contact la porte.",
+        "cta": "Étiquetez vos contacts"
+      }
     }
   },
   "onboarding": {
@@ -3378,6 +3689,37 @@
       "toast": {
         "success": "Contact mis à jour depuis le profil LinkedIn"
       }
+    },
+    "enrich": {
+      "cta": "Enrichir avec l'IA",
+      "loading": "Lecture du profil par l'IA…",
+      "providerLabel": "Extrait par {{provider}}",
+      "present": "Actuel",
+      "applyHistory": "Ajouter à l'historique de carrière",
+      "applying": "Enregistrement…",
+      "appliedCreated_one": "{{count}} poste ajouté",
+      "appliedCreated_other": "{{count}} postes ajoutés",
+      "appliedConflicts_one": "{{count}} à vérifier",
+      "appliedConflicts_other": "{{count}} à vérifier",
+      "appliedSkipped_one": "{{count}} déjà enregistré",
+      "appliedSkipped_other": "{{count}} déjà enregistrés",
+      "appliedSkippedCurrent_one": "{{count}} poste actuel inchangé",
+      "appliedSkippedCurrent_other": "{{count}} postes actuels inchangés",
+      "appliedSkippedNoCompany_one": "{{count}} ignoré (entreprise introuvable)",
+      "appliedSkippedNoCompany_other": "{{count}} ignorés (entreprise introuvable)",
+      "reviewConflictsHint": "À examiner dans la boîte de suggestions",
+      "applyError": "Impossible d'enregistrer l'historique — réessayez.",
+      "empty": "Aucun détail supplémentaire trouvé sur ce profil.",
+      "sections": {
+        "about": "À propos",
+        "experience": "Expérience",
+        "skills": "Compétences"
+      },
+      "errors": {
+        "providerUnavailable": "Aucun modèle d'IA disponible. Activez un modèle local dans les Paramètres pour utiliser l'enrichissement par IA.",
+        "selectorFailure": "Impossible de lire le profil — ouvrez une page de profil LinkedIn et réessayez.",
+        "failed": "L'enrichissement par IA a échoué. Veuillez réessayer."
+      }
     }
   },
   "provenance": {
@@ -3389,5 +3731,29 @@
       "label": "Importé avant le journal de provenance",
       "ariaLabel": "Source non enregistrée — entité antérieure au journal de provenance"
     }
+  },
+  "syncConflicts": {
+    "title": "Conflits de synchronisation",
+    "description": "Les deux côtés ont modifié le même élément différemment. Choisissez la valeur à conserver pour chaque champ.",
+    "emptyTitle": "Aucun conflit de synchronisation",
+    "emptyDescription": "Les conflits apparaissent ici lorsqu'un connecteur et PersonalFlow ont tous deux modifié le même contact différemment.",
+    "cardAriaLabel": "Conflit de synchronisation pour {{source}}",
+    "sourceLabel": "Source",
+    "fieldLabel": "Champ",
+    "baseValue": "Base",
+    "localValue": "PersonalFlow",
+    "remoteValue": "{{source}}",
+    "emptyValue": "(vide)",
+    "acceptLocal": "Conserver la valeur PersonalFlow",
+    "acceptRemote": "Conserver la valeur {{source}}",
+    "fieldChoiceAriaLabel": "Choisir la valeur pour {{field}}",
+    "applyResolution": "Appliquer la résolution",
+    "resolving": "Application…",
+    "chooseAtLeastOneField": "Choisissez une valeur pour au moins un champ avant d'appliquer",
+    "resolveSuccess": "Conflit résolu",
+    "resolveError": "Échec de la résolution du conflit",
+    "alreadyResolved": "Ce conflit a déjà été résolu",
+    "loadError": "Échec du chargement des conflits de synchronisation",
+    "tryAgain": "Réessayer"
   }
 }

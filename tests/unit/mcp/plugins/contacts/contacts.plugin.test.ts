@@ -4,9 +4,34 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { ContactsPlugin } from '../../../../../src/mcp/plugins/contacts/contacts.plugin';
+import type { ToolGate } from '../../../../../src/mcp/types';
+
+function makeGate(allowed: Partial<Record<string, boolean>>): ToolGate {
+  return {
+    allows: (c) => allowed[c] ?? false,
+    check: async (c) => allowed[c] ?? false,
+  };
+}
+
+function makeServer() {
+  return {
+    registerTool: vi.fn(),
+    registerPrompt: vi.fn(),
+  };
+}
+
+const mock_services = {
+  entityService: {},
+  searchService: {},
+  noteFileService: {},
+  contactWorkflowService: {},
+  relationshipService: {},
+} as any;
 
 describe('ContactsPlugin', () => {
   it('has correct name and version', () => {
@@ -23,35 +48,76 @@ describe('ContactsPlugin', () => {
     expect(plugin.requiredServices).toContain('contactWorkflowService');
   });
 
-  it('registers 5 tools and 2 prompts on the server', async () => {
+  it('registers 6 tools and 2 prompts when all categories are allowed', async () => {
     const plugin = new ContactsPlugin();
-    const mock_server = {
-      registerTool: vi.fn(),
-      registerPrompt: vi.fn(),
-    };
-    const mock_services = {
-      entityService: {},
-      searchService: {},
-      noteFileService: {},
-      contactWorkflowService: {},
-      relationshipService: {},
-    } as any;
+    const mock_server = makeServer();
 
     await plugin.initialize(mock_services);
-    plugin.register(mock_server as any);
+    plugin.register(
+      mock_server as any,
+      makeGate({ read: true, write: true, delete: true })
+    );
 
-    expect(mock_server.registerTool).toHaveBeenCalledTimes(5);
+    expect(mock_server.registerTool).toHaveBeenCalledTimes(6);
     expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
 
-    const tool_names = mock_server.registerTool.mock.calls.map((c: any) => c[0]);
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(tool_names).toContain('add-contact');
     expect(tool_names).toContain('find-contacts');
     expect(tool_names).toContain('get-contact');
     expect(tool_names).toContain('update-contact');
     expect(tool_names).toContain('add-note');
+    expect(tool_names).toContain('delete-contact');
 
-    const prompt_names = mock_server.registerPrompt.mock.calls.map((c: any) => c[0]);
+    const prompt_names = mock_server.registerPrompt.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(prompt_names).toContain('just-met-someone');
     expect(prompt_names).toContain('who-is-this');
+  });
+
+  it('omits delete-contact when delete is disallowed (default)', async () => {
+    const plugin = new ContactsPlugin();
+    const mock_server = makeServer();
+
+    await plugin.initialize(mock_services);
+    plugin.register(
+      mock_server as any,
+      makeGate({ read: true, write: true, delete: false })
+    );
+
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
+    expect(tool_names).toHaveLength(5);
+    expect(tool_names).not.toContain('delete-contact');
+  });
+
+  it('registers only read tools (and prompts) when write is disallowed', async () => {
+    const plugin = new ContactsPlugin();
+    const mock_server = makeServer();
+
+    await plugin.initialize(mock_services);
+    plugin.register(mock_server as any, makeGate({ read: true }));
+
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
+    expect(tool_names).toEqual(['find-contacts', 'get-contact']);
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('registers no tools when every category is disallowed', async () => {
+    const plugin = new ContactsPlugin();
+    const mock_server = makeServer();
+
+    await plugin.initialize(mock_services);
+    plugin.register(mock_server as any, makeGate({}));
+
+    expect(mock_server.registerTool).not.toHaveBeenCalled();
+    // Prompts are ungated
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
   });
 });

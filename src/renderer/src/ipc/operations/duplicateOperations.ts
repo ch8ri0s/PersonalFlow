@@ -16,6 +16,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { DuplicateGroup as WireDuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 
 /**
  * Entity types supported for duplicate detection
@@ -313,4 +314,56 @@ export interface DuplicateDirectOperations {
   dismiss: (
     groupId: string
   ) => Promise<ServiceResult<{ groupId: string; dismissed: boolean }>>;
+
+  /**
+   * Create a duplicate group manually from user-selected entities
+   * (direct API). Returns the hydrated group (snake_case wire shape).
+   */
+  createManualGroup: (params: {
+    entityIds: string[];
+    entityType: DuplicateEntityType;
+  }) => Promise<ServiceResult<WireDuplicateGroup | null>>;
+
+  /**
+   * Pin a specific field value for an entity, overriding the read-time
+   * survivorship engine's ordering for that (entity, field) pair (Story
+   * 52.5's `FieldPinRepository` / `SurvivorshipService` "pin always wins"
+   * rule). For multi-value fields (emails, phones, tags) `value` is the
+   * single winning array item, not the whole array; for single-value
+   * fields it's the scalar winner.
+   *
+   * Channel: duplicate:pin-field
+   *
+   * Called via `duplicatePinClient` (not `duplicateDirectClient`) — see
+   * the comment on that export in ipc/clients.ts for why.
+   */
+  pinField: (params: {
+    entityId: string;
+    field: string;
+    value: unknown;
+  }) => Promise<ServiceResult<void>>;
+
+  /**
+   * Remove a pin for (entityId, field), if any. No-op when unset.
+   * Channel: duplicate:unpin-field
+   */
+  unpinField: (params: {
+    entityId: string;
+    field: string;
+  }) => Promise<ServiceResult<void>>;
+
+  /**
+   * Run the historical dedup sweep over the existing corpus (Story 52.7).
+   * Idempotent and safe to re-run. `autoMerge` defaults to true.
+   * Channel: duplicate:run-historical-sweep
+   */
+  runHistoricalSweep: (params?: { autoMerge?: boolean }) => Promise<
+    ServiceResult<{
+      scanned: number;
+      queued: number;
+      autoMerged: number;
+      skippedKeepSeparate: number;
+      truncatedCandidates: number;
+    }>
+  >;
 }

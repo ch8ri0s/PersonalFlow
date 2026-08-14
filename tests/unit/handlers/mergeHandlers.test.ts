@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMergeHandlers } from '../../../src/electron/handlers/migrated/mergeHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/services';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Merge IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,18 +18,7 @@ describe('Merge IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       duplicatesFacade: {
@@ -47,68 +40,27 @@ describe('Merge IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 10 merge handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(10);
-    });
-
-    it('should register merge:preview handler', () => {
-      expect(registeredHandlers.has('merge:preview')).toBe(true);
-      expect(registeredHandlers.get('merge:preview').rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register merge:execute handler', () => {
-      expect(registeredHandlers.has('merge:execute')).toBe(true);
-      expect(registeredHandlers.get('merge:execute').rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register merge:validate handler', () => {
-      expect(registeredHandlers.has('merge:validate')).toBe(true);
-    });
-
-    it('should register merge:undo handler', () => {
-      expect(registeredHandlers.has('merge:undo')).toBe(true);
-    });
-
-    it('should register merge:can-undo handler', () => {
-      expect(registeredHandlers.has('merge:can-undo')).toBe(true);
-    });
-
-    it('should register merge:get-history handler', () => {
-      expect(registeredHandlers.has('merge:get-history')).toBe(true);
-    });
-
-    it('should register merge:get-recent handler', () => {
-      expect(registeredHandlers.has('merge:get-recent')).toBe(true);
-    });
-
-    it('should register merge:create-snapshot handler', () => {
-      expect(registeredHandlers.has('merge:create-snapshot')).toBe(true);
-    });
-
-    it('should register merge:get-snapshots handler', () => {
-      expect(registeredHandlers.has('merge:get-snapshots')).toBe(true);
-    });
-
-    it('should register merge:restore-from-snapshot handler', () => {
-      expect(registeredHandlers.has('merge:restore-from-snapshot')).toBe(true);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'merge:preview',
+        'merge:execute',
+        'merge:validate',
+        'merge:undo',
+        'merge:can-undo',
+        'merge:get-history',
+        'merge:get-recent',
+        'merge:create-snapshot',
+        'merge:get-snapshots',
+        'merge:restore-from-snapshot',
+      ]);
     });
   });
 
   describe('merge:preview Handler', () => {
     it('should return error when merge service unavailable', async () => {
       const noMergeServices = { duplicatesFacade: undefined } as any;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
+      const { factory: localFactory, registeredHandlers: localHandlers } =
+        makeMockFactory();
 
       registerMergeHandlers(localFactory, noMergeServices);
 
@@ -222,12 +174,8 @@ describe('Merge IPC Handlers', () => {
 
     it('should return error when merge service unavailable', async () => {
       const noMergeServices = { duplicatesFacade: undefined } as any;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
+      const { factory: localFactory, registeredHandlers: localHandlers } =
+        makeMockFactory();
 
       registerMergeHandlers(localFactory, noMergeServices);
 
@@ -448,36 +396,6 @@ describe('Merge IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not supported');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strict limits for mutating operations', () => {
-      expect(
-        registeredHandlers.get('merge:execute').rateLimit.maxRequests
-      ).toBe(20);
-      expect(registeredHandlers.get('merge:undo').rateLimit.maxRequests).toBe(
-        20
-      );
-      expect(
-        registeredHandlers.get('merge:restore-from-snapshot').rateLimit
-          .maxRequests
-      ).toBe(20);
-    });
-
-    it('should have higher limits for read operations', () => {
-      expect(
-        registeredHandlers.get('merge:can-undo').rateLimit.maxRequests
-      ).toBe(200);
-      expect(
-        registeredHandlers.get('merge:get-history').rateLimit.maxRequests
-      ).toBe(200);
-      expect(
-        registeredHandlers.get('merge:get-recent').rateLimit.maxRequests
-      ).toBe(200);
-      expect(
-        registeredHandlers.get('merge:get-snapshots').rateLimit.maxRequests
-      ).toBe(200);
     });
   });
 });

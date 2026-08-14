@@ -197,26 +197,33 @@ describe('CompanyModal', () => {
 
   describe('Form Submission', () => {
     it('should create company with correct data structure', async () => {
-      const user = userEvent.setup();
       render(<CompanyModal {...defaultProps} />);
 
-      await user.type(
-        screen.getByLabelText(/company name/i),
-        'Acme Corporation'
-      );
-      await user.type(
-        screen.getByLabelText(/website domain/i),
-        'https://acme.com'
-      );
-      await user.type(screen.getByLabelText(/location/i), 'San Francisco, CA');
-      await user.type(
-        screen.getByLabelText(/description/i),
-        'Technology company'
-      );
-      await user.type(screen.getByLabelText(/notes/i), 'Important partner');
+      // Fill fields with fireEvent.change (one synchronous update each) rather
+      // than userEvent.type. userEvent.type paces ~84 keystrokes across these
+      // five fields with a setTimeout between each char; under coverage
+      // instrumentation + CI worker parallelism those timers are starved and
+      // the cumulative wall-clock exceeds the 5s default (the test itself is
+      // <400ms in isolation). The assertion only checks the submitted payload,
+      // so single-shot value changes are equivalent and contention-immune.
+      fireEvent.change(screen.getByLabelText(/company name/i), {
+        target: { value: 'Acme Corporation' },
+      });
+      fireEvent.change(screen.getByLabelText(/website domain/i), {
+        target: { value: 'https://acme.com' },
+      });
+      fireEvent.change(screen.getByLabelText(/location/i), {
+        target: { value: 'San Francisco, CA' },
+      });
+      fireEvent.change(screen.getByLabelText(/description/i), {
+        target: { value: 'Technology company' },
+      });
+      fireEvent.change(screen.getByLabelText(/notes/i), {
+        target: { value: 'Important partner' },
+      });
 
       const submitButton = screen.getByRole('button', { name: /create/i });
-      await user.click(submitButton);
+      fireEvent.click(submitButton);
 
       await waitFor(() => {
         expect(mockCreate).toHaveBeenCalledWith(

@@ -11,7 +11,6 @@ export { BaseRepository } from './BaseRepository';
 export { IRepository } from './interfaces/IRepository';
 export {
   IEntityRepository,
-  Entity,
   EntityData,
   EntityCreateData,
   EntityUpdateData,
@@ -30,6 +29,18 @@ export {
 // Implementations
 export { EntityRepository } from './EntityRepository';
 export { RelationRepository } from './RelationRepository';
+export {
+  GraphConnectionRepository,
+  type ConnectionDegreeStats,
+  type DegreeConnection,
+  type DegreeConnectionResult,
+  type DegreeConnectionOptions,
+} from './GraphConnectionRepository';
+export { OfflineQueueRepository } from './OfflineQueueRepository';
+export {
+  ContactRelationRepository,
+  HydrationRow,
+} from './ContactRelationRepository';
 
 // Manager
 export { RepositoryManager } from './RepositoryManager';

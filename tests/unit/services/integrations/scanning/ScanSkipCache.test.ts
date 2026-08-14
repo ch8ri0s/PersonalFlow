@@ -95,6 +95,26 @@ describe('ScanSkipCache', () => {
       expect(cache.getSkipReason('unknown@example.com')).toBeNull();
     });
 
+    it('uses correct SQL column names (type, not entity_type)', async () => {
+      const entityService = createMockEntityService();
+      const dbService = createMockDbService();
+      dbService.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([]),
+        get: vi.fn(),
+        run: vi.fn(),
+      });
+
+      const cache = createCache({ entityService, dbService });
+      await cache.build();
+
+      // Capture the SQL string passed to prepare()
+      const sqlString = (dbService.prepare as any).mock.calls[0]?.[0];
+      expect(sqlString).toBeDefined();
+      expect(sqlString).toContain('e.type');
+      expect(sqlString).toContain('c.type');
+      expect(sqlString).not.toContain('entity_type');
+    });
+
     it('loads pending suggestions from ALL sources (no sourceContext filter)', async () => {
       const entityService = createMockEntityService();
       const repo = createMockSuggestionRepo();

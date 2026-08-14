@@ -12,10 +12,25 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
+// Staged-link map mocks (Epic 38 close-out): default = "not a staged
+// link", so tests exercise the persisted-suggestion path unless a test
+// overrides getStagedLinkSuggestionMock.
+const stageLinkSuggestionMock = vi.fn();
+const getStagedLinkSuggestionMock = vi.fn(() => null);
+const clearStagedLinkSuggestionMock = vi.fn();
+const extractForChatMock = vi.fn();
 vi.mock('../../../../src/services/kg/chat/ChatExtractionService', () => ({
   ChatExtractionService: class MockChatExtractionService {
     extractFromMessage = vi.fn();
+    extractForChat = extractForChatMock;
   },
+}));
+vi.mock('../../../../src/services/kg/chat/ChatLinkStaging', () => ({
+  stageLinkSuggestion: (...args: unknown[]) => stageLinkSuggestionMock(...args),
+  getStagedLinkSuggestion: (...args: unknown[]) =>
+    getStagedLinkSuggestionMock(...(args as [])),
+  clearStagedLinkSuggestion: (...args: unknown[]) =>
+    clearStagedLinkSuggestionMock(...args),
 }));
 
 vi.mock(
@@ -24,6 +39,7 @@ vi.mock(
     SuggestionApprovalService: class MockSuggestionApprovalService {
       approveSuggestion = vi.fn();
       dismissSuggestion = vi.fn();
+      createSuggestion = vi.fn();
     },
   })
 );
@@ -67,10 +83,17 @@ describe('chatHandlers', () => {
     saveMessageMock.mockReset();
     loadSessionHistoryMock.mockReset();
     getLatestSessionIdMock.mockReset();
-    // Default: new session, accept both reads and writes; no prior session.
+    extractForChatMock.mockReset();
+    stageLinkSuggestionMock.mockReset();
+    getStagedLinkSuggestionMock.mockReset();
+    clearStagedLinkSuggestionMock.mockReset();
+    // Default: new session, accept both reads and writes; no prior
+    // session; saves succeed; no staged link.
     sessionOwnershipMock.mockResolvedValue('none');
+    saveMessageMock.mockResolvedValue(true);
     loadSessionHistoryMock.mockResolvedValue([]);
     getLatestSessionIdMock.mockResolvedValue(null);
+    getStagedLinkSuggestionMock.mockReturnValue(null);
     registeredHandlers = new Map();
     mockFactory = {
       register: vi.fn().mockImplementation((config: any) => {
@@ -138,21 +161,59 @@ describe('chatHandlers', () => {
       expect(result.error).toBeDefined();
     });
 
-    it('should call extractFromMessage with the message', async () => {
+    it('should run extraction via extractForChat and return the single result', async () => {
+      extractForChatMock.mockResolvedValue({
+        success: true,
+        data: {
+          kind: 'single',
+          result: { action: 'clarify', fields: {} },
+        },
+      });
       registerChatHandlers(mockFactory as any, mockServices as any);
 
       const handler = registeredHandlers.get('kg:chat:extract')!.handler;
-      // The handler lazily creates the ChatExtractionService;
-      // since we mocked the class, it will use the mock instance
       const result = await handler(
         { message: 'Add John Doe' },
         {},
         { userId: 'test-user' }
       );
 
-      // The mock extractFromMessage returns undefined by default
-      // In real usage it would return a ServiceResult
-      expect(result).toBeUndefined();
+      expect(extractForChatMock).toHaveBeenCalledWith('Add John Doe');
+      expect(result).toEqual({
+        success: true,
+        data: { action: 'clarify', fields: {} },
+      });
+    });
+
+    it('stages link proposals in-memory and keeps the suggestion id', async () => {
+      extractForChatMock.mockResolvedValue({
+        success: true,
+        data: {
+          kind: 'single',
+          result: {
+            action: 'link',
+            fields: { first_name: 'John', last_name: 'Doe' },
+            existing_entity_id: 'entity-1',
+            suggestion_id: 'sugg-1',
+          },
+        },
+      });
+      registerChatHandlers(mockFactory as any, mockServices as any);
+
+      const handler = registeredHandlers.get('kg:chat:extract')!.handler;
+      const result = await handler(
+        { message: 'met John Doe again' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(stageLinkSuggestionMock).toHaveBeenCalledWith(
+        'sugg-1',
+        'entity-1',
+        'John Doe'
+      );
+      expect(result.success).toBe(true);
+      expect(result.data.action).toBe('link');
     });
 
     // IG-1: backend re-classifies. A question-shaped message sent to

@@ -9,21 +9,38 @@
  * Story 36.1: Apple Contacts Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { Plugin, PluginContext } from '../core/types';
+import type {
+  Plugin,
+  PluginContext,
+  PluginEntityChangeUnsubscribe,
+} from '../core/types';
 import { AppleContactsSyncService } from './services/AppleContactsSyncService';
-import { MacContactsChangeDetector } from './services/MacContactsChangeDetector';
-import { MacContactsChangeService } from './services/MacContactsChangeService';
 import { WriteBackQueueService } from './services/WriteBackQueueService';
 import { ConflictDetectionService } from './services/ConflictDetectionService';
 import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSyncScheduler';
+import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
+import { drainWriteBackQueueIfEnabled } from './services/AutoSyncWriteBackDrain';
+import { resolveSyncIntervalMs } from './services/resolveSyncIntervalMs';
 import { AppleSyncStateRepository } from './repositories/AppleSyncStateRepository';
-import { ChangeQueueRepository } from './repositories/ChangeQueueRepository';
 import { WriteBackQueueRepository } from './repositories/WriteBackQueueRepository';
 import { MacContactsBridge } from './native/MacContactsBridge';
 import { AppleContactsConnector } from './connector/AppleContactsConnector';
 import { registerMacContactHandlers } from './handlers/macContactHandlers';
 import { PlatformChecker } from '../../utils/PlatformChecker';
 import type { MacContactHandlerServices } from './handlers/handler-services.types';
+import { createAppleChangeHistoryBridge } from './native/AppleChangeHistoryBridge';
+import type { AppleChangeHistoryBridge as IAppleChangeHistoryBridge } from './native/AppleChangeHistoryBridge.types';
+import {
+  composeAppleSyncEngine,
+  makeDefaultEntityResolver,
+  runAppleSyncOnce,
+  type AppleSyncEngineComposition,
+} from './sync/composeAppleSyncEngine';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
+import { AppleLocalStore } from './sync/AppleLocalStore';
+import { AppleWriteBackTap } from './sync/AppleWriteBackTap';
+import { AppleSyncRunner, AppleSyncTrigger } from './sync/AppleSyncTrigger';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
@@ -34,19 +51,42 @@ export class AppleContactsPlugin implements Plugin {
 
   private context: PluginContext | null = null;
   private _appleSyncService: AppleContactsSyncService | null = null;
-  private _macContactsChangeService: MacContactsChangeService | null = null;
   private _writeBackQueueService: WriteBackQueueService | null = null;
   private _conflictDetectionService: ConflictDetectionService | null = null;
   private _autoSyncScheduler: AppleContactsAutoSyncScheduler | null = null;
   private _connector: AppleContactsConnector | null = null;
   private registeredChannels: string[] = [];
+  /** Story 53.6: the live engine composition (SyncEngine + AppleSyncConnector
+   * over the 52.1 raw layer). Null on non-macOS or if construction failed. */
+  private _engineComposition: AppleSyncEngineComposition | null = null;
+  /** The 53.4 change-history bridge subprocess backing the engine composition
+   * -- kept so onUnload can shut it down and the notification trigger can be
+   * unwired. `disable` is optional structurally: it's on the concrete
+   * `AppleChangeHistoryBridge` (real + mock), not the shared interface. */
+  private _engineBridge:
+    | (IAppleChangeHistoryBridge & {
+        disable?: () => Promise<void>;
+        enable?: () => Promise<void>;
+      })
+    | null = null;
+  /** Removes the live change-history `changed` listener (Story 53.7 AC4). */
+  private _unwireChangeNotification: (() => void) | null = null;
+  /** Single-flight engine runner shared by poll + watch + KG-edit tap (AC1/AC4). */
+  private _syncRunner: AppleSyncRunner<{
+    success: boolean;
+    data?: { total: number };
+  }> | null = null;
+  /** Debounced trigger (watch + tap) over {@link _syncRunner}. */
+  private _syncTrigger: AppleSyncTrigger | null = null;
+  /** Story 53.7 (AC1): projects post-commit KG contact edits onto the Apple
+   * connector's local side so the next engine run copies/deletes on Apple. */
+  private _writeBackTap: AppleWriteBackTap | null = null;
+  /** Unsubscribes {@link _writeBackTap} from `ctx.onEntityChange`. */
+  private _unsubscribeEntityChange: PluginEntityChangeUnsubscribe | null = null;
 
   /** Exposed for service manager compatibility. Null when plugin is unloaded. */
   get appleSyncService(): AppleContactsSyncService | null {
     return this._appleSyncService;
-  }
-  get macContactsChangeService(): MacContactsChangeService | null {
-    return this._macContactsChangeService;
   }
   get writeBackQueueService(): WriteBackQueueService | null {
     return this._writeBackQueueService;
@@ -79,8 +119,8 @@ export class AppleContactsPlugin implements Plugin {
 
     // Construct repositories using context.db
     const appleSyncStateRepo = new AppleSyncStateRepository(db);
-    const changeQueueRepo = new ChangeQueueRepository(db);
     const writeBackQueueRepo = new WriteBackQueueRepository(db);
+    const sourceRecordRepo = new ContactSourceRecordRepository(db);
 
     // Construct core sync service
     this._appleSyncService = new AppleContactsSyncService(
@@ -94,48 +134,116 @@ export class AppleContactsPlugin implements Plugin {
     this._appleSyncService.setSettingsService(ctx.settingsService);
     this._appleSyncService.setWriteBackRepo(writeBackQueueRepo);
 
-    // Construct change detection services — bridge must be available on darwin
-    const bridge = (this._appleSyncService as any).getMacContactsBridge?.();
-    if (!bridge) {
-      throw new Error(
-        'AppleContactsPlugin: MacContactsBridge unavailable on macOS — cannot construct change detector'
-      );
-    }
-    const changeDetector = new MacContactsChangeDetector(
-      bridge,
-      appleSyncStateRepo,
-      changeQueueRepo
-    );
-    this._macContactsChangeService = new MacContactsChangeService({
-      changeDetector,
-      changeQueueRepo,
-      syncStateRepo: appleSyncStateRepo,
-      entityService: ctx.entityService as any,
-      relationshipService: ctx.relationshipService as any,
-    });
-
-    // Construct write-back and conflict services
+    // Construct write-back and conflict services. Story 53.6 (AC3):
+    // WriteBackQueueService additionally resolves idents from the 52.1
+    // source-record layer so a contact synced only through the engine
+    // (never had an apple_sync_state row) can still be written back.
     this._writeBackQueueService = new WriteBackQueueService(
       writeBackQueueRepo,
-      appleSyncStateRepo
+      appleSyncStateRepo,
+      sourceRecordRepo
     );
     this._conflictDetectionService = new ConflictDetectionService(
       ctx.entityService as any,
       appleSyncStateRepo
     );
 
-    // Construct auto-sync scheduler
-    this._autoSyncScheduler = new AppleContactsAutoSyncScheduler({
-      changeService: this._macContactsChangeService,
+    // Story 53.6 (AC2/AC6): build the engine-based sync stack (SyncEngine +
+    // AppleSyncConnector over the 52.1 raw layer) and flip it live -- this
+    // was the 53.5 dark-launch seam; the AppleScript scan + hash-fallback
+    // MacContactsChangeDetector/MacContactsChangeService/ChangeQueueRepository
+    // path they replace has been removed entirely (no dead code left behind).
+    // ONE bridge instance backs both the change feed and the wake-up ping.
+    this._engineBridge = createAppleChangeHistoryBridge();
+    this._engineComposition = await this.buildEngineSyncComposition(
+      ctx,
+      this._engineBridge
+    );
+    this._appleSyncService.setSyncConnector(this._engineComposition.connector);
+
+    // Story 53.7 (AC1/AC4): ONE single-flight engine run shared across the
+    // poll, the live change-history watch, and the KG-edit tap. A signal that
+    // arrives mid-run schedules exactly one trailing re-run; concurrent
+    // sources never start overlapping `SyncEngine.run` passes over the same
+    // `sync_status` rows. The watch/tap go through the debounced trigger; the
+    // poll calls `runOnce()` directly -- all three via the same runner.
+    this._syncRunner = new AppleSyncRunner(() => this.runEngineOnce(ctx));
+    this._syncTrigger = new AppleSyncTrigger(this._syncRunner);
+
+    const engineChangeService: AutoSyncDependencies['changeService'] = {
+      detectChanges: () => this._syncRunner!.runOnce(),
+    };
+
+    // Construct auto-sync scheduler -- now driven by the engine, not the
+    // removed hash-fallback detector. Poll cadence comes from the persisted
+    // macContacts.syncIntervalMinutes setting (falls back to a 5-minute
+    // default when unset/invalid); setSyncInterval() below updates it live.
+    const pollIntervalMs = await resolveSyncIntervalMs({
       settingsService: ctx.settingsService as any,
-      syncService: this._appleSyncService as any,
     });
+    this._autoSyncScheduler = new AppleContactsAutoSyncScheduler(
+      {
+        changeService: engineChangeService,
+        settingsService: ctx.settingsService as any,
+        syncService: this._appleSyncService as any,
+      },
+      { poll_ms: pollIntervalMs }
+    );
+
+    // Story 53.7 (AC4): the 53.4 CNContactStoreDidChange ping drives a
+    // debounced engine sync directly (independent of whether the poll is
+    // enabled) -- external Apple edits appear without a poll wait. Single-flight
+    // with the poll + tap via the shared runner.
+    const changedListener = (): void => this._syncTrigger?.notify();
+    this._engineBridge.on('changed', changedListener);
+    this._unwireChangeNotification = () =>
+      this._engineBridge?.off('changed', changedListener);
 
     // From here on, partial failures must roll back registrations + state.
     try {
       // Initialize and start services
       await this._appleSyncService.initialize();
       await this._autoSyncScheduler.start();
+
+      // Story 53.7 (AC1): register the KG-edit tap. A post-commit contact edit
+      // projects the golden fields onto the contact's `'apple'` source record
+      // (unlinked contacts are a no-op); a delete tombstones it. The tap's own
+      // AppleLocalStore shares the same source-record repo/rows as the engine's.
+      const tapLocalStore = new AppleLocalStore(
+        sourceRecordRepo,
+        makeDefaultEntityResolver(sourceRecordRepo, ctx.entityService)
+      );
+      // Story 53.7 F1: the tap's hydration port -- resolves a contact's
+      // has_email/has_phone KG relations so an email/phone edit round-trips
+      // into the Apple payload's `methods`. Mirrors the composition
+      // AppleContactsSyncService does for the queue path (both build their own
+      // ContactHydrationService from ctx.db). Init is non-fatal: a failed
+      // init simply degrades the tap to scalar-only projection.
+      const tapContactHydration = new ContactHydrationService(db);
+      await tapContactHydration.initialize().catch((error) => {
+        logger.warn(
+          'AppleWriteBackTap ContactHydrationService init failed (non-fatal; methods projection disabled)',
+          { error: error instanceof Error ? error.message : String(error) }
+        );
+      });
+      this._writeBackTap = new AppleWriteBackTap({
+        sourceRecordRepo,
+        localStore: tapLocalStore,
+        contactHydration: tapContactHydration,
+        // Consent gate (Side A guarantee #1, ported into the engine tap): the
+        // tap re-reads `macContacts.writeBackEnabled` per KG edit and no-ops
+        // when write-back is disabled. Same setting the queue path, the
+        // `macContacts:*` handlers, and the auto-sync drain all consult.
+        settingsService: ctx.settingsService,
+        triggerSync: () => this._syncTrigger?.notify(),
+      });
+      this._unsubscribeEntityChange = ctx.onEntityChange(
+        this._writeBackTap.onEntityChange
+      );
+
+      // Story 53.7 (AC4): start the live change-history watch when Contacts
+      // permission is granted; otherwise degrade silently to poll-only.
+      await this.enableChangeWatchIfPermitted();
 
       // Register AppleContactsConnector on the ConnectorRegistry
       this._connector = new AppleContactsConnector(this._appleSyncService);
@@ -180,17 +288,28 @@ export class AppleContactsPlugin implements Plugin {
       if (this._autoSyncScheduler) {
         this._autoSyncScheduler.stop();
       }
+      this._unsubscribeEntityChange?.();
+      this._syncTrigger?.dispose();
+      this._unwireChangeNotification?.();
+      // Best-effort stop of the change-history watch/subprocess started above.
+      await this._engineBridge?.disable?.();
     } catch (cleanupError) {
       logger.warn('Apple Contacts plugin rollback encountered errors', {
         cleanupError,
       });
     } finally {
       this._appleSyncService = null;
-      this._macContactsChangeService = null;
       this._writeBackQueueService = null;
       this._conflictDetectionService = null;
       this._autoSyncScheduler = null;
       this._connector = null;
+      this._engineComposition = null;
+      this._syncRunner = null;
+      this._syncTrigger = null;
+      this._writeBackTap = null;
+      this._unsubscribeEntityChange = null;
+      this._engineBridge = null;
+      this._unwireChangeNotification = null;
       this.registeredChannels = [];
       this.context = null;
     }
@@ -203,6 +322,15 @@ export class AppleContactsPlugin implements Plugin {
     if (this._autoSyncScheduler) {
       this._autoSyncScheduler.stop();
     }
+
+    // Story 53.7 (AC1): unsubscribe the KG-edit tap and cancel any pending
+    // debounced run before the bridge it feeds is shut down below.
+    this._unsubscribeEntityChange?.();
+    this._syncTrigger?.dispose();
+
+    // Unwire the live change-history `changed` listener before the bridge it's
+    // attached to is shut down below.
+    this._unwireChangeNotification?.();
 
     // Unregister all IPC channels registered by this plugin
     if (this.context) {
@@ -225,12 +353,27 @@ export class AppleContactsPlugin implements Plugin {
       logger.warn('MacContactsBridge.disable() failed on unload', { error });
     }
 
+    // Shutdown the engine's change-history bridge subprocess (Story 53.6).
+    try {
+      await this._engineBridge?.disable?.();
+    } catch (error) {
+      logger.warn('AppleChangeHistoryBridge.disable() failed on unload', {
+        error,
+      });
+    }
+
     this._appleSyncService = null;
-    this._macContactsChangeService = null;
     this._writeBackQueueService = null;
     this._conflictDetectionService = null;
     this._autoSyncScheduler = null;
     this._connector = null;
+    this._engineComposition = null;
+    this._syncRunner = null;
+    this._syncTrigger = null;
+    this._writeBackTap = null;
+    this._unsubscribeEntityChange = null;
+    this._engineBridge = null;
+    this._unwireChangeNotification = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -267,6 +410,105 @@ export class AppleContactsPlugin implements Plugin {
   }
 
   /**
+   * One engine sync pass, wrapped by {@link AppleSyncRunner} for single-flight
+   * coordination. Broadcasts `kg:change` when the pass applied changes OR
+   * auto-resolved a conflict (the engine writes contacts through
+   * AppleLocalStore, bypassing dataService.query, so open renderer views stay
+   * stale without an explicit ping). Review P4: a `prefer_local`/
+   * `prefer_remote` policy run mutates contact data via
+   * `PolicyDrivenConflictSink.record()` while only incrementing
+   * `summary.conflicts` (never `summary.applied`), so gating on `applied > 0`
+   * alone silently dropped the broadcast for every auto-resolved conflict.
+   * `conflictSink.autoResolvedCount` (reset per run by `runAppleSyncOnce`) is
+   * the composition-root signal for that case. Never throws -- returns
+   * `{ success: false }` on abort/error so the runner keeps serving.
+   */
+  private async runEngineOnce(
+    ctx: PluginContext
+  ): Promise<{ success: boolean; data?: { total: number } }> {
+    try {
+      // GAP #11: Story 6-4 privacy-consent gate, consulted at call time via
+      // the sync service. A revoked mac_contacts consent skips the whole
+      // engine pass (both the Apple pull and the connector upload) without
+      // crashing the scheduler; re-granting consent resumes on the next tick.
+      if (await this._appleSyncService!.isPrivacyConsentRevoked()) {
+        logger.info(
+          'Apple engine sync skipped: mac_contacts privacy consent is revoked'
+        );
+        return { success: false };
+      }
+      const composition = this._engineComposition!;
+      const summary = await runAppleSyncOnce(composition);
+      if (summary.aborted) {
+        logger.warn('Apple engine sync aborted (StorageEmpty rail)', {
+          reason: summary.aborted.reason,
+          side: summary.aborted.side,
+        });
+        return { success: false };
+      }
+      // One broadcast per applied-or-auto-resolved pass is sufficient -- the
+      // renderer clears the whole 'contact' type-level cache on any kg:change.
+      const autoResolvedCount = composition.conflictSink.autoResolvedCount;
+      if (summary.applied > 0 || autoResolvedCount > 0) {
+        await ctx.electron.sendToRenderer('kg:change', {
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'apple-sync',
+        });
+      }
+
+      // Bidirectional (Side A guarantee #4): after the engine pulls remote
+      // changes, also drain any locally-queued write-back edits to Apple when
+      // consent is enabled -- otherwise a scheduled/auto-sync tick only ever
+      // pulls, and queued edits sit until someone manually processes the
+      // queue. The tap drives edit->engine writes; this keeps the 53.6 queue
+      // transport draining on every engine pass. Never throws.
+      await drainWriteBackQueueIfEnabled({
+        settingsService: ctx.settingsService,
+        appleSyncService: this._appleSyncService!,
+      });
+      return {
+        success: true,
+        data: { total: summary.applied + summary.conflicts },
+      };
+    } catch (error) {
+      logger.error('Apple engine sync run failed', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return { success: false };
+    }
+  }
+
+  /**
+   * Story 53.7 (AC4): start the engine bridge's live change-history watch
+   * (`authorize()` + `watchChanges()` via `enable()`) only when running on
+   * darwin AND Contacts permission is granted. Permission-denied / non-darwin
+   * degrade SILENTLY to poll-only -- no error spam, no crash. Any transport
+   * failure is logged at info (not error) and the poll remains the fallback.
+   */
+  private async enableChangeWatchIfPermitted(): Promise<void> {
+    if (process.platform !== 'darwin') return;
+    const bridge = this._engineBridge;
+    if (!bridge?.enable) return; // mock/off-darwin bridge without the watch seam
+    try {
+      const permission = await this._appleSyncService?.getPermissionStatus();
+      if (!permission?.success || permission.data?.status !== 'authorized') {
+        logger.info(
+          'Apple change-history watch not started: Contacts permission not granted (poll-only)'
+        );
+        return;
+      }
+      await bridge.enable();
+      logger.info('Apple change-history watch enabled');
+    } catch (error) {
+      logger.info(
+        'Apple change-history watch unavailable; continuing poll-only',
+        { error: error instanceof Error ? error.message : String(error) }
+      );
+    }
+  }
+
+  /**
    * Build the narrow {@link MacContactHandlerServices} object the handler
    * factories accept. Replaces the previous `as unknown as Services` adapter —
    * every field the handlers consume is now type-checked at compile time, so
@@ -276,11 +518,45 @@ export class AppleContactsPlugin implements Plugin {
   private buildServicesAdapter(ctx: PluginContext): MacContactHandlerServices {
     return {
       appleSyncService: this._appleSyncService,
-      macContactsChangeService: this._macContactsChangeService,
       writeBackQueueService: this._writeBackQueueService,
       conflictDetectionService: this._conflictDetectionService,
       autoSyncScheduler: this._autoSyncScheduler,
       kgSettingsService: ctx.settingsService,
     };
+  }
+
+  /**
+   * Builds the engine-based Apple sync stack (`SyncEngine` +
+   * `AppleSyncConnector` + `AppleLocalStore` over the 52.1 raw layer +
+   * `RepositoryConflictSink`). Introduced dark-launched in Story 53.5 (this
+   * method was NOT called from `onLoad()` there); Story 53.6 (Task 2.1)
+   * flips it live -- `onLoad()` now calls this and wires its connector into
+   * both the write-back path (AC3) and the auto-sync scheduler (AC6),
+   * replacing the removed AppleScript-scan / `MacContactsChangeDetector`
+   * path entirely. Constructs its OWN `AppleChangeHistoryBridge` subprocess
+   * (separate from `MacContactsBridge`, per the 53.4 doc comment) unless one
+   * is passed in -- `onLoad()` passes the SAME bridge instance it also wires
+   * `wireChangeNotificationTrigger` to, so exactly one subprocess backs both
+   * the change feed and the wake-up ping. Async (review PATCH F4):
+   * `composeAppleSyncEngine` loads the persisted `AppleSyncTokenStore`
+   * cursor before constructing the connector so a restart resumes
+   * incrementally instead of forcing a full resync.
+   */
+  async buildEngineSyncComposition(
+    ctx: PluginContext,
+    bridge: IAppleChangeHistoryBridge = createAppleChangeHistoryBridge()
+  ): Promise<AppleSyncEngineComposition> {
+    if (!ctx.db) {
+      throw new Error(
+        'AppleContactsPlugin.buildEngineSyncComposition requires ctx.db'
+      );
+    }
+    return composeAppleSyncEngine({
+      db: ctx.db,
+      bridge,
+      writePort: MacContactsBridge.getInstance(),
+      settings: ctx.settingsService,
+      entityService: ctx.entityService,
+    });
   }
 }

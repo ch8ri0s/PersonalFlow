@@ -74,6 +74,12 @@ interface Contact {
   userId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Story 55.1: last real verification event; null = never verified. */
+  lastVerifiedAt?: string | null;
+  /** Story 55.5: most-recent interaction timestamp; null = never interacted. */
+  lastInteractionAt?: string | null;
+  /** Story 55.5: type of the most-recent interaction (`'email'` / `'meeting'`). */
+  lastInteractionType?: string | null;
   emails?: ContactEmail[];
   phones?: ContactPhone[];
 }
@@ -160,6 +166,15 @@ export async function transformEntityToContact(
     userId: properties.user_id || null,
     createdAt: entity.created_at || new Date().toISOString(),
     updatedAt: entity.updated_at || new Date().toISOString(),
+    // Story 55.1: verification timestamp (audit column, not a property).
+    // null = never verified — the whole point is that it stays independent
+    // of updatedAt.
+    lastVerifiedAt: entity.last_verified_at ?? null,
+    // Story 55.5: denormalized interaction recency (audit columns on `entities`,
+    // not properties). `EntityQueryBuilder` does raw `SELECT *`, so these flow
+    // through on the row. null = never interacted.
+    lastInteractionAt: entity.last_interaction_at ?? null,
+    lastInteractionType: entity.last_interaction_type ?? null,
   };
 
   // Transform emails from snake_case to camelCase
@@ -253,10 +268,18 @@ async function fetchRelatedEntities(
       relatedType,
     ]);
   } catch (error) {
-    logger.error(
-      `Failed to fetch related ${relatedType} entities:`,
-      error as Error
-    );
+    // Graceful degradation is intentional and tested ("should handle
+    // database query errors gracefully" — must NOT throw, so the contact
+    // still renders without its emails/phones). The gap this closes is
+    // observability: the previous log named neither the contact nor the
+    // relation type, so an operator could see that a fetch failed but not
+    // WHICH contact silently lost its methods. Log entityId + relatedType
+    // so the degradation is traceable in monitoring.
+    logger.error(`Failed to fetch related ${relatedType} entities`, {
+      entityId,
+      relatedType,
+      error: (error as Error).message,
+    });
     return [];
   }
 }

@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="en" data-tribe="personalflow">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contract-Check — Co-Attendance IPC Contract · Softcom</title>
+  <style>
+    :root {
+      /* Palette — Softcom CI/CD v1 */
+      --bg: #FFFCF5;
+      --surface: #FFFFFF;
+      --surface-border: #e8e9eb;
+      --text: #000000;
+      --text-secondary: #717276;
+
+      --accent-red: #e83834;       /* Softcom Red — reserved for logo + red-flag panel */
+      --accent-egov: #746d69;
+      --accent-energy: #476146;
+      --accent-mobility: #142850;
+      --accent-personalflow: #3b5bdb;  /* Personal CRM / Local-first Desktop */
+
+      /* Default accent — overridden per Tribe via data-tribe attribute */
+      --accent: var(--accent-red);
+
+      --tag-fact-bg: #e7efe7;
+      --tag-fact-fg: #2e4a2e;
+      --tag-commentary-bg: #eeeeef;
+      --tag-commentary-fg: #3d3d3f;
+      --tag-delete-bg: #fde9e8;
+      --tag-delete-fg: #8b1c19;
+
+      --ok: #476146;
+      --warn: #9a6b00;
+      --err: #e83834;
+      --dim: #bcbcbf;
+
+      --code-bg: #1a1a1a;
+      --code-fg: #FFFCF5;
+
+      /* Typography */
+      --font-sans: 'Alright Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+      --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
+      --fs-title: clamp(28px, 4vw, 44px);
+      --fs-section: clamp(20px, 2.4vw, 26px);
+      --fs-body: clamp(15px, 1.5vw, 18px);
+      --fs-meta: 13px;
+      --ls-smallcaps: 0.06em;
+      --lh-body: 1.55;
+      --weight-regular: 400;
+      --weight-medium: 500;
+      --weight-light: 300;
+
+      /* Layout */
+      --page-max-w: 1100px;
+      --page-pad-x: clamp(20px, 5vw, 80px);
+      --page-pad-y: clamp(32px, 6vh, 80px);
+      --card-pad: 24px;
+      --card-radius: 6px;
+      --gap-sm: 8px;
+      --gap-md: 16px;
+      --gap-lg: 32px;
+      --gap-xl: 64px;
+    }
+
+    [data-tribe="energy"]       { --accent: var(--accent-energy); }
+    [data-tribe="egov"]         { --accent: var(--accent-egov); }
+    [data-tribe="mobility"]     { --accent: var(--accent-mobility); }
+    [data-tribe="personalflow"] { --accent: var(--accent-personalflow); }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: var(--fs-body);
+      font-weight: var(--weight-regular);
+      line-height: var(--lh-body);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+    .page {
+      max-width: var(--page-max-w);
+      margin: 0 auto;
+      padding: var(--page-pad-y) var(--page-pad-x);
+    }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    header.report {
+      border-bottom: 1px solid var(--surface-border);
+      padding-bottom: var(--gap-lg);
+      margin-bottom: var(--gap-xl);
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--gap-md);
+      margin-bottom: var(--gap-lg);
+    }
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+      text-decoration: none;
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      font-weight: var(--weight-medium);
+    }
+    .logo-mark {
+      width: 28px; height: 28px;
+      background: var(--accent-red);
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .topbar .crumb {
+      font-size: var(--fs-meta);
+      color: var(--text-secondary);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+    }
+    h1.title {
+      font-size: var(--fs-title);
+      font-weight: var(--weight-medium);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      margin: 0 0 var(--gap-md) 0;
+      line-height: 1.15;
+    }
+    .accent-bar {
+      width: 64px;
+      height: 4px;
+      background: var(--accent);
+      margin: var(--gap-md) 0;
+      border-radius: 2px;
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--gap-md);
+      font-size: var(--fs-meta);
+      color: var(--text-secondary);
+    }
+    .meta-strip span strong {
+      color: var(--text);
+      font-weight: var(--weight-medium);
+    }
+
+    /* ── Sections ───────────────────────────────────────────────── */
+    section { margin-bottom: var(--gap-xl); }
+    h2.section {
+      font-size: var(--fs-section);
+      font-weight: var(--weight-medium);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      margin: 0 0 var(--gap-md) 0;
+    }
+    h3.subsection {
+      font-size: 18px;
+      font-weight: var(--weight-medium);
+      margin: var(--gap-lg) 0 var(--gap-sm) 0;
+    }
+    p { margin: 0 0 var(--gap-md) 0; }
+
+    /* ── Cards ──────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--card-radius);
+      padding: var(--card-pad);
+    }
+    .card + .card { margin-top: var(--gap-md); }
+
+    /* ── Summary panel (top of every report) ────────────────────── */
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: var(--gap-md);
+      margin-bottom: var(--gap-lg);
+    }
+    .summary .stat {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--card-radius);
+      padding: 18px 20px;
+    }
+    .summary .stat .label {
+      font-size: var(--fs-meta);
+      color: var(--text-secondary);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .summary .stat .value {
+      font-size: 32px;
+      font-weight: var(--weight-medium);
+      color: var(--text);
+      line-height: 1.1;
+    }
+    .summary .stat .value.accent  { color: var(--accent); }
+    .summary .stat .value.ok      { color: var(--ok); }
+    .summary .stat .value.warn    { color: var(--warn); }
+    .summary .stat .value.err     { color: var(--err); }
+
+    /* ── Red-flag panel ─────────────────────────────────────────── */
+    .red-flag {
+      background: var(--tag-delete-bg);
+      border: 1px solid var(--err);
+      border-left: 4px solid var(--err);
+      border-radius: var(--card-radius);
+      padding: var(--card-pad);
+      margin-bottom: var(--gap-lg);
+    }
+    .red-flag .label {
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      color: var(--err);
+      font-weight: var(--weight-medium);
+      margin-bottom: var(--gap-sm);
+      display: block;
+    }
+    .red-flag ul { margin: 0; padding-left: 20px; }
+    .red-flag li + li { margin-top: 4px; }
+
+    /* ── Tag badges ─────────────────────────────────────────────── */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: var(--weight-medium);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    .tag-fact       { background: var(--tag-fact-bg);       color: var(--tag-fact-fg); }
+    .tag-commentary { background: var(--tag-commentary-bg); color: var(--tag-commentary-fg); }
+    .tag-delete     { background: var(--tag-delete-bg);     color: var(--tag-delete-fg); }
+    .tag::before { font-family: var(--font-mono); font-size: 11px; }
+    .tag-fact::before       { content: "✓"; }
+    .tag-commentary::before { content: "…"; }
+    .tag-delete::before     { content: "✕"; }
+
+    /* ── Tables ─────────────────────────────────────────────────── */
+    table.report-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 15px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--card-radius);
+      overflow: hidden;
+    }
+    table.report-table th {
+      text-align: left;
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      font-weight: var(--weight-medium);
+      font-size: 12px;
+      color: var(--text-secondary);
+      background: var(--bg);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--surface-border);
+    }
+    table.report-table td {
+      padding: 12px 14px;
+      vertical-align: top;
+      border-bottom: 1px solid var(--surface-border);
+    }
+    table.report-table tr:last-child td { border-bottom: none; }
+    table.report-table tr:hover { background: rgba(0,0,0,0.015); }
+    table.report-table td.num {
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+      width: 36px;
+    }
+    table.report-table td.stmt { color: var(--text); }
+    table.report-table td.method {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* ── DoD checklist ─────────────────────────────────────────── */
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--gap-sm);
+      padding: 10px 0;
+      border-bottom: 1px solid var(--surface-border);
+    }
+    .checklist li:last-child { border-bottom: none; }
+    .checklist .check {
+      flex: 0 0 22px;
+      width: 22px; height: 22px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: var(--weight-medium);
+      margin-top: 2px;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    .check.ok    { background: var(--tag-fact-bg);     color: var(--ok); border: 1px solid var(--ok); }
+    .check.red   { background: var(--surface);         color: var(--err); border: 1px solid var(--err); }
+    .check.na    { background: var(--surface);         color: var(--text-secondary); border: 1px solid var(--dim); }
+    .checklist .label { color: var(--text); }
+    .checklist .meta { color: var(--text-secondary); font-size: 14px; margin-left: var(--gap-sm); }
+
+    /* ── Code blocks ───────────────────────────────────────────── */
+    pre, code {
+      font-family: var(--font-mono);
+      font-size: 14px;
+    }
+    pre {
+      background: var(--code-bg);
+      color: var(--code-fg);
+      padding: var(--card-pad);
+      border-radius: var(--card-radius);
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+    p code, li code {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    /* ── Collapsibles ──────────────────────────────────────────── */
+    details {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--card-radius);
+      padding: 12px 16px;
+      margin-bottom: var(--gap-sm);
+    }
+    details[open] { padding-bottom: var(--card-pad); }
+    summary {
+      cursor: pointer;
+      font-weight: var(--weight-medium);
+      font-variant: small-caps;
+      letter-spacing: var(--ls-smallcaps);
+      color: var(--text);
+    }
+    summary:hover { color: var(--accent); }
+    details > *:not(summary) { margin-top: var(--gap-md); }
+
+    /* ── Footer ────────────────────────────────────────────────── */
+    footer.report {
+      border-top: 1px solid var(--surface-border);
+      padding-top: var(--gap-lg);
+      margin-top: var(--gap-xl);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--gap-md);
+      font-size: var(--fs-meta);
+      color: var(--text-secondary);
+    }
+    footer.report a { color: var(--text-secondary); }
+
+    /* ── Print ─────────────────────────────────────────────────── */
+    @media print {
+      :root { --page-pad-x: 24px; --page-pad-y: 24px; }
+      header.report, footer.report { break-inside: avoid; }
+      section { break-inside: avoid-page; }
+      .tag, .check { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      body { font-size: 13px; }
+      a { color: var(--text); }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <!-- ─────────────── HEADER ─────────────── -->
+    <header class="report">
+      <div class="topbar">
+        <a href="#" class="logo" aria-label="Softcom Technologies">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <span>Softcom</span>
+        </a>
+        <span class="crumb">Contract-Check · Personal CRM</span>
+      </div>
+
+      <h1 class="title">Contract-Check — Co-Attendance IPC Contract</h1>
+      <div class="accent-bar" aria-hidden="true"></div>
+
+      <div class="meta-strip">
+        <span><strong>Slice:</strong> 2026-06-02-inferred-co-attendance</span>
+        <span><strong>Tribe:</strong> Personal CRM</span>
+        <span><strong>Generated:</strong> 2026-06-02</span>
+        <span><strong>MD source:</strong> <a href="./contract-check-report.md">contract-check-report.md</a></span>
+      </div>
+    </header>
+
+    <!-- ─────────────── MAIN ─────────────── -->
+    <main>
+      
+      <section>
+        <div class="summary">
+          <div class="stat"><span class="label">Facts</span><span class="value">26</span></div>
+          <div class="stat"><span class="label">Commentary</span><span class="value">9</span></div>
+          <div class="stat"><span class="label">Deleted</span><span class="value">0</span></div>
+          <div class="stat"><span class="label">Red flags (open)</span><span class="value ok">0</span></div>
+        </div>
+        <div class="meta-strip">
+          <span><strong>Net verifiable claims:</strong> ~30 post-resolution</span>
+          <span><strong>Mode:</strong> beat-2 gate on IPC contract sketch</span>
+          <span><strong>Status:</strong> all 4 flags resolved 2026-06-03 (see Resolution)</span>
+        </div>
+      </section>
+
+      <section>
+        <div class="card" style="border-left:4px solid var(--ok);background:var(--tag-fact-bg)">
+          <strong>Resolved 2026-06-03 (same commit).</strong> All 4 flags below closed by revising the contract sketch: ALREADY_RELATED removed (upstream exclusion + idempotent already_existed); canonical pair rule promoted to a fact; size_factor pinned to 1/(n−1); meeting-size = total invited; exclusion predicate defined. One non-blocking open question remains (channel granularity). The list is kept as the point-in-time audit trail.
+        </div>
+        <div class="red-flag">
+          <span class="label">Flags raised &middot; 4 - all resolved same-commit</span>
+          <ul>
+            <li><strong>Internal contradiction</strong> — ALREADY_RELATED (#14) vs already_existed:true (#11/#16). A promoted pair cannot be both an error and a success. Pick one semantics before code.</li>
+            <li><strong>Idempotency rests on an unconfirmed rule</strong> — #16/#17/#13 key on the canonical pair (#18), still "proposed". Promote #18 to a fact (resolve #32).</li>
+            <li><strong>size_factor curve undefined (#31)</strong> — perf fact #23 and scoring behaviour cannot be fully encoded until the formula is pinned.</li>
+            <li><strong>6 open questions</strong> — fine for a sketch, but 3 are blocking: #30 meeting-size source, #32 pair rule, #33 exclusion predicate. Must close before beat 3.</li>
+          </ul>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section">Tagged statements</h2>
+        <table class="report-table" data-sortable>
+          <thead>
+            <tr><th>#</th><th>Statement</th><th>Tag</th><th>Verification method / Note</th></tr>
+          </thead>
+          <tbody>
+        <tr><td class="num">1</td><td class="stmt">Boundary: renderer typed IPC client ↔ main <code>RelationshipInferenceService</code> + <code>RelationshipServiceFacade</code> + <code>AuditLogService</code></td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">architecture grounding</td></tr>
+        <tr><td class="num">2</td><td class="stmt">Three operations: inferConnections (read), promoteInferred, dismissInferred</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">ipc contract test (3 channels registered)</td></tr>
+        <tr><td class="num">3</td><td class="stmt">Renderer → main, synchronous <code>invoke</code> for all three</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">ipc contract test</td></tr>
+        <tr><td class="num">4</td><td class="stmt">Wire snake_case; renderer transforms to camelCase in transformer layer only</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">transformer round-trip unit + <code>no-restricted-imports</code></td></tr>
+        <tr><td class="num">5</td><td class="stmt">All payloads Zod-validated at handler seam, both directions</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator</td></tr>
+        <tr><td class="num">6</td><td class="stmt"><code>InferConnectionsRequest</code> = contact_id + size_cap(10)/floor(0.35)/half_life_months(12) defaults</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator + unit test (defaults)</td></tr>
+        <tr><td class="num">7</td><td class="stmt">Response is <code>ServiceResult&lt;InferredConnection[]&gt;</code></td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator</td></tr>
+        <tr><td class="num">8</td><td class="stmt"><code>InferredConnection</code> = from/to, signal_type <code>co_attendance</code>, confidence [0,1], evidence, breakdown{…}</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator</td></tr>
+        <tr><td class="num">9</td><td class="stmt">evidence/breakdown carry meeting titles — allowed in UI payload, not logs</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">log scanner test</td></tr>
+        <tr><td class="num">10</td><td class="stmt"><code>promoteInferred</code> → <code>{ relation_id, already_existed }</code></td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator</td></tr>
+        <tr><td class="num">11</td><td class="stmt">promote creates <code>met_at</code>, source <code>inferred</code>, {confidence,evidence,signal_type} in properties, + audit</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">integration test + gherkin (audit)</td></tr>
+        <tr><td class="num">12</td><td class="stmt"><code>dismissInferred</code> → <code>{ suppressed: true }</code></td><td><span class="tag tag-fact">→ fact</span></td><td class="method">schema validator</td></tr>
+        <tr><td class="num">13</td><td class="stmt">dismiss writes <code>AISuggestion(status='dismissed')</code> keyed by canonical (from,to,signal), + audit, filtered next call</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">integration round-trip + gherkin</td></tr>
+        <tr><td class="num">14</td><td class="stmt">Outcomes: ok / INVALID_INPUT / NOT_FOUND / ALREADY_RELATED / RATE_LIMIT / SERVICE_UNAVAILABLE</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">ipc contract test + unit per error path</td></tr>
+        <tr><td class="num">15</td><td class="stmt">inferConnections is pure read, idempotent, no writes</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">integration test (no rows written)</td></tr>
+        <tr><td class="num">16</td><td class="stmt">promoteInferred idempotent on canonical pair + met_at → returns existing, <code>already_existed:true</code>, no dup, no 2nd audit</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">property test + integration — DEPENDS ON #18 (unconfirmed)</td></tr>
+        <tr><td class="num">17</td><td class="stmt">dismissInferred idempotent on (canonical pair, signal) → no-op, single row</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">property test — DEPENDS ON #18</td></tr>
+        <tr><td class="num">18</td><td class="stmt">Canonical pair rule: lexicographic min/max ordering (proposed, confirm beat 2)</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">LOAD-BEARING — must become a fact; #16/#17/#13 depend on it</td></tr>
+        <tr><td class="num">19</td><td class="stmt"><code>relationship_inference.confirmed</code> on promote (action, ids, signal, confidence, ts)</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">gherkin (audit assertion)</td></tr>
+        <tr><td class="num">20</td><td class="stmt"><code>relationship_inference.dismissed</code> on dismiss</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">gherkin</td></tr>
+        <tr><td class="num">21</td><td class="stmt">Audit events contain no PII (ids/type/timestamp only)</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">log scanner + schema validator</td></tr>
+        <tr><td class="num">22</td><td class="stmt">inferConnections (read) writes no audit record</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">integration test</td></tr>
+        <tr><td class="num">23</td><td class="stmt">inferConnections p95 &lt; 150 ms (≤200 meetings / ≤500 co-attendees)</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">performance gate</td></tr>
+        <tr><td class="num">24</td><td class="stmt">Base contact-load read SLO (p95 &lt; 50 ms, 50k fixture) not regressed</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">performance gate</td></tr>
+        <tr><td class="num">25</td><td class="stmt">promote/dismiss p95 &lt; 200 ms</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">performance gate</td></tr>
+        <tr><td class="num">26</td><td class="stmt">Measured at main-process handler boundary, Vitest gate</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">measurement method (supports #23–25)</td></tr>
+        <tr><td class="num">27</td><td class="stmt">New channels + new <code>GraphData</code> edge fields are additive</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">contract diff check</td></tr>
+        <tr><td class="num">28</td><td class="stmt">Flag off → channels unregistered, payload + <code>GraphData</code> byte-identical to pre-feature</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">contract diff check</td></tr>
+        <tr><td class="num">29</td><td class="stmt">Breaking change → version bump + renderer Zod same commit; factory rejects shape drift at boot</td><td><span class="tag tag-fact">→ fact</span></td><td class="method">contract diff + boot test</td></tr>
+        <tr><td class="num">30</td><td class="stmt">Open Q: meeting-size source for the cap (total invited vs matched)</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">BLOCKING open question</td></tr>
+        <tr><td class="num">31</td><td class="stmt">Open Q: exact size_factor decay curve</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">blocking open question (gates #23 testability)</td></tr>
+        <tr><td class="num">32</td><td class="stmt">Open Q: confirm pair canonicalization</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">BLOCKING — unblocks #16/#17/#18</td></tr>
+        <tr><td class="num">33</td><td class="stmt">Open Q: already-related exclusion predicate</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">BLOCKING — interacts with #14 ALREADY_RELATED</td></tr>
+        <tr><td class="num">34</td><td class="stmt">Open Q: audit event schema confirm</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">open question (low risk)</td></tr>
+        <tr><td class="num">35</td><td class="stmt">Open Q: channel granularity (dedicated vs reuse)</td><td><span class="tag tag-commentary">→ commentary</span></td><td class="method">open question (recommendation given)</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 class="section">Verification distribution</h2>
+        <div class="meta-strip">
+          <span><strong>Distribution:</strong></span>
+          <span>schema &middot; 7</span>
+          <span>integration &middot; 5</span>
+          <span>gherkin &middot; 4</span>
+          <span>performance &middot; 3</span>
+          <span>contract diff &middot; 3</span>
+          <span>property &middot; 3</span>
+          <span>ipc contract &middot; 3</span>
+          <span>log scanner &middot; 2</span>
+          <span>transformer/unit &middot; 2</span>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section">No-go audit (IPC-contract scope)</h2>
+        <p style="color:var(--text-secondary);font-size:15px">Audit, Privacy, Domain conformance, Performance, Backward-compat all carry facts. <strong>Accessibility is intentionally absent</strong> — a UI concern, not an IPC-boundary one; it lives in frame.md no-go #1 / design §11 F2.</p>
+      </section>
+
+      <section>
+        <h2 class="section">Required closures before beat 3</h2>
+        <div class="card">
+          <ol style="margin:0;padding-left:20px;line-height:1.7">
+            <li>Resolve the ALREADY_RELATED vs already_existed contradiction (single semantics for promoting an already-related pair).</li>
+            <li>Confirm the canonical pair rule (#18/#32) → promote to fact; unblocks idempotency #16/#17/#13.</li>
+            <li>Pin the meeting-size source (#30) and the size_factor curve (#31).</li>
+            <li>Define the already-related exclusion predicate (#33).</li>
+            <li>(Low risk) confirm audit event schema (#34) and channel granularity (#35).</li>
+          </ol>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ─────────────── FOOTER ─────────────── -->
+    <footer class="report">
+      <span><a href="https://www.softcom.pro">softcom.pro</a> · Facts-First v0.5.0 · Renderer v0.2.0</span>
+      <span>Generated 2026-06-02 · This HTML is a view of the canonical MD source.</span>
+    </footer>
+
+  </div>
+
+  <script>
+    // Light interactivity, vanilla JS only — never required for the report
+    // to be readable. Keep this block under 1 KB.
+    (function () {
+      // Table sort by column header click (optional, opt-in via [data-sortable])
+      document.querySelectorAll('table.report-table[data-sortable] th').forEach(function (th, idx) {
+        th.style.cursor = 'pointer';
+        th.title = 'Click to sort';
+        th.addEventListener('click', function () {
+          var tbody = th.closest('table').tBodies[0];
+          var rows = Array.prototype.slice.call(tbody.rows);
+          var asc = th.dataset.asc !== 'true';
+          th.dataset.asc = asc ? 'true' : 'false';
+          rows.sort(function (a, b) {
+            var av = a.cells[idx].innerText.trim();
+            var bv = b.cells[idx].innerText.trim();
+            var an = parseFloat(av), bn = parseFloat(bv);
+            if (!isNaN(an) && !isNaN(bn)) return asc ? an - bn : bn - an;
+            return asc ? av.localeCompare(bv) : bv.localeCompare(av);
+          });
+          rows.forEach(function (r) { tbody.appendChild(r); });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

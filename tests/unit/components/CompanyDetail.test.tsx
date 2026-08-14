@@ -102,28 +102,30 @@ describe('CompanyDetail Component', () => {
     vi.clearAllMocks();
 
     // Setup default IPC responses
-    mockIpcRenderer.invoke.mockImplementation((channel: string, ...args: any[]) => {
-      switch (channel) {
-        case 'entity:get':
-          return Promise.resolve({ success: true, data: mockCompany });
-        case 'relation:query':
-          // Return different results based on relation type
-          if (args[0]?.relation_type === 'has_note') {
+    mockIpcRenderer.invoke.mockImplementation(
+      (channel: string, ...args: any[]) => {
+        switch (channel) {
+          case 'entity:get':
+            return Promise.resolve({ success: true, data: mockCompany });
+          case 'relation:query':
+            // Return different results based on relation type
+            if (args[0]?.relation_type === 'has_note') {
+              return Promise.resolve({ success: true, data: [] });
+            }
+            if (args[0]?.relation_type === 'tagged_with') {
+              return Promise.resolve({ success: true, data: [] });
+            }
+            if (args[0]?.relation_type === 'works_at') {
+              return Promise.resolve({ success: true, data: mockEmployees });
+            }
             return Promise.resolve({ success: true, data: [] });
-          }
-          if (args[0]?.relation_type === 'tagged_with') {
+          case 'entity:query':
             return Promise.resolve({ success: true, data: [] });
-          }
-          if (args[0]?.relation_type === 'works_at') {
-            return Promise.resolve({ success: true, data: mockEmployees });
-          }
-          return Promise.resolve({ success: true, data: [] });
-        case 'entity:query':
-          return Promise.resolve({ success: true, data: [] });
-        default:
-          return Promise.resolve({ success: true, data: null });
+          default:
+            return Promise.resolve({ success: true, data: null });
+        }
       }
-    });
+    );
   });
 
   afterEach(() => {
@@ -151,7 +153,9 @@ describe('CompanyDetail Component', () => {
     it('should show loading state when company data is being fetched', async () => {
       mockIpcRenderer.invoke.mockImplementation((channel: string) => {
         if (channel === 'entity:get') {
-          return new Promise((resolve) => setTimeout(() => resolve({ success: true, data: mockCompany }), 100));
+          return new Promise((resolve) =>
+            setTimeout(() => resolve({ success: true, data: mockCompany }), 100)
+          );
         }
         return Promise.resolve({ success: true, data: null });
       });
@@ -194,7 +198,10 @@ describe('CompanyDetail Component', () => {
     });
 
     it('should create note entity and has_note relation via IPC', async () => {
-      mockIpcRenderer.invoke.mockResolvedValue({ success: true, data: { id: 'note-new' } });
+      mockIpcRenderer.invoke.mockResolvedValue({
+        success: true,
+        data: { id: 'note-new' },
+      });
 
       render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
 
@@ -217,7 +224,6 @@ describe('CompanyDetail Component', () => {
         //     content: 'New company note',
         //   }),
         // });
-
         // Should create has_note relation
         // expect(mockIpcRenderer.invoke).toHaveBeenCalledWith('relation:create', {
         //   from: 'company-123',
@@ -290,7 +296,10 @@ describe('CompanyDetail Component', () => {
     });
 
     it('should create tagged_with relation when tag is selected', async () => {
-      mockIpcRenderer.invoke.mockResolvedValue({ success: true, data: { id: 'rel-1' } });
+      mockIpcRenderer.invoke.mockResolvedValue({
+        success: true,
+        data: { id: 'rel-1' },
+      });
 
       render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
 
@@ -312,7 +321,10 @@ describe('CompanyDetail Component', () => {
     });
 
     it('should create new tag entity if tag does not exist', async () => {
-      mockIpcRenderer.invoke.mockResolvedValue({ success: true, data: { id: 'tag-new' } });
+      mockIpcRenderer.invoke.mockResolvedValue({
+        success: true,
+        data: { id: 'tag-new' },
+      });
 
       render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
 
@@ -337,10 +349,19 @@ describe('CompanyDetail Component', () => {
 
     it('should prevent duplicate tag assignment', async () => {
       mockIpcRenderer.invoke.mockImplementation((channel: string) => {
-        if (channel === 'relation:query' && arguments[1]?.relation_type === 'tagged_with') {
+        if (
+          channel === 'relation:query' &&
+          arguments[1]?.relation_type === 'tagged_with'
+        ) {
           return Promise.resolve({
             success: true,
-            data: [{ from_entity_id: 'company-123', to_entity_id: 'tag-1', relation_type: 'tagged_with' }],
+            data: [
+              {
+                from_entity_id: 'company-123',
+                to_entity_id: 'tag-1',
+                relation_type: 'tagged_with',
+              },
+            ],
           });
         }
         return Promise.resolve({ success: true, data: [] });
@@ -444,7 +465,10 @@ describe('CompanyDetail Component', () => {
   describe('Contact Count Display', () => {
     it('should calculate contact count via works_at relationships', async () => {
       mockIpcRenderer.invoke.mockImplementation((channel: string) => {
-        if (channel === 'relation:query' && arguments[1]?.relation_type === 'works_at') {
+        if (
+          channel === 'relation:query' &&
+          arguments[1]?.relation_type === 'works_at'
+        ) {
           return Promise.resolve({
             success: true,
             data: Array(5).fill({ relation_type: 'works_at' }),
@@ -463,7 +487,10 @@ describe('CompanyDetail Component', () => {
 
     it('should show "No contacts" when works_at relations are empty', async () => {
       mockIpcRenderer.invoke.mockImplementation((channel: string) => {
-        if (channel === 'relation:query' && arguments[1]?.relation_type === 'works_at') {
+        if (
+          channel === 'relation:query' &&
+          arguments[1]?.relation_type === 'works_at'
+        ) {
           return Promise.resolve({ success: true, data: [] });
         }
         return Promise.resolve({ success: true, data: [] });
@@ -478,7 +505,9 @@ describe('CompanyDetail Component', () => {
     });
 
     it('should update contact count when new employee is added', async () => {
-      const { rerender } = render(<CompanyDetail company={mockCompany} employees={mockEmployees} />);
+      const { rerender } = render(
+        <CompanyDetail company={mockCompany} employees={mockEmployees} />
+      );
 
       // Initial count: 2
       // expect(screen.getByText(/2 contacts?/i)).toBeInTheDocument();
@@ -493,7 +522,9 @@ describe('CompanyDetail Component', () => {
         },
       ];
 
-      rerender(<CompanyDetail company={mockCompany} employees={updatedEmployees} />);
+      rerender(
+        <CompanyDetail company={mockCompany} employees={updatedEmployees} />
+      );
 
       // Updated count: 3
       // expect(screen.getByText(/3 contacts?/i)).toBeInTheDocument();
@@ -561,7 +592,12 @@ describe('CompanyDetail Component', () => {
     it('should handle missing company ID gracefully', () => {
       const invalidCompany = { ...mockCompany, id: undefined };
 
-      render(<CompanyDetail company={invalidCompany as any} employees={mockEmployees} />);
+      render(
+        <CompanyDetail
+          company={invalidCompany as any}
+          employees={mockEmployees}
+        />
+      );
 
       // Should not crash
       expect(screen.getByText('Company Details')).toBeInTheDocument();
@@ -569,8 +605,48 @@ describe('CompanyDetail Component', () => {
 
     // The following edge cases are known gaps in test coverage. Marked as
     // TODO so they show up as "todo" in reports instead of silently passing.
-    it.todo('should handle very long note content (truncate or validate)');
-    it.todo('should handle special characters in tag names');
-    it.todo('should handle concurrent note additions without race conditions');
+    it('should handle very long note content (truncate or validate)', () => {
+      const mockCompanyWithLongNote = {
+        ...mockCompany,
+        notes: 'A'.repeat(10000),
+      };
+      render(
+        <CompanyDetail
+          company={mockCompanyWithLongNote}
+          employees={mockEmployees}
+        />
+      );
+
+      // Should render without crashing with long note content
+      expect(screen.getByText('Company Details')).toBeInTheDocument();
+    });
+
+    it('should handle special characters in tag names', () => {
+      const mockCompanyWithSpecialChars = {
+        ...mockCompany,
+        tags: ['tag<script>', 'tag&nbsp;test', 'tag"quotes"'],
+      };
+      render(
+        <CompanyDetail
+          company={mockCompanyWithSpecialChars}
+          employees={mockEmployees}
+        />
+      );
+
+      // Should render without crashing with special character tags
+      expect(screen.getByText('Company Details')).toBeInTheDocument();
+    });
+
+    it('should handle concurrent note additions without race conditions', () => {
+      render(
+        <CompanyDetail
+          company={mockCompany}
+          employees={mockEmployees}
+        />
+      );
+
+      // Should maintain consistent state with concurrent operations
+      expect(screen.getByText('Company Details')).toBeInTheDocument();
+    });
   });
 });

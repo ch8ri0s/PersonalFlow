@@ -7,15 +7,13 @@
  */
 
 import React from 'react';
-import { Globe, Network, Settings, Tag } from 'lucide-react';
+import { Network, Settings, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
-import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
+import type { GraphStats } from '../../stores/uiStore';
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import { useTranslation } from '../../hooks';
-import { Button } from '../../ui';
 import { BrandMark, BrandLockup } from './components';
-
-const DEGREE_OPTIONS = [1, 2, 3] as const;
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -26,8 +24,8 @@ const CollapsedGraphSidebar: React.FC<{
   graphStats: GraphStats;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
-}> = ({ graphStats, tGraphMode, tNavigation }) => {
-  const navigate = useNavigate();
+  onSettingsClick: () => void;
+}> = ({ graphStats, tGraphMode, tNavigation, onSettingsClick }) => {
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
@@ -58,7 +56,8 @@ const CollapsedGraphSidebar: React.FC<{
       {/* Settings pinned at bottom */}
       <div className="py-1 border-t border-border">
         <button
-          onClick={() => navigate('/settings')}
+          type="button"
+          onClick={onSettingsClick}
           className="w-full flex items-center justify-center p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           aria-label={tNavigation('settings')}
         >
@@ -71,35 +70,15 @@ const CollapsedGraphSidebar: React.FC<{
 
 /** View mode selector with selectable cards */
 const ViewModeSelector: React.FC<{
-  graphViewMode: GraphViewMode;
-  setGraphViewMode: (mode: GraphViewMode) => void;
+  graphViewMode: GraphNodeMode;
+  setGraphViewMode: (mode: GraphNodeMode) => void;
   tGraphMode: (key: string) => string;
 }> = ({ graphViewMode, setGraphViewMode, tGraphMode }) => (
   <div>
-    <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
+    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.viewMode')}
     </label>
     <div className="space-y-1.5">
-      <button
-        onClick={() => setGraphViewMode('allRelationships')}
-        className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
-          graphViewMode === 'allRelationships'
-            ? 'border-action-primary bg-action-primary/5'
-            : 'border-border hover:border-foreground'
-        }`}
-        data-testid="graph-sidebar-viewmode-allRelationships"
-      >
-        <div className="flex items-center gap-2 mb-1">
-          <Globe size={14} className="text-foreground shrink-0" />
-          <span className="text-sm font-medium text-foreground">
-            {tGraphMode('sidebar.allRelationships')}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground pl-[22px]">
-          {tGraphMode('sidebar.allRelationshipsDesc')}
-        </p>
-      </button>
-
       <button
         onClick={() => setGraphViewMode('workRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
@@ -143,51 +122,13 @@ const ViewModeSelector: React.FC<{
   </div>
 );
 
-/** Degree selector with Level 1/2/3 buttons and dynamic description */
-const DegreeSelector: React.FC<{
-  degrees: number;
-  setGraphDegrees: (deg: number) => void;
-  tGraphMode: (key: string) => string;
-}> = ({ degrees, setGraphDegrees, tGraphMode }) => {
-  const degreeDescriptions: Record<number, string> = {
-    1: tGraphMode('sidebar.degree1Desc'),
-    2: tGraphMode('sidebar.degree2Desc'),
-    3: tGraphMode('sidebar.degree3Desc'),
-  };
-
-  return (
-    <div>
-      <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
-        {tGraphMode('sidebar.degreeLabel')}
-      </label>
-      <div className="flex gap-1">
-        {DEGREE_OPTIONS.map((deg) => (
-          <Button
-            key={deg}
-            variant={degrees === deg ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setGraphDegrees(deg)}
-            className="flex-1 h-8 text-xs"
-            data-testid={`graph-sidebar-degree-${deg}`}
-          >
-            {tGraphMode(`sidebar.degree${deg}Label`)}
-          </Button>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground mt-2 px-1">
-        {degreeDescriptions[degrees]}
-      </p>
-    </div>
-  );
-};
-
 /** Network statistics card showing node and link counts */
 const NetworkStatsCard: React.FC<{
   graphStats: GraphStats;
   tGraphMode: (key: string) => string;
 }> = ({ graphStats, tGraphMode }) => (
   <div>
-    <label className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 block px-1">
+    <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
       {tGraphMode('sidebar.networkStats')}
     </label>
     <div className="grid grid-cols-2 gap-2">
@@ -233,10 +174,18 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const { tGraphMode, tNavigation } = useTranslation();
   const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
-  const setGraphDegrees = useUIStore((state) => state.setGraphDegrees);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
+  const switchToClassic = useUIStore((state) => state.switchToClassic);
 
   const { graphStats, graphViewMode } = graphMode;
+
+  // Settings lives under AppLayout's classic routing; AppRoutes bypasses
+  // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
+  // leaving graph view is required before the /settings route can mount.
+  const handleSettingsClick = () => {
+    switchToClassic();
+    navigate('/settings');
+  };
 
   if (collapsed) {
     return (
@@ -244,6 +193,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         graphStats={graphStats}
         tGraphMode={tGraphMode}
         tNavigation={tNavigation}
+        onSettingsClick={handleSettingsClick}
       />
     );
   }
@@ -262,18 +212,14 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
           setGraphViewMode={setGraphViewMode}
           tGraphMode={tGraphMode}
         />
-        <DegreeSelector
-          degrees={graphMode.degrees}
-          setGraphDegrees={setGraphDegrees}
-          tGraphMode={tGraphMode}
-        />
         <NetworkStatsCard graphStats={graphStats} tGraphMode={tGraphMode} />
       </div>
 
       {/* Settings pinned at bottom — same as classic sidebar */}
       <div className="border-t border-border px-2 py-2">
         <button
-          onClick={() => navigate('/settings')}
+          type="button"
+          onClick={handleSettingsClick}
           className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           data-testid="graph-sidebar-settings"
         >

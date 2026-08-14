@@ -55,6 +55,8 @@ export const ContactDedupePropertiesSchema = z.object({
   email_keys: DedupeKeyArraySchema,
   /** Array of SHA-256 hashes for each normalized phone */
   phone_keys: DedupeKeyArraySchema,
+  /** SHA-256 (16 hex) of the canonical LinkedIn URL ('' when no profile URL) */
+  linkedin_url_key: OptionalDedupeKeySchema,
   /** ISO8601 timestamp when keys were generated */
   generated_at: z.string().datetime().optional(),
 });

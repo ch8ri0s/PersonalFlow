@@ -15,12 +15,16 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import { SearchServiceFacade } from '../../../src/services/kg/SearchServiceFacade';
+import { FullTextSearchService } from '../../../src/services/kg/search/FullTextSearchService';
 import {
   createTestDatabase,
   teardownTestDatabase,
   TestDatabase,
 } from '../../helpers/test-database';
-import { createSearchServiceFacade } from '../../helpers/facade-factory';
+import {
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+} from '../../helpers/facade-factory';
 import { EntityFactory } from '../../helpers/entity-factory';
 import { RelationshipFactory } from '../../helpers/relationship-factory';
 import type { Entity, SearchResult, EntityNetwork } from '../../../src/types';
@@ -723,6 +727,163 @@ describe('SearchServiceFacade Integration Tests', () => {
 
     it('should clear statement cache', () => {
       expect(() => facade.clearStatementCache()).not.toThrow();
+    });
+
+    // Seed entities directly via the raw better-sqlite3 instance so the
+    // FTS sync triggers (created by execDDL) populate entities_fts.
+    const seedContact = (id: string, name: string): void => {
+      db.instance
+        .prepare(
+          `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+           VALUES (?, 'Contact', ?, '{}', 1, 1.0)`
+        )
+        .run(id, name);
+    };
+
+    it('initializes entities_fts virtual table and triggers', () => {
+      // facade.initialize() (beforeEach) ran initializeFTS() → execDDL() for the
+      // virtual table + three sync triggers. Assert they all exist.
+      const ftsTable = db.instance
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name='entities_fts'`
+        )
+        .get() as { name: string } | undefined;
+      expect(ftsTable).toBeDefined();
+      expect(ftsTable!.name).toBe('entities_fts');
+
+      const triggers = db.instance
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'entities_fts_%' ORDER BY name`
+        )
+        .all() as Array<{ name: string }>;
+      const triggerNames = triggers.map((t) => t.name);
+      expect(triggerNames).toContain('entities_fts_insert');
+      expect(triggerNames).toContain('entities_fts_delete');
+      expect(triggerNames).toContain('entities_fts_update');
+    });
+
+    it('returns FTS hits after entities are inserted', async () => {
+      seedContact('fts-1', 'John Appleseed');
+      seedContact('fts-2', 'Jane Bramble');
+
+      // Exercises the rerouted ftsExists `await this.db.get(...)` check plus the
+      // cached MATCH read path.
+      const result = await facade.fullTextSearch('John');
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBeDefined();
+      expect(result.data!.length).toBeGreaterThanOrEqual(1);
+      const ids = result.data!.map((r) => r.entity.id);
+      expect(ids).toContain('fts-1');
+      expect(ids).not.toContain('fts-2');
+      // FTS path attaches a rank-derived score.
+      expect(result.data![0]).toHaveProperty('score');
+    });
+
+    it('rebuild repopulates FTS index consistently', async () => {
+      seedContact('fts-rebuild-1', 'Rebuildable Contact');
+
+      // Re-init a fresh service against the same db to drive initializeFTS()'s
+      // rebuild branch (`await this.db.run("...VALUES('rebuild')")`) a second
+      // time over an already-populated index.
+      const wrapper = createDatabaseWrapper(db.instance);
+      const fts = new FullTextSearchService(wrapper);
+      await fts.initialize();
+
+      const result = await fts.fullTextSearch('Rebuildable');
+      expect(result.success).toBe(true);
+      expect(result.data!.map((r) => r.entity.id)).toContain('fts-rebuild-1');
+    });
+
+    it('repopulate fallback honors is_current soft-delete', async () => {
+      // One current and one soft-deleted entity.
+      seedContact('fts-current', 'Currentville Person');
+      db.instance
+        .prepare(
+          `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+           VALUES (?, 'Contact', ?, '{}', 0, 1.0)`
+        )
+        .run('fts-deleted', 'Deletedville Person');
+
+      // Force the repopulate branch through IDatabaseAccess.run: clear the
+      // external-content index, then run the same UNFILTERED INSERT…SELECT
+      // that initializeFTS() routes through this.db.run — the index mirrors
+      // the entities table (soft-deleted rows included); fullTextSearch
+      // filters is_current = 1 at query time.
+      // (External-content FTS5 tables are reset via the 'delete-all' command;
+      // a bare DELETE corrupts the shadow tables.)
+      const wrapper = createDatabaseWrapper(db.instance);
+      await wrapper.run(
+        `INSERT INTO entities_fts(entities_fts) VALUES('delete-all')`
+      );
+      await wrapper.run(
+        `INSERT INTO entities_fts(rowid, id, name, properties)
+         SELECT rowid, id, name, properties FROM entities`
+      );
+
+      const fts = new FullTextSearchService(wrapper);
+      const currentResult = await fts.fullTextSearch('Currentville');
+      expect(currentResult.success).toBe(true);
+      expect(currentResult.data!.map((r) => r.entity.id)).toContain(
+        'fts-current'
+      );
+
+      const deletedResult = await fts.fullTextSearch('Deletedville');
+      expect(deletedResult.success).toBe(true);
+      expect(deletedResult.data!.map((r) => r.entity.id)).not.toContain(
+        'fts-deleted'
+      );
+    });
+
+    it('falls back to delete-all + INSERT…SELECT repopulate when rebuild fails', async () => {
+      // Seed one current and one soft-deleted entity on a fresh db. The
+      // repopulate mirrors the whole entities table into the index; the
+      // soft-deleted entity must still be excluded from search results by
+      // the query-time is_current = 1 filter.
+      const freshDb = await createTestDatabase({ mode: 'memory' });
+      try {
+        freshDb.instance
+          .prepare(
+            `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+             VALUES (?, 'Contact', ?, '{}', ?, 1.0)`
+          )
+          .run('repop-current', 'Repopulate Currentmark', 1);
+        freshDb.instance
+          .prepare(
+            `INSERT INTO entities (id, type, name, properties, is_current, confidence)
+             VALUES (?, 'Contact', ?, '{}', ?, 1.0)`
+          )
+          .run('repop-deleted', 'Repopulate Deletedmark', 0);
+
+        // Wrapper that fails the rebuild command, forcing initializeFTS() into
+        // the repopulate catch branch (the 'delete-all' clear + unfiltered
+        // INSERT…SELECT on IDatabaseAccess.run).
+        const wrapper = createDatabaseWrapper(freshDb.instance);
+        const realRun = wrapper.run;
+        wrapper.run = async (sql: string, params?: any[]) => {
+          if (sql.includes("VALUES('rebuild')")) {
+            throw new Error('forced rebuild failure');
+          }
+          return realRun(sql, params);
+        };
+
+        const fts = new FullTextSearchService(wrapper);
+        await fts.initialize();
+
+        const currentResult = await fts.fullTextSearch('Currentmark');
+        expect(currentResult.success).toBe(true);
+        expect(currentResult.data!.map((r) => r.entity.id)).toContain(
+          'repop-current'
+        );
+
+        const deletedResult = await fts.fullTextSearch('Deletedmark');
+        expect(deletedResult.success).toBe(true);
+        expect(deletedResult.data!.map((r) => r.entity.id)).not.toContain(
+          'repop-deleted'
+        );
+      } finally {
+        await teardownTestDatabase(freshDb);
+      }
     });
   });
 

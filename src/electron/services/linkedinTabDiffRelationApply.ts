@@ -19,13 +19,13 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Entity, EntityType } from '../../types/kg/entity.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { CurrentEmployment } from './linkedinTabContactResolver';
 import type {
   ApplyDiffDeps,
   EntityWriteServiceLike,
   ObservationWriteLike,
-} from './linkedinTabDiff';
+} from './linkedinTabDiffDeps';
 
 // The relation-level apply path needs to know whether to rotate the
 // works_at relation (company changed) or just patch its job_title
@@ -51,6 +51,18 @@ const OBSERVATION_CATEGORY = 'integration';
 function equalsCI(a: string | null, b: string | null): boolean {
   if (a === null || b === null) return false;
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+}
+
+/**
+ * Narrow a full ISO timestamp (`2026-07-12T09:30:00.000Z`) to a DATE-shaped
+ * `YYYY-MM-DD` string. `works_at`'s `properties.start_date` feeds the
+ * `works_at_start_date` VIRTUAL column and its lexicographic range index
+ * (Story 56.1 / ADR-015 / migration 20260712000000), which compares dates as
+ * strings — so the stored value MUST be date-only, never a full timestamp.
+ * Exported so the capture-reconcile engine derives the SAME shape.
+ */
+export function toDateOnly(isoTimestamp: string): string {
+  return isoTimestamp.slice(0, 10);
 }
 
 interface RotateCompanyArgs {
@@ -100,6 +112,9 @@ async function rotateCompanyRelation(
     type: 'works_at',
     properties: {
       is_current: true,
+      // `start_date` (DATE-shaped) feeds the works_at_start_date VIRTUAL
+      // column / range index (Story 56.1); `valid_from` kept for back-compat.
+      start_date: toDateOnly(now),
       valid_from: now,
       job_title: applyJobTitle ?? current.jobTitle ?? undefined,
     },
@@ -145,7 +160,7 @@ async function updateJobTitleOnly(
   return { success: true };
 }
 
-interface EmitFieldObservationParams {
+export interface EmitFieldObservationParams {
   contactId: string;
   relationId: string;
   field: 'company' | 'job_title';
@@ -164,8 +179,14 @@ interface EmitFieldObservationParams {
  * relation-side observation is now embedded in `properties.relation_id`
  * on the contact-side observation, which keeps the audit complete and
  * the FK satisfied.
+ *
+ * Exported (Story 50.5) so the capture-reconcile engine can emit the
+ * SAME observation shape (`field` / `prior_value` / `new_value` /
+ * `relation_id`, `linkedin_diff_applied`) for matched-capture applies —
+ * existing consumers of this file are unaffected, this is an additive
+ * export only.
  */
-function emitFieldAppliedObservations(
+export function emitFieldAppliedObservations(
   params: EmitFieldObservationParams
 ): number {
   const {
@@ -198,7 +219,15 @@ function emitFieldAppliedObservations(
   return 1;
 }
 
-async function findOrCreateCompany(
+/**
+ * Look up a Company entity by exact name, creating one when absent.
+ *
+ * Exported (Story 50.5) so the capture-reconcile engine's Branch A
+ * (create the contact's FIRST works_at relation from a matched
+ * capture) reuses the exact same lookup-or-create semantics as the
+ * embedded-tab rotation path — no divergent company-matching logic.
+ */
+export async function findOrCreateCompany(
   name: string,
   entityService: EntityWriteServiceLike
 ): Promise<ServiceResult<Entity>> {

@@ -726,9 +726,13 @@ describe('IntegrationsPanel', () => {
         />
       );
 
-      // Coming soon integrations don't render action buttons
+      // Coming soon integrations don't render action buttons. Scoped to the
+      // office365 card's own connect-button testid (rather than a
+      // document-wide /Connect/i role query) because the panel also always
+      // renders the independent LinkedIn DMA card, which has its own
+      // (unrelated) Connect button — see LinkedInDmaCard.
       expect(
-        screen.queryByRole('button', { name: /Connect/i })
+        screen.queryByTestId('office365-connect-button')
       ).not.toBeInTheDocument();
       // Coming soon text appears in both badge and content, so use getAllByText
       const comingSoonElements = screen.getAllByText('Coming Soon');
@@ -1034,10 +1038,12 @@ describe('IntegrationsPanel', () => {
         isLoading: false,
       };
 
-      // Mock settings check and status fetch for welcome modal trigger
+      // Mock settings check and status fetch for welcome modal trigger.
+      // `data` is the raw stored value itself (or `null` when unset) --
+      // never `{ value }` -- see settings-get-value-shape.test.ts.
       (window.kg.invoke as any).mockImplementation((channel: string) => {
         if (channel === 'kg:settings:get') {
-          return Promise.resolve({ success: true, data: { value: null } });
+          return Promise.resolve({ success: true, data: null });
         }
         if (channel === 'macContacts:getStatus') {
           return Promise.resolve({

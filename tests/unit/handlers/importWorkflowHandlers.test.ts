@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerImportWorkflowHandlers } from '../../../src/electron/handlers/migrated/importWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Import Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,18 +18,7 @@ describe('Import Workflow IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgWorkflowService: {
@@ -38,26 +31,11 @@ describe('Import Workflow IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 2 import workflow handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(2);
-    });
-
-    it('should register kg:workflow:import handler', () => {
-      expect(registeredHandlers.has('kg:workflow:import')).toBe(true);
-      const handler = registeredHandlers.get('kg:workflow:import');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 5,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:workflow:deduplicateAll handler', () => {
-      expect(registeredHandlers.has('kg:workflow:deduplicateAll')).toBe(true);
-      const handler = registeredHandlers.get('kg:workflow:deduplicateAll');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 2,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:workflow:import',
+        'kg:workflow:deduplicateAll',
+      ]);
     });
   });
 

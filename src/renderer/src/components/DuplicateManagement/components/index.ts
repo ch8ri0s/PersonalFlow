@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 export { EntityCard } from './EntityCard';
 export { EntityCardsSection } from './EntityCardsSection';
-export { FieldValue } from './FieldValue';
+export { FieldValue, formatEmail, formatPhone } from './FieldValue';
 export { FieldComparisonRow } from './FieldComparisonRow';
 export { ComparisonTable } from './ComparisonTable';
 export { ComparisonHeader } from './ComparisonHeader';
 export { ComparisonActions } from './ComparisonActions';
 export { RelationshipSettingsPanel } from './RelationshipSettingsPanel';
 export { HelpText } from './HelpText';
+export { MergeReviewFieldRow } from './MergeReviewFieldRow';
+export { MergeReviewStarButton } from './MergeReviewStarButton';
 export { fieldNameToLabel, FIELD_ORDER } from './fieldUtils';
 export type { FieldComparison } from './FieldComparisonRow';
 

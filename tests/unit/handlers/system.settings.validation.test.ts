@@ -2,26 +2,17 @@ import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { registerSystemHandlers } from '../../../src/electron/handlers/migrated/systemHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('System settings handler validation', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
-  let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -41,6 +32,20 @@ describe('System settings handler validation', () => {
 
   test('registers system handlers', () => {
     registerSystemHandlers(factory, mockServices);
-    expect(factory.register).toHaveBeenCalled();
+    expectRegisteredChannels(factory, [
+      'system:openExternal',
+      'kg:system:isReady',
+      'kg:subscribe',
+      'kg:unsubscribe',
+      'kg:entity:getByType',
+      'kg:system:operation',
+      // 'kg:system:exportPlaintextDb' is dev-only (NODE_ENV==='development'
+      // && !app.isPackaged), so it is not registered under the test env.
+      'kg:system:storageStats',
+      // Test-only reset channel: registered here because NODE_ENV==='test'
+      // && !app.isPackaged satisfies isTestEnvironment.
+      'kg:system:resetTestState',
+      'kg:system:execTestSql',
+    ]);
   });
 });

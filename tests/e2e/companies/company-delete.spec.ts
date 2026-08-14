@@ -48,37 +48,62 @@ async function createAndNavigateToCompany(mainWindow: Page): Promise<{
   return { companyName, detailPage };
 }
 
+/**
+ * Seed a company with a linked current employee via the contact-creation
+ * workflow IPC (same pattern as seedCurrentEmployee in
+ * company-contacts-tab.spec.ts): createContact with a company name upserts
+ * the Company entity and creates the works_at relation.
+ */
+async function seedCompanyWithEmployee(
+  mainWindow: Page,
+  companyName: string
+): Promise<void> {
+  const result = await mainWindow.evaluate(
+    async (name): Promise<{ ok: boolean; reason?: string }> => {
+      const kg = (window as unknown as { kg?: any }).kg;
+      if (!kg?.workflow?.createContact) {
+        return {
+          ok: false,
+          reason: 'window.kg.workflow.createContact missing',
+        };
+      }
+      try {
+        const r = await kg.workflow.createContact({
+          data: {
+            first_name: 'Current',
+            last_name: `Emp${Date.now().toString().slice(-4)}`,
+            company: name,
+          },
+        });
+        if (!r?.success || !r?.data?.contact?.id) {
+          return {
+            ok: false,
+            reason: r?.error ?? 'createContact returned failure',
+          };
+        }
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, reason: (e as Error).message };
+      }
+    },
+    companyName
+  );
+
+  if (!result.ok) {
+    throw new Error(
+      `seedCompanyWithEmployee: ${result.reason ?? 'unknown error'}`
+    );
+  }
+}
+
 test.describe('Company Delete @regression @company', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors(ERROR_IGNORE_PATTERNS);
     logCapture.assertNoFatalErrors();
   });
 
-  test('should show delete confirmation', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToCompany(mainWindow);
-
-    const deleteButton = mainWindow.locator(
-      '[data-testid="company-delete-button"]'
-    );
-    await deleteButton.click();
-
-    // Delete confirmation dialog should appear
-    const deleteDialog = mainWindow.locator(
-      '[data-testid="company-delete-dialog"]'
-    );
-    await expect(deleteDialog).toBeVisible({ timeout: 3000 });
-
-    // Cancel to clean up
-    const cancelButton = mainWindow.locator(
-      '[data-testid="company-delete-cancel"]'
-    );
-    await cancelButton.click();
-    await expect(deleteDialog).not.toBeVisible({ timeout: 5000 });
-  });
-
   test('should delete company on confirm', async ({ mainWindow }) => {
-    const { companyName, detailPage } =
-      await createAndNavigateToCompany(mainWindow);
+    const { companyName } = await createAndNavigateToCompany(mainWindow);
 
     const deleteButton = mainWindow.locator(
       '[data-testid="company-delete-button"]'
@@ -133,46 +158,66 @@ test.describe('Company Delete @regression @company', () => {
     await expect(detailPage.container).toContainText(companyName);
   });
 
-  test('should handle orphan contacts dialog if applicable', async ({
+  test('Delete Orphans removes companies without contacts and keeps linked ones', async ({
     mainWindow,
   }) => {
-    const { detailPage } = await createAndNavigateToCompany(mainWindow);
+    const companiesPage = new CompaniesListPage(mainWindow);
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
 
-    const deleteButton = mainWindow.locator(
-      '[data-testid="company-delete-button"]'
+    const timestamp = Date.now().toString().slice(-6);
+    const orphanName = `OrphanCo${timestamp}`;
+    const linkedName = `LinkedCo${timestamp}`;
+
+    // Company A: created via the modal with no relations — an orphan.
+    await companiesPage.clickCreateCompany();
+    const modal = mainWindow.locator('[role="dialog"]').first();
+    await expect(modal).toBeVisible();
+    await modal.locator('[data-testid="company-name-input"]').fill(orphanName);
+    await modal.locator('[data-testid="company-modal-submit"]').click();
+    await expect(modal).not.toBeVisible({ timeout: 15000 });
+
+    // Company B: seeded with a linked current employee (works_at relation),
+    // so it must survive the orphan sweep.
+    await seedCompanyWithEmployee(mainWindow, linkedName);
+
+    // Both companies are in the list before the sweep.
+    await companiesPage.navigate();
+    await companiesPage.assertLoaded();
+    await expect(companiesPage.getRow(orphanName)).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(companiesPage.getRow(linkedName)).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Run the orphan sweep from the companies list header.
+    await mainWindow
+      .locator('[data-testid="page-companies-delete-orphans-button"]')
+      .click();
+
+    const orphansDialog = mainWindow.locator(
+      '[data-testid="delete-orphans-dialog"]'
     );
-    await deleteButton.click();
+    await expect(orphansDialog).toBeVisible({ timeout: 10000 });
 
-    // The delete dialog should appear
-    const deleteDialog = mainWindow.locator(
-      '[data-testid="company-delete-dialog"]'
+    // The scan preview must list the orphan and NOT the linked company.
+    const preview = mainWindow.locator(
+      '[data-testid="delete-orphans-preview"]'
     );
-    await expect(deleteDialog).toBeVisible({ timeout: 3000 });
+    await expect(preview).toBeVisible({ timeout: 10000 });
+    await expect(preview).toContainText(orphanName);
+    await expect(preview).not.toContainText(linkedName);
 
-    // Check if an orphan dialog appears (it may not if there are no linked contacts)
-    const orphansDialog = detailPage.deleteOrphansDialog;
-    const hasOrphansDialog = await orphansDialog
-      .isVisible({ timeout: 1000 })
-      .catch(() => false);
+    // Pin the confirm branch: orphan deleted, linked company kept.
+    await mainWindow.locator('[data-testid="delete-orphans-confirm"]').click();
+    await expect(orphansDialog).not.toBeVisible({ timeout: 15000 });
 
-    if (hasOrphansDialog) {
-      // If orphan dialog appeared, verify it has confirm/cancel buttons
-      await expect(detailPage.deleteOrphansConfirm).toBeVisible();
-      await expect(detailPage.deleteOrphansCancel).toBeVisible();
-
-      // Cancel the orphan dialog
-      await detailPage.deleteOrphansCancel.click();
-    } else {
-      // No orphans — just cancel the delete dialog
-      const cancelButton = mainWindow.locator(
-        '[data-testid="company-delete-cancel"]'
-      );
-      await cancelButton.click();
-    }
-
-    // Ensure we are back to a stable state
-    await mainWindow.waitForTimeout(500);
-    const root = mainWindow.locator('#root:not(:empty)');
-    await expect(root).toBeVisible();
+    await expect(companiesPage.getRow(orphanName)).not.toBeVisible({
+      timeout: 10000,
+    });
+    await expect(companiesPage.getRow(linkedName)).toBeVisible({
+      timeout: 10000,
+    });
   });
 });

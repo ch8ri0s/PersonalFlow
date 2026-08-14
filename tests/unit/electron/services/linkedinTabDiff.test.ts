@@ -110,6 +110,7 @@ interface MockDeps {
   updateEntity: ReturnType<typeof vi.fn>;
   getEntity: ReturnType<typeof vi.fn>;
   observationCreate: ReturnType<typeof vi.fn>;
+  markVerified: ReturnType<typeof vi.fn>;
 }
 
 function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
@@ -136,11 +137,16 @@ function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
       is_current: 1,
     },
   });
+  const markVerified = vi.fn().mockResolvedValue({
+    success: true,
+    data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
+  });
   const entityService: EntityWriteServiceLike = {
     getEntity,
     createEntity: vi.fn(),
     queryEntities: vi.fn(),
     updateEntity,
+    markVerified,
   };
   const relationService: RelationshipServiceLike = {
     getContactRelations: vi.fn(),
@@ -167,6 +173,7 @@ function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
     updateEntity,
     getEntity,
     observationCreate,
+    markVerified,
   };
 }
 
@@ -281,6 +288,62 @@ describe('applyProfileDiff — Story 44.4 contact-scalar branches', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────
+// Story 55.1 — last_verified_at stamp (both check and apply paths)
+// ─────────────────────────────────────────────────────────────────────
+
+describe('applyProfileDiff — Story 55.1 last_verified_at stamp', () => {
+  let mock: MockDeps;
+
+  beforeEach(() => {
+    mock = makeMockDeps({ headline: 'Old headline', location: 'Old city' });
+  });
+
+  it('stamps last_verified_at on the no-change "checked" path', async () => {
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    // A profile checked with no changes still counts as verified.
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.any(String)
+    );
+  });
+
+  it('stamps last_verified_at on an applied contact-scalar change', async () => {
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyHeadline: 'New headline' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.any(String)
+    );
+  });
+
+  it('does NOT stamp when the apply fails before completion (contact not found)', async () => {
+    mock.getEntity.mockResolvedValueOnce({
+      success: false,
+      error: 'not found',
+    });
+
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyHeadline: 'New headline' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(false);
+    expect(mock.markVerified).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
 // Double-observation guard (Story 44.2 P10 integration)
 // ─────────────────────────────────────────────────────────────────────
 
@@ -316,6 +379,125 @@ describe('applyProfileDiff — Story 44.2 P10 double-observation guard', () => {
       const props = (updates as { properties?: Record<string, unknown> })
         .properties;
       if (props) expect(props).not.toHaveProperty('observation');
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// applyProfileDiff — Task 7.4 combination cases
+// ─────────────────────────────────────────────────────────────────────
+
+describe('applyProfileDiff — Task 7.4 combination cases', () => {
+  it('writes location only when headline is omitted', async () => {
+    const mock = makeMockDeps({ headline: 'Old headline', location: 'Lyon' });
+
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyLocation: 'Paris, France' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    expect(mock.updateEntity).toHaveBeenCalledTimes(1);
+    const [, calledUpdates] = mock.updateEntity.mock.calls[0];
+    expect(calledUpdates.properties).toEqual({ location: 'Paris, France' });
+    expect(mock.observationCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('all four fields together: a contact-side failure fails the WHOLE apply (transaction rollback path)', async () => {
+    // Relation side (company + job_title) succeeds; the contact-side
+    // updateEntity then throws. In production the throw propagates out
+    // of `transactionManager.withTransaction`, which rolls back the
+    // already-executed relation rotation — here we assert the contract
+    // that makes that rollback possible: the error escapes the
+    // orchestrator (no swallowing) and surfaces as the transaction
+    // failure code, AFTER the relation-side writes were attempted.
+    const mock = makeMockDeps({ headline: 'Old', location: 'Lyon' });
+    // Relation-side plumbing: one active works_at at Initech.
+    Object.assign(mock.deps.relationService, {
+      queryRelations: vi.fn().mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'rel-1',
+            from_entity_id: 'contact-123',
+            to_entity_id: 'company-initech',
+            relation_type: 'works_at',
+            valid_from: '2025-01-01T00:00:00Z',
+            properties: { job_title: 'Engineer' },
+          },
+        ],
+      }),
+      endRelation: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      createRelation: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'rel-2' } }),
+    });
+    // Company lookup: `readCurrentEmployment` resolves the current
+    // company entity; `findOrCreateCompany` finds the target by name.
+    mock.getEntity.mockImplementation(async (id: string) =>
+      id === 'company-initech'
+        ? {
+            success: true,
+            data: {
+              id: 'company-initech',
+              type: 'Company',
+              name: 'Initech',
+              properties: { name: 'Initech' },
+              confidence: 1,
+              is_current: 1,
+            },
+          }
+        : {
+            success: true,
+            data: {
+              id: 'contact-123',
+              type: 'Contact',
+              name: 'Olivier Schaer',
+              properties: { headline: 'Old', location: 'Lyon' },
+              confidence: 1,
+              is_current: 1,
+            },
+          }
+    );
+    (
+      mock.deps.entityService.queryEntities as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        entities: [
+          {
+            id: 'company-acme',
+            type: 'Company',
+            name: 'Acme Corp',
+            properties: { name: 'Acme Corp' },
+            confidence: 1,
+            is_current: 1,
+          },
+        ],
+      },
+    });
+    // Contact-side write blows up AFTER the relation rotation ran.
+    mock.updateEntity.mockRejectedValue(new Error('disk I/O error'));
+
+    const result = await applyProfileDiff(
+      {
+        contactId: 'contact-123',
+        applyCompany: 'Acme Corp',
+        applyJobTitle: 'VP Engineering',
+        applyHeadline: 'VP Engineering at Acme',
+        applyLocation: 'Paris, France',
+      },
+      mock.deps
+    );
+
+    // Relation-side writes were attempted first…
+    expect(mock.deps.relationService.createRelation).toHaveBeenCalled();
+    // …then the contact-side throw failed the whole apply — the
+    // transaction wrapper reports the single failure code the handler
+    // surfaces to the renderer, and SQLite rolls back the rotation.
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe('LINKEDIN_TAB_APPLY_DIFF_FAILED');
     }
   });
 });

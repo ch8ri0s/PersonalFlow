@@ -55,11 +55,6 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock error handling
-vi.mock('../../../../utils/errorHandling', () => ({
-  withComponentErrorHandling: (component: any) => component,
-}));
-
 // Mock UI components
 vi.mock('../../../src/renderer/src/ui', () => ({
   Tabs: ({ children, defaultValue, className }: any) => (
@@ -202,7 +197,10 @@ vi.mock(
 
 // Mock UnifiedDataService (used by handleContactCreate after ContactModal unification)
 const { mockDataServiceQuery } = vi.hoisted(() => ({
-  mockDataServiceQuery: vi.fn().mockResolvedValue({ success: true, data: { contactId: 'new-contact-123' } }),
+  mockDataServiceQuery: vi.fn().mockResolvedValue({
+    success: true,
+    data: { contactId: 'new-contact-123' },
+  }),
 }));
 vi.mock('../../../src/renderer/src/services/UnifiedDataService', () => ({
   dataService: { query: mockDataServiceQuery },
@@ -338,7 +336,9 @@ describe('ContactIntelligencePanel', () => {
       expect(
         mockHooks.useDuplicateDetection.scanForDuplicates
       ).toHaveBeenCalledTimes(1);
-      expect(mockHooks.useGmailSuggestions.loadSuggestions).toHaveBeenCalledTimes(1);
+      expect(
+        mockHooks.useGmailSuggestions.loadSuggestions
+      ).toHaveBeenCalledTimes(1);
     });
 
     it('should render duplicate contacts panel with correct props', () => {
@@ -542,9 +542,7 @@ describe('ContactIntelligencePanel', () => {
 
   describe('Error Handling', () => {
     it('should handle contact creation errors gracefully', async () => {
-      mockDataServiceQuery.mockRejectedValue(
-        new Error('Creation failed')
-      );
+      mockDataServiceQuery.mockRejectedValue(new Error('Creation failed'));
 
       render(<ContactIntelligencePanel />);
 

@@ -45,9 +45,14 @@ import { ContactRelationService } from '../../services/kg/workflows/ContactRelat
 import { DuplicateReviewService } from '../../services/kg/workflows/DuplicateReviewService';
 import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 import { DeduplicationService } from '../../services/kg/workflows/deduplication/DeduplicationService';
+import { UnifiedDedupMatcher } from '../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { AggregationRuleService } from '../../services/kg/workflows/deduplication/AggregationRuleService';
+import { AggregateRecomputeService } from '../../services/kg/workflows/deduplication/AggregateRecomputeService';
 
 // Repositories
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
+import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -308,8 +313,31 @@ export class CoreServiceRegistry {
     const snapshotRepo = new ContactSnapshotRepository(db);
     const fieldProvenanceRepo = new FieldProvenanceRepository(db);
 
+    // Story 52.4 Phase 2: build the UnifiedDedupMatcher (Fellegi-Sunter) with
+    // its same-source (ContactSourceRecordRepository) and keep-separate
+    // (AggregationRuleService) inputs so the live pipeline routes Contact
+    // comparisons through it. Company comparisons stay on their strategy.
+    const aggregationRuleRepo = new AggregationRuleRepository(db);
+    const contactSourceRecordRepo = new ContactSourceRecordRepository(db);
+    const aggregateRecomputeService = new AggregateRecomputeService({
+      ruleRepo: aggregationRuleRepo,
+      sourceRecordRepo: contactSourceRecordRepo,
+    });
+    const aggregationRuleService = new AggregationRuleService({
+      ruleRepo: aggregationRuleRepo,
+      recomputeService: aggregateRecomputeService,
+    });
+    const unifiedDedupMatcher = new UnifiedDedupMatcher({
+      sourceRecordRepo: contactSourceRecordRepo,
+      aggregationRuleService,
+    });
+
     // Duplicate management
-    const deduplicationService = new DeduplicationService(db);
+    const deduplicationService = new DeduplicationService(
+      db,
+      {},
+      unifiedDedupMatcher
+    );
     await deduplicationService.initialize();
 
     // EntityMergeService
@@ -342,9 +370,13 @@ export class CoreServiceRegistry {
       validationService,
       transactionManager,
       contactRelationService,
+      // Story 52.4 Phase 3: route creation-time auto-merge decisions
+      // through the same UnifiedDedupMatcher instance built above.
+      unifiedMatcher: unifiedDedupMatcher,
     });
     await contactWorkflowService.initialize();
 
+    // aggregationRuleRepo built above for the UnifiedDedupMatcher; reused here.
     const duplicateGroupRepo = new DuplicateGroupRepository(db);
 
     const contactHydrationService = new ContactHydrationService(db);
@@ -354,7 +386,8 @@ export class CoreServiceRegistry {
       duplicateGroupRepo,
       deduplicationService,
       entityService as unknown as EntityServiceFacade,
-      contactHydrationService
+      contactHydrationService,
+      aggregationRuleRepo
     );
     await duplicateReviewService.initialize();
 

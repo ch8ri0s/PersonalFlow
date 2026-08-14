@@ -41,6 +41,7 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
+import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -49,14 +50,20 @@ import {
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
-import * as path from 'path';
+import * as path from 'node:path';
 import * as semver from 'semver';
-import { rmSync } from 'fs';
+import { rmSync } from 'node:fs';
 
 const isDev =
   !app.isPackaged ||
   process.env.NODE_ENV === 'development' ||
   process.env.ELECTRON_DEV === 'true';
+
+// Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
+// Must be called before app.whenReady().
+if (isDev) {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
 
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
@@ -111,7 +118,7 @@ let mainWindow: BrowserWindow | null = null;
  */
 function setupDevelopmentDockIcon(): void {
   if (process.platform === 'darwin' && isDev) {
-    const fs = require('fs');
+    const fs = require('node:fs');
     const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
     if (fs.existsSync(iconPath)) {
       app.dock?.setIcon(iconPath);
@@ -427,6 +434,11 @@ function performSilentUpdateCheck(
  */
 app.whenReady().then(async () => {
   logger.info('Application starting...');
+
+  // Enforce the network allowlist on main-process fetch before any service
+  // exists, so no integration can open a connection ahead of the policy.
+  // Story 6-11 — docs/04-specification/patterns/network-allowlist-enforcement.md
+  installNodeGuard();
 
   try {
     // Seed the phone-number formatter with the OS-detected country so

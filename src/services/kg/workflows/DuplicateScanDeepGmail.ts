@@ -11,7 +11,7 @@
  * are logged at warn level and swallowed so the dedup pipeline can always
  * continue with the current contact set.
  */
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg';
 import { logger } from '../../../utils/logger';
 

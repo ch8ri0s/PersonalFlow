@@ -17,10 +17,8 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
 import type { DatabaseService } from '../../../src/types/services';
-import type {
-  Entity,
-  EntityCreateData,
-} from '../../../src/repositories/interfaces/IEntityRepository';
+import type { Entity } from '../../../src/types/kg/entity.types';
+import type { EntityCreateData } from '../../../src/repositories/interfaces/IEntityRepository';
 
 describe('EntityRepository', () => {
   let db: Database.Database;
@@ -107,10 +105,11 @@ describe('EntityRepository', () => {
       expect(entity.type).toBe('Contact');
       expect(entity.name).toBe('John Doe');
       expect(entity.properties.first_name).toBe('John');
-      expect(entity.confidence).toBe(1.0);
-      expect(entity.is_current).toBe(true);
-      expect(entity.created_at).toBeInstanceOf(Date);
-      expect(entity.updated_at).toBeInstanceOf(Date);
+      expect(entity.confidence).toBe(1);
+      // Canonical Entity: is_current is 0|1, timestamps are ISO strings.
+      expect(entity.is_current).toBe(1);
+      expect(typeof entity.created_at).toBe('string');
+      expect(typeof entity.updated_at).toBe('string');
     });
 
     it('should create entity with optional fields', async () => {
@@ -248,8 +247,9 @@ describe('EntityRepository', () => {
 
       expect(updated).toBeDefined();
       expect(updated?.name).toBe('Updated Name');
-      expect(updated?.updated_at.getTime()).toBeGreaterThanOrEqual(
-        testEntity.updated_at.getTime()
+      // Canonical Entity: updated_at is an ISO string. Compare via Date conversion.
+      expect(new Date(updated!.updated_at!).getTime()).toBeGreaterThanOrEqual(
+        new Date(testEntity.updated_at!).getTime()
       );
     });
 
@@ -642,6 +642,216 @@ describe('EntityRepository', () => {
         2
       );
       expect(withoutEmbeddings).toHaveLength(2);
+    });
+  });
+
+  describe('findNeedingEmbeddings', () => {
+    // Helper to force a specific embedding_status on a created entity.
+    const setStatus = (id: string, status: string | null) => {
+      db.prepare('UPDATE entities SET embedding_status = ? WHERE id = ?').run(
+        status,
+        id
+      );
+    };
+
+    let nullEntity: Entity;
+    let noneEntity: Entity;
+    let pendingEntity: Entity;
+    let readyEntity: Entity;
+    let failedEntity: Entity;
+
+    beforeEach(async () => {
+      nullEntity = await repository.create({
+        type: 'Contact',
+        name: 'Null Status',
+        properties: { a: 1 },
+      });
+      // create() leaves embedding_status NULL by default — keep it.
+
+      noneEntity = await repository.create({
+        type: 'Company',
+        name: 'None Status',
+        properties: {},
+      });
+      setStatus(noneEntity.id, 'none');
+
+      pendingEntity = await repository.create({
+        type: 'Contact',
+        name: 'Pending Status',
+        properties: {},
+      });
+      setStatus(pendingEntity.id, 'pending');
+
+      readyEntity = await repository.create({
+        type: 'Contact',
+        name: 'Ready Status',
+        properties: {},
+      });
+      setStatus(readyEntity.id, 'ready');
+
+      failedEntity = await repository.create({
+        type: 'Contact',
+        name: 'Failed Status',
+        properties: {},
+      });
+      setStatus(failedEntity.id, 'failed');
+    });
+
+    it('includeRetries:true returns NULL/none/pending/failed but excludes ready', async () => {
+      const rows = await repository.findNeedingEmbeddings({
+        entityTypes: ['Contact', 'Company'],
+        includeRetries: true,
+      });
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(nullEntity.id);
+      expect(ids).toContain(noneEntity.id);
+      expect(ids).toContain(pendingEntity.id);
+      expect(ids).toContain(failedEntity.id);
+      expect(ids).not.toContain(readyEntity.id);
+    });
+
+    it('includeRetries:false returns only NULL and none', async () => {
+      const rows = await repository.findNeedingEmbeddings({
+        entityTypes: ['Contact', 'Company'],
+        includeRetries: false,
+      });
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(nullEntity.id);
+      expect(ids).toContain(noneEntity.id);
+      expect(ids).not.toContain(pendingEntity.id);
+      expect(ids).not.toContain(failedEntity.id);
+      expect(ids).not.toContain(readyEntity.id);
+    });
+
+    it('entityTypes filter excludes off-type rows', async () => {
+      const rows = await repository.findNeedingEmbeddings({
+        entityTypes: ['Company'],
+        includeRetries: true,
+      });
+      const ids = rows.map((r) => r.id);
+      expect(ids).toContain(noneEntity.id);
+      expect(ids).not.toContain(nullEntity.id);
+      expect(ids.every((id) => id === noneEntity.id)).toBe(true);
+    });
+
+    it('honours LIMIT and orders by created_at DESC', async () => {
+      // Override created_at so ordering is deterministic.
+      db.prepare('UPDATE entities SET created_at = ? WHERE id = ?').run(
+        '2020-01-01T00:00:00.000Z',
+        nullEntity.id
+      );
+      db.prepare('UPDATE entities SET created_at = ? WHERE id = ?').run(
+        '2020-01-02T00:00:00.000Z',
+        noneEntity.id
+      );
+      const rows = await repository.findNeedingEmbeddings({
+        entityTypes: ['Contact', 'Company'],
+        includeRetries: false,
+        limit: 1,
+      });
+      expect(rows).toHaveLength(1);
+      // noneEntity has the later created_at, so DESC returns it first.
+      expect(rows[0].id).toBe(noneEntity.id);
+    });
+
+    it('excludes rows with deleted_at set (deleted_at fidelity)', async () => {
+      db.prepare('UPDATE entities SET deleted_at = ? WHERE id = ?').run(
+        '2024-01-01T00:00:00.000Z',
+        nullEntity.id
+      );
+      const rows = await repository.findNeedingEmbeddings({
+        entityTypes: ['Contact', 'Company'],
+        includeRetries: true,
+      });
+      const ids = rows.map((r) => r.id);
+      expect(ids).not.toContain(nullEntity.id);
+    });
+  });
+
+  describe('getEmbeddingCoverage', () => {
+    const setStatus = (id: string, status: string | null) => {
+      db.prepare('UPDATE entities SET embedding_status = ? WHERE id = ?').run(
+        status,
+        id
+      );
+    };
+
+    let readyA: Entity;
+    let pendingA: Entity;
+    let failedA: Entity;
+    let noneExplicit: Entity;
+    let nullStatus: Entity;
+
+    beforeEach(async () => {
+      readyA = await repository.create({
+        type: 'Contact',
+        name: 'Ready',
+        properties: {},
+      });
+      setStatus(readyA.id, 'ready');
+
+      pendingA = await repository.create({
+        type: 'Contact',
+        name: 'Pending',
+        properties: {},
+      });
+      setStatus(pendingA.id, 'pending');
+
+      failedA = await repository.create({
+        type: 'Company',
+        name: 'Failed',
+        properties: {},
+      });
+      setStatus(failedA.id, 'failed');
+
+      noneExplicit = await repository.create({
+        type: 'Contact',
+        name: 'None',
+        properties: {},
+      });
+      setStatus(noneExplicit.id, 'none');
+
+      nullStatus = await repository.create({
+        type: 'Contact',
+        name: 'Null',
+        properties: {},
+      });
+      // leave NULL
+      void nullStatus;
+    });
+
+    it('returns camelCase counts with correct values', async () => {
+      const counts = await repository.getEmbeddingCoverage([
+        'Contact',
+        'Company',
+      ]);
+      expect(counts).toEqual({
+        total: 5,
+        withEmbeddings: 1,
+        pending: 1,
+        failed: 1,
+        none: 2, // explicit 'none' + NULL
+      });
+    });
+
+    it('respects the entityTypes filter', async () => {
+      const counts = await repository.getEmbeddingCoverage(['Company']);
+      expect(counts.total).toBe(1);
+      expect(counts.failed).toBe(1);
+      expect(counts.withEmbeddings).toBe(0);
+    });
+
+    it('does not count rows with deleted_at set', async () => {
+      db.prepare('UPDATE entities SET deleted_at = ? WHERE id = ?').run(
+        '2024-01-01T00:00:00.000Z',
+        readyA.id
+      );
+      const counts = await repository.getEmbeddingCoverage([
+        'Contact',
+        'Company',
+      ]);
+      expect(counts.total).toBe(4);
+      expect(counts.withEmbeddings).toBe(0);
     });
   });
 

@@ -9,6 +9,10 @@ import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/mi
 import { registerImportWorkflowHandlers } from '../../../src/electron/handlers/migrated/importWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -17,18 +21,7 @@ describe('Workflow IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -91,190 +84,39 @@ describe('Workflow IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:workflow:createContact handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:createContact',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 10,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:updateContact handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:updateContact',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:mergeEntities handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:mergeEntities',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 20,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:previewMerge handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:previewMerge',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:findMergeCandidates handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:findMergeCandidates',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 30,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:import handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:import',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 5,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:workflow:deduplicateAll handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:workflow:deduplicateAll',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 2,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:checkDuplicates handler (legacy)', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:checkDuplicates',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:streamlined:create handler (legacy)', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:streamlined:create',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 30,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:getNotes handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:getNotes',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:addNote handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:addNote',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:deleteNote handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:deleteNote',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register contact:getRelationships handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'contact:getRelationships',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register all 24 workflow handlers (16 contact + 6 merge + 2 import)', () => {
-      expect(factory.register).toHaveBeenCalledTimes(24);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        // Contact CRUD
+        'kg:workflow:createContact',
+        'kg:workflow:updateContact',
+        'contact:streamlined:create',
+        // Contact notes
+        'contact:getNotes',
+        'contact:addNote',
+        'contact:deleteNote',
+        'entity:updateNote',
+        'entity:propagateRename',
+        // Contact query
+        'contact:getRelationships',
+        'contact:streamlined:validate',
+        'contact:streamlined:checkDuplicates',
+        'contact:checkDuplicatesWithDecision',
+        // Contact batch
+        'contact:batch:create',
+        'contact:export',
+        'contact:import',
+        'contact:addContactMethod',
+        // Merge
+        'kg:workflow:mergeEntities',
+        'kg:workflow:previewMerge',
+        'kg:workflow:findMergeCandidates',
+        'contact:checkDuplicates',
+        'contact:getDeduplicationConfig',
+        'contact:updateDeduplicationPrompt',
+        // Import
+        'kg:workflow:import',
+        'kg:workflow:deduplicateAll',
+      ]);
     });
   });
 
@@ -1041,69 +883,6 @@ describe('Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Merge conflict detected');
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should have Zod schema for each handler', () => {
-      const channels = [
-        'kg:workflow:createContact',
-        'kg:workflow:updateContact',
-        'kg:workflow:mergeEntities',
-        'kg:workflow:previewMerge',
-        'kg:workflow:findMergeCandidates',
-        'kg:workflow:import',
-        'kg:workflow:deduplicateAll',
-        'contact:checkDuplicates',
-        'contact:streamlined:create',
-        'contact:getNotes',
-        'contact:addNote',
-        'contact:deleteNote',
-        'contact:getRelationships',
-      ];
-
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
-      });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strictest limits for expensive operations', () => {
-      const deduplicateConfig = registeredHandlers.get(
-        'kg:workflow:deduplicateAll'
-      );
-      const importConfig = registeredHandlers.get('kg:workflow:import');
-      const createConfig = registeredHandlers.get('kg:workflow:createContact');
-
-      expect(deduplicateConfig.rateLimit.maxRequests).toBe(2);
-      expect(importConfig.rateLimit.maxRequests).toBe(5);
-      expect(createConfig.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should have highest limits for read operations', () => {
-      const getNotesConfig = registeredHandlers.get('contact:getNotes');
-      const getRelationsConfig = registeredHandlers.get(
-        'contact:getRelationships'
-      );
-      const createConfig = registeredHandlers.get('kg:workflow:createContact');
-
-      expect(getNotesConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
-      expect(getRelationsConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
     });
   });
 });

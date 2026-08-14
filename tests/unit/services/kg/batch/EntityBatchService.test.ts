@@ -34,6 +34,23 @@ const MINIMAL_SCHEMA = `
     created_by TEXT,
     updated_by TEXT
   );
+
+  CREATE TABLE IF NOT EXISTS relations (
+    id TEXT PRIMARY KEY,
+    from_entity_id TEXT NOT NULL,
+    to_entity_id TEXT NOT NULL,
+    relation_type TEXT NOT NULL,
+    properties JSON DEFAULT '{}',
+    confidence REAL DEFAULT 1.0,
+    source TEXT,
+    is_current INTEGER DEFAULT 1,
+    valid_to DATETIME,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME,
+    created_by TEXT,
+    updated_by TEXT
+  );
 `;
 
 describe('EntityBatchService', () => {
@@ -95,13 +112,7 @@ describe('EntityBatchService', () => {
       expect(data.entities[0].type).toBe('Contact');
     });
 
-    it('records a validation error for each entity that fails validation', async () => {
-      // Validation and the DB transaction are separate phases in batchCreate.
-      // A validation failure increments `failed` and pushes to `errors`, but
-      // the entity is still passed to the transaction and inserted (the source
-      // does not skip already-failed entries in the transaction loop). So a
-      // single-entity run where validation fails ends up with:
-      //   total=1, failed=1 (validation), successful=1 (transaction), errors.length=1.
+    it('does not insert an entity that fails validation', async () => {
       const validationService = (service as any).validationService;
       vi.spyOn(validationService, 'validateEntity').mockResolvedValue({
         success: false,
@@ -113,19 +124,19 @@ describe('EntityBatchService', () => {
       const data = result.data!;
       expect(data.total).toBe(1);
       expect(data.failed).toBe(1);
+      expect(data.successful).toBe(0);
+      expect(data.entities).toHaveLength(0);
       expect(data.errors).toHaveLength(1);
       expect(data.errors[0].index).toBe(0);
       expect(data.errors[0].error).toContain('Validation failed');
+
+      const rows = db.prepare('SELECT COUNT(*) AS c FROM entities').get() as {
+        c: number;
+      };
+      expect(rows.c).toBe(0);
     });
 
-    it('records validation failures before the transaction runs', async () => {
-      // batchCreate validates ALL items first, then runs ALL items through the
-      // transaction regardless (the transaction does not skip pre-failed items).
-      // So with 2 items where the second fails validation:
-      //   - failed count is incremented during validation (1)
-      //   - both items are still attempted in the transaction (successful += 2)
-      // End state: total=2, failed=1 (validation), successful=2 (both inserted),
-      // errors has the validation error at index 1.
+    it('inserts only the entities that pass validation in a mixed batch', async () => {
       const validationService = (service as any).validationService;
       let callCount = 0;
       vi.spyOn(validationService, 'validateEntity').mockImplementation(
@@ -143,11 +154,20 @@ describe('EntityBatchService', () => {
       expect(result.success).toBe(true);
       const data = result.data!;
       expect(data.total).toBe(2);
-      // Validation marked index 1 as failed
       expect(data.failed).toBe(1);
+      expect(data.successful).toBe(1);
+      // Counts must add up — the old code double-counted failed rows
+      expect(data.successful + data.failed).toBe(data.total);
+      expect(data.entities).toHaveLength(1);
+      expect(data.entities[0].name).toBe('Alice Smith');
       expect(data.errors).toHaveLength(1);
       expect(data.errors[0].index).toBe(1);
       expect(data.errors[0].error).toContain('Validation failed');
+
+      const rows = db.prepare('SELECT COUNT(*) AS c FROM entities').get() as {
+        c: number;
+      };
+      expect(rows.c).toBe(1);
     });
 
     it('emits one "created" event per successfully-created entity after batch commit (Story 45.1)', async () => {
@@ -183,16 +203,13 @@ describe('EntityBatchService', () => {
       const handler = vi.fn();
       emitter.on('created', handler);
 
-      // Trigger failure by stubbing db.transaction to throw, simulating a
+      // Trigger failure by stubbing withTransaction to throw, simulating a
       // full transaction rollback where nothing lands in result.entities.
       const originalDb = (batchService as any).db;
       const faultyDb = {
         ...originalDb,
-        db: {
-          ...originalDb.db,
-          transaction: () => {
-            throw new Error('Simulated transaction failure');
-          },
+        withTransaction: () => {
+          throw new Error('Simulated transaction failure');
         },
       };
       (batchService as any).db = faultyDb;
@@ -231,6 +248,21 @@ describe('EntityBatchService', () => {
       expect(data.failed).toBe(1);
       expect(data.successful).toBe(0);
       expect(data.errors[0].error).toBe('Entity not found');
+    });
+
+    it('returns the newly-written confidence, not the stale one', async () => {
+      insertEntity('upd-conf', 'Contact', 'Conf Test', { first_name: 'A' });
+
+      const result = await service.batchUpdate([
+        { id: 'upd-conf', data: { first_name: 'B' }, confidence: 0.42 },
+      ]);
+      expect(result.success).toBe(true);
+      // The returned entity must report what was written to the DB
+      expect(result.data!.entities[0].confidence).toBe(0.42);
+      const row = db
+        .prepare('SELECT confidence FROM entities WHERE id = ?')
+        .get('upd-conf') as any;
+      expect(row.confidence).toBe(0.42);
     });
 
     it('merges incoming data with existing properties', async () => {
@@ -279,6 +311,43 @@ describe('EntityBatchService', () => {
         .get('del-1') as any;
       expect(row).not.toBeNull();
       expect(row.is_current).toBe(0);
+    });
+
+    it('writes the full tombstone (deleted_at, valid_to) like single delete', async () => {
+      insertEntity('del-2');
+
+      const result = await service.batchDelete(['del-2']);
+      expect(result.success).toBe(true);
+
+      const row = db
+        .prepare(
+          'SELECT is_current, deleted_at, valid_to FROM entities WHERE id = ?'
+        )
+        .get('del-2') as any;
+      expect(row.is_current).toBe(0);
+      expect(row.deleted_at).not.toBeNull();
+      expect(row.valid_to).not.toBeNull();
+    });
+
+    it('cascades the soft delete to the entity relations', async () => {
+      insertEntity('del-3');
+      insertEntity('email-1', 'Email', 'a@b.c');
+      const now = new Date().toISOString();
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, created_at, updated_at)
+         VALUES ('rel-1', 'del-3', 'email-1', 'has_email', ?, ?)`
+      ).run(now, now);
+
+      const result = await service.batchDelete(['del-3']);
+      expect(result.success).toBe(true);
+
+      const rel = db
+        .prepare(
+          'SELECT is_current, deleted_at FROM relations WHERE id = ?'
+        )
+        .get('rel-1') as any;
+      expect(rel.is_current).toBe(0);
+      expect(rel.deleted_at).not.toBeNull();
     });
 
     it('records a failure when the entity id does not exist', async () => {

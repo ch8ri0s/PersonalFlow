@@ -17,7 +17,7 @@
  * order constraint inherited from the original class).
  */
 
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../EntityService.types';
 import type { TransactionManager } from '../../../TransactionManager';
 import type {

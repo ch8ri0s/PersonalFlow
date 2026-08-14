@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
@@ -15,6 +15,51 @@ interface UseIntegrationStatusReturn {
   disconnectIntegration: (serviceId: string) => Promise<void>;
   refreshIntegration: (serviceId: string) => Promise<void>;
   loadAllStatuses: () => Promise<void>;
+}
+
+/**
+ * Best-effort load of the macContacts.lastImportAt / lastImportStats
+ * settings. Extracted from loadMacContactsStatus to keep its cognitive
+ * complexity within the Sonar S3776 limit (≤15) -- module-level since it
+ * closes over no component state. Failures are swallowed: these are
+ * supplemental display fields, never required for the status object itself.
+ */
+async function loadMacContactsImportStats(): Promise<{
+  lastImportAt?: string;
+  lastImportStats?: {
+    created: number;
+    updated: number;
+    conflicts: number;
+    errors: number;
+  };
+}> {
+  try {
+    const [importAtResult, statsResult] = await Promise.all([
+      settingsClient.get({ key: 'macContacts.lastImportAt' }),
+      settingsClient.get({ key: 'macContacts.lastImportStats' }),
+    ]);
+
+    const lastImportAt =
+      importAtResult.success && importAtResult.data
+        ? (importAtResult.data as string)
+        : undefined;
+
+    let lastImportStats;
+    if (statsResult.success && statsResult.data) {
+      const raw = statsResult.data;
+      lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+
+    return { lastImportAt, lastImportStats };
+  } catch (settingsErr) {
+    logger.debug('Mac Contacts import settings not available:', {
+      error:
+        settingsErr instanceof Error
+          ? settingsErr.message
+          : String(settingsErr),
+    });
+    return {};
+  }
 }
 
 /**
@@ -98,41 +143,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     try {
       const result = await globalThis.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
-        // Load import stats from settings
-        let lastImportAt: string | undefined;
-        let lastImportStats:
-          | {
-              created: number;
-              updated: number;
-              conflicts: number;
-              errors: number;
-            }
-          | undefined;
-
-        try {
-          const [importAtResult, statsResult] = await Promise.all([
-            settingsClient.get({
-              key: 'macContacts.lastImportAt',
-            }),
-            settingsClient.get({
-              key: 'macContacts.lastImportStats',
-            }),
-          ]);
-          if (importAtResult.success && importAtResult.data?.value) {
-            lastImportAt = importAtResult.data.value as string;
-          }
-          if (statsResult.success && statsResult.data?.value) {
-            const raw = statsResult.data.value;
-            lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          }
-        } catch (settingsErr) {
-          logger.debug('Mac Contacts import settings not available:', {
-            error:
-              settingsErr instanceof Error
-                ? settingsErr.message
-                : String(settingsErr),
-          });
-        }
+        const { lastImportAt, lastImportStats } =
+          await loadMacContactsImportStats();
 
         setMacContactsStatus({
           connected: result.data.connected,
@@ -242,9 +254,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   }, []);
 
   // Mac Contacts uses TCC permissions — macOS doesn't let us revoke those
-  // programmatically, so we disconnect at the app level: clear the connection
-  // flag + sync states + import settings. The user can fully revoke via System
-  // Settings → Privacy & Security.
+  // programmatically, so we disconnect at the app level. The service clears
+  // the connection flag, all apple_sync_state rows, and import settings in
+  // one transaction; the user can fully revoke TCC via System Settings →
+  // Privacy & Security.
   const handleAppleContactsDisconnect = useCallback(async (): Promise<{
     success: boolean;
     error?: string;
@@ -258,23 +271,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           t('companies.integrationDisconnectionFailed'),
       };
     }
-    const syncStates = await appleSyncClient.getSyncStates();
-    if (syncStates.success && syncStates.data?.length) {
-      for (const state of syncStates.data) {
-        await appleSyncClient.deleteSyncState({ syncStateId: state.id });
-      }
-    }
-    await Promise.all([
-      settingsClient.update({ key: 'macContacts.lastImportAt', value: null }),
-      settingsClient.update({
-        key: 'macContacts.lastImportStats',
-        value: null,
-      }),
-      settingsClient.update({
-        key: 'macContacts.importDismissed',
-        value: false,
-      }),
-    ]);
     return { success: true };
   }, [t]);
 
@@ -293,7 +289,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         return globalThis.kg.invoke('macContacts:getStatus', {});
       }
 
-      return globalThis.kg.invoke(`${serviceId}:refresh`);
+      // The refresh schemas are `.strict()` empty objects — invoking with no
+      // payload fails Zod validation, so always pass `{}`.
+      return globalThis.kg.invoke(`${serviceId}:refresh`, {});
     },
     []
   );
@@ -332,10 +330,17 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
         await reloadStatusFor(serviceId);
-        toast.success(
-          t('companies.integrationConnected', { service: serviceId }),
-          { description: t('companies.integrationSetupSuccess') }
-        );
+        // Gmail authorizes asynchronously via the RFC 8252 loopback flow: at
+        // this point the browser has only just opened and the account is still
+        // "pending", so a success toast here would be premature and misleading.
+        // The `gmail:oauth:completed` subscription fires the real success toast
+        // once authorization actually lands.
+        if (serviceId !== 'gmail') {
+          toast.success(
+            t('companies.integrationConnected', { service: serviceId }),
+            { description: t('companies.integrationSetupSuccess') }
+          );
+        }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, {
           error: error instanceof Error ? error.message : String(error),
@@ -422,6 +427,38 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     },
     [invokeRefreshChannel, reloadStatusFor, handleGmailReauth, toast, t]
   );
+
+  // The Gmail OAuth loopback flow completes in the main process (RFC 8252),
+  // so clicking "Connect" only opens the browser — the real completion lands
+  // ~seconds later with no return value the renderer can await. Subscribe to
+  // the main-process `gmail:oauth:completed` bridge so the status refreshes
+  // (and the success toast fires) the moment authorization actually succeeds,
+  // instead of staying stuck on the stale "not connected" snapshot.
+  useEffect(() => {
+    const unsubscribe = globalThis.kg?.on?.(
+      'gmail:oauth:completed',
+      (data?: { integration_id?: string; email?: string }) => {
+        logger.info('Gmail OAuth completed (loopback) — refreshing status', {
+          hasEmail: Boolean(data?.email),
+        });
+        loadGmailStatus()
+          .then(() => {
+            toast.success(
+              t('companies.integrationConnected', { service: 'Gmail' }),
+              { description: t('companies.integrationSetupSuccess') }
+            );
+          })
+          .catch((error) => {
+            logger.error('Failed to refresh Gmail status after OAuth:', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
+      }
+    );
+    return () => {
+      unsubscribe?.();
+    };
+  }, [loadGmailStatus, toast, t]);
 
   return {
     gmailStatus,

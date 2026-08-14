@@ -13,14 +13,19 @@ const inputSchema = {
   contact_id: z
     .string()
     .optional()
-    .describe('Specific contact to check for duplicates (omit for global scan)'),
+    .describe(
+      'Specific contact to check for duplicates (omit for global scan)'
+    ),
   threshold: z
     .number()
     .optional()
     .describe('Similarity threshold 0.0-1.0 (default: 0.7)'),
 };
 
-export function registerFindDuplicates(server: McpServer, services: ServiceContainer): void {
+export function registerFindDuplicates(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'find-duplicates',
     {
@@ -34,18 +39,21 @@ export function registerFindDuplicates(server: McpServer, services: ServiceConta
 
         let result: any;
         if (contact_id) {
-          result = await (services.duplicateDetectionService as any).findDuplicatesForEntity(
-            contact_id,
-            { threshold }
-          );
+          result = await (
+            services.duplicateDetectionService as any
+          ).findDuplicatesForEntity(contact_id, { threshold });
         } else {
-          result = await (services.duplicateDetectionService as any).scanForDuplicates({
+          result = await (
+            services.duplicateDetectionService as any
+          ).scanForDuplicates({
             threshold,
           });
         }
 
         if (!result.success) {
-          return errorResponse(`Error scanning for duplicates: ${result.error || 'Failed'}`);
+          return errorResponse(
+            `Error scanning for duplicates: ${result.error || 'Failed'}`
+          );
         }
 
         const mapContact = (c: any) => ({
@@ -58,12 +66,15 @@ export function registerFindDuplicates(server: McpServer, services: ServiceConta
 
         const groups = (result.data || []).map((group: any) => ({
           contacts: (group.entities || group.contacts || []).map(mapContact),
-          suggested_winner: group.suggested_winner || group.entities?.[0]?.id || null,
+          suggested_winner:
+            group.suggested_winner || group.entities?.[0]?.id || null,
         }));
 
         return textResponse({ groups, total_groups: groups.length });
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Duplicate scan failed'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Duplicate scan failed'}`
+        );
       }
     }
   );

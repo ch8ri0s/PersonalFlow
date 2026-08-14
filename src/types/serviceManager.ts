@@ -11,6 +11,7 @@ import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 import type { NoteFileService } from '../services/kg/NoteFileService';
+import type { IRelationshipInferenceService } from '../services/kg/relationship/RelationshipInferenceService.types';
 import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
 import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 
@@ -25,13 +26,13 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT
-  aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
   llmRegistry: any | null; // LLMProviderRegistry - multi-tier LLM provider abstraction (Story 29.1)
   aiProviderManager: any | null; // AIProviderManager - multi-provider routing (Transformers/Ollama)
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD
   kgRelationshipService: any | null; // RelationshipService - handles all relationships
+  kgRelationshipInferenceService: IRelationshipInferenceService | null; // co-attendance inference (infer/promote/dismiss)
   kgSearchService: any | null; // SearchService - unified search
   kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
   kgWorkflowService: any | null; // AIWorkflowService - AI workflow execution and entity extraction
@@ -56,7 +57,6 @@ export interface Services {
 
   // INTEGRATION SERVICES
   appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
-  macContactsChangeService: any | null; // MacContactsChangeService - Apple Contacts change detection (Story 9.2)
   autoSyncScheduler: any | null; // AppleContactsAutoSyncScheduler - periodic change detection (Story 9.5)
   writeBackQueueService: any | null; // WriteBackQueueService - Apple Contacts write-back queue (Story 9.3)
   conflictDetectionService: any | null; // ConflictDetectionService - Apple Contacts conflict resolution (Story 9.3)

@@ -372,4 +372,158 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       expect(provenanceRepo.getByEntity('e1')).toHaveLength(0);
     });
   });
+
+  describe('Test E — Story 52.5 Phase B: merge delegates provenance to survivorship when source records exist', () => {
+    let rawDb: Database.Database;
+
+    beforeEach(() => {
+      rawDb = new Database(':memory:');
+      rawDb.pragma('foreign_keys = ON');
+      rawDb.exec(`
+        CREATE TABLE entities (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          is_current INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE contact_source_records (
+          id           TEXT PRIMARY KEY,
+          entity_id    TEXT NOT NULL,
+          connector    TEXT NOT NULL,
+          remote_id    TEXT,
+          payload      TEXT NOT NULL,
+          provenance   TEXT NOT NULL,
+          observed_at  INTEGER NOT NULL,
+          created_at   INTEGER NOT NULL,
+          updated_at   INTEGER NOT NULL,
+          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+          UNIQUE (connector, remote_id)
+        );
+        -- Story 52.5 review (dev f49723d4): survivorship provenance now also
+        -- reads contact_field_pins (FieldPinRepository.getByEntity). Without
+        -- this table the pin lookup throws, the delegation catch swallows it,
+        -- and provenance silently falls back to GoldenRecordBuilder. Mirror
+        -- the post-migration schema (20260710000000-add-contact-field-pins).
+        CREATE TABLE contact_field_pins (
+          entity_id  TEXT    NOT NULL,
+          field      TEXT    NOT NULL,
+          value      TEXT,
+          pinned_at  INTEGER NOT NULL,
+          PRIMARY KEY (entity_id, field),
+          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+        );
+      `);
+      rawDb.prepare("INSERT INTO entities VALUES ('p1', 'Contact', 1)").run();
+    });
+
+    afterEach(() => {
+      rawDb.close();
+    });
+
+    it('threads a real ContactSourceRecordRepository built from `db` through to survivorship, overriding GoldenRecordBuilder', async () => {
+      // Seed a raw source record for p1 whose payload disagrees with the
+      // entity properties used by the pre-Phase-B GoldenRecordBuilder path
+      // — proves the delegation actually ran (not just a coincidental
+      // match).
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
+           VALUES ('sr1', 'p1', 'manual', 'p1', ?, '{}', 1000, 1000, 1000)`
+        )
+        .run(JSON.stringify({ company: 'Survivorship-Decided Co' }));
+
+      const dbAccess = makeDbAccess(rawDb);
+
+      const primary = makeEntity({
+        id: 'p1',
+        source: 'gmail',
+        properties: { company: 'Golden-Record Co' },
+      });
+      const dup = makeEntity({
+        id: 'd1',
+        source: 'gmail',
+        properties: { company: 'Golden-Record Co' },
+      });
+
+      const entityService = {
+        getEntity: vi.fn().mockImplementation(async (id: string) => {
+          if (id === 'p1') return { success: true, data: primary };
+          if (id === 'd1') return { success: true, data: dup };
+          return { success: false };
+        }),
+        updateEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: primary }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+        createEntity: vi.fn(),
+        getEntitiesByType: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        restoreSoftDeletedEntityById: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: true }),
+      };
+
+      const fieldProvenanceRepo = {
+        upsertBatch: vi.fn(),
+        getByEntity: vi.fn().mockReturnValue([]),
+        deleteByEntity: vi.fn(),
+      };
+
+      const mockTransactionManager = {
+        withTransaction: vi.fn(async (fn: any) => fn({})),
+      };
+      const mockMergeHistoryRepo = {
+        create: vi.fn().mockResolvedValue({ id: 'mh1' }),
+        findById: vi.fn(),
+      };
+      const mockSnapshotRepo = {
+        create: vi.fn().mockResolvedValue({}),
+        createMany: vi.fn(),
+        findByEntity: vi.fn(),
+        findLatestForEntity: vi.fn(),
+        findByMergeHistory: vi.fn().mockResolvedValue([]),
+      };
+      const mockRelationshipService = {
+        getEntityRelations: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        createRelation: vi.fn(),
+        deleteRelation: vi.fn(),
+        relationExists: vi.fn().mockResolvedValue({ data: false }),
+      };
+      const mockDeduplicationService = {
+        findDuplicatesFlat: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+      };
+
+      // Real `db` (not `{} as any`) so EntityMergeService's constructor
+      // builds a ContactSourceRecordRepository that actually reads the
+      // seeded row above.
+      const svc = new EntityMergeService(dbAccess, {
+        entityService: entityService as any,
+        relationshipService: mockRelationshipService as any,
+        transactionManager: mockTransactionManager as any,
+        mergeHistoryRepo: mockMergeHistoryRepo as any,
+        snapshotRepo: mockSnapshotRepo as any,
+        fieldProvenanceRepo: fieldProvenanceRepo as any,
+        deduplicationService: mockDeduplicationService as any,
+      });
+
+      const result = await svc.mergeEntities({
+        primary_entity_id: 'p1',
+        duplicate_entity_ids: ['d1'],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
+      const [entityId, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      expect(entityId).toBe('p1');
+      const companyRow = rows.find((r: any) => r.field === 'company');
+      expect(companyRow).toBeDefined();
+      expect(companyRow.source).toBe('manual');
+    });
+  });
 });

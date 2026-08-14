@@ -56,9 +56,17 @@ vi.mock(
   }
 );
 
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert the tag mutation emits the kg:change payload the renderer's
+// cache invalidator relies on to refresh live views.
+vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
+
 // Import the mocked logger for assertions
 import { logger } from '../../../../src/utils/logger';
 import { sanitizeTagList } from '../../../../src/services/kg/utils/tagUtils';
+import { broadcastKgChange } from '../../../../src/electron/handlers/utils/kgChangeBroadcast';
 
 describe('contactTagHandlers', () => {
   let factory: IPCHandlerFactory;
@@ -664,6 +672,103 @@ describe('contactTagHandlers', () => {
         ).mock.calls[0];
         const storedTags: string[] = updateCall[1].tags;
         expect(storedTags).toEqual([]);
+      });
+    });
+
+    // ===== kg:change BROADCAST (LIVE VIEW REFRESH) =====
+
+    describe('kg:change broadcast', () => {
+      it('should broadcast an updated event with lowercase entityType after a successful tag update', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+
+        const result = await handler.handler({
+          contact_id: 'contact-123',
+          tags: ['existing-tag'],
+          operation: 'remove',
+        });
+
+        expect(result.success).toBe(true);
+        expect(broadcastKgChange).toHaveBeenCalledTimes(1);
+        expect(broadcastKgChange).toHaveBeenCalledWith({
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'contact-123',
+        });
+      });
+
+      it('should broadcast entityType "company" when tagging a Company entity', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({
+          success: true,
+          data: {
+            ...mockContactEntity,
+            id: 'company-9',
+            type: 'Company',
+            properties: { name: 'Acme', tags: [] },
+          },
+        });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: {} });
+
+        await handler.handler({
+          contact_id: 'company-9',
+          tags: ['partner'],
+          operation: 'add',
+        });
+
+        expect(broadcastKgChange).toHaveBeenCalledWith({
+          entityType: 'company',
+          operation: 'updated',
+          entityId: 'company-9',
+        });
+      });
+
+      it('should not broadcast when updateEntity fails', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: mockContactEntity });
+        (
+          mockServices.kgEntityService!.updateEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: false, error: 'Write conflict' });
+
+        const result = await handler.handler({
+          contact_id: 'contact-123',
+          tags: ['x'],
+          operation: 'add',
+        });
+
+        expect(result.success).toBe(false);
+        expect(broadcastKgChange).not.toHaveBeenCalled();
+      });
+
+      it('should not broadcast when the contact is not found', async () => {
+        const handler = registeredHandlers.get('contact:updateTags');
+
+        (
+          mockServices.kgEntityService!.getEntity as ReturnType<typeof vi.fn>
+        ).mockResolvedValue({ success: true, data: null });
+
+        const result = await handler.handler({
+          contact_id: 'ghost',
+          tags: ['x'],
+          operation: 'add',
+        });
+
+        expect(result.success).toBe(false);
+        expect(broadcastKgChange).not.toHaveBeenCalled();
       });
     });
   });

@@ -76,8 +76,22 @@ subscription.json
 .cache/
 .temp/
 
-# Coverage directory
+# Coverage directories
 coverage/
+coverage-*/
+
+# Mutation testing (Stryker)
+.stryker-tmp/
+reports/mutation/
+
+# Prompt eval harness (Story 51.1) — run outputs are transient;
+# the committed ratchet floor eval/prompts/baselines/baseline.json is kept.
+eval/prompts/out/
+.promptfoo/
+
+# Local Gemma model cache (~840 MB, fetched via `npm run download-gemma`).
+# Only the tiny committed stubs under models/Xenova/ belong in git.
+models/onnx-community/
 
 # Cursor IDE files
 .cursor/
@@ -137,6 +151,7 @@ dev-app-update.yml
 test-data/
 playwright-report/
 tests/e2e-results/
+test-results/
 
 # Documentation (optional - commit if needed)
 *_REPORT.md
@@ -263,3 +278,24 @@ tests/e2e-extension/.build/
 .scratch/
 .gstack/
 .context/
+.serena/
+.gbrain-source
+
+# Root debris guards (Epic 58 — Repo Truth / Context Hygiene)
+# Lint/analysis output dumps — never commit (multi-MB, every root glob pays for them)
+/lint-unused-vars.json
+/*.lint.json
+# Ad-hoc test-run output at repo root (distinct from the tracked tests/e2e-* dirs)
+/test-results/
+# Stray dev screenshots dropped at repo root (root-anchored so tracked assets/,
+# src/**/assets, tests/e2e screenshots & visual-baselines stay tracked)
+/storybook-*.png
+/*-screenshot.png
+# One-off root scripts (root-anchored — scripts/, tests/, src/ stay tracked):
+# throwaway probes belong in scripts/ or tests/, not at the repo root.
+/test-*.js
+/emergency-patch.js
+.bmad-loop/runs/
+.bmad-loop/cache/
+.bmad-loop/policy.toml
+_bmad/config.user.yaml

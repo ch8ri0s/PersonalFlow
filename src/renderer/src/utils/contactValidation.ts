@@ -19,6 +19,7 @@ import {
   type FieldChange,
   type FieldChanges,
 } from './validation/changeDetection';
+import type { ValidationResult } from './validation/types';
 
 // Types for validation
 export interface ValidationRule {
@@ -30,11 +31,10 @@ export interface ValidationRule {
   message?: string;
 }
 
-export interface ValidationResult {
-  isValid: boolean;
-  message?: string;
-  severity?: 'error' | 'warning' | 'info';
-}
+// ValidationResult is defined in ./validation/types (leaf) to avoid a runtime
+// import cycle with the sibling validators; re-exported here to preserve the
+// public surface for existing consumers.
+export type { ValidationResult };
 
 export interface FieldValidationError {
   field: string;
@@ -76,7 +76,7 @@ export const contactValidationRules: Record<string, ValidationRule> = {
     required: true,
     minLength: 1,
     maxLength: 50,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-]+$/u, // Unicode support for international names
+    pattern: /^[\p{L}\s'-]+$/u, // Unicode-aware: any-script letters (CJK, Arabic, etc.)
     message:
       'First name must contain only letters, spaces, hyphens, and apostrophes',
   },
@@ -84,14 +84,14 @@ export const contactValidationRules: Record<string, ValidationRule> = {
     required: true,
     minLength: 1,
     maxLength: 50,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-]+$/u,
+    pattern: /^[\p{L}\s'-]+$/u,
     message:
       'Last name must contain only letters, spaces, hyphens, and apostrophes',
   },
   displayName: {
     required: false,
     maxLength: 100,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-.]+$/u,
+    pattern: /^[\p{L}\s'-.]+$/u,
     message: 'Display name contains invalid characters',
   },
   email: {

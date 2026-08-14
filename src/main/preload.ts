@@ -27,7 +27,6 @@ import { versionAPI } from './preload/version';
 import { navigationAPI } from './preload/navigation';
 import { bookmarkAPI } from './preload/bookmark';
 import { gmailScanAPI } from './preload/gmailScan';
-import { macContactsAPI } from './preload/macContacts';
 import { activityAPI } from './preload/activity';
 import { provenanceAPI } from './preload/provenance';
 import { invokeAPI } from './preload/invoke';
@@ -115,6 +114,8 @@ const chatAPI = {
 contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
   system: systemAPI.system,
+  storageStats: systemAPI.storageStats,
+  resetTestState: systemAPI.resetTestState,
   invoke: invokeAPI.invoke,
   query: invokeAPI.query,
   entity: entityAPI,
@@ -130,7 +131,6 @@ contextBridge.exposeInMainWorld('kg', {
   navigation: navigationAPI, // Story 3.8: Recent and Frequent Navigation
   bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
-  macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
   activity: activityAPI, // Story 15.1: Activity Registry
   chat: chatAPI, // Story 38-1: Chat Extraction + Confirmation
   provenance: provenanceAPI, // Epic 39: Visible Provenance

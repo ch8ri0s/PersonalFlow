@@ -14,6 +14,7 @@ import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import { EntityRepository } from '../../../../repositories/EntityRepository';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
+import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 
 /**
  * Update tags request params
@@ -148,6 +149,16 @@ export function registerContactTagHandlers(
           });
         }
       }
+
+      // Live views refresh via kg:change — every write path that mutates
+      // entities must broadcast (same contract as the bulk handlers).
+      // Lowercase entityType is the renderer cache key ('contact' /
+      // 'company' — this channel accepts both taggable types).
+      broadcastKgChange({
+        entityType: contact.type.toLowerCase(),
+        operation: 'updated',
+        entityId: params.contact_id,
+      });
 
       logger.debug('Contact tags updated successfully', {
         contact_id: params.contact_id,

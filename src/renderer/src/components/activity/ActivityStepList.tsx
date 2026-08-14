@@ -9,12 +9,14 @@ import React from 'react';
 import { Loader2 } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { WORKFLOW_STAGES } from './activityConstants';
-import type { ActivityItem } from '../../hooks/activity/useActivityCenter';
+import type {
+  ActivityItem,
+  StageTimestamp,
+} from '../../hooks/activity/useActivityCenter';
 
-export interface StageTimestamp {
-  stageIndex: number;
-  completedAt: string;
-}
+// StageTimestamp is defined in useActivityCenter and re-exported here for the
+// activity components that import it from this module.
+export type { StageTimestamp };
 
 export interface ActivityStepListProps {
   activity: ActivityItem;

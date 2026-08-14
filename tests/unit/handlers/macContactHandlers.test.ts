@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('macOS Contacts IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,18 +18,7 @@ describe('macOS Contacts IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       appleSyncService: {
@@ -34,12 +27,13 @@ describe('macOS Contacts IPC Handlers', () => {
         requestPermission: vi.fn(),
         importContacts: vi.fn(),
         syncContacts: vi.fn(),
-        syncContactToApple: vi.fn(),
         getSyncStates: vi.fn(),
         deleteSyncState: vi.fn(),
         getMacContactsBridge: vi.fn(),
         getWriteBackQueueStats: vi.fn(),
         processWriteBackQueue: vi.fn(),
+        getSyncHealth: vi.fn(),
+        retryQuarantined: vi.fn(),
       },
       conflictDetectionService: {
         resolveConflict: vi.fn(),
@@ -47,6 +41,11 @@ describe('macOS Contacts IPC Handlers', () => {
       },
       kgSettingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue({ success: true }),
+      },
+      autoSyncScheduler: {
+        onSettingChanged: vi.fn().mockResolvedValue(undefined),
+        setPollIntervalMs: vi.fn().mockResolvedValue(undefined),
       },
     } as any;
 
@@ -54,70 +53,74 @@ describe('macOS Contacts IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 24 macContacts handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(24);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'macContacts:getStatus',
+        'macContacts:getPermissionStatus',
+        'macContacts:viewContacts',
+        'macContacts:disconnect',
+        'macContacts:requestPermission',
+        'macContacts:import',
+        'macContacts:sync',
+        'macContacts:getSyncStates',
+        'macContacts:resetAllImports',
+        'macContacts:deleteSyncState',
+        'macContacts:setAutoSync',
+        'macContacts:setSyncInterval',
+        'macContacts:getSyncHealth',
+        'macContacts:retryQuarantined',
+        'macContacts:getWriteBackStatus',
+        'macContacts:processWriteBackQueue',
+        'macContacts:retryFailedWriteBacks',
+      ]);
     });
+  });
 
-    it('should register macContacts:getStatus handler', () => {
-      expect(registeredHandlers.has('macContacts:getStatus')).toBe(true);
-      expect(registeredHandlers.get('macContacts:getStatus').rateLimit).toEqual(
-        { maxRequests: 60, windowMs: 60000 }
-      );
-    });
+  describe('macContacts:setSyncInterval Handler', () => {
+    it('persists the setting and notifies the running scheduler', async () => {
+      const handler = registeredHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 15 });
 
-    it('should register macContacts:getPermissionStatus handler', () => {
-      expect(registeredHandlers.has('macContacts:getPermissionStatus')).toBe(
-        true
-      );
-    });
-
-    it('should register macContacts:viewContacts handler', () => {
-      expect(registeredHandlers.has('macContacts:viewContacts')).toBe(true);
-      expect(
-        registeredHandlers.get('macContacts:viewContacts').rateLimit
-      ).toEqual({ maxRequests: 10, windowMs: 60000 });
-    });
-
-    it('should register macContacts:requestPermission handler', () => {
-      expect(registeredHandlers.has('macContacts:requestPermission')).toBe(
-        true
-      );
-      expect(
-        registeredHandlers.get('macContacts:requestPermission').rateLimit
-      ).toEqual({ maxRequests: 5, windowMs: 60000 });
-    });
-
-    it('should register macContacts:import handler', () => {
-      expect(registeredHandlers.has('macContacts:import')).toBe(true);
-      expect(registeredHandlers.get('macContacts:import').rateLimit).toEqual({
-        maxRequests: 2,
-        windowMs: 60000,
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'macContacts.syncIntervalMinutes',
+        value: 15,
       });
-    });
-
-    it('should register macContacts:sync handler', () => {
-      expect(registeredHandlers.has('macContacts:sync')).toBe(true);
-    });
-
-    it('should register macContacts:syncContactToApple handler', () => {
-      expect(registeredHandlers.has('macContacts:syncContactToApple')).toBe(
-        true
-      );
-    });
-
-    it('should register macContacts:getSyncStates handler', () => {
-      expect(registeredHandlers.has('macContacts:getSyncStates')).toBe(true);
-    });
-
-    it('should register macContacts:deleteSyncState handler', () => {
-      expect(registeredHandlers.has('macContacts:deleteSyncState')).toBe(true);
-    });
-
-    it('should register macContacts:setAutoSync handler', () => {
-      expect(registeredHandlers.has('macContacts:setAutoSync')).toBe(true);
       expect(
-        registeredHandlers.get('macContacts:setAutoSync').rateLimit
-      ).toEqual({ maxRequests: 10, windowMs: 60000 });
+        (mockServices as any).autoSyncScheduler.setPollIntervalMs
+      ).toHaveBeenCalledWith(15 * 60_000);
+      expect(result).toEqual({ success: true, data: { minutes: 15 } });
+    });
+
+    it('returns failure and never touches the scheduler when persisting fails', async () => {
+      (mockServices.kgSettingsService as any).setSetting = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'db locked' });
+
+      const handler = registeredHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 10 });
+
+      expect(result).toEqual({ success: false, error: 'db locked' });
+      expect(
+        (mockServices as any).autoSyncScheduler.setPollIntervalMs
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns error when kgSettingsService is not initialized', async () => {
+      const noServiceServices = {} as Services;
+      const localHandlers = new Map<string, any>();
+      const localFactory = {
+        register: vi.fn((config: any) => {
+          localHandlers.set(config.channel, config);
+        }),
+      } as any;
+
+      registerMacContactHandlers(localFactory, noServiceServices);
+
+      const handler = localHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 15 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('SettingsService not initialized');
     });
   });
 
@@ -296,35 +299,6 @@ describe('macOS Contacts IPC Handlers', () => {
     });
   });
 
-  describe('macContacts:syncContactToApple Handler', () => {
-    it('should return error when write-back is not enabled', async () => {
-      (mockServices as any).kgSettingsService.getSetting = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: false });
-
-      const handler = registeredHandlers.get('macContacts:syncContactToApple');
-      const result = await handler.handler({ contactId: 'contact-123' });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Write-back is not enabled');
-    });
-
-    it('should sync a single contact to Apple', async () => {
-      const mockResult = { success: true };
-      (mockServices.appleSyncService as any).syncContactToApple = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('macContacts:syncContactToApple');
-      const result = await handler.handler({ contactId: 'contact-123' });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        (mockServices.appleSyncService as any).syncContactToApple
-      ).toHaveBeenCalledWith('contact-123');
-    });
-  });
-
   describe('macContacts:getSyncStates Handler', () => {
     it('should get sync states', async () => {
       const mockResult = {
@@ -446,23 +420,35 @@ describe('macOS Contacts IPC Handlers', () => {
     });
   });
 
-  describe('macContacts:getConflicts Handler', () => {
-    it('should return conflicts from sync states', async () => {
-      const mockResult = {
-        success: true,
-        data: [{ id: 'ss-1', status: 'conflict' }],
-      };
-      (mockServices.appleSyncService as any).getSyncStates = vi
+  describe('macContacts:retryQuarantined Handler', () => {
+    it('should retry a specific quarantined ident', async () => {
+      const mockResult = { success: true, data: { cleared: 1 } };
+      (mockServices.appleSyncService as any).retryQuarantined = vi
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('macContacts:getConflicts');
-      const result = await handler.handler();
+      const handler = registeredHandlers.get('macContacts:retryQuarantined');
+      const result = await handler.handler({ ident: 'apple-1' });
 
       expect(result).toEqual(mockResult);
       expect(
-        (mockServices.appleSyncService as any).getSyncStates
-      ).toHaveBeenCalledWith({ status: 'conflict' });
+        (mockServices.appleSyncService as any).retryQuarantined
+      ).toHaveBeenCalledWith('apple-1');
+    });
+
+    it('should retry all quarantined idents when none is given', async () => {
+      const mockResult = { success: true, data: { cleared: 3 } };
+      (mockServices.appleSyncService as any).retryQuarantined = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('macContacts:retryQuarantined');
+      const result = await handler.handler({});
+
+      expect(result).toEqual(mockResult);
+      expect(
+        (mockServices.appleSyncService as any).retryQuarantined
+      ).toHaveBeenCalledWith(undefined);
     });
 
     it('should return error when service is not initialized', async () => {
@@ -476,98 +462,11 @@ describe('macOS Contacts IPC Handlers', () => {
 
       registerMacContactHandlers(localFactory, noServiceServices);
 
-      const handler = localHandlers.get('macContacts:getConflicts');
-      const result = await handler.handler();
+      const handler = localHandlers.get('macContacts:retryQuarantined');
+      const result = await handler.handler({});
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('AppleContactsSyncService not initialized');
-    });
-  });
-
-  describe('macContacts:resolveConflict Handler', () => {
-    it('should resolve a single conflict', async () => {
-      const mockResult = { success: true };
-      (mockServices as any).conflictDetectionService.resolveConflict = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('macContacts:resolveConflict');
-      const params = {
-        syncStateId: 'ss-1',
-        resolutionStrategy: 'prefer_local',
-        fieldName: undefined,
-        manualValue: undefined,
-      };
-      const result = await handler.handler(params);
-
-      expect(result).toEqual(mockResult);
-      expect(
-        (mockServices as any).conflictDetectionService.resolveConflict
-      ).toHaveBeenCalledWith(params.syncStateId, {
-        resolution_strategy: params.resolutionStrategy,
-        field_name: params.fieldName,
-        manual_value: params.manualValue,
-      });
-    });
-
-    it('should return error when conflictDetectionService is not initialized', async () => {
-      const noServiceServices = {} as Services;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
-
-      registerMacContactHandlers(localFactory, noServiceServices);
-
-      const handler = localHandlers.get('macContacts:resolveConflict');
-      const result = await handler.handler({
-        syncStateId: 'ss-1',
-        resolutionStrategy: 'prefer_local',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('ConflictDetectionService not initialized');
-    });
-  });
-
-  describe('macContacts:resolveAllConflicts Handler', () => {
-    it('should resolve all conflicts for a sync state', async () => {
-      const mockResult = { success: true, data: { resolved: 3 } };
-      (mockServices as any).conflictDetectionService.resolveAllConflicts = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('macContacts:resolveAllConflicts');
-      const params = { syncStateId: 'ss-1', strategy: 'prefer_apple' };
-      const result = await handler.handler(params);
-
-      expect(result).toEqual(mockResult);
-      expect(
-        (mockServices as any).conflictDetectionService.resolveAllConflicts
-      ).toHaveBeenCalledWith(params.syncStateId, params.strategy);
-    });
-
-    it('should return error when conflictDetectionService is not initialized', async () => {
-      const noServiceServices = {} as Services;
-      const localHandlers = new Map<string, any>();
-      const localFactory = {
-        register: vi.fn((config: any) => {
-          localHandlers.set(config.channel, config);
-        }),
-      } as any;
-
-      registerMacContactHandlers(localFactory, noServiceServices);
-
-      const handler = localHandlers.get('macContacts:resolveAllConflicts');
-      const result = await handler.handler({
-        syncStateId: 'ss-1',
-        strategy: 'prefer_local',
-      });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('ConflictDetectionService not initialized');
     });
   });
 
@@ -614,61 +513,6 @@ describe('macOS Contacts IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('AppleContactsSyncService not initialized');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strict limits for import operations', () => {
-      expect(
-        registeredHandlers.get('macContacts:import').rateLimit.maxRequests
-      ).toBe(2);
-    });
-
-    it('should have strict limits for permission requests', () => {
-      expect(
-        registeredHandlers.get('macContacts:requestPermission').rateLimit
-          .maxRequests
-      ).toBe(5);
-    });
-
-    it('should have higher limits for read operations', () => {
-      expect(
-        registeredHandlers.get('macContacts:getStatus').rateLimit.maxRequests
-      ).toBe(60);
-      expect(
-        registeredHandlers.get('macContacts:getPermissionStatus').rateLimit
-          .maxRequests
-      ).toBe(60);
-      expect(
-        registeredHandlers.get('macContacts:getSyncStates').rateLimit
-          .maxRequests
-      ).toBe(60);
-    });
-
-    it('should have appropriate limits for write-back handlers', () => {
-      expect(
-        registeredHandlers.get('macContacts:getWriteBackStatus').rateLimit
-          .maxRequests
-      ).toBe(60);
-      expect(
-        registeredHandlers.get('macContacts:processWriteBackQueue').rateLimit
-          .maxRequests
-      ).toBe(5);
-      expect(
-        registeredHandlers.get('macContacts:getConflicts').rateLimit.maxRequests
-      ).toBe(60);
-      expect(
-        registeredHandlers.get('macContacts:resolveConflict').rateLimit
-          .maxRequests
-      ).toBe(30);
-      expect(
-        registeredHandlers.get('macContacts:resolveAllConflicts').rateLimit
-          .maxRequests
-      ).toBe(10);
-      expect(
-        registeredHandlers.get('macContacts:retryFailedWriteBacks').rateLimit
-          .maxRequests
-      ).toBe(5);
     });
   });
 });

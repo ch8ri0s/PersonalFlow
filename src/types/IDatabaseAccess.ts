@@ -52,6 +52,13 @@ export interface IDatabaseAccess {
   run(sql: string, params?: any[]): Promise<BetterSqlite3.RunResult>;
 
   /**
+   * Execute one or more SQL statements with no result set (DDL / batch).
+   * Unlike prepare()/run(), this accepts multiple statements in a single
+   * string — the canonical path for on-demand schema creation.
+   */
+  exec(sql: string): void;
+
+  /**
    * Execute a synchronous callback within a transaction boundary.
    * Commits on success, rolls back on any thrown error.
    */

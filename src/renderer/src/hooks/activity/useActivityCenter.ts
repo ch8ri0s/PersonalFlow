@@ -9,13 +9,15 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useToast } from '../app/useToast';
-import type { StageTimestamp } from '../../components/activity/ActivityStepList';
 import { useServiceReadiness } from '../app/useServiceReadiness';
 import { activityDirectClient } from '../../ipc/clients';
 
 // ── Frontend Types (camelCase) ──────────────────────────────────────────────
 
-export type { StageTimestamp };
+export interface StageTimestamp {
+  stageIndex: number;
+  completedAt: string;
+}
 
 export type NotificationTier = 'silent' | 'toast' | 'persistent';
 

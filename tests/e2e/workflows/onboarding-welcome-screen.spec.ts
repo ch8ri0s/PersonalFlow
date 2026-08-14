@@ -18,7 +18,7 @@
  *    from "Add Your First Contact" to "Add Contacts Manually"; the testid is
  *    the stable anchor and matches the LinkedIn-path locator strategy)
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test.describe('Onboarding Welcome screen @regression @workflows @onboarding', () => {
   test('welcome screen renders and offers Gmail, LinkedIn, and Manual onboarding path choices', async ({

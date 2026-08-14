@@ -81,6 +81,22 @@ function createTestDatabase(): Database.Database {
 function createMockDatabaseService(db: Database.Database): any {
   return {
     db,
+    // Canonical IDatabaseAccess accessors backed by the real :memory: db, so
+    // services routing through run()/get()/all() (e.g. SuggestionBlocklistService)
+    // hit the database instead of an undefined method.
+    get: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).get(...params)
+        : db.prepare(sql).get(),
+    all: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).all(...params)
+        : db.prepare(sql).all(),
+    run: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).run(...params)
+        : db.prepare(sql).run(),
+    prepare: (sql: string) => db.prepare(sql),
     isConnected: () => true,
     initialize: vi.fn().mockResolvedValue(undefined),
     dbGet: vi.fn().mockResolvedValue({ '1': 1 }),

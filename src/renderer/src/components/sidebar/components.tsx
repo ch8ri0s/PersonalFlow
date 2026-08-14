@@ -9,7 +9,14 @@ import {
   Copy,
   Lightbulb,
   Bookmark,
+  ShieldAlert,
 } from 'lucide-react';
+import {
+  tid,
+  type NavEntityType,
+  type NavSection,
+  type NavItem,
+} from './navShared';
 
 /**
  * Stripe-style layered shadow: tight edge + soft diffuse glow.
@@ -43,34 +50,12 @@ export function useDarkModeShadow(): string {
   return shadow;
 }
 
-/** Helper to generate test IDs with prefix */
-export const tid = (
-  prefix: string | undefined,
-  suffix: string,
-  fallbackPrefix: string
-): string => (prefix ? `${prefix}-${suffix}` : `${fallbackPrefix}-${suffix}`);
-
-/** Entity type for tinting active states */
-export type NavEntityType =
-  | 'contact'
-  | 'company'
-  | 'email'
-  | 'meeting'
-  | 'note';
-
-/** Section for grouping nav items */
-export type NavSection = 'views' | 'smartLists' | 'bottom';
-
-export interface NavItem {
-  path: string;
-  label: string;
-  icon: React.ReactNode;
-  badge?: number;
-  entityType?: NavEntityType;
-  section: NavSection;
-  /** Custom click handler — bypasses normal Link navigation */
-  onClick?: () => void;
-}
+// tid, NavEntityType, NavSection and NavItem now live in ./navShared (leaf) so
+// NavComponents can import them without importing this module (which re-exports
+// NavComponents) — breaking a runtime import cycle. Re-exported here to preserve
+// the public surface for existing consumers of ./components.
+export { tid };
+export type { NavEntityType, NavSection, NavItem };
 
 /** Entity-type accent colors for the left bar and tinted backgrounds */
 export const ENTITY_ACCENT_COLORS: Record<NavEntityType, string> = {
@@ -124,6 +109,14 @@ export function buildNavItems(
       label: tNavigation('suggestions'),
       icon: <Lightbulb size={16} />,
       entityType: 'email',
+      section: 'smartLists',
+    },
+    {
+      // Story 55.3: stalest-contacts re-check queue.
+      path: '/recheck-queue',
+      label: tNavigation('recheckQueue'),
+      icon: <ShieldAlert size={16} />,
+      entityType: 'contact',
       section: 'smartLists',
     },
     {

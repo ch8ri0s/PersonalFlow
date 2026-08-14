@@ -8,8 +8,11 @@
  *   1. Load cursor from `CalendarSyncStateStore` (null = first sync).
  *   2. Call `connector.pullEvents(...)`.
  *   3. For each event: upsert a Meeting entity; link matched attendees as
- *      `participated_in` relations; store unmatched/ambiguous attendees on
- *      the Meeting properties. Soft-delete when the event is cancelled.
+ *      `participated_in` relations in the canonical Contact -> Meeting
+ *      direction (contact = from_entity_id, meeting = to_entity_id — the
+ *      direction every cache/rebuild consumer expects, see #589); store
+ *      unmatched/ambiguous attendees on the Meeting properties. Soft-delete
+ *      when the event is cancelled.
  *   4. On success: persist `nextCursor` via the store.
  *   5. On failure: record the error via the store (keeping the prior cursor
  *      intact) and re-throw so the caller can back off.
@@ -33,6 +36,8 @@ import {
   MEETING_ATTENDED_BY_RELATION,
   type MeetingProperties,
 } from './meetingEntity';
+import type { InteractionRecorderLike } from '../../repositories/ContactInteractionRepository.types';
+import { logger } from '../../utils/logger';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -44,6 +49,13 @@ export interface CalendarSyncServiceDeps {
   searchService: SearchService;
   syncStateStore: CalendarSyncStateStore;
   connector: ICalendarConnector;
+  /**
+   * Story 55.4 — optional interaction store. When present, each linked
+   * attendee-contact records a `('calendar','meeting')` interaction alongside
+   * (and independent of) the existing `participated_in` relation write. Absent
+   * in pre-55.4 wiring, leaving the relation-only behavior unchanged.
+   */
+  interactionRepo?: InteractionRecorderLike;
 }
 
 export interface SyncCalendarOptions {
@@ -161,14 +173,15 @@ export class CalendarSyncService {
     });
 
     // Merge attendee-linker output into the Meeting's properties so the
-    // unmatched / ambiguous lists round-trip on re-sync.
-    const properties: MeetingProperties = { ...meetingInput.properties };
-    if (linkResult.unmatched.length > 0) {
-      properties.unmatchedAttendees = linkResult.unmatched;
-    }
-    if (Object.keys(linkResult.ambiguous).length > 0) {
-      properties.ambiguousAttendees = linkResult.ambiguous;
-    }
+    // unmatched / ambiguous lists round-trip on re-sync. Both keys are ALWAYS
+    // written (empty when nothing is pending): EntityUpdateService merges
+    // properties and retains absent keys, so omitting an emptied list would
+    // leave stale entries behind forever once attendees get matched.
+    const properties: MeetingProperties = {
+      ...meetingInput.properties,
+      unmatchedAttendees: linkResult.unmatched,
+      ambiguousAttendees: linkResult.ambiguous,
+    };
 
     // Upsert the Meeting.
     let meetingId: string;
@@ -195,7 +208,12 @@ export class CalendarSyncService {
     }
 
     // Link matched attendees via participated_in relations, skipping ones
-    // that already exist so re-syncs don't create duplicates.
+    // that already exist so re-syncs don't create duplicates. Canonical
+    // direction is Contact -> Meeting (#589): the contact-list cache rebuild,
+    // trigger 12b (migration 20260609000000), and
+    // EntityCacheService.recalculateActivityFields all expect the contact on
+    // the from side — writing Meeting -> Contact left last_interaction_date
+    // and meeting_count permanently empty.
     for (const link of linkResult.linked) {
       const alreadyLinked = await this.participatedRelationExists(
         meetingId,
@@ -204,8 +222,8 @@ export class CalendarSyncService {
       if (alreadyLinked) continue;
 
       await this.deps.relationshipService.createRelation({
-        from: meetingId,
-        to: link.contactEntityId,
+        from: link.contactEntityId,
+        to: meetingId,
         type: MEETING_ATTENDED_BY_RELATION,
         properties: {
           ...(link.responseStatus
@@ -216,6 +234,46 @@ export class CalendarSyncService {
         source: meetingInput.source,
       });
       outcome.attendeesLinked += 1;
+    }
+
+    this.recordAttendeeInteractions(event, linkResult.linked);
+  }
+
+  /**
+   * Story 55.4 — record a `('calendar','meeting')` interaction per linked
+   * attendee-contact, reusing the attendee-link results already computed for
+   * `participated_in`. Intentionally independent of that relation's idempotency
+   * guard: interactions dedup on `(contact_id, source, source_ref)` via
+   * ON CONFLICT DO NOTHING, so every linked attendee is recorded on every pass
+   * and re-syncs are no-ops — even for attendees whose relation already
+   * existed. `event.startAt` is the meeting timestamp; `event.externalId` the
+   * stable idempotency ref. No-op when no interaction store is wired.
+   */
+  private recordAttendeeInteractions(
+    event: CalendarEvent,
+    linked: Array<{ contactEntityId: string }>
+  ): void {
+    const repo = this.deps.interactionRepo;
+    if (!repo) return;
+    for (const link of linked) {
+      // Best-effort enrichment folded into the primary calendar pass: a
+      // transient DB error recording ONE interaction must not abort the
+      // remaining attendees/events. Log and continue.
+      try {
+        repo.recordInteraction({
+          contact_id: link.contactEntityId,
+          source: 'calendar',
+          interaction_type: 'meeting',
+          occurred_at: event.startAt,
+          source_ref: event.externalId,
+        });
+      } catch (error) {
+        logger.warn('CalendarSyncService: interaction recording failed', {
+          externalId: event.externalId,
+          contactId: link.contactEntityId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 
@@ -242,8 +300,9 @@ export class CalendarSyncService {
 
   /**
    * Check whether a `participated_in` relation already exists between a
-   * given Meeting and Contact. Falls back to `queryRelations` because
-   * `relationExists` is optional on the narrow type used by unit tests.
+   * given Contact and Meeting (canonical Contact -> Meeting direction).
+   * Falls back to `queryRelations` because `relationExists` is optional on
+   * the narrow type used by unit tests.
    */
   private async participatedRelationExists(
     meetingId: string,
@@ -265,15 +324,15 @@ export class CalendarSyncService {
     };
     if (typeof (rs as RSWithExists).relationExists === 'function') {
       const probe = await (rs as RSWithExists).relationExists(
-        meetingId,
         contactId,
+        meetingId,
         MEETING_ATTENDED_BY_RELATION
       );
       return probe.success === true && probe.data === true;
     }
     const result = await rs.queryRelations({
-      from_entity_id: meetingId,
-      to_entity_id: contactId,
+      from_entity_id: contactId,
+      to_entity_id: meetingId,
       relation_type: MEETING_ATTENDED_BY_RELATION,
       is_current: true,
     });

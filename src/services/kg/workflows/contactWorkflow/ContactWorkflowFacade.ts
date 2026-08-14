@@ -18,7 +18,7 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import { logger } from '../../../../utils/logger';
 import type { NoteFileService } from '../../NoteFileService';
@@ -32,16 +32,38 @@ import type {
 import { ContactCreationWorkflow } from './creation/ContactCreationWorkflow';
 import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
+import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
+import { buildCreateSourceRecordInput } from './sourceRecordTap';
+import { BlockingKeyRepository } from '../../../../repositories/BlockingKeyRepository';
+import { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
+import { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
+import { SurvivorshipService } from '../survivorship/SurvivorshipService';
 
 export class ContactWorkflowFacade extends BaseService {
   private readonly creationWorkflow: ContactCreationWorkflow;
   private readonly updateWorkflow: ContactUpdateWorkflow;
   private readonly noteWorkflow: ContactNoteWorkflow;
   private readonly validationService: ContactWorkflowFacadeServices['validationService'];
+  /** Story 52.1 Phase B: raw source-record tap for create-path writes. */
+  private readonly sourceRecordRepo: ContactSourceRecordRepository;
+  /** Story 52.3 Phase B: indexed blocking-key population tap for create-path writes. */
+  private readonly blockingKeyService: BlockingKeyService;
+  /** Story 52.5 Phase B: provenance-on-write tap for create-path writes. */
+  private readonly fieldProvenanceRepo: FieldProvenanceRepository;
+  private readonly fieldPinRepo: FieldPinRepository;
+  private readonly survivorshipService: SurvivorshipService;
 
   constructor(services: ContactWorkflowFacadeServices) {
     super('ContactWorkflowService', services.db as any);
     this.validationService = services.validationService;
+    this.sourceRecordRepo = new ContactSourceRecordRepository(services.db);
+    this.blockingKeyService = new BlockingKeyService({
+      repo: new BlockingKeyRepository(services.db),
+    });
+    this.fieldProvenanceRepo = new FieldProvenanceRepository(services.db);
+    this.fieldPinRepo = new FieldPinRepository(services.db);
+    this.survivorshipService = new SurvivorshipService();
 
     this.creationWorkflow = new ContactCreationWorkflow({
       entityService: services.entityService,
@@ -52,6 +74,7 @@ export class ContactWorkflowFacade extends BaseService {
       opikService: services.opikService,
       dedupeKeyService: services.dedupeKeyService,
       duplicateDetectionService: services.duplicateDetectionService,
+      unifiedMatcher: services.unifiedMatcher,
     });
 
     this.updateWorkflow = new ContactUpdateWorkflow({
@@ -89,20 +112,149 @@ export class ContactWorkflowFacade extends BaseService {
   /**
    * Create a contact with advanced workflow capabilities
    */
-  createContact(
+  async createContact(
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>> {
-    return this.creationWorkflow.createContact(options);
+    const result = await this.creationWorkflow.createContact(options);
+
+    // Story 52.1 Phase B: additive side-effect tap into the raw
+    // source-record layer. Never runs for check_only (no entity was
+    // written) and never mutates `result` — a raw-layer hiccup must not
+    // break contact creation (AC6).
+    if (result.success && result.data?.contact?.id && !options.check_only) {
+      this.recordCreateSourceRecord(
+        result.data.contact.id,
+        options.contact_data
+      );
+      this.recordBlockingKeys(result.data.contact.id, options.contact_data);
+    }
+
+    return result;
+  }
+
+  /**
+   * Best-effort tap: record the connector's raw payload for a newly
+   * created contact, then delegate to `recordFieldProvenance` (Story 52.5
+   * Phase B) so the raw record and its provenance rows are decided
+   * together. Swallows all errors — a source-record write failure must
+   * never surface to the caller of `createContact`. When the source-record
+   * write itself fails (or is a no-op because the source doesn't map to a
+   * known connector), the provenance write is skipped entirely.
+   */
+  private recordCreateSourceRecord(
+    contactId: string,
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): void {
+    try {
+      const built = buildCreateSourceRecordInput(
+        contactId,
+        contactData,
+        Date.now()
+      );
+      if (!built) return;
+      this.sourceRecordRepo.upsert(built.input, built.connector);
+    } catch (error) {
+      logger.warn(
+        'ContactWorkflowFacade.createContact: source record write failed',
+        {
+          contactId,
+          error: (error as Error).message,
+        }
+      );
+      return;
+    }
+    this.recordFieldProvenance(contactId, contactData);
+  }
+
+  /**
+   * Best-effort tap: record `entity_field_provenance` rows for a newly
+   * created contact from its raw `contact_source_records` set (Story 52.5
+   * Phase B, AC4/AC5). Never throws — swallows all errors so a
+   * provenance-write hiccup never breaks contact creation.
+   */
+  private recordFieldProvenance(
+    contactId: string,
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): void {
+    try {
+      const records = this.sourceRecordRepo.getByEntity(contactId);
+      // Include pins so a pinned field's provenance names the pinned source,
+      // not the un-pinned winner (Story 52.5 review, AC4).
+      const pins = this.fieldPinRepo.getByEntity(contactId);
+      const { provenance } = this.survivorshipService.computeGoldenView(
+        contactId,
+        records,
+        {
+          existingProperties: contactData as Record<string, unknown>,
+          pins,
+        }
+      );
+      this.fieldProvenanceRepo.upsertBatch(
+        contactId,
+        provenance.map((p) => ({
+          field: p.field,
+          source: p.source,
+          confidence: p.confidence,
+          set_at: p.setAt,
+        }))
+      );
+    } catch (error) {
+      logger.warn(
+        'ContactWorkflowFacade.createContact: field provenance write failed',
+        {
+          contactId,
+          error: (error as Error).message,
+        }
+      );
+    }
+  }
+
+  /**
+   * Best-effort tap: populate indexed blocking keys for a newly created
+   * contact so dedup candidate generation can find it via `idx_cbk_*`
+   * lookups. Swallows all errors — a blocking-key write failure must never
+   * surface to the caller of `createContact`.
+   */
+  private recordBlockingKeys(
+    contactId: string,
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): void {
+    try {
+      this.blockingKeyService.upsertForEntity(contactId, contactData);
+    } catch (error) {
+      logger.warn(
+        'ContactWorkflowFacade.createContact: blocking-key write failed',
+        {
+          contactId,
+          error: (error as Error).message,
+        }
+      );
+    }
   }
 
   /**
    * Update contact with emails, phones, and video accounts atomically
    */
-  updateContact(
+  async updateContact(
     contactId: string,
     options: ContactUpdateOptions
   ): Promise<ServiceResult<ContactUpdateResult>> {
-    return this.updateWorkflow.updateContact(contactId, options);
+    const result = await this.updateWorkflow.updateContact(contactId, options);
+
+    // Story 52.5 review: a re-capture of an existing contact (e.g. a LinkedIn
+    // re-capture) routes through updateContact, not createContact, and
+    // previously wrote no source record or provenance. Record the connector's
+    // raw payload + provenance here too. Reuses the create tap (an upsert, so
+    // idempotent). No-ops when the update carries no connector-mapped source;
+    // never throws (the tap swallows its own errors).
+    if (result.success && options.contact_data) {
+      this.recordCreateSourceRecord(
+        contactId,
+        options.contact_data as ContactCreationWorkflowOptions['contact_data']
+      );
+    }
+
+    return result;
   }
 
   /**

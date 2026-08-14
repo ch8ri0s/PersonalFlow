@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
+import type { PathResult } from '../SearchService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { EntityRepository } from '../../../repositories/EntityRepository';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 import {
-  DegreeConnectionHelper,
+  GraphConnectionRepository,
   type ConnectionDegreeStats,
   type DegreeConnection,
   type DegreeConnectionResult,
   type DegreeConnectionOptions,
-} from './helpers/DegreeConnectionHelper';
+} from '../../../repositories/GraphConnectionRepository';
 
 // Re-export types from helper for backwards compatibility
 export type {
@@ -26,11 +27,9 @@ export type {
 /**
  * Path finding result type
  */
-export interface PathResult {
-  path: string[];
-  relations: Relation[];
-  found: boolean;
-}
+// PathResult is defined in SearchService.types (canonical leaf home) and
+// re-exported here for backward compatibility.
+export type { PathResult };
 
 /**
  * Cache configuration constants
@@ -165,7 +164,7 @@ export interface EntityNetwork {
  * - Leverages existing database indexes for optimal query performance
  */
 export class NetworkSearchService extends BaseService {
-  private degreeHelper: DegreeConnectionHelper | null = null;
+  private graphConnectionRepo: GraphConnectionRepository | null = null;
   private pathCache: PathCache;
   private entityRepo: EntityRepository | null = null;
   private relationRepo: RelationRepository | null = null;
@@ -178,7 +177,7 @@ export class NetworkSearchService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     const db = this.db as any;
-    this.degreeHelper = new DegreeConnectionHelper(db);
+    this.graphConnectionRepo = new GraphConnectionRepository(db);
     this.entityRepo = new EntityRepository(db);
     this.relationRepo = new RelationRepository(db);
   }
@@ -205,11 +204,11 @@ export class NetworkSearchService extends BaseService {
     return this.pathCache.getStats();
   }
 
-  private getDegreeHelper(): DegreeConnectionHelper {
-    if (!this.degreeHelper) {
-      this.degreeHelper = new DegreeConnectionHelper(this.db as any);
+  private getGraphConnectionRepo(): GraphConnectionRepository {
+    if (!this.graphConnectionRepo) {
+      this.graphConnectionRepo = new GraphConnectionRepository(this.db as any);
     }
-    return this.degreeHelper;
+    return this.graphConnectionRepo;
   }
 
   private getEntityRepo(): EntityRepository {
@@ -251,8 +250,7 @@ export class NetworkSearchService extends BaseService {
         );
 
         return {
-          // Cast repo Entity to service Entity — structurally compatible
-          central_entity: centralEntity as unknown as Entity,
+          central_entity: centralEntity,
           connected_entities: connectedEntities,
           relations,
           depth,
@@ -359,17 +357,16 @@ export class NetworkSearchService extends BaseService {
     // Batch-fetch all new entities via EntityRepository
     if (newEntityIds.length > 0) {
       const entities = this.getEntityRepo().batchGetByIds(newEntityIds);
-      connectedEntities.push(...(entities as unknown as Entity[]));
+      connectedEntities.push(...entities);
     }
   }
 
   /**
-   * Get network statistics for an entity
+   * Get network statistics for an entity.
    *
-   * TODO: Migrate raw DB queries to a dedicated NetworkRepository.
-   * - Degree stats query counts bidirectional relations grouped by type,
-   *   which differs from RelationRepository.getRelationshipStats() (outgoing-only by type).
-   * - Second-degree CTE is a complex self-join that has no existing repo method.
+   * Bidirectional depth-1 counts (grouped by type) and the second-degree
+   * self-join CTE are owned by RelationStatsRepository and reached through
+   * the RelationRepository facade — no direct DB access here.
    */
   async getNetworkStats(entityId: string): Promise<
     ServiceResult<{
@@ -382,18 +379,8 @@ export class NetworkSearchService extends BaseService {
     return safeExecute(
       async () => {
         // Get direct connections (depth 1) — bidirectional grouped by type
-        // Cannot use RelationRepository.getRelationshipStats() as it only counts outgoing by type
-        const directRelationsSql = `
-          SELECT relation_type, COUNT(*) as count
-          FROM relations
-          WHERE (from_entity_id = ? OR to_entity_id = ?)
-            AND is_current = 1
-          GROUP BY relation_type
-        `;
-        const directRelations = this.db!.db.prepare(directRelationsSql).all(
-          entityId,
-          entityId
-        ) as any[];
+        const directRelations =
+          this.getRelationRepo().getBidirectionalCountByType(entityId);
 
         const connectionsByType: Record<string, number> = {};
         let depth1Count = 0;
@@ -404,37 +391,14 @@ export class NetworkSearchService extends BaseService {
         }
 
         // Get second-degree connections (depth 2) — complex self-join CTE
-        // No existing repository method for this query
-        const secondDegreeSql = `
-          SELECT COUNT(DISTINCT CASE
-            WHEN r2.from_entity_id = r1.to_entity_id THEN r2.to_entity_id
-            WHEN r2.to_entity_id = r1.to_entity_id THEN r2.from_entity_id
-            WHEN r2.from_entity_id = r1.from_entity_id THEN r2.to_entity_id
-            WHEN r2.to_entity_id = r1.from_entity_id THEN r2.from_entity_id
-          END) as depth2_count
-          FROM relations r1
-          JOIN relations r2 ON (
-            (r1.to_entity_id = r2.from_entity_id OR r1.to_entity_id = r2.to_entity_id) OR
-            (r1.from_entity_id = r2.from_entity_id OR r1.from_entity_id = r2.to_entity_id)
-          )
-          WHERE (r1.from_entity_id = ? OR r1.to_entity_id = ?)
-            AND r1.is_current = 1
-            AND r2.is_current = 1
-            AND r2.from_entity_id != ?
-            AND r2.to_entity_id != ?
-        `;
-        const secondDegreeResult = this.db!.db.prepare(secondDegreeSql).get(
-          entityId,
-          entityId,
-          entityId,
-          entityId
-        ) as any;
+        const depth2Count =
+          this.getRelationRepo().getSecondDegreeConnectionCount(entityId);
 
         return {
           totalConnections: depth1Count,
           connectionsByType,
           depth1Count,
-          depth2Count: secondDegreeResult?.depth2_count || 0,
+          depth2Count,
         };
       },
       {
@@ -680,7 +644,7 @@ export class NetworkSearchService extends BaseService {
     entityId: string
   ): Promise<ServiceResult<ConnectionDegreeStats>> {
     return safeExecute(
-      async () => this.getDegreeHelper().getDegreeStats(entityId),
+      async () => this.getGraphConnectionRepo().getDegreeStats(entityId),
       { service: this.serviceName, operation: 'getConnectionDegrees' }
     );
   }
@@ -697,7 +661,7 @@ export class NetworkSearchService extends BaseService {
     return safeExecute(
       async () => {
         const { limit, offset } = options;
-        const helper = this.getDegreeHelper();
+        const helper = this.getGraphConnectionRepo();
         return degree === 2
           ? helper.getSecondDegreeConnections(entityId, limit, offset)
           : helper.getThirdDegreeConnections(entityId, limit, offset);

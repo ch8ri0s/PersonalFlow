@@ -9,7 +9,7 @@
  * the outer `TransformersFacade` exposes the BaseService initialize() guard
  * for race-safe public access.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { TransformersConfig } from '../TransformersFacade.types';
 

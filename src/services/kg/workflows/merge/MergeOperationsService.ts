@@ -4,9 +4,8 @@
  * Handles property merging and relationship transfer operations
  */
 
-import { logger } from '../../../../utils/logger';
 import type { Entity } from '../../EntityService.types';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { RelationMergeResult } from '../../../../types/merge';
 
 /**
@@ -159,57 +158,66 @@ export class MergeOperationsService {
   ): Promise<number> {
     let transferCount = 0;
 
-    try {
-      // Get all relations where source entity is involved (both directions)
-      const relationsResult = await this.relationshipService.getEntityRelations(
-        sourceEntityId,
-        'both'
+    // Failures below must throw so the enclosing merge transaction rolls
+    // back: catching and continuing here used to delete the original
+    // relation even when re-creating it on the target had failed,
+    // permanently losing the relation while the merge still committed.
+    const relationsResult = await this.relationshipService.getEntityRelations(
+      sourceEntityId,
+      'both'
+    );
+
+    if (!relationsResult.success) {
+      throw new Error(
+        `Failed to load relations of ${sourceEntityId} for merge: ${relationsResult.error ?? 'unknown error'}`
+      );
+    }
+
+    const relations = relationsResult.data ?? [];
+
+    // Transfer relations
+    for (const relation of relations) {
+      // Determine if this is an outgoing or incoming relation
+      const isOutgoing = relation.from_entity_id === sourceEntityId;
+      const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
+      const newToId = isOutgoing ? relation.to_entity_id : targetEntityId;
+
+      // Check if relation already exists
+      const existsResult = await this.relationshipService.relationExists(
+        newFromId,
+        newToId,
+        relation.relation_type
       );
 
-      if (!relationsResult.data) {
-        return 0;
-      }
+      if (!existsResult.data) {
+        // Create new relation with target entity
+        const newRelationResult =
+          await this.relationshipService.createRelation({
+            from: newFromId,
+            to: newToId,
+            type: relation.relation_type,
+            properties: relation.properties,
+            userId,
+          });
 
-      const relations = relationsResult.data;
-
-      // Transfer relations
-      for (const relation of relations) {
-        // Determine if this is an outgoing or incoming relation
-        const isOutgoing = relation.from_entity_id === sourceEntityId;
-        const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
-        const newToId = isOutgoing ? relation.to_entity_id : targetEntityId;
-
-        // Check if relation already exists
-        const existsResult = await this.relationshipService.relationExists(
-          newFromId,
-          newToId,
-          relation.relation_type
-        );
-
-        if (!existsResult.data) {
-          // Create new relation with target entity
-          const newRelationResult =
-            await this.relationshipService.createRelation({
-              from: newFromId,
-              to: newToId,
-              type: relation.relation_type,
-              properties: relation.properties,
-              userId,
-            });
-
-          if (newRelationResult.data) {
-            transferCount++;
-          }
+        if (!newRelationResult.success || !newRelationResult.data) {
+          throw new Error(
+            `Failed to transfer relation ${relation.id} (${newFromId} -[${relation.relation_type}]-> ${newToId}) during merge: ${newRelationResult.error ?? 'unknown error'}`
+          );
         }
 
-        // Delete original relation
-        await this.relationshipService.deleteRelation(relation.id);
+        transferCount++;
       }
-    } catch (error) {
-      logger.error(
-        `Error transferring relations from ${sourceEntityId} to ${targetEntityId}:`,
-        error as Error
+
+      // Delete the original only once the target side is guaranteed to exist
+      const deleteResult = await this.relationshipService.deleteRelation(
+        relation.id
       );
+      if (!deleteResult.success) {
+        throw new Error(
+          `Failed to delete original relation ${relation.id} during merge: ${deleteResult.error ?? 'unknown error'}`
+        );
+      }
     }
 
     return transferCount;
@@ -244,31 +252,23 @@ export class MergeOperationsService {
       deleted_meeting_ids: [],
     };
 
-    try {
-      const existingSets = await this.getExistingRepRelations(representativeId);
+    // Failures propagate as throws so the caller's merge transaction rolls
+    // back — converting them to a failure result here let the caller (which
+    // only reads `.data`) commit a partial merge silently.
+    const existingSets = await this.getExistingRepRelations(representativeId);
 
-      for (const duplicateId of duplicateIds) {
-        await this.processDuplicateRelations({
-          duplicateId,
-          representativeId,
-          selectedEmailIds,
-          selectedPhoneIds,
-          existingSets,
-          result,
-        });
-      }
-
-      return { success: true, data: result };
-    } catch (error) {
-      logger.error(
-        `Error merging relations selectively for ${representativeId}:`,
-        error as Error
-      );
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
+    for (const duplicateId of duplicateIds) {
+      await this.processDuplicateRelations({
+        duplicateId,
+        representativeId,
+        selectedEmailIds,
+        selectedPhoneIds,
+        existingSets,
+        result,
+      });
     }
+
+    return { success: true, data: result };
   }
 
   /**
@@ -392,20 +392,29 @@ export class MergeOperationsService {
         properties,
       });
 
-      if (createResult.data) {
-        result.transferred_count++;
-        existingSet.add(toEntityId); // Prevent duplicates within same merge
+      if (!createResult.success || !createResult.data) {
+        throw new Error(
+          `Failed to transfer relation ${id} (${representativeId} -[${relation_type}]-> ${toEntityId}) during merge: ${createResult.error ?? 'unknown error'}`
+        );
+      }
 
-        if (isEmail) {
-          result.transferred_email_ids.push(toEntityId);
-        } else {
-          result.transferred_phone_ids.push(toEntityId);
-        }
+      result.transferred_count++;
+      existingSet.add(toEntityId); // Prevent duplicates within same merge
+
+      if (isEmail) {
+        result.transferred_email_ids.push(toEntityId);
+      } else {
+        result.transferred_phone_ids.push(toEntityId);
       }
     }
 
-    // Delete the original relation from duplicate
-    await this.relationshipService.deleteRelation(id);
+    // Delete the original only once the representative side is guaranteed
+    const deleteResult = await this.relationshipService.deleteRelation(id);
+    if (!deleteResult.success) {
+      throw new Error(
+        `Failed to delete original relation ${id} during merge: ${deleteResult.error ?? 'unknown error'}`
+      );
+    }
   }
 
   /**
@@ -416,7 +425,14 @@ export class MergeOperationsService {
     isEmail: boolean,
     result: RelationMergeResult
   ): Promise<void> {
-    await this.relationshipService.deleteRelation(relation.id);
+    const deleteResult = await this.relationshipService.deleteRelation(
+      relation.id
+    );
+    if (!deleteResult.success) {
+      throw new Error(
+        `Failed to delete unselected relation ${relation.id} during merge: ${deleteResult.error ?? 'unknown error'}`
+      );
+    }
     result.deleted_count++;
 
     if (isEmail) {

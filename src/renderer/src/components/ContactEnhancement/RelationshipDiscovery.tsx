@@ -2,24 +2,12 @@
 import React from 'react';
 import { RelationshipHeader } from './components/RelationshipHeader';
 import { RelationshipItem } from './components/RelationshipItem';
+import type { Relationship } from './RelationshipDiscovery.types';
 
-export interface Relationship {
-  id: string;
-  type:
-    | 'colleague'
-    | 'former_colleague'
-    | 'manager'
-    | 'report'
-    | 'partner'
-    | string;
-  person: {
-    id?: string;
-    name: string;
-    jobTitle?: string;
-    company?: string;
-  };
-  confidence: number;
-}
+// Relationship is defined in ./RelationshipDiscovery.types (leaf) to avoid a
+// runtime import cycle with child components; re-exported here to preserve the
+// public surface for existing consumers.
+export type { Relationship };
 
 interface RelationshipDiscoveryProps {
   relationships: Relationship[];

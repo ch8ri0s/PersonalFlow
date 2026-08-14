@@ -12,7 +12,7 @@
  * For datasets >50K entities, consider upgrading to vectorlite (HNSW indexing)
  */
 
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   IVectorRepository,
   VectorSearchResult,
@@ -23,10 +23,10 @@ import type {
 import { logger } from '../../utils/logger';
 
 export class SqliteVecRepository implements IVectorRepository {
-  private db: MainDatabaseService;
+  private readonly db: IDatabaseAccess;
   private metrics: VectorPerformanceMetrics;
 
-  constructor(db: MainDatabaseService) {
+  constructor(db: IDatabaseAccess) {
     this.db = db;
     this.metrics = {
       totalSearches: 0,
@@ -41,54 +41,93 @@ export class SqliteVecRepository implements IVectorRepository {
     options?: VectorSearchOptions
   ): Promise<VectorSearchResult[]> {
     const startTime = performance.now();
-    const limit = options?.limit || 20;
-    const threshold = options?.distanceThreshold || Infinity;
+    const limit = options?.limit ?? 20;
+
+    // Resolve distance threshold: canonical similarityThreshold takes precedence.
+    // Formula: cosine distance = 2*(1 − similarity), so similarity ≥ t ↔ distance ≤ 2*(1−t).
+    const distanceThreshold =
+      options?.similarityThreshold === undefined
+        ? options?.distanceThreshold // NOSONAR — intentional backward-compat read of deprecated option
+        : 2 * (1 - options.similarityThreshold);
 
     try {
-      // Convert Float32Array to Buffer for better-sqlite3
       const embeddingBuffer = Buffer.from(embedding.buffer);
 
-      // Build SQL query with vec_distance_l2
-      let sql = `
-        SELECT
-          id,
-          vec_distance_l2(embedding, ?) as distance
-        FROM entities
-        WHERE embedding IS NOT NULL
-          AND is_current = 1
-      `;
+      // Over-fetch when filtering by entity type to compensate for JOIN filtering.
+      const fetchK = options?.entityType ? limit * 3 : limit;
 
-      const params: any[] = [embeddingBuffer];
+      let sql: string;
+      const params: unknown[] = [];
 
-      // Add entity type filter
+      // Both branches JOIN entities and re-check e.is_current: the vec-side
+      // is_current flag can lag behind an entity soft-delete (only embedding
+      // writes resync it), and a deleted contact must never surface in
+      // semantic search (S13). The join makes reads immune to index staleness.
       if (options?.entityType) {
-        sql += ` AND type = ?`;
-        params.push(options.entityType);
+        // CTE: KNN scan inside vec_entities (with is_current guard), then JOIN
+        // with entities table to apply entity type filter.
+        sql = `
+          WITH knn AS (
+            SELECT entity_id, distance
+            FROM vec_entities
+            WHERE embedding MATCH ? AND k = ? AND is_current = 1
+          )
+          SELECT k.entity_id, k.distance
+          FROM knn k
+          JOIN entities e ON k.entity_id = e.id
+          WHERE e.type = ? AND e.is_current = 1
+          ORDER BY k.distance
+          LIMIT ?
+        `;
+        params.push(embeddingBuffer, fetchK, options.entityType, limit);
+      } else {
+        sql = `
+          WITH knn AS (
+            SELECT entity_id, distance
+            FROM vec_entities
+            WHERE embedding MATCH ? AND k = ? AND is_current = 1
+          )
+          SELECT k.entity_id, k.distance
+          FROM knn k
+          JOIN entities e ON k.entity_id = e.id
+          WHERE e.is_current = 1
+          ORDER BY k.distance
+        `;
+        params.push(embeddingBuffer, limit);
       }
 
-      // Add distance threshold filter
-      if (threshold < Infinity) {
-        sql += ` AND vec_distance_l2(embedding, ?) < ?`;
-        params.push(embeddingBuffer, threshold);
-      }
-
-      sql += ` ORDER BY distance ASC LIMIT ?`;
-      params.push(limit);
-
-      const results = (await this.db.query(sql, params)) as Array<{
-        id: string;
+      const rows = (await this.db.all(sql, params as any[])) as Array<{
+        entity_id: string;
         distance: number;
       }>;
 
-      // Update metrics
       const duration = performance.now() - startTime;
       this.updateSearchMetrics(duration);
 
-      return results.map((row) => ({
-        id: row.id,
-        distance: row.distance,
-        similarity: 1 / (1 + row.distance), // Convert distance to similarity (0-1 scale)
-      }));
+      // Map rows → results; apply optional distance threshold as post-filter.
+      const results: VectorSearchResult[] = [];
+      for (const row of rows) {
+        if (
+          distanceThreshold !== undefined &&
+          row.distance > distanceThreshold
+        ) {
+          continue;
+        }
+        results.push({
+          id: row.entity_id,
+          similarity: 1 - row.distance / 2, // cosine: sim = 1 − d/2, d ∈ [0,2]
+          distance: row.distance, // @deprecated, kept for one release
+        });
+      }
+
+      // §A8: log only metadata — no entity IDs, no embedding bytes.
+      logger.debug('vec_entities KNN search', {
+        resultCount: results.length,
+        durationMs: Math.round(duration),
+        path: 'vec_entities',
+      });
+
+      return results;
     } catch (error) {
       logger.error('Vector search failed', error as Error);
       throw error;
@@ -153,7 +192,7 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async getIndexedCount(): Promise<number> {
     try {
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT COUNT(*) as count FROM entities WHERE embedding IS NOT NULL AND is_current = 1'
       )) as Array<{ count: number }>;
       return result[0]?.count || 0;
@@ -165,7 +204,7 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async isIndexed(id: string): Promise<boolean> {
     try {
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT COUNT(*) as count FROM entities WHERE id = ? AND embedding IS NOT NULL',
         [id]
       )) as Array<{ count: number }>;
@@ -192,7 +231,7 @@ export class SqliteVecRepository implements IVectorRepository {
   async healthCheck(): Promise<boolean> {
     try {
       // Check if sqlite-vec is loaded by calling vec_version()
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT vec_version() as version'
       )) as Array<{ version: string }>;
       return !!result[0]?.version;

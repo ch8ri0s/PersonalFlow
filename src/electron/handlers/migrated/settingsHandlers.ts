@@ -3,15 +3,41 @@
  * Settings IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
-import { shell, dialog, app } from 'electron';
-import { join } from 'path';
-import * as fs from 'fs';
+import { shell, dialog } from 'electron';
+import * as fs from 'node:fs';
+import {
+  buildMcpClientConfigJson,
+  resolveMcpLaunchConfig,
+} from '../../mcp/mcpLaunchConfig';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SettingsHandlerServices } from './settings-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
+
+/**
+ * Single key/value branch of the `settings.update` union schema. The union's
+ * `z.object({}).passthrough()` bulk branch leaves every field `unknown` after
+ * an `in` check, so narrow explicitly before calling the typed SettingsService.
+ */
+interface SingleSettingUpdateParams {
+  key: string;
+  value: unknown;
+  user_id?: string;
+}
+
+function isSingleSettingUpdate(
+  params: unknown
+): params is SingleSettingUpdateParams {
+  if (typeof params !== 'object' || params === null) return false;
+  const p = params as Record<string, unknown>;
+  return (
+    typeof p.key === 'string' &&
+    'value' in p &&
+    (p.user_id === undefined || typeof p.user_id === 'string')
+  );
+}
 
 async function exportEncryptedDatabase(
   services: SettingsHandlerServices
@@ -95,20 +121,13 @@ export function registerSettingsHandlers(
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.info('[SETTINGS-UPDATE-HANDLER] Received params:', {
-        params: JSON.stringify(params, null, 2),
-      });
-
       // Check if it's a single key-value update or bulk update
-      if ('key' in params && 'value' in params) {
-        // Single key-value update
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Single key-value update detected'
-        );
+      if (isSingleSettingUpdate(params)) {
+        logger.debug('Settings update (single key)', { key: params.key });
         const result = await services.kgSettingsService?.setSetting({
           key: params.key,
           value: params.value,
-          userId: params.user_id,
+          user_id: params.user_id,
         });
         if (!result) {
           return {
@@ -119,12 +138,16 @@ export function registerSettingsHandlers(
         }
 
         // Audit log for MCP consent changes (Story 32.6)
-        if (params.key === 'mcp_enabled') {
+        const MCP_CONSENT_KEYS = [
+          'mcp_enabled',
+          'mcp_allow_read',
+          'mcp_allow_write',
+          'mcp_allow_delete',
+        ];
+        if (MCP_CONSENT_KEYS.includes(params.key)) {
           try {
             const auditService = getSharedAuditLogService()();
-            const description = params.value
-              ? 'MCP server access enabled by user'
-              : 'MCP server access disabled by user';
+            const description = `MCP consent setting "${params.key}" ${params.value ? 'enabled' : 'disabled'} by user`;
             await auditService.logEvent('consent_change', description, {
               integration: 'mcp',
               processed_locally: true,
@@ -136,16 +159,12 @@ export function registerSettingsHandlers(
           }
         }
 
-        logger.info('[SETTINGS-UPDATE-HANDLER] Single update result:', {
-          result: JSON.stringify(result, null, 2),
-        });
         return result;
       } else {
         // Bulk update - params is an object with multiple settings
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Bulk update detected with keys:',
-          Object.keys(params)
-        );
+        logger.debug('Settings update (bulk)', {
+          keys: Object.keys(params as Record<string, unknown>),
+        });
         const result = await services.kgSettingsService?.updateSettings(params);
         if (!result) {
           return {
@@ -154,9 +173,6 @@ export function registerSettingsHandlers(
             code: 'SERVICE_UNAVAILABLE' as const,
           };
         }
-        logger.info('[SETTINGS-UPDATE-HANDLER] Bulk update result:', {
-          result: JSON.stringify(result, null, 2),
-        });
         return result;
       }
     },
@@ -176,7 +192,7 @@ export function registerSettingsHandlers(
           services.kgSettingsService?.setSetting({
             key: setting.key,
             value: setting.value,
-            userId: params.user_id,
+            user_id: params.user_id,
           })
         )
       );
@@ -236,15 +252,13 @@ export function registerSettingsHandlers(
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
-      const mcpServerPath = join(
-        app.getAppPath(),
-        'dist-mcp',
-        'mcp',
-        'server.js'
-      );
+      // Path, command and env all come from one resolver so the settings UI
+      // cannot drift from reality again (#737).
+      const { serverPath } = resolveMcpLaunchConfig(paths.dbPath);
       const result = await services.kgSettingsService?.getDatabaseInfo(
         paths.dbPath,
-        mcpServerPath
+        serverPath,
+        buildMcpClientConfigJson(paths.dbPath)
       );
       if (!result) {
         return {
@@ -379,11 +393,18 @@ export function registerSettingsHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Setting setting', params);
-      const result = await services.kgSettingsService?.setSetting(
-        params.key,
-        params.value,
-        params.user_id
-      );
+      if (!isSingleSettingUpdate(params)) {
+        return {
+          success: false,
+          error: 'Invalid params: expected { key, value, user_id? }',
+          code: 'VALIDATION_ERROR' as const,
+        };
+      }
+      const result = await services.kgSettingsService?.setSetting({
+        key: params.key,
+        value: params.value,
+        user_id: params.user_id,
+      });
       if (!result) {
         return {
           success: false,

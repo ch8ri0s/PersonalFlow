@@ -23,6 +23,21 @@ export function isContactDetailPage(pathname: string): boolean {
 }
 
 /**
+ * Extract the contact entity id from a contact-detail pathname
+ * (`/contacts/:id`). Returns undefined for non-detail routes.
+ *
+ * Epic 38 close-out (Story 38.5 AC #3): AppLayout previously read
+ * `uiStore.selectedEntityId`, which no component ever sets on the
+ * contact-detail route — the chat panel's enrichment targeting was
+ * inert. The route param is the source of truth.
+ */
+export function getContactDetailId(pathname: string): string | undefined {
+  if (!isContactDetailPage(pathname)) return undefined;
+  const match = /^\/contacts\/([^/]+)/.exec(pathname);
+  return match?.[1];
+}
+
+/**
  * Check if current pathname is companies page
  */
 export function isCompaniesPage(pathname: string): boolean {

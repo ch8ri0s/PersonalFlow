@@ -10,7 +10,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { registerUpdateContact } from '../../../../../../src/mcp/plugins/contacts/tools/updateContact';
-import type { ServiceContainer } from '../../../../../../src/mcp/types';
+import type {
+  ServiceContainer,
+  ToolGate,
+} from '../../../../../../src/mcp/types';
+
+const allow_gate: ToolGate = {
+  allows: () => true,
+  check: async () => true,
+};
 
 describe('update-contact tool', () => {
   let mock_server: any;
@@ -32,7 +40,11 @@ describe('update-contact tool', () => {
       } as any,
     };
 
-    registerUpdateContact(mock_server, mock_services as ServiceContainer);
+    registerUpdateContact(
+      mock_server,
+      mock_services as ServiceContainer,
+      allow_gate
+    );
   });
 
   it('registers tool with name "update-contact"', () => {
@@ -83,7 +95,8 @@ describe('update-contact tool', () => {
       emails: ['a@b.com', 'c@d.com'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties.emails).toEqual([
       { address: 'a@b.com', type: 'other', is_primary: true },
       { address: 'c@d.com', type: 'other', is_primary: false },
@@ -101,7 +114,8 @@ describe('update-contact tool', () => {
       phones: ['+1111', '+2222'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties.phones).toEqual([
       { number: '+1111', type: 'other', is_primary: true },
       { number: '+2222', type: 'other', is_primary: false },
@@ -116,7 +130,8 @@ describe('update-contact tool', () => {
 
     await tool_handler({ id: 'c-1', company: 'Acme' });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties).toEqual({ company: 'Acme' });
     expect(call_args.properties).not.toHaveProperty('first_name');
   });

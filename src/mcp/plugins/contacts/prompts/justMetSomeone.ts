@@ -20,7 +20,9 @@ export function registerJustMetSomeone(server: McpServer): void {
         details: z
           .string()
           .optional()
-          .describe('Anything else you remember — company, role, topics, shared connections'),
+          .describe(
+            'Anything else you remember — company, role, topics, shared connections'
+          ),
       },
     },
     async ({ person_name, context, details }) => ({

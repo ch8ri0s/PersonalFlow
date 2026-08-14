@@ -7,13 +7,14 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { Link } from 'react-router-dom';
-import { Building2, Briefcase, UserPlus, ArrowLeftRight } from 'lucide-react';
-import { Card, CardContent, CardHeader, Badge, Button } from '../../ui';
+import { useLocation } from 'react-router-dom';
+import { Building2, UserPlus } from 'lucide-react';
 import { EmptyState } from '../ui/EmptyState';
-import { EmploymentHistoryCard } from '../Employment';
+import { EmploymentHistoryCard, CoworkersCard } from '../Employment';
 import { ContactConnectionsSection } from '../Connections';
 import { LinkCompanyDialog } from './LinkCompanyDialog';
+import { CompanyDetailsCard } from './CompanyDetailsCard';
+import { useUIStore } from '../../stores/uiStore';
 import type { EmploymentData } from '../Employment';
 import type { Company } from '../../types/entities';
 import type { Contact } from '../../types/contacts';
@@ -38,95 +39,34 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   t,
 }) => {
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
+  const location = useLocation();
+  const setGraphCenterEntity = useUIStore(
+    (state) => state.setGraphCenterEntity
+  );
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
 
   const handleOpenLinkDialog = useCallback(() => {
     setIsLinkDialogOpen(true);
   }, []);
 
+  // "Select a contact, quickly see their company + coworkers" — jumps to
+  // graph mode focused on this contact (2-hop: contact -> company -> coworkers).
+  const handleViewInGraph = useCallback(() => {
+    setGraphCenterEntity(contactId);
+    switchToGraph(location.pathname);
+  }, [contactId, location.pathname, setGraphCenterEntity, switchToGraph]);
+
   return (
     <div className="space-y-6">
       {company ? (
-        <Card data-testid="contact-company-card">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold">
-                {t('contacts.companyDetails')}
-              </h2>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleOpenLinkDialog}
-                data-testid="change-company-button"
-              >
-                <ArrowLeftRight className="h-4 w-4 mr-1" aria-hidden="true" />
-                {t('contacts.changeCompany')}
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div
-              className="flex items-start space-x-3"
-              data-testid="contact-company-name"
-            >
-              <Building2
-                className="h-5 w-5 text-muted-foreground mt-0.5"
-                aria-hidden="true"
-              />
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">
-                  {t('contacts.companyName')}
-                </p>
-                <Link
-                  to={`/companies/${company.id}`}
-                  className="text-lg font-semibold text-primary hover:underline"
-                  data-testid="contact-company-link"
-                >
-                  {company.name}
-                </Link>
-              </div>
-            </div>
-
-            {(employment?.position || contact.jobTitle) && (
-              <div
-                className="flex items-start space-x-3"
-                data-testid="contact-company-position"
-              >
-                <Briefcase
-                  className="h-5 w-5 text-muted-foreground mt-0.5"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {t('contacts.position')}
-                  </p>
-                  <p className="text-sm">
-                    {employment?.position || contact.jobTitle}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {company.industry && (
-              <div data-testid="contact-company-industry">
-                <p className="text-sm font-medium text-muted-foreground mb-2">
-                  {t('companies.industry')}
-                </p>
-                <Badge variant="secondary">{company.industry}</Badge>
-              </div>
-            )}
-
-            {company.description && (
-              <div data-testid="contact-company-description">
-                <p className="text-sm font-medium text-muted-foreground mb-2">
-                  {t('contacts.about')}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {company.description}
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <CompanyDetailsCard
+          contact={contact}
+          company={company}
+          employment={employment}
+          onChangeCompany={handleOpenLinkDialog}
+          onViewInGraph={handleViewInGraph}
+          t={t}
+        />
       ) : (
         <EmptyState
           icon={Building2}
@@ -149,6 +89,16 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
         t={t}
         onRefresh={onRefresh}
       />
+
+      {/* Coworkers — quickly see who else currently works at this contact's company */}
+      {company && (
+        <CoworkersCard
+          contactId={contactId}
+          companyId={company.id}
+          companyName={company.name}
+          t={t}
+        />
+      )}
 
       {/* Connection Network - Story 3.6: Explore 2nd and 3rd Degree Connections */}
       <ContactConnectionsSection contactId={contactId} t={t} />

@@ -114,10 +114,9 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_viewed',
         properties: {
-          companyId: 'company-123',
           source: 'companies_table',
           currentPage: 1,
-          searchQuery: undefined,
+          hasSearchQuery: false,
           filtersApplied: false,
         },
       });
@@ -138,10 +137,9 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_viewed',
         properties: {
-          companyId: 'company-123',
           source: 'companies_table',
           currentPage: 1,
-          searchQuery: 'test',
+          hasSearchQuery: true,
           filtersApplied: false,
         },
       });
@@ -162,10 +160,9 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_viewed',
         properties: {
-          companyId: 'company-123',
           source: 'companies_table',
           currentPage: 1,
-          searchQuery: undefined,
+          hasSearchQuery: false,
           filtersApplied: true,
         },
       });
@@ -190,10 +187,7 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_field_edited',
         properties: {
-          companyId: 'company-123',
           fieldName: 'name',
-          oldValue: 'Old Name',
-          newValue: 'New Name',
           source: 'inline_edit',
           hasChanged: true,
         },
@@ -217,10 +211,7 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_field_edited',
         properties: {
-          companyId: 'company-123',
           fieldName: 'name',
-          oldValue: 'Same Name',
-          newValue: 'Same Name',
           source: 'inline_edit',
           hasChanged: false,
         },
@@ -286,7 +277,6 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_search_performed',
         properties: {
-          query: 'tech companies',
           resultsCount: 15,
           searchLength: 14,
           isEmpty: false,
@@ -306,7 +296,6 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_search_performed',
         properties: {
-          query: '',
           resultsCount: 50,
           searchLength: 0,
           isEmpty: true,
@@ -326,7 +315,6 @@ describe('useCompaniesTableAnalytics', () => {
       expect(mockInvoke).toHaveBeenCalledWith('analytics:track', {
         event: 'company_search_performed',
         properties: {
-          query: '   ',
           resultsCount: 50,
           searchLength: 3,
           isEmpty: true,
@@ -349,7 +337,6 @@ describe('useCompaniesTableAnalytics', () => {
         event: 'company_filtered',
         properties: {
           filterType: 'industry',
-          filterValue: 'Technology',
           resultsCount: 25,
           isMultiValue: false,
         },
@@ -369,7 +356,6 @@ describe('useCompaniesTableAnalytics', () => {
         event: 'company_filtered',
         properties: {
           filterType: 'status',
-          filterValue: ['active', 'pending'],
           resultsCount: 30,
           isMultiValue: true,
         },

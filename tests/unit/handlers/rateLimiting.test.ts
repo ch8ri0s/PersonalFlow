@@ -4,10 +4,9 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  RateLimiter,
   RateLimiterManager,
   RATE_LIMIT_CONFIGS,
-} from '../../../src/utils/rateLimiter';
+} from '../../../src/utils/RateLimiterManager';
 
 describe('Rate Limiting Tests', () => {
   let rateLimiterManager: RateLimiterManager;

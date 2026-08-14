@@ -17,7 +17,6 @@ const {
     kgIntelligenceService: { id: 'intelligenceService' },
     transformersService: { id: 'transformersService' },
     aiProviderManager: { id: 'aiProviderManager' },
-    aiProcessManager: { id: 'aiProcessManager' },
     entityEmbeddingService: { id: 'entityEmbeddingService' },
     llmRegistry: null,
   };
@@ -192,9 +191,6 @@ describe('ElectronAdapter', () => {
     );
     expect(result.intelligence.aiProviderManager).toBe(
       mockIntelligenceResult.aiProviderManager
-    );
-    expect(result.intelligence.aiProcessManager).toBe(
-      mockIntelligenceResult.aiProcessManager
     );
     expect(result.intelligence.entityEmbeddingService).toBe(
       mockIntelligenceResult.entityEmbeddingService

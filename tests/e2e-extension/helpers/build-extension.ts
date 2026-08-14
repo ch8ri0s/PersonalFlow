@@ -3,8 +3,13 @@
  * Build a test-only copy of the LinkedIn Chrome extension.
  *
  * Copies extensions/linkedin/ into tests/e2e-extension/.build/linkedin/ and
- * patches manifest.json so the content script + host permissions also match a
- * local fixture page instead of only https://www.linkedin.com/in/*.
+ * patches manifest.json so host permissions also match a local fixture page
+ * instead of only https://www.linkedin.com/*.
+ *
+ * The extension declares no `content_scripts`: content/extractor.js is injected
+ * on demand via chrome.scripting.executeScript from the service worker. Host
+ * permissions are therefore the only manifest surface this harness has to widen
+ * for the fixture origin.
  *
  * The patch is deliberately narrow: if the source manifest stops containing
  * the expected strings, patching throws — we'd rather fail loudly than
@@ -27,8 +32,7 @@ const SOURCE_EXTENSION_DIR = resolve(REPO_ROOT, 'extensions', 'linkedin');
 const BUILD_ROOT = resolve(REPO_ROOT, 'tests', 'e2e-extension', '.build');
 const BUILD_EXTENSION_DIR = resolve(BUILD_ROOT, 'linkedin');
 
-const EXPECTED_LINKEDIN_MATCH = 'https://www.linkedin.com/in/*';
-const FIXTURE_MATCH = 'http://localhost/*';
+const EXPECTED_LINKEDIN_HOST_PERMISSION = 'https://www.linkedin.com/*';
 const FIXTURE_HOST_PERMISSIONS = ['http://127.0.0.1/*', 'http://localhost/*'];
 
 /**
@@ -97,32 +101,31 @@ export function buildTestExtension(): BuildResult {
 
   // Assert expected pre-patch shape — loud failure if the extension is
   // reorganised.
-  if (
-    !Array.isArray(manifest.content_scripts) ||
-    manifest.content_scripts.length === 0
-  ) {
-    throw new Error('manifest.content_scripts is missing or empty');
-  }
-  const contentScript = manifest.content_scripts[0];
-  if (
-    !Array.isArray(contentScript.matches) ||
-    !contentScript.matches.includes(EXPECTED_LINKEDIN_MATCH)
-  ) {
+  //
+  // The extension injects content/extractor.js on demand via
+  // chrome.scripting.executeScript and declares no content_scripts. If a
+  // content_scripts block reappears, the injection model has changed and the
+  // fixture-origin patching below is no longer sufficient on its own.
+  if (manifest.content_scripts !== undefined) {
     throw new Error(
-      `manifest.content_scripts[0].matches does not contain ${EXPECTED_LINKEDIN_MATCH}. ` +
-        'Update build-extension.ts to match the current extension.'
+      'manifest.content_scripts reappeared — the extension is expected to inject ' +
+        'via chrome.scripting.executeScript. Update build-extension.ts to match ' +
+        'the current extension.'
     );
   }
   if (!Array.isArray(manifest.host_permissions)) {
     throw new Error('manifest.host_permissions is missing');
   }
-
-  // Patch: widen content_scripts[0].matches and host_permissions to allow the
-  // local fixture page. Keep existing entries so the extension still works
-  // against linkedin.com when loaded manually.
-  if (!contentScript.matches.includes(FIXTURE_MATCH)) {
-    contentScript.matches.push(FIXTURE_MATCH);
+  if (!manifest.host_permissions.includes(EXPECTED_LINKEDIN_HOST_PERMISSION)) {
+    throw new Error(
+      `manifest.host_permissions does not contain ${EXPECTED_LINKEDIN_HOST_PERMISSION}. ` +
+        'Update build-extension.ts to match the current extension.'
+    );
   }
+
+  // Patch: widen host_permissions to allow the local fixture page, so
+  // executeScript can inject into it. Keep existing entries so the extension
+  // still works against linkedin.com when loaded manually.
   for (const permission of FIXTURE_HOST_PERMISSIONS) {
     if (!manifest.host_permissions.includes(permission)) {
       manifest.host_permissions.push(permission);

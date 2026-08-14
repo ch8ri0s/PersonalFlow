@@ -40,6 +40,29 @@ export const intelligenceAnalyzeDuplicatesSchema = z.object({
   use_llm: z.boolean().optional().default(true),
 });
 
+// Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
+export const intelligenceBackfillCareerHistorySchema = z.object({
+  contact_id: z.string().min(1),
+  experiences: z
+    .array(
+      z.object({
+        company: z.string().min(1),
+        title: z.string().optional(),
+        start_date: z.string().optional(),
+        end_date: z.string().optional(),
+        is_current: z.boolean().optional(),
+        location: z.string().optional(),
+      })
+    )
+    .max(200),
+  source: z.string().optional().default('linkedin_enrichment'),
+  // Code-review fix (renderer/IPC layer, Story 56.3): the renderer's
+  // useLinkedInEnrich now always sends an explicit extraction confidence —
+  // this default(1) is a last-resort fallback for other/future callers, not
+  // the everyday path. Do not treat "1" as a meaningful default signal.
+  confidence: z.number().min(0).max(1).optional().default(1),
+});
+
 // Extraction queue status schemas
 export const intelligenceExtractionQueueStatusSchema = z.object({});
 
@@ -148,6 +171,7 @@ export const intelligenceSchemas = {
   extractEntities: intelligenceExtractEntitiesSchema,
   generateEmbedding: intelligenceGenerateEmbeddingSchema,
   analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,
+  backfillCareerHistory: intelligenceBackfillCareerHistorySchema,
   extractionQueueStatus: intelligenceExtractionQueueStatusSchema,
   extractionEnqueue: intelligenceExtractionEnqueueSchema,
   extractionCancel: intelligenceExtractionCancelSchema,

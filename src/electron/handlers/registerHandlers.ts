@@ -14,11 +14,13 @@ import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { userSessionManager } from '../../utils/userSessionManager';
 
 // Import all migrated handler modules (Factory Pattern)
 import { registerEntityHandlers } from './migrated/entityHandlers';
 import { registerRelationHandlers } from './migrated/relationHandlers';
+import { registerRelationInferenceHandlers } from './migrated/relationInferenceHandlers';
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
@@ -26,6 +28,7 @@ import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers'
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
 import { registerContactIntelligenceHandlers } from './migrated/contactIntelligenceHandlers';
+import { registerRelationshipHandlers } from './migrated/relationshipHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 // LinkedIn handlers are registered by LinkedInPlugin via PluginRegistry (Story 35.1)
@@ -35,7 +38,6 @@ import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerAiProviderHandlers } from './migrated/aiProviderHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 import { registerUpdateHandlers } from './migrated/updateHandlers';
-import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
 import { registerConnectorHandlers } from './migrated/connectorHandlers';
 import { registerBulkImportHandlers } from './migrated/bulkImportHandlers';
@@ -60,9 +62,21 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
+import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
+import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
+import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { FieldPinRepository } from '../../repositories/FieldPinRepository';
+import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
+import { JobChangeHintSuppressionRepository } from '../../repositories/JobChangeHintSuppressionRepository';
+import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
+import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
@@ -104,6 +118,26 @@ function registerCoreHandlers(
   const sharedObservationRepo = services.db
     ? new ObservationRepository(services.db)
     : null;
+  // Story 52.1 Phase B — raw source-record tap for `kg:entity:update`.
+  // Same null-when-db-not-ready pattern as sharedObservationRepo above.
+  const sharedContactSourceRecordRepo = services.db
+    ? new ContactSourceRecordRepository(services.db)
+    : null;
+  // Story 52.5 Phase B — provenance-on-write tap for `kg:entity:update`.
+  // fieldProvenanceRepo needs `db`; survivorshipService is stateless and
+  // can always be constructed, but there's nothing for it to do without
+  // the other two so it's gated the same way for consistency.
+  const sharedFieldProvenanceRepo = services.db
+    ? new FieldProvenanceRepository(services.db)
+    : null;
+  const sharedSurvivorshipService = services.db
+    ? new SurvivorshipService()
+    : null;
+  // Story 52.5 review — pins feed the provenance-on-write golden view so a
+  // pinned field's provenance matches what the read overlay displays (AC4).
+  const sharedFieldPinRepo = services.db
+    ? new FieldPinRepository(services.db)
+    : null;
   registerAndLog(
     'Entity handlers',
     factory,
@@ -112,6 +146,10 @@ function registerCoreHandlers(
         kgEntityService: s.kgEntityService,
         entityProjectionService: s.entityProjectionService,
         observationRepository: sharedObservationRepo,
+        contactSourceRecordRepository: sharedContactSourceRecordRepo,
+        fieldProvenanceRepository: sharedFieldProvenanceRepo,
+        survivorshipService: sharedSurvivorshipService,
+        fieldPinRepository: sharedFieldPinRepo,
       }),
     services
   );
@@ -119,6 +157,12 @@ function registerCoreHandlers(
     'Relation handlers',
     factory,
     registerRelationHandlers,
+    services
+  );
+  registerAndLog(
+    'Relation inference handlers',
+    factory,
+    registerRelationInferenceHandlers,
     services
   );
   registerAndLog('Search handlers', factory, registerSearchHandlers, services);
@@ -168,6 +212,14 @@ function registerIntelligenceHandlersGroup(
     services
   );
   registerAndLog('User handlers', factory, registerUserHandlers, services);
+  // Story 55.2 (Epic 55) — reconnect suggestions
+  // (relationship:getEngagementSuggestions).
+  registerAndLog(
+    'Relationship handlers',
+    factory,
+    registerRelationshipHandlers,
+    services
+  );
 }
 
 /**
@@ -201,12 +253,6 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Update handlers', factory, registerUpdateHandlers, services);
-  registerAndLog(
-    'Metrics handlers',
-    factory,
-    registerMetricsHandlers,
-    services
-  );
   registerAndLog(
     'Network handlers',
     factory,
@@ -283,6 +329,39 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  // Story 55.4 — the Gmail tag pass also records per-contact email
+  // interactions when the interaction store is available (null before the DB
+  // is ready, matching the sharedFieldPinRepo boot-time gating above).
+  const sharedContactInteractionRepo = services.db
+    ? new ContactInteractionRepository(services.db)
+    : null;
+  // Story 55.6 — the same Gmail pass also evaluates inbound senders for a
+  // new-corporate-domain job-change mismatch and emits a `job_change` hint.
+  // Null before the DB / suggestion repo are ready (boot-time gating), matching
+  // the interaction-repo gating above.
+  const jobChangeHintService =
+    services.db && services.suggestionRepository
+      ? new JobChangeHintService({
+          contextReader: new KgJobChangeContextReader(services.db),
+          suggestionRepo: services.suggestionRepository,
+          suppression: new JobChangeHintSuppressionRepository(services.db),
+        })
+      : null;
+  registerAndLog(
+    'Email/calendar tag workflow handlers',
+    factory,
+    (f, s) =>
+      registerEmailTagWorkflowHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        kgRelationshipService: s.kgRelationshipService,
+        suggestionRepository: s.suggestionRepository,
+        pluginRegistry: s.pluginRegistry,
+        contactInteractionRepository: sharedContactInteractionRepo,
+        jobChangeHintService,
+      }),
+    services
+  );
 
   // Epic 39 — field provenance (Story 39.2)
   if (services.db) {
@@ -308,7 +387,38 @@ function registerIntegrationHandlers(
     registerProvenanceHandlers(factory, {});
   }
 
+  registerSyncConflictHandlerGroup(factory, services.db);
+
   registerPrivacyAndExportHandlers(factory, services);
+}
+
+/**
+ * Register the Story 53.2 sync_conflicts Review Inbox handlers (list + resolve).
+ * Extracted from registerIntegrationHandlers to keep it within the
+ * max-lines-per-function limit after the Epic 53 + Epic 55 merge.
+ */
+function registerSyncConflictHandlerGroup(
+  factory: IPCHandlerFactory,
+  db: IDatabaseAccess | null
+): void {
+  const before = factory.getMetrics().totalHandlers;
+  if (db) {
+    const syncConflictRepo = new SyncConflictRepository(db);
+    registerSyncConflictHandlers(factory, {
+      syncConflictRepository: syncConflictRepo,
+      conflictResolutionService: new ConflictResolutionService({
+        conflictRepo: syncConflictRepo,
+        statusRepo: new SyncStatusRepository(db),
+        sourceRecordRepo: new ContactSourceRecordRepository(db),
+        observationRepo: new ObservationRepository(db),
+        db,
+      }),
+    });
+  } else {
+    registerSyncConflictHandlers(factory, {});
+  }
+  const count = factory.getMetrics().totalHandlers - before;
+  logger.info(`  ✓ Sync conflict handlers: ${count} channels registered`);
 }
 
 /**
@@ -431,6 +541,8 @@ export async function registerHandlersWithFactory(
           kgRelationshipService: s.kgRelationshipService,
           observationRepository: linkedInTabObservationRepo,
           transactionManager: linkedInTabTransactionManager,
+          // P3 — LLM-assisted rich profile enrichment (kg:linkedin-tab:enrich).
+          kgIntelligenceService: s.kgIntelligenceService ?? null,
         }),
       services
     );

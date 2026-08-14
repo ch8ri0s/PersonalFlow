@@ -317,7 +317,11 @@ describe('NetworkSearchService.findPath Integration Tests', () => {
     });
 
     it('should handle non-existent entities gracefully', async () => {
-      const result = await service.findPath('non-existent-1', 'non-existent-2', 3);
+      const result = await service.findPath(
+        'non-existent-1',
+        'non-existent-2',
+        3
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.found).toBe(false);
@@ -360,6 +364,68 @@ describe('NetworkSearchService.findPath Integration Tests', () => {
       expect(result.success).toBe(true);
       expect(result.data?.found).toBe(true);
       expect(result.data?.path.length).toBeLessThanOrEqual(4); // Should find efficient path
+    });
+  });
+
+  describe('getNetworkStats (real SQLite)', () => {
+    it('Scenario A: counts bidirectional connections grouped by type', async () => {
+      // Arrange: A has one outgoing (knows->B), one outgoing of a second
+      // type (works_at->C), and one incoming (C employs A).
+      createEntity('a', 'Contact', 'A');
+      createEntity('b', 'Contact', 'B');
+      createEntity('c', 'Company', 'C');
+
+      createRelation('r1', 'a', 'b', 'knows');
+      createRelation('r2', 'a', 'c', 'works_at');
+      createRelation('r3', 'c', 'a', 'employs'); // reversed direction, incoming to A
+
+      // Act
+      const result = await service.getNetworkStats('a');
+
+      // Assert: all three relations touch A in either direction
+      expect(result.success).toBe(true);
+      expect(result.data?.connectionsByType).toEqual({
+        knows: 1,
+        works_at: 1,
+        employs: 1,
+      });
+      expect(result.data?.depth1Count).toBe(3);
+      expect(result.data?.totalConnections).toBe(3);
+    });
+
+    it('Scenario B: counts distinct second-degree connections via CTE', async () => {
+      // Arrange: A-B, B-C, B-D. B is the only 1st-degree; C and D are 2nd-degree.
+      createEntity('a', 'Contact', 'A');
+      createEntity('b', 'Contact', 'B');
+      createEntity('c', 'Contact', 'C');
+      createEntity('d', 'Contact', 'D');
+
+      createRelation('r1', 'a', 'b', 'knows');
+      createRelation('r2', 'b', 'c', 'knows');
+      createRelation('r3', 'b', 'd', 'knows');
+
+      // Act
+      const result = await service.getNetworkStats('a');
+
+      // Assert: C and D distinct, A itself excluded
+      expect(result.success).toBe(true);
+      expect(result.data?.depth1Count).toBe(1);
+      expect(result.data?.depth2Count).toBe(2);
+    });
+
+    it('Scenario C: isolated entity yields zeroed stats', async () => {
+      // Arrange: entity with no relations
+      createEntity('lonely', 'Contact', 'Lonely');
+
+      // Act
+      const result = await service.getNetworkStats('lonely');
+
+      // Assert
+      expect(result.success).toBe(true);
+      expect(result.data?.connectionsByType).toEqual({});
+      expect(result.data?.depth1Count).toBe(0);
+      expect(result.data?.depth2Count).toBe(0);
+      expect(result.data?.totalConnections).toBe(0);
     });
   });
 });
@@ -464,7 +530,9 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
 
       // Verify sorted by length (shortest first)
       for (let i = 1; i < paths.length; i++) {
-        expect(paths[i].path.length).toBeGreaterThanOrEqual(paths[i - 1].path.length);
+        expect(paths[i].path.length).toBeGreaterThanOrEqual(
+          paths[i - 1].path.length
+        );
       }
 
       // First path should be the shortest (direct: A -> C)
@@ -547,7 +615,9 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
       // Assert
       expect(result.success).toBe(true);
       expect(result.data?.paths[0].relations[0].relation_type).toBe('works_at');
-      expect(result.data?.paths[0].relations[0].properties).toEqual({ job_title: 'Engineer' });
+      expect(result.data?.paths[0].relations[0].properties).toEqual({
+        job_title: 'Engineer',
+      });
     });
   });
 
@@ -585,12 +655,22 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
 
       // Create relations
       for (let i = 0; i < 50; i++) {
-        createRelation(`works-${i}`, `contact-${i}`, `company-${i % 25}`, 'works_at');
+        createRelation(
+          `works-${i}`,
+          `contact-${i}`,
+          `company-${i % 25}`,
+          'works_at'
+        );
       }
 
       // Act
       const startTime = Date.now();
-      const result = await service.findAllPaths('contact-0', 'contact-49', 4, 5);
+      const result = await service.findAllPaths(
+        'contact-0',
+        'contact-49',
+        4,
+        5
+      );
       const duration = Date.now() - startTime;
 
       // Assert

@@ -1,0 +1,476 @@
+// @vitest-environment node
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Integration Test — consent-revoke gate for the mac_contacts connector
+ * (closes GAP #11 of the 2026-08-07 gap review, 2026-08-08 MED section).
+ *
+ * Behavior classes pinned, all in the MAIN process over real SQLite and the
+ * real service stack (EntityServiceFacade, SettingsService,
+ * AppleContactsSyncService, ConsentService, AuditLogService); ONLY the
+ * native `MacContactsBridge` boundary is mocked:
+ *
+ *   1. ConsentService round-trip: `grantConsent` / `revokeConsent` (the
+ *      services behind `kg:privacy:grantConsent` / `kg:privacy:revokeConsent`,
+ *      `src/electron/handlers/migrated/privacyHandlers.ts`) persist the
+ *      decision as a KG Consent entity that a FRESH service instance reads
+ *      back, with a grant+revoke audit trail.
+ *   2. The connector's live-write consent gate: with
+ *      `macContacts.writeBackEnabled` granted through the REAL
+ *      SettingsService, the write-back queue drains to the (mocked native)
+ *      bridge; once revoked, the SAME main-process operation is rejected
+ *      with the exact rejection shape, the bridge is never touched, and the
+ *      queue entry is not even dequeued — enforcement lives in the service
+ *      (`AppleContactsWriteBack.processWriteBackQueue` /
+ *      `syncContactToApple`), not only in the IPC handler or the UI.
+ *   3. Story 6-4 privacy-consent gate (GAP #11, fixed): revoking the
+ *      `mac_contacts` privacy consent via the real ConsentService rejects the
+ *      main-process write path at CALL time with the queue left intact, and
+ *      re-granting consent resumes the drain cleanly.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
+import Database from 'better-sqlite3';
+import { randomUUID } from 'node:crypto';
+
+// The ONLY mocked seam: the native AppleScript/JXA contacts bridge.
+const bridgeMocks = vi.hoisted(() => ({
+  getStatus: vi.fn(),
+  getById: vi.fn(),
+  update: vi.fn(),
+}));
+vi.mock('../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
+  MacContactsBridge: {
+    getInstance: () => bridgeMocks,
+  },
+}));
+// node-db runs with isolate:false (shared module registry across files), and
+// other integration files vi.mock the SAME module path with different
+// factories — whichever file runs first wins the registry, so this factory
+// alone is order-dependent. The beforeEach below re-points getInstance at
+// bridgeMocks on whatever module object actually won, making the file
+// order-proof (same class of trap as the node-db-isolated gmail carve-out).
+import { MacContactsBridge } from '../../../src/plugins/apple-contacts/native/MacContactsBridge';
+
+import { AppleContactsSyncService } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import { WriteBackQueueService } from '../../../src/plugins/apple-contacts/services/WriteBackQueueService';
+import { WriteBackQueueRepository } from '../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
+import { AppleSyncStateRepository } from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
+import { TransactionManager } from '../../../src/services/kg/TransactionManager';
+import { SettingsService } from '../../../src/services/kg/SettingsService';
+import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { MockPlatformChecker } from '../../../src/utils/PlatformChecker';
+import type { AppleContact } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import {
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+  createDatabaseWrapper,
+  ensureMigratedContactListCacheTable,
+} from '../../helpers/facade-factory';
+import { KG_SCHEMA } from '../../setup/testSchema';
+
+import { up as upAppleSyncState } from '../../../src/database/migrations/20251004120000-create-apple-sync-state-table';
+import { up as upWriteBackQueue } from '../../../src/database/migrations/20260309000000-create-write-back-queue-table';
+import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
+import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
+
+const WRITE_BACK_SETTING_KEY = 'macContacts.writeBackEnabled';
+
+describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
+  let db: Database.Database;
+  let dbService: any;
+  let entityService: ReturnType<typeof createEntityServiceFacade>;
+  let settingsService: SettingsService;
+  let syncService: AppleContactsSyncService;
+  let writeBackQueueService: WriteBackQueueService;
+  let writeBackRepo: WriteBackQueueRepository;
+
+  beforeEach(async () => {
+    bridgeMocks.getStatus.mockReset();
+    bridgeMocks.getById.mockReset();
+    bridgeMocks.update.mockReset();
+    bridgeMocks.getStatus.mockResolvedValue({ authorized: true });
+    // Order-proofing under isolate:false — see the comment at the vi.mock.
+    vi.spyOn(MacContactsBridge, 'getInstance').mockReturnValue(
+      bridgeMocks as unknown as ReturnType<typeof MacContactsBridge.getInstance>
+    );
+
+    db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    db.exec(KG_SCHEMA);
+    ensureMigratedContactListCacheTable(db);
+    // Migrations are typed against better-sqlite3-multiple-ciphers; the plain
+    // better-sqlite3 handle is runtime-compatible (same API surface).
+    const migrationDb = db as unknown as Parameters<typeof upSyncStatus>[0];
+    await upAppleSyncState(migrationDb);
+    await upWriteBackQueue(migrationDb);
+    await upContactSourceRecords(migrationDb);
+    await upSyncStatus(migrationDb);
+    await upSyncConflicts(migrationDb);
+
+    const baseWrapper = createDatabaseWrapper(db);
+    dbService = {
+      ...baseWrapper,
+      prepare: (sql: string) => db.prepare(sql),
+      beginTransaction: baseWrapper.beginTransaction,
+      commitTransaction: baseWrapper.commit,
+      rollbackTransaction: baseWrapper.rollback,
+    };
+
+    entityService = createEntityServiceFacade(db);
+    await entityService.initialize();
+    const relationshipService = createRelationshipServiceFacade(db);
+    await relationshipService.initialize();
+    const searchService = createSearchServiceFacade(db);
+    await searchService.initialize();
+    const transactionManager = new TransactionManager(dbService);
+
+    settingsService = new SettingsService(dbService, entityService);
+    await settingsService.initialize();
+
+    syncService = new AppleContactsSyncService(
+      dbService,
+      entityService,
+      relationshipService,
+      searchService,
+      transactionManager,
+      new MockPlatformChecker('darwin')
+    );
+    (syncService as any).generateId = () => randomUUID();
+    await syncService.initialize();
+    syncService.setSettingsService(settingsService);
+
+    const syncStateRepo = new AppleSyncStateRepository(dbService);
+    writeBackRepo = new WriteBackQueueRepository(dbService);
+    syncService.setWriteBackRepo(writeBackRepo);
+    writeBackQueueService = new WriteBackQueueService(
+      writeBackRepo,
+      syncStateRepo
+    );
+  });
+
+  afterEach(() => {
+    db.close();
+    vi.restoreAllMocks();
+  });
+
+  function makeConsentService(): ConsentService {
+    return new ConsentService(
+      dbService,
+      entityService as any,
+      new AuditLogService(dbService, entityService as any)
+    );
+  }
+
+  /** Import one Apple contact (real mapAppleContact -> real entity +
+   * apple_sync_state row), then enqueue a job_title edit for write-back. */
+  async function importAndEnqueueEdit(options: {
+    identifier: string;
+    newJobTitle: string;
+  }): Promise<string> {
+    const appleContact: AppleContact = {
+      identifier: options.identifier,
+      givenName: 'Marie',
+      familyName: 'Dupont',
+      jobTitle: 'Researcher',
+    };
+    const imported = await syncService.mapAppleContact(appleContact);
+    expect(imported.success).toBe(true);
+    const contactId = imported.data!.id;
+
+    const updated = await entityService.updateEntity(contactId, {
+      job_title: options.newJobTitle,
+    });
+    expect(updated.success).toBe(true);
+
+    const entryId = await writeBackQueueService.enqueue(
+      contactId,
+      'job_title',
+      'Researcher',
+      options.newJobTitle
+    );
+    expect(entryId).toBeTruthy();
+    return contactId;
+  }
+
+  async function setWriteBackEnabled(value: boolean): Promise<void> {
+    const result = await settingsService.setSetting({
+      key: WRITE_BACK_SETTING_KEY,
+      value,
+      category: 'macContacts',
+    });
+    expect(result.success).toBe(true);
+  }
+
+  it('persists grantConsent/revokeConsent as a KG Consent entity readable by a fresh service instance, with a grant+revoke audit trail', async () => {
+    const consentService = makeConsentService();
+
+    // Grant — exact persisted-shape assertion (Story 6-4 default scopes).
+    const granted = await consentService.grantConsent('mac_contacts');
+    expect(granted.success).toBe(true);
+    expect(granted.data).toMatchObject({
+      integration_type: 'mac_contacts',
+      granted: true,
+      scopes: ['read_contacts', 'write_contacts'],
+      revoked_at: null,
+    });
+    expect(typeof granted.data!.granted_at).toBe('string');
+
+    // Read back through a FRESH instance — persisted value, not an in-memory echo.
+    const freshAfterGrant = makeConsentService();
+    const readBack = await freshAfterGrant.getConsent('mac_contacts');
+    expect(readBack.success).toBe(true);
+    expect(readBack.data).toMatchObject({
+      integration_type: 'mac_contacts',
+      granted: true,
+      scopes: ['read_contacts', 'write_contacts'],
+    });
+    const hasAfterGrant = await freshAfterGrant.hasConsent('mac_contacts');
+    expect(hasAfterGrant.success).toBe(true);
+    expect(hasAfterGrant.data).toBe(true);
+
+    // Revoke — granted flips false, scopes cleared, revoked_at stamped.
+    const revoked = await consentService.revokeConsent('mac_contacts');
+    expect(revoked.success).toBe(true);
+    expect(revoked.data).toMatchObject({
+      integration_type: 'mac_contacts',
+      granted: false,
+      scopes: [],
+    });
+    expect(typeof revoked.data!.revoked_at).toBe('string');
+
+    const freshAfterRevoke = makeConsentService();
+    const readBackRevoked = await freshAfterRevoke.getConsent('mac_contacts');
+    expect(readBackRevoked.success).toBe(true);
+    expect(readBackRevoked.data!.granted).toBe(false);
+    expect(readBackRevoked.data!.scopes).toEqual([]);
+    expect(typeof readBackRevoked.data!.revoked_at).toBe('string');
+    const hasAfterRevoke = await freshAfterRevoke.hasConsent('mac_contacts');
+    expect(hasAfterRevoke.success).toBe(true);
+    expect(hasAfterRevoke.data).toBe(false);
+
+    // Audit trail: one grant + one revoke entry, scopes recorded on the grant.
+    const history = await freshAfterRevoke.getConsentHistory('mac_contacts');
+    expect(history.success).toBe(true);
+    const actions = history.data!.map((entry) => entry.action).sort();
+    expect(actions).toEqual(['grant', 'revoke']);
+    const grantEntry = history.data!.find((entry) => entry.action === 'grant');
+    expect(grantEntry!.scopes).toEqual(['read_contacts', 'write_contacts']);
+  });
+
+  it('drains the write-back queue to the native bridge while macContacts.writeBackEnabled consent is granted', async () => {
+    const contactId = await importAndEnqueueEdit({
+      identifier: 'apple-consent-grant-1',
+      newJobTitle: 'Directrice',
+    });
+    await setWriteBackEnabled(true);
+
+    // The Apple side still carries the old value -> a real field diff.
+    bridgeMocks.getById.mockResolvedValue({
+      id: 'apple-consent-grant-1',
+      first_name: 'Marie',
+      last_name: 'Dupont',
+      job_title: 'Researcher',
+    });
+    bridgeMocks.update.mockResolvedValue({ id: 'apple-consent-grant-1' });
+
+    const result = await syncService.processWriteBackQueue();
+
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 1, succeeded: 1, failed: 0 },
+    });
+
+    // Exactly one native write, carrying exactly the diffed field.
+    expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.update).toHaveBeenCalledWith('apple-consent-grant-1', {
+      job_title: 'Directrice',
+    });
+
+    // Persisted queue state read back from the DB: completed, stamped.
+    const row = db
+      .prepare(
+        `SELECT status, processed_at FROM write_back_queue WHERE contact_id = ?`
+      )
+      .get(contactId) as { status: string; processed_at: string | null };
+    expect(row.status).toBe('completed');
+    expect(row.processed_at).not.toBeNull();
+  });
+
+  it('rejects the SAME main-process operations once writeBackEnabled consent is revoked — bridge untouched, queue entry not dequeued', async () => {
+    const contactId = await importAndEnqueueEdit({
+      identifier: 'apple-consent-revoke-1',
+      newJobTitle: 'Présidente',
+    });
+    bridgeMocks.getById.mockResolvedValue({
+      id: 'apple-consent-revoke-1',
+      first_name: 'Marie',
+      last_name: 'Dupont',
+      job_title: 'Researcher',
+    });
+    bridgeMocks.update.mockResolvedValue({ id: 'apple-consent-revoke-1' });
+
+    // Consent granted, then REVOKED through the same real settings path the
+    // renderer toggle uses (`useAppleSync` -> kg:settings -> SettingsService).
+    await setWriteBackEnabled(true);
+    await setWriteBackEnabled(false);
+
+    // Queue drain: exact rejection shape from the main-process service gate
+    // (AppleContactsWriteBack.processWriteBackQueue, first thing, before any
+    // dequeue or native access).
+    const drain = await syncService.processWriteBackQueue();
+    expect(drain).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+
+    // Single-contact write-back: same gate, same shape
+    // (AppleContactsWriteBack.syncContactToApple).
+    const single = await syncService.syncContactToApple(contactId);
+    expect(single).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+
+    // The native bridge was never touched — not even a read.
+    expect(bridgeMocks.update).not.toHaveBeenCalled();
+    expect(bridgeMocks.getById).not.toHaveBeenCalled();
+
+    // The queue entry was not consumed: still pending, untouched, retryable
+    // once consent is granted again.
+    const row = db
+      .prepare(
+        `SELECT status, processed_at, retry_count FROM write_back_queue WHERE contact_id = ?`
+      )
+      .get(contactId) as {
+      status: string;
+      processed_at: string | null;
+      retry_count: number;
+    };
+    expect(row.status).toBe('pending');
+    expect(row.processed_at).toBeNull();
+    expect(row.retry_count).toBe(0);
+  });
+
+  /* FIXED (GAP #11): the Story 6-4 privacy-consent revocation is now enforced
+   * in the main process — `AppleContactsSyncService.isPrivacyConsentRevoked()`
+   * consults the persisted Consent entity at CALL time and gates the
+   * write-back queue drain, single-contact write-back, and the import/sync +
+   * engine-run entrypoints. */
+  it('revoking the Story 6-4 privacy consent for mac_contacts rejects the main-process write-back operation', async () => {
+    const contactId = await importAndEnqueueEdit({
+      identifier: 'apple-consent-privacy-1',
+      newJobTitle: 'Ministre',
+    });
+    await setWriteBackEnabled(true);
+
+    bridgeMocks.getById.mockResolvedValue({
+      id: 'apple-consent-privacy-1',
+      first_name: 'Marie',
+      last_name: 'Dupont',
+      job_title: 'Researcher',
+    });
+    bridgeMocks.update.mockResolvedValue({ id: 'apple-consent-privacy-1' });
+
+    // Grant, then REVOKE the Story 6-4 privacy consent (the Privacy panel /
+    // kg:privacy:revokeConsent path) — and prove the revocation persisted.
+    const consentService = makeConsentService();
+    await consentService.grantConsent('mac_contacts');
+    const revoked = await consentService.revokeConsent('mac_contacts');
+    expect(revoked.success).toBe(true);
+    const hasConsent = await makeConsentService().hasConsent('mac_contacts');
+    expect(hasConsent.data).toBe(false);
+
+    // With privacy consent revoked, the main-process write path refuses to
+    // perform a live native write regardless of the (stale) writeBackEnabled
+    // toggle — exact rejection shape, same style as the writeBackEnabled gate.
+    const drain = await syncService.processWriteBackQueue();
+    expect(drain).toEqual({
+      success: false,
+      error: 'Privacy consent for mac_contacts has been revoked',
+    });
+
+    // Single-contact write-back and the import/sync entrypoints are gated by
+    // the same call-time consent check.
+    const single = await syncService.syncContactToApple(contactId);
+    expect(single).toEqual({
+      success: false,
+      error: 'Privacy consent for mac_contacts has been revoked',
+    });
+    const importRun = await syncService.syncFromApple({});
+    expect(importRun).toEqual({
+      success: false,
+      error: 'Privacy consent for mac_contacts has been revoked',
+    });
+
+    // ...and the native bridge must never be touched.
+    expect(bridgeMocks.update).not.toHaveBeenCalled();
+    expect(bridgeMocks.getById).not.toHaveBeenCalled();
+
+    // Guard against a false-positive pass: the queue genuinely had work to
+    // do (an operation that no-ops for lack of work would also "not call the
+    // bridge"). The entry is NOT dequeued — it must survive the rejection.
+    const row = db
+      .prepare(
+        `SELECT status, processed_at, retry_count FROM write_back_queue WHERE contact_id = ?`
+      )
+      .get(contactId) as {
+      status: string;
+      processed_at: string | null;
+      retry_count: number;
+    };
+    expect(row.status).toBe('pending');
+    expect(row.processed_at).toBeNull();
+    expect(row.retry_count).toBe(0);
+  });
+
+  it('re-granting the privacy consent resumes cleanly: the intact queue entry drains on the next processWriteBackQueue call', async () => {
+    const contactId = await importAndEnqueueEdit({
+      identifier: 'apple-consent-regrant-1',
+      newJobTitle: 'Ambassadrice',
+    });
+    await setWriteBackEnabled(true);
+
+    bridgeMocks.getById.mockResolvedValue({
+      id: 'apple-consent-regrant-1',
+      first_name: 'Marie',
+      last_name: 'Dupont',
+      job_title: 'Researcher',
+    });
+    bridgeMocks.update.mockResolvedValue({ id: 'apple-consent-regrant-1' });
+
+    // Grant -> revoke -> the drain is rejected and the queue stays intact.
+    const consentService = makeConsentService();
+    await consentService.grantConsent('mac_contacts');
+    await consentService.revokeConsent('mac_contacts');
+    const rejected = await syncService.processWriteBackQueue();
+    expect(rejected.success).toBe(false);
+    expect(bridgeMocks.update).not.toHaveBeenCalled();
+
+    // Re-grant through the SAME persisted path — the gate reads consent at
+    // call time, so the very next drain succeeds with the preserved entry.
+    const regranted = await consentService.grantConsent('mac_contacts');
+    expect(regranted.success).toBe(true);
+
+    const drain = await syncService.processWriteBackQueue();
+    expect(drain).toEqual({
+      success: true,
+      data: { processed: 1, succeeded: 1, failed: 0 },
+    });
+    expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
+    expect(bridgeMocks.update).toHaveBeenCalledWith('apple-consent-regrant-1', {
+      job_title: 'Ambassadrice',
+    });
+
+    const row = db
+      .prepare(
+        `SELECT status, processed_at FROM write_back_queue WHERE contact_id = ?`
+      )
+      .get(contactId) as { status: string; processed_at: string | null };
+    expect(row.status).toBe('completed');
+    expect(row.processed_at).not.toBeNull();
+  });
+});

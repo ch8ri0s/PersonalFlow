@@ -27,134 +27,90 @@ test.describe('Filter & Sort @regression @search', () => {
     logCapture.assertNoFatalErrors();
   });
 
+  // Fix landed 2026-08-08: buildGetByTypeFilter now forwards company_id and
+  // EntityQueryBuilder applies it as a works_at relation subquery.
   test('should filter contacts by company', async ({ mainWindow }) => {
-    const companyFilterVisible = await contactsPage.companyFilter
-      .isVisible()
-      .catch(() => false);
+    // The company filter renders unconditionally in the contacts page
+    // header (contacts/index.tsx, falls back to an empty company list
+    // rather than returning null), and seedMinimal creates the three
+    // implicit companies from SEED_COMPANIES.
+    await expect(contactsPage.companyFilter).toBeVisible();
+    await expect.poll(() => contactsPage.getRowCount()).toBe(10);
 
-    if (!companyFilterVisible) {
-      test.skip(true, 'Company filter is not available in the current UI');
-      return;
-    }
+    // Open the dropdown via its trigger and pick the seeded company by
+    // name (CompanyFilterDropdown renders role="option" buttons).
+    await mainWindow
+      .locator('[data-testid="contacts-company-filter-trigger"]')
+      .click();
+    await mainWindow
+      .locator('[role="option"]', { hasText: 'Acme Corp' })
+      .click();
 
-    const initialCount = await contactsPage.getRowCount();
-
-    // Click the company filter to open dropdown
-    await contactsPage.companyFilter.click();
-
-    // Select the first available option (if dropdown options exist)
-    const filterOption = mainWindow
-      .locator(
-        '[role="option"], [role="menuitemradio"], [data-testid*="filter-option"]'
-      )
-      .first();
-    const hasOptions = await filterOption.isVisible().catch(() => false);
-
-    if (hasOptions) {
-      await filterOption.click();
-      await mainWindow.waitForTimeout(500);
-
-      const filteredCount = await contactsPage.getRowCount();
-      expect(filteredCount).toBeLessThanOrEqual(initialCount);
-    }
+    // Exactly three seed contacts are @acme.com → works_at Acme Corp:
+    // Bob Smith, Frank Miller, Jack Anderson (see helpers/seed-data.ts).
+    await expect.poll(() => contactsPage.getRowCount()).toBe(3);
+    await expect(contactsPage.getRow('Bob')).toBeVisible();
+    await expect(contactsPage.getRow('Frank')).toBeVisible();
+    await expect(contactsPage.getRow('Jack')).toBeVisible();
   });
 
-  test('should sort contacts by name', async ({ mainWindow }) => {
-    // Look for sort controls — could be column headers or a sort dropdown
-    const sortControl = mainWindow
-      .locator(
-        '[data-testid*="sort"], th:has-text("Name"), [aria-sort], [data-testid*="column-header-name"]'
-      )
-      .first();
-    const sortVisible = await sortControl.isVisible().catch(() => false);
-
-    if (!sortVisible) {
-      test.skip(true, 'Sort controls are not available in the current UI');
-      return;
-    }
-
-    // Click to sort
-    await sortControl.click();
-    await mainWindow.waitForTimeout(500);
-
-    // Verify page is still loaded and functional
-    await expect(contactsPage.container).toBeVisible();
-
-    // Verify there are still rows displayed
-    const rowCount = await contactsPage.getRowCount();
-    expect(rowCount).toBeGreaterThanOrEqual(0);
-  });
+  // "should sort contacts by name" was removed 2026-07 (e2e audit
+  // phase 1): it always runtime-skipped. The contacts table
+  // (VirtualizedDataTable / react-table under the hood) does not render
+  // any sortable column-header UI matching `[data-testid*="sort"]`,
+  // `th:has-text("Name")`, `[aria-sort]`, or
+  // `[data-testid*="column-header-name"]` anywhere in the renderer —
+  // confirmed by grep across src/renderer/src. There is no sort-by-name
+  // UI to test yet; re-add a real test when that UI ships.
 
   test('should maintain filters across page interactions', async ({
     mainWindow,
   }) => {
-    // Apply a search filter first
-    await contactsPage.search('Alice');
-    const filteredCount = await contactsPage.getRowCount();
+    // Apply a search filter first — 'Alice' matches exactly one seed contact.
+    await contactsPage.search('Alice', {
+      expectedChange: (count) => count === 1,
+    });
+    expect(await contactsPage.getRowCount()).toBe(1);
 
     // Interact with the page (e.g., scroll, click outside the search area)
     await mainWindow.mouse.click(10, 10);
-    await mainWindow.waitForTimeout(300);
 
     // The search should still be applied
-    const searchValue = await contactsPage.searchInput.inputValue();
-    expect(searchValue).toBe('Alice');
-
-    const afterInteractionCount = await contactsPage.getRowCount();
-    expect(afterInteractionCount).toBe(filteredCount);
+    await expect(contactsPage.searchInput).toHaveValue('Alice');
+    expect(await contactsPage.getRowCount()).toBe(1);
   });
 
-  test('should clear filters', async () => {
-    // Apply a search
-    await contactsPage.search('Alice');
-    const filteredCount = await contactsPage.getRowCount();
-
-    // Clear the search
-    await contactsPage.clearSearch();
-    const clearedCount = await contactsPage.getRowCount();
-
-    // Results should be restored after clearing
-    expect(clearedCount).toBeGreaterThanOrEqual(filteredCount);
-
-    // Search input should be empty
-    const searchValue = await contactsPage.searchInput.inputValue();
-    expect(searchValue).toBe('');
-  });
-
+  // Fix landed 2026-08-08 (same company_id forwarding fix as above).
   test('should combine search with filters', async ({ mainWindow }) => {
-    const companyFilterVisible = await contactsPage.companyFilter
-      .isVisible()
-      .catch(() => false);
+    await expect(contactsPage.companyFilter).toBeVisible();
 
-    if (!companyFilterVisible) {
-      // Fall back to testing search alone since company filter is not available
-      await contactsPage.search('Alice');
-      const rowCount = await contactsPage.getRowCount();
-      expect(rowCount).toBeGreaterThanOrEqual(0);
-      await expect(contactsPage.container).toBeVisible();
-      return;
-    }
+    // Apply search first — 'Alice' matches exactly one seed contact
+    // (Alice Johnson, @example.com, no company).
+    await contactsPage.search('Alice', {
+      expectedChange: (count) => count === 1,
+    });
+    expect(await contactsPage.getRowCount()).toBe(1);
 
-    // Apply search first
-    await contactsPage.search('Alice');
-    const searchOnlyCount = await contactsPage.getRowCount();
+    // Then apply the Acme Corp company filter.
+    await mainWindow
+      .locator('[data-testid="contacts-company-filter-trigger"]')
+      .click();
+    await mainWindow
+      .locator('[role="option"]', { hasText: 'Acme Corp' })
+      .click();
 
-    // Then apply company filter
-    await contactsPage.companyFilter.click();
-    const filterOption = mainWindow
-      .locator(
-        '[role="option"], [role="menuitemradio"], [data-testid*="filter-option"]'
-      )
-      .first();
-    const hasOptions = await filterOption.isVisible().catch(() => false);
+    // While a text search is active the page displays the search results
+    // (contacts/index.tsx displayContacts: an active searchQuery wins over
+    // the company-filtered list), so Alice's row remains visible even
+    // though she does not work at Acme.
+    await expect(contactsPage.getRow('Alice')).toBeVisible();
+    expect(await contactsPage.getRowCount()).toBe(1);
 
-    if (hasOptions) {
-      await filterOption.click();
-      await mainWindow.waitForTimeout(500);
-
-      const combinedCount = await contactsPage.getRowCount();
-      // Combined filters should be equal or fewer than search alone
-      expect(combinedCount).toBeLessThanOrEqual(searchOnlyCount);
-    }
+    // Clearing the search hands display back to the company-filtered
+    // list: exactly the 3 @acme.com contacts.
+    await contactsPage.clearSearch({
+      expectedChange: (count) => count === 3,
+    });
+    await expect.poll(() => contactsPage.getRowCount()).toBe(3);
   });
 });

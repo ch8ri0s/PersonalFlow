@@ -39,9 +39,7 @@ export type { UserProfile } from './app';
 // ============================================================================
 export {
   // Contact Domain
-  useContactOperations,
   useContactForm,
-  useStreamlinedContact,
   useStreamlinedContactForm,
 
   // Contact Detail (Feature: 006)
@@ -56,12 +54,8 @@ export {
   useContactDelete,
 
   // Company Domain
-  useCompanyOperations,
   useCompanyDetail,
   useCompanyIntelligence,
-
-  // Tag Domain
-  useTagOperations,
 
   // Entity Domain
   useEntityNavigation,
@@ -72,8 +66,6 @@ export {
   usePreSaveDuplicateCheck,
 
   // Graph Domain
-  useGraphData,
-  useGraphInteractions,
   useGraphNavigation,
 
   // Workflow Domain
@@ -100,18 +92,11 @@ export type {
 
 export type {
   // Contact types
-  UseContactOperationsReturn,
   UseContactFormArgs,
   UseContactFormResult,
   UseContactDeleteOptions,
   UseContactDeleteReturn,
   CascadeImpact,
-
-  // Company types
-  UseCompanyOperationsReturn,
-
-  // Tag types
-  UseTagOperationsReturn,
 
   // Graph types
   EntityNodeData,
@@ -123,7 +108,6 @@ export type {
 export {
   // Async & State Management
   useAsync,
-  useAsyncOperation,
 
   // Form & Input Utilities
   useDebounce,

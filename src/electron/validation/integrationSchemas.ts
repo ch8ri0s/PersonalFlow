@@ -55,6 +55,8 @@ export const linkedInGetApiPortSchema = z.object({});
 export const linkedInHealthCheckSchema = z.object({});
 export const linkedInGetExtensionPathSchema = z.object({});
 export const linkedInOpenExtensionFolderSchema = z.object({});
+/** Story 57.2 — read the latest capture-diagnostics snapshot (no params). */
+export const linkedInGetCaptureDiagnosticsSchema = z.object({});
 
 export const linkedInSearchWithManualSelectionSchema = z.object({
   query: z.string().min(1).max(500),
@@ -67,6 +69,40 @@ export const linkedInSearchWithManualSelectionSchema = z.object({
     })
     .optional(),
 });
+
+// ===== LINKEDIN DMA OPERATION SCHEMAS (Story 59.1) =====
+// A SECOND, fully independent OAuth identity from the extension's
+// `linkedin:*` schemas above — channels live under `linkedin:dma*`.
+export const linkedInDmaGetStatusSchema = z.object({}).strict();
+export const linkedInDmaSetAttestationSchema = z
+  .object({
+    attested: z.boolean(),
+  })
+  .strict();
+export const linkedInDmaStartOAuthSchema = z.object({}).strict();
+export const linkedInDmaDisconnectSchema = z
+  .object({
+    delete_source_records: z.boolean().optional(),
+  })
+  .strict();
+
+// Story 59.2: on-demand CONNECTIONS snapshot pull trigger. No params — the
+// gate (connected/consent/eligibility) and the access token are resolved
+// server-side inside LinkedInDmaService.pullConnectionsSnapshot.
+export const linkedInDmaPullConnectionsSchema = z.object({}).strict();
+
+// Story 59.4 — cadence + consent lifecycle.
+export const linkedInDmaSetAutoSyncSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .strict();
+
+export const linkedInDmaSetCadenceSchema = z
+  .object({
+    cadence_days: z.number().int().min(14).max(30),
+  })
+  .strict();
 
 // ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
 // Embedded WebContentsView for inline LinkedIn profiles. Channels live
@@ -114,6 +150,13 @@ export const linkedInTabNavigateSearchSchema = z
 // jobTitle only) and returns the diff payload to the renderer for the
 // preview card.
 export const linkedInTabCheckUpdatesSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
+// `enrich` (P3) — LLM-assisted rich extraction of the currently-open profile.
+export const linkedInTabEnrichSchema = z
   .object({
     contactId: z.string().min(1),
   })
@@ -249,12 +292,6 @@ export const macContactsSyncSchema = z
   })
   .strict();
 
-export const macContactsSyncContactToAppleSchema = z
-  .object({
-    contactId: uuidSchema,
-  })
-  .strict();
-
 export const macContactsGetSyncStatesSchema = z
   .object({
     status: z.enum(['pending', 'synced', 'conflict', 'error']).optional(),
@@ -270,30 +307,8 @@ export const macContactsDeleteSyncStateSchema = z
 
 export const macContactsResetAllImportsSchema = z.object({}).strict();
 
-// ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
-export const macContactsDetectChangesSchema = z.object({}).strict();
-
-export const macContactsGetDetectedChangesSchema = z.object({}).strict();
-
-export const macContactsAcceptChangeSchema = z
-  .object({
-    changeId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsIgnoreChangeSchema = z
-  .object({
-    changeId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsAcceptAllChangesSchema = z
-  .object({
-    contactId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsGetChangeStatsSchema = z.object({}).strict();
+// Sync-health readout (Story 53.6, AC4 — seed of UX-DR5)
+export const macContactsGetSyncHealthSchema = z.object({}).strict();
 
 // Write-back and conflict resolution schemas (Story 9-3)
 export const macContactsGetWriteBackStatusSchema = z.object({}).strict();
@@ -304,40 +319,19 @@ export const macContactsProcessWriteBackQueueSchema = z
   })
   .strict();
 
-export const macContactsGetConflictsSchema = z.object({}).strict();
-
-export const macContactsResolveConflictSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    resolutionStrategy: z.enum([
-      'prefer_local',
-      'prefer_apple',
-      'newest',
-      'manual',
-    ]),
-    fieldName: z.string().optional(),
-    manualValue: z
-      .union([
-        z.string(),
-        z.number(),
-        z.boolean(),
-        z.array(z.string()),
-        z.null(),
-      ])
-      .optional(),
-  })
-  .strict();
-
-export const macContactsResolveAllConflictsSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
-  })
-  .strict();
-
 export const macContactsRetryFailedWriteBacksSchema = z
   .object({
     maxRetries: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
+/**
+ * Story 53.7 Task 5.4 — un-quarantine one poison item (`ident`) or every
+ * currently-quarantined ident (omit `ident`) so the engine retries it.
+ */
+export const macContactsRetryQuarantinedSchema = z
+  .object({
+    ident: z.string().min(1).optional(),
   })
   .strict();
 
@@ -361,6 +355,14 @@ export const linkedInSchemas = {
   healthCheck: linkedInHealthCheckSchema,
   getExtensionPath: linkedInGetExtensionPathSchema,
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
+  getCaptureDiagnostics: linkedInGetCaptureDiagnosticsSchema,
+  dmaGetStatus: linkedInDmaGetStatusSchema,
+  dmaSetAttestation: linkedInDmaSetAttestationSchema,
+  dmaStartOAuth: linkedInDmaStartOAuthSchema,
+  dmaDisconnect: linkedInDmaDisconnectSchema,
+  dmaPullConnections: linkedInDmaPullConnectionsSchema,
+  dmaSetAutoSync: linkedInDmaSetAutoSyncSchema,
+  dmaSetCadence: linkedInDmaSetCadenceSchema,
 };
 
 export const linkedInTabSchemas = {
@@ -372,6 +374,7 @@ export const linkedInTabSchemas = {
   resize: linkedInTabResizeSchema,
   navigateSearch: linkedInTabNavigateSearchSchema,
   checkUpdates: linkedInTabCheckUpdatesSchema,
+  enrich: linkedInTabEnrichSchema,
   applyDiff: linkedInTabApplyDiffSchema,
 };
 
@@ -404,23 +407,17 @@ export const macContactsSchemas = {
   disconnect: macContactsDisconnectSchema,
   import: macContactsImportSchema,
   sync: macContactsSyncSchema,
-  syncContactToApple: macContactsSyncContactToAppleSchema,
   getSyncStates: macContactsGetSyncStatesSchema,
   deleteSyncState: macContactsDeleteSyncStateSchema,
   resetAllImports: macContactsResetAllImportsSchema,
-  detectChanges: macContactsDetectChangesSchema,
-  getDetectedChanges: macContactsGetDetectedChangesSchema,
-  acceptChange: macContactsAcceptChangeSchema,
-  ignoreChange: macContactsIgnoreChangeSchema,
-  acceptAllChanges: macContactsAcceptAllChangesSchema,
-  getChangeStats: macContactsGetChangeStatsSchema,
+  getSyncHealth: macContactsGetSyncHealthSchema,
   getWriteBackStatus: macContactsGetWriteBackStatusSchema,
   processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
-  getConflicts: macContactsGetConflictsSchema,
-  resolveConflict: macContactsResolveConflictSchema,
-  resolveAllConflicts: macContactsResolveAllConflictsSchema,
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+  retryQuarantined: macContactsRetryQuarantinedSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
+  // 1 minute to 24 hours -- matches macContacts.syncIntervalMinutes' domain.
+  setSyncInterval: z.object({ minutes: z.number().int().min(1).max(1440) }),
 };
 
 // ===== CALENDAR OPERATION SCHEMAS =====

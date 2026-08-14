@@ -1,0 +1,58 @@
+name: Agent task
+description: A Kanban card for the autonomous coding pipeline — user story + EARS acceptance criteria
+title: '[task] '
+labels: ['agent-task']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **How this card flows** (board: [PersonalFLOW project](https://github.com/users/ch8ri0s/projects/1/views/1)):
+        1. Fill in this form — the acceptance criteria below become the agent's contract and the PR's test-mapping table.
+        2. Groom the card on the board. When it is ready for autonomous implementation, apply the **`agent:go`** label.
+        3. The `agent-dispatch` workflow starts Claude Code: it implements on a `feature/issue-<n>` branch, opens a PR to `dev`, and maps every criterion to a test.
+        4. Deterministic gates (typecheck, lint, tests, patch coverage, mutation diff) plus the automated review run on the PR; you stay the merge authority.
+
+  - type: textarea
+    id: user-story
+    attributes:
+      label: User story
+      description: Who wants this, what, and why.
+      placeholder: 'As a <persona>, I want <goal>, so that <benefit>.'
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria (EARS)
+      description: >-
+        One criterion per line, in EARS form: "WHILE <optional precondition>,
+        WHEN <optional trigger>, the system SHALL <response>." Each criterion
+        must be objectively testable — the agent maps every line to at least
+        one test in the PR.
+      placeholder: |
+        - WHEN the user opens the duplicate review list, the system SHALL show all pending duplicate groups sorted by score.
+        - WHILE a merge is in progress, WHEN the user cancels, the system SHALL leave both source records unchanged.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: Explicit non-goals — anything the agent must NOT touch or add.
+      placeholder: |
+        - No schema migrations
+        - No changes to the merge UI
+
+  - type: textarea
+    id: affected-modules
+    attributes:
+      label: Affected modules / services (best guess)
+      description: 'Where you expect the change to land (e.g. SearchServiceFacade, duplicateHandlers, src/renderer/.../DuplicateReview).'
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Links, screenshots, prior issues/PRs, design notes.

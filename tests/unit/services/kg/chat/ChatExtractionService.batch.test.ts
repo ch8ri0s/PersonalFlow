@@ -18,10 +18,10 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
     extractEntities: ReturnType<typeof vi.fn>;
   };
   let mockSearchService: {
-    semanticSearch: ReturnType<typeof vi.fn>;
+    findDuplicates: ReturnType<typeof vi.fn>;
   };
   let mockEntityService: {
-    getByType: ReturnType<typeof vi.fn>;
+    queryEntities: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -29,10 +29,12 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
       extractEntities: vi.fn(),
     };
     mockSearchService = {
-      semanticSearch: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      findDuplicates: vi.fn().mockResolvedValue({ success: true, data: [] }),
     };
     mockEntityService = {
-      getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      queryEntities: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [] } }),
     };
     service = new ChatExtractionService({
       intelligenceService: mockIntelligenceService,
@@ -75,7 +77,10 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
       expect(result.data?.contacts[1].action).toBe('create');
     });
 
-    it('should return empty contacts when extraction fails', async () => {
+    it('should surface extraction failure as success:false (P-10)', async () => {
+      // Epic 38 close-out: a real extraction failure must not be
+      // coerced into an empty-contacts "clarify" — mirror of the
+      // single-path P-10 rule.
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: false,
         error: 'Extraction failed',
@@ -83,8 +88,8 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
 
       const result = await service.extractBatchFromMessage('hello');
 
-      expect(result.success).toBe(true);
-      expect(result.data?.contacts).toHaveLength(0);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Extraction failed');
     });
 
     it('should return event_date as today ISO date', async () => {
@@ -126,10 +131,10 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
       });
 
       // Jane matches existing, Bob does not
-      mockSearchService.semanticSearch
+      mockSearchService.findDuplicates
         .mockResolvedValueOnce({
           success: true,
-          data: [{ entity_id: 'existing-jane-id', score: 0.95 }],
+          data: [{ entity: { id: 'existing-jane-id' }, similarity: 0.95 }],
         })
         .mockResolvedValueOnce({
           success: true,
@@ -174,12 +179,14 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
     });
 
     it('should match existing tags case-insensitively', async () => {
-      mockEntityService.getByType.mockResolvedValue({
+      mockEntityService.queryEntities.mockResolvedValue({
         success: true,
-        data: [
-          { id: 'tag-investor-id', name: 'Investor' },
-          { id: 'tag-vip-id', name: 'VIP' },
-        ],
+        data: {
+          entities: [
+            { id: 'tag-investor-id', name: 'Investor' },
+            { id: 'tag-vip-id', name: 'VIP' },
+          ],
+        },
       });
 
       const tags = await service.parseAndMatchTags(
@@ -214,7 +221,7 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
     });
 
     it('should handle entity service failure gracefully', async () => {
-      mockEntityService.getByType.mockResolvedValue({
+      mockEntityService.queryEntities.mockResolvedValue({
         success: false,
         error: 'Service down',
       });
@@ -233,6 +240,85 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
       // Set deduplication — only unique names
       expect(tags).toHaveLength(1);
       expect(tags[0].name).toBe('investor');
+    });
+  });
+
+  describe('extractForChat (Epic 38 close-out)', () => {
+    const contactEntity = (first: string, last: string) => ({
+      type: 'Contact',
+      name: `${first} ${last}`,
+      properties: { first_name: first, last_name: last },
+      confidence: 0.9,
+    });
+
+    it('returns a batch outcome for multi-contact messages', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [contactEntity('Sarah', 'Chen'), contactEntity('Tom', 'Liu')],
+      });
+
+      const result = await service.extractForChat('Met Sarah Chen and Tom Liu');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.kind).toBe('batch');
+      if (result.data?.kind === 'batch') {
+        expect(result.data.result.contacts).toHaveLength(2);
+      }
+    });
+
+    it('returns a single outcome for one contact without tags/event', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [contactEntity('Sarah', 'Chen')],
+      });
+
+      const result = await service.extractForChat('Met Sarah Chen');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.kind).toBe('single');
+      if (result.data?.kind === 'single') {
+        expect(result.data.result.action).toBe('create');
+        expect(result.data.result.fields.first_name).toBe('Sarah');
+      }
+    });
+
+    it('returns a batch outcome when tags are present even with one contact', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [contactEntity('Sarah', 'Chen')],
+      });
+
+      const result = await service.extractForChat('Met Sarah Chen #investor');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.kind).toBe('batch');
+    });
+
+    it('returns a single clarify outcome when nothing is extracted', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
+      const result = await service.extractForChat('hello there');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.kind).toBe('single');
+      if (result.data?.kind === 'single') {
+        expect(result.data.result.action).toBe('clarify');
+      }
+    });
+
+    it('propagates extraction failure as success:false', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: false,
+        error: 'model offline',
+      });
+
+      const result = await service.extractForChat('Met Sarah Chen');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('model offline');
     });
   });
 

@@ -820,3 +820,22 @@ PersonalFlow scales on a single machine, not across servers. Scalability means h
 - **NFR-I4**: All integration errors produce user-readable error messages — no raw API errors, HTTP codes, or stack traces shown to users
 - **NFR-I5**: Integration rate limiting — Gmail API calls respect Google's rate limits with automatic backoff. No user action required for rate limit handling
 - **NFR-I6**: MCP server (Vision) responds to queries within <2s — latency budget: graph query <1s + serialization <500ms + transport <500ms
+
+---
+
+## Addendum — 2026-07-03 (Architecture-Remediation Program, Epics 50–59)
+
+> Amendments PRD-A1..A3 from `implementation-readiness-report-2026-07-03.md`. The program's full requirement set (FR-AR1–51) lives in `epics.md`; this addendum extends the PRD capability contract only where the program exceeds it.
+
+### New Growth capabilities
+
+- **FR79 (Growth):** Users can sync their Microsoft 365 / Outlook contacts into the Knowledge Graph via Microsoft Graph **delta queries** (per-folder deltaLink, tombstones, resync-first). v1 is **read + tombstone handling only**; write-back to Outlook is a separately-consented, explicitly-scoped later increment. No EWS or Outlook-REST code paths (EWS blocking begins 2026-10-01). Integration boundary: read-only Graph `Contacts.Read` scope · one-way into KG · OAuth consent, revocable, audit-logged.
+- **FR80 (Growth, EEA/CH only):** Users located in the EEA or Switzerland can connect LinkedIn's **Member Data Portability API (3rd Party)** to pull consented snapshots of their own connections (company + position) on a configurable cadence; snapshots are diffed **locally** into job-change suggestions (never silent edits). Consent lasts ≤1 year, is revocable, geo-gated, and audit-logged.
+
+> **Numbering note (2026-07-23):** FR79/FR80 were originally drafted as FR75/FR76 in this addendum; renumbered to avoid a collision with Epic 29's pre-existing, shipped FR75 (multi-tier LLM provider abstraction) and FR76 (NL Knowledge Graph query) — see `epics/index.md`'s FR Namespacing Convention and `implementation-readiness-report-2026-07-23.md` Epic Coverage Validation, Check 4.
+
+### Amendments to existing clauses
+
+- **Data-minimization clause (LinkedIn):** amended from "no contact list access" to: no contact list access **except via the user's own consented, officially sanctioned data-portability API (FR80)** — scoped to the user's own connections, processed locally, revocable at any time. Scraping-based bulk discovery remains prohibited.
+- **FR59 wording:** LinkedIn profile enhancement operates through **user-initiated capture in the user's own browser session** (Chrome extension and embedded profile tab) plus local AI extraction — per-profile, no bulk crawling, no credential storage; "no LinkedIn authentication required _from PersonalFLOW_" (the user's own session is used, never stored credentials).
+- **FR61 (Vision → Growth pull-forward):** proactive relationship staleness suggestions ship earlier than the Vision phase via the Freshness Cockpit (Epic 55), scoped to verification staleness + interaction recency; the broader Vision intelligence scope is unchanged.

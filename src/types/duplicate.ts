@@ -15,7 +15,12 @@ export type MatchReasonType =
   | 'email_exact'
   | 'name_fuzzy'
   | 'embedding_similar'
-  | 'phone_match';
+  | 'phone_match'
+  // Story 52.4 review: linkedin_url and company agreements are real,
+  // score-contributing signals; surfacing them as reasons stops the scan from
+  // dropping a duplicate whose only agreement was one of these.
+  | 'linkedin_url_match'
+  | 'company_match';
 
 export interface MatchReason {
   type: MatchReasonType;

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contract-Check — Hybrid Search RRF+MMR</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #f5f4f0; font-family: 'SF Mono', 'Fira Code', Consolas, monospace; font-size: 13px; color: #1a1a1a; padding: 2rem; line-height: 1.6; }
+  h1 { font-size: 1.05rem; font-variant: small-caps; letter-spacing: .12em; color: #c0392b; border-bottom: 2px solid #c0392b; padding-bottom: .4rem; margin-bottom: .25rem; }
+  .meta { font-size: .78rem; color: #666; margin-bottom: 1.5rem; }
+  h2 { font-size: .85rem; font-variant: small-caps; letter-spacing: .1em; color: #c0392b; margin: 1.5rem 0 .6rem; border-left: 3px solid #c0392b; padding-left: .5rem; }
+  h3 { font-size: .78rem; font-variant: small-caps; letter-spacing: .08em; margin: 1rem 0 .4rem; color: #555; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; font-size: .76rem; }
+  thead tr { background: #1a1a1a; color: #f5f4f0; }
+  thead th { padding: .45rem .6rem; text-align: left; font-variant: small-caps; letter-spacing: .06em; font-weight: 600; }
+  tbody tr:nth-child(even) { background: #ece9e3; }
+  tbody tr:hover { background: #ddd8ce; }
+  td { padding: .35rem .6rem; vertical-align: top; border-bottom: 1px solid #d4cfc7; }
+  td:first-child { color: #888; width: 2.2rem; text-align: right; font-size: .72rem; padding-top: .45rem; }
+  td:nth-child(2) { width: 46%; }
+  td:nth-child(3) { width: 9%; }
+  td:nth-child(4) { width: 43%; }
+  .tag-fact   { color: #155724; background: #d4edda; border-radius: 3px; padding: .05rem .35rem; font-size: .7rem; font-variant: small-caps; letter-spacing: .05em; white-space: nowrap; }
+  .tag-comm   { color: #856404; background: #fff3cd; border-radius: 3px; padding: .05rem .35rem; font-size: .7rem; font-variant: small-caps; letter-spacing: .05em; white-space: nowrap; }
+  .tag-del    { color: #721c24; background: #f8d7da; border-radius: 3px; padding: .05rem .35rem; font-size: .7rem; font-variant: small-caps; letter-spacing: .05em; white-space: nowrap; }
+  .totals { display: flex; gap: 1rem; margin: 1rem 0; flex-wrap: wrap; }
+  .pill { border-radius: 4px; padding: .3rem .7rem; font-size: .78rem; font-variant: small-caps; letter-spacing: .06em; }
+  .pill-fact { background: #d4edda; color: #155724; }
+  .pill-comm { background: #fff3cd; color: #856404; }
+  .pill-del  { background: #f8d7da; color: #721c24; }
+  .flag { border-radius: 4px; padding: .8rem 1rem; margin: .75rem 0; font-size: .78rem; line-height: 1.55; }
+  .flag-red    { background: #f8d7da; border-left: 4px solid #c0392b; }
+  .flag-yellow { background: #fff3cd; border-left: 4px solid #e6ac00; }
+  .flag-green  { background: #d4edda; border-left: 4px solid #27ae60; }
+  .flag-label { font-variant: small-caps; letter-spacing: .07em; font-weight: 700; font-size: .76rem; margin-bottom: .3rem; }
+  code { background: #e2ddd6; border-radius: 3px; padding: .05rem .3rem; font-size: .73rem; }
+  pre { background: #1a1a1a; color: #d4cfcb; border-radius: 4px; padding: .75rem; font-size: .72rem; overflow-x: auto; margin: .5rem 0; line-height: 1.5; }
+  ul { margin: .4rem 0 .4rem 1.2rem; }
+  li { margin-bottom: .15rem; }
+  .dist { display: flex; flex-wrap: wrap; gap: .3rem; margin: .5rem 0; }
+  .dist-item { background: #e2ddd6; border-radius: 3px; padding: .15rem .5rem; font-size: .72rem; }
+  .drift { background: #fff0e0; border: 1px dashed #e08000; border-radius: 3px; padding: .15rem .4rem; font-size: .72rem; color: #7a4000; }
+  footer { margin-top: 2rem; font-size: .7rem; color: #aaa; border-top: 1px solid #d4cfc7; padding-top: .75rem; }
+</style>
+</head>
+<body>
+
+<h1>Contract-Check Report — Hybrid Search (RRF + Heading Boost + MMR)</h1>
+<div class="meta">
+  Source: <code>docs/05-implementation/2026-05-19-hybrid-search-rrf-mmr.md</code> &nbsp;·&nbsp;
+  Audited: 2026-05-22 &nbsp;·&nbsp; Tribe: PersonalFLOW (local-first desktop CRM) &nbsp;·&nbsp;
+  Mode: Facts-first gate + live drift detection
+</div>
+
+<h2>Audit Table</h2>
+<table>
+  <thead>
+    <tr><th>#</th><th>Statement</th><th>Tag</th><th>Verification / Note</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>PersonalFLOW exposes two separate retrieval paths through <code>SearchServiceFacade</code>: <code>fullTextSearch</code> and <code>semanticSearch</code></td><td><span class="tag-fact">→ fact</span></td><td>manual review gate — confirmed: no <code>hybridSearch</code> method on facade</td></tr>
+    <tr><td>2</td><td><code>fullTextSearch</code> backed by <code>FullTextSearchService</code> → <code>entities_fts</code> (FTS5/BM25)</td><td><span class="tag-fact">→ fact</span></td><td>unit test — grep <code>entities_fts</code> in <code>FullTextSearchService.ts</code></td></tr>
+    <tr><td>3</td><td><code>semanticSearch</code> backed by <code>SemanticSearchService</code> → <code>IVectorRepository</code> (cosine)</td><td><span class="tag-fact">→ fact</span></td><td>unit test — constructor injection verified at <code>SearchServiceFacade.ts:112</code></td></tr>
+    <tr><td>4</td><td>The two retrievers are never combined in current codebase</td><td><span class="tag-fact">→ fact</span></td><td>manual review gate — confirmed, no hybrid caller found</td></tr>
+    <tr><td>5</td><td>DuplicateSearch UX: "five near-identical candidates at the top" complaints</td><td><span class="tag-comm">→ commentary</span></td><td>User feedback record; rewrite: "MMR diversity addresses known duplicate-candidate clustering in DuplicateSearch."</td></tr>
+    <tr><td>6</td><td>Natural-language search underperforms user expectations</td><td><span class="tag-comm">→ commentary</span></td><td>Subjective product motivation. Move to Commentary.</td></tr>
+    <tr><td>7</td><td>No new npm dependencies required — fusion is pure composition of existing services</td><td><span class="tag-fact">→ fact</span></td><td>dependency check — <code>package.json</code> diff must show zero new runtime deps</td></tr>
+    <tr><td>8</td><td><code>hybridSearch(options)</code> returns single ranked <code>SearchResult[]</code> combining BM25 + vector, scores normalised to [0,1]</td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario — given query, output array with <code>score ∈ [0,1]</code></td></tr>
+    <tr><td>9</td><td>Existing <code>fullTextSearch</code> and <code>semanticSearch</code> methods remain untouched</td><td><span class="tag-fact">→ fact</span></td><td>contract diff check — callers compile clean; signatures unchanged</td></tr>
+    <tr><td>10</td><td>RRF formula: <code>rrf(d) = 1/(k+rank_bm25) + 1/(k+rank_vector)</code></td><td><span class="tag-fact">→ fact</span></td><td>property test — sum of two terms when present in both lists; single-term when one list absent</td></tr>
+    <tr><td>11</td><td><code>k=60</code> default; single-modality hit contributes one term, no zero penalty</td><td><span class="tag-fact">→ fact</span></td><td>unit test — <code>rrfFusion([], [{id:'a',rank:1}], 60)</code> returns score <code>1/61</code></td></tr>
+    <tr><td>12</td><td>Each retriever fetches <code>top_k × candidate_multiplier</code> candidates; default multiplier=3</td><td><span class="tag-fact">→ fact</span></td><td>unit test — <code>runPipeline</code> passes <code>topK*mult</code> as candidate pool to both service calls</td></tr>
+    <tr><td>13</td><td>Boost: <code>heading_boost × (matched_terms / total_terms)</code>; terms with <code>length &lt; 3</code> excluded</td><td><span class="tag-fact">→ fact</span></td><td>unit test — "a", "of" filtered; "stripe" matched; expected ratio asserted</td></tr>
+    <tr><td>14</td><td><code>heading_boost = 0.05</code> default, tunable via options</td><td><span class="tag-fact">→ fact</span></td><td>schema validator — <code>searchHybridSchema.heading_boost.default(0.05)</code></td></tr>
+    <tr><td>15</td><td>MMR: <code>λ·score(d) − (1−λ)·max_sim(d, S)</code>; greedy until <code>top_k</code> selected</td><td><span class="tag-fact">→ fact</span></td><td>property test — at λ=1.0 order == relevance order; at λ=0.0 successive results maximally dissimilar</td></tr>
+    <tr><td>16</td><td><code>λ=0.7</code> default; <code>max_sim</code> is cosine between candidate and selected-set embeddings</td><td><span class="tag-fact">→ fact</span></td><td>unit test — orthogonal vectors → max_sim=0; identical → 1.0; schema validator for default</td></tr>
+    <tr><td>17</td><td>Score normalisation: divide by <code>max(scores)</code> → top result always 1.000</td><td><span class="tag-fact">→ fact</span></td><td>property test — <code>max(normalised) === 1.0</code> for any non-empty input</td></tr>
+    <tr><td>18</td><td><code>hybridSearchRaw</code> available internally for diagnostics; NOT exposed on facade</td><td><span class="tag-fact">→ fact</span></td><td>manual review gate — grep <code>hybridSearchRaw</code> on facade confirms absent from public API</td></tr>
+    <tr><td>19</td><td>Degradation: FTS failure → log warn, fall back to vector-only <code>ServiceResult.success</code></td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario</td></tr>
+    <tr><td>20</td><td>Degradation: vector failure → log warn, fall back to FTS-only <code>ServiceResult.success</code></td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario</td></tr>
+    <tr><td>21</td><td>Degradation: both fail → <code>ServiceResult.error</code></td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario</td></tr>
+    <tr><td>22</td><td>MMR with missing embedding: skip diversity penalty, keep candidate in results</td><td><span class="tag-fact">→ fact</span></td><td>unit test — candidate with <code>embedding===null</code> appears in output at relevance rank</td></tr>
+    <tr><td>23</td><td><code>HybridSearchOptions</code> (8-field interface) + <code>HybridSearchResult&lt;T&gt;</code> added to <code>SearchService.types.ts</code></td><td><span class="tag-fact">→ fact</span></td><td>schema validator — TS compile + Zod schema coverage</td></tr>
+    <tr><td>24</td><td>IPC channel <code>kg:search:hybrid</code> wired through factory-pattern handler; Zod schema in <code>searchSchemas.ts</code></td><td><span class="tag-fact">→ fact</span></td><td>contract test — <code>ipcMain.handle</code> registered + preload <code>invoke</code> matches</td></tr>
+    <tr><td>25</td><td>Rate limit 60/min on <code>kg:search:hybrid</code></td><td><span class="tag-fact">→ fact</span></td><td>unit test — handler config includes <code>{maxRequests:60, windowMs:60000}</code></td></tr>
+    <tr><td>26</td><td><code>channels.ts</code> requires no change — <code>'kg:'</code> prefix already covers new channel</td><td><span class="tag-fact">→ fact</span></td><td>✅ CONFIRMED — <code>ALLOWED_CHANNEL_PREFIXES</code> includes <code>'kg:'</code> at <code>channels.ts:9</code></td></tr>
+    <tr><td>27</td><td><code>FullTextSearchService.fullTextSearch</code> at line 117 currently has no <code>limit</code> parameter</td><td><span class="tag-fact">→ fact</span></td><td>✅ CONFIRMED by code read — signature: <code>(query: string, entityTypes?: EntityType[])</code> only</td></tr>
+    <tr><td>28</td><td><code>trackSearchOperation</code> union must be widened to include <code>'hybrid'</code></td><td><span class="tag-fact">→ fact</span></td><td>✅ CONFIRMED — current: <code>'semantic'|'keyword'|'duplicate'</code>; missing <code>'hybrid'</code> fails typecheck</td></tr>
+    <tr><td>29</td><td>Integration test uses <code>createSearchServiceFacade</code> from <code>tests/helpers/facade-factory.ts</code> with mock services</td><td><span class="tag-fact">→ fact</span></td><td><span class="drift">⚠️ DRIFT-1 (BLOCKER)</span> — actual factory signature takes only <code>(db: Database)</code>; spec code sample passes 2 extra args. See Red Flag 1.</td></tr>
+    <tr><td>30</td><td>AC1–AC2: <code>npm run typecheck</code> and <code>npm run lint --max-warnings=0</code> pass</td><td><span class="tag-fact">→ fact</span></td><td>TS typecheck gate + ESLint gate</td></tr>
+    <tr><td>31</td><td>AC3: ≥90% line coverage on four pure helpers</td><td><span class="tag-fact">→ fact</span></td><td>performance gate — coverage report</td></tr>
+    <tr><td>32</td><td>AC4: Recruiter-at-Stripe in hybrid top-2 when FTS rank=8 / vector rank=6</td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario — specific rank inputs and output position asserted</td></tr>
+    <tr><td>33</td><td>AC5: 5 John Smiths → MMR returns ≤2 in top-5</td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario — diversity bound asserted</td></tr>
+    <tr><td>34</td><td>AC6–AC9: soft-delete race; FTS-kill degradation; all pre-existing tests pass; p95 ≤ max(fts,vec)+15ms on 10K-entity DB</td><td><span class="tag-fact">→ fact</span></td><td>gherkin scenario (×2) + CI gate + performance gate</td></tr>
+    <tr><td>35</td><td>Ship behind no flag — purely additive surface</td><td><span class="tag-fact">→ fact</span></td><td>contract diff check — grep for feature flag guard around <code>hybridSearch</code> returns 0</td></tr>
+    <tr><td>36</td><td><code>MetricsMiddleware.ts:377</code> (spec-stated line number)</td><td><span class="tag-fact">→ fact</span></td><td><span class="drift">⚠️ DRIFT-2 (minor)</span> — actual line is 376. Update spec.</td></tr>
+    <tr><td>37</td><td>"Land alongside the dedupe team's next iteration"</td><td><span class="tag-comm">→ commentary</span></td><td>Team coordination. Move to PR description.</td></tr>
+    <tr><td>38</td><td>Open questions §9 items 1–7</td><td><span class="tag-del">→ delete</span></td><td>Decision log; all choices already embedded in spec body.</td></tr>
+    <tr><td>39</td><td>Review history preamble blockquote</td><td><span class="tag-del">→ delete</span></td><td>Process artifact. Not a contract claim.</td></tr>
+    <tr><td>40</td><td>Effort estimate "~2.5–3.5 days"</td><td><span class="tag-del">→ delete</span></td><td>Project planning, not a contract.</td></tr>
+    <tr><td>41</td><td>Non-goals: "cross-database fusion (single KG only)" + "no ML rerankers"</td><td><span class="tag-del">→ delete</span></td><td>Implementation constraints, not observable contracts. Move rationale to Commentary.</td></tr>
+  </tbody>
+</table>
+
+<h2>Totals</h2>
+<div class="totals">
+  <span class="pill pill-fact">34 facts</span>
+  <span class="pill pill-comm">4 commentary</span>
+  <span class="pill pill-del">4 deleted</span>
+</div>
+<p style="font-size:.78rem;margin:.4rem 0 .6rem;color:#555;">Net verifiable claims to encode in beat 2: <strong>34</strong></p>
+<div class="dist">
+  <span class="dist-item">10 gherkin scenario</span>
+  <span class="dist-item">9 unit test</span>
+  <span class="dist-item">6 manual review gate</span>
+  <span class="dist-item">4 schema validator / TS compile</span>
+  <span class="dist-item">3 property test</span>
+  <span class="dist-item">2 contract diff check</span>
+  <span class="dist-item">2 performance gate</span>
+  <span class="dist-item">2 ESLint / CI gate</span>
+</div>
+
+<h2>Red Flags</h2>
+
+<div class="flag flag-red">
+  <div class="flag-label">🔴 DRIFT-1 — BLOCKER: <code>createSearchServiceFacade</code> signature mismatch</div>
+  <strong>Location:</strong> §7 Task 7 code sample<br>
+  <strong>Spec claims:</strong>
+  <pre>facade = createSearchServiceFacade(db, /* mock transformersService */, /* mock vectorRepository */);</pre>
+  <strong>Actual factory</strong> (<code>tests/helpers/facade-factory.ts:224</code>):
+  <pre>export function createSearchServiceFacade(db: Database): SearchServiceFacade</pre>
+  One parameter only. The integration test as written will fail TS compile.<br><br>
+  <strong>Fix (same commit):</strong> Either extend the factory to accept optional mock deps, or construct <code>SearchServiceFacade</code> directly in the test. Update the spec's Task 7 code sample to match.
+</div>
+
+<div class="flag flag-yellow">
+  <div class="flag-label">🟡 DRIFT-2 — Minor: line number off by one</div>
+  Spec says <code>MetricsMiddleware.ts:377</code>. Actual: function <code>trackSearchOperation</code> begins at line <strong>376</strong>. Update the spec line reference.
+</div>
+
+<div class="flag flag-yellow">
+  <div class="flag-label">🟡 Missing: Privacy claim absent</div>
+  The spec logs <code>queryLength</code> and <code>resultCount</code> but does not explicitly state: <em>"Raw query strings and entity names are NOT written to persistent logs."</em><br><br>
+  <strong>Suggested AC10:</strong> <code>logService</code> calls in <code>HybridSearchService</code> emit only metadata (lengths, counts, durations); no raw query strings or entity names appear in log output.<br>
+  Verification: <code>log scanner test</code>
+</div>
+
+<div class="flag flag-yellow">
+  <div class="flag-label">🟡 Missing: Audit trail claim absent</div>
+  <code>trackSearchOperation</code> records metrics but no explicit claim covers who searched and when.<br><br>
+  <strong>Suggested addition:</strong> "Hybrid search invocations are recorded in the metrics store with timestamp and result count; no external telemetry is emitted."<br>
+  Verification: <code>log scanner test</code> — assert no external HTTP calls in metrics path.
+</div>
+
+<div class="flag flag-yellow">
+  <div class="flag-label">🟡 Accessibility — N/A (must be stated)</div>
+  This is a backend-only service slice with no renderer component in this PR. The spec should explicitly state: <em>"Accessibility obligations apply to the consumer UI story, not this slice."</em>
+</div>
+
+<div class="flag flag-green">
+  <div class="flag-label">🟢 Note: EntityRepository shim</div>
+  The spec imports <code>EntityRepository</code> from <code>repositories/EntityRepository</code> and calls <code>batchGetByIds</code>. This resolves correctly because <code>EntityRepository.ts</code> is a re-export shim (<code>EntityRepositoryFacade as EntityRepository</code>) and <code>EntityRepositoryFacade</code> has <code>batchGetByIds</code> at line 117. No bug — but worth noting in a code comment for new engineers.
+</div>
+
+<h2>Commentary</h2>
+<ul>
+  <li><em>DuplicateSearch UX complaints of "five near-identical candidates"</em> — user feedback context motivating MMR.</li>
+  <li><em>Natural-language queries underperform expectations</em> — product motivation, not a contract.</li>
+  <li><em>"Land alongside the dedupe team's next iteration"</em> — team coordination; belongs in PR description.</li>
+  <li><em>k=60 is the most cited RRF constant in literature</em> — academic context, useful for future tuning decisions.</li>
+</ul>
+
+<h2>Removed during contract-check</h2>
+<ul>
+  <li>Review-history preamble blockquote — process artifact.</li>
+  <li>Effort estimate (2.5–3.5 days) — project planning, not contract.</li>
+  <li>Non-goals items "cross-database fusion" and "no ML rerankers" — implementation constraints not observable as contracts.</li>
+  <li>Open questions §9 items 1–7 — decision log; all choices already embedded in spec body.</li>
+</ul>
+
+<footer>
+  Generated by /softcom-check · PersonalFLOW Facts-First gate · 2026-05-22 ·
+  Canonical: <code>docs/05-implementation/contract-check-report.md</code>
+</footer>
+
+</body>
+</html>

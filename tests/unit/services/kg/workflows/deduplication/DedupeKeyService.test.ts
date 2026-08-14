@@ -29,18 +29,21 @@ describe('DedupeKeyService', () => {
   let mockDb: any;
 
   beforeEach(() => {
-    // Create a mock database service
+    // Create a mock database service. BaseService.execute* now prepares via the
+    // canonical top-level prepare(); share one vi.fn between it and the legacy
+    // .db.prepare so existing `mockDb.db.prepare.mockReturnValue(...)` calls keep
+    // configuring the same statement the service consumes.
+    const prepareMock = vi.fn().mockReturnValue({
+      all: vi.fn().mockReturnValue([]),
+      get: vi.fn().mockReturnValue(null),
+      run: vi.fn().mockReturnValue({ changes: 1 }),
+    });
     mockDb = {
       isConnected: vi.fn().mockReturnValue(true),
       initialize: vi.fn().mockResolvedValue(undefined),
       dbGet: vi.fn().mockResolvedValue({ '1': 1 }),
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          all: vi.fn().mockReturnValue([]),
-          get: vi.fn().mockReturnValue(null),
-          run: vi.fn().mockReturnValue({ changes: 1 }),
-        }),
-      },
+      prepare: prepareMock,
+      db: { prepare: prepareMock },
     };
 
     service = new DedupeKeyService(mockDb);
@@ -115,7 +118,9 @@ describe('DedupeKeyService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.generated_at).toBeDefined();
-      expect(new Date(result.data!.generated_at).toISOString()).toBe(result.data!.generated_at);
+      expect(new Date(result.data!.generated_at).toISOString()).toBe(
+        result.data!.generated_at
+      );
     });
 
     it('should deduplicate email keys', () => {
@@ -181,6 +186,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -214,6 +220,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -247,6 +254,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -273,6 +281,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -302,6 +311,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: [],
         phone_keys: [],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -321,34 +331,67 @@ describe('DedupeKeyService', () => {
 
   describe('Normalization consistency', () => {
     it('should generate same key for emails with different cases', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15551234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'JOHN@EXAMPLE.COM', primaryPhone: '+15551234567' });
-      const result3 = service.generateKeys({ primaryEmail: 'John@Example.Com', primaryPhone: '+15551234567' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15551234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'JOHN@EXAMPLE.COM',
+        primaryPhone: '+15551234567',
+      });
+      const result3 = service.generateKeys({
+        primaryEmail: 'John@Example.Com',
+        primaryPhone: '+15551234567',
+      });
 
       expect(result1.data!.primary_key).toBe(result2.data!.primary_key);
       expect(result2.data!.primary_key).toBe(result3.data!.primary_key);
     });
 
     it('should generate same key for emails with different whitespace', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15551234567' });
-      const result2 = service.generateKeys({ primaryEmail: '  john@example.com  ', primaryPhone: '+15551234567' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15551234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: '  john@example.com  ',
+        primaryPhone: '+15551234567',
+      });
 
       expect(result1.data!.primary_key).toBe(result2.data!.primary_key);
     });
 
     it('should generate same key for emails with +alias stripped', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15551234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'john+work@example.com', primaryPhone: '+15551234567' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15551234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'john+work@example.com',
+        primaryPhone: '+15551234567',
+      });
 
       expect(result1.data!.primary_key).toBe(result2.data!.primary_key);
     });
 
     it('should generate same key for phones with different formats (Swiss)', () => {
       // Use Swiss phones which normalize consistently with the default Swiss country code
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+41791234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '0041791234567' });
-      const result3 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '079 123 45 67' });
-      const result4 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '0791234567' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+41791234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '0041791234567',
+      });
+      const result3 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '079 123 45 67',
+      });
+      const result4 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '0791234567',
+      });
 
       // All should normalize to the same Swiss phone number
       expect(result1.data!.primary_key).toBe(result2.data!.primary_key);
@@ -357,9 +400,18 @@ describe('DedupeKeyService', () => {
     });
 
     it('should generate same key for phones with international prefix variations', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+41791234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '0041791234567' });
-      const result3 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '079 123 45 67' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+41791234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '0041791234567',
+      });
+      const result3 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '079 123 45 67',
+      });
 
       // All should normalize to Swiss format
       expect(result1.data!.primary_key).toBe(result2.data!.primary_key);
@@ -367,15 +419,27 @@ describe('DedupeKeyService', () => {
     });
 
     it('should generate different keys for different emails', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15551234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'jane@example.com', primaryPhone: '+15551234567' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15551234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'jane@example.com',
+        primaryPhone: '+15551234567',
+      });
 
       expect(result1.data!.primary_key).not.toBe(result2.data!.primary_key);
     });
 
     it('should generate different keys for different phones', () => {
-      const result1 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15551234567' });
-      const result2 = service.generateKeys({ primaryEmail: 'john@example.com', primaryPhone: '+15559876543' });
+      const result1 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15551234567',
+      });
+      const result2 = service.generateKeys({
+        primaryEmail: 'john@example.com',
+        primaryPhone: '+15559876543',
+      });
 
       expect(result1.data!.primary_key).not.toBe(result2.data!.primary_key);
     });
@@ -456,7 +520,11 @@ describe('DedupeKeyService', () => {
   describe('Multi-email key matching', () => {
     it('should generate unique keys for each email address', () => {
       const result = service.generateKeys({
-        allEmails: ['primary@example.com', 'secondary@work.com', 'personal@gmail.com'],
+        allEmails: [
+          'primary@example.com',
+          'secondary@work.com',
+          'personal@gmail.com',
+        ],
       });
 
       expect(result.success).toBe(true);
@@ -486,6 +554,7 @@ describe('DedupeKeyService', () => {
         primary_key: '', // Empty - no primary match
         email_keys: ['key1', 'key2', 'key3'], // Multiple email keys
         phone_keys: [],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -550,6 +619,7 @@ describe('DedupeKeyService', () => {
         primary_key: '', // Empty - no primary match
         email_keys: [], // Empty - no email match
         phone_keys: ['pkey1', 'pkey2', 'pkey3'], // Multiple phone keys
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -562,11 +632,7 @@ describe('DedupeKeyService', () => {
 
     it('should normalize duplicate phones to single key', () => {
       const result = service.generateKeys({
-        allPhones: [
-          '+41791234567',
-          '0041791234567',
-          '079 123 45 67',
-        ],
+        allPhones: ['+41791234567', '0041791234567', '079 123 45 67'],
       });
 
       expect(result.success).toBe(true);
@@ -585,7 +651,9 @@ describe('DedupeKeyService', () => {
 
       mockDb.db.prepare.mockReturnValue({
         all: vi.fn().mockReturnValue([]),
-        get: vi.fn().mockReturnValue({ generated_at: '2025-01-01T00:00:00.000Z' }),
+        get: vi
+          .fn()
+          .mockReturnValue({ generated_at: '2025-01-01T00:00:00.000Z' }),
         run: vi.fn().mockReturnValue({ changes: 1 }),
       });
 
@@ -623,6 +691,108 @@ describe('DedupeKeyService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Story 50.2: LinkedIn URL dedupe key
+  // ==========================================================================
+
+  describe('generateKeys() - linkedin_url_key', () => {
+    it('computes linkedin_url_key from the canonical form (raw variants collide)', () => {
+      const a = service.generateKeys({
+        linkedinUrl: 'https://www.linkedin.com/in/Jane-Doe/?utm_source=x',
+      });
+      const b = service.generateKeys({
+        linkedinUrl: 'linkedin.com/in/jane-doe',
+      });
+
+      expect(a.data!.linkedin_url_key).toHaveLength(16);
+      expect(a.data!.linkedin_url_key).toMatch(/^[a-f0-9]+$/);
+      expect(a.data!.linkedin_url_key).toBe(b.data!.linkedin_url_key);
+    });
+
+    it('is empty string when no URL is provided', () => {
+      const result = service.generateKeys({ primaryEmail: 'john@example.com' });
+      expect(result.data!.linkedin_url_key).toBe('');
+    });
+
+    it('is empty string for a non-profile URL (company/school/post)', () => {
+      const result = service.generateKeys({
+        linkedinUrl: 'https://www.linkedin.com/company/acme',
+      });
+      expect(result.data!.linkedin_url_key).toBe('');
+    });
+  });
+
+  describe('findMatchesByLinkedinUrlKey()', () => {
+    it('returns [] for an empty key without querying', async () => {
+      await service.initialize();
+      expect(service.findMatchesByLinkedinUrlKey('')).toEqual([]);
+    });
+
+    it('returns matching ids for a stored key', async () => {
+      await service.initialize();
+      const matchId = 'url-match-uuid';
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: matchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+      expect(service.findMatchesByLinkedinUrlKey('a1b2c3d4e5f6a7b8')).toContain(
+        matchId
+      );
+    });
+  });
+
+  describe('findMatches() - linkedin_url match precedence', () => {
+    it('returns an exact linkedin_url match ahead of primary/email/phone', async () => {
+      await service.initialize();
+      const urlMatchId = 'linkedin-url-match-uuid';
+      // URL key is checked FIRST, so the first query returns the match.
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: urlMatchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+
+      const keys: DedupeKeySet = {
+        primary_key: 'a1b2c3d4e5f6a7b8',
+        email_keys: ['e1e2e3e4e5e6e7e8'],
+        phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: 'c0ffeec0ffeec0ff',
+        generated_at: new Date().toISOString(),
+      };
+
+      const result = await service.findMatches({ keys });
+      expect(result.success).toBe(true);
+      expect(result.data!.matchType).toBe('exact');
+      expect(result.data!.matchedKeyType).toBe('linkedin_url');
+      expect(result.data!.confidence).toBe(1.0);
+      expect(result.data!.matchedEntityIds).toContain(urlMatchId);
+    });
+
+    it('falls through to primary when linkedin_url_key is empty', async () => {
+      await service.initialize();
+      const primaryMatchId = 'primary-match-uuid';
+      // linkedin_url_key '' → URL check skipped; first query is primary.
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: primaryMatchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+
+      const keys: DedupeKeySet = {
+        primary_key: 'a1b2c3d4e5f6a7b8',
+        email_keys: [],
+        phone_keys: [],
+        linkedin_url_key: '',
+        generated_at: new Date().toISOString(),
+      };
+
+      const result = await service.findMatches({ keys });
+      expect(result.data!.matchedKeyType).toBe('primary');
+      expect(result.data!.matchedEntityIds).toContain(primaryMatchId);
     });
   });
 });

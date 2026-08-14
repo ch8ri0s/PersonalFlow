@@ -57,18 +57,35 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
-    const groupId = await mainWindow.evaluate(async (): Promise<string> => {
-      const kg = (window as unknown as { kg?: any }).kg;
-      const result = await kg.duplicate.getGroups({
-        filters: { entity_type: 'Contact', status: 'pending' },
-        pagination: { limit: 10, offset: 0 },
-      });
-      const groups: Array<{ id: string }> =
-        result?.data?.groups ?? result?.groups ?? result ?? [];
-      return groups[0]?.id ?? '';
-    });
+    // Resolve the group by MEMBERSHIP — find the group containing both
+    // seeded entity IDs. Never take groups[0]: seeding creates multiple
+    // groups (one per pair) and their ordering is not guaranteed.
+    const groupId = await mainWindow.evaluate(
+      async (targetIds: string[]): Promise<string> => {
+        const kg = (window as unknown as { kg?: any }).kg;
+        const result = await kg.duplicate.getGroups({
+          filters: { entity_type: 'Contact', status: 'pending' },
+          pagination: { limit: 50, offset: 0 },
+          include_members: true,
+        });
+        const groups: Array<{ id: string }> =
+          result?.data?.groups ?? result?.groups ?? result ?? [];
+        for (const g of groups) {
+          const detailsRes = await kg.duplicate.getGroup(g.id);
+          const details = detailsRes?.data ?? detailsRes;
+          const memberIds = (details?.members ?? []).map(
+            (m: { entity_id: string }) => m.entity_id
+          );
+          if (targetIds.every((id) => memberIds.includes(id))) {
+            return g.id;
+          }
+        }
+        return '';
+      },
+      [primaryId, duplicateId]
+    );
     if (!groupId) {
-      throw new Error('No duplicate group found after seeding');
+      throw new Error('No duplicate group found containing the seeded pair');
     }
 
     // 3. Execute the merge. Capture merge_history_id from the response.
@@ -81,8 +98,13 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
             representative_entity_id: params.primaryId,
             duplicate_entity_ids: [params.duplicateId],
             field_selections: {
-              first_name: params.primaryId,
-              last_name: params.primaryId,
+              // field_selections carry LITERAL string values for
+              // first_name/last_name (see src/types/merge.ts), never
+              // entity IDs. Deliberately pick the DUPLICATE's first_name
+              // ("Robert") so the post-undo assertion that the primary is
+              // back to "Bob" proves the property revert actually ran.
+              first_name: 'Robert',
+              last_name: 'Smith',
               company_id: null,
               selected_email_ids: [],
               selected_phone_ids: [],
@@ -113,8 +135,14 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     const allNameCells = mainWindow.locator(
       '[data-testid^="virtualized-contact-table-name-"]'
     );
-    await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    expect(await allNameCells.count()).toBe(3);
+    // Use a retrying count assertion rather than a one-shot
+    // `.count()` snapshot: the renderer's kg:change fan-out is coalesced
+    // behind a 150ms trailing debounce (UnifiedDataSubscriptionManager),
+    // so the list can legitimately still be mid-refresh for a moment
+    // after the mutating IPC call resolves. `toHaveCount` polls until it
+    // matches (or times out), which is required for correctness here —
+    // a plain `.count()` read is a race against that debounce window.
+    await expect(allNameCells).toHaveCount(3, { timeout: 10_000 });
 
     // 5. canUndo should report true while still in the undo window
     //    (proves snapshots were created during the merge).
@@ -189,19 +217,38 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     //    soft-deleted duplicate (duplicateId) is back at is_current=1.
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
-    await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    expect(await allNameCells.count()).toBe(4);
+    // As above: the Contacts page stays mounted across this navigate()
+    // (same route, no remount/fresh initial fetch), so recovering from
+    // the stale post-merge list depends entirely on the debounced
+    // kg:change subscription refetch. Poll via `toHaveCount` instead of
+    // reading `.count()` once — see comment at the post-merge assertion.
+    await expect(allNameCells).toHaveCount(4, { timeout: 10_000 });
 
     // 9. The original primary entity is still the live row at primaryId
     //    (proper undo does NOT soft-delete it — just reverts properties).
+    //    The merge wrote first_name "Robert" onto the primary; undo must
+    //    revert it to the pre-merge snapshot values "Bob Smith". Asserting
+    //    the actual names (not just truthiness) pins the property revert.
     const primaryAfterUndo = await mainWindow.evaluate(
-      async (id: string): Promise<unknown> => {
+      async (
+        id: string
+      ): Promise<{ firstName?: string; lastName?: string }> => {
         const kg = (window as unknown as { kg?: any }).kg;
         const r = await kg.entity.get({ id });
-        return r?.data ?? r;
+        return {
+          firstName: r?.data?.firstName,
+          lastName: r?.data?.lastName,
+        };
       },
       primaryId
     );
-    expect(primaryAfterUndo).toBeTruthy();
+    expect(
+      primaryAfterUndo.firstName,
+      'undo must revert first_name to the pre-merge value'
+    ).toBe('Bob');
+    expect(
+      primaryAfterUndo.lastName,
+      'undo must revert last_name to the pre-merge value'
+    ).toBe('Smith');
   });
 });

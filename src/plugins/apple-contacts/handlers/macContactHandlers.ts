@@ -15,7 +15,6 @@ import { logger } from '../../../utils/logger';
  */
 const SERVICE_DISPLAY_NAMES: Record<keyof MacContactHandlerServices, string> = {
   appleSyncService: 'AppleContactsSyncService',
-  macContactsChangeService: 'MacContactsChangeService',
   writeBackQueueService: 'WriteBackQueueService',
   conflictDetectionService: 'ConflictDetectionService',
   autoSyncScheduler: 'AppleContactsAutoSyncScheduler',
@@ -200,26 +199,6 @@ function registerSyncHandlers(
       }
     },
   });
-
-  factory.register({
-    channel: 'macContacts:syncContactToApple',
-    schema: schemas.macContacts.syncContactToApple,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'appleSyncService');
-        if (!(await isWriteBackEnabled(services))) {
-          return { success: false, error: 'Write-back is not enabled' };
-        }
-        return await services.appleSyncService.syncContactToApple(
-          params.contactId
-        );
-      } catch (error: any) {
-        logger.error('macContacts:syncContactToApple error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
 }
 
 // Helper function for sync state handlers
@@ -307,104 +286,77 @@ function registerAutoSyncHandler(
       }
     },
   });
+
+  factory.register({
+    channel: 'macContacts:setSyncInterval',
+    schema: schemas.macContacts.setSyncInterval,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      try {
+        assertService(services, 'kgSettingsService');
+        const settingResult = await services.kgSettingsService.setSetting({
+          key: 'macContacts.syncIntervalMinutes',
+          value: params.minutes,
+        });
+        if (!settingResult?.success) {
+          return {
+            success: false,
+            error: settingResult?.error || 'Failed to update setting',
+          };
+        }
+        if (services.autoSyncScheduler) {
+          await services.autoSyncScheduler.setPollIntervalMs(
+            params.minutes * 60_000
+          );
+        }
+        return { success: true, data: { minutes: params.minutes } };
+      } catch (error: any) {
+        logger.error('macContacts:setSyncInterval error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
 }
 
-// Helper function for change detection handlers (Story 9-2)
-function registerChangeDetectionHandlers(
+// Helper function for the sync-health readout (Story 53.6, AC4/Task 4.3 —
+// seed of UX-DR5). Thin: delegates entirely to appleSyncService.getSyncHealth().
+function registerSyncHealthHandler(
   factory: IPCHandlerFactory,
   services: MacContactHandlerServices
 ): void {
   factory.register({
-    channel: 'macContacts:detectChanges',
-    schema: schemas.macContacts.detectChanges,
-    rateLimit: { maxRequests: 5, windowMs: 60000 },
-    handler: async () => {
-      try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.detectChanges();
-      } catch (error: any) {
-        logger.error('macContacts:detectChanges error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:getDetectedChanges',
-    schema: schemas.macContacts.getDetectedChanges,
+    channel: 'macContacts:getSyncHealth',
+    schema: schemas.macContacts.getSyncHealth,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.getDetectedChanges();
+        assertService(services, 'appleSyncService');
+        return await services.appleSyncService.getSyncHealth();
       } catch (error: any) {
-        logger.error('macContacts:getDetectedChanges error:', error);
+        logger.error('macContacts:getSyncHealth error:', error);
         return { success: false, error: error.message };
       }
     },
   });
+}
 
+// Helper: quarantine retry handler (Story 53.7 Task 5.4). Un-quarantines one
+// ident (params.ident) or every currently-quarantined ident (no ident given)
+// so the engine's next run retries them.
+function registerRetryQuarantinedHandler(
+  factory: IPCHandlerFactory,
+  services: MacContactHandlerServices
+): void {
   factory.register({
-    channel: 'macContacts:acceptChange',
-    schema: schemas.macContacts.acceptChange,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.acceptChange(
-          params.changeId
-        );
-      } catch (error: any) {
-        logger.error('macContacts:acceptChange error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:ignoreChange',
-    schema: schemas.macContacts.ignoreChange,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.ignoreChange(
-          params.changeId
-        );
-      } catch (error: any) {
-        logger.error('macContacts:ignoreChange error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:acceptAllChanges',
-    schema: schemas.macContacts.acceptAllChanges,
+    channel: 'macContacts:retryQuarantined',
+    schema: schemas.macContacts.retryQuarantined,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
       try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.acceptAllChanges(
-          params.contactId
-        );
+        assertService(services, 'appleSyncService');
+        return await services.appleSyncService.retryQuarantined(params.ident);
       } catch (error: any) {
-        logger.error('macContacts:acceptAllChanges error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:getChangeStats',
-    schema: schemas.macContacts.getChangeStats,
-    rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      try {
-        assertService(services, 'macContactsChangeService');
-        return await services.macContactsChangeService.getChangeStats();
-      } catch (error: any) {
-        logger.error('macContacts:getChangeStats error:', error);
+        logger.error('macContacts:retryQuarantined error:', error);
         return { success: false, error: error.message };
       }
     },
@@ -460,63 +412,6 @@ function registerWriteBackHandlers(
   });
 
   factory.register({
-    channel: 'macContacts:getConflicts',
-    schema: schemas.macContacts.getConflicts,
-    rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      try {
-        assertService(services, 'appleSyncService');
-        return await services.appleSyncService.getSyncStates({
-          status: 'conflict',
-        });
-      } catch (error: any) {
-        logger.error('macContacts:getConflicts error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:resolveConflict',
-    schema: schemas.macContacts.resolveConflict,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'conflictDetectionService');
-        return await services.conflictDetectionService.resolveConflict(
-          params.syncStateId,
-          {
-            resolution_strategy: params.resolutionStrategy,
-            field_name: params.fieldName,
-            manual_value: params.manualValue,
-          }
-        );
-      } catch (error: any) {
-        logger.error('macContacts:resolveConflict error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:resolveAllConflicts',
-    schema: schemas.macContacts.resolveAllConflicts,
-    rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'conflictDetectionService');
-        return await services.conflictDetectionService.resolveAllConflicts(
-          params.syncStateId,
-          params.strategy
-        );
-      } catch (error: any) {
-        logger.error('macContacts:resolveAllConflicts error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
     channel: 'macContacts:retryFailedWriteBacks',
     schema: schemas.macContacts.retryFailedWriteBacks,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
@@ -548,7 +443,8 @@ export function registerMacContactHandlers(
   registerSyncHandlers(factory, services);
   registerSyncStateHandlers(factory, services);
   registerAutoSyncHandler(factory, services);
-  registerChangeDetectionHandlers(factory, services);
+  registerSyncHealthHandler(factory, services);
+  registerRetryQuarantinedHandler(factory, services);
   registerWriteBackHandlers(factory, services);
   logger.info('macOS Contact handlers registered with factory');
 }

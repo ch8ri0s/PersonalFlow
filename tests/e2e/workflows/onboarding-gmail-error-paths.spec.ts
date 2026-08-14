@@ -18,7 +18,7 @@
  *   4. Cancel during scan          → summary with partial count
  *   5. Cancel during connecting    → back to explanation, state unchanged
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 /* ─── helpers ─────────────────────────────────────────────────────── */
 
@@ -128,10 +128,23 @@ async function resetAndEnterGmailOnboarding(
   await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
   await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
 
-  await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
+  /* Folded in from the deleted onboarding-gmail-path-entry.spec.ts: the
+   * Gmail path card must keep its accessible name (aria-label from
+   * onboarding.welcome.gmailPath.title = "Connect Gmail"). */
+  const gmailPath = mainWindow.getByRole('button', { name: /Connect Gmail/i });
+  await expect(gmailPath).toBeVisible();
+  await gmailPath.click();
   await expect(
     mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
   ).toBeVisible({ timeout: 10_000 });
+
+  /* Folded in from the deleted onboarding-gmail-path-entry.spec.ts: the
+   * explanation step must render its OAuth CTA enabled — every test in
+   * this suite clicks it right after, so an unrendered/disabled CTA
+   * should fail here with a precise message rather than on the click. */
+  const oauthCta = mainWindow.locator('[data-testid="gmail-connect-button"]');
+  await expect(oauthCta).toBeVisible();
+  await expect(oauthCta).toBeEnabled();
 }
 
 /* ─── Test 1: OAuth start fails → error overlay ─────────────────── */
@@ -172,9 +185,24 @@ test.describe('Gmail onboarding error paths', () => {
     electronApp,
     mainWindow,
   }) => {
-    /* Both attempts fail with the same error — the in-helper counter in
-     * the previous implementation was incremented but never read. */
-    await mockChannel(electronApp, 'gmail:startOAuth', OAUTH_FAIL_SPEC);
+    /* Both attempts fail with the same error. Install the failing mock
+     * with an invocation counter held in main-process scope so the test
+     * can PROVE the Retry button re-invoked gmail:startOAuth — without
+     * the counter, "overlay still visible" would also pass if Retry did
+     * nothing at all. */
+    await electronApp.evaluate(async ({ ipcMain }) => {
+      const g = globalThis as unknown as { __oauthStartCalls?: number };
+      g.__oauthStartCalls = 0;
+      try {
+        ipcMain.removeHandler('gmail:startOAuth');
+      } catch {
+        /* already absent */
+      }
+      ipcMain.handle('gmail:startOAuth', async () => {
+        g.__oauthStartCalls = (g.__oauthStartCalls ?? 0) + 1;
+        return { success: false, error: 'Gmail service not available' };
+      });
+    });
 
     await resetAndEnterGmailOnboarding(mainWindow);
 
@@ -189,6 +217,14 @@ test.describe('Gmail onboarding error paths', () => {
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 5_000 });
+
+    /* Retry must have re-invoked the OAuth handler: exactly 2 calls. */
+    const oauthCalls = await electronApp.evaluate(
+      () =>
+        (globalThis as unknown as { __oauthStartCalls?: number })
+          .__oauthStartCalls ?? 0
+    );
+    expect(oauthCalls).toBe(2);
   });
 
   /* ─── Test 3: Scan start fails ───────────────────────────────── */
@@ -200,16 +236,14 @@ test.describe('Gmail onboarding error paths', () => {
     /* OAuth success + connected immediately */
     await mockGmailHandshakeOk(electronApp);
 
-    await resetAndEnterGmailOnboarding(mainWindow);
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
-
-    /* Scan start fails */
+    /* ALL scan mocks must be installed BEFORE the connect click (mirror
+     * test 4's ordering): the renderer fires gmail:scan:start as soon as
+     * the connecting → discovery transition happens, so mocking after the
+     * click races the real handler. */
     await mockChannel(electronApp, 'gmail:scan:start', {
       kind: 'static',
       result: { success: false, error: 'Scan service unavailable' },
     });
-
-    /* Poll handlers the mock still needs */
     await mockChannel(electronApp, 'gmail:scan:status', {
       kind: 'static',
       result: { success: true, data: { status: 'idle' } },
@@ -218,6 +252,9 @@ test.describe('Gmail onboarding error paths', () => {
       kind: 'static',
       result: { success: true, data: { status: 'idle' } },
     });
+
+    await resetAndEnterGmailOnboarding(mainWindow);
+    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
 
     /* Wait for connecting → discovery transition, then assert error */
     await expect(
@@ -311,13 +348,20 @@ test.describe('Gmail onboarding error paths', () => {
       .locator('[data-testid="gmail-discovery-cancel-button"]')
       .click();
 
-    /* Summary with partial count */
+    /* Summary with partial count — must show the canned
+     * createSuggestions count (7), not just any digit. */
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-summary"]')
     ).toBeVisible({ timeout: 10_000 });
+    // The summary's contacts number comes from the LAST gmail:scan:progress
+    // event (discovered_contacts), not from createSuggestions'
+    // suggestions_created — runtime-verified: it renders "50Contacts Found"
+    // here because the mock ticker keeps ticking to completion after cancel.
+    // Pin a NON-ZERO count directly adjacent to its label (the old /[0-9]/
+    // pin matched the "0Companies Found" zero as well).
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-summary"]')
-    ).toContainText(/[0-9]/);
+    ).toContainText(/[1-9]\d*\s*Contacts Found/);
   });
 
   /* ─── Test 5: Cancel during connecting ───────────────────────── */

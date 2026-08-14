@@ -35,8 +35,13 @@ import {
   processBatchItems,
   resolveTagEntityIds,
   createTagRelations,
-  createEventNoteWithRelations,
+  stageExtractionContacts,
+  resolveStagedLinkItem,
+  approveSuggestionWithBroadcast,
+  resolveBatchEventNote,
+  buildBatchConfirmResponse,
 } from './chatHandlerHelpers';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 // Several handlers below access a 3rd `context` argument that the factory
 // passes as `requestContext` at runtime (ipcHandlerFactory.ts: handler(params, event, requestContext)).
@@ -178,7 +183,36 @@ export function registerChatHandlers(
         };
       }
 
-      return await svc.extractFromMessage(params.message);
+      // Epic 38 close-out: run the unified extraction (single OR batch —
+      // extractBatchFromMessage previously had no production caller, so
+      // multi-contact messages silently dropped everyone after the
+      // first), then stage the proposals so confirm can find them
+      // (previously the suggestion ids were throwaway uuids and every
+      // confirm failed with "Suggestion not found").
+      const outcome = await svc.extractForChat(params.message);
+      if (!outcome?.success || !outcome.data) {
+        return {
+          success: false,
+          error: outcome.error || 'Extraction failed',
+        };
+      }
+
+      const contacts =
+        outcome.data.kind === 'batch'
+          ? outcome.data.result.contacts
+          : [outcome.data.result];
+      const stagingError = await stageExtractionContacts(
+        contacts,
+        getSuggestionService()
+      );
+      if (stagingError) {
+        logger.warn('Chat: failed to stage extraction proposals', {
+          error: stagingError,
+        });
+        return { success: false, error: stagingError };
+      }
+
+      return { success: true, data: outcome.data.result };
     },
   });
 
@@ -193,6 +227,30 @@ export function registerChatHandlers(
         action: params.action,
       });
 
+      // Epic 38 close-out: link proposals are staged in-memory (a KG
+      // write would duplicate the existing contact). Resolve them here
+      // without touching the suggestion pipeline.
+      const linkResult = resolveStagedLinkItem(
+        params.suggestion_id,
+        params.action
+      );
+      if (linkResult) {
+        if (params.action === 'confirm') {
+          return {
+            success: true,
+            data: {
+              linked: true,
+              entity: {
+                id: linkResult.entity_id,
+                type: 'Contact',
+                name: linkResult.entity_name,
+              },
+            },
+          };
+        }
+        return { success: true };
+      }
+
       const svc = getSuggestionService();
       if (!svc) {
         return {
@@ -205,10 +263,16 @@ export function registerChatHandlers(
       const userId = context.userId || 'local-user';
 
       if (params.action === 'confirm') {
-        return await svc.approveSuggestion(params.suggestion_id, userId);
-      } else {
-        return await svc.dismissSuggestion(params.suggestion_id, userId);
+        // Guardrail: entity mutations must broadcast kg:change so the
+        // contact list / graph refresh after a chat-created contact —
+        // the helper approves AND broadcasts.
+        return approveSuggestionWithBroadcast(
+          svc,
+          params.suggestion_id,
+          userId
+        );
       }
+      return svc.dismissSuggestion(params.suggestion_id, userId);
     }) as ContextualHandler,
   });
 
@@ -238,28 +302,42 @@ export function registerChatHandlers(
       // Step 1: Process batch items
       const itemResults = await processBatchItems(params.items, svc, userId);
 
-      const confirmedEntityIds = itemResults
-        .filter((r) => r.success && r.action === 'confirm' && r.entity_id)
-        .map((r) => r.entity_id!);
+      const confirmedItems = itemResults.filter(
+        (r) => r.success && r.action === 'confirm' && r.entity_id
+      );
+      const confirmedEntityIds = confirmedItems.map((r) => r.entity_id!);
+      // Server-derived contact list (Epic 38 close-out): names come from
+      // the approval results / staged links — the renderer never sent
+      // `params.contacts`, so notes had an empty Contacts line.
+      const confirmedContacts = confirmedItems.map((r) => ({
+        entity_id: r.entity_id!,
+        name: r.entity_name ?? 'Contact',
+      }));
 
+      // Epic 38 close-out: no side effects when nothing was confirmed —
+      // previously an all-failed batch still created Tag entities and an
+      // orphan note file before returning success:false.
       // Step 2: Resolve and apply tags
-      const activeTagIds = params.tags
-        ? await resolveTagEntityIds(params.tags, services)
-        : [];
+      const activeTagIds =
+        params.tags && confirmedEntityIds.length > 0
+          ? await resolveTagEntityIds(params.tags, services)
+          : [];
 
       if (activeTagIds.length > 0 && confirmedEntityIds.length > 0) {
         await createTagRelations(confirmedEntityIds, activeTagIds, services);
       }
 
-      // Step 3: Create event note if requested
-      let notePath: string | undefined;
-      if (params.create_event_note && params.event_title) {
-        notePath = await createEventNoteWithRelations({
-          params,
-          confirmedEntityIds,
-          services,
-        });
-      }
+      // Step 3: Create the event note, or — FR-AC9 (Epic 38 close-out) —
+      // append follow-up batch confirms ("also met James at the dinner")
+      // to the session's existing note instead of doing nothing.
+      const notePath = await resolveBatchEventNote({
+        params,
+        confirmedEntityIds,
+        confirmedContacts,
+        services,
+        getSessionService,
+        getNoteService,
+      });
 
       // P-5 FR-AC9: register the event note on the session so later
       // enrichment ("also met James at the dinner") can append to it
@@ -276,45 +354,22 @@ export function registerChatHandlers(
       // single entity. Requires session_id; no-op otherwise.
       if (params.session_id && confirmedEntityIds.length > 0) {
         const sessionSvc = getSessionService();
-        const nameMap = new Map<string, string>();
-        for (const c of params.contacts || []) {
-          nameMap.set(c.entity_id, c.name);
-        }
         sessionSvc?.recordBatchConfirmation({
           session_id: params.session_id,
-          entities: confirmedEntityIds.map((id) => ({
-            entity_id: id,
+          entities: confirmedContacts.map((c) => ({
+            entity_id: c.entity_id,
             entity_type: 'Contact',
-            entity_name: nameMap.get(id) ?? 'Contact',
+            entity_name: c.name,
           })),
         });
       }
 
-      // P-26: `success: true` must mean the operation actually did
-      // something. If every item in the batch failed, surface that to
-      // the caller with `success: false` + aggregated errors so the
-      // renderer doesn't show a misleading success toast.
-      const anySucceeded = itemResults.some((r) => r.success);
-      if (!anySucceeded && itemResults.length > 0) {
-        return {
-          success: false,
-          error: 'All batch items failed',
-          data: {
-            items: itemResults,
-            note_path: notePath,
-            tags_applied: activeTagIds.length,
-          },
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          items: itemResults,
-          note_path: notePath,
-          tags_applied: activeTagIds.length,
-        },
-      };
+      // P-26: success:false with aggregated errors when every item failed.
+      return buildBatchConfirmResponse(
+        itemResults,
+        notePath,
+        activeTagIds.length
+      );
     }) as ContextualHandler,
   });
 
@@ -448,12 +503,31 @@ export function registerChatHandlers(
       // #13: forward user_id so the composite owner key lookup
       // inside applyEnrichment enforces session + user + target
       // ownership on apply.
-      return await svc.applyEnrichment(
+      const applied = await svc.applyEnrichment(
         params.enrichment_id,
         params.target_entity_id,
         params.session_id,
         { user_id: userId }
       );
+      // Guardrail (Epic 38 close-out): enrichment mutates the target
+      // contact (field updates / relations) and may create Company
+      // entities — broadcast kg:change so list/detail/graph views
+      // refresh. Previously nothing was emitted and views stayed stale.
+      if (applied.success) {
+        broadcastKgChange({
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: params.target_entity_id,
+        });
+        for (const created of applied.created_entities ?? []) {
+          broadcastKgChange({
+            entityType: 'company',
+            operation: 'created',
+            entityId: created.entity_id,
+          });
+        }
+      }
+      return applied;
     }) as ContextualHandler,
   });
 
@@ -475,7 +549,7 @@ export function registerChatHandlers(
       );
       if (!access.ok) return access.response;
 
-      await access.svc.saveMessage(
+      const saved = await access.svc.saveMessage(
         params.session_id,
         {
           id: params.message.id,
@@ -486,6 +560,12 @@ export function registerChatHandlers(
         },
         access.userId
       );
+      // Epic 38 close-out: report persistence failures honestly — this
+      // handler previously returned success:true even when the repo
+      // write failed (e.g. the 64 KiB content cap).
+      if (!saved) {
+        return { success: false, error: 'Failed to persist chat message' };
+      }
       return { success: true };
     }) as ContextualHandler,
   });
@@ -530,6 +610,17 @@ export function registerChatHandlers(
       }
       const userId = context?.userId || 'local-user';
       const sessionId = await svc.getLatestSessionId(userId);
+      // Epic 38 close-out: fire-and-forget retention. pruneOldSessions
+      // ("keep last 10") previously had zero production callers, so
+      // chat_messages grew unbounded. Session resume (once per panel
+      // mount) is a natural low-frequency hook for compaction.
+      // Promise.resolve-wrapped so a non-thenable (e.g. a test mock)
+      // can't crash the handler — same pattern as P-49 in the renderer.
+      Promise.resolve(svc.pruneOldSessions(userId)).catch((error: unknown) => {
+        logger.warn('Chat: session prune failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       return { success: true, data: { session_id: sessionId } };
     }) as ContextualHandler,
   });

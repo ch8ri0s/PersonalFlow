@@ -23,6 +23,7 @@ import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import IntegrationCard from './IntegrationCard';
+import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
@@ -93,10 +94,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
             }),
           ]);
 
-          const hasImported =
-            importAtResult.success && importAtResult.data?.value;
+          const hasImported = importAtResult.success && !!importAtResult.data;
           const wasDismissed =
-            dismissedResult.success && dismissedResult.data?.value === true;
+            dismissedResult.success && dismissedResult.data === true;
 
           if (!hasImported && !wasDismissed) {
             // Load status for sample names and count
@@ -224,6 +224,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               onViewDetails={handleViewDetails}
             />
           ))}
+          {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
+              connection alongside the Chrome extension capture flow above. */}
+          <LinkedInDmaCard />
         </CardContent>
       </Card>
 

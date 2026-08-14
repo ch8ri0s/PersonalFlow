@@ -47,15 +47,15 @@ jobs:
       # `electron-builder install-app-deps && rebuild-native.cjs electron`.
       # Required so Playwright can launch the real electron binary.
       - run: npm ci --prefer-offline
-      - run: npx playwright install --with-deps chromium
-      - run: npx electron-vite build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npx --no-install electron-vite build
 
       # `--update-snapshots` regenerates every PNG under
       # tests/e2e/visual-baselines/. Limited to the visual/ folder so
       # we don't accidentally touch any non-visual snapshots that
       # other tests might rely on.
       - name: Capture baselines
-        run: npx playwright test tests/e2e/visual/ --project=electron --update-snapshots
+        run: npx --no-install playwright test tests/e2e/visual/ --project=electron --update-snapshots
 
       - name: Check for diff
         id: diff

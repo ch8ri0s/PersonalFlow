@@ -19,13 +19,14 @@ import { BrandMark, BrandLockup } from './components';
 // Sub-components
 // ---------------------------------------------------------------------------
 
-/** Collapsed sidebar showing compact node/link counts and expand button */
+/** Collapsed sidebar showing view mode toggle and expand button */
 const CollapsedGraphSidebar: React.FC<{
-  graphStats: GraphStats;
+  graphViewMode: GraphNodeMode;
+  setGraphViewMode: (mode: GraphNodeMode) => void;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
   onSettingsClick: () => void;
-}> = ({ graphStats, tGraphMode, tNavigation, onSettingsClick }) => {
+}> = ({ graphViewMode, setGraphViewMode, tGraphMode, tNavigation, onSettingsClick }) => {
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
@@ -33,24 +34,34 @@ const CollapsedGraphSidebar: React.FC<{
     >
       <BrandMark />
 
-      {/* Compact stats */}
-      <div className="flex-1 flex flex-col items-center gap-3 pt-4">
-        <div className="text-center" data-testid="graph-sidebar-node-count">
-          <div className="text-lg font-bold text-foreground">
-            {graphStats.nodeCount}
-          </div>
-          <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
-            {tGraphMode('sidebar.nodes')}
-          </div>
-        </div>
-        <div className="text-center" data-testid="graph-sidebar-edge-count">
-          <div className="text-lg font-bold text-foreground">
-            {graphStats.edgeCount}
-          </div>
-          <div className="text-[9px] uppercase text-muted-foreground tracking-wider">
-            {tGraphMode('sidebar.links')}
-          </div>
-        </div>
+      {/* View mode toggle */}
+      <div className="flex-1 flex flex-col items-center justify-center gap-2 pt-4 pb-4">
+        <button
+          onClick={() => setGraphViewMode('workRelationships')}
+          className={`p-3 rounded-lg transition-colors ${
+            graphViewMode === 'workRelationships'
+              ? 'bg-action-primary/20 text-action-primary'
+              : 'text-muted-foreground hover:text-foreground hover:bg-sidebar-accent'
+          }`}
+          aria-label={tGraphMode('sidebar.workRelationships')}
+          data-testid="graph-sidebar-collapsed-workRelationships"
+          title={tGraphMode('sidebar.workRelationships')}
+        >
+          <Network size={20} />
+        </button>
+        <button
+          onClick={() => setGraphViewMode('tagLinked')}
+          className={`p-3 rounded-lg transition-colors ${
+            graphViewMode === 'tagLinked'
+              ? 'bg-action-primary/20 text-action-primary'
+              : 'text-muted-foreground hover:text-foreground hover:bg-sidebar-accent'
+          }`}
+          aria-label={tGraphMode('sidebar.tagLinked')}
+          data-testid="graph-sidebar-collapsed-tagLinked"
+          title={tGraphMode('sidebar.tagLinked')}
+        >
+          <Tag size={20} />
+        </button>
       </div>
 
       {/* Settings pinned at bottom */}
@@ -190,7 +201,8 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   if (collapsed) {
     return (
       <CollapsedGraphSidebar
-        graphStats={graphStats}
+        graphViewMode={graphViewMode}
+        setGraphViewMode={setGraphViewMode}
         tGraphMode={tGraphMode}
         tNavigation={tNavigation}
         onSettingsClick={handleSettingsClick}

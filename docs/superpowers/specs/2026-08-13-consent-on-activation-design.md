@@ -130,6 +130,30 @@ there covers every call that exists today and every one added later: a future
 Gmail feature cannot forget the gate, because it cannot obtain a token without
 passing it.
 
+### Plugin boundary for the Gmail gate
+
+The gate lives under `src/plugins/gmail/`, so ADR-011 applies: plugins reach core
+services through `IPluginContext` rather than constructing them.
+
+`appleConsentGate` is the right template here, contrary to how it first reads.
+It imports `ConsentService` as a **type only** and receives the instance as a
+narrowed parameter — `Pick<ConsentService, 'getConsent'>` — so it carries no
+runtime coupling to the core service at all. ESLint permits this on two
+independent counts: the `**/src/services/**` restriction sets
+`allowTypeImports: true`, and the rule's configuration deliberately exempts
+relative paths, with the written rationale that connector plugins need shared
+utilities such as `CompanyExtractionService` and the scanning infrastructure.
+The boundary targets absolute barrel imports, not file-level relative ones.
+
+The friction point sits one level up, in the wiring rather than the gate.
+`AppleContactsSyncService` value-imports `ConsentService` and calls
+`new ConsentService(db, entityService)`, constructing a core service inside a
+plugin. That is what the Gmail work must not copy.
+
+Stated as a rule: the gate function depends on a narrowed **type** and takes its
+dependency injected; the plugin's composition point resolves `ConsentService`
+from `IPluginContext`; neither constructs a core service directly.
+
 The two rejected placements, recorded so the choice is not relitigated:
 
 - **Per-entrypoint checks** (mirroring `appleConsentGate` literally) form a

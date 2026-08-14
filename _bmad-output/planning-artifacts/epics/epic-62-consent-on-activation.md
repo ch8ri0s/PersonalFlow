@@ -117,7 +117,7 @@ shape implementation:
 - No new `kg:*` IPC channel is required — `kg:privacy:grantConsent` and siblings already exist. Adding the `source` parameter changes the Zod schema in `src/electron/validation/featureSchemas.ts` only. This avoids the two-red-tests rule that a new channel triggers (contract-integrity snapshot plus handler registration count).
 - IPC payloads stay snake_case while renderer methods stay camelCase; `createIPCClient` transforms both directions.
 - New renderer code uses the typed IPC clients in `src/renderer/src/ipc/clients.ts`, never raw `window.kg.invoke`.
-- **Plugin boundary (ADR-011)**: the Gmail gate lives under `src/plugins/gmail/`, which may reach core services only through `IPluginContext`. ESLint blocks only absolute-path imports, so a relative `../../../services/...` import would pass lint while violating the boundary — the existing `appleConsentGate` does exactly this and must not be copied as a template for the Gmail gate.
+- **Plugin boundary (ADR-011)**: the Gmail gate lives under `src/plugins/gmail/`, which reaches core services through `IPluginContext` rather than constructing them. `appleConsentGate` is the correct template: it imports `ConsentService` as a **type only** and receives the instance as a narrowed parameter (`Pick<ConsentService, 'getConsent'>`), so it carries no runtime coupling. ESLint permits this on two independent counts — the `**/src/services/**` restriction sets `allowTypeImports: true`, and the rule's config deliberately exempts relative paths, its comment stating that connector plugins need shared utilities and that the boundary targets absolute barrel imports. The pattern to avoid sits one level up in the wiring: `AppleContactsSyncService` value-imports `ConsentService` and calls `new ConsentService(db, entityService)`, constructing a core service inside a plugin. The gate takes its dependency injected; the plugin's composition point resolves `ConsentService` from `IPluginContext`.
 - `ServiceResult` already carries `code?: number | string`; no result-type change is needed for `CONSENT_REQUIRED` or `CONSENT_UNAVAILABLE`.
 - The backfill must not run from `ConsentService.initializeService()`: that service is constructed in `ElectronAdapter`, `privacyHandlers`, and `AppleContactsSyncService`, so initialisation-time execution would run it up to three times.
 - Unit tests are native-module-free: import `better-sqlite3` as a type only and mock the db handle, so red→green never requires `npm run rebuild:node`.
@@ -427,9 +427,10 @@ So that my consent is a condition on access rather than a record of a click.
 **Then** it reports the true connection state rather than showing the integration as disconnected
 
 **Given** the Gmail gate lives under `src/plugins/gmail/` (Additional Requirements, ADR-011)
-**When** it reaches `ConsentService`
-**Then** it does so through `IPluginContext`
-**And** it does NOT use a relative `../../../services/...` import, which ESLint permits but the plugin boundary forbids — `appleConsentGate` does this today and must not be copied as a template
+**When** the gate function declares its dependency
+**Then** it imports `ConsentService` as a **type only** and receives the instance as a narrowed injected parameter, mirroring `appleConsentGate`'s `Pick<ConsentService, 'getConsent'>`
+**And** the Gmail plugin's composition point resolves `ConsentService` from `IPluginContext` rather than calling `new ConsentService(...)` as `AppleContactsSyncService` does
+**And** neither the gate nor its wiring constructs a core service directly
 
 ### Story 62.4: Apple Contacts access requires consent
 

@@ -10,11 +10,14 @@ inputDocuments:
   - docs/superpowers/specs/2026-08-13-consent-on-activation-design.md (primary requirement source)
   - _bmad-output/planning-artifacts/prd.md (constraints/context baseline)
   - _bmad-output/planning-artifacts/architecture.md (constraints/context baseline)
+  - _bmad-output/planning-artifacts/ux-design-specification.md (added 2026-08-14 — ConsentDialog spec + Consent Dialogs pattern)
   - _bmad-output/project-context.md (persistent facts — implementation rules)
 workflowType: 'epics'
 scope: 'Consent captured at integration activation, enforced in the main process, for Gmail and Mac Contacts'
 epicNumberingStartsAt: 62
-uxDocumentIncluded: false
+uxDocumentIncluded: true
+revisions:
+  - '2026-08-14 — findings F1, F2, F5, F9 from implementation-readiness-report-2026-08-14.md addressed; FR32–FR37 added, Story 62.6 added, UX document included after initial exclusion proved wrong'
 ---
 
 # PersonalFlow - Epic Breakdown (Consent on Activation)
@@ -29,10 +32,13 @@ Epic numbering continues the existing registry: `epics.md` holds Epics 50–59,
 Graph). This work therefore starts at **Epic 62**. The active Epics 50–59
 program in `epics.md` is untouched.
 
-No UX design contract was included: the consent dialog follows an existing
-in-repo pattern (`LinkedInCaptureConsentRow`), and the disclosure copy already
-exists as translated i18n keys in `IntegrationManifest.ts`. There is therefore
-no UX Design Requirements section.
+The UX design specification **is** an input. An earlier revision excluded it on
+the premise that the consent dialog merely follows the in-repo
+`LinkedInCaptureConsentRow` pattern and reuses translated manifest copy. Both
+halves of that premise are true and neither made the exclusion safe:
+`ux-design-specification.md` carries a named `ConsentDialog` component
+specification and a Consent Dialogs pattern section that govern this work
+directly. See the UX Design Requirements section.
 
 **No starter template applies** — this is brownfield work inside an existing
 Electron application.
@@ -52,7 +58,7 @@ Electron application.
 **Main-process enforcement**
 
 - FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses.
-- FR7: Apple sync, import, and write-back consult `appleConsentGate` at call time.
+- FR7: Apple **read-direction** operations — engine sync run and import from Apple — consult `appleConsentGate` at call time against the `mac_contacts` consent.
 - FR8: Gate decisions are evaluated on every call and never cached, so a revocation takes effect on the very next operation.
 - FR9: An explicit revocation (`granted === false` with a stamped `revoked_at`) refuses in both gates regardless of seal state.
 
@@ -92,9 +98,26 @@ Electron application.
 **Consent record integrity and concurrency**
 
 - FR28: Consent writes for a given `integration_type` are serialised, so a backfill running at startup and a dialog grant from a fast user click cannot both pass the "no record yet" guard. A genuine `user_granted` record is never overwritten by, or duplicated alongside, a `grandfathered` one.
-- FR29: A backfill that fails on repeated startups surfaces that condition rather than retrying silently, so a user running indefinitely with both gates fail-open is discoverable instead of invisible.
+- FR29: A backfill that fails on **three consecutive startups** surfaces that condition rather than retrying silently, so a user running indefinitely with both gates fail-open is discoverable instead of invisible. Three is chosen deliberately: long enough to absorb a transient first-launch failure (a locked database, a slow keychain) without crying wolf, short enough to surface within a day of ordinary use. The consecutive-failure count is persisted so it survives restarts, and resets to zero on the first success.
 - FR30: A consent record that is internally inconsistent — `granted: true` with a stamped `revoked_at` — is treated as revoked. Ambiguous consent data fails closed.
 - FR31: Where multiple consent records exist for one `integration_type`, the most recently stamped record is authoritative, and the duplicate condition is logged.
+
+**Per-direction consent for Mac Contacts**
+
+- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — *"Explicit consent per direction"* — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this.
+- FR33: Revoking the `mac_contacts` consent refuses write-back as well as read, since write-back requires both. Disabling `writeBackEnabled` refuses only write-back and leaves read operations running.
+
+**Surfacing consent state to the user**
+
+- FR34: The renderer maps `CONSENT_REQUIRED` to its own user-readable message naming consent as the cause — never "not connected" — and offers an affordance that opens the integration's consent row.
+- FR35: The renderer maps `CONSENT_UNAVAILABLE` to a distinct message meaning "we could not verify your consent", separate from both `CONSENT_REQUIRED` and connection failure, so a transient store error is never reported as a user decision.
+- FR36: Every existing caller of `getValidAccessToken` that currently collapses any token failure into "not connected" is audited and updated to distinguish the consent codes. The audit is enumerated, not sampled: `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailHeaderEnvelopeStream`, and the Gmail plugin's `index.ts`.
+
+**Disclosure completeness**
+
+- FR37: The consent dialog states what the user retains, not only what is accessed. Alongside the manifest's accessed / not-accessed lists it presents a "You can" section covering: revoke access at any time in Settings; view everything synced in the audit log; export or delete the data at any time. The audit log is named explicitly, per the UX specification's Consent Dialogs pattern.
+- FR38: Connecting an integration ends in a **success confirmation that names the audit entry just written** — step 4 of the UX specification's Integration Consent Flow. The confirmation states that consent was recorded and points to where it can be inspected, so the grant is observable to the user rather than only to the database.
+- FR39: The revoke confirmation states **what happens to data already imported**: it is retained in the Knowledge Graph and simply stops being refreshed, and the user may export or delete it at any time. This closes the second clause of PRD FR27, which requires revocation to carry "clear confirmation of what happens to already-imported data". Revocation stops future processing; it is not a deletion, and the dialog must not let a user infer otherwise.
 
 ### NonFunctional Requirements
 
@@ -127,9 +150,33 @@ shape implementation:
 
 ### UX Design Requirements
 
-Not applicable — no UX design contract was included for this work. The consent
-dialog follows the existing `LinkedInCaptureConsentRow` pattern and reuses
-already-translated manifest copy.
+**Corrected 2026-08-14.** An earlier revision of this epic recorded "not
+applicable" on the premise that no UX contract covered this work. That premise
+was wrong and was never checked: `ux-design-specification.md` contains a named
+**`ConsentDialog`** component specification (with anatomy and props) and a
+dedicated **Consent Dialogs** pattern section. The readiness assessment
+(`implementation-readiness-report-2026-08-14.md`, findings F5 and F6) caught it.
+
+- **UX-DR1:** The consent dialog presents both halves of the specified anatomy —
+  "PersonalFlow will:" (what is accessed) **and** "You can:" (what control the
+  user retains). Covered by FR37 and Story 62.2.
+- **UX-DR2:** The dialog names the audit log explicitly, per the Consent Dialogs
+  pattern requirement "Audit log mention". Covered by FR37 and Story 62.2.
+- **UX-DR3:** Plain language throughout, no legal jargon; bulleted access list;
+  Cancel always available. Already satisfied by the manifest copy and the
+  Decline control.
+- **UX-DR4:** The full five-step Integration Consent Flow is implemented — user
+  initiates, dialog explains access, OAuth/permission prompt, **success
+  confirmation with audit info**, settings shows connected status. Step 4 was
+  missing in the first revision (assessment finding F6). Covered by FR38 and
+  Story 62.2.
+
+**Not addressed in this epic, recorded deliberately:**
+
+- **Adaptive Consent Depth** — the specification's persona-adaptive consent
+  concept (streamlined vs. detailed/auditable). Out of scope for one epic; the
+  restored `IntegrationDataAccess` expand/collapse partially serves it, and the
+  full concept spans more surfaces than consent dialogs. Assessment finding F8.
 
 ### FR Coverage Map
 
@@ -188,7 +235,24 @@ already-translated manifest copy.
 - FR30: Epic 62 — Internally inconsistent records are treated as revoked (fail closed)
 - FR31: Epic 62 — Most recently stamped record wins when duplicates exist; condition logged
 
-**Coverage: 31/31 FRs mapped. No gaps.**
+**Per-direction consent for Mac Contacts**
+
+- FR32: Epic 62 — Write-back requires read consent **and** `writeBackEnabled`; read consent alone never grants it
+- FR33: Epic 62 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back
+
+**Surfacing consent state to the user**
+
+- FR34: Epic 62 — `CONSENT_REQUIRED` gets its own message naming consent, plus an affordance to the consent row
+- FR35: Epic 62 — `CONSENT_UNAVAILABLE` gets a distinct "couldn't verify consent" message
+- FR36: Epic 62 — All five enumerated `getValidAccessToken` callers audited for the new failure reason
+
+**Disclosure completeness**
+
+- FR37: Epic 62 — Dialog presents a "You can" control section and names the audit log
+- FR38: Epic 62 — Connect ends in a success confirmation naming the audit entry just written
+- FR39: Epic 62 — Revoke confirmation states that imported data is retained, stops refreshing, and remains exportable/deletable
+
+**Coverage: 39/39 FRs mapped. No gaps.**
 
 ## Epic List
 
@@ -200,12 +264,17 @@ process, and can be withdrawn at any time without dismantling the integration or
 re-authenticating to restore it. Existing connected users are grandfathered by a
 sealed backfill that never claims they clicked Allow.
 
-**FRs covered:** FR1–FR31 (all 31)
+**FRs covered:** FR1–FR39 (all 39)
 
 **Story ordering within the epic** carries the safety sequencing that a release
 boundary cannot: backfill and seal → activation dialog → Gmail gate → Apple gate
-→ revocation UI. Strictness is switched on only once the seal it depends on is
-written by the same release.
+→ revocation UI → consent-state surfacing. Strictness is switched on only once
+the seal it depends on is written by the same release.
+
+Story 62.6 sits last because it consumes the error codes that 62.3 and 62.4
+introduce; placing it earlier would give it nothing to surface. It is
+nonetheless a **prerequisite for release**, not an optional tail — until it
+ships, a refused operation reports itself as a broken connection.
 
 An earlier draft of this ordering placed the revocation UI before the gates.
 That is invalid: FR22 requires revoking to **block** operations, which the gates
@@ -288,19 +357,29 @@ So that the audit log tells the truth about how my consent was obtained.
 **When** the app starts
 **Then** the backfill performs no reads or writes and returns immediately
 
-**Given** the backfill has already created a Consent entity for an integration (FR15)
+**Given** the backfill has already created a Consent entity for an integration **and the seal is unset**, so a retry is reachable (FR15)
 **When** the backfill runs a second time
 **Then** exactly one Consent entity exists for that integration type and no duplicate is written
+**And** the pre-existing record is left untouched — the guard skips it rather than rewriting it, so a `user_granted` record is never restamped as `grandfathered`
 
 **Given** the `gmail` write succeeds but the `mac_contacts` write throws (FR16)
 **When** the backfill completes
 **Then** `privacy.consentBackfill.v1` remains unset
 **And** the next startup retries the backfill
 
-**Given** the backfill has failed on consecutive startups (FR29)
-**When** the failure threshold is reached
-**Then** the condition is surfaced — logged at error with a distinct marker and exposed in diagnostics — rather than retried silently
+**Given** the backfill has failed on two consecutive startups and the persisted failure count reads 2 (FR29)
+**When** it fails on the third consecutive startup
+**Then** the condition is surfaced — logged at error with a distinct marker and exposed in the diagnostics panel — rather than retried silently
 **And** the seal remains unset, so the condition is recoverable and visible rather than silent
+
+**Given** the backfill has failed on one or two consecutive startups (FR29)
+**When** the next startup occurs
+**Then** it retries without surfacing anything, so a transient first-launch failure does not cry wolf
+
+**Given** the persisted failure count is non-zero (FR29)
+**When** a backfill run succeeds
+**Then** the count resets to zero
+**And** the count survives application restarts, so three failures across three separate launches are counted as three, not one
 
 **Given** two consent writes for the same `integration_type` are attempted concurrently (FR28)
 **When** both evaluate the "no record yet" guard
@@ -359,10 +438,25 @@ So that my consent is informed and I can decline without connecting.
 **Then** the connect action is NOT invoked
 **And** the failure is surfaced to me, so activation never proceeds on an unrecorded consent
 
+**Given** I chose Allow and the connect action then completed successfully (FR38, UX Integration Consent Flow step 4)
+**When** the flow finishes
+**Then** a success confirmation states that my consent was recorded
+**And** it names the audit entry just written and points to where the audit log can be inspected
+**And** the confirmation appears after the connect action resolves, not merely after the grant write, so it never claims success for an integration that failed to connect
+
 **Given** I chose Allow and then abandoned the OAuth flow
 **When** I return to the Integrations tab
 **Then** consent remains recorded as granted
+**And** no success confirmation was shown, since the connect action never resolved
 **And** clicking Connect again proceeds without re-showing the disclosure
+
+**Given** the consent dialog renders (FR37, UX-DR1)
+**Then** below the manifest's accessed / not-accessed lists it presents a **"You can"** section
+**And** that section states the user can revoke access at any time in Settings, view everything synced in the audit log, and export or delete their data at any time
+**And** all three statements are present — a dialog showing what is taken without what is retained fails this criterion
+
+**Given** the consent dialog renders (FR37, UX-DR2)
+**Then** it names the audit log explicitly, satisfying the UX Consent Dialogs pattern requirement "Audit log mention"
 
 **Given** the consent dialog renders (NFR6, NFR7)
 **Then** it carries a `DialogDescription`
@@ -435,14 +529,31 @@ So that my consent is a condition on access rather than a record of a click.
 ### Story 62.4: Apple Contacts access requires consent
 
 As a privacy-conscious macOS user,
-I want Apple Contacts sync, import, and write-back to stop when consent is missing or withdrawn,
-So that withdrawing consent actually halts local contact access.
+I want reading my Contacts and writing back to them to be separately consented, and both to stop when I withdraw permission,
+So that letting PersonalFLOW read my contacts never silently grants it permission to modify them.
 
 **Acceptance Criteria:**
 
 **Given** the seal is present and no Consent entity exists for `mac_contacts` (FR7, FR11)
-**When** sync, import, or write-back is attempted
+**When** a read-direction operation — engine sync run or import from Apple — is attempted
 **Then** the operation is refused
+
+**Given** `mac_contacts` read consent is granted and `macContacts.writeBackEnabled` is false (FR32)
+**When** the write-back queue attempts to write
+**Then** it is refused
+**And** read-direction operations continue to run, so disabling write-back does not disable import
+
+**Given** `mac_contacts` read consent is absent or revoked and `macContacts.writeBackEnabled` is true (FR32, FR33)
+**When** the write-back queue attempts to write
+**Then** it is refused — write-back requires **both** consents, and the write-direction flag alone never authorises it
+
+**Given** `mac_contacts` read consent is granted and `macContacts.writeBackEnabled` is true (FR32)
+**When** the write-back queue attempts to write
+**Then** it proceeds — this is the only combination that authorises writing to the user's real Contacts database
+
+**Given** a user grants `mac_contacts` consent through the activation dialog (FR32)
+**When** the grant is written
+**Then** `macContacts.writeBackEnabled` is **not** modified as a side effect, so read consent never confers write authority
 
 **Given** the seal is absent and no Consent entity exists for `mac_contacts` (FR11, NFR3)
 **When** an Apple operation is attempted
@@ -456,10 +567,11 @@ So that withdrawing consent actually halts local contact access.
 **When** `appleConsentGate` decides
 **Then** it routes through that same function rather than a second, independently-maintained implementation
 
-**Given** consent is revoked between two operations (FR7, FR8)
+**Given** consent is revoked between two operations (FR7, FR8, FR33)
 **When** the next operation runs
 **Then** it is refused without an app restart
 **And** all three entrypoints — engine sync run, import from Apple, and the write-back queue — are asserted, not just one
+**And** revoking `mac_contacts` refuses write-back as well as read, since write-back requires both consents
 
 **Given** the consent read throws (FR25)
 **When** an Apple operation is attempted
@@ -487,6 +599,17 @@ So that stopping data access costs one click and restoring it does not mean re-a
 **Then** the next Gmail token acquisition or Apple operation is refused
 **And** the integration remains connected, with stored credentials untouched
 
+**Given** I am about to revoke consent for an integration that has already imported data (FR39, PRD FR27)
+**When** the revoke confirmation is shown
+**Then** it states plainly that data already imported is **retained** in the Knowledge Graph and simply stops being refreshed
+**And** it states that I can export or delete that data at any time
+**And** it does not imply that revoking deletes anything — revocation stops future processing, and a user must not be able to infer deletion from the wording
+
+**Given** I have revoked consent (FR39)
+**When** I inspect the contacts imported before revocation
+**Then** they are still present and unchanged
+**And** the behaviour matches what the revoke confirmation told me would happen
+
 **Given** I revoked consent for Gmail (FR22, FR23)
 **When** I re-grant via Review and allow
 **Then** access resumes without an OAuth round trip
@@ -503,3 +626,41 @@ So that stopping data access costs one click and restoring it does not mean re-a
 **When** the codebase is scanned
 **Then** no path other than the consent dialog and the backfill writes `granted: true`
 **And** this single-writer property is asserted by test rather than left as convention
+
+### Story 62.6: Understand why an integration stopped
+
+As someone whose Gmail or Contacts sync has stopped,
+I want the app to tell me it stopped because of my consent decision and take me to the control that governs it,
+So that I fix the right thing instead of hunting for a broken connection that is not broken.
+
+**Acceptance Criteria:**
+
+**Given** an operation is refused with `CONSENT_REQUIRED` (FR34)
+**When** the renderer surfaces the failure
+**Then** it shows a message naming consent as the cause
+**And** it does **not** report the integration as disconnected, since the connection and its credentials are intact
+**And** it offers an affordance that opens that integration's consent row
+
+**Given** an operation is refused with `CONSENT_UNAVAILABLE` (FR35)
+**When** the renderer surfaces the failure
+**Then** it shows a distinct message meaning "we could not verify your consent"
+**And** that message differs from both the `CONSENT_REQUIRED` message and any connection-failure message, so a transient store error is never reported as a decision the user made
+
+**Given** the five existing callers of `getValidAccessToken` (FR36)
+**When** each is audited
+**Then** `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailHeaderEnvelopeStream`, and the Gmail plugin's `index.ts` each distinguish the two consent codes from a generic token failure
+**And** the audit is enumerated rather than sampled — a caller left collapsing every failure into "not connected" fails this criterion
+
+**Given** consent for Gmail is revoked while the integration remains connected (FR34, Epic FR27)
+**When** the user opens the Integrations tab
+**Then** the card reports the integration as connected but blocked by consent
+**And** the two states are distinguishable at a glance, not merged into one "not working" presentation
+
+**Given** the messages render (NFR6, NFR7)
+**Then** every string resolves through a translation key with en and fr parity
+**And** the affordance has an accessible name
+**And** consent-blocked state is not conveyed by colour alone
+
+**Given** a user follows the affordance from a refused operation (FR34)
+**When** they grant consent from the consent row
+**Then** the previously refused operation can be retried without an app restart, since the gate is uncached

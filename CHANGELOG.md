@@ -14,15 +14,22 @@ This release closes Epics 30/31 (graph), 44 (LinkedIn), 46 (metadata linking),
 temporal employment), 57–59 (capture health, trust map, LinkedIn DMA) and 61
 (graph focus and declutter).
 
-> **Why 2.0.0.** The application API surface (plugin `IPluginContext`, IPC
-> channels, MCP tools) changed only additively — no consumer contract was
-> removed. The major bump reflects two things: the database migrations in this
-> release are **forward-only**, so a database opened by 2.0.0 can no longer be
-> read by 0.10.0; and the version skips 1.x deliberately, because the
-> `v1.0.1`–`v1.0.4` tags predate the current release line and a `1.x` number
-> would sort below them for `electron-updater`.
+> **Why 2.0.0.** The in-binary API surface (plugin `IPluginContext`, IPC channels,
+> MCP tools) changed only additively — no consumer contract was removed. The major
+> bump reflects the two surfaces that upgrade _independently_ of the binary and can
+> therefore leave a user in a mixed-version state:
 >
-> **Back up your database before upgrading.** See "Breaking Changes" below.
+> 1. **Database** — migrations are **forward-only**, so a database opened by 2.0.0
+>    can no longer be read by 0.10.0.
+> 2. **Chrome extension** — breaking, separately installed, and with no version
+>    handshake to detect the mismatch. It must be reinstalled.
+>
+> The version also skips 1.x deliberately: the `v1.0.1`–`v1.0.4` tags predate the
+> current release line, and a `1.x` number would sort below them for
+> `electron-updater`.
+>
+> **Before upgrading: back up your database, and plan to reinstall the extension.**
+> See "Breaking Changes" below.
 
 ### ✨ Features
 
@@ -165,20 +172,55 @@ _Schema changes applied on first launch:_
 - `idx_entities_temporal` is dropped; KG indexes are consolidated to match real
   query predicates (`20260705000000-consolidate-kg-performance-indexes`).
 
-_Behavioral changes:_
+_Chrome extension — you must reinstall it:_
+
+The LinkedIn extension is versioned and distributed **separately** from the app
+(sideloaded via "Load unpacked" or the release zip), and the app performs **no
+version handshake** with it — access is gated by origin alone
+(`src/plugins/linkedin/server/extensionOriginPolicy.ts`). An outdated extension
+therefore fails _silently and differently_ rather than reporting a version error.
+
+- **Extension `1.0.2` → `2.0.0`**, realigned onto the application's version. Treat
+  the majors as a matched pair: **app 2.x requires extension 2.x.**
+- `content/voyager-interceptor.js` is **removed**, along with its `content_scripts`
+  registration for `https://www.linkedin.com/in/*` in the MAIN world. Profile
+  capture no longer intercepts Voyager API traffic.
+- Capture is gated on explicit consent, with an opt-in UI and an honest refusal
+  path when consent is absent.
+- The extension origin is now pinned. Because the manifest ships no `key`, the
+  extension ID is not stable across machines or reinstalls; operators can pin IDs
+  explicitly with the `PF_LINKEDIN_EXTENSION_IDS` environment variable.
+- Identity OAuth moved to OpenID Connect.
+- Extraction-source telemetry and queue-loss warnings were added
+  (`utils/telemetry.js`).
+
+_Other behavioral changes:_
 
 - The AppleScript-based contact scan is retired in favour of native
   `CNChangeHistory`. Existing Apple sync state is migrated automatically.
 - Cloud AI providers are no longer exposed; only local providers are selectable,
   with the cloud tier gated at runtime.
-- LinkedIn capture now requires explicit consent and a pinned extension origin.
-  Existing installs will be prompted to opt in and will refuse capture until
-  they do.
 - Phantom relationship IPC channels were deleted. They had no callers, so no
   working integration is affected.
 
 _Not breaking:_ the plugin API (`src/plugins/core`) changed additively, and no
 live IPC channel or MCP tool was removed.
+
+### 🔌 Compatibility Surfaces
+
+PersonalFLOW exposes four independently-visible contracts. Their upgrade
+characteristics differ, which is what the version number has to account for:
+
+| Surface                       | Ships with the app?                        | Changed in 2.0.0                              |
+| ----------------------------- | ------------------------------------------ | --------------------------------------------- |
+| IPC channels (`kg:*`)         | Yes — atomic with the binary               | Additive; dead channels removed               |
+| MCP tools                     | Yes — atomic with the binary               | Additive (consent gating, graph query/delete) |
+| Plugin API (`IPluginContext`) | Yes — atomic with the binary               | Additive (`+140 / -3`)                        |
+| **Chrome extension**          | **No — installed and upgraded separately** | **Breaking; reinstall required**              |
+| Database schema               | Migrated on first launch                   | Forward-only                                  |
+
+Only the extension and the database can leave a user in a mixed-version state.
+Both are called out above.
 
 ### 🔢 Versioning Note
 

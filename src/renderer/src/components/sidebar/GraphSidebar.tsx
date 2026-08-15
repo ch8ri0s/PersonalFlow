@@ -35,7 +35,7 @@ const CollapsedGraphSidebar: React.FC<{
       <BrandMark />
 
       {/* View mode toggle */}
-      <div className="flex-1 flex flex-col items-center justify-center gap-2 pt-4 pb-4">
+      <div className="flex-1 flex flex-col items-center justify-start gap-2 pt-4">
         <button
           onClick={() => setGraphViewMode('workRelationships')}
           className={`p-3 rounded-lg transition-colors ${

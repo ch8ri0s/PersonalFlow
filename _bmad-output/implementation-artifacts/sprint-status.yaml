@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-08-14 # CORRECTED EPICS 1-49 TRACKING: 18 epics moved from in-progress→backlog (spec-complete but never started; deprioritized for post-ARR). Epic 7 marked done (5/7 complete). Epic 44 still in-progress (3/4 done, 44.4 awaiting manual AC2 validation). ONLY ACTIVE WORK: Epics 50-60 (ARR batch) + Epic 30 (Sigma.js in-review) + Epic 44.4. Net: 9 specs ready-for-dev backlog + 2 epics ready-to-start (54, 60) + 3 in-review (30, 44.4, 59).
+last_updated: 2026-08-14 # EPIC 62 ADDED (consent on activation): 6 stories + retrospective, all backlog (no story files yet). Appended surgically rather than regenerating — the generator's key-derivation rules do not reproduce this file's stored keys (& → and, . → -, quotes/em-dashes/commas stripped), so a full regeneration would reset matched statuses and drop 132 inline ledgers. PRIOR NOTE — CORRECTED EPICS 1-49 TRACKING: 18 epics moved from in-progress→backlog (spec-complete but never started; deprioritized for post-ARR). Epic 7 marked done (5/7 complete). Epic 44 still in-progress (3/4 done, 44.4 awaiting manual AC2 validation). ONLY ACTIVE WORK: Epics 50-60 (ARR batch) + Epic 30 (Sigma.js in-review) + Epic 44.4. Net: 9 specs ready-for-dev backlog + 2 epics ready-to-start (54, 60) + 3 in-review (30, 44.4, 59).
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -582,6 +582,27 @@ development_status:
   61-6d-retire-legend-filtering: done # Groups C+D: legend is now informational (edge-type rows are plain divs; EDGE_TYPE_FILTER/isEdgeTypeActive/handleEdgeTypeClick and the filterOptions/onFilterChange props deleted), legendFilterOverride + the memo's override branch gone from KnowledgeGraphView, the three never-passed filterByJobTitle/Company/Tag props dropped, graphFilters.ts 304→110 lines (removeInsignificantHubs/removeOrphanedNodes + the 3 private job-title/company/tag helpers deleted; applyGraphFiltersWithCenter is now a delegation without its unused 4th param), 14 zero-consumer i18n keys × 2 locales. check:circular 5→3 — the two graph cycles needed TWO independent GraphLegend.tsx import edits (the GraphFilterOptions type-import AND the barrel→leaf useTranslation swap), not one as the spec implied. NEW GraphLegend.test.tsx (15 tests) — the component had zero tests before. ⚠️ 61-6f (still unwritten) now owns: the whole production-dead graphFilters.ts + its test, the three filterByJobTitle/Company/Tag fields on the SHARED GraphFilterOptions (useExpandCollapseGraph.ts:118-124), and the unreachable branches they feed in useGraphDeclutterDisclosure.ts:113-115 — both reviewers flagged that the surviving TYPE is what arms the trap. ⚠️ 61-6e: the filter panel is half-retired — toggleGraphFilter, graphMode.filterPanelOpen and the whole zero-consumer graphMode.keyboard block (incl. keyboard.filter "Toggle filters") survive the deletion of graphMode.filter.*. Both ledgered. spec-61-6d-retire-legend-filtering.md
   61-6e-collapse-mode-vocabulary: done # Groups E+H via bmad-dev-auto: GraphViewMode+GraphSeedMode collapsed onto GraphNodeMode (default now workRelationships; normalizeGraphNodeMode allowlist + derived LEGACY_DEFAULT kept verbatim), allRelationships card + NodeDetailsPanel/useGraphSelectionDetails + orphaned graphMode.details/nodeDetails i18n deleted (27 files, +148/−396, final 19617ec5b). Review: 5 patches, 0 loopbacks. ⚠️ deviations disclosed in spec: GraphModePage.selectViewMode had 3 live callers (kept, retyped); 2 baseline-red useExpandCollapseGraph tests repaired test-only. ⚠️ classic /network now has NO node-detail surface (accepted per intent contract). Ledgered: usage→locale i18n key gate. NOTE: 61-6d ledger flagged toggleGraphFilter/filterPanelOpen/graphMode.keyboard half-retirement as "natural owner 61-6e or 61-6f" — NOT taken here (out of spec scope), falls to 61-6f. spec-61-6e-collapse-mode-vocabulary.md
   epic-61-retrospective: optional
+
+  # Epic 62 — Consent Asked, Enforced, and Withdrawable (added 2026-08-14).
+  # 6 stories, 61 BDD ACs, FR1–FR39 (39/39 coverage verified). Source:
+  # epics/epic-62-consent-on-activation.md. Readiness-assessed in
+  # implementation-readiness-report-2026-08-14.md: 7 of 11 findings resolved,
+  # 4 informational/accepted; status NOT re-declared READY — the epic,
+  # assessment and fixes share one author, so an independent pass is still owed.
+  # ⚠️ Story order is load-bearing, not a preference: 62.1's sealed backfill must
+  # precede gate strictness (62.3/62.4), or a failed backfill silently kills
+  # Gmail and Apple sync. 62.6 is last because it consumes the error codes
+  # 62.3/62.4 introduce — but it is a RELEASE PREREQUISITE, not an optional
+  # tail: until it ships, a consent-refused operation reports itself as a
+  # broken connection.
+  epic-62: backlog
+  62-1-grandfather-existing-integrations-without-claiming-a-click: backlog # sealed backfill + provenance + write serialisation; prerequisite for 62.3/62.4 strictness
+  62-2-see-what-an-integration-reads-before-connecting-it: backlog # disclosure dialog incl. UX "You can" section (F5) + audit-info success confirmation (F6)
+  62-3-gmail-data-access-requires-consent: backlog # token gate + shared seal-interlock predicate; ⚠️ reach ConsentService via PluginContext, do NOT construct it
+  62-4-apple-contacts-access-requires-consent: backlog # per-direction (F2): write-back needs mac_contacts consent AND macContacts.writeBackEnabled
+  62-5-withdraw-consent-without-disconnecting: backlog # revoke blocks but retains credentials; states imported data is retained, not deleted (F3)
+  62-6-understand-why-an-integration-stopped: backlog # CONSENT_REQUIRED/CONSENT_UNAVAILABLE surfacing (F1) + audit of all 5 getValidAccessToken callers
+  epic-62-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:

@@ -440,6 +440,9 @@
     },
     "@electron/rebuild": {
       "node-abi": "^4.31.0"
+    },
+    "prebuild-install": {
+      "node-abi": "^4.31.0"
     }
   },
   "build": {

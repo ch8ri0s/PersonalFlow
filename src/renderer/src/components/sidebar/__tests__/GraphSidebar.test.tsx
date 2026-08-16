@@ -185,30 +185,6 @@ describe('GraphSidebar', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('displays the node count', () => {
-      renderGraphSidebar({ collapsed: true });
-      const nodeSection = screen.getByTestId('graph-sidebar-node-count');
-      expect(nodeSection).toHaveTextContent('42');
-    });
-
-    it('displays the node label', () => {
-      renderGraphSidebar({ collapsed: true });
-      const nodeSection = screen.getByTestId('graph-sidebar-node-count');
-      expect(nodeSection).toHaveTextContent('graphMode.sidebar.nodes');
-    });
-
-    it('displays the edge count', () => {
-      renderGraphSidebar({ collapsed: true });
-      const edgeSection = screen.getByTestId('graph-sidebar-edge-count');
-      expect(edgeSection).toHaveTextContent('78');
-    });
-
-    it('displays the edge label', () => {
-      renderGraphSidebar({ collapsed: true });
-      const edgeSection = screen.getByTestId('graph-sidebar-edge-count');
-      expect(edgeSection).toHaveTextContent('graphMode.sidebar.links');
-    });
-
     it('renders the sidebar logo', () => {
       renderGraphSidebar({ collapsed: true });
       expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
@@ -224,17 +200,33 @@ describe('GraphSidebar', () => {
       );
     });
 
-    it('renders with updated stats when graphStats change', () => {
-      mockGraphModeState.graphStats.nodeCount = 100;
-      mockGraphModeState.graphStats.edgeCount = 200;
+    it('renders view mode toggle buttons', () => {
       renderGraphSidebar({ collapsed: true });
+      expect(
+        screen.getByTestId('graph-sidebar-collapsed-workRelationships')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('graph-sidebar-collapsed-tagLinked')
+      ).toBeInTheDocument();
+    });
 
-      expect(screen.getByTestId('graph-sidebar-node-count')).toHaveTextContent(
-        '100'
+    it('highlights the active view mode button', () => {
+      mockGraphModeState.graphViewMode = 'workRelationships';
+      renderGraphSidebar({ collapsed: true });
+      const workBtn = screen.getByTestId(
+        'graph-sidebar-collapsed-workRelationships'
       );
-      expect(screen.getByTestId('graph-sidebar-edge-count')).toHaveTextContent(
-        '200'
+      expect(workBtn.className).toContain('action-primary');
+      const tagBtn = screen.getByTestId('graph-sidebar-collapsed-tagLinked');
+      expect(tagBtn.className).not.toContain('action-primary');
+    });
+
+    it('switches view mode when a button is clicked', () => {
+      renderGraphSidebar({ collapsed: true });
+      fireEvent.click(
+        screen.getByTestId('graph-sidebar-collapsed-tagLinked')
       );
+      expect(mockSetGraphViewMode).toHaveBeenCalledWith('tagLinked');
     });
 
     it('switches to classic view before navigating to /settings when the settings button is clicked', () => {

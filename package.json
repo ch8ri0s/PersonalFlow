@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",

@@ -5,6 +5,38 @@ All notable changes to PersonalFLOW are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-08-16
+
+Patch release. **No application behaviour changes** — 2.0.1 is 2.0.0 with a
+working build pipeline. Cut from the `v2.0.0` tag with only the two fixes below
+cherry-picked, deliberately excluding unrelated work that landed on `dev` after
+2.0.0 was released.
+
+If 2.0.0 is already installed and running, there is nothing here for you. This
+release exists because 2.0.0 shipped without installers.
+
+### 🐛 Bug Fixes
+
+- **Windows installer could not be built.** `postinstall` compiled
+  `better-sqlite3-multiple-ciphers` from source against Electron 42's headers,
+  which fails under MSVC (`cppgc/heap.h: error C3861: '__builtin_frame_address':
+identifier not found`). It should never have compiled at all — upstream
+  publishes a matching `electron-v146-win32-x64` prebuild. The blocker was that
+  `prebuild-install` carried its own nested `node-abi@3.87.0`, which predates
+  Electron 42 and cannot resolve its ABI, so the prebuild was never fetched. A
+  scoped override pins that copy to `^4.31.0`, matching the override already in
+  place for `@electron/rebuild`.
+- **Renderer production build failed.** `minify: 'terser'` was configured
+  without terser being declared as a dependency; since Vite 3 it is optional, so
+  the build died with `[vite:terser] terser not found`. Now declared.
+
+### 🔢 Versions
+
+`package.json`, `package-lock.json` and the Chrome extension manifest all move
+to `2.0.1` together. The extension itself is unchanged — the versions are kept
+in lockstep because `scripts/build-extension-zip.cjs` names the published ZIP
+from `package.json` while Chrome displays the manifest's version.
+
 ## [2.0.0] - 2026-08-14
 
 Development window: 2026-05-22 → 2026-08-14 (743 non-merge commits).
@@ -237,5 +269,6 @@ uses to determine the newest release. `2.0.0` clears them unambiguously.
 
 See `git log v0.9.0..v0.10.0` for details.
 
+[2.0.1]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/ch8ri0s/PersonalFlow/compare/v0.10.0...v2.0.0
 [0.10.0]: https://github.com/ch8ri0s/PersonalFlow/compare/v0.9.0...v0.10.0

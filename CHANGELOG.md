@@ -5,6 +5,40 @@ All notable changes to PersonalFLOW are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] - 2026-08-16
+
+Patch release. **No application changes** — like 2.0.1, this exists only to get
+working installers published. Cut from the `v2.0.1` tag with two fixes
+cherry-picked; **zero `src/` changes**.
+
+2.0.1 confirmed that the earlier Windows and authentication fixes worked, then
+failed on the two problems those fixes exposed. This release addresses both.
+
+### 🐛 Bug Fixes
+
+- **Windows build failed on the Node ABI rebuild.** `rebuildForNode()` set
+  `npm_config_build_from_source`, which makes `npm rebuild` skip the package's
+  `prebuild-install || node-gyp rebuild` install script and compile from source
+  — impossible under MSVC. A matching prebuild
+  (`better-sqlite3-v12.8.0-node-v127-win32-x64.tar.gz`) existed all along; the
+  build simply never asked for it. Dropping the flag lets prebuild-install run
+  first, with node-gyp preserved as an automatic fallback for ABIs that have no
+  prebuild.
+- **Both platforms raced to create the same release.** The macOS and Windows
+  matrix jobs each run `electron-builder --publish=always` against the same
+  release in the artifacts repo, and electron-builder creates it when missing.
+  Starting one second apart, both issued create-a-release and the loser got
+  `422 Unprocessable Entity`, aborting its upload — which is why 2.0.1
+  published a single orphan `.dmg.blockmap` and no installers. The release
+  matrix is now serialised (`max-parallel: 1`), so the first job creates the
+  release and the second reuses it.
+
+### 📝 Notes
+
+The 2.0.1 release in the artifacts repository was deleted: it carried only that
+orphan blockmap, had zero downloads, and was being advertised as the latest
+release ahead of `v0.10.0`, the most recent version with real installers.
+
 ## [2.0.1] - 2026-08-16
 
 Patch release. **No application behaviour changes** — 2.0.1 is 2.0.0 with a
@@ -269,6 +303,7 @@ uses to determine the newest release. `2.0.0` clears them unambiguously.
 
 See `git log v0.9.0..v0.10.0` for details.
 
+[2.0.2]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/ch8ri0s/PersonalFlow/compare/v0.10.0...v2.0.0
 [0.10.0]: https://github.com/ch8ri0s/PersonalFlow/compare/v0.9.0...v0.10.0

@@ -37,6 +37,7 @@ const CollapsedGraphSidebar: React.FC<{
       {/* View mode toggle */}
       <div className="flex-1 flex flex-col items-center justify-start gap-2 pt-4">
         <button
+          type="button"
           onClick={() => setGraphViewMode('workRelationships')}
           className={`p-3 rounded-lg transition-colors ${
             graphViewMode === 'workRelationships'
@@ -50,6 +51,7 @@ const CollapsedGraphSidebar: React.FC<{
           <Network size={20} />
         </button>
         <button
+          type="button"
           onClick={() => setGraphViewMode('tagLinked')}
           className={`p-3 rounded-lg transition-colors ${
             graphViewMode === 'tagLinked'

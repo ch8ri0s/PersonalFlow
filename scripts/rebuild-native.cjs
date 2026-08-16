@@ -207,8 +207,15 @@ function rebuildForNode() {
         cwd: path.join(__dirname, '..'),
         env: {
           ...process.env,
-          // Force rebuild for current Node.js version
-          npm_config_build_from_source: 'true',
+          // Deliberately NOT setting npm_config_build_from_source. These
+          // packages install via `prebuild-install || node-gyp rebuild`, so
+          // forcing a source build skips the published prebuilt binary and
+          // compiles against the local toolchain. That compile cannot succeed
+          // under MSVC on Windows, which is what blocked the Windows release
+          // build. Letting prebuild-install run first fetches the ABI-matched
+          // prebuild (e.g. node-v127-win32-x64 on the CI runners) and falls
+          // back to node-gyp automatically when no prebuild exists for the
+          // current ABI — which is the case on newer local Node versions.
           npm_config_force: 'true'
         }
       });

@@ -557,6 +557,18 @@ jobs:
           - os: windows-latest
             platform: Windows
       fail-fast: false
+      # Serialised deliberately. Both platforms run `electron-builder
+      # --publish=always` against the SAME release in the artifacts repo, and
+      # electron-builder creates that release if it is missing. Run in
+      # parallel, both jobs issue create-a-release within a second of each
+      # other and the loser gets `422 Unprocessable Entity / Validation
+      # Failed`, aborting its upload. With max-parallel: 1 the first job
+      # creates the release and the second finds and reuses it.
+      #
+      # This was latent until v2.0.1: before then Windows always failed during
+      # the native rebuild, so only one job ever reached the publish step and
+      # the race could not occur.
+      max-parallel: 1
     # macOS notarization of both DMG + ZIP can exceed 30 min on busy Apple
     # servers. v0.6.4 was cancelled at the 30-min mark immediately after all
     # artifacts had uploaded successfully. 45 min gives headroom without

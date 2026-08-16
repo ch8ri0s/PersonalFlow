@@ -58,6 +58,11 @@ jobs:
       should_run_e2e: ${{ steps.decide.outputs.should_run_e2e }}
       should_build: ${{ steps.decide.outputs.should_build }}
       should_security_scan: ${{ steps.decide.outputs.should_security_scan }}
+      # JSON matrix for the release job. Computed here because the `matrix`
+      # context is NOT available in a job-level `if:` — the condition is
+      # evaluated before the matrix expands — so platform selection has to
+      # happen by building the matrix rather than filtering it.
+      platform_matrix: ${{ steps.decide.outputs.platform_matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -99,6 +104,7 @@ jobs:
           SKIP=${{ github.event.inputs.skip_tests || 'false' }}
           FORCE=${{ github.event.inputs.force_build || 'false' }}
           PLATFORM_BUILD=${{ github.event.inputs.platform_build || 'false' }}
+          PLATFORM=${{ github.event.inputs.platform || 'Windows' }}
 
           if [ "$SKIP" = "true" ]; then
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
@@ -130,6 +136,18 @@ jobs:
             echo "should_security_scan=true" >> $GITHUB_OUTPUT
           else
             echo "should_security_scan=false" >> $GITHUB_OUTPUT
+          fi
+
+          # A real release always packages both platforms. A dispatch packages
+          # only what was asked for, so a Windows-only reproduction does not
+          # also pay for a ~40 min macOS notarisation.
+          BOTH='[{"os":"macos-latest","platform":"macOS"},{"os":"windows-latest","platform":"Windows"}]'
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$PLATFORM_BUILD" != "true" ] || [ "$PLATFORM" = "both" ]; then
+            echo "platform_matrix=$BOTH" >> $GITHUB_OUTPUT
+          elif [ "$PLATFORM" = "macOS" ]; then
+            echo 'platform_matrix=[{"os":"macos-latest","platform":"macOS"}]' >> $GITHUB_OUTPUT
+          else
+            echo 'platform_matrix=[{"os":"windows-latest","platform":"Windows"}]' >> $GITHUB_OUTPUT
           fi
 
   # --- Typecheck + lint + security (Linux, cheap) ---
@@ -570,12 +588,15 @@ jobs:
   release:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    needs: [tests, build, e2e]
+    needs: [preflight, tests, build, e2e]
     # Runs on a published release (the real thing), or on a manual dispatch
     # with platform_build set — the dispatch path packages WITHOUT publishing
     # so packaging failures are reproducible without minting a version.
-    # `platform` selects one OS on dispatch, so a Windows-only reproduction
-    # does not also pay for a ~40 min macOS notarisation.
+    #
+    # Platform selection happens in preflight's platform_matrix output, NOT
+    # here: the `matrix` context is unavailable in a job-level `if:` (the
+    # condition is evaluated before the matrix expands), so referencing
+    # matrix.platform here makes the whole workflow fail to load.
     if: >-
       always()
       && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
@@ -585,17 +606,12 @@ jobs:
         github.event_name == 'release'
         || (
           github.event_name == 'workflow_dispatch'
-          && inputs.platform_build
-          && (inputs.platform == 'both' || inputs.platform == matrix.platform)
+          && github.event.inputs.platform_build == 'true'
         )
       )
     strategy:
       matrix:
-        include:
-          - os: macos-latest
-            platform: macOS
-          - os: windows-latest
-            platform: Windows
+        include: ${{ fromJSON(needs.preflight.outputs.platform_matrix) }}
       fail-fast: false
       # Serialised deliberately. Both platforms run `electron-builder
       # --publish=always` against the SAME release in the artifacts repo, and

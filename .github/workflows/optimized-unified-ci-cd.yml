@@ -17,6 +17,24 @@ on:
         required: false
         default: 'false'
         type: boolean
+      # Run the platform packaging jobs WITHOUT publishing, so a packaging
+      # failure can be reproduced in minutes instead of costing a release.
+      # The Windows job in particular only ever ran on a published release, so
+      # every fix attempt required minting a new version to test it.
+      platform_build:
+        description: 'Run platform packaging (no publish, artifacts uploaded)'
+        required: false
+        default: 'false'
+        type: boolean
+      platform:
+        description: 'Which platform to package when platform_build is set'
+        required: false
+        default: 'Windows'
+        type: choice
+        options:
+          - Windows
+          - macOS
+          - both
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -80,6 +98,7 @@ jobs:
           E2E=${{ steps.changes.outputs.e2e }}
           SKIP=${{ github.event.inputs.skip_tests || 'false' }}
           FORCE=${{ github.event.inputs.force_build || 'false' }}
+          PLATFORM_BUILD=${{ github.event.inputs.platform_build || 'false' }}
 
           if [ "$SKIP" = "true" ]; then
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
@@ -97,7 +116,11 @@ jobs:
             echo "should_run_e2e=false" >> $GITHUB_OUTPUT
           fi
 
-          if [ "$FORCE" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
+          # platform_build must force a build: the release job requires
+          # needs.build.result == 'success', so a dispatch with no source
+          # changes would otherwise skip Build and silently never package
+          # anything — the dispatch would appear to run and do nothing.
+          if [ "$FORCE" = "true" ] || [ "$PLATFORM_BUILD" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
           else
             echo "should_build=false" >> $GITHUB_OUTPUT
@@ -548,7 +571,24 @@ jobs:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     needs: [tests, build, e2e]
-    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && needs.build.result == 'success'
+    # Runs on a published release (the real thing), or on a manual dispatch
+    # with platform_build set — the dispatch path packages WITHOUT publishing
+    # so packaging failures are reproducible without minting a version.
+    # `platform` selects one OS on dispatch, so a Windows-only reproduction
+    # does not also pay for a ~40 min macOS notarisation.
+    if: >-
+      always()
+      && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+      && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+      && needs.build.result == 'success'
+      && (
+        github.event_name == 'release'
+        || (
+          github.event_name == 'workflow_dispatch'
+          && inputs.platform_build
+          && (inputs.platform == 'both' || inputs.platform == matrix.platform)
+        )
+      )
     strategy:
       matrix:
         include:
@@ -606,6 +646,7 @@ jobs:
       # this idempotent, so the second platform in the serialised matrix is a
       # no-op rather than a failure.
       - name: Ensure release exists in the artifacts repo
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
@@ -621,8 +662,19 @@ jobs:
               || true
           fi
 
+      # On a published release this uploads to the artifacts repo
+      # (`--publish=always`). On a manual dispatch it packages only
+      # (`build:signed` -> `--publish=never`), so the packaging path — which is
+      # where the Windows native rebuild fails — can be exercised without
+      # minting a version or touching the artifacts repo.
       - name: Build and publish
-        run: npm run build:publish
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            npm run build:publish
+          else
+            echo "Dispatch build: packaging without publishing"
+            npm run build:signed
+          fi
 
         env:
           CI: true
@@ -651,6 +703,22 @@ jobs:
       - name: Verify packaged windows bundle
         if: matrix.platform == 'Windows'
         run: node scripts/verify-packaged-win-app.cjs --strict
+
+      # Dispatch builds publish nothing, so surface the installers as workflow
+      # artifacts — otherwise a successful reproduction leaves nothing to
+      # inspect. Installers are large; a short retention keeps this cheap.
+      - name: Upload packaged installers (dispatch only)
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            release/*/*.dmg
+            release/*/*.zip
+            release/*/*.exe
+            release/*/*.yml
+          if-no-files-found: warn
+          retention-days: 5
 
   # Package and upload the LinkedIn Chrome extension as a release asset.
   # Runs on ubuntu-latest (no native builds needed) independently of the

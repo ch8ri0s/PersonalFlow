@@ -221,6 +221,15 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // These two files both vi.mock() the same MacContactsBridge
+            // module path with different factories (consent-revoke-gate.test.ts's
+            // own beforeEach re-points getInstance() at its bridgeMocks to be
+            // order-proof, but that spy is intermittently clobbered by
+            // whichever file's factory won the shared module registry —
+            // observed as a flaky processWriteBackQueue() result). Same class
+            // of trap as the gmail carve-out above — see node-db-isolated below.
+            'tests/integration/apple-contacts-writeback-queue.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +250,8 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/apple-contacts-writeback-queue.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

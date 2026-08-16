@@ -15,6 +15,7 @@ import type { EmailHeaderEnvelope, EmitHeadersOptions } from '../core/types';
 import {
   fetchMessageList,
   fetchBatchMetadata,
+  selectMessagesAfter,
 } from './services/gmailApiClient';
 import { parseEmailHeader } from './services/emailParser';
 import type { GmailMessageMetadata } from './services/GmailScanService.types';
@@ -85,36 +86,39 @@ export class GmailHeaderEnvelopeStream {
     if (!token) return; // not connected — yield nothing, raise nothing
 
     const limit = options?.limit ?? DEFAULT_LIMIT;
-    const ids = await this.collectMessageIds(
-      token,
-      limit,
-      options?.sinceInternalDate
-    );
-    if (ids.length === 0) return;
+    const since = options?.sinceInternalDate ?? null;
 
-    const metadata = await this.fetchBatch(token, ids, () => false);
-    for (const message of metadata) {
-      yield gmailMetadataToEnvelope(message);
-    }
-  }
-
-  private async collectMessageIds(
-    token: string,
-    limit: number,
-    sinceInternalDate?: string
-  ): Promise<string[]> {
-    const ids: string[] = [];
+    // Walks page-by-page rather than collecting every id up front: the
+    // `gmail.metadata` scope forbids `q=after:`, so the `sinceInternalDate`
+    // window can only be applied once `internalDate` arrives with the
+    // metadata. Fetching metadata per page lets us stop as soon as a page
+    // falls entirely outside the window instead of paging the whole mailbox.
+    let emitted = 0;
     let pageToken: string | undefined;
     do {
-      const remaining = limit - ids.length;
       const result = await this.listMessages(token, {
         pageToken,
-        maxResults: Math.min(PAGE_SIZE, remaining),
-        afterTimestamp: sinceInternalDate ?? null,
+        maxResults: Math.min(PAGE_SIZE, limit - emitted),
       });
-      for (const message of result.messages) ids.push(message.id);
+      if (result.messages.length === 0) return;
+
+      const metadata = await this.fetchBatch(
+        token,
+        result.messages.map((m) => m.id),
+        () => false
+      );
+      const { messages, reachedCutoff } = selectMessagesAfter(metadata, since);
+
+      for (const message of messages) {
+        if (emitted >= limit) return;
+        yield gmailMetadataToEnvelope(message);
+        emitted++;
+      }
+
+      // Newest-first ordering: nothing in-window on this page means every
+      // later page is older still.
+      if (reachedCutoff) return;
       pageToken = result.nextPageToken;
-    } while (pageToken && ids.length < limit);
-    return ids.slice(0, limit);
+    } while (pageToken && emitted < limit);
   }
 }

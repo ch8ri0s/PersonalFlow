@@ -28,6 +28,42 @@ function logError(message, error) {
   }
 }
 
+/**
+ * Remove a module's build/ directory before rebuilding.
+ *
+ * On Windows a freshly written .node file stays briefly locked (Defender
+ * scanning it, or a lingering handle from the preceding Electron rebuild), so
+ * rmSync throws EBUSY. rmSync retries EBUSY/EPERM/ENOTEMPTY/EMFILE/ENFILE
+ * natively with linear backoff, which covers exactly that case.
+ *
+ * If it still cannot be removed, throw rather than warn. The previous code
+ * logged "Warning: Could not clean ..." and carried on with a stale build/ in
+ * place; prebuild-install then failed with "EBUSY: resource busy or locked"
+ * and node-gyp's own clean failed too, so the real problem surfaced three
+ * steps later as an unrelated-looking `gyp ERR! clean error`. That is what
+ * broke the Windows release build for v2.0.2.
+ */
+function cleanBuildDir(module) {
+  const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
+  if (!fs.existsSync(buildPath)) {
+    return;
+  }
+  log(`Cleaning existing build for ${module}...`);
+  try {
+    fs.rmSync(buildPath, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 250,
+    });
+  } catch (error) {
+    throw new Error(
+      `Could not clean ${module} build directory (${error.code || 'unknown'}) at ${buildPath}. ` +
+        'A stale build directory makes the rebuild fail later with a misleading error, so this is fatal.'
+    );
+  }
+}
+
 function checkElectronVersion() {
   try {
     const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
@@ -99,15 +135,7 @@ function rebuildForElectron() {
 
   // Clean existing builds first to avoid conflicts
   for (const module of installedModules) {
-    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
-    if (fs.existsSync(buildPath)) {
-      try {
-        log(`Cleaning existing build for ${module}...`);
-        fs.rmSync(buildPath, { recursive: true, force: true });
-      } catch (error) {
-        log(`Warning: Could not clean ${module} build directory`);
-      }
-    }
+    cleanBuildDir(module);
   }
 
   for (const module of installedModules) {
@@ -188,15 +216,7 @@ function rebuildForNode() {
 
   // Clean existing builds first to avoid conflicts
   for (const module of installedModules) {
-    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
-    if (fs.existsSync(buildPath)) {
-      try {
-        log(`Cleaning existing build for ${module}...`);
-        fs.rmSync(buildPath, { recursive: true, force: true });
-      } catch (error) {
-        log(`Warning: Could not clean ${module} build directory`);
-      }
-    }
+    cleanBuildDir(module);
   }
 
   for (const module of installedModules) {

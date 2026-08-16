@@ -594,12 +594,47 @@ jobs:
         if: matrix.platform == 'macOS'
         working-directory: native/mac/ContactsHelper
         run: swift build -c release --arch arm64
+      # electron-publish resolves the target release by LISTING releases and
+      # matching on tag, then creates one if it finds no match. GitHub's list
+      # endpoint is eventually consistent, so a release created moments earlier
+      # can be missing from that list and the create call then fails with
+      # `422 already_exists` — which is what aborted the v2.0.2 macOS upload
+      # after only 3 of its 6 artifacts had been sent.
+      #
+      # Creating the release up front removes the create path entirely: every
+      # publisher finds an existing release and only uploads. `|| true` keeps
+      # this idempotent, so the second platform in the serialised matrix is a
+      # no-op rather than a failure.
+      - name: Ensure release exists in the artifacts repo
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if gh release view "$TAG" --repo ch8ri0s/personalflow-releases >/dev/null 2>&1; then
+            echo "Release $TAG already exists in the artifacts repo"
+          else
+            echo "Creating release $TAG in the artifacts repo"
+            gh release create "$TAG" \
+              --repo ch8ri0s/personalflow-releases \
+              --title "$TAG" \
+              --notes "Artifacts for $TAG. See the source repository for release notes." \
+              || true
+          fi
+
       - name: Build and publish
         run: npm run build:publish
 
         env:
           CI: true
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          # electron-publish refuses to upload into a release published more
+          # than 2 hours ago ("existing release published more than 2 hours
+          # ago" -> returns null, uploads silently skipped). The matrix is
+          # serialised, so macOS notarisation plus the Windows build can
+          # approach that window on a slow run. The release we upload into is
+          # created by the step above, in this same run, so the age check
+          # protects nothing here.
+          EP_GH_IGNORE_TIME: 'true'
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}

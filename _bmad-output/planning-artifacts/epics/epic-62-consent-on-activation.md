@@ -148,6 +148,22 @@ shape implementation:
 - Never run `--coverage` on the blocking renderer suite.
 - `IntegrationDataAccess.tsx` is restored from git history rather than rewritten; it already renders the manifest with expand/collapse and error states.
 
+### Adjacent defects — tracked separately, but they intersect this epic
+
+Story-preparation analysis for 62.1 uncovered two pre-existing bugs in the
+consent machinery this epic builds on. Both are verified against `dev`, both are
+**out of scope** for Epic 62, and both are filed. They are recorded here because
+one of them shares an edit with Story 62.1 and the other changes what "consent
+is enforced" can honestly claim.
+
+- **[#787](https://github.com/ch8ri0s/PersonalFlow/issues/787)** — `bug` `security` `P1` — *Consent revocation is a silent no-op for Gmail and LinkedIn extension capture.* Both revoke paths pass `{ granted: false, revoked_at }` at the **top level** of `updateEntity`, while `EntityUpdateService.mergeProperties` reads only `updates.properties` — so nothing is written and revocation silently succeeds. Combined with `getExtensionCaptureConsent` matching every `Consent` row and returning hardcoded `granted: true`, the LinkedIn capture gate is currently **both fail-open and un-revokable**.
+  **Why it matters here:** Epic 62 delivers revocation that binds (Story 62.5). Until #787 lands, the epic's revocation story is true for Gmail and Apple but not for the LinkedIn capture surface, which sits outside this epic's scope entirely.
+
+- **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788)** — `bug` `P0` — *`deleteUserData` deletes every Setting, Preference and Consent in the database.* All three of its queries filter on `properties: { user_id }`, which is not allowlisted and is therefore dropped, so each returns every entity of that type for every user before `deleteEntity` is called on all of them.
+  **Why it matters here:** it deletes `Consent` entities indiscriminately, including the `grandfathered` records Story 62.1 writes. A user deletion would silently reset the epic's entire consent state.
+
+> ⚠️ **Coordination — these touch the same file as Story 62.1.** AC1 of Story 62.1 adds `integration_type`, `consent_type` and `granted` to `EntityQueryBuilder.ALLOWED_JSON_PATHS`; #788 needs `user_id` in the same list. Whoever lands second will conflict. Sequence them, or fold #788's one-line allowlist change into Story 62.1 and leave only its regression test on the ticket.
+
 ### UX Design Requirements
 
 **Corrected 2026-08-14.** An earlier revision of this epic recorded "not
@@ -336,6 +352,15 @@ sealed backfill that never claims they clicked Allow.
 As a PersonalFLOW user who already connected Gmail or Mac Contacts,
 I want my existing setup recorded as consented without the app pretending I clicked Allow,
 So that the audit log tells the truth about how my consent was obtained.
+
+> ⚠️ The implementable form of this story is
+> `_bmad-output/implementation-artifacts/62-1-grandfather-existing-integrations-without-claiming-a-click.md`,
+> which gained a gating **AC1** after code analysis found that no Consent
+> lookup in the codebase actually discriminates — minting a Consent entity
+> before that is fixed would open the LinkedIn extension's capture routes to
+> users who never consented. That AC1 edits the same allowlist as
+> [#788](https://github.com/ch8ri0s/PersonalFlow/issues/788); see *Adjacent
+> defects* above before starting.
 
 **Acceptance Criteria:**
 

@@ -29,38 +29,49 @@ function logError(message, error) {
 }
 
 /**
- * Remove a module's build/ directory before rebuilding.
+ * Remove a module's compiled bindings before rebuilding.
  *
- * On Windows a freshly written .node file stays briefly locked (Defender
- * scanning it, or a lingering handle from the preceding Electron rebuild), so
- * rmSync throws EBUSY. rmSync retries EBUSY/EPERM/ENOTEMPTY/EMFILE/ENFILE
- * natively with linear backoff, which covers exactly that case.
+ * Deletes only `build/Release/*.node`, not the whole `build/` tree. Two
+ * reasons, both learned the hard way:
  *
- * If it still cannot be removed, throw rather than warn. The previous code
- * logged "Warning: Could not clean ..." and carried on with a stale build/ in
- * place; prebuild-install then failed with "EBUSY: resource busy or locked"
- * and node-gyp's own clean failed too, so the real problem surfaced three
- * steps later as an unrelated-looking `gyp ERR! clean error`. That is what
- * broke the Windows release build for v2.0.2.
+ * 1. The removal cannot be skipped. `prebuild-install` no-ops when a binding
+ *    already exists, so without this the rebuild reports success while leaving
+ *    the previous ABI's binary in place — switching Node -> Electron silently
+ *    produces an Electron app containing a Node-ABI binding, which crashes at
+ *    startup. (verify-native-modules.cjs does not catch this: it reads the
+ *    intended ABI from build/config.gypi, not from the binary.)
+ *
+ * 2. Removing the whole directory is what fails on Windows. The recursive
+ *    delete hit EBUSY, then EPERM once retries were added, and blocked every
+ *    Windows release build this project has attempted. The .node file is the
+ *    only thing prebuild-install's existence check looks at, so targeting it
+ *    directly does the necessary work with a far smaller surface —
+ *    config.gypi, object files and the directory handle itself are left alone.
+ *
+ * rmSync still retries natively (EBUSY/EPERM/ENOTEMPTY/EMFILE/ENFILE), and
+ * throws if a binding genuinely cannot be removed — continuing from there
+ * yields a wrong-ABI build that fails later and far less legibly.
  */
-function cleanBuildDir(module) {
-  const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
-  if (!fs.existsSync(buildPath)) {
+function clearNativeBindings(module) {
+  const releaseDir = path.join(__dirname, '..', 'node_modules', module, 'build', 'Release');
+  if (!fs.existsSync(releaseDir)) {
     return;
   }
-  log(`Cleaning existing build for ${module}...`);
-  try {
-    fs.rmSync(buildPath, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 250,
-    });
-  } catch (error) {
-    throw new Error(
-      `Could not clean ${module} build directory (${error.code || 'unknown'}) at ${buildPath}. ` +
-        'A stale build directory makes the rebuild fail later with a misleading error, so this is fatal.'
-    );
+  const bindings = fs.readdirSync(releaseDir).filter((f) => f.endsWith('.node'));
+  if (bindings.length === 0) {
+    return;
+  }
+  log(`Clearing ${bindings.length} native binding(s) for ${module}...`);
+  for (const binding of bindings) {
+    const bindingPath = path.join(releaseDir, binding);
+    try {
+      fs.rmSync(bindingPath, { force: true, maxRetries: 10, retryDelay: 250 });
+    } catch (error) {
+      throw new Error(
+        `Could not remove ${module} binding ${binding} (${error.code || 'unknown'}) at ${bindingPath}. ` +
+          'Leaving it in place would make the rebuild a silent no-op and ship a wrong-ABI binary.'
+      );
+    }
   }
 }
 
@@ -133,9 +144,9 @@ function rebuildForElectron() {
 
   let allSuccess = true;
 
-  // Clean existing builds first to avoid conflicts
+  // Remove existing bindings so the rebuild cannot no-op — see clearNativeBindings.
   for (const module of installedModules) {
-    cleanBuildDir(module);
+    clearNativeBindings(module);
   }
 
   for (const module of installedModules) {
@@ -214,9 +225,9 @@ function rebuildForNode() {
 
   let allSuccess = true;
 
-  // Clean existing builds first to avoid conflicts
+  // Remove existing bindings so the rebuild cannot no-op — see clearNativeBindings.
   for (const module of installedModules) {
-    cleanBuildDir(module);
+    clearNativeBindings(module);
   }
 
   for (const module of installedModules) {

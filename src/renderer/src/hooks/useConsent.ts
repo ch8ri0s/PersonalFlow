@@ -11,12 +11,20 @@ import { privacyClient } from '../ipc/clients';
 
 export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
 
+/**
+ * Provenance of a consent record (Story 62.1). `grandfathered` means the
+ * startup backfill inferred it from an already-connected integration — the app
+ * never claims the user clicked Allow when they did not.
+ */
+export type ConsentSource = 'user_granted' | 'grandfathered';
+
 export interface IntegrationConsent {
   integrationType: IntegrationType;
   granted: boolean;
   scopes: string[];
   grantedAt: string | null;
   revokedAt: string | null;
+  source: ConsentSource;
 }
 
 export interface UseConsentReturn {
@@ -39,6 +47,7 @@ function transformConsent(data: {
   scopes: string[];
   granted_at: string | null;
   revoked_at: string | null;
+  source?: ConsentSource;
 }): IntegrationConsent {
   return {
     integrationType: data.integration_type,
@@ -46,6 +55,7 @@ function transformConsent(data: {
     scopes: data.scopes,
     grantedAt: data.granted_at,
     revokedAt: data.revoked_at,
+    source: data.source ?? 'user_granted',
   };
 }
 

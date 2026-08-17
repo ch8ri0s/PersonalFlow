@@ -152,11 +152,14 @@ export interface PrivacyOperations {
   /** Get all current consent records */
   getConsents: () => Promise<ServiceResult<unknown>>;
 
-  /** Grant consent for an integration scope with optional expiry */
+  /** Grant consent for an integration scope with optional expiry.
+   * `source` records provenance (Story 62.1); omit it — the backend defaults
+   * to `user_granted`, which is what a click on this path always is. */
   grantConsent: (params: {
     integrationType: string;
     scopes?: string[];
     expires?: string;
+    source?: 'user_granted' | 'grandfathered';
   }) => Promise<ServiceResult<unknown>>;
 
   /** Revoke consent for an integration scope */

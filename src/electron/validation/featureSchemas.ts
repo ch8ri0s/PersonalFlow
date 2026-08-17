@@ -84,6 +84,15 @@ export const privacyGetConsentsSchema = z.object({}).optional();
 export const privacyGrantConsentSchema = z.object({
   integration_type: integrationTypeSchema,
   scopes: z.array(z.string()).optional(),
+  // Story 62.1 (FR18) — provenance of the grant. Defaults to `user_granted`
+  // because every caller of this CHANNEL is a human clicking Allow; the
+  // startup backfill passes `grandfathered` in-process, never over IPC. A
+  // renderer that lies and sends `grandfathered` can only ever be a no-op
+  // against an existing record — ConsentService refuses to downgrade.
+  source: z
+    .enum(['user_granted', 'grandfathered'])
+    .optional()
+    .default('user_granted'),
 });
 
 export const privacyRevokeConsentSchema = z.object({

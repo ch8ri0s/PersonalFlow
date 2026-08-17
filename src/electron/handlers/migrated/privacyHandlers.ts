@@ -153,7 +153,8 @@ export function registerPrivacyHandlers(
     handler: async (params) => {
       const result = await getConsentService().grantConsent(
         params.integration_type,
-        params.scopes
+        params.scopes,
+        params.source
       );
       if (!result.success) {
         throw new Error(result.error || 'Failed to grant consent');

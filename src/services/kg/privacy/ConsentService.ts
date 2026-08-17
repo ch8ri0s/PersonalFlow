@@ -16,6 +16,7 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
 import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
+import { AsyncMutex } from '../../../utils/AsyncMutex';
 
 /** Known integration types */
 export type IntegrationType =
@@ -26,6 +27,52 @@ export type IntegrationType =
   | 'ai_cloud_openai'
   | 'ai_cloud_mistral';
 
+/**
+ * How a consent record came to exist (Story 62.1, FR18).
+ *
+ * `user_granted` means a human clicked Allow. `grandfathered` means the
+ * startup backfill inferred consent from an integration that was already
+ * connected before consent-on-activation existed — the app must never claim
+ * the user clicked something they did not.
+ */
+export type ConsentSource = 'user_granted' | 'grandfathered';
+
+/**
+ * Actions recorded on a `consent_change` audit entry. Single source of truth —
+ * `ConsentAuditEntry.action`, `getConsentHistory` and `createAuditEntry` all
+ * use this type (Story 62.1 AC4).
+ */
+export type ConsentAuditAction = 'grant' | 'revoke' | 'grandfather' | 'decline';
+
+/**
+ * Past participle per action. Replaces the `${action}ed` template, which
+ * rendered "grandfathereded" and "declineed".
+ */
+const AUDIT_ACTION_VERB: Record<ConsentAuditAction, string> = {
+  grant: 'granted',
+  revoke: 'revoked',
+  grandfather: 'grandfathered',
+  decline: 'declined',
+};
+
+/**
+ * Serialises check-then-write per `integration_type`. MODULE level on purpose:
+ * `ConsentService` is constructed in three independent places
+ * (`privacyHandlers`, `ElectronAdapter`, `AppleContactsSyncService`), so an
+ * instance field would serialise only one of them. `IDatabaseAccess.
+ * withTransaction` takes a SYNCHRONOUS callback and these writes are async, so
+ * a transaction cannot serialise this.
+ */
+const consentWriteMutex = new AsyncMutex();
+
+/**
+ * Records written before Story 62.1 carry no `source`. They pre-date the
+ * backfill, so they can only have come from an explicit in-app grant.
+ */
+function normalizeConsentSource(value: unknown): ConsentSource {
+  return value === 'grandfathered' ? 'grandfathered' : 'user_granted';
+}
+
 /** Consent state for a single integration */
 export interface IntegrationConsent {
   integration_type: IntegrationType;
@@ -33,13 +80,15 @@ export interface IntegrationConsent {
   scopes: string[];
   granted_at: string | null;
   revoked_at: string | null;
+  /** Provenance of the grant (Story 62.1). */
+  source: ConsentSource;
 }
 
 /** Audit log entry for consent changes */
 export interface ConsentAuditEntry {
   id: string;
   integration_type: IntegrationType;
-  action: 'grant' | 'revoke';
+  action: ConsentAuditAction;
   scopes: string[];
   timestamp: string;
 }
@@ -57,8 +106,8 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
 export class ConsentService extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityServiceFacade,
-    private auditLogService?: AuditLogService
+    private readonly entityService: EntityServiceFacade,
+    private readonly auditLogService?: AuditLogService
   ) {
     super('ConsentService', db as any);
   }
@@ -73,66 +122,93 @@ export class ConsentService extends BaseService {
    */
   async grantConsent(
     integrationType: IntegrationType,
-    scopes?: string[]
+    scopes?: string[],
+    source: ConsentSource = 'user_granted'
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
-        const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
-        const now = new Date().toISOString();
-
-        // Check for existing consent
-        const existing = await this.findConsentEntity(integrationType);
-
-        if (existing) {
-          // Update existing consent
-          const updateResult = await this.entityService.updateEntity(
-            existing.id,
-            {
-              properties: {
-                integration_type: integrationType,
-                granted: true,
-                scopes: resolvedScopes,
-                granted_at: now,
-                revoked_at: null,
-              },
-            }
-          );
-          if (!updateResult.success) {
-            throw new Error(updateResult.error || 'Failed to update consent');
-          }
-        } else {
-          // Create new consent entity
-          const createResult = await this.entityService.createEntity(
-            'Consent',
-            {
-              integration_type: integrationType,
-              granted: true,
-              scopes: resolvedScopes,
-              granted_at: now,
-              revoked_at: null,
-            }
-          );
-          if (!createResult.success) {
-            throw new Error(createResult.error || 'Failed to create consent');
-          }
+        // The guard AND the write live inside one critical section — the
+        // "already exists?" check is worthless if a concurrent call can slip
+        // between it and the write (Story 62.1 AC12).
+        const release = await consentWriteMutex.acquire(
+          `consent:${integrationType}`
+        );
+        try {
+          return await this.writeGrant(integrationType, scopes, source);
+        } finally {
+          release();
         }
-
-        // Create audit log entry
-        await this.createAuditEntry(integrationType, 'grant', resolvedScopes);
-
-        return {
-          integration_type: integrationType,
-          granted: true,
-          scopes: resolvedScopes,
-          granted_at: now,
-          revoked_at: null,
-        };
       },
       {
         service: this.serviceName,
         operation: 'grantConsent',
       }
     );
+  }
+
+  /**
+   * Check-then-write body of {@link grantConsent}. Callers MUST hold the
+   * per-integration lock.
+   */
+  private async writeGrant(
+    integrationType: IntegrationType,
+    scopes: string[] | undefined,
+    source: ConsentSource
+  ): Promise<IntegrationConsent> {
+    const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
+    const now = new Date().toISOString();
+
+    const existing = await this.findConsentEntity(integrationType);
+
+    // AC3 — provenance never downgrades. A `grandfathered` write against an
+    // existing record leaves it untouched and reports success: the update
+    // branch below unconditionally restamps `granted_at`, which would rewrite
+    // a genuine user grant as a machine inference. This is also what makes the
+    // backfill idempotent (AC9) without a caller-side pre-check.
+    if (existing && source === 'grandfathered') {
+      return this.toIntegrationConsent(existing, integrationType);
+    }
+
+    const properties = {
+      integration_type: integrationType,
+      granted: true,
+      scopes: resolvedScopes,
+      granted_at: now,
+      revoked_at: null,
+      source,
+    };
+
+    if (existing) {
+      const updateResult = await this.entityService.updateEntity(existing.id, {
+        properties,
+      });
+      if (!updateResult.success) {
+        throw new Error(updateResult.error || 'Failed to update consent');
+      }
+    } else {
+      const createResult = await this.entityService.createEntity(
+        'Consent',
+        properties
+      );
+      if (!createResult.success) {
+        throw new Error(createResult.error || 'Failed to create consent');
+      }
+    }
+
+    await this.createAuditEntry(
+      integrationType,
+      source === 'grandfathered' ? 'grandfather' : 'grant',
+      resolvedScopes
+    );
+
+    return {
+      integration_type: integrationType,
+      granted: true,
+      scopes: resolvedScopes,
+      granted_at: now,
+      revoked_at: null,
+      source,
+    };
   }
 
   /**
@@ -155,6 +231,7 @@ export class ConsentService extends BaseService {
             scopes: [],
             granted_at: null,
             revoked_at: null,
+            source: 'user_granted' as ConsentSource,
           };
         }
 
@@ -185,6 +262,7 @@ export class ConsentService extends BaseService {
           scopes: [],
           granted_at: existing.properties?.granted_at || null,
           revoked_at: now,
+          source: normalizeConsentSource(existing.properties?.source),
         };
       },
       {
@@ -211,27 +289,11 @@ export class ConsentService extends BaseService {
             scopes: [],
             granted_at: null,
             revoked_at: null,
+            source: 'user_granted' as ConsentSource,
           };
         }
 
-        // Validate date strings — stored values may be corrupt from earlier versions
-        const grantedAt = existing.properties?.granted_at;
-        const revokedAt = existing.properties?.revoked_at;
-
-        return {
-          integration_type:
-            existing.properties?.integration_type || integrationType,
-          granted: existing.properties?.granted === true,
-          scopes: existing.properties?.scopes || [],
-          granted_at:
-            typeof grantedAt === 'string' && !isNaN(Date.parse(grantedAt))
-              ? grantedAt
-              : null,
-          revoked_at:
-            typeof revokedAt === 'string' && !isNaN(Date.parse(revokedAt))
-              ? revokedAt
-              : null,
-        };
+        return this.toIntegrationConsent(existing, integrationType);
       },
       {
         service: this.serviceName,
@@ -285,7 +347,7 @@ export class ConsentService extends BaseService {
 
         return entities.map((entity: Entity) => {
           // Parse metadata_json to recover action and scopes
-          let action: 'grant' | 'revoke' = 'grant';
+          let action: ConsentAuditAction = 'grant';
           let scopes: string[] = [];
           if (entity.properties?.metadata_json) {
             try {
@@ -334,6 +396,33 @@ export class ConsentService extends BaseService {
   // ==================== Private Helpers ====================
 
   /**
+   * Project a stored Consent entity onto the public shape. Date strings are
+   * validated because stored values may be corrupt from earlier versions.
+   */
+  private toIntegrationConsent(
+    entity: Entity,
+    integrationType: IntegrationType
+  ): IntegrationConsent {
+    const grantedAt = entity.properties?.granted_at;
+    const revokedAt = entity.properties?.revoked_at;
+
+    return {
+      integration_type: entity.properties?.integration_type || integrationType,
+      granted: entity.properties?.granted === true,
+      scopes: entity.properties?.scopes || [],
+      granted_at:
+        typeof grantedAt === 'string' && !isNaN(Date.parse(grantedAt))
+          ? grantedAt
+          : null,
+      revoked_at:
+        typeof revokedAt === 'string' && !isNaN(Date.parse(revokedAt))
+          ? revokedAt
+          : null,
+      source: normalizeConsentSource(entity.properties?.source),
+    };
+  }
+
+  /**
    * Find existing consent entity for an integration
    */
   private async findConsentEntity(
@@ -353,7 +442,7 @@ export class ConsentService extends BaseService {
    */
   private async createAuditEntry(
     integrationType: IntegrationType,
-    action: 'grant' | 'revoke',
+    action: ConsentAuditAction,
     scopes: string[]
   ): Promise<void> {
     if (!this.auditLogService) {
@@ -363,7 +452,7 @@ export class ConsentService extends BaseService {
     try {
       await this.auditLogService.logEvent(
         'consent_change',
-        `Consent ${action}ed for ${integrationType}`,
+        `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType}`,
         {
           integration: integrationType,
           processed_locally: true,

@@ -5,6 +5,48 @@ All notable changes to PersonalFLOW are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2026-08-17
+
+Patch release. **No application changes** — the last of the releases that exist
+only to repair the installer pipeline. Cut from the `v2.0.3` tag with two fixes
+cherry-picked; **zero `src/` changes**.
+
+**This is the first release to ship a Windows installer.** Both platforms now
+package successfully, verified before release by a dispatch build:
+
+|                                             |                                        |
+| ------------------------------------------- | -------------------------------------- |
+| `PersonalFLOW-2.0.4-mac-arm64.dmg` / `.zip` | packaged, strict verifier passed       |
+| `PersonalFLOW-2.0.4-win-x64.exe`            | **first ever**, strict verifier passed |
+
+### 🐛 Bug Fixes
+
+- **Windows packaging switched native ABIs mid-build.** `build:publish` ran a
+  unit test suite in the middle of packaging: `build:mcp` chained `test:mcp`,
+  and npm's automatic `pretest:mcp` hook exists specifically to switch native
+  modules to the Node ABI. Packaging then tried to unlink a `.node` file that
+  vitest had loaded. Unix permits unlinking open files; Windows does not, which
+  is why only Windows ever failed. `build:mcp` no longer runs tests —
+  `tests/unit/mcp` already runs in the CI test job, so this removes a redundant
+  execution rather than coverage.
+- **The pre-rebuild clean removed more than it needed to.** It deleted the
+  entire `build/` tree; it now removes only `build/Release/*.node`, which is
+  what `prebuild-install`'s existence check consults. The removal cannot be
+  skipped entirely: `prebuild-install` no-ops when a binding exists, so the
+  rebuild would otherwise report success while keeping the previous ABI's
+  binary.
+
+### 📝 Notes
+
+Both fixes also apply to `build`, `build:signed`, `build:draft`, `build:mac`
+and `build:win`, which all chain `build:mcp`.
+
+Three earlier attempts treated the symptom at the wrong layer — retrying the
+delete, narrowing it, and removing it — because a swallowed failure surfaced
+three steps later as a misleading `gyp ERR! clean error`. A `workflow_dispatch`
+path added in the meantime now packages either platform without publishing, so
+this class of failure is reproducible in minutes instead of costing a release.
+
 ## [2.0.3] - 2026-08-16
 
 Patch release. **No application changes** — like 2.0.1 and 2.0.2, this exists
@@ -343,6 +385,7 @@ uses to determine the newest release. `2.0.0` clears them unambiguously.
 
 See `git log v0.9.0..v0.10.0` for details.
 
+[2.0.4]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.3...v2.0.4
 [2.0.3]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.0...v2.0.1

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PersonalFLOW LinkedIn Grabber",
-  "version": "1.0.2",
+  "version": "2.0.2",
   "description": "Grab LinkedIn contacts into PersonalFLOW CRM",
   "permissions": ["activeTab", "scripting", "storage", "alarms"],
   "host_permissions": [

@@ -114,7 +114,7 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
+    identity: isDevelopment ? null : '7BC4CF289DEF886735ED106D844427AB63347C8D',
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 

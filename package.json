@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "0.10.0",
+  "version": "2.0.2",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
@@ -424,6 +424,7 @@
     "sharp": "^0.34.5",
     "storybook": "^10.2.16",
     "tailwindcss": "^4.2.1",
+    "terser": "^5.50.0",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.2",
     "vite": "^7.1.7",
@@ -438,6 +439,9 @@
       "ajv": ">=8.18.0"
     },
     "@electron/rebuild": {
+      "node-abi": "^4.31.0"
+    },
+    "prebuild-install": {
       "node-abi": "^4.31.0"
     }
   },

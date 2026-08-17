@@ -1,0 +1,298 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PersonalFlow Extensions — JSON-RPC Interface",
+  "description": "Contract between sandboxed extensions and personalFlowBroker (launchd agent). Broker forwards to Electron main process.",
+  "type": "object",
+  "definitions": {
+    "jsonrpc_request": {
+      "type": "object",
+      "required": ["jsonrpc", "method", "id"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "method": {
+          "type": "string",
+          "enum": [
+            "add_contact",
+            "log_interaction",
+            "search_network",
+            "capture_from_share",
+            "get_contacts",
+            "ping"
+          ]
+        },
+        "params": { "type": "object" },
+        "id": { "type": ["string", "number"] }
+      }
+    },
+    "jsonrpc_response": {
+      "type": "object",
+      "required": ["jsonrpc", "id"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "type": ["string", "number"] },
+        "result": { "type": "object" },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "integer" },
+            "message": { "type": "string" },
+            "data": {}
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/jsonrpc_request" },
+    { "$ref": "#/definitions/jsonrpc_response" }
+  ],
+  "methods": {
+    "add_contact": {
+      "description": "Add a contact to PersonalFlow from a URL or metadata",
+      "request": {
+        "method": "add_contact",
+        "params": {
+          "type": "object",
+          "required": ["source"],
+          "properties": {
+            "source": {
+              "type": "string",
+              "enum": ["url", "vcard"],
+              "description": "Type of payload"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "description": "URL to extract metadata from (required if source='url')"
+            },
+            "vcard": {
+              "type": "string",
+              "description": "vCard format contact data (required if source='vcard')"
+            },
+            "metadata": {
+              "type": "object",
+              "properties": {
+                "title": { "type": "string" },
+                "description": { "type": "string" },
+                "image_url": { "type": "string", "format": "uri" }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "required": ["contact_id"],
+            "properties": {
+              "contact_id": { "type": "string", "format": "uuid" },
+              "name": { "type": "string" },
+              "is_new": { "type": "boolean" }
+            }
+          }
+        },
+        "error": {
+          "code": -32600,
+          "message": "Invalid params: missing url or vcard",
+          "data": { "reason": "url_extraction_failed | invalid_vcard | network_error" }
+        }
+      }
+    },
+    "log_interaction": {
+      "description": "Log an interaction with a contact",
+      "request": {
+        "method": "log_interaction",
+        "params": {
+          "type": "object",
+          "required": ["contact_id", "date"],
+          "properties": {
+            "contact_id": { "type": "string", "format": "uuid" },
+            "date": { "type": "string", "format": "date-time" },
+            "type": { "type": "string", "enum": ["meeting", "call", "email", "note"], "default": "note" },
+            "notes": { "type": "string" },
+            "attendees": {
+              "type": "array",
+              "items": { "type": "string", "format": "uuid" },
+              "description": "Optional: UUIDs of other contacts present in interaction"
+            }
+          }
+        }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "required": ["observation_id"],
+            "properties": {
+              "observation_id": { "type": "string", "format": "uuid" },
+              "contact_id": { "type": "string", "format": "uuid" },
+              "date": { "type": "string", "format": "date-time" }
+            }
+          }
+        },
+        "error": {
+          "code": -32600,
+          "message": "Contact not found",
+          "data": { "contact_id": "..." }
+        }
+      }
+    },
+    "search_network": {
+      "description": "Search contacts by name, company, or headline",
+      "request": {
+        "method": "search_network",
+        "params": {
+          "type": "object",
+          "required": ["query"],
+          "properties": {
+            "query": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+          }
+        }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "required": ["contacts"],
+            "properties": {
+              "contacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "contact_id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "company": { "type": "string" },
+                    "headline": { "type": "string" }
+                  }
+                }
+              },
+              "total": { "type": "integer" }
+            }
+          }
+        },
+        "error": {
+          "code": -32600,
+          "message": "Query too long",
+          "data": { "max_length": 256 }
+        }
+      }
+    },
+    "capture_from_share": {
+      "description": "Capture content from system Share Sheet",
+      "request": {
+        "method": "capture_from_share",
+        "params": {
+          "type": "object",
+          "required": ["payload_type"],
+          "properties": {
+            "payload_type": {
+              "type": "string",
+              "enum": ["url", "vcard", "text"],
+              "description": "Type of shared content"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "description": "Required if payload_type='url'"
+            },
+            "vcard": {
+              "type": "string",
+              "description": "Required if payload_type='vcard'"
+            },
+            "text": {
+              "type": "string",
+              "description": "Required if payload_type='text'"
+            },
+            "source_app": { "type": "string", "description": "Bundle ID of app share came from" },
+            "selection_context": { "type": "string", "description": "Context from which text was selected" }
+          }
+        }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "required": ["status"],
+            "properties": {
+              "status": { "enum": ["added", "queued"] },
+              "contact_id": { "type": "string", "format": "uuid" },
+              "message": { "type": "string", "description": "User-friendly message for toast" }
+            }
+          }
+        },
+        "error": {
+          "code": -32600,
+          "message": "Failed to extract payload",
+          "data": { "reason": "invalid_url | parse_error | network_error" }
+        }
+      }
+    },
+    "get_contacts": {
+      "description": "Fetch list of all contacts (used by intent pickers)",
+      "request": {
+        "method": "get_contacts",
+        "params": {
+          "type": "object",
+          "properties": {
+            "limit": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 100 },
+            "offset": { "type": "integer", "minimum": 0, "default": 0 }
+          }
+        }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "required": ["contacts", "total"],
+            "properties": {
+              "contacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["contact_id", "name"],
+                  "properties": {
+                    "contact_id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "company": { "type": "string" },
+                    "headline": { "type": "string" }
+                  }
+                }
+              },
+              "total": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    "ping": {
+      "description": "Check if broker is reachable (debugging aid)",
+      "request": {
+        "method": "ping",
+        "params": { "type": "object" }
+      },
+      "response": {
+        "success": {
+          "result": {
+            "type": "object",
+            "properties": {
+              "status": { "const": "pong" },
+              "broker_version": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "error_codes": {
+    "-32700": "Parse error",
+    "-32600": "Invalid Request",
+    "-32601": "Method not found",
+    "-32602": "Invalid params",
+    "-32603": "Internal error",
+    "-32000": "Server error (Electron unavailable, database error, etc.)"
+  }
+}

@@ -48,12 +48,20 @@ vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   normalizeEmail: vi.fn((e: string) => e.toLowerCase()),
 }));
 
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-  isAuthError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 vi.mock(
   '../../../../../src/services/kg/integrations/CompanyExtractionService',
@@ -1452,12 +1460,17 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // The fetchMessageList calls should include afterTimestamp
+      // The incremental cutoff must NOT reach the API: `gmail.metadata`
+      // rejects `q` outright, so it is applied client-side on `internalDate`
+      // instead (see selectMessagesAfter). Guarding the wire shape here is
+      // what stops the 400 from being reintroduced.
       const fetchCalls = mockFetchMessageList.mock.calls;
-      const callWithTimestamp = fetchCalls.find(
-        (call) => call[1]?.afterTimestamp === lastScanAt
-      );
-      expect(callWithTimestamp).toBeDefined();
+      expect(fetchCalls.length).toBeGreaterThan(0);
+      for (const call of fetchCalls) {
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
+        expect(call[1] ?? {}).not.toHaveProperty('q');
+      }
+      expect(JSON.stringify(fetchCalls)).not.toContain(lastScanAt);
     });
 
     it('does NOT pass afterTimestamp when incremental=false', async () => {
@@ -1472,10 +1485,11 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // No call should have afterTimestamp set
+      // No call may carry a cutoff — full scans have none, and the option no
+      // longer exists on the request at all.
       const fetchCalls = mockFetchMessageList.mock.calls;
       for (const call of fetchCalls) {
-        expect(call[1]?.afterTimestamp).toBeFalsy();
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
       }
     });
   });

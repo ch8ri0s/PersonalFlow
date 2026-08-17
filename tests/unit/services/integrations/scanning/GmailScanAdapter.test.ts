@@ -9,12 +9,20 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-  isAuthError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   parseEmailHeader: vi.fn((value: string) => {

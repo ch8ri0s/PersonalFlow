@@ -536,6 +536,10 @@ The following requirement sets came from supplemental epic files. Their full tex
 - **[Epics 50–59: Architecture-Review Remediation](../epics.md)** — _validated_ (10 epics, 48 stories; authored 2026-07-03 from the 2026-07-02 architecture review + reference-implementations research + issues #563–#576; readiness-checked READY 2026-07-03). Whole-document format pending shard-into-registry after program approval. Execution order **58 → 50 ∥ 51 → 52 → 53 → 54**, 55 parallel-eligible after 50, 59 tail; release checkpoints R1–R4.
   - Epic 50: LinkedIn Capture That Updates, Not Duplicates · Epic 51: Trustworthy Local AI · Epic 52: Non-Destructive Identity (extends 41, uses 45, feeds 53) · Epic 53: Shared Sync Core + Apple Delta Rework · Epic 54: Outlook Contacts Sync · Epic 55: Freshness Cockpit (complements 47, feeds 49) · Epic 56: Queryable Career History · Epic 57: Capture Health & Diagnostics · Epic 58: Repo Truth (sequenced first) · Epic 59: LinkedIn DMA Connector (EEA/CH)
 
+### Privacy & Consent Track (2026-08)
+
+- [Epic 62: Consent Asked, Enforced, and Withdrawable](./epic-62-consent-on-activation.md) — _draft_ (**6 stories, 61 BDD ACs, FR1–FR39**; authored 2026-08-14 from `docs/superpowers/specs/2026-08-13-consent-on-activation-design.md` + two elicitation rounds — Second-Order Thinking collapsed a proposed 2-epic split to 1, Boundary & Edge Case Sweep added FR28–FR31; revised 2026-08-14 against `implementation-readiness-report-2026-08-14.md` — FR32–FR37 and Story 62.6 closed findings F1, F2, F5, F9, then FR38–FR39 closed F3, F6, F10. All assessment findings now closed except F4, F8, F11, which are informational or accepted). Scope Gmail + Mac Contacts; LinkedIn, Calendar and AI-cloud consents explicitly out of scope. Story order **62.1 → 62.2 → 62.3 → 62.4 → 62.5 → 62.6** is load-bearing: the sealed backfill must precede gate strictness, and 62.6 consumes the error codes 62.3/62.4 introduce.
+
 ### Appendix A: Architecture Remediation
 
 - [Architecture Epics A1–A5](./appendix-a-architecture-remediation.md) — _draft_ (composition root, transport contracts, domain ownership, data access boundaries, governance)

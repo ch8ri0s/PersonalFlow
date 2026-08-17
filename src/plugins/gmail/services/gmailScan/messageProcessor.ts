@@ -18,7 +18,11 @@ import type {
   DiscoveredContact,
 } from '../GmailScanService.types';
 import { GMAIL_SCAN_CONFIG } from '../GmailScanService.types';
-import { fetchMessageList, fetchBatchMetadata } from '../gmailApiClient';
+import {
+  fetchMessageList,
+  fetchBatchMetadata,
+  selectMessagesAfter,
+} from '../gmailApiClient';
 import type { GmailScanSkipCache } from '../GmailScanSkipCache';
 import type { CompanyExtractionService } from '../../../../services/kg/integrations/CompanyExtractionService';
 import type { ContactClassifier } from '../../../../services/kg/integrations/ContactClassifier';
@@ -166,7 +170,6 @@ async function processMessageBatch(
   const listResult = await fetchMessageList(accessToken, {
     pageToken,
     maxResults: GMAIL_SCAN_CONFIG.max_results,
-    afterTimestamp: pageQuery.afterTimestamp,
     labelIds: pageQuery.labelIds,
   });
 
@@ -184,11 +187,27 @@ async function processMessageBatch(
     nextPageToken: !!listResult.nextPageToken,
   });
 
-  const batchMetadata = await fetchBatchMetadata(
+  const pageMetadata = await fetchBatchMetadata(
     accessToken,
     listResult.messages.map((m) => m.id),
     () => ctx.isCancelled()
   );
+
+  // The `gmail.metadata` scope forbids `q=after:`, so the incremental window
+  // is applied here instead — `internalDate` rides along with the metadata we
+  // already fetched. Pages arrive newest-first, so a page with nothing left in
+  // the window means we have run off the end and can stop paginating.
+  const { messages: batchMetadata, reachedCutoff } = selectMessagesAfter(
+    pageMetadata,
+    pageQuery.afterTimestamp
+  );
+
+  if (reachedCutoff) {
+    logger.info('GmailScanService: reached incremental cutoff, stopping', {
+      afterTimestamp: pageQuery.afterTimestamp,
+      labelIds: pageQuery.labelIds,
+    });
+  }
 
   const scanProgress = ctx.getScanProgress();
   const extractionCtx: ContactExtractionContext = {
@@ -228,8 +247,7 @@ async function processMessageBatch(
   // observes the status change and breaks before fetching the next page.
   if (
     options?.max_unique_senders &&
-    scanProgress &&
-    scanProgress.status === 'scanning' &&
+    scanProgress?.status === 'scanning' &&
     ctx.discoveredContacts.size >= options.max_unique_senders
   ) {
     scanProgress.status = 'completed';
@@ -247,6 +265,8 @@ async function processMessageBatch(
 
   return {
     count: listResult.messages.length,
-    nextPageToken: listResult.nextPageToken,
+    // Suppressing the page token ends the pass — everything beyond this page
+    // predates the incremental cutoff.
+    nextPageToken: reachedCutoff ? undefined : listResult.nextPageToken,
   };
 }

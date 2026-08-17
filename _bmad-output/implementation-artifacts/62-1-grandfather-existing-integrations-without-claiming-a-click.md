@@ -1,6 +1,10 @@
+---
+baseline_commit: 6e39395bf22b9669d6203540aec2ef6762e61238
+---
+
 # Story 62.1: Grandfather existing integrations without claiming a click
 
-Status: ready-for-dev
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -20,7 +24,7 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 **Fact 1 — `Consent` is two stores wearing one entity type.** `ConsentService` keys on `integration_type` (`gmail`, `mac_contacts`, …). Five other production paths key on **`consent_type`**: `gmailOAuthEntities.ts:59` (`gmail_integration`), `extensionCaptureConsent.ts:136` (`linkedin_extension_capture`), `dmaConsent.ts:91` (`linkedin_dma`), `LinkedInService.ts:438` (`linkedin_integration`), `OpikService.ts:172` (`opik_observability`). Different property key, same `type: 'Consent'`.
 
-**Fact 2 — none of the discriminating keys are queryable.** `integration_type`, `consent_type`, `granted` and `user_id` are all absent from `ALLOWED_JSON_PATHS` (`src/services/kg/query/EntityQueryBuilder.ts:30-62`). The filter loop at `:200-206` drops unknown keys with only a `logger.warn`, and the builder's own comment names the hazard: *"A dropped filter widens the result set — callers relying on it would silently match wrong rows."* So every Consent lookup in the codebase reads across **all** Consent rows of **all** purposes, ordered `created_at DESC`.
+**Fact 2 — none of the discriminating keys are queryable.** `integration_type`, `consent_type`, `granted` and `user_id` are all absent from `ALLOWED_JSON_PATHS` (`src/services/kg/query/EntityQueryBuilder.ts:30-62`). The filter loop at `:200-206` drops unknown keys with only a `logger.warn`, and the builder's own comment names the hazard: _"A dropped filter widens the result set — callers relying on it would silently match wrong rows."_ So every Consent lookup in the codebase reads across **all** Consent rows of **all** purposes, ordered `created_at DESC`.
 
 **Fact 3 — this makes the LinkedIn capture gate fail open, and minting any Consent row triggers it.** `getExtensionCaptureConsent` (`extensionCaptureConsent.ts:82-90`) filters on `consent_type` + `granted`, gets everything, takes the newest, and returns **hardcoded `granted: true`** (`:110`). `enforceCaptureConsent` is the sole authorisation for the extension's local HTTP routes (`GET /lookup`, `POST /contact`, `POST /contacts/batch`, `PUT /contact/:id`). **A naive implementation of this story would open remote-write capture to users who never granted it.** Same mechanism affects `getDmaConsent` and `OpikService.hasExistingConsent`; `ConsentService.hasConsent('gmail')` today returns `true` for a user whose only Consent row is a telemetry opt-in.
 
@@ -28,7 +32,7 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 ## Acceptance Criteria
 
-1. **AC1 — Make Consent lookups actually discriminate (precondition for FR15, FR30, FR31).** Add `'integration_type'`, `'consent_type'` and `'granted'` to `ALLOWED_JSON_PATHS`. Before adding each key, **enumerate every `queryEntities` call site that passes it** — adding a key *narrows* previously-widened queries, which is a behaviour change, not a no-op. Two consequences must be verified, not assumed:
+1. **AC1 — Make Consent lookups actually discriminate (precondition for FR15, FR30, FR31).** Add `'integration_type'`, `'consent_type'` and `'granted'` to `ALLOWED_JSON_PATHS`. Before adding each key, **enumerate every `queryEntities` call site that passes it** — adding a key _narrows_ previously-widened queries, which is a behaviour change, not a no-op. Two consequences must be verified, not assumed:
    - `getExtensionCaptureConsent` returns `null` when the only Consent row is a grandfathered `mac_contacts` record. **Test this explicitly** — it is the regression this story would otherwise cause.
    - `ConsentService.findConsentEntity('gmail')` returns the Gmail record when a `mac_contacts` record is newer.
 
@@ -55,10 +59,10 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 11. **AC11 — Repeated failure is surfaced (FR29).** A persisted consecutive-failure count increments per failed run, resets to zero on success, and survives restarts. On the **third** consecutive failure the condition is logged at error with a distinct, greppable marker. Below three it retries quietly.
     **Scope resolution:** surfacing is **log-only in this story**. The epic's "exposed in diagnostics" implies a renderer panel, which contradicts this story's backend-only audience and has no main-process channel today. Renderer surfacing is deferred to Story 62.6, which owns consent-state presentation.
-    **Edge case:** if the *settings write* is what failed, the counter cannot increment. Write the counter best-effort in its own try/catch and treat a settings-write failure as out of scope for the threshold.
+    **Edge case:** if the _settings write_ is what failed, the counter cannot increment. Write the counter best-effort in its own try/catch and treat a settings-write failure as out of scope for the threshold.
 
 12. **AC12 — Concurrent writes cannot both pass the guard (FR28).** Two concurrent consent writes for one `integration_type` produce exactly one record.
-    **The critical section must span guard *and* write.** A mutex inside `grantConsent` alone does not satisfy this, because the backfill's "already exists?" check happens in the backfill module — outside it. Either the backfill acquires the lock around its own check-then-write, or `grantConsent` gains a skip-if-exists mode so the whole sequence lives in one critical section. AC3 is the second line of defence.
+    **The critical section must span guard _and_ write.** A mutex inside `grantConsent` alone does not satisfy this, because the backfill's "already exists?" check happens in the backfill module — outside it. Either the backfill acquires the lock around its own check-then-write, or `grantConsent` gains a skip-if-exists mode so the whole sequence lives in one critical section. AC3 is the second line of defence.
     **Constraint:** `IDatabaseAccess.withTransaction` takes a **synchronous** callback and `grantConsent` is async, so a transaction cannot serialise this. Use `AsyncMutex` (`src/utils/AsyncMutex.ts` — written, unit-tested, no production importer) keyed on `integration_type`, at **module level**: `ConsentService` is constructed in three independent places, so an instance field would serialise only the IPC path.
 
 13. **AC13 — The backfill can never abort startup.** A throw inside `initializeIntegrationServices` propagates to `main/index.ts:303-308`, aborting the whole service bootstrap and leaving **every IPC handler unregistered**. Isolate internally.
@@ -69,7 +73,7 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Make Consent lookups discriminate** (AC: 1) — *do this first; everything else is unsafe without it*
+- [ ] **Task 1 — Make Consent lookups discriminate** (AC: 1) — _do this first; everything else is unsafe without it_
   - [ ] 1.1 Enumerate every `queryEntities` call passing `integration_type`, `consent_type`, `granted`. Record the list in the PR description.
   - [ ] 1.2 Add the three keys to `ALLOWED_JSON_PATHS` (`src/services/kg/query/EntityQueryBuilder.ts:30-62`).
   - [ ] 1.3 Test: `getExtensionCaptureConsent` returns `null` when the only Consent row is a grandfathered `mac_contacts` record.
@@ -88,7 +92,7 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
   - [ ] 3.2 Test two concurrent grants for one integration produce one record; and that a `grandfathered` write loses to an existing `user_granted` record.
 
 - [ ] **Task 4 — The sealed backfill module** (AC: 5, 6, 7, 8, 9, 10, 13)
-  - [ ] 4.1 Create `src/electron/initialization/consent-backfill.ts` exporting one async function taking `{ entityService, settingsService, consentService, auditLogService }`. **Its own module, not inlined** — the decisive reason is diff coverage: `ElectronAdapter.test.ts:79-85` mocks `initializeIntegrationServices` wholesale, so an inline block gets no test and cannot clear the ≥80% gate. (`max-lines-per-function` is 150 at `eslint.config.js:130-133` and the function is ~98 lines, so size is *not* the constraint.)
+  - [ ] 4.1 Create `src/electron/initialization/consent-backfill.ts` exporting one async function taking `{ entityService, settingsService, consentService, auditLogService }`. **Its own module, not inlined** — the decisive reason is diff coverage: `ElectronAdapter.test.ts:79-85` mocks `initializeIntegrationServices` wholesale, so an inline block gets no test and cannot clear the ≥80% gate. (`max-lines-per-function` is 150 at `eslint.config.js:130-133` and the function is ~98 lines, so size is _not_ the constraint.)
   - [ ] 4.2 Seal via `settingsService.getSetting('privacy.consentBackfill.v1')` / `setSetting({key, value, category:'privacy'})`. `getSetting` returns `ServiceResult` whose `data` is `null` when absent and is **not** discriminated — guard `result.success === true && result.data === true`. Facade path: `src/services/kg/settings/SettingsServiceFacade.ts` (note the decoy shim at `src/services/kg/SettingsService.ts`).
   - [ ] 4.3 Gmail signal: `queryEntities({type:'Integration', properties:{provider:'gmail', status:'connected'}})`. `provider` and `status` are **already** allowlisted, so this works unchanged.
   - [ ] 4.4 Mac Contacts signals: `getSetting('macContacts.lastImportAt')` (validate `typeof === 'string'`; no main-process read exists today) and `getSetting('macContacts.writeBackEnabled')` (`=== true`).
@@ -111,23 +115,23 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 ### Existing infrastructure to REUSE (do not reinvent)
 
-| Need | Reuse | Source |
-| --- | --- | --- |
-| Per-key async locking | `AsyncMutex.acquire(key)` — written, unit-tested, no production importer | `src/utils/AsyncMutex.ts:21` |
-| Fire-and-forget startup work | `void x().catch(err => logger.warn(...))` + a "scheduled" info log | `src/electron/initialization/intelligence-services.ts:215-232` |
-| Per-subsystem error isolation | `try { … } catch { logger.warn(…); x = null }` | `src/electron/initialization/intelligence-services.ts:94-115` |
-| Settings read, fail-closed | `result.success === true && result.data === true` | `src/plugins/apple-contacts/sync/AppleWriteBackTap.ts:253-262` |
-| Settings write | `setSetting({ key, value, category })` | `src/plugins/apple-contacts/handlers/macContactHandlers.ts:268-272` |
-| Gmail connected query | `queryEntities({type:'Integration', properties:{provider, status}})` | `GmailService.isConnected` |
-| Entity-store double that genuinely filters | `createFakeEntityStore(seed)` | `tests/unit/plugins/linkedin/extensionCaptureConsent.test.ts` |
+| Need                                          | Reuse                                                                      | Source                                                              |
+| --------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Per-key async locking                         | `AsyncMutex.acquire(key)` — written, unit-tested, no production importer   | `src/utils/AsyncMutex.ts:21`                                        |
+| Fire-and-forget startup work                  | `void x().catch(err => logger.warn(...))` + a "scheduled" info log         | `src/electron/initialization/intelligence-services.ts:215-232`      |
+| Per-subsystem error isolation                 | `try { … } catch { logger.warn(…); x = null }`                             | `src/electron/initialization/intelligence-services.ts:94-115`       |
+| Settings read, fail-closed                    | `result.success === true && result.data === true`                          | `src/plugins/apple-contacts/sync/AppleWriteBackTap.ts:253-262`      |
+| Settings write                                | `setSetting({ key, value, category })`                                     | `src/plugins/apple-contacts/handlers/macContactHandlers.ts:268-272` |
+| Gmail connected query                         | `queryEntities({type:'Integration', properties:{provider, status}})`       | `GmailService.isConnected`                                          |
+| Entity-store double that genuinely filters    | `createFakeEntityStore(seed)`                                              | `tests/unit/plugins/linkedin/extensionCaptureConsent.test.ts`       |
 | Backfill test with real idempotency semantics | fake repo whose status flip removes rows, so the loop terminates naturally | `tests/unit/services/kg/embedding/EmbeddingBackfillService.test.ts` |
-| Real-SQLite harness | `createTestDatabase({mode:'memory'})`; `db.instance` = raw handle | `tests/helpers/test-database.ts` |
+| Real-SQLite harness                           | `createTestDatabase({mode:'memory'})`; `db.instance` = raw handle          | `tests/helpers/test-database.ts`                                    |
 
 > ⚠️ **`consent_type` call sites are a different schema, not reuse candidates.** `extensionCaptureConsent.ts`, `dmaConsent.ts`, `LinkedInService.ts`, `gmailOAuthEntities.ts` and `OpikService.ts` all write `type:'Consent'` keyed on **`consent_type`**, not `integration_type`. Read them to understand Fact 3; do **not** copy their property shape for `ConsentService` work.
 
 ### The precedent that already encodes this story's central risk
 
-`tests/unit/plugins/linkedin/extensionCaptureConsent.test.ts` asserts that nothing may ever write `granted: true` except an explicit `grant()`, reasoning that *"a helper that lazily initializes consent on first use … is exactly the fabricated audit trail this feature exists to prevent."* This story writes `granted: true` on the user's behalf by design — legitimate **only** because `source: 'grandfathered'` makes it honest and AC3 stops it overwriting real grants. Read that test first.
+`tests/unit/plugins/linkedin/extensionCaptureConsent.test.ts` asserts that nothing may ever write `granted: true` except an explicit `grant()`, reasoning that _"a helper that lazily initializes consent on first use … is exactly the fabricated audit trail this feature exists to prevent."_ This story writes `granted: true` on the user's behalf by design — legitimate **only** because `source: 'grandfathered'` makes it honest and AC3 stops it overwriting real grants. Read that test first.
 
 ### Architecture decisions and known discrepancies
 
@@ -136,7 +140,7 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 - **`ConsentService` is not a singleton** — `privacyHandlers.ts:66`, `ElectronAdapter.ts:71`, `AppleContactsSyncService.ts:133`. Hence AC12's module-level mutex.
 - **`ElectronAdapter.ts:71-75` already builds a `ConsentService`** and passes it only to intelligence services (`:87`). Reusing it avoids a fourth construction — but it has **no** `auditLogService`, which is part of why AC14 moves the call site.
 - **The audit action lives only inside `metadata_json`.** No queryable column; history filtering parses JSON client-side.
-- **`appleConsentGate` semantics are unaffected** — its rule is that an *absent* Consent entity is not a revocation. The backfill only ever grants, never revokes.
+- **`appleConsentGate` semantics are unaffected** — its rule is that an _absent_ Consent entity is not a revocation. The backfill only ever grants, never revokes.
 - **`Consent` has no `extractEntityName` case**, so backfilled entities get `name: 'Unknown Entity'`. Harmless; noted so it is not reported as a bug.
 - **The Zod integration enum is narrower than the type** — `gmail | mac_contacts | linkedin` vs six `IntegrationType` members including three `ai_cloud_*`. Not needed here; do not assume it is complete.
 

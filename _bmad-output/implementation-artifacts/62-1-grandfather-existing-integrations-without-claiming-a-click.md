@@ -148,7 +148,8 @@ This story writes `Consent` entities on the user's behalf. Three verified facts 
 
 Both verified, both pre-existing, both worth tickets:
 
-- **`revokeExtensionCaptureConsent` and `gmailOAuthEntities.revokeConsent` are silent no-ops.** They call `updateEntity(id, { granted: false, revoked_at })` with the fields at **top level**, but `EntityUpdateService.mergeProperties` reads only `updates.properties`. Nothing is written. Combined with Fact 3, LinkedIn capture consent is currently both fail-open and un-revokable. **Do not copy this call shape** when adding `source`.
+- **~~`revokeExtensionCaptureConsent` and `gmailOAuthEntities.revokeConsent` are silent no-ops.~~ CORRECTED 2026-08-17 — this claim was false.** The original reasoning checked `EntityUpdateService.mergeProperties` (which does read only `updates.properties`) but not the layer above it: `EntityServiceFacade.updateEntity` auto-wraps top-level fields — `updateData = updates!.properties ? updates! : { properties: updates as any }` (`EntityServiceFacade.ts:241-243`) — and the facade is what these call sites receive at runtime. The write always landed.
+  **The real defect is the inverse and worse:** because `consent_type` and `granted` were dropped from the allowlist, those revoke loops iterated **every `Consent` row in the database** and stamped `granted: false, revoked_at` onto all of them — so disconnecting Gmail revoked LinkedIn capture consent _and_ every `ConsentService` record, which then made `appleConsentGate.isPrivacyConsentRevoked` return `true` and refuse Apple Contacts sync. **AC1 fixes this**, which makes it a larger win than this story originally claimed. Issue #787 has been retitled and corrected.
 - **`SettingsServiceFacade.deleteUserData` queries Consent by `user_id`**, which is dropped — so the GDPR delete path currently matches **every** Consent entity in the database. AC1 adding `granted` does not fix this; `user_id` would need allowlisting too.
 
 ### What this story does NOT do
@@ -278,9 +279,16 @@ and each addition is a behaviour change requiring its own call-site enumeration.
   work beyond the single seal read").
 - **Out of scope, still true:** `SettingsServiceFacade.deleteUserData` filters
   Consent by `user_id`, which is still dropped, so the GDPR delete path still
-  matches every Consent entity. `revokeExtensionCaptureConsent` and
-  `gmailOAuthEntities.revokeConsent` are still silent no-ops (top-level fields vs
-  `updates.properties`). Both already ticketed (#787, #788).
+  matches every Consent entity (#788).
+- **Out of scope, FIXED by this branch (larger than originally claimed):** the
+  revoke paths were never silent no-ops — `EntityServiceFacade.updateEntity`
+  auto-wraps top-level fields (`:241-243`), so the write always landed. What was
+  actually broken is that the dropped `consent_type`/`granted` filters made those
+  loops stamp `granted: false, revoked_at` onto **every** `Consent` row, so
+  disconnecting Gmail revoked LinkedIn capture consent and every `ConsentService`
+  record — which then made `appleConsentGate` refuse Apple Contacts sync. AC1
+  closes it. Say so in the PR description; #787 has been corrected and should be
+  closed by this PR rather than worked separately.
 - **Pre-existing failures, verified by stashing:** `check:components` (two
   renderer settings functions over the size cap) and 38 unit + 14 integration
   tests that fail with `Could not locate the bindings file`

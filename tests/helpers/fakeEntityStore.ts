@@ -3,13 +3,22 @@
  * In-memory entity-store double that GENUINELY FILTERS.
  *
  * Extracted from `tests/unit/plugins/linkedin/extensionCaptureConsent.test.ts`
- * (Story 62.1). The reason it matters: the pre-existing `ConsentService` tests
- * stub `queryEntities` as a `vi.fn()` returning a fixed array, so a lookup that
- * matched the WRONG rows still looked green — which is exactly how the missing
- * `ALLOWED_JSON_PATHS` entries survived. A double that cannot fail proves
- * nothing; this one filters by type and by every property in the filter, and
- * honours `limit`, so a per-integration / per-consent_type lookup is really
- * asserted.
+ * (Story 62.1). It filters by type and by every property in the filter, and
+ * honours `limit` — so unlike a `vi.fn()` returning a fixed array, a caller that
+ * looks up the WRONG rows fails here.
+ *
+ * ⚠️ WHAT THIS DOUBLE CANNOT DETECT. It filters on *any* key and has no model of
+ * `ALLOWED_JSON_PATHS`, so it is blind to the defect that motivated Story 62.1:
+ * removing `integration_type` / `consent_type` / `granted` from the allowlist
+ * kills ZERO tests backed by this helper. Only
+ * `tests/unit/services/kg/EntityQueryBuilder.consentFilter.test.ts` (real
+ * builder, real SQLite) and the integration suite pin the allowlist. Use this
+ * for caller logic; use those for anything that depends on a filter actually
+ * being applied.
+ *
+ * Other fidelity gaps vs. real SQL: no `is_current` / `deleted_at` predicate;
+ * ordering is reverse-insertion rather than `created_at DESC`; `offset` ignored;
+ * booleans compared with `===` where SQLite compares integers.
  */
 import { vi } from 'vitest';
 
@@ -49,9 +58,11 @@ export function createFakeEntityStore(
     updateEntity: vi.fn(async (id: string, updates: Record<string, any>) => {
       const entity = entities.find((e) => e.id === id);
       if (!entity) return { success: false, error: 'not found' };
-      // The real EntityUpdateService merges `updates.properties`; callers that
-      // pass fields at the top level are the known silent-no-op defect, so this
-      // double reproduces BOTH shapes rather than papering over either.
+      // Mirrors EntityServiceFacade.updateEntity:241-243, which auto-wraps
+      // top-level fields: `updates.properties ? updates : { properties: updates }`.
+      // Both call shapes therefore write. (An earlier comment here claimed
+      // top-level fields were a silent no-op — that was wrong; it read
+      // EntityUpdateService.mergeProperties without the facade in front of it.)
       Object.assign(entity.properties, updates.properties ?? updates);
       return { success: true, data: entity };
     }),

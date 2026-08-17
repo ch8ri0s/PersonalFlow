@@ -69,7 +69,7 @@ Electron application.
 
 **Backfill**
 
-- FR12: A one-shot backfill runs at startup from `src/electron/initialization/integration-services.ts`, sealed by the setting `privacy.consentBackfill.v1`.
+- FR12: A one-shot backfill runs at startup from its own module `src/electron/initialization/consent-backfill.ts`, invoked from `src/main/index.ts` **after** `registerHandlersWithFactory`, sealed by the setting `privacy.consentBackfill.v1`. _Amended by Story 62.1:_ the originally stated hook point (`integration-services.ts`) cannot audit — `getSharedAuditLogService()` throws before the privacy handlers register, `integration-services.ts` swallows that and yields `null`, and `createAuditEntry` early-returns without it, so every grandfathered grant would go unrecorded (FR19). FR12's real constraint was "not from `ConsentService.initializeService()`" (which runs three times); running after handler registration honours that, and the seal only has to exist before the gates read it in 62.3/62.4.
 - FR13: Gmail is backfilled when its Integration entity reports `status === 'connected'`.
 - FR14: Mac Contacts is backfilled when `macContacts.lastImportAt` is present or `macContacts.writeBackEnabled` is true.
 - FR15: Every backfill write is guarded by "no `Consent` entity exists for this integration type yet", so repeated runs produce exactly one record.
@@ -104,7 +104,7 @@ Electron application.
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — *"Explicit consent per direction"* — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this.
+- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this.
 - FR33: Revoking the `mac_contacts` consent refuses write-back as well as read, since write-back requires both. Disabling `writeBackEnabled` refuses only write-back and leaves read operations running.
 
 **Surfacing consent state to the user**
@@ -156,10 +156,10 @@ consent machinery this epic builds on. Both are verified against `dev`, both are
 one of them shares an edit with Story 62.1 and the other changes what "consent
 is enforced" can honestly claim.
 
-- **[#787](https://github.com/ch8ri0s/PersonalFlow/issues/787)** — `bug` `security` `P1` — *Consent revocation is a silent no-op for Gmail and LinkedIn extension capture.* Both revoke paths pass `{ granted: false, revoked_at }` at the **top level** of `updateEntity`, while `EntityUpdateService.mergeProperties` reads only `updates.properties` — so nothing is written and revocation silently succeeds. Combined with `getExtensionCaptureConsent` matching every `Consent` row and returning hardcoded `granted: true`, the LinkedIn capture gate is currently **both fail-open and un-revokable**.
+- **[#787](https://github.com/ch8ri0s/PersonalFlow/issues/787)** — `bug` `security` `P1` — _Consent revocation is a silent no-op for Gmail and LinkedIn extension capture._ Both revoke paths pass `{ granted: false, revoked_at }` at the **top level** of `updateEntity`, while `EntityUpdateService.mergeProperties` reads only `updates.properties` — so nothing is written and revocation silently succeeds. Combined with `getExtensionCaptureConsent` matching every `Consent` row and returning hardcoded `granted: true`, the LinkedIn capture gate is currently **both fail-open and un-revokable**.
   **Why it matters here:** Epic 62 delivers revocation that binds (Story 62.5). Until #787 lands, the epic's revocation story is true for Gmail and Apple but not for the LinkedIn capture surface, which sits outside this epic's scope entirely.
 
-- **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788)** — `bug` `P0` — *`deleteUserData` deletes every Setting, Preference and Consent in the database.* All three of its queries filter on `properties: { user_id }`, which is not allowlisted and is therefore dropped, so each returns every entity of that type for every user before `deleteEntity` is called on all of them.
+- **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788)** — `bug` `P0` — _`deleteUserData` deletes every Setting, Preference and Consent in the database._ All three of its queries filter on `properties: { user_id }`, which is not allowlisted and is therefore dropped, so each returns every entity of that type for every user before `deleteEntity` is called on all of them.
   **Why it matters here:** it deletes `Consent` entities indiscriminately, including the `grandfathered` records Story 62.1 writes. A user deletion would silently reset the epic's entire consent state.
 
 > ⚠️ **Coordination — these touch the same file as Story 62.1.** AC1 of Story 62.1 adds `integration_type`, `consent_type` and `granted` to `EntityQueryBuilder.ALLOWED_JSON_PATHS`; #788 needs `user_id` in the same list. Whoever lands second will conflict. Sequence them, or fold #788's one-line allowlist change into Story 62.1 and leave only its regression test on the ticket.
@@ -218,7 +218,7 @@ dedicated **Consent Dialogs** pattern section. The readiness assessment
 
 **Backfill**
 
-- FR12: Epic 62 — One-shot sealed backfill at startup from `integration-services.ts`
+- FR12: Epic 62 — One-shot sealed backfill at startup from `consent-backfill.ts`, called after `registerHandlersWithFactory` (amended by Story 62.1 so grandfathered grants can be audited)
 - FR13: Epic 62 — Gmail backfilled when its Integration entity reports connected
 - FR14: Epic 62 — Mac Contacts backfilled on `lastImportAt` or `writeBackEnabled`
 - FR15: Epic 62 — Writes guarded by "no Consent entity yet", so reruns yield one record
@@ -359,8 +359,8 @@ So that the audit log tells the truth about how my consent was obtained.
 > lookup in the codebase actually discriminates — minting a Consent entity
 > before that is fixed would open the LinkedIn extension's capture routes to
 > users who never consented. That AC1 edits the same allowlist as
-> [#788](https://github.com/ch8ri0s/PersonalFlow/issues/788); see *Adjacent
-> defects* above before starting.
+> [#788](https://github.com/ch8ri0s/PersonalFlow/issues/788); see _Adjacent
+> defects_ above before starting.
 
 **Acceptance Criteria:**
 
@@ -380,7 +380,7 @@ So that the audit log tells the truth about how my consent was obtained.
 
 **Given** the setting `privacy.consentBackfill.v1` is true (FR12)
 **When** the app starts
-**Then** the backfill performs no reads or writes and returns immediately
+**Then** the backfill performs no work beyond the single seal read — no entity queries, no writes
 
 **Given** the backfill has already created a Consent entity for an integration **and the seal is unset**, so a retry is reachable (FR15)
 **When** the backfill runs a second time

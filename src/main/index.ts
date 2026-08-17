@@ -41,6 +41,10 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
+import {
+  buildConsentBackfillDeps,
+  scheduleConsentBackfill,
+} from '../electron/initialization/consent-backfill';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
@@ -323,6 +327,18 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
+
+  // Story 62.1 — grandfather integrations that were already connected before
+  // consent-on-activation existed. Runs HERE, not inside
+  // initializeIntegrationServices: getSharedAuditLogService throws until the
+  // privacy handlers are registered, so grandfathered grants would go
+  // unaudited at the epic's originally stated hook point (Epic 62 FR12 amended
+  // accordingly). Fire-and-forget and internally isolated — a throw here would
+  // abort the bootstrap.
+  const consentBackfillDeps = buildConsentBackfillDeps(services);
+  if (consentBackfillDeps) {
+    scheduleConsentBackfill(consentBackfillDeps);
+  }
 
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)

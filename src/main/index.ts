@@ -41,10 +41,8 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
-import {
-  buildConsentBackfillDeps,
-  scheduleConsentBackfill,
-} from '../electron/initialization/consent-backfill';
+import { scheduleConsentBackfill } from '../electron/initialization/consent-backfill';
+import { buildConsentBackfillDeps } from '../electron/initialization/consent-backfill-wiring';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app

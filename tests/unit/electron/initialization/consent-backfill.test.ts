@@ -29,8 +29,8 @@ vi.mock(
 );
 
 import { logger } from '../../../../src/utils/logger';
+import { buildConsentBackfillDeps } from '../../../../src/electron/initialization/consent-backfill-wiring';
 import {
-  buildConsentBackfillDeps,
   scheduleConsentBackfill,
   runConsentBackfill,
   CONSENT_BACKFILL_SEAL_KEY,

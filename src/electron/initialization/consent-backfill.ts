@@ -31,9 +31,6 @@ import type {
   IntegrationConsent,
   IntegrationType,
 } from '../../services/kg/privacy/ConsentService';
-import { ConsentService } from '../../services/kg/privacy/ConsentService';
-import { getSharedAuditLogService } from '../handlers/migrated/privacyHandlers';
-import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 
 /** Settings key: set to `true` once the backfill has completed in full. */
 export const CONSENT_BACKFILL_SEAL_KEY = 'privacy.consentBackfill.v1';
@@ -116,54 +113,6 @@ export function scheduleConsentBackfill(
     });
   });
   logger.info('Consent backfill scheduled (Gmail + Mac Contacts)');
-}
-
-/**
- * Assemble the dependencies from the initialized service bag.
- *
- * MUST be called after `registerHandlersWithFactory`: `getSharedAuditLogService`
- * throws until the privacy handlers register, and `createAuditEntry`
- * early-returns without it — so at the epic's originally stated hook point
- * (inside `initializeIntegrationServices`) a grandfathered grant could not be
- * audited at all. Returns `null` when the KG services are unavailable, so the
- * caller simply skips rather than crashing the bootstrap.
- */
-export function buildConsentBackfillDeps(services: {
-  db?: unknown;
-  kgEntityService?: unknown;
-  kgSettingsService?: unknown;
-}): ConsentBackfillDependencies | null {
-  if (
-    !services.db ||
-    !services.kgEntityService ||
-    !services.kgSettingsService
-  ) {
-    logger.warn('Consent backfill skipped: KG services unavailable');
-    return null;
-  }
-
-  let auditLogService: AuditLogService | undefined;
-  try {
-    auditLogService = getSharedAuditLogService()();
-  } catch {
-    // Handlers not registered yet — the grant still happens, but it would go
-    // unaudited, so say so loudly rather than losing the trail silently.
-    logger.warn(
-      'Consent backfill has no AuditLogService — grandfathered grants will not be audited'
-    );
-  }
-
-  return {
-    entityService:
-      services.kgEntityService as ConsentBackfillDependencies['entityService'],
-    settingsService:
-      services.kgSettingsService as ConsentBackfillDependencies['settingsService'],
-    consentService: new ConsentService(
-      services.db as never,
-      services.kgEntityService as never,
-      auditLogService
-    ),
-  };
 }
 
 /**

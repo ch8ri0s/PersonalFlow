@@ -221,6 +221,12 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // Same collision on MacContactsBridge: apple-contacts-writeback-
+            // queue.test.ts mocks that path with a factory whose getInstance
+            // returns a fresh un-programmed stub. Whichever file loads first
+            // wins the shared registry, so this file's programmed bridge mock
+            // intermittently did not reach the write-back path.
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +247,7 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

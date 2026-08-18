@@ -167,6 +167,14 @@ const config = {
       }
     ],
 
+    // Code signing configuration: exclude pre-signed binaries from re-signing.
+    // onnxruntime-node ships prebuilt dylibs already signed; attempting to re-sign
+    // them fails with errSecInternalComponent. electron-builder's codesign step
+    // skips files matching these patterns, preserving the original signatures.
+    signIgnore: [
+      '/node_modules/onnxruntime-node/bin/**/*.dylib'
+    ],
+
     // Extra resources (non-ASAR) bundled into Contents/Resources
     extraResources: [
       // Bundle the signed ContactsHelper binary at Contents/Resources/ContactsHelper

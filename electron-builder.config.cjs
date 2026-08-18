@@ -137,7 +137,7 @@ const config = {
     // them fails with errSecInternalComponent. electron-builder's codesign step
     // skips files matching these patterns, preserving the original signatures.
     signIgnore: [
-      '/node_modules/onnxruntime-node/bin/**/*.dylib'
+      'node_modules/onnxruntime-node/bin/**/*.dylib'
     ],
 
     // Timestamp server configuration with retry logic

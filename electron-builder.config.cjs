@@ -13,8 +13,12 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
-// Apple signing identity: use env var if set (for CI), otherwise use the default Developer ID Application name
-const appleSigningIdentity = process.env.APPLE_SIGNING_IDENTITY || 'Developer ID Application';
+// Apple signing identity: use specific certificate hash for security.
+// In CI, CSC_LINK imports the certificate which must match this identity.
+// APPLE_SIGNING_IDENTITY env var can override for CI if needed (e.g., alternate certificate).
+const appleSigningIdentity = isCI && process.env.APPLE_SIGNING_IDENTITY
+  ? process.env.APPLE_SIGNING_IDENTITY
+  : '5EC2F2A9AF173C732225949823EADCCC0563E30E'; // Developer ID Application: Olivier Schaer
 
 // Timestamp server with fallback options
 const timestampServers = [

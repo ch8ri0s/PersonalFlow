@@ -132,8 +132,13 @@ const config = {
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Code signing configuration with improved timestamp handling
-    signIgnore: [],
+    // Code signing configuration: exclude pre-signed binaries from re-signing.
+    // onnxruntime-node ships prebuilt dylibs already signed; attempting to re-sign
+    // them fails with errSecInternalComponent. electron-builder's codesign step
+    // skips files matching these patterns, preserving the original signatures.
+    signIgnore: [
+      '/node_modules/onnxruntime-node/bin/**/*.dylib'
+    ],
 
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,

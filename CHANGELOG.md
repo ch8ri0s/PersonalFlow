@@ -5,6 +5,88 @@ All notable changes to PersonalFLOW are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] - 2026-08-17
+
+Patch release. **No application changes** — the last of the releases that exist
+only to repair the installer pipeline. Cut from the `v2.0.3` tag with two fixes
+cherry-picked; **zero `src/` changes**.
+
+**This is the first release to ship a Windows installer.** Both platforms now
+package successfully, verified before release by a dispatch build:
+
+|                                             |                                        |
+| ------------------------------------------- | -------------------------------------- |
+| `PersonalFLOW-2.0.4-mac-arm64.dmg` / `.zip` | packaged, strict verifier passed       |
+| `PersonalFLOW-2.0.4-win-x64.exe`            | **first ever**, strict verifier passed |
+
+### 🐛 Bug Fixes
+
+- **Windows packaging switched native ABIs mid-build.** `build:publish` ran a
+  unit test suite in the middle of packaging: `build:mcp` chained `test:mcp`,
+  and npm's automatic `pretest:mcp` hook exists specifically to switch native
+  modules to the Node ABI. Packaging then tried to unlink a `.node` file that
+  vitest had loaded. Unix permits unlinking open files; Windows does not, which
+  is why only Windows ever failed. `build:mcp` no longer runs tests —
+  `tests/unit/mcp` already runs in the CI test job, so this removes a redundant
+  execution rather than coverage.
+- **The pre-rebuild clean removed more than it needed to.** It deleted the
+  entire `build/` tree; it now removes only `build/Release/*.node`, which is
+  what `prebuild-install`'s existence check consults. The removal cannot be
+  skipped entirely: `prebuild-install` no-ops when a binding exists, so the
+  rebuild would otherwise report success while keeping the previous ABI's
+  binary.
+
+### 📝 Notes
+
+Both fixes also apply to `build`, `build:signed`, `build:draft`, `build:mac`
+and `build:win`, which all chain `build:mcp`.
+
+Three earlier attempts treated the symptom at the wrong layer — retrying the
+delete, narrowing it, and removing it — because a swallowed failure surfaced
+three steps later as a misleading `gyp ERR! clean error`. A `workflow_dispatch`
+path added in the meantime now packages either platform without publishing, so
+this class of failure is reproducible in minutes instead of costing a release.
+
+## [2.0.3] - 2026-08-16
+
+Patch release. **No application changes** — like 2.0.1 and 2.0.2, this exists
+only to complete the installer pipeline. Cut from the `v2.0.2` tag with one fix
+cherry-picked; **zero `src/` changes**.
+
+2.0.2 published working macOS installers for the first time since 0.10.0, but
+stopped short of a complete set and Windows still produced nothing. Both causes
+are addressed here.
+
+### 🐛 Bug Fixes
+
+- **Windows: a locked build directory failed silently, breaking the rebuild
+  later.** On Windows a freshly written `.node` file stays briefly locked, so
+  removing the build directory threw `EBUSY`. The cleanup logged a warning and
+  carried on with a stale directory in place; `prebuild-install` then could not
+  overwrite it and node-gyp's own clean failed too, so the real fault surfaced
+  three steps later as a misleading `gyp ERR! clean error`. The cleanup now
+  retries and fails loudly if it still cannot remove the directory.
+- **macOS: the upload aborted after 3 of 6 artifacts.** electron-builder
+  resolves the target release by listing releases and matching on tag, then
+  creates one if it finds no match. That listing is eventually consistent, so a
+  release created moments earlier can be missing from it and the create then
+  fails with `422 already_exists`. The release is now created before the build
+  runs, so the publisher only ever uploads.
+
+### 📝 Notes
+
+`EP_GH_IGNORE_TIME` is now set for the publish step. electron-builder refuses to
+upload into a release published more than two hours ago — returning silently
+rather than failing — which, with the release matrix running sequentially, could
+have produced a green build with no artifacts attached.
+
+**Correction to the 2.0.2 notes.** That entry attributed the `422` to the macOS
+and Windows jobs racing each other, and serialised the release matrix on that
+basis. The serialisation works and is retained, but it was not the cause: in the
+2.0.2 run macOS hit the same `422` while running alone. The race is between
+concurrent uploads _within_ a single job, which is what the pre-created release
+addresses.
+
 ## [2.0.2] - 2026-08-16
 
 Patch release. **No application changes** — like 2.0.1, this exists only to get
@@ -303,6 +385,8 @@ uses to determine the newest release. `2.0.0` clears them unambiguously.
 
 See `git log v0.9.0..v0.10.0` for details.
 
+[2.0.4]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.3...v2.0.4
+[2.0.3]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.2...v2.0.3
 [2.0.2]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/ch8ri0s/PersonalFlow/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/ch8ri0s/PersonalFlow/compare/v0.10.0...v2.0.0

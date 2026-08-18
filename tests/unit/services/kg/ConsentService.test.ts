@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConsentService } from '../../../../src/services/kg/privacy/ConsentService';
 import type { DatabaseService } from '../../../../src/types/services';
+import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({
@@ -242,7 +243,7 @@ describe('ConsentService', () => {
       // Should log audit event via AuditLogService
       expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
         'consent_change',
-        'Consent revokeed for gmail',
+        'Consent revoked for gmail',
         expect.objectContaining({
           integration: 'gmail',
           processed_locally: true,
@@ -528,6 +529,296 @@ describe('ConsentService', () => {
       // Main operation should succeed without audit logging
       expect(result.success).toBe(true);
       expect(result.data!.granted).toBe(true);
+    });
+  });
+
+  // ==================== Story 62.1 — provenance + serialisation ==========
+
+  describe('consent provenance (Story 62.1)', () => {
+    it('defaults source to user_granted on the create branch', async () => {
+      await consentService.grantConsent('gmail');
+
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Consent',
+        expect.objectContaining({ source: 'user_granted' })
+      );
+    });
+
+    it('returns the source on the resulting IntegrationConsent', async () => {
+      const result = await consentService.grantConsent('gmail');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.source).toBe('user_granted');
+    });
+
+    it('persists source on the update branch when a user re-grants', async () => {
+      const store = createFakeEntityStore([
+        {
+          id: 'existing',
+          type: 'Consent',
+          properties: {
+            integration_type: 'gmail',
+            granted: false,
+            scopes: [],
+            source: 'grandfathered',
+            revoked_at: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      ]);
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      const result = await service.grantConsent(
+        'gmail',
+        undefined,
+        'user_granted'
+      );
+
+      expect(result.success).toBe(true);
+      expect(store.entityService.createEntity).not.toHaveBeenCalled();
+      expect(store.entities).toHaveLength(1);
+      expect(store.entities[0].properties.source).toBe('user_granted');
+      expect(store.entities[0].properties.granted).toBe(true);
+      expect(result.data!.source).toBe('user_granted');
+    });
+
+    it('writes source grandfathered when the backfill mints a record', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      const result = await service.grantConsent(
+        'mac_contacts',
+        undefined,
+        'grandfathered'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data!.source).toBe('grandfathered');
+      expect(store.entityService.createEntity).toHaveBeenCalledWith(
+        'Consent',
+        expect.objectContaining({
+          integration_type: 'mac_contacts',
+          granted: true,
+          source: 'grandfathered',
+        })
+      );
+    });
+
+    // AC3 — the guard that stops the backfill restamping a genuine user grant.
+    it('REFUSES to downgrade an existing record to grandfathered', async () => {
+      const store = createFakeEntityStore([
+        {
+          id: 'user-grant',
+          type: 'Consent',
+          properties: {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['read_emails'],
+            source: 'user_granted',
+            granted_at: '2026-01-01T00:00:00.000Z',
+            revoked_at: null,
+          },
+        },
+      ]);
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      const result = await service.grantConsent(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+
+      // Reports success, writes nothing, leaves the record untouched.
+      expect(result.success).toBe(true);
+      expect(store.entityService.createEntity).not.toHaveBeenCalled();
+      expect(store.entityService.updateEntity).not.toHaveBeenCalled();
+      expect(store.entities).toHaveLength(1);
+      expect(store.entities[0].properties).toMatchObject({
+        source: 'user_granted',
+        granted_at: '2026-01-01T00:00:00.000Z',
+        scopes: ['read_emails'],
+      });
+      expect(result.data!.source).toBe('user_granted');
+      // And no audit entry is fabricated for a grant that never happened.
+      expect(mockAuditLogService.logEvent).not.toHaveBeenCalled();
+    });
+
+    // AC9 — idempotency comes from AC3, not from the caller's pre-check.
+    it('leaves exactly one record when the backfill runs twice', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      await service.grantConsent('gmail', undefined, 'grandfathered');
+      await service.grantConsent('gmail', undefined, 'grandfathered');
+
+      expect(store.entities).toHaveLength(1);
+      expect(store.entityService.createEntity).toHaveBeenCalledTimes(1);
+      expect(store.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('audit action union (Story 62.1 AC4/AC14)', () => {
+    it('describes a grandfathered grant without mangling the verb', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      await service.grantConsent('gmail', undefined, 'grandfathered');
+
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        'Consent grandfathered for gmail',
+        expect.objectContaining({
+          integration: 'gmail',
+          metadata_json: expect.stringContaining('"action":"grandfather"'),
+        })
+      );
+    });
+
+    it('still describes a plain grant and revoke correctly', async () => {
+      await consentService.grantConsent('gmail');
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        'Consent granted for gmail',
+        expect.anything()
+      );
+
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'existing_consent',
+              type: 'Consent',
+              properties: {
+                integration_type: 'gmail',
+                granted: true,
+                scopes: [],
+              },
+            },
+          ],
+          total: 1,
+          limit: 1,
+          offset: 0,
+        },
+      });
+      await consentService.revokeConsent('gmail');
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledWith(
+        'consent_change',
+        'Consent revoked for gmail',
+        expect.anything()
+      );
+    });
+
+    it('reads a grandfather action back out of the history metadata', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'audit-1',
+              type: 'AuditLog',
+              created_at: '2026-08-17T00:00:00.000Z',
+              properties: {
+                metadata_json: JSON.stringify({
+                  action: 'grandfather',
+                  scopes: ['read_emails'],
+                }),
+                timestamp: '2026-08-17T00:00:00.000Z',
+              },
+            },
+          ],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
+      });
+
+      const result = await consentService.getConsentHistory('gmail');
+
+      expect(result.success).toBe(true);
+      expect(result.data![0].action).toBe('grandfather');
+    });
+  });
+
+  // AC12 — the guard and the write must live in ONE critical section, and the
+  // mutex must be module-level: ConsentService is constructed in three
+  // independent places, so an instance field would serialise only one of them.
+  describe('concurrent writes (Story 62.1 AC12)', () => {
+    it('two concurrent grants for one integration produce exactly one record', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      await Promise.all([
+        service.grantConsent('gmail'),
+        service.grantConsent('gmail'),
+      ]);
+
+      expect(store.entities).toHaveLength(1);
+      expect(store.entityService.createEntity).toHaveBeenCalledTimes(1);
+    });
+
+    it('serialises across INDEPENDENT ConsentService instances', async () => {
+      const store = createFakeEntityStore();
+      const serviceA = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+      const serviceB = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      await Promise.all([
+        serviceA.grantConsent('gmail'),
+        serviceB.grantConsent('gmail', undefined, 'grandfathered'),
+      ]);
+
+      expect(store.entities).toHaveLength(1);
+      // Whichever ordering wins, the grandfathered write can never overwrite
+      // the user grant (AC3 is the second line of defence).
+      expect(store.entities[0].properties.integration_type).toBe('gmail');
+      expect(store.entities[0].properties.granted).toBe(true);
+    });
+
+    it('does not serialise writes for DIFFERENT integrations', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      await Promise.all([
+        service.grantConsent('gmail'),
+        service.grantConsent('mac_contacts'),
+      ]);
+
+      expect(store.entities).toHaveLength(2);
     });
   });
 });

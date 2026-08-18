@@ -19,47 +19,11 @@ import {
   revokeExtensionCaptureConsent,
 } from '../../../../src/plugins/linkedin/extensionCaptureConsent';
 import type { EntityService } from '../../../../src/services/kg/EntityService.types';
-
-/** In-memory Consent store — lets us prove the helpers only ever touch
- * `linkedin_extension_capture` rows, never another connector's. */
-function createFakeEntityStore(
-  seed: Array<{
-    id: string;
-    type: string;
-    properties: Record<string, any>;
-  }> = []
-) {
-  const entities = [...seed];
-  let nextId = 1;
-
-  const entityService = {
-    createEntity: vi.fn(async (type: string, data: Record<string, any>) => {
-      const entity = { id: `entity-${nextId++}`, type, properties: data };
-      entities.push(entity);
-      return { success: true, data: entity };
-    }),
-    updateEntity: vi.fn(async (id: string, updates: Record<string, any>) => {
-      const entity = entities.find((e) => e.id === id);
-      if (!entity) return { success: false, error: 'not found' };
-      Object.assign(entity.properties, updates);
-      return { success: true, data: entity };
-    }),
-    queryEntities: vi.fn(
-      async (filter: { type: string; properties: Record<string, any> }) => {
-        const matches = entities.filter((e) => {
-          if (e.type !== filter.type) return false;
-          return Object.entries(filter.properties).every(
-            ([key, value]) => e.properties[key] === value
-          );
-        });
-        return { success: true, data: { entities: matches } };
-      }
-    ),
-    getEntity: vi.fn(),
-  };
-
-  return { entityService, entities };
-}
+/** In-memory Consent store that GENUINELY FILTERS — lets us prove the helpers
+ * only ever touch `linkedin_extension_capture` rows, never another
+ * connector's. Extracted to `tests/helpers` by Story 62.1 so the ConsentService
+ * and consent-backfill suites share one double that can actually fail. */
+import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
 
 const asEntityService = (fake: { entityService: unknown }) =>
   fake.entityService as unknown as EntityService;

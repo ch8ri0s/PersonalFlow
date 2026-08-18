@@ -13,6 +13,9 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Apple signing identity: use env var if set (for CI), otherwise use the default Developer ID Application name
+const appleSigningIdentity = process.env.APPLE_SIGNING_IDENTITY || 'Developer ID Application';
+
 // Timestamp server with fallback options
 const timestampServers = [
   'http://timestamp.apple.com/ts01',
@@ -114,7 +117,7 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : '7BC4CF289DEF886735ED106D844427AB63347C8D',
+    identity: isDevelopment ? null : appleSigningIdentity,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 

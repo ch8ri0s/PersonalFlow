@@ -18,12 +18,12 @@ So that I fix the right thing instead of hunting for a broken connection that is
 
 **62.6 is the only story in this epic that produces no enforcement of its own — it surfaces what the other four produce.** Every symbol it renders is created elsewhere:
 
-- **62.3** creates `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` and the Gmail token gate. Without it there is no code to surface (Fact 1).
-- **62.4** propagates those codes through the Apple entrypoints.
-- **62.5** builds the `IntegrationConsentRow` that AC3's affordance must **open**. Without it the affordance has no destination.
-- **62.2** builds the disclosure dialog 62.5's row opens, and fixes `useIntegrationManifest`'s always-`null` defect (Fact 8).
+- **62.3 (direct)** creates `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` and the Gmail token gate. Without it there is no code to surface (Fact 1).
+- **62.4 (direct) — but not for the reason first written down.** No AC here consumes an Apple *refusal code*; AC5 derives the Apple card's state from the consent record "with no engine run involved", precisely because `runEngineOnce` cannot carry one (Fact 5). The real dependency is that **without 62.4 the card's signal would lie.** At this baseline `appleConsentGate` fails **open on absence and on an unreadable store** (`isConsentRevoked:33-38`, `isPrivacyConsentRevoked:47-55` — "a missing Consent entity … is NOT a revocation"). AC4/AC5 derive `consentBlocked` from the consent record, where an absent record reads `granted: false`. Ship 62.6 before 62.4 and the card announces "blocked by consent" for an absent record while Apple sync keeps running — the exact merged-signal dishonesty this epic exists to remove. 62.4 is what makes absence actually refusable.
+- **62.5 (direct)** builds the `IntegrationConsentRow` that AC3's affordance must **open**. Without it the affordance has no destination.
+- **62.2 (transitive, via 62.5)** builds the disclosure dialog 62.5's row opens, and fixes `useIntegrationManifest`'s always-`null` defect (62.5 Fact 1). **Nothing in 62.6 imports 62.2's work directly** — it is required because 62.5 is, and 62.5 cannot land without it. Do not present it as a direct dependency.
 
-Merging 62.6 first ships translated strings for codes that no code path emits, and an affordance pointing at a component that does not exist. **Order: 62.2 → 62.3 → 62.4 → 62.6, with 62.5 after 62.3.**
+Merging 62.6 first ships translated strings for codes that no code path emits, and an affordance pointing at a component that does not exist. **Order: 62.2 → 62.3 → 62.4 → 62.5 → 62.6.** (62.4 and 62.5 are independent of each other — 62.5's own AC0 says so — so they may land in either order, but **both** precede 62.6.)
 
 > **AC0 (blocking, not a code change):** every criterion below assumes 62.2–62.5 are on `dev`. This is the last story of the epic; it has no standalone value.
 

@@ -89,8 +89,10 @@ const config = {
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
 
-  // Custom macOS signing that handles pre-signed Electron framework
-  afterSign: isCI ? undefined : './scripts/sign-macos-app.cjs',
+  // Custom macOS signing that handles pre-signed Electron framework.
+  // Runs INSTEAD of electron-builder's automatic signing (identity is set to null above).
+  // Handles validation of Electron framework and re-signing with proper flags.
+  afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
 
   // Directories configuration
   directories: {
@@ -124,7 +126,10 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : appleSigningIdentity,
+    // NOTE: identity is set to null to disable electron-builder's automatic signing.
+    // The custom afterSign hook handles all code signing to properly manage
+    // the pre-signed Electron framework without conflicts.
+    identity: null,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 

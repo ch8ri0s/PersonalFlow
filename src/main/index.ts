@@ -38,6 +38,11 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startMacosExtensionBridge,
+  stopMacosExtensionBridge,
+} from '../electron/main/macosExtensionBridge';
+import { ObservationRepository } from '../repositories/ObservationRepository';
+import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
@@ -332,6 +337,29 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
   performSilentUpdateCheck(services, window);
+
+  // Epic 64 — macOS extension bridge. Started only now: the socket's existence
+  // is the "Electron is running" signal personalFlowBroker probes, so opening
+  // it before services are ready would invite intents the app cannot serve.
+  // `log_interaction` writes an observation, so the repo is built here from
+  // the live database handle — passing null would make that intent answer
+  // SERVICE_UNAVAILABLE forever.
+  const extensionDb = (services as any).db;
+  startMacosExtensionBridge({
+    kgEntityService: (services as any).kgEntityService,
+    kgSearchService: (services as any).kgSearchService,
+    observationRepository: extensionDb
+      ? new ObservationRepository(extensionDb)
+      : null,
+  })
+    .then((status) => {
+      logger.info('macOS extension bridge status', { ...status });
+    })
+    .catch((error) => {
+      logger.warn('macOS extension bridge failed to start', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
 }
 
 /**
@@ -594,6 +622,13 @@ app.on('before-quit', async (_event) => {
     stopOAuthCallbackServer();
   } catch (error) {
     logger.error('Error stopping OAuth callback server', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await stopMacosExtensionBridge();
+  } catch (error) {
+    logger.error('Error stopping macOS extension bridge', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

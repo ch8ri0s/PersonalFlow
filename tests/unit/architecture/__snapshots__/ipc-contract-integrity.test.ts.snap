@@ -164,6 +164,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:entity:restore",
   "kg:entity:search",
   "kg:entity:update",
+  "kg:extension-intent",
   "kg:intelligence:ai:status",
   "kg:intelligence:backfillCareerHistory",
   "kg:intelligence:embedding:backfill",

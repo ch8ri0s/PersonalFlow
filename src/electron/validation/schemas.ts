@@ -379,6 +379,7 @@ import {
 } from './contactDetailSchemas';
 import { interactionSchemas } from './interactionSchemas';
 import { navigationSchemas, bookmarkSchemas } from './navigationSchemas';
+import { extensionSchemas } from './extensionSchemas';
 import {
   updateSchemas,
   companySchemas,
@@ -439,4 +440,5 @@ export const schemas = {
   network: networkSchemas,
   activity: activitySchemas,
   chat: chatSchemas,
+  extension: extensionSchemas,
 };

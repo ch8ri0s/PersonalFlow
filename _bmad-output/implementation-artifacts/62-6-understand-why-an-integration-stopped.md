@@ -72,6 +72,12 @@ return tokenResult.success && tokenResult.data ? tokenResult.data : null;
 
 **Neither `event_type` nor `integration` is in `EntityQueryBuilder.ALLOWED_JSON_PATHS`.** The allowlist carries `integration_type`, `consent_type`, `granted` (added by 62.1) plus contact/company/settings keys — not these two. Unallowlisted filters are **silently dropped** (`logger.warn` then `continue`), so `getConsentHistory` returns **every `AuditLog` row in the database** — every event type, every integration — and then maps them as consent entries.
 
+**The blast radius is wider than `getConsentHistory`, and `getConsentHistory` is the less important half.** It is reachable **only** through `kg:privacy:getConsentHistory` (`privacyHandlers.ts:199-206`); **no `src/renderer` code calls it** — verified by grep across `src/` and `tests/`, whose only other hits are the schema entry, the handler test and mocks. The **user-visible** consumer is the shipped Audit Log UI:
+
+`useAuditLog` builds the same two filters (`src/renderer/src/hooks/privacy/useAuditLog.ts:98-99`) → `privacyClient.getAuditLog` → `AuditLogService.getAuditLog` (`:141-177`) → **`buildQueryFilter` (`:363-368`)**, which assembles the identical `{ event_type, integration }` bag and passes it to `queryEntities` (`:153-156`) **and** to `countEntities` (`:162-165`) — the pagination total. Rendered by `AuditLogFilterBar.tsx`, `AuditLogView.tsx`, `AuditLogRow.tsx`. So today the Audit Log's event-type and integration filters are **decorative**: choosing one returns the whole table, and the "total" it pages against is the whole-table count. 62.5 named both paths (62.5 Dev Notes, "Do not verify anything through `getConsentHistory` or `AuditLogService.getAuditLog`").
+
+⚠️ **`exportAuditLog` is *not* affected — do not write a test for it.** It reaches `getAuditLog` via `fetchEntriesForExport` (`:214-231`) passing only `date_from`/`date_to`, so `buildQueryFilter` returns `{}`, `properties` is `undefined`, and the allowlist is never consulted; the date window is applied in memory by `applyDateFilter` (`:370-381`). Its behaviour is identical before and after Task 1.
+
 Prior instances of the same root cause: issue **#788** (`deleteUserData` deletes every Setting/Preference/Consent via a dropped `user_id`), **#801** (DMA consent expiry), **#802** (session lookup ignoring its token), and the LinkedIn capture fail-open 62.1 closed.
 
 **Decision: this story allowlists `event_type` and `integration`** (Task 1). 62.1 set the precedent and the pattern, including the boolean→1/0 bind fix that SQLite requires. **This is a scope expansion into `src/services/kg/query/EntityQueryBuilder.ts`, taken deliberately and labelled as such in AC7** — it is not an FR38 obligation and no epic AC demands it. The justification is that **62.5's revoke copy already points the user at the audit log**, so shipping 62.5 without this leaves a documented destination that displays unrelated audit rows as consent history; 62.2, 62.3, 62.4 and 62.5 each recorded the defect and deferred it, and 62.6 is the last story of the epic. The alternative is to file it as its own story and let the epic close with the destination lying.
@@ -141,7 +147,16 @@ Each of the seven sites in Fact 2's table distinguishes the two consent codes fr
 **AC7 — ⚠️ EPIC AMENDMENT (scope *addition*): `event_type` and `integration` are allowlisted, and the fix is pinned (Fact 4).**
 **The amendment label is for the addition, not for a defect in the epic.** No epic criterion asks for this: FR38 is 62.2's connect confirmation (`epic:119`, AC at `:466-470`), and the epic's 62.6 section (`:655-691`) says nothing about the audit log. This is also the story's **only** change that is not a surfacing change — it edits a main-process query builder. Justification in Fact 4; scope reconciled in "What this story does NOT do".
 Both keys are added to `ALLOWED_JSON_PATHS`, following 62.1's precedent.
-*Test:* a `node-db` test with real SQLite that seeds `AuditLog` rows for **two** integrations and **two** event types, then asserts `getConsentHistory('gmail')` returns only the gmail consent-change rows. **The fixture must contain rows that the dropped filters would have wrongly included** — otherwise the test passes against the unfixed allowlist. Removing either key from the allowlist must turn this test red.
+**Both consumers of the filter are covered, not just the one with no UI.** `getConsentHistory` has **no renderer caller at all**; the shipped path is `AuditLogService.getAuditLog` → `buildQueryFilter` (`:363-368`), feeding the Audit Log UI *and* the pagination total via `countEntities` (`:162-165`) (Fact 4). Fixing the allowlist and testing only `getConsentHistory` would leave the user-visible filter unpinned.
+
+*Test:* one `node-db` test with real SQLite, seeding `AuditLog` rows for **two** integrations and **two** event types, then asserting **three** things off that same fixture:
+1. `ConsentService.getConsentHistory('gmail')` returns only the gmail consent-change rows;
+2. `AuditLogService.getAuditLog({ event_type: 'consent_change', integration: 'gmail' })` returns the same set and no others — the shipped filter path;
+3. that call's `total` equals the filtered count, not the table count — `countEntities` (`:162-165`) receives the same `properties` bag, so an allowlist fix that missed it would page a correct list against a wrong total.
+
+**The fixture must contain rows that the dropped filters would have wrongly included** — otherwise the test passes against the unfixed allowlist. Removing either key from `ALLOWED_JSON_PATHS` must turn all three assertions red. Do **not** extend this to `exportAuditLog`: it passes only date filters and cannot change (Fact 4).
+
+⚠️ **Two existing suites encode the current bug and cannot go red — do not mistake them for coverage.** `tests/unit/services/kg/ConsentService.test.ts:389-445` mocks `queryEntities` and asserts the rows it just handed back, so it is green whether or not the filter is applied. `tests/unit/services/kg/AuditLogService.test.ts:247-298` asserts only the **filter object passed in** (`toHaveBeenCalledWith({ properties: { event_type: 'import' } })`) and never the result, so it is green against a query builder that discards that object entirely. **Both must be updated in this story** — at minimum with a comment recording that the real property is asserted in the `node-db` test above, so a later reader does not delete the integration test as redundant.
 
 **AC8 — every string ships with `en` and `fr` parity (NFR6).**
 *Test:* covered by `locale-parity.test.ts`, which runs in the blocking `test:ci:unit` job and checks **leaf keys and plural bases**. Any `_one`/`_other` key needs both locales and a matching base.
@@ -160,7 +175,8 @@ The affordance has an accessible name; consent-blocked state is **not conveyed b
 **Task 1 — allowlist `event_type` and `integration` (AC7).**
 1.1 Add both to `ALLOWED_JSON_PATHS` in `src/services/kg/query/EntityQueryBuilder.ts`, following 62.1's pattern.
 1.2 Verify the bind path handles the values (62.1 needed a boolean→1/0 fix; these are strings, so confirm no equivalent is required rather than assuming).
-1.3 `node-db` test per AC7, with wrong-integration and wrong-event-type rows present in the fixture.
+1.3 `node-db` test per AC7 — wrong-integration and wrong-event-type rows present in the fixture, and **all three** assertions (`getConsentHistory`, `AuditLogService.getAuditLog`, and its `total`). Not `exportAuditLog` (Fact 4).
+1.4 Update the two suites that encode the bug: `tests/unit/services/kg/ConsentService.test.ts:389-445` (mocks `queryEntities`, asserts its own rows) and `tests/unit/services/kg/AuditLogService.test.ts:247-298` (asserts only the filter object passed in, never the result). Neither can go red today; both must at least point at 1.3 as the place the property is actually proved.
 
 **Task 2 — surface the two codes (AC1, AC2).**
 2.1 Add `en` + `fr` keys for `CONSENT_REQUIRED`, `CONSENT_UNAVAILABLE` and the affordance label.
@@ -222,7 +238,11 @@ Recorded honestly, since this is the epic's final story:
 
 ## Open Questions
 
-1. **Does allowlisting `event_type` and `integration` widen any other query unexpectedly?** `ALLOWED_JSON_PATHS` is global across entity types, so adding a key enables it for every caller, not just `getConsentHistory`. 62.1's addition of `integration_type`/`consent_type`/`granted` had the same property and was judged safe; this needs the same judgement made explicitly, not assumed.
+1. **Which queries start *narrowing* when `event_type` and `integration` are allowlisted?** The risk is the opposite of the one first written down: `ALLOWED_JSON_PATHS` is global across entity types, but adding a key cannot widen anything — an unallowlisted filter is **dropped**, which is the widest possible behaviour. What changes is that queries which today silently return **everything** start actually filtering. Affected callers, all of them reading `AuditLog`:
+   - `ConsentService.getConsentHistory` (`:333-345`) — intended, no renderer consumer;
+   - `AuditLogService.getAuditLog` (`:141-177`) via `buildQueryFilter` (`:363-368`) — the shipped Audit Log UI (`useAuditLog.ts:98-99`), which will start returning filtered lists where it returned the whole table;
+   - `AuditLogService`'s `countEntities` call (`:162-165`) — the pagination **total** shrinks to the filtered count, changing page counts in the UI.
+   `exportAuditLog` is **not** affected (it passes only date filters, Fact 4). Nothing outside `AuditLog` uses either key. 62.1's addition of `integration_type`/`consent_type`/`granted` had exactly this shape and was judged safe; the same judgement needs making explicitly here — the question for a human is whether any user-facing count is expected to change, not whether anything widens.
 2. **FR39's "export or delete" copy for Gmail** (carried from 62.5, still blocking that story's strings): Gmail has no provenance-scoped delete. 62.6's audit-log affordance does not resolve it.
 3. **Should the three surviving Apple leaks (items 2–4 above) be one follow-up story or three?** They share a root theme — the write/read consent boundary is not enforced where the epic assumed — but have different owners.
 

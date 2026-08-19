@@ -134,7 +134,7 @@ Also: `writeGrant` short-circuits when `source === 'grandfathered'` and a record
 
 6. **AC6 — locale parity and the accessibility contract (NFR6, NFR7).**
    - Every new string is a translation key present in **both** `en.json` and `fr.json`. A missing `fr` key **fails CI**: `tests/unit/architecture/locale-parity.test.ts` asserts whole-tree en/fr leaf-key parity and lives under `tests/unit`, which `test:ci:unit` globs (`package.json:158`) and the blocking job runs (`.github/workflows/optimized-unified-ci-cd.yml:212`). `validate:i18n` is pre-commit only (`.lintstagedrc.cjs`) and is not a substitute.
-   - The confirmation dialog carries a `DialogDescription` (`sr-only` acceptable). Every control has an accessible name; Revoke and Review-and-allow are **text** buttons, and any icon-only control added carries `aria-label` (`src/renderer/CLAUDE.md`, Accessibility checklist).
+   - The confirmation dialog carries an **`AlertDialogDescription`** (`sr-only` acceptable) — **not `DialogDescription`**. The confirmation is an `AlertDialog` (AC4, shape at `IntegrationsPanel.tsx:272-310`, its description at `:280`), and Radix wires `aria-describedby` **per primitive**: a `DialogDescription` inside an `AlertDialogContent` registers with the wrong context and the alert dialog ships with no accessible description at all, satisfying the letter of root `CLAUDE.md`'s rule and none of its purpose. Every control has an accessible name; Revoke and Review-and-allow are **text** buttons, and any icon-only control added carries `aria-label` (`src/renderer/CLAUDE.md`, Accessibility checklist).
    - **Consent state is not conveyed by colour alone.** The state indicator carries a text label, following `LinkedInCaptureConsentRow.tsx:119-131` (a `Badge` whose _content_ is "Allowed"/"Not allowed"). A test asserts the state is recoverable from `textContent` with no class or variant inspection — an assertion on `variant="destructive"` would pass a colour-only implementation.
    - React keys on any list rendered here use stable ids, never indices (root `CLAUDE.md`).
 
@@ -238,7 +238,7 @@ Also: `writeGrant` short-circuits when `source === 'grandfathered'` and a record
 
 - [ ] **Task 3 — Review-and-allow, revoke confirmation, and copy** (AC: 2, 4, 6)
   - [ ] 3.1 Wire Review-and-allow to **62.2's disclosure dialog component**, passing a confirm handler that calls `useConsent().grantConsent(integrationType)` and nothing else. Do **not** use `useConsentGatedConnect`; do **not** set 62.2's pending-grant marker (Fact 8). If 62.2's dialog owns the connect call internally, decouple it here.
-  - [ ] 3.2 Revoke confirmation `AlertDialog` (shape at `IntegrationsPanel.tsx:272-310`), with `DialogDescription`, the three FR39 clauses, and a non-destructive confirm verb.
+  - [ ] 3.2 Revoke confirmation `AlertDialog` (shape at `IntegrationsPanel.tsx:272-310`), with **`AlertDialogDescription`** (`:280` — not `DialogDescription`; Radix wires `aria-describedby` per primitive, AC6), the three FR39 clauses, and a non-destructive confirm verb.
   - [ ] 3.3 New keys in `en.json` **and** `fr.json`. Match the surrounding style — prefer a nested object under `settings.*`, not the flat dotted `settings.manifest.*` form (62.2 Task 2.4). Reuse 62.2's audit-log path wording rather than minting a second phrasing.
   - [ ] 3.4 Copy review against the forbidden-verb list before writing the test, so the assertion is written against copy that already passes for the right reason.
 

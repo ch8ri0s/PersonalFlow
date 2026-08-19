@@ -37,12 +37,20 @@ import type {
 // vi.mock for the Gmail API surface — must be at module-top so the scan code
 // imports the mocked symbols.
 // ---------------------------------------------------------------------------
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: () => false,
-  isAuthError: () => false,
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: () => false,
+    isAuthError: () => false,
+  })
+);
 
 // Pull the mocked symbols *after* vi.mock above so we can program them.
 import {

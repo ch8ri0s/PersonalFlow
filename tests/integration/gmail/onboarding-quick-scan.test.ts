@@ -20,12 +20,22 @@ import type {
 } from '../../../src/plugins/gmail/services/GmailScanService.types';
 
 // ── gmailApiClient mock — synthetic 250-sender corpus ────────────────────────
+//
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
 
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 import {
   fetchMessageList,
@@ -220,17 +230,58 @@ describe('Story 5.12 integration — onboarding quick scan against mocked Gmail 
     expect(mockFetchMessageList.mock.calls.length).toBeLessThan(4);
   });
 
-  it('forwards `since` to gmailApiClient as afterTimestamp', async () => {
-    const sinceIso = '2025-09-01T00:00:00.000Z';
+  it('applies `since` as a client-side window, never as a `q`/afterTimestamp API param', async () => {
+    // `gmail.metadata` forbids `q`, so `fetchMessageList` must never receive
+    // `afterTimestamp` — the window is enforced by `selectMessagesAfter` on
+    // the fetched metadata's `internal_date` instead (see gmailApiClient.ts).
+    const cutoffMs = Date.now() - 1000 * 60 * 60 * 24 * 30 * 6; // 6 months ago
+    const sinceIso = new Date(cutoffMs).toISOString();
 
-    await service.startScan({ since: sinceIso, max_unique_senders: 100 });
-    await waitForFinalProgress(service);
+    vi.resetAllMocks();
+    const insideWindow: GmailMessageMetadata = {
+      id: 'msg-in-window',
+      thread_id: 'thread-in-window',
+      headers: [
+        { name: 'From', value: 'recent@biz.com' },
+        { name: 'To', value: 'me@example.com' },
+      ],
+      internal_date: String(cutoffMs + 1000 * 60 * 60), // 1h after cutoff
+    };
+    const outsideWindow: GmailMessageMetadata = {
+      id: 'msg-out-of-window',
+      thread_id: 'thread-out-of-window',
+      headers: [
+        { name: 'From', value: 'stale@biz.com' },
+        { name: 'To', value: 'me@example.com' },
+      ],
+      internal_date: String(cutoffMs - 1000 * 60 * 60), // 1h before cutoff
+    };
+    wirePagination([insideWindow, outsideWindow]);
+    const isolatedService = new GmailScanService(
+      createMockGmailService() as any,
+      createMockEntityService() as any
+    );
 
-    // All fetchMessageList calls should carry the `since` timestamp.
+    await isolatedService.startScan({
+      since: sinceIso,
+      max_unique_senders: 100,
+    });
+    const final = await waitForFinalProgress(isolatedService);
+    expect(final.status).toBe('completed');
+
+    // No fetchMessageList call ever carried `afterTimestamp` (or `q`).
     const calls = mockFetchMessageList.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     for (const [, opts] of calls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+      expect(opts).not.toHaveProperty('afterTimestamp');
+      expect(opts).not.toHaveProperty('q');
     }
+
+    // The client-side window still excludes the out-of-window message.
+    const contacts = isolatedService.getDiscoveredContacts();
+    expect(contacts.success).toBe(true);
+    const senders = contacts.data!.map((c) => c.email);
+    expect(senders).toContain('recent@biz.com');
+    expect(senders).not.toContain('stale@biz.com');
   });
 });

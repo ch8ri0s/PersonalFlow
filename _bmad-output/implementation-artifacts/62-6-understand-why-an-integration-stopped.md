@@ -78,15 +78,17 @@ Prior instances of the same root cause: issue **#788** (`deleteUserData` deletes
 
 **Fact 7 — Calendar is outside every gate this epic builds.** `GoogleCalendarConnector.ts:398` and `MicrosoftCalendarConnector.ts:382` call `getValidAccessToken` on their **own** `OAuthTokenProvider` interface, never `GmailService`. 62.3 established this and filed it. 62.6 cannot surface a consent refusal for Calendar because no gate ever refuses one — see "What Epic 62 will still not have done".
 
-**Fact 8 — ⚠️ EPIC AMENDMENT: the card cannot express "connected but blocked" today.** `IntegrationStatus` (`src/renderer/src/components/settings/types.ts:9-24`) is:
+**Fact 8 — ⚠️ EPIC AMENDMENT: the card cannot express "connected but blocked" today, and `error` is a dead field that cannot be pressed into service.** `IntegrationStatus` (`src/renderer/src/components/settings/types.ts:9-24`) is:
 
 ```ts
 { connected: boolean; authenticated?: boolean; email?: string; lastSync?: Date; error?: string; … }
 ```
 
-There is **no field for consent-blocked**. The only available slot is `error?: string` — which is exactly where connection failures already land (`useIntegrationStatus.ts:56`, `:92-98`, `:124-130`). The epic's *"the two states are distinguishable at a glance, not merged into one 'not working' presentation"* therefore **requires a new discriminator field**, which the epic does not name.
+There is **no field for consent-blocked**, and the one that looks like a slot is not one. **`error` is never assigned anywhere in the tree.** The four `IntegrationStatus` literals are Gmail (`useIntegrationStatus.ts:92-97`), LinkedIn (`:124-129`), Mac Contacts (`:149-157`) and Calendar (`:170-175`); **none of the four sets `error`**. Every other `error:` in that file is a logger or toast payload inside a `catch` — `:56` is a `logger.debug` payload in `loadMacContactsImportStats`, `:110-112` / `:136-137` / `:160-161` / `:178-179` are the four status loaders' catch blocks. The field's only reader, `buildStatusLine` (`IntegrationCard.tsx:33-42`), is **unreachable while connected**: `if (status.connected) { … return }` (`:33-37`) short-circuits before `if (status.error)` (`:38`). And its message key `common.errorWithMessage` (`:39`) **does not exist** in `en.json` or `fr.json` — verified by grep across both locales — which is how a dead branch stayed dead unnoticed.
 
-This is the trap for this story: an implementation that sets `error` to a consent message satisfies "shows a message" and **fails the thing AC4 exists for**, and no test keying on `error` presence can tell the two apart. AC4 adds `consentBlocked?: boolean` and asserts on that field, not on `error`.
+So the epic's *"the two states are distinguishable at a glance, not merged into one 'not working' presentation"* **requires a new discriminator field**, which the epic does not name.
+
+This is the trap for this story: an implementation that sets `error` to a consent message satisfies "shows a message" and **fails the thing AC4 exists for** — and, because of the short-circuit, would render *nothing at all* on a connected card. AC4 adds `consentBlocked?: boolean` and asserts on that field, not on `error`.
 
 Also relevant: `useIntegrationStatus` is where `OAUTH_REAUTH_REQUIRED` is consumed today (`:407`, a substring match on the **refresh** result). Consent-blocked must not be routed through that path — a re-auth prompt is precisely the wrong remedy when credentials are intact.
 
@@ -108,7 +110,9 @@ Following the affordance from a refused operation reaches 62.5's `IntegrationCon
 
 **AC4 — ⚠️ EPIC AMENDMENT: the card distinguishes connected-but-blocked via a dedicated field (FR34, Epic FR27, Fact 8).**
 `IntegrationStatus` gains `consentBlocked?: boolean`. When consent for a connected integration is revoked, the card reports **connected** and **blocked by consent** as two separate signals.
-*Test:* assert on `consentBlocked`, **not** on `error`. A fixture with `{connected: true, consentBlocked: true}` must render both states; a fixture with `{connected: true, error: 'network'}` must render neither consent copy nor the affordance. Assert also that consent-blocked does **not** route through the `OAUTH_REAUTH_REQUIRED` path (`useIntegrationStatus.ts:407`) — a re-auth prompt is the wrong remedy when credentials are intact.
+*Test:* assert on `consentBlocked`, **not** on `error`. **The positive is the discriminator:** a fixture of `{connected: true, consentBlocked: true}` must render **both** signals *simultaneously* — the connected state **and** the consent-blocked state, each recoverable from `textContent` (AC9). The negative pairs against it: `{connected: true, consentBlocked: false}` renders no consent copy and no affordance.
+⚠️ **Do not use `{connected: true, error: 'network'}` as the negative.** `buildStatusLine` short-circuits on `connected` *before* it reads `error` (`IntegrationCard.tsx:33-42`), and nothing in the tree ever assigns `error` (Fact 8) — so that fixture renders no consent copy **today, before a line of this story is written**. It is a negative that passes by construction and can never go red.
+Assert also that consent-blocked does **not** route through the `OAUTH_REAUTH_REQUIRED` path (`useIntegrationStatus.ts:407`) — a re-auth prompt is the wrong remedy when credentials are intact.
 
 **AC5 — the Apple engine limit is stated, not papered over (Fact 5).**
 The card's Apple consent-blocked state is derived from the **consent record**, not from a refused engine run, because `runEngineOnce` cannot carry a code.

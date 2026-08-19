@@ -35,21 +35,23 @@ Eight verified facts. **Four contradict the epic.**
 
 **Fact 1 — nothing this story surfaces exists yet.** `CONSENT_REQUIRED` and `CONSENT_UNAVAILABLE` appear **nowhere** in `src/`. The only matches are LinkedIn's *lowercase* `consent_required` (`src/plugins/linkedin/server/captureConsentGate.ts:22`, `:25`, `:74`, `:75`) — an HTTP body code the shipped Chrome extension branches on, a different transport that 62.3 deliberately left untouched. Do not unify them; the casing difference is load-bearing.
 
-**Fact 2 — ⚠️ EPIC AMENDMENT: FR36 says "five existing callers"; there are seven.** Verified by full-tree grep for `getValidAccessToken`. Five external consumers of `gmailService.getValidAccessToken`:
+**Fact 2 — ⚠️ EPIC AMENDMENT: FR36's enumeration names a module with no call site and omits the module that has two. Seven call sites, not five.** Verified by full-tree grep for `getValidAccessToken`. Five external consumers of `gmailService.getValidAccessToken`:
 
 | # | Site | Current failure shape |
 |---|---|---|
-| 1 | `src/plugins/gmail/index.ts:66` (inside `GmailHeaderEnvelopeStream`'s `getAccessToken`) | **collapses to `null` — silent** (Fact 3) |
-| 2 | `src/plugins/gmail/services/GmailScanService.ts:432` | `ServiceResult` — code preservable |
-| 3 | `src/plugins/gmail/scanning/GmailScanAdapter.ts:246` | `ServiceResult` — code preservable |
-| 4 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:111` | `{success:false, error:'Failed to get access token'}` — **no `code` field** |
-| 5 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:156` | same as #4 |
+| 1 | `src/plugins/gmail/index.ts:66`, inside `emitHeaders`' injected `getAccessToken` (`:62-70`) | **collapses to `null` — silent** (Fact 3) |
+| 2 | `src/plugins/gmail/services/GmailScanService.ts:432`, inside `private async requireAccessToken` (`:430-437`) | **throws `new Error('Failed to get access token for Gmail API')` (`:434`) — the code is discarded at the throw** |
+| 3 | `src/plugins/gmail/scanning/GmailScanAdapter.ts:246`, inside `private async requireAccessToken` (`:242-253`) | **same shape, same generic message (`:250`) — code discarded at the throw** |
+| 4 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:111` | `{success:false, error:'Failed to get access token'}` (`:116`) — **no `code` field** |
+| 5 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:156` | same as #4 (`:161`) |
 
-Plus the **two internal bypasses 62.3 AC7 closes**, which the epic never counted: `GmailService.ts:143` (`getMessages`) and `:185` (`getContacts`) call `this.oauth.getValidAccessToken` directly and, after 62.3, throw a generic `Error('Failed to get access token')`.
+Plus the **two internal bypasses 62.3 AC7 closes**, which the epic never counted: `GmailService.ts:143` (`getMessages`) and `:185` (`getContacts`) call `this.oauth.getValidAccessToken` directly and throw a generic `Error('Failed to get access token')` (`:145`, `:187`), which each method's own `catch` (`getMessages`' at `:167-176`) flattens to `{success:false, error: <message>}` — **no `code` at either boundary**.
 
 `gmailHandlers.ts:113` matches the grep but is a **comment**, not a caller — do not count it.
 
-**FR36's AC says the audit must be "enumerated rather than sampled".** Its own enumeration is short by two, and the two it omits are the ones 62.3 had to add a gate for. The story's test must pin all seven.
+**The epic's error is coverage and shape, not arithmetic — do not write the amendment as "five → seven".** FR36 (epic `:114`; AC at `:674-677`) names five *modules*: `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailHeaderEnvelopeStream`, `gmail/index.ts`. **`GmailHeaderEnvelopeStream` contains no `getValidAccessToken` call at all** — it receives an injected `getAccessToken: () => Promise<string | null>` (`GmailHeaderEnvelopeStream.ts:58-64`), and the real call is `gmail/index.ts:66`, which the epic already names separately. Meanwhile the module it omits, `GmailService`, holds **two** call sites. By *module* count the story's set is also five (`gmail/index.ts`, `GmailScanService`, `GmailScanAdapter`, `gmailDataHandlers`, `GmailService`); by *call site* the audit is **seven**. So the correction is: the epic points at a module with nothing to fix and misses the one 62.3 had to add a gate for.
+
+**FR36's AC says the audit must be "enumerated rather than sampled".** The story's test must pin all seven call sites.
 
 **Fact 3 — one caller cannot be fixed by surfacing a message.** `src/plugins/gmail/index.ts:63-71`:
 
@@ -74,7 +76,19 @@ Prior instances of the same root cause: issue **#788** (`deleteUserData` deletes
 
 **Fact 5 — the Apple engine path structurally cannot carry a code.** 62.4 established that `runEngineOnce` returns `{ success: boolean; data?: { total } }` — not a `ServiceResult` — and its AC3 logs the code rather than returning it, explicitly telling 62.6 not to expect one. **So "why did it stop" has an honest answer for Gmail and a weaker one for Apple sync**: the card can report consent-blocked from the consent record itself (AC4 reads state, not a refusal code), but a *specific refused engine run* cannot be attributed. AC5 states this limit rather than pretending otherwise.
 
-**Fact 6 — two more code-discarding sites.** `AutoSyncWriteBackDrain.ts:48-52` logs only `{ error: result.error }`, dropping any `code`. `gmailDataHandlers.ts:111`/`:156` return a structured failure with no `code` field at all. **62.4 corrected the failure taxonomy to four distinct shapes, not two** — silent `null`, thrown generic `Error`, `{success:false}` without `code`, and `ServiceResult` with `code` preserved. AC6's audit must classify by shape, because the fix differs per shape.
+**Fact 6 — the failure taxonomy has three shapes, and *none* of them preserves the code.** Re-verified site by site against Fact 2's table:
+
+| Shape | Members | What reaches a consumer |
+|---|---|---|
+| **A — silent `null`** | `gmail/index.ts:66` | nothing at all: an empty stream, no error, no log (Fact 3) |
+| **B — thrown generic `Error`, code discarded at the throw** | `GmailScanService.ts:430-437`, `GmailScanAdapter.ts:242-253`, `GmailService.ts:143-145`, `GmailService.ts:185-187` | a message string; `tokenResult.code` never leaves the `requireAccessToken` frame |
+| **C — `{success:false, error}` with no `code` key** | `gmailDataHandlers.ts:116`, `:161`; also where shape B lands after `GmailService`'s own `catch` | a message string, structurally unable to carry a code |
+
+⚠️ **The "four failure shapes" carried from 62.3 (`62-3-gmail-data-access-requires-consent.md:187`) counted a fourth — "`ServiceResult` with `code` preserved" — that has *zero members*.** Not one caller in the tree preserves the code today. This is load-bearing: it is why Task 4.2 is a refactor at four of its six sites, not a pass-through.
+
+Separately, `AutoSyncWriteBackDrain.ts:48-52` logs only `{ error: result.error }`, dropping any `code`. It is **not** one of AC6's seven sites — it sits on the Apple write-back drain, not on a `getValidAccessToken` path — and no AC covers it (Task 4.3).
+
+AC6's audit must classify by shape, because the fix differs per shape.
 
 **Fact 7 — Calendar is outside every gate this epic builds.** `GoogleCalendarConnector.ts:398` and `MicrosoftCalendarConnector.ts:382` call `getValidAccessToken` on their **own** `OAuthTokenProvider` interface, never `GmailService`. 62.3 established this and filed it. 62.6 cannot surface a consent refusal for Calendar because no gate ever refuses one — see "What Epic 62 will still not have done".
 
@@ -157,10 +171,13 @@ The affordance has an accessible name; consent-blocked state is **not conveyed b
 
 **Task 4 — the FR36 audit (AC6).**
 4.1 Fix `gmail/index.ts:63-71` so a refusal is distinguishable from "not connected" (behaviour change, Fact 3).
-4.2 Preserve the code at `GmailScanService:432`, `GmailScanAdapter:246`, `gmailDataHandlers:111`/`:156`, and the two `GmailService` internal paths.
-4.3 Preserve the code at `AutoSyncWriteBackDrain.ts:48-52`.
+4.2 **Give shapes B and C a way to carry the code — at four of the six sites this is a refactor, not a pass-through (Fact 6).**
+  - **Shape B** — `GmailScanService.requireAccessToken` (`:430-437`), `GmailScanAdapter.requireAccessToken` (`:242-253`), `GmailService.getMessages` (`:143-145`), `GmailService.getContacts` (`:185-187`) — throws a generic `Error` and discards `tokenResult.code` **at the throw**. "Preserve the code here" is not implementable at the throw site alone. Two viable forms, **pick one and name it in the PR**: (i) throw a coded error class carrying `code` as a field and update every consumer of the throw — `GmailScanService`'s scan loop, `GmailScanAdapter.fetchPage`, and `GmailService`'s per-method `catch` blocks, which today flatten any throw into `{success:false, error: message}`; or (ii) convert `requireAccessToken` to return `ServiceResult<string>` and rewrite its callers. (i) is the smaller diff because each `GmailService` method already funnels through one `catch`.
+  - **Shape C** — `gmailDataHandlers.ts:116`, `:161` — returns a structured failure with no `code` key. Add the field and populate it from `tokenResult.code`. This one *is* a pass-through.
+  - 62.3 already assigned this: *"62.6 … owns FR36's caller audit … and the `requireAccessToken` throw that discards the code"* (`62-3-gmail-data-access-requires-consent.md:187`).
+4.3 Preserve the code at `AutoSyncWriteBackDrain.ts:48-52`. ⚠️ **Scope check before starting:** this site is not one of AC6's seven, no AC covers it, and the "preservation" is a `logger.warn` payload with **no user-visible effect** — nothing in this story renders it. Either drop it, or keep it and say in the PR that it is a diagnostic-only change made for consistency with 4.2's shape C.
 4.4 The enumerated seven-site test per AC6.
-4.5 Amend the epic: FR36's caller count five → seven; note the four failure shapes.
+4.5 Amend the epic's FR36 (`:114`) and its 62.6 AC (`:674-677`): the enumeration names `GmailHeaderEnvelopeStream`, which contains **no** `getValidAccessToken` call (the call is `gmail/index.ts:66`, already listed), and omits `GmailService`, which has **two**; the audit is **seven call sites across five modules**, in **three** failure shapes, none of which preserves the code (Facts 2 and 6). **Do not write it as "five → seven"** — by module count both sets are five.
 
 **Task 5 — affordance, a11y, gates (AC3, AC8, AC9, AC10).**
 5.1 Wire the affordance to 62.5's `IntegrationConsentRow`.

@@ -1,0 +1,208 @@
+---
+baseline_commit: 6faaba0eb
+---
+
+# Story 62.6: Understand why an integration stopped
+
+**Epic:** 62 — Consent on activation
+**Status:** ready-for-dev
+**FRs:** FR34, FR35, FR36, FR38, Epic FR27, NFR6, NFR7
+
+As someone whose Gmail or Contacts sync has stopped,
+I want the app to tell me it stopped because of my consent decision and take me to the control that governs it,
+So that I fix the right thing instead of hunting for a broken connection that is not broken.
+
+---
+
+## 🚧 Blocking precondition — 62.6 must not merge before 62.2, 62.3, 62.4 and 62.5
+
+**62.6 is the only story in this epic that produces no enforcement of its own — it surfaces what the other four produce.** Every symbol it renders is created elsewhere:
+
+- **62.3** creates `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` and the Gmail token gate. Without it there is no code to surface (Fact 1).
+- **62.4** propagates those codes through the Apple entrypoints.
+- **62.5** builds the `IntegrationConsentRow` that AC3's affordance must **open**. Without it the affordance has no destination.
+- **62.2** builds the disclosure dialog 62.5's row opens, and fixes `useIntegrationManifest`'s always-`null` defect (Fact 8).
+
+Merging 62.6 first ships translated strings for codes that no code path emits, and an affordance pointing at a component that does not exist. **Order: 62.2 → 62.3 → 62.4 → 62.6, with 62.5 after 62.3.**
+
+> **AC0 (blocking, not a code change):** every criterion below assumes 62.2–62.5 are on `dev`. This is the last story of the epic; it has no standalone value.
+
+---
+
+## Read this before writing any code
+
+Eight verified facts. **Four contradict the epic.**
+
+**Fact 1 — nothing this story surfaces exists yet.** `CONSENT_REQUIRED` and `CONSENT_UNAVAILABLE` appear **nowhere** in `src/`. The only matches are LinkedIn's *lowercase* `consent_required` (`src/plugins/linkedin/server/captureConsentGate.ts:22`, `:25`, `:74`, `:75`) — an HTTP body code the shipped Chrome extension branches on, a different transport that 62.3 deliberately left untouched. Do not unify them; the casing difference is load-bearing.
+
+**Fact 2 — ⚠️ EPIC AMENDMENT: FR36 says "five existing callers"; there are seven.** Verified by full-tree grep for `getValidAccessToken`. Five external consumers of `gmailService.getValidAccessToken`:
+
+| # | Site | Current failure shape |
+|---|---|---|
+| 1 | `src/plugins/gmail/index.ts:66` (inside `GmailHeaderEnvelopeStream`'s `getAccessToken`) | **collapses to `null` — silent** (Fact 3) |
+| 2 | `src/plugins/gmail/services/GmailScanService.ts:432` | `ServiceResult` — code preservable |
+| 3 | `src/plugins/gmail/scanning/GmailScanAdapter.ts:246` | `ServiceResult` — code preservable |
+| 4 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:111` | `{success:false, error:'Failed to get access token'}` — **no `code` field** |
+| 5 | `src/plugins/gmail/handlers/gmailDataHandlers.ts:156` | same as #4 |
+
+Plus the **two internal bypasses 62.3 AC7 closes**, which the epic never counted: `GmailService.ts:143` (`getMessages`) and `:185` (`getContacts`) call `this.oauth.getValidAccessToken` directly and, after 62.3, throw a generic `Error('Failed to get access token')`.
+
+`gmailHandlers.ts:113` matches the grep but is a **comment**, not a caller — do not count it.
+
+**FR36's AC says the audit must be "enumerated rather than sampled".** Its own enumeration is short by two, and the two it omits are the ones 62.3 had to add a gate for. The story's test must pin all seven.
+
+**Fact 3 — one caller cannot be fixed by surfacing a message.** `src/plugins/gmail/index.ts:63-71`:
+
+```ts
+const tokenResult = await gmailService.getValidAccessToken(integrationId);
+return tokenResult.success && tokenResult.data ? tokenResult.data : null;
+```
+
+`iterate` returns immediately on `null`. A consent refusal on this path produces an **empty stream with no error, no log and no signal at all**. There is nothing for the renderer to surface. **This needs a behaviour change, not a message** — the stream must distinguish "not connected" from "refused" and propagate the latter. AC6 covers it; it is the only FR36 caller whose fix is not a code-preservation change.
+
+**Fact 4 — ⚠️ EPIC AMENDMENT: FR38's audit view rests on a live defect, the fourth from one root cause.** `ConsentService.getConsentHistory` (`:333-345`) queries:
+
+```ts
+{ type: 'AuditLog', properties: { event_type: 'consent_change', integration: integrationType } }
+```
+
+**Neither `event_type` nor `integration` is in `EntityQueryBuilder.ALLOWED_JSON_PATHS`.** The allowlist carries `integration_type`, `consent_type`, `granted` (added by 62.1) plus contact/company/settings keys — not these two. Unallowlisted filters are **silently dropped** (`logger.warn` then `continue`), so `getConsentHistory` returns **every `AuditLog` row in the database** — every event type, every integration — and then maps them as consent entries.
+
+Prior instances of the same root cause: issue **#788** (`deleteUserData` deletes every Setting/Preference/Consent via a dropped `user_id`), **#801** (DMA consent expiry), **#802** (session lookup ignoring its token), and the LinkedIn capture fail-open 62.1 closed.
+
+**Decision: this story allowlists `event_type` and `integration`** (Task 1). 62.1 set the precedent and the pattern, including the boolean→1/0 bind fix that SQLite requires. The alternative — narrowing FR38's promise — is not viable because **62.5's revoke copy already points the user at the audit log**, so shipping 62.5 without this leaves a documented destination that displays unrelated audit rows as consent history.
+
+**Fact 5 — the Apple engine path structurally cannot carry a code.** 62.4 established that `runEngineOnce` returns `{ success: boolean; data?: { total } }` — not a `ServiceResult` — and its AC3 logs the code rather than returning it, explicitly telling 62.6 not to expect one. **So "why did it stop" has an honest answer for Gmail and a weaker one for Apple sync**: the card can report consent-blocked from the consent record itself (AC4 reads state, not a refusal code), but a *specific refused engine run* cannot be attributed. AC5 states this limit rather than pretending otherwise.
+
+**Fact 6 — two more code-discarding sites.** `AutoSyncWriteBackDrain.ts:48-52` logs only `{ error: result.error }`, dropping any `code`. `gmailDataHandlers.ts:111`/`:156` return a structured failure with no `code` field at all. **62.4 corrected the failure taxonomy to four distinct shapes, not two** — silent `null`, thrown generic `Error`, `{success:false}` without `code`, and `ServiceResult` with `code` preserved. AC6's audit must classify by shape, because the fix differs per shape.
+
+**Fact 7 — Calendar is outside every gate this epic builds.** `GoogleCalendarConnector.ts:398` and `MicrosoftCalendarConnector.ts:382` call `getValidAccessToken` on their **own** `OAuthTokenProvider` interface, never `GmailService`. 62.3 established this and filed it. 62.6 cannot surface a consent refusal for Calendar because no gate ever refuses one — see "What Epic 62 will still not have done".
+
+**Fact 8 — ⚠️ EPIC AMENDMENT: the card cannot express "connected but blocked" today.** `IntegrationStatus` (`src/renderer/src/components/settings/types.ts:9-24`) is:
+
+```ts
+{ connected: boolean; authenticated?: boolean; email?: string; lastSync?: Date; error?: string; … }
+```
+
+There is **no field for consent-blocked**. The only available slot is `error?: string` — which is exactly where connection failures already land (`useIntegrationStatus.ts:56`, `:92-98`, `:124-130`). The epic's *"the two states are distinguishable at a glance, not merged into one 'not working' presentation"* therefore **requires a new discriminator field**, which the epic does not name.
+
+This is the trap for this story: an implementation that sets `error` to a consent message satisfies "shows a message" and **fails the thing AC4 exists for**, and no test keying on `error` presence can tell the two apart. AC4 adds `consentBlocked?: boolean` and asserts on that field, not on `error`.
+
+Also relevant: `useIntegrationStatus` is where `OAUTH_REAUTH_REQUIRED` is consumed today (`:407`, a substring match on the **refresh** result). Consent-blocked must not be routed through that path — a re-auth prompt is precisely the wrong remedy when credentials are intact.
+
+---
+
+## Acceptance Criteria
+
+**AC1 — `CONSENT_REQUIRED` renders as a consent cause, never as a disconnection (FR34).**
+When the renderer surfaces a failure carrying `CONSENT_REQUIRED`, it shows a message naming consent as the cause, does **not** report the integration as disconnected, and offers an affordance that opens that integration's consent row.
+*Test:* render the surfacing component with a `CONSENT_REQUIRED` failure and assert (a) the consent message renders, (b) **no** disconnected/not-connected copy renders, (c) the affordance is present with an accessible name. **The negative in (b) is the discriminator** — a message that merely mentions consent while the card still says "Not connected" fails FR34's actual promise.
+
+**AC2 — `CONSENT_UNAVAILABLE` is distinct from both other classes (FR35).**
+Its message differs from the `CONSENT_REQUIRED` message **and** from any connection-failure message, so a transient store error is never reported as a decision the user made.
+*Test:* assert the three rendered strings are pairwise distinct **by resolved `en` value**, not by key name. Distinct keys resolving to the same English string would pass a key-level assertion and fail the user.
+
+**AC3 — the affordance opens the consent row and the retry succeeds without restart (FR34).**
+Following the affordance from a refused operation reaches 62.5's `IntegrationConsentRow`; granting from there allows the previously refused operation to be retried without an app restart.
+*Test:* assert the affordance's handler targets the consent row (not the Integrations tab generally), and a `node`-project test that a grant between two gate calls flips the second from refuse to allow — the gate is uncached (62.3 AC8), so this is a real property, not an assumption.
+
+**AC4 — ⚠️ EPIC AMENDMENT: the card distinguishes connected-but-blocked via a dedicated field (FR34, Epic FR27, Fact 8).**
+`IntegrationStatus` gains `consentBlocked?: boolean`. When consent for a connected integration is revoked, the card reports **connected** and **blocked by consent** as two separate signals.
+*Test:* assert on `consentBlocked`, **not** on `error`. A fixture with `{connected: true, consentBlocked: true}` must render both states; a fixture with `{connected: true, error: 'network'}` must render neither consent copy nor the affordance. Assert also that consent-blocked does **not** route through the `OAUTH_REAUTH_REQUIRED` path (`useIntegrationStatus.ts:407`) — a re-auth prompt is the wrong remedy when credentials are intact.
+
+**AC5 — the Apple engine limit is stated, not papered over (Fact 5).**
+The card's Apple consent-blocked state is derived from the **consent record**, not from a refused engine run, because `runEngineOnce` cannot carry a code.
+*Test:* assert the Apple card reaches `consentBlocked: true` from a revoked consent record with no engine run involved. Document in Dev Notes that a specific failed engine run is not attributable, so 62.6 does not silently imply otherwise.
+
+**AC6 — the FR36 audit is enumerated across all seven callers and classified by failure shape (FR36, Facts 2/3/6).**
+Each of the seven sites in Fact 2's table distinguishes the two consent codes from a generic token failure. A caller left collapsing every failure into "not connected" fails this criterion.
+*Test:* a single test that **enumerates all seven sites by name** and asserts each propagates a consent code distinctly from a generic failure. FR36's own wording forbids sampling, so a test covering a subset fails the AC even if green. `gmail/index.ts:66` requires a behaviour change (Fact 3) — assert it now emits a distinguishable refusal rather than an empty stream.
+
+**AC7 — `event_type` and `integration` are allowlisted, and the fix is pinned (FR38, Fact 4).**
+Both keys are added to `ALLOWED_JSON_PATHS`, following 62.1's precedent.
+*Test:* a `node-db` test with real SQLite that seeds `AuditLog` rows for **two** integrations and **two** event types, then asserts `getConsentHistory('gmail')` returns only the gmail consent-change rows. **The fixture must contain rows that the dropped filters would have wrongly included** — otherwise the test passes against the unfixed allowlist. Removing either key from the allowlist must turn this test red.
+
+**AC8 — every string ships with `en` and `fr` parity (NFR6).**
+*Test:* covered by `locale-parity.test.ts`, which runs in the blocking `test:ci:unit` job and checks **leaf keys and plural bases**. Any `_one`/`_other` key needs both locales and a matching base.
+
+**AC9 — accessibility (NFR7).**
+The affordance has an accessible name; consent-blocked state is **not conveyed by colour alone** (a text label or icon-with-name must carry it). Follow `src/renderer/CLAUDE.md`; use the description primitive matching the dialog primitive actually used.
+*Test:* assert the state is recoverable from `textContent`, and assert the affordance's accessible name — mirroring the precedent in `LinkedInCaptureConsentRow.tsx:119-131`.
+
+**AC10 — no new component-size violation.**
+`check:components` is red on `dev` (**56 violations + 13 warnings**) and is in **no** GitHub workflow, so "passes" is unachievable. Capture the **violation** set before and after; it must be identical. Note the gate measures non-empty non-comment **code** lines and warns at 400.
+
+---
+
+## Tasks
+
+**Task 1 — allowlist `event_type` and `integration` (AC7).**
+1.1 Add both to `ALLOWED_JSON_PATHS` in `src/services/kg/query/EntityQueryBuilder.ts`, following 62.1's pattern.
+1.2 Verify the bind path handles the values (62.1 needed a boolean→1/0 fix; these are strings, so confirm no equivalent is required rather than assuming).
+1.3 `node-db` test per AC7, with wrong-integration and wrong-event-type rows present in the fixture.
+
+**Task 2 — surface the two codes (AC1, AC2).**
+2.1 Add `en` + `fr` keys for `CONSENT_REQUIRED`, `CONSENT_UNAVAILABLE` and the affordance label.
+2.2 Map codes to messages at the surfacing boundary; import the constants from 62.3 rather than retyping the literals.
+2.3 Tests per AC1/AC2, asserting resolved `en` values are pairwise distinct.
+
+**Task 3 — card state (AC4, AC5).**
+3.1 Add `consentBlocked?: boolean` to `IntegrationStatus`.
+3.2 Populate it in `useIntegrationStatus` from the consent record; ensure it does not route through `OAUTH_REAUTH_REQUIRED`.
+3.3 Render connected + blocked as two signals; tests per AC4, plus the Apple derivation per AC5.
+
+**Task 4 — the FR36 audit (AC6).**
+4.1 Fix `gmail/index.ts:63-71` so a refusal is distinguishable from "not connected" (behaviour change, Fact 3).
+4.2 Preserve the code at `GmailScanService:432`, `GmailScanAdapter:246`, `gmailDataHandlers:111`/`:156`, and the two `GmailService` internal paths.
+4.3 Preserve the code at `AutoSyncWriteBackDrain.ts:48-52`.
+4.4 The enumerated seven-site test per AC6.
+4.5 Amend the epic: FR36's caller count five → seven; note the four failure shapes.
+
+**Task 5 — affordance, a11y, gates (AC3, AC8, AC9, AC10).**
+5.1 Wire the affordance to 62.5's `IntegrationConsentRow`.
+5.2 Retry-after-grant test per AC3.
+5.3 a11y assertions per AC9.
+5.4 `en`/`fr` parity per AC8.
+5.5 Capture the `check:components` violation set before and after per AC10.
+
+---
+
+## What this story does NOT do
+
+- **It does not gate anything.** All enforcement is 62.3/62.4. 62.6 only surfaces.
+- It does not touch LinkedIn's lowercase `consent_required` HTTP code (Fact 1).
+- It does not attribute a specific failed Apple engine run to consent (Fact 5).
+
+### What Epic 62 will still not have done when 62.6 lands
+
+Recorded honestly, since this is the epic's final story:
+
+1. **Calendar is ungatable by this epic** (Fact 7). `DEFAULT_SCOPES.gmail` names `read_calendar`, so revoking Gmail consent stops mail, leaves calendar running, and the consent record misstates coverage. **Filed; needs its own story.**
+2. **The Apple upload path is ungated.** `AppleSyncConnector.upload` / `deleteRemote` carry neither consent nor `writeBackEnabled` checks, so with write-back **off** a real Apple write remains reachable. FR32's promise is true of the write-back queue and false of the system.
+3. **`macContacts:getStatus` leaks contact data with no gate.** It reaches `bridge.list()` and returns `contactCount` plus the **first three real contact names**, with no consent gate and — unlike `viewContacts` — no dev fence. It ships today.
+4. **The backfill grants read consent from a write toggle.** `consent-backfill.ts:164-168` treats `writeBackEnabled === true` as evidence of `mac_contacts` read consent.
+5. **`source: 'grandfathered'` is accepted over IPC**, and `writeGrant`'s short-circuit is `if (existing && …)`, so on a fresh store a lying renderer can mint `granted: true` plus a `grandfather` audit entry. NFR2 hole.
+6. **`ConflictDetectionService` reads and writes Contacts with neither gate** (main-process-reachable only today).
+
+---
+
+## Dev Notes
+
+- **The epic's most productive failure mode is assertions vacated by test-harness mocks.** 62.5 shipped a central AC whose every specified test passed against a payload the hook never produces. For every test here, ask what it is mocking and whether the mock could hide the defect the test exists to catch.
+- **62.5 fixes `useConsent`'s double transform; `useIntegrationManifest` has the identical defect and is 62.2's to fix.** If any surface here reads the manifest, it depends on 62.2's fix landing.
+- `check:components` measures code lines, not raw lines, and warns at 400. `IntegrationDetailDialog` sits at 386 code lines — 14 below a new warning — so keep new UI in its own file.
+- **Merge collisions:** Tasks 4.5 amends `epic-62-consent-on-activation.md`, which 62.3 and 62.4 also amend — rebase onto their amendments rather than re-adding. `EntityQueryBuilder.ts` is touched by 62.1's landed change and 62.5's Task 4.4 comment edit; the allowlist addition in Task 1.1 must not revert either.
+
+---
+
+## Open Questions
+
+1. **Does allowlisting `event_type` and `integration` widen any other query unexpectedly?** `ALLOWED_JSON_PATHS` is global across entity types, so adding a key enables it for every caller, not just `getConsentHistory`. 62.1's addition of `integration_type`/`consent_type`/`granted` had the same property and was judged safe; this needs the same judgement made explicitly, not assumed.
+2. **FR39's "export or delete" copy for Gmail** (carried from 62.5, still blocking that story's strings): Gmail has no provenance-scoped delete. 62.6's audit-log affordance does not resolve it.
+3. **Should the three surviving Apple leaks (items 2–4 above) be one follow-up story or three?** They share a root theme — the write/read consent boundary is not enforced where the epic assumed — but have different owners.
+
+---
+
+## Change Log
+
+- 2026-08-19 — **Story created.** 10 ACs + blocking AC0 / 5 tasks / 20 subtasks. Eight verified facts, **four contradicting the epic**: FR36's caller count is seven not five (the two omitted are the bypasses 62.3 had to gate); FR38's audit view rests on a dropped-filter defect that makes `getConsentHistory` return every `AuditLog` row in the database, the fourth instance of the root cause behind #788/#801/#802; `IntegrationStatus` has no field able to express "connected but blocked", so the epic's at-a-glance requirement needs a new discriminator; and the Apple engine path cannot carry a code at all, so its consent-blocked state must be derived from the consent record. Decided FR38's gap is fixed here rather than narrowing the promise, because 62.5's revoke copy already points users at the audit log. Recorded the six items Epic 62 will still not have closed when this story lands.

@@ -133,11 +133,11 @@ const config = {
     notarize: !isDevelopment,
 
     // Code signing configuration: exclude pre-signed binaries from re-signing.
-    // onnxruntime-node ships prebuilt dylibs already signed; attempting to re-sign
-    // them fails with errSecInternalComponent. electron-builder's codesign step
-    // skips files matching these patterns, preserving the original signatures.
+    // onnxruntime-node ships prebuilt dylibs and node binaries already signed;
+    // attempting to re-sign them fails with errSecInternalComponent. electron-builder's
+    // codesign step skips files matching these patterns, preserving the original signatures.
     signIgnore: [
-      'node_modules/onnxruntime-node/bin/*/darwin/*/libonnxruntime*.dylib'
+      '.*onnxruntime.*\\.(dylib|node|so)(\\.\\d+)?$'
     ],
 
     // Timestamp server configuration with retry logic

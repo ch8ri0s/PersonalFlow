@@ -221,6 +221,13 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // Also vi.mock()s MacContactsBridge with a different factory than
+            // apple-contacts-writeback-queue.test.ts; the beforeEach re-spies
+            // MacContactsBridge.getInstance() to work around the shared
+            // registry, but under a full-suite run order the write-back
+            // queue drain still intermittently sees a stale bridge and
+            // reports every entry failed — see node-db-isolated below.
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +248,7 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

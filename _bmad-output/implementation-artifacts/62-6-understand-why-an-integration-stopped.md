@@ -145,8 +145,10 @@ Also relevant: `useIntegrationStatus` is where `OAUTH_REAUTH_REQUIRED` is consum
 **The negative in (b) is the discriminator, and it can only fail if the subject is the card.** The concrete way FR34's promise gets broken is an implementation that treats a refusal as a disconnection — clearing the status (`clearStatusFor`, used by `disconnectIntegration` at `useIntegrationStatus.ts:372`) or otherwise flipping `connected` to `false` — which drops the card into the not-connected branch (`IntegrationCard.tsx:249-260`) and renders exactly that string.
 
 **AC2 — `CONSENT_UNAVAILABLE` is distinct from both other classes (FR35).**
-Its message differs from the `CONSENT_REQUIRED` message **and** from any connection-failure message, so a transient store error is never reported as a decision the user made.
-*Test:* assert the three rendered strings are pairwise distinct **by resolved `en` value**, not by key name. Distinct keys resolving to the same English string would pass a key-level assertion and fail the user.
+Its message differs from the `CONSENT_REQUIRED` message **and** from the connection-failure message, so a transient store error is never reported as a decision the user made.
+**Name the third string — "any connection-failure message" is unbounded and untestable.** The pinned third string is **`companies.integrationConnectionFailed`** ("Connection failed", `en.json:815`), the key `useIntegrationStatus` already uses for a failed connect (`:309`, `:329`). Pin a fourth alongside it: **`companies.notConnectedTo`** (`en.json:782`), the card's disconnected copy and the string AC1(b) forbids.
+⚠️ **Do not pin `common.errorWithMessage`.** It is referenced at `IntegrationCard.tsx:39` but **exists in neither `en.json` nor `fr.json`** — verified by grep — on a branch unreachable while connected (Fact 8). A missing key resolves to its own name, so any comparison against it is meaningless.
+*Test:* assert the four resolved `en` values — `CONSENT_REQUIRED`'s message, `CONSENT_UNAVAILABLE`'s message, `companies.integrationConnectionFailed`, `companies.notConnectedTo` — are **pairwise distinct by value**, read from `en.json`, never by key name. Distinct keys resolving to the same English string would pass a key-level assertion and fail the user.
 
 **AC3 — the affordance opens the consent row, and the card reflects the grant without a restart (FR34).**
 Following the affordance from a refused operation reaches 62.5's `IntegrationConsentRow`; granting from there allows the previously refused operation to be retried without an app restart.
@@ -164,7 +166,11 @@ Assert also that consent-blocked does **not** route through the `OAUTH_REAUTH_RE
 
 **AC5 — the Apple engine limit is stated, not papered over (Fact 5).**
 The card's Apple consent-blocked state is derived from the **consent record**, not from a refused engine run, because `runEngineOnce` cannot carry a code.
-*Test:* assert the Apple card reaches `consentBlocked: true` from a revoked consent record with no engine run involved. Document in Dev Notes that a specific failed engine run is not attributable, so 62.6 does not silently imply otherwise.
+*Test — and it must not be vacatable by its own mock* (Dev Notes: the epic's most productive failure mode). Asserting that the Apple card reaches `consentBlocked: true` from a revoked consent record proves nothing if `useConsent` is mocked to hand back that record: the test then shows only that the component reads the prop it was given, and stays green against a hook that never produces it — exactly how 62.5's central AC was vacated. Two acceptable forms, **pick one and say which in the PR**:
+- **(i) Preferred — pin against a real read.** A `node-db` test that revokes `mac_contacts` through a real `ConsentService` and asserts the derivation *input* (`getConsent('mac_contacts')` → `granted: false` with `revoked_at` stamped), plus a renderer test covering the mapping from that record to `consentBlocked`. Both sides of the seam are then covered.
+- **(ii) Label it insurance.** Keep the mocked renderer test, and say in the test title that it does **not** prove the hook produces the record — 62.5 AC5's convention for an assertion that cannot currently fail. Do not present it as proof of AC5.
+
+Document in Dev Notes that a specific failed engine run is not attributable, so 62.6 does not silently imply otherwise.
 
 **AC6 — the FR36 audit is enumerated across all seven callers and classified by failure shape (FR36, Facts 2/3/6).**
 Each of the seven sites in Fact 2's table distinguishes the two consent codes from a generic token failure. A caller left collapsing every failure into "not connected" fails this criterion.

@@ -121,6 +121,8 @@ const config = {
     ],
 
     // Conditional signing configuration
+    // NOTE: identity is set to specific cert hash for electron-builder's signing phase.
+    // The custom afterSign hook handles additional signing and verification.
     identity: isDevelopment ? null : appleSigningIdentity,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
@@ -167,12 +169,18 @@ const config = {
       }
     ],
 
-    // Code signing configuration: exclude pre-signed binaries from re-signing.
-    // onnxruntime-node ships prebuilt dylibs already signed; attempting to re-sign
-    // them fails with errSecInternalComponent. electron-builder's codesign step
-    // skips files matching these patterns, preserving the original signatures.
+    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
+    // Electron frameworks, helper processes, and native modules are pre-signed.
+    // Resources like images can't be signed. Attempting to re-sign fails with
+    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
     signIgnore: [
-      '/node_modules/onnxruntime-node/bin/**/*.dylib'
+      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
+      '.*\\.framework.*',     // Frameworks (pre-signed)
+      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
+      '.*\\.so(\\.\\d+)?$',   // Shared objects including versioned (.so.1, etc)
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files (non-signable)
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource/config files
     ],
 
     // Extra resources (non-ASAR) bundled into Contents/Resources

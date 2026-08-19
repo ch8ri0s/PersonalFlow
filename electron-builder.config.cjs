@@ -13,6 +13,13 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Apple signing identity: use specific certificate hash for security.
+// In CI, CSC_LINK imports the certificate which must match this identity.
+// APPLE_SIGNING_IDENTITY env var can override for CI if needed (e.g., alternate certificate).
+const appleSigningIdentity = isCI && process.env.APPLE_SIGNING_IDENTITY
+  ? process.env.APPLE_SIGNING_IDENTITY
+  : '5EC2F2A9AF173C732225949823EADCCC0563E30E'; // Developer ID Application: Olivier Schaer
+
 // Timestamp server with fallback options
 const timestampServers = [
   'http://timestamp.apple.com/ts01',
@@ -119,10 +126,9 @@ const config = {
     ],
 
     // Conditional signing configuration
-    // NOTE: identity is set to null to disable electron-builder's automatic signing.
-    // The custom afterSign hook handles all code signing to properly manage
-    // the pre-signed Electron framework without conflicts.
-    identity: null,
+    // NOTE: identity is set to specific cert hash for electron-builder's signing phase.
+    // The custom afterSign hook handles additional signing and verification.
+    identity: isDevelopment ? null : appleSigningIdentity,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 
@@ -133,12 +139,18 @@ const config = {
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Code signing configuration: exclude pre-signed binaries from re-signing.
-    // onnxruntime-node ships prebuilt dylibs and node binaries already signed;
-    // attempting to re-sign them fails with errSecInternalComponent. electron-builder's
-    // codesign step skips files matching these patterns, preserving the original signatures.
+    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
+    // Electron frameworks, helper processes, and native modules are pre-signed.
+    // Resources like images can't be signed. Attempting to re-sign fails with
+    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
     signIgnore: [
-      '.*onnxruntime.*\\.(dylib|node|so)(\\.\\d+)?$'
+      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
+      '.*\\.framework.*',     // Frameworks (pre-signed)
+      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
+      '.*\\.so(\\.\\d+)?$',   // Shared objects including versioned (.so.1, etc)
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files (non-signable)
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource/config files
     ],
 
     // Timestamp server configuration with retry logic
@@ -171,6 +183,20 @@ const config = {
         to: 'Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release',
         filter: ['*.node']
       }
+    ],
+
+    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
+    // Electron frameworks, helper processes, and native modules are pre-signed.
+    // Resources like images can't be signed. Attempting to re-sign fails with
+    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
+    signIgnore: [
+      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
+      '.*\\.framework.*',     // Frameworks (pre-signed)
+      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
+      '.*\\.so(\\.\\d+)?$',   // Shared objects including versioned (.so.1, etc)
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files (non-signable)
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource/config files
     ],
 
     // Extra resources (non-ASAR) bundled into Contents/Resources

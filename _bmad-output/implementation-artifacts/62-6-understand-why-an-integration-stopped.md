@@ -31,7 +31,7 @@ Merging 62.6 first ships translated strings for codes that no code path emits, a
 
 ## Read this before writing any code
 
-Eight verified facts. **Four contradict the epic.**
+Nine verified facts. **Three amend the epic** (Facts 2, 8, 9); Facts 4, 5 and 7 record limits the epic assumed away.
 
 **Fact 1 — nothing this story surfaces exists yet.** `CONSENT_REQUIRED` and `CONSENT_UNAVAILABLE` appear **nowhere** in `src/`. The only matches are LinkedIn's *lowercase* `consent_required` (`src/plugins/linkedin/server/captureConsentGate.ts:22`, `:25`, `:74`, `:75`) — an HTTP body code the shipped Chrome extension branches on, a different transport that 62.3 deliberately left untouched. Do not unify them; the casing difference is load-bearing.
 
@@ -114,6 +114,13 @@ This is the trap for this story: an implementation that sets `error` to a consen
 
 Also relevant: `useIntegrationStatus` is where `OAUTH_REAUTH_REQUIRED` is consumed today (`:407`, a substring match on the **refresh** result). Consent-blocked must not be routed through that path — a re-auth prompt is precisely the wrong remedy when credentials are intact.
 
+**Fact 9 — ⚠️ EPIC AMENDMENT: adding the field is not enough — the connected card has no state slot, and the obvious place for the affordance is invalid HTML.** The epic's *"the card reports the integration as connected but blocked by consent … distinguishable at a glance"* (`:679-682`) assumes a rendering target that does not exist. Verified in `src/renderer/src/components/settings/panels/IntegrationCard.tsx`:
+
+- **Every connected integration is routed out of the card body.** `:237-246` — `if (status.connected) { return <ConnectedIntegrationButton … /> }`. So AC4's `consentBlocked` field is necessary and **not sufficient**: `ConnectedIntegrationButton` must change too, and the story named no edit to it.
+- **Its root is a `<button>`** (`:129-134`: `type="button"`, `onClick={() => onViewDetails(service)}`, `aria-label` = "View details: {name}"), containing a **hardcoded** `<Badge>{tSettings('connected')}</Badge>` (`:141-143`) — no condition, no variant input. There is no state for a discriminator to vary.
+- **The one prop that looks like a slot is dead code.** `consentLine` (prop `:105`, computed `:232-235`) is non-null only for `id === 'macContacts'`, and renders only in the `else` branch at `:180-182`; but `macContactsStatusLine` is **always** truthy for `macContacts` (`buildMacContactsStatusLine` returns a string on every path, `:44-66`), so the `then` branch at `:145-172` always wins. **`consentLine` is rendered nowhere.** Do not reach for it as the slot.
+- **⚠️ Putting AC3's affordance inside that card nests interactive content inside a `<button>`** — invalid HTML, a nested-interactive a11y violation, and a click-target ambiguity (the outer button opens the detail dialog). Two acceptable resolutions, **decide and state which**: render the affordance as a **sibling of** `ConnectedIntegrationButton` inside the card container (the root `<button>` stops being the whole card), or treat the whole card's existing click as the affordance for the blocked state and add no new control. **Do not nest a button or link inside `ConnectedIntegrationButton`'s root.** AC9 carries the assertion.
+
 ---
 
 ## Acceptance Criteria
@@ -126,15 +133,19 @@ When the renderer surfaces a failure carrying `CONSENT_REQUIRED`, it shows a mes
 Its message differs from the `CONSENT_REQUIRED` message **and** from any connection-failure message, so a transient store error is never reported as a decision the user made.
 *Test:* assert the three rendered strings are pairwise distinct **by resolved `en` value**, not by key name. Distinct keys resolving to the same English string would pass a key-level assertion and fail the user.
 
-**AC3 — the affordance opens the consent row and the retry succeeds without restart (FR34).**
+**AC3 — the affordance opens the consent row, and the card reflects the grant without a restart (FR34).**
 Following the affordance from a refused operation reaches 62.5's `IntegrationConsentRow`; granting from there allows the previously refused operation to be retried without an app restart.
-*Test:* assert the affordance's handler targets the consent row (not the Integrations tab generally), and a `node`-project test that a grant between two gate calls flips the second from refuse to allow — the gate is uncached (62.3 AC8), so this is a real property, not an assumption.
+**Placement is constrained (Fact 9).** The affordance must **not** be nested inside `ConnectedIntegrationButton`'s root `<button>` (`IntegrationCard.tsx:129-134`). Render it as a sibling within the card container, or let the card's existing click serve as the affordance for the blocked state — decide, and say which in the PR.
+*Test — assert the two properties that are new here, and label the one that is not.*
+- **New (this is what makes AC3 pass):** the affordance's handler targets **that integration's** consent row — not the Integrations tab generally, not the detail dialog's root — and after a grant the card's state refreshes through `loadAllStatuses` (`useIntegrationStatus.ts:184-196`), i.e. the card re-polls rather than waiting for a remount.
+- **Not new — do not present it as this story's discriminator.** "A grant between two gate calls flips the second from refuse to allow" is **62.3 AC8's** uncached property, already asserted there on one gate instance in both directions. A `node`-project repeat here is acceptable as a regression pin; name it as one in the test title so a reviewer does not read it as new coverage.
 
 **AC4 — ⚠️ EPIC AMENDMENT: the card distinguishes connected-but-blocked via a dedicated field (FR34, Epic FR27, Fact 8).**
 `IntegrationStatus` gains `consentBlocked?: boolean`. When consent for a connected integration is revoked, the card reports **connected** and **blocked by consent** as two separate signals.
 *Test:* assert on `consentBlocked`, **not** on `error`. **The positive is the discriminator:** a fixture of `{connected: true, consentBlocked: true}` must render **both** signals *simultaneously* — the connected state **and** the consent-blocked state, each recoverable from `textContent` (AC9). The negative pairs against it: `{connected: true, consentBlocked: false}` renders no consent copy and no affordance.
 ⚠️ **Do not use `{connected: true, error: 'network'}` as the negative.** `buildStatusLine` short-circuits on `connected` *before* it reads `error` (`IntegrationCard.tsx:33-42`), and nothing in the tree ever assigns `error` (Fact 8) — so that fixture renders no consent copy **today, before a line of this story is written**. It is a negative that passes by construction and can never go red.
 Assert also that consent-blocked does **not** route through the `OAUTH_REAUTH_REQUIRED` path (`useIntegrationStatus.ts:407`) — a re-auth prompt is the wrong remedy when credentials are intact.
+**The field alone renders nothing — the change must land in the component connected integrations are actually routed into (Fact 9).** `IntegrationCard.tsx:237-246` sends every connected integration to `ConnectedIntegrationButton`, whose "Connected" `Badge` is hardcoded (`:141-143`) and whose `consentLine` prop is unreachable (`:180-182` sits in a branch `macContacts` never takes). A diff that adds `consentBlocked?: boolean` to the type and populates it in the hook, without editing `ConnectedIntegrationButton`, renders nothing at all — so the positive fixture above must be asserted by **mounting `IntegrationCard`**, not by inspecting the status object.
 
 **AC5 — the Apple engine limit is stated, not papered over (Fact 5).**
 The card's Apple consent-blocked state is derived from the **consent record**, not from a refused engine run, because `runEngineOnce` cannot carry a code.
@@ -162,8 +173,10 @@ Both keys are added to `ALLOWED_JSON_PATHS`, following 62.1's precedent.
 *Test:* covered by `locale-parity.test.ts`, which runs in the blocking `test:ci:unit` job and checks **leaf keys and plural bases**. Any `_one`/`_other` key needs both locales and a matching base.
 
 **AC9 — accessibility (NFR7).**
-The affordance has an accessible name; consent-blocked state is **not conveyed by colour alone** (a text label or icon-with-name must carry it). Follow `src/renderer/CLAUDE.md`; use the description primitive matching the dialog primitive actually used.
-*Test:* assert the state is recoverable from `textContent`, and assert the affordance's accessible name — mirroring the precedent in `LinkedInCaptureConsentRow.tsx:119-131`.
+The affordance has an accessible name; consent-blocked state is **not conveyed by colour alone** — a **text label** must carry it. Follow `src/renderer/CLAUDE.md`; use the description primitive matching the dialog primitive actually used.
+**The nested-interactive hazard is asserted, not assumed (Fact 9).** `ConnectedIntegrationButton`'s root is a `<button>` (`IntegrationCard.tsx:129-134`); an affordance rendered inside it is invalid HTML and a nested-interactive violation, and the outer button already owns the click (`onViewDetails`).
+*Test:* (a) the state is recoverable from `textContent`, with no class or variant inspection — an assertion on `variant="destructive"` would pass a colour-only implementation; (b) the affordance's accessible name; (c) **no interactive element — `button`, `a[href]`, `[role="button"]`, or form control — is a descendant of the card's root `<button>`.**
+**Get the precedent right: it is a text label, not an icon.** `LinkedInCaptureConsentRow.tsx:119-131` is a `Badge` whose **content** is the state string (`consentAllowed` / `consentNotAllowed`, `:128-130`); its `ShieldCheck` / `ShieldOff` icons are `aria-hidden="true"` (`:124`, `:126`) and carry nothing to assistive tech. "Icon with an accessible name" is **not** what that component does — do not copy it that way.
 
 **AC10 — no new component-size violation.**
 `check:components` is red on `dev` (**56 violations + 13 warnings**) and is in **no** GitHub workflow, so "passes" is unachievable. Capture the **violation** set before and after; it must be identical. Note the gate measures non-empty non-comment **code** lines and warns at 400.
@@ -185,8 +198,8 @@ The affordance has an accessible name; consent-blocked state is **not conveyed b
 
 **Task 3 — card state (AC4, AC5).**
 3.1 Add `consentBlocked?: boolean` to `IntegrationStatus`.
-3.2 Populate it in `useIntegrationStatus` from the consent record; ensure it does not route through `OAUTH_REAUTH_REQUIRED`.
-3.3 Render connected + blocked as two signals; tests per AC4, plus the Apple derivation per AC5.
+3.2 Populate `consentBlocked` in `useIntegrationStatus`'s four status literals (`:92-97`, `:124-129`, `:149-157`, `:170-175`) — **and name the data source**: the consent record, read through `useConsent()` (`src/renderer/src/hooks/useConsent.ts`), the only renderer read that separates *absent* from *revoked* (62.5 Fact 2; `privacyClient.hasConsent` is a boolean and `PrivacyOperations` exposes no `getConsent`). ⚠️ **`useConsent` carries a double-transform defect that 62.5 fixes** (62.5 Fact 1 / AC1: `transformConsent` reads snake_case keys off an already-camelCased payload, so every record arrives with `integrationType` and `revokedAt` `undefined`). Routing through it before 62.5 is on `dev` inherits that defect and pins `consentBlocked` to `false` forever — AC0. Do **not** work around it by adding a second consent read. Ensure the value does not route through `OAUTH_REAUTH_REQUIRED` (`:407`).
+3.3 Render connected + blocked as two signals **inside `ConnectedIntegrationButton`** (`IntegrationCard.tsx:101-193`) — the component every connected integration is routed into (`:237-246`), whose "Connected" `Badge` is hardcoded at `:141-143` and whose `consentLine` prop is unreachable (Fact 9). Put the affordance **outside** the root `<button>` (`:129-134`), per AC3 and AC9. Tests per AC4 (mounting `IntegrationCard`, not inspecting the status object), plus the Apple derivation per AC5.
 
 **Task 4 — the FR36 audit (AC6).**
 4.1 Fix `gmail/index.ts:63-71` so a refusal is distinguishable from "not connected" (behaviour change, Fact 3).

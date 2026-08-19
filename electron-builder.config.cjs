@@ -89,6 +89,9 @@ const config = {
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
 
+  // Custom macOS signing that handles pre-signed Electron framework
+  afterSign: isCI ? undefined : './scripts/sign-macos-app.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',

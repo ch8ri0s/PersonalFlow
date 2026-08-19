@@ -70,6 +70,11 @@ import {
   ensureMigratedContactListCacheTable,
 } from '../../helpers/facade-factory';
 import { KG_SCHEMA } from '../../setup/testSchema';
+import {
+  runConsentBackfill,
+  CONSENT_BACKFILL_SEAL_KEY,
+} from '../../../src/electron/initialization/consent-backfill';
+import { getExtensionCaptureConsent } from '../../../src/plugins/linkedin/extensionCaptureConsent';
 
 import { up as upAppleSyncState } from '../../../src/database/migrations/20251004120000-create-apple-sync-state-table';
 import { up as upWriteBackQueue } from '../../../src/database/migrations/20260309000000-create-write-back-queue-table';
@@ -472,5 +477,160 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       .get(contactId) as { status: string; processed_at: string | null };
     expect(row.status).toBe('completed');
     expect(row.processed_at).not.toBeNull();
+  });
+
+  // ==================== Story 62.1 ======================================
+  //
+  // Real SQLite, real EntityServiceFacade, real SettingsService — the layer
+  // where the ALLOWED_JSON_PATHS defect lived. A hand-rolled entity double
+  // cannot reproduce any of this.
+
+  describe('Story 62.1 — per-integration Consent lookup', () => {
+    it('reads the gmail record even when a mac_contacts record is newer', async () => {
+      const consentService = makeConsentService();
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.grantConsent('mac_contacts');
+
+      const fresh = makeConsentService();
+      const gmail = await fresh.getConsent('gmail');
+      expect(gmail.success).toBe(true);
+      expect(gmail.data).toMatchObject({
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['read_emails'],
+      });
+
+      const mac = await fresh.getConsent('mac_contacts');
+      expect(mac.data).toMatchObject({
+        integration_type: 'mac_contacts',
+        scopes: ['read_contacts', 'write_contacts'],
+      });
+
+      // Revoking one must not report the other as revoked.
+      await consentService.revokeConsent('mac_contacts');
+      const gmailAfter = await makeConsentService().hasConsent('gmail');
+      expect(gmailAfter.data).toBe(true);
+    });
+
+    it('does NOT open the LinkedIn extension capture gate (the fail-open this story closes)', async () => {
+      // A mac_contacts consent used to satisfy getExtensionCaptureConsent,
+      // whose hardcoded granted:true is the sole authorisation for the
+      // extension's local HTTP capture routes.
+      await makeConsentService().grantConsent('mac_contacts');
+
+      await expect(
+        getExtensionCaptureConsent(entityService as any)
+      ).resolves.toBeNull();
+    });
+  });
+
+  describe('Story 62.1 — end-to-end grandfathering over real SQLite', () => {
+    const backfillDeps = () => ({
+      entityService: entityService as any,
+      settingsService: settingsService as any,
+      consentService: makeConsentService() as any,
+    });
+
+    async function seedConnectedGmail(): Promise<void> {
+      const created = await entityService.createEntity('Integration', {
+        provider: 'gmail',
+        status: 'connected',
+      });
+      expect(created.success).toBe(true);
+    }
+
+    it('grandfathers both integrations, seals, and audits them as grandfathered', async () => {
+      await seedConnectedGmail();
+      await setWriteBackEnabled(true);
+
+      await runConsentBackfill(backfillDeps());
+
+      const fresh = makeConsentService();
+      const gmail = await fresh.getConsent('gmail');
+      expect(gmail.data).toMatchObject({
+        integration_type: 'gmail',
+        granted: true,
+        source: 'grandfathered',
+      });
+      const mac = await fresh.getConsent('mac_contacts');
+      expect(mac.data).toMatchObject({
+        integration_type: 'mac_contacts',
+        granted: true,
+        source: 'grandfathered',
+      });
+
+      const seal = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
+      expect(seal.success).toBe(true);
+      expect(seal.data).toBe(true);
+
+      // AC14 — the audit entry says grandfather, not grant.
+      //
+      // Asserted against the persisted AuditLog rows, NOT through
+      // getConsentHistory: that method filters on `event_type` + `integration`,
+      // neither of which is allowlisted in ALLOWED_JSON_PATHS (Story 62.1 adds
+      // only the three Consent discriminators), so it still returns every
+      // AuditLog row regardless of integration. Pre-existing, out of scope, and
+      // exactly the verification trap the story warned about.
+      const auditRows = db
+        .prepare(
+          `SELECT properties FROM entities WHERE type = 'AuditLog' AND is_current = 1`
+        )
+        .all() as Array<{ properties: string }>;
+      const auditEntries = auditRows.map((row) => JSON.parse(row.properties));
+      const byIntegration = new Map(
+        auditEntries.map((entry) => [
+          entry.integration,
+          JSON.parse(entry.metadata_json).action,
+        ])
+      );
+      expect(byIntegration.get('gmail')).toBe('grandfather');
+      expect(byIntegration.get('mac_contacts')).toBe('grandfather');
+      expect(auditEntries).toHaveLength(2);
+    });
+
+    it('grandfathers an unconnected user into nothing, and still seals', async () => {
+      await runConsentBackfill(backfillDeps());
+
+      const fresh = makeConsentService();
+      expect((await fresh.getConsent('gmail')).data!.granted).toBe(false);
+      expect((await fresh.getConsent('mac_contacts')).data!.granted).toBe(
+        false
+      );
+
+      const consentRows = db
+        .prepare(
+          `SELECT COUNT(*) as count FROM entities WHERE type = 'Consent'`
+        )
+        .get() as { count: number };
+      expect(consentRows.count).toBe(0);
+
+      const seal = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
+      expect(seal.data).toBe(true);
+    });
+
+    it('is a no-op on the second run, and never downgrades a user grant', async () => {
+      await seedConnectedGmail();
+      // The user genuinely granted gmail before the backfill ever ran.
+      const granted = await makeConsentService().grantConsent('gmail', [
+        'read_emails',
+      ]);
+      expect(granted.data!.source).toBe('user_granted');
+
+      await runConsentBackfill(backfillDeps());
+      await runConsentBackfill(backfillDeps());
+
+      const rows = db
+        .prepare(
+          `SELECT properties FROM entities WHERE type = 'Consent' AND is_current = 1`
+        )
+        .all() as Array<{ properties: string }>;
+      expect(rows).toHaveLength(1);
+      expect(JSON.parse(rows[0].properties)).toMatchObject({
+        integration_type: 'gmail',
+        source: 'user_granted',
+        scopes: ['read_emails'],
+      });
+    });
   });
 });

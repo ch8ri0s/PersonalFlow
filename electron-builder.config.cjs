@@ -89,6 +89,11 @@ const config = {
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
 
+  // Custom macOS signing that handles pre-signed Electron framework.
+  // Runs INSTEAD of electron-builder's automatic signing (identity is set to null above).
+  // Handles validation of Electron framework and re-signing with proper flags.
+  afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',
@@ -134,8 +139,19 @@ const config = {
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Code signing configuration with improved timestamp handling
-    signIgnore: [],
+    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
+    // Electron frameworks, helper processes, and native modules are pre-signed.
+    // Resources like images can't be signed. Attempting to re-sign fails with
+    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
+    signIgnore: [
+      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
+      '.*\\.framework.*',     // Frameworks (pre-signed)
+      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
+      '.*\\.so(\\.\\d+)?$',   // Shared objects including versioned (.so.1, etc)
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files (non-signable)
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource/config files
+    ],
 
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,

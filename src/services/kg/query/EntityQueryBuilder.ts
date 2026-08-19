@@ -59,6 +59,17 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // silently dropped and every synced event matched the first Meeting row.
     'externalId',
     'calendarAccountId',
+    // Story 62.1 — Consent discriminators. `Consent` is two stores wearing one
+    // entity type: ConsentService keys on `integration_type`, five other
+    // production paths (gmailOAuthEntities, extensionCaptureConsent,
+    // dmaConsent, LinkedInService, OpikService) key on `consent_type`. Absent
+    // here, every Consent lookup read across ALL Consent rows of ALL purposes
+    // and took the newest — so `getExtensionCaptureConsent`, the sole
+    // authorisation for the LinkedIn extension's local HTTP capture routes,
+    // returned its hardcoded `granted: true` for any Consent row at all.
+    'integration_type',
+    'consent_type',
+    'granted',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([
@@ -173,7 +184,6 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
-  // eslint-disable-next-line sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
   private buildWhereClause(filters: EntityQueryFilter): {
     sql: string;
     params: any[];
@@ -195,28 +205,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
       }
     }
 
-    if (filters.properties) {
-      for (const [key, value] of Object.entries(filters.properties)) {
-        if (!this.validateJsonPath(key)) {
-          // A dropped filter widens the result set — callers relying on it
-          // (e.g. calendar meeting dedup) would silently match wrong rows.
-          logger.warn(
-            `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
-          );
-          continue;
-        }
-
-        if (value === null) {
-          conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
-        } else if (typeof value === 'string' && value.includes('%')) {
-          conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
-          params.push(value);
-        } else {
-          conditions.push(`json_extract(properties, '$.${key}') = ?`);
-          params.push(value);
-        }
-      }
-    }
+    this.appendPropertyConditions(filters, conditions, params);
 
     if (filters.created_after) {
       conditions.push('created_at >= ?');
@@ -244,6 +233,50 @@ export class EntityQueryBuilder extends BaseServiceDB {
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     return { sql, params };
+  }
+
+  /**
+   * Append the `properties` JSON filters. Extracted from buildWhereClause to
+   * keep that method inside the complexity budget.
+   *
+   * Keys outside ALLOWED_JSON_PATHS are dropped with a warning — a dropped
+   * filter WIDENS the result set, so callers relying on it silently match the
+   * wrong rows (calendar meeting dedup, and every `Consent` lookup before
+   * Story 62.1 allowlisted the consent discriminators).
+   */
+  private appendPropertyConditions(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.properties) return;
+
+    for (const [key, value] of Object.entries(filters.properties)) {
+      if (!this.validateJsonPath(key)) {
+        logger.warn(
+          `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
+        );
+        continue;
+      }
+
+      if (value === null) {
+        conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
+        continue;
+      }
+
+      if (typeof value === 'string' && value.includes('%')) {
+        conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
+        params.push(value);
+        continue;
+      }
+
+      conditions.push(`json_extract(properties, '$.${key}') = ?`);
+      // SQLite cannot bind a JS boolean, and `json_extract` surfaces JSON
+      // `true`/`false` as integer 1/0 — so booleans (e.g. the Consent
+      // `granted` flag) must be bound as integers or the query throws at
+      // bind time.
+      params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
+    }
   }
 
   /**

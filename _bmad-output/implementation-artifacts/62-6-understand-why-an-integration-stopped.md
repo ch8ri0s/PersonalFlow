@@ -133,9 +133,16 @@ Also relevant: `useIntegrationStatus` is where `OAUTH_REAUTH_REQUIRED` is consum
 
 ## Acceptance Criteria
 
-**AC1 — `CONSENT_REQUIRED` renders as a consent cause, never as a disconnection (FR34).**
-When the renderer surfaces a failure carrying `CONSENT_REQUIRED`, it shows a message naming consent as the cause, does **not** report the integration as disconnected, and offers an affordance that opens that integration's consent row.
-*Test:* render the surfacing component with a `CONSENT_REQUIRED` failure and assert (a) the consent message renders, (b) **no** disconnected/not-connected copy renders, (c) the affordance is present with an accessible name. **The negative in (b) is the discriminator** — a message that merely mentions consent while the card still says "Not connected" fails FR34's actual promise.
+**AC1 — `CONSENT_REQUIRED` renders as a consent cause *on the integration card*, never as a disconnection (FR34).**
+**The surfacing component is `IntegrationCard`** (`src/renderer/src/components/settings/panels/IntegrationCard.tsx`, rendered from `IntegrationsPanel`). When its integration has been refused with `CONSENT_REQUIRED`, the card shows a message naming consent as the cause, does **not** report the integration as disconnected, and offers an affordance opening that integration's consent row.
+
+⚠️ **Naming the component is load-bearing, because clause (b) is otherwise vacuous.** The only live failure surfaces in `useIntegrationStatus` today are three `toast.error` calls (`:348` connect, `:381` disconnect, `:419` refresh). A toast **never contains "Not connected"** — that string is `companies.notConnectedTo` (`en.json:782`), rendered by `buildStatusLine` at `IntegrationCard.tsx:41`, a **different component**. Asserted against a toast, "no not-connected copy renders" passes trivially against every implementation, including the wrong ones.
+
+*Test:* **mount `IntegrationCard`** — not a toast, not the hook in isolation — with a **connected** integration refused by `CONSENT_REQUIRED`, and assert:
+(a) the consent message renders on the card;
+(b) the card renders **no** disconnected copy — specifically not `companies.notConnectedTo` (`en.json:782`) — asserted on the card's rendered text;
+(c) the affordance is present with an accessible name (AC9).
+**The negative in (b) is the discriminator, and it can only fail if the subject is the card.** The concrete way FR34's promise gets broken is an implementation that treats a refusal as a disconnection — clearing the status (`clearStatusFor`, used by `disconnectIntegration` at `useIntegrationStatus.ts:372`) or otherwise flipping `connected` to `false` — which drops the card into the not-connected branch (`IntegrationCard.tsx:249-260`) and renders exactly that string.
 
 **AC2 — `CONSENT_UNAVAILABLE` is distinct from both other classes (FR35).**
 Its message differs from the `CONSENT_REQUIRED` message **and** from any connection-failure message, so a transient store error is never reported as a decision the user made.

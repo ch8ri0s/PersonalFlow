@@ -53,14 +53,22 @@ Plus the **two internal bypasses 62.3 AC7 closes**, which the epic never counted
 
 **FR36's AC says the audit must be "enumerated rather than sampled".** The story's test must pin all seven call sites.
 
-**Fact 3 — one caller cannot be fixed by surfacing a message.** `src/plugins/gmail/index.ts:63-71`:
+**Fact 3 — one caller cannot be fixed by surfacing a message, and fixing it reaches the plugin boundary.** `src/plugins/gmail/index.ts:62-70` (call at `:66`, return at `:67-69`):
 
 ```ts
 const tokenResult = await gmailService.getValidAccessToken(integrationId);
 return tokenResult.success && tokenResult.data ? tokenResult.data : null;
 ```
 
-`iterate` returns immediately on `null`. A consent refusal on this path produces an **empty stream with no error, no log and no signal at all**. There is nothing for the renderer to surface. **This needs a behaviour change, not a message** — the stream must distinguish "not connected" from "refused" and propagate the latter. AC6 covers it; it is the only FR36 caller whose fix is not a code-preservation change.
+`GmailHeaderEnvelopeStream.iterate` returns immediately on `null` — `:82-86`, `if (!token) return; // not connected — yield nothing, raise nothing`. A consent refusal on this path produces an **empty stream with no error, no log and no signal at all**. **This needs a behaviour change, not a message.**
+
+**⚠️ Blast radius — none of it named in the first draft.** The `null` is not a local choice; it is the declared type of the injected dependency, `getAccessToken: () => Promise<string | null>` (`GmailHeaderEnvelopeStream.ts:58-64`). Distinguishing "refused" from "not connected" reaches:
+
+- `GmailHeaderStreamDeps.getAccessToken` (`:58-64`) and `iterate`'s early return (`:82-86`);
+- possibly `IEmailHeaderEmittingPlugin.emitHeaders()` (`src/plugins/core/types.ts:348-350`) — the **plugin-boundary pure-type file**, which is enforced free of runtime declarations (its type guard lives apart, at `src/plugins/core/emailHeaderEmitter.ts:15-18`);
+- the sole consumer, `runGmail` (`src/electron/handlers/migrated/emailTagWorkflowHandlers.ts:93-103`), which calls `entry.plugin.emitHeaders(...)` at `:101` and hands the iterable straight to `runner.run`.
+
+**And the refusal it would emit has nowhere to be rendered.** That path's only surfacing channel is the email-tag workflow's IPC result — **not** the Integrations card. So a code emitted here reaches nothing AC1 renders. AC6 scopes this explicitly rather than leaving a signal with no consumer.
 
 **Fact 4 — the audit log the epic points users at rests on a live defect, the fourth from one root cause. ⚠️ This is *not* FR38.** FR38 (epic `:119`) is the **connect** success confirmation and belongs to 62.2 (`:466-470`); it is not an audit view and it is not this story's. What makes the defect this story's business is that **62.5's revoke copy already points the user at the audit log** (62.5 AC4, FR39's third clause) and 62.3/62.4/62.5 all deferred the fix here — see the decision below.
 
@@ -154,6 +162,8 @@ The card's Apple consent-blocked state is derived from the **consent record**, n
 **AC6 — the FR36 audit is enumerated across all seven callers and classified by failure shape (FR36, Facts 2/3/6).**
 Each of the seven sites in Fact 2's table distinguishes the two consent codes from a generic token failure. A caller left collapsing every failure into "not connected" fails this criterion.
 *Test:* a single test that **enumerates all seven sites by name** and asserts each propagates a consent code distinctly from a generic failure. FR36's own wording forbids sampling, so a test covering a subset fails the AC even if green. `gmail/index.ts:66` requires a behaviour change (Fact 3) — assert it now emits a distinguishable refusal rather than an empty stream.
+**Scope decision for site #1, stated rather than left implicit (Fact 3).** The refusal `gmail/index.ts:66` would emit surfaces only through the email-tag workflow's IPC result; **there is no route from it to the Integrations card AC1 renders.** This AC therefore requires the signal to be **emitted and observable at the plugin boundary** — a test that `emitHeaders` propagates a distinguishable refusal instead of silently yielding nothing — and **explicitly does not require it to be rendered anywhere**. Rendering it belongs with whoever owns the email-tag workflow's failure surface; say so in the PR rather than leaving AC1 looking unmet for this site.
+**The blast radius is part of this AC, not a surprise found during implementation** — Task 4.1 enumerates it, including the `src/plugins/core/types.ts` purity constraint.
 
 **AC7 — ⚠️ EPIC AMENDMENT (scope *addition*): `event_type` and `integration` are allowlisted, and the fix is pinned (Fact 4).**
 **The amendment label is for the addition, not for a defect in the epic.** No epic criterion asks for this: FR38 is 62.2's connect confirmation (`epic:119`, AC at `:466-470`), and the epic's 62.6 section (`:655-691`) says nothing about the audit log. This is also the story's **only** change that is not a surfacing change — it edits a main-process query builder. Justification in Fact 4; scope reconciled in "What this story does NOT do".
@@ -202,7 +212,7 @@ The affordance has an accessible name; consent-blocked state is **not conveyed b
 3.3 Render connected + blocked as two signals **inside `ConnectedIntegrationButton`** (`IntegrationCard.tsx:101-193`) — the component every connected integration is routed into (`:237-246`), whose "Connected" `Badge` is hardcoded at `:141-143` and whose `consentLine` prop is unreachable (Fact 9). Put the affordance **outside** the root `<button>` (`:129-134`), per AC3 and AC9. Tests per AC4 (mounting `IntegrationCard`, not inspecting the status object), plus the Apple derivation per AC5.
 
 **Task 4 — the FR36 audit (AC6).**
-4.1 Fix `gmail/index.ts:63-71` so a refusal is distinguishable from "not connected" (behaviour change, Fact 3).
+4.1 **Behaviour change at `gmail/index.ts:62-70` so a refusal is distinguishable from "not connected" (Fact 3) — scope the blast radius before touching anything.** The `null` is the *declared type* of the injected dep, so the change reaches at minimum `GmailHeaderStreamDeps.getAccessToken` (`GmailHeaderEnvelopeStream.ts:58-64`) and `iterate`'s early return (`:82-86`); possibly `IEmailHeaderEmittingPlugin.emitHeaders` (`src/plugins/core/types.ts:348-350`) — ⚠️ **a pure-type file enforced free of runtime declarations**, guard at `emailHeaderEmitter.ts:15-18`; and the sole consumer `runGmail` (`emailTagWorkflowHandlers.ts:93-103`, call at `:101`). **Prefer the smallest form that leaves `types.ts` untouched** — widen only `GmailHeaderStreamDeps.getAccessToken` and have `iterate` raise. If `emitHeaders`' signature must change, say so in the PR and re-run `check:circular` and the plugin-boundary lint. Per AC6, the emitted refusal is **not** required to be rendered.
 4.2 **Give shapes B and C a way to carry the code — at four of the six sites this is a refactor, not a pass-through (Fact 6).**
   - **Shape B** — `GmailScanService.requireAccessToken` (`:430-437`), `GmailScanAdapter.requireAccessToken` (`:242-253`), `GmailService.getMessages` (`:143-145`), `GmailService.getContacts` (`:185-187`) — throws a generic `Error` and discards `tokenResult.code` **at the throw**. "Preserve the code here" is not implementable at the throw site alone. Two viable forms, **pick one and name it in the PR**: (i) throw a coded error class carrying `code` as a field and update every consumer of the throw — `GmailScanService`'s scan loop, `GmailScanAdapter.fetchPage`, and `GmailService`'s per-method `catch` blocks, which today flatten any throw into `{success:false, error: message}`; or (ii) convert `requireAccessToken` to return `ServiceResult<string>` and rewrite its callers. (i) is the smaller diff because each `GmailService` method already funnels through one `catch`.
   - **Shape C** — `gmailDataHandlers.ts:116`, `:161` — returns a structured failure with no `code` key. Add the field and populate it from `tokenResult.code`. This one *is* a pass-through.

@@ -221,6 +221,17 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // apple-contacts-sync-flow.test.ts imports AppleContactsSyncService
+            // (and transitively AppleContactsWriteBack.ts -> MacContactsBridge)
+            // WITHOUT mocking MacContactsBridge, caching the real class into the
+            // shared isolate:false module registry. consent-revoke-gate.test.ts's
+            // later vi.mock()/vi.spyOn() for that same path then intermittently
+            // fails to retroactively intercept the reference already closed over
+            // by the cached AppleContactsWriteBack.ts, so bridge.getById() calls
+            // the real (native-helper-less) implementation and resolves to null —
+            // a flaky "Apple contact not found" failure. Same class of bug as the
+            // gmail carve-out above; isolated for a fresh module graph.
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -240,6 +251,7 @@ export default defineConfig({
           sequence: { groupOrder: 3 },
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
           ],
         },

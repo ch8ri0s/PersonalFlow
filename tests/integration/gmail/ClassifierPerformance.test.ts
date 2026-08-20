@@ -37,12 +37,25 @@ import type {
 // vi.mock for the Gmail API surface — must be at module-top so the scan code
 // imports the mocked symbols.
 // ---------------------------------------------------------------------------
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: () => false,
-  isAuthError: () => false,
-}));
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => {
+    // Keep `selectMessagesAfter` real — the cutoff-window filtering it
+    // implements runs inside the code path under test, not something this
+    // suite wants to fake.
+    const actual =
+      await importOriginal<
+        typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+      >();
+    return {
+      ...actual,
+      fetchMessageList: vi.fn(),
+      fetchBatchMetadata: vi.fn(),
+      isRateLimitError: () => false,
+      isAuthError: () => false,
+    };
+  }
+);
 
 // Pull the mocked symbols *after* vi.mock above so we can program them.
 import {

@@ -117,8 +117,20 @@ describe('ExtensionIntentSocketServer', () => {
   let socketPath: string;
   let server: ExtensionIntentSocketServer;
   let execute: ReturnType<typeof vi.fn>;
+  let originalPlatform: NodeJS.Platform;
 
   beforeEach(async () => {
+    // start() is a no-op off macOS (Epic 64 is a macOS-only bridge), but the
+    // framing/JSON-RPC behaviour this suite drives isn't platform-specific —
+    // stub `darwin` so the suite runs on any CI/dev OS.
+    originalPlatform = process.platform;
+    if (originalPlatform !== 'darwin') {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        configurable: true,
+      });
+    }
+
     directory = mkdtempSync(join(tmpdir(), 'pf-sock-'));
     socketPath = join(directory, 'electron.sock');
     execute = vi
@@ -142,6 +154,10 @@ describe('ExtensionIntentSocketServer', () => {
   afterEach(async () => {
     await server.stop();
     rmSync(directory, { recursive: true, force: true });
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      configurable: true,
+    });
   });
 
   it('creates the socket file and reports itself as listening', () => {

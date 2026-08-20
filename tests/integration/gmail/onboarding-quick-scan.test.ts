@@ -21,11 +21,24 @@ import type {
 
 // ── gmailApiClient mock — synthetic 250-sender corpus ────────────────────────
 
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => {
+    // Keep `selectMessagesAfter` / `isAuthError` real — the cutoff-window
+    // filtering and 401 detection they implement are exercised by this
+    // suite, not something it wants to fake.
+    const actual =
+      await importOriginal<
+        typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+      >();
+    return {
+      ...actual,
+      fetchMessageList: vi.fn(),
+      fetchBatchMetadata: vi.fn(),
+      isRateLimitError: vi.fn().mockReturnValue(false),
+    };
+  }
+);
 
 import {
   fetchMessageList,
@@ -220,17 +233,20 @@ describe('Story 5.12 integration — onboarding quick scan against mocked Gmail 
     expect(mockFetchMessageList.mock.calls.length).toBeLessThan(4);
   });
 
-  it('forwards `since` to gmailApiClient as afterTimestamp', async () => {
+  it('never forwards `since` as a raw API filter (gmail.metadata forbids `q=after:`)', async () => {
     const sinceIso = '2025-09-01T00:00:00.000Z';
 
     await service.startScan({ since: sinceIso, max_unique_senders: 100 });
     await waitForFinalProgress(service);
 
-    // All fetchMessageList calls should carry the `since` timestamp.
+    // The `gmail.metadata` scope rejects the `q` search parameter outright,
+    // so the incremental window must never leave the process as a raw API
+    // filter — it's applied client-side via `selectMessagesAfter` instead.
     const calls = mockFetchMessageList.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     for (const [, opts] of calls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+      expect(opts).not.toHaveProperty('q');
+      expect(opts).not.toHaveProperty('afterTimestamp');
     }
   });
 });

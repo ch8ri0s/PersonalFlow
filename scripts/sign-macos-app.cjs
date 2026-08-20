@@ -52,9 +52,14 @@ function resignApp(appPath, options) {
     '--force',
     '--deep',
     '--preserve-metadata=identifier,entitlements,requirements',
-    '--timestamp', timestamp || 'http://timestamp.apple.com/ts01',
     '--options', 'runtime',
   ];
+
+  // Only add timestamp for CI builds (where network is available)
+  // Local builds skip timestamping since they're not notarized
+  if (timestamp && process.env.CI === 'true') {
+    args.splice(4, 0, '--timestamp', timestamp);
+  }
 
   if (entitlements && fs.existsSync(entitlements)) {
     args.push('--entitlements', entitlements);

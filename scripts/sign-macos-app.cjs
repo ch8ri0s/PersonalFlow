@@ -168,7 +168,7 @@ async function sign(context) {
 }
 
 // Export for electron-builder hook
-module.exports = { sign };
+module.exports = sign;
 
 // Allow direct invocation for testing
 if (require.main === module) {

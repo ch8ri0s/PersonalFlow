@@ -37,17 +37,37 @@ Binary output: `.build/debug/personalflowbroker` or `.build/release/personalflow
 
 ## Running
 
-Broker must know the team-prefixed App Group ID. Provide it via:
+**Required configuration:**
+- Team-prefixed App Group ID (for socket path)
+
+**Optional configuration:**
+- Electron bundle ID (for app wakeup; defaults to `com.personalflow.crm`)
+
+### Provide App Group ID via:
 - `--group-id TEAMID.com.personalflow.crm.group` flag, or
 - `PERSONALFLOW_APP_GROUP_ID` environment variable, or
 - `PERSONALFLOW_TEAM_ID` environment variable (auto-suffixed with the base group ID)
 
+### Provide Electron bundle ID via:
+- `--electron-bundle-id com.example.myapp` flag, or
+- `PERSONALFLOW_ELECTRON_BUNDLE_ID` environment variable
+
+### Examples:
+
 ```bash
-# Production: launched by launchd with the group ID in the plist
+# Production: launched by launchd with configuration in the plist
 personalflowbroker --group-id AB12CD34EF.com.personalflow.crm.group
 
-# Development: set the team ID
+# Development: set team ID, use default Electron bundle ID
 PERSONALFLOW_TEAM_ID=AB12CD34EF ./personalflowbroker
+
+# App with custom bundle ID (renamed version, reskin, etc.)
+PERSONALFLOW_TEAM_ID=AB12CD34EF PERSONALFLOW_ELECTRON_BUNDLE_ID=com.example.myapp ./personalflowbroker
+
+# Or via flags
+personalflowbroker \
+  --group-id AB12CD34EF.com.personalflow.crm.group \
+  --electron-bundle-id com.example.myapp
 
 # Register/unregister with launchd (SMAppService)
 ./personalflowbroker --register --group-id AB12CD34EF.com.personalflow.crm.group

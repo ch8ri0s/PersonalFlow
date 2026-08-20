@@ -144,6 +144,51 @@ Target: ≥80% coverage on critical paths (socket, JSON-RPC, queue, IPC).
 - No authentication/signing of responses: Electron socket must be in a trusted directory
 - No rate limiting on socket connections; DoS possible if backlog (32) is exhausted
 
+## Diagnostics & Observability
+
+### Plist Validation
+
+The broker validates the launchd plist structure before attempting registration:
+- Checks file exists and is readable
+- Validates required keys: `Label`, `ProgramArguments`, `RunAtLoad`
+- Confirms `Label` matches `com.personalflow.broker`
+- Ensures `RunAtLoad` is `true`
+
+Failed validation produces clear error messages instead of cryptic `SMAppService` failures.
+
+### Queue Metrics
+
+Monitor queue health via the `ping` response:
+
+```bash
+# Send ping request
+echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.sock
+
+# Response includes queue metrics
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "status": "pong",
+    "broker_version": "1.0.0",
+    "queue_depth": 12,
+    "queue_metrics": {
+      "total_enqueued": 42,        // Total intents queued since startup
+      "total_overflows": 2,        // Times queue rejected intent (full)
+      "peak_depth": 87,            // Highest queue depth observed
+      "total_drains": 5            // Times queue was fully processed
+    }
+  }
+}
+```
+
+**Interpretation:**
+- High `total_overflows` → extensions overload broker; Electron too slow
+- Rising `queue_depth` → Electron unavailable or unresponsive
+- `total_drains < total_enqueued` → queue accumulates over time (Electron not keeping up)
+
+---
+
 ## Known Limitations
 
 - **Team prefix validation is not enforced at runtime** — mismatch between Electron and broker causes silent socket setup failures

@@ -304,6 +304,11 @@ public final class ElectronBridge: @unchecked Sendable {
 
     public var queueDepth: Int { queue.count }
 
+    /// Returns metrics snapshot for observability.
+    public func queueMetrics() -> QueueMetricsSnapshot {
+        queue.metricsSnapshot()
+    }
+
     /// Forwards one request, applying the offline/timeout/overflow policy from
     /// the epic's I/O matrix.
     public func forward(_ request: JSONRPCRequest) -> ForwardOutcome {
@@ -393,6 +398,7 @@ public final class ElectronBridge: @unchecked Sendable {
         do {
             try queue.enqueue(intent)
         } catch {
+            queue.recordOverflow()
             logger.error("Intent queue overflow; rejecting \(intent.method.rawValue)")
             return .rejected(
                 .failure(

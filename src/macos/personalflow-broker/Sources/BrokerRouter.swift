@@ -35,12 +35,19 @@ public final class BrokerRouter: IntentRouting {
         }
 
         guard method.requiresElectron else {
+            let metrics = bridge.queueMetrics()
             return .success(
                 id: request.id,
                 result: .object([
                     "status": .string("pong"),
                     "broker_version": .string(version),
-                    "queue_depth": .number(Double(bridge.queueDepth)),
+                    "queue_depth": .number(Double(metrics.currentDepth)),
+                    "queue_metrics": .object([
+                        "total_enqueued": .number(Double(metrics.totalEnqueued)),
+                        "total_overflows": .number(Double(metrics.totalOverflows)),
+                        "peak_depth": .number(Double(metrics.peakDepth)),
+                        "total_drains": .number(Double(metrics.totalDrains)),
+                    ]),
                 ])
             )
         }

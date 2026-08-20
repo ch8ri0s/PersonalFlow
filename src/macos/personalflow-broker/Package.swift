@@ -22,6 +22,7 @@ let brokerCoreSources = [
     "IntentQueue.swift",
     "JSONRPC.swift",
     "LaunchAgentRegistration.swift",
+    "QueueMetrics.swift",
     "SocketServer.swift",
 ]
 

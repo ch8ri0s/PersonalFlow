@@ -22,6 +22,8 @@ import {
   errorCodeFor,
   JSON_RPC_ERRORS,
 } from '../../../../src/electron/main/ExtensionIntentSocketServer';
+import type { ExtensionIntentHandlerServices } from '../../../../src/electron/handlers/migrated/extension-intent-services.types';
+import type { ServiceResult } from '../../../../src/utils/ServiceResultBuilder';
 
 // The shared setup mocks `fs` globally (existsSync → false, mkdirSync → no-op).
 // This suite binds a real socket in a real directory, so it needs the real
@@ -119,10 +121,15 @@ describe('ExtensionIntentSocketServer', () => {
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'pf-sock-'));
     socketPath = join(directory, 'electron.sock');
-    execute = vi.fn().mockResolvedValue({
-      success: true,
-      data: { contact_id: 'c-1', is_new: true },
-    });
+    execute = vi
+      .fn<
+        [services: ExtensionIntentHandlerServices, params: unknown],
+        Promise<ServiceResult<Record<string, unknown>>>
+      >()
+      .mockResolvedValue({
+        success: true,
+        data: { contact_id: 'c-1', is_new: true },
+      });
     server = new ExtensionIntentSocketServer({
       socketPath,
       services: {} as never,
@@ -155,7 +162,7 @@ describe('ExtensionIntentSocketServer', () => {
     const restarted = new ExtensionIntentSocketServer({
       socketPath,
       services: {} as never,
-      execute,
+      execute: execute as any,
     });
     await server.stop();
     // Simulate the crash case: file present, nothing listening.
@@ -364,7 +371,7 @@ describe('ExtensionIntentSocketServer', () => {
     const linuxServer = new ExtensionIntentSocketServer({
       socketPath: join(directory, 'linux.sock'),
       services: {} as never,
-      execute,
+      execute: execute as any,
     });
 
     await expect(linuxServer.start()).resolves.toBe(false);

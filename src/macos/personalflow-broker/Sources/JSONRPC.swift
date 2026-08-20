@@ -86,6 +86,12 @@ public enum JSONRPCID: Codable, Equatable, Hashable, Sendable {
         if let value = try? container.decode(Int.self) {
             self = .number(value)
         } else if let value = try? container.decode(Double.self) {
+            guard value.isFinite else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "JSON-RPC id must be a finite number (not NaN or Infinity)"
+                )
+            }
             self = .number(Int(value))
         } else if let value = try? container.decode(String.self) {
             self = .string(value)

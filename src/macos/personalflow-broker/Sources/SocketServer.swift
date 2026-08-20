@@ -140,7 +140,12 @@ public final class SocketServer: @unchecked Sendable {
 
         // Owner-only: the App Group container is per-user, and nothing outside
         // this user's extensions has any business sending intents.
-        chmod(socketPath, 0o600)
+        if chmod(socketPath, 0o600) != 0 {
+            let code = errno
+            logger.warning(
+                "Failed to set socket permissions to 0o600: \(String(cString: strerror(code)))"
+            )
+        }
 
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: acceptQueue)
         source.setEventHandler { [weak self] in self?.acceptPendingConnections() }

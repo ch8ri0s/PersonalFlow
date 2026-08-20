@@ -64,6 +64,7 @@ import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
+import { registerExtensionIntentHandlers } from './migrated/kg-extension-intent';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
 import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
@@ -101,6 +102,34 @@ function registerAndLog(
   registerFn(factory, services);
   const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
   logger.info(`  ✓ ${name}: ${handlerCount} channels registered`);
+}
+
+/**
+ * Epic 64 — macOS extension intents arriving from personalFlowBroker.
+ *
+ * The same execution path is also driven directly (no IPC) by
+ * `ExtensionIntentSocketServer`, since a launchd agent has no `ipcRenderer`.
+ */
+function registerMacosExtensionHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  // `log_interaction` writes an observation; null before the DB is ready, the
+  // same boot-time gating used for the entity handler's observation repo.
+  const observationRepository = services.db
+    ? new ObservationRepository(services.db)
+    : null;
+  registerAndLog(
+    'macOS extension intent handlers',
+    factory,
+    (f, s) =>
+      registerExtensionIntentHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        observationRepository,
+      }),
+    services
+  );
 }
 
 /**
@@ -329,6 +358,7 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  registerMacosExtensionHandlers(factory, services);
   // Story 55.4 — the Gmail tag pass also records per-contact email
   // interactions when the interaction store is available (null before the DB
   // is ready, matching the sharedFieldPinRepo boot-time gating above).

@@ -261,6 +261,7 @@ plans/
 
 # Swift build artifacts
 native/mac/ContactsHelper/.build/
+src/macos/personalflow-broker/.build/
 
 # Office temp files
 ~$*.pptx

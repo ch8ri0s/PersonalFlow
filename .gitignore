@@ -301,3 +301,4 @@ tests/e2e-extension/.build/
 .bmad-loop/policy.toml
 _bmad/config.user.yaml
 _bmad/render/
+*.cer

@@ -113,12 +113,20 @@ class BrokerClient {
 }
 
 describe('ExtensionIntentSocketServer', () => {
+  // The socket only binds on macOS (see start()'s platform gate); the suite
+  // otherwise drives it against a real socket, so it needs to look like
+  // macOS regardless of the host this runs on.
+  const originalPlatform = process.platform;
   let directory: string;
   let socketPath: string;
   let server: ExtensionIntentSocketServer;
   let execute: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
+    Object.defineProperty(process, 'platform', {
+      value: 'darwin',
+      configurable: true,
+    });
     directory = mkdtempSync(join(tmpdir(), 'pf-sock-'));
     socketPath = join(directory, 'electron.sock');
     execute = vi
@@ -142,6 +150,10 @@ describe('ExtensionIntentSocketServer', () => {
   afterEach(async () => {
     await server.stop();
     rmSync(directory, { recursive: true, force: true });
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      configurable: true,
+    });
   });
 
   it('creates the socket file and reports itself as listening', () => {
@@ -228,7 +240,12 @@ describe('ExtensionIntentSocketServer', () => {
   it('answers an unknown method with -32601 without executing anything', async () => {
     const client = await BrokerClient.connect(socketPath);
 
-    client.send({ jsonrpc: '2.0', method: 'kg:entity:delete', params: {}, id: 3 });
+    client.send({
+      jsonrpc: '2.0',
+      method: 'kg:entity:delete',
+      params: {},
+      id: 3,
+    });
     const response = await client.receive();
 
     expect(response.error?.code).toBe(JSON_RPC_ERRORS.METHOD_NOT_FOUND);

@@ -21,18 +21,34 @@ import type {
 
 // ── gmailApiClient mock — synthetic 250-sender corpus ────────────────────────
 
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+      >();
+    return {
+      ...actual,
+      fetchMessageList: vi.fn(),
+      fetchBatchMetadata: vi.fn(),
+      isRateLimitError: vi.fn().mockReturnValue(false),
+      // Real filtering logic, spied so tests can assert the `since` cutoff
+      // reaches it — `gmail.metadata` forbids a server-side `q=after:`
+      // filter, so this client-side pass is where `since` actually applies.
+      selectMessagesAfter: vi.fn(actual.selectMessagesAfter),
+    };
+  }
+);
 
 import {
   fetchMessageList,
   fetchBatchMetadata,
+  selectMessagesAfter,
 } from '../../../src/plugins/gmail/services/gmailApiClient';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
+const mockSelectMessagesAfter = vi.mocked(selectMessagesAfter);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -226,11 +242,14 @@ describe('Story 5.12 integration — onboarding quick scan against mocked Gmail 
     await service.startScan({ since: sinceIso, max_unique_senders: 100 });
     await waitForFinalProgress(service);
 
-    // All fetchMessageList calls should carry the `since` timestamp.
-    const calls = mockFetchMessageList.mock.calls;
+    // `gmail.metadata` forbids a server-side `q=after:` filter (see
+    // gmailApiClient.fetchMessageList), so `since` is applied client-side by
+    // selectMessagesAfter against each page's metadata instead — every call
+    // should carry the same cutoff through.
+    const calls = mockSelectMessagesAfter.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
-    for (const [, opts] of calls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+    for (const [, afterTimestamp] of calls) {
+      expect(afterTimestamp).toBe(sinceIso);
     }
   });
 });

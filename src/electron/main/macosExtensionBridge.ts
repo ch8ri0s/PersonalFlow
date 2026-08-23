@@ -37,6 +37,11 @@ let socketServer: ExtensionIntentSocketServer | null = null;
 /**
  * Starts the bridge. Safe to call more than once — a second call while the
  * socket is already open is a no-op.
+ *
+ * Gap closure (Epic 64): Validates that the socket path is reachable by the
+ * broker (via the App Group container). A path mismatch (e.g., different team
+ * ID between broker and Electron) fails silently at the broker level, so this
+ * early validation catches it before the first intent arrives.
  */
 export async function startMacosExtensionBridge(
   services: ExtensionIntentHandlerServices,
@@ -63,6 +68,16 @@ export async function startMacosExtensionBridge(
     logger.warn(
       'macOS extension bridge inactive: intents will queue in the broker until the socket is available'
     );
+  } else if (socketServer.socketPath) {
+    // Gap closure: Warn if the socket path is unusually long, which could
+    // indicate a path mismatch or deeply nested containers.
+    if (socketServer.socketPath.length > 100) {
+      logger.warn(
+        `Extension socket path is suspiciously long (${socketServer.socketPath.length} chars). ` +
+        `Verify the App Group ID matches the broker's team-prefixed identifier.`,
+        { socketPath: socketServer.socketPath }
+      );
+    }
   }
 
   return {

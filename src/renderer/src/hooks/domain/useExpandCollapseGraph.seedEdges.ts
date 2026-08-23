@@ -200,91 +200,20 @@ export function dedupeCurrentOverPastEmployment(
  * seed. Dropping Companies from the Tag-mode seed therefore kills `works_at`
  * for free — but `knows` / `colleagues` / `reports_to` are contact↔contact,
  * i.e. seed-to-seed, and would otherwise survive into Tag mode.
+ *
+ * Relation type alone would NOT keep entity types out either:
+ * `TagNormalizationService.normalizeEntityTags` writes genuine `tagged_with`
+ * edges off `properties.tags` for ANY entity type, so a tagged Company
+ * carries a `tagged_with` edge that would pass this allowlist. Story 61.2's
+ * "only Contact and Tag nodes render" guarantee is upheld by seeding alone —
+ * Tag mode fetches only Contacts and Tags, and with expansion retired
+ * (61.6a) nothing can pull a non-seed entity into the graph afterwards.
  */
 export const MODE_RELATION_ALLOWLIST: Partial<
   Record<GraphNodeMode, readonly string[]>
 > = {
   tagLinked: ['tagged_with'],
 };
-
-/**
- * Entity types a mode is allowed to render. Absent = no restriction.
- *
- * Relation type alone is NOT enough: `tagged_with` is written by
- * `TagNormalizationService.normalizeEntityTags`, which reads `properties.tags`
- * off ANY entity — so a tagged Company carries a genuine `tagged_with` edge and
- * would pass the relation allowlist. It never appears as a Tag-mode *seed*
- * (only Contacts and Tags are fetched), but expanding a tag hub would pull it
- * in, and the declutter policy's (`applyMinConnectionsFilter`) Company-hiding
- * step only touches
- * `isSeed` nodes — so nothing downstream would hide it. AC1 says only Contact
- * and Tag nodes render.
- */
-export const MODE_ENTITY_ALLOWLIST: Partial<
-  Record<GraphNodeMode, readonly string[]>
-> = {
-  tagLinked: ['Contact', 'Tag'],
-};
-
-/** Minimal shape of an expansion edge — matches `NetworkEdge`. */
-interface ModeFilterEdge {
-  from: string;
-  to: string;
-  relationType: string;
-}
-
-/**
- * Predicate deciding whether an expansion may pull `neighborId` into the graph
- * (Story 61.2). In Tag mode the graph is contacts + tag hubs joined by
- * `tagged_with` only, so clicking a contact must not drag its employer in as a
- * Company node. Modes with no allowlist admit every neighbour.
- *
- * The allowed-neighbour set is built in ONE pass over `edges` rather than
- * re-scanning them per candidate: a well-connected contact's 2-hop network
- * returns hundreds of nodes and thousands of edges, and the per-candidate scan
- * this replaces was O(nodes × edges) on the main thread for every click.
- */
-export function makeModeNeighborFilter(
-  mode: GraphNodeMode,
-  edges: readonly ModeFilterEdge[],
-  nodeId: string
-): {
-  allowedRelations: readonly string[] | undefined;
-  isAllowedNeighbor: (neighborId: string, entityType?: string) => boolean;
-} {
-  const allowedRelations = MODE_RELATION_ALLOWLIST[mode];
-  const allowedEntityTypes = MODE_ENTITY_ALLOWLIST[mode];
-
-  let allowedNeighborIds: Set<string> | null = null;
-  if (allowedRelations) {
-    allowedNeighborIds = new Set<string>();
-    for (const edge of edges) {
-      if (!allowedRelations.includes(edge.relationType)) continue;
-      if (edge.from === nodeId) allowedNeighborIds.add(edge.to);
-      else if (edge.to === nodeId) allowedNeighborIds.add(edge.from);
-    }
-  }
-
-  return {
-    allowedRelations,
-    isAllowedNeighbor: (neighborId: string, entityType?: string) => {
-      if (allowedNeighborIds && !allowedNeighborIds.has(neighborId)) {
-        return false;
-      }
-      // Fail CLOSED on a missing type: this is an allowlist, and admitting an
-      // unidentifiable node is exactly the AC1 breach it exists to prevent.
-      // `NetworkNode.entity.type` is a required string, so this only fires if
-      // the network response violates its own contract.
-      if (
-        allowedEntityTypes &&
-        !allowedEntityTypes.includes(entityType ?? '')
-      ) {
-        return false;
-      }
-      return true;
-    },
-  };
-}
 
 /** Keep only the relation types the given mode renders. */
 export function filterRelationsForMode(

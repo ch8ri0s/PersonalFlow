@@ -14,7 +14,7 @@
  * Two properties are load-bearing, not polish:
  *
  * 1. **Exhaustive `Record`, never `Partial`.** `undefined`/`[]` means "no
- *    filter" at every consumer (`graphFilters.ts`, `SigmaGraphCanvas`,
+ *    filter" at every consumer (`SigmaGraphCanvas`,
  *    `useExpandCollapseGraph.helpers`), so a missing key fails *open* and
  *    invisibly — which is exactly the retired third-mode bug
  *    `useGraphNodeModePersistence` documents. Keying on the 2-value

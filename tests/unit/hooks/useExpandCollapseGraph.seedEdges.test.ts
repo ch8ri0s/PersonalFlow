@@ -8,7 +8,6 @@ import { MultiGraph } from 'graphology';
 import {
   dedupeCurrentOverPastEmployment,
   filterRelationsForMode,
-  makeModeNeighborFilter,
   mergeSeedEdges,
   type RelationRow,
 } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.seedEdges';
@@ -267,93 +266,5 @@ describe('mergeSeedEdges — mode allowlist', () => {
     );
 
     expect(g.size).toBe(1);
-  });
-});
-
-describe('makeModeNeighborFilter', () => {
-  const edges = [
-    { from: 'tag-1', to: 'contact-1', relationType: 'tagged_with' },
-    { from: 'contact-1', to: 'company-1', relationType: 'works_at' },
-    { from: 'tag-1', to: 'company-2', relationType: 'tagged_with' },
-    { from: 'contact-9', to: 'contact-8', relationType: 'knows' },
-  ];
-
-  it('admits every neighbour in a mode with no allowlist', () => {
-    const { allowedRelations, isAllowedNeighbor } = makeModeNeighborFilter(
-      'workRelationships',
-      edges,
-      'contact-1'
-    );
-
-    expect(allowedRelations).toBeUndefined();
-    expect(isAllowedNeighbor('company-1', 'Company')).toBe(true);
-    expect(isAllowedNeighbor('anything', 'Whatever')).toBe(true);
-  });
-
-  it('drops a neighbour reached only by a disallowed relation type', () => {
-    const { isAllowedNeighbor } = makeModeNeighborFilter(
-      'tagLinked',
-      edges,
-      'contact-1'
-    );
-
-    // works_at is not in Tag mode's allowlist — the employer stays out.
-    expect(isAllowedNeighbor('company-1', 'Company')).toBe(false);
-    expect(isAllowedNeighbor('tag-1', 'Tag')).toBe(true);
-  });
-
-  it('drops a Company that carries a genuine tagged_with edge', () => {
-    // `normalizeEntityTags` writes `tagged_with` off `properties.tags` for ANY
-    // entity, so a tagged Company passes the relation allowlist. AC1 says only
-    // Contact and Tag nodes render, so the entity type has to gate it too.
-    const { isAllowedNeighbor } = makeModeNeighborFilter(
-      'tagLinked',
-      edges,
-      'tag-1'
-    );
-
-    expect(isAllowedNeighbor('contact-1', 'Contact')).toBe(true);
-    expect(isAllowedNeighbor('company-2', 'Company')).toBe(false);
-  });
-
-  it('fails closed when the entity type is unknown', () => {
-    // An allowlist that admits what it cannot identify is not an allowlist.
-    // `NetworkNode.entity.type` is a required string, so a missing type means
-    // the network response broke its own contract — and letting it through is
-    // precisely the AC1 breach (a Company in the tag graph) this gate exists
-    // to stop. Rejecting costs at worst one node the user can still reach by
-    // switching modes.
-    const { isAllowedNeighbor } = makeModeNeighborFilter(
-      'tagLinked',
-      edges,
-      'tag-1'
-    );
-
-    expect(isAllowedNeighbor('company-2')).toBe(false);
-    expect(isAllowedNeighbor('contact-8')).toBe(false);
-    // A known-good type on an allowed edge is still admitted.
-    expect(isAllowedNeighbor('contact-1', 'Contact')).toBe(true);
-  });
-
-  it('matches an allowed edge in either direction', () => {
-    const { isAllowedNeighbor } = makeModeNeighborFilter(
-      'tagLinked',
-      [{ from: 'contact-1', to: 'tag-7', relationType: 'tagged_with' }],
-      'tag-7'
-    );
-
-    expect(isAllowedNeighbor('contact-1', 'Contact')).toBe(true);
-  });
-
-  it('ignores edges that do not touch the expanded node', () => {
-    const { isAllowedNeighbor } = makeModeNeighborFilter(
-      'tagLinked',
-      edges,
-      'tag-1'
-    );
-
-    // contact-8 is tagged nowhere near tag-1 — a per-candidate scan that forgot
-    // to anchor on the expanded node would have admitted it.
-    expect(isAllowedNeighbor('contact-8', 'Contact')).toBe(false);
   });
 });

@@ -120,9 +120,6 @@ export interface GraphMirrorState {
 export interface GraphFilterOptions {
   filterByRelationType?: string[];
   showOnlyCurrentEmployment?: boolean;
-  filterByJobTitle?: string;
-  filterByCompany?: string;
-  filterByTag?: string[];
 }
 
 export interface UseExpandCollapseGraphOptions {

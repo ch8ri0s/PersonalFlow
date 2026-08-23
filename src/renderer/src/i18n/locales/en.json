@@ -3160,11 +3160,6 @@
         "unknown": "Unnamed contact"
       }
     },
-    "keyboard": {
-      "escape": "Close overlays",
-      "filter": "Toggle filters",
-      "backspace": "Clear center entity"
-    },
     "canvas": {
       "label": "Knowledge Graph Canvas"
     },

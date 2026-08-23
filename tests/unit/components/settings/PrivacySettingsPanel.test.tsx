@@ -14,13 +14,6 @@ vi.mock(
 );
 
 vi.mock(
-  '../../../../src/renderer/src/components/settings/privacy/ConsentToggle',
-  () => ({
-    default: () => <div data-testid="consent-toggle">ConsentToggle</div>,
-  })
-);
-
-vi.mock(
   '../../../../src/renderer/src/components/settings/privacy/TelemetrySettings',
   () => ({
     default: () => (
@@ -42,20 +35,28 @@ beforeEach(() => {
 
 describe('PrivacySettingsPanel', () => {
   describe('collapsible sections', () => {
-    it('renders 4 collapsible section triggers', () => {
+    it('renders 3 collapsible section triggers', () => {
       render(<PrivacySettingsPanel />);
 
       expect(screen.getByTestId('privacy-section-data-storage')).toBeInTheDocument();
-      expect(screen.getByTestId('privacy-section-consent')).toBeInTheDocument();
       expect(screen.getByTestId('privacy-section-analytics')).toBeInTheDocument();
       expect(screen.getByTestId('privacy-section-audit')).toBeInTheDocument();
+    });
+
+    // Consent management lives on the Integrations tab (IntegrationDetailDialog
+    // shows consent state + the data-access manifest). Keeping a second copy
+    // here gave users two places to reason about the same thing.
+    it('does not render a consent management section', () => {
+      render(<PrivacySettingsPanel />);
+
+      expect(screen.queryByTestId('privacy-section-consent')).toBeNull();
+      expect(screen.queryByText('consentManagement')).toBeNull();
     });
 
     it('all sections are collapsed by default', () => {
       render(<PrivacySettingsPanel />);
 
       expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('consent-toggle')).not.toBeInTheDocument();
       expect(screen.queryByTestId('telemetry-settings')).not.toBeInTheDocument();
       expect(screen.queryByTestId('audit-log-view')).not.toBeInTheDocument();
     });
@@ -67,15 +68,6 @@ describe('PrivacySettingsPanel', () => {
       fireEvent.click(trigger.querySelector('button')!);
 
       expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
-    });
-
-    it('expands consent section on click and shows ConsentToggle', () => {
-      render(<PrivacySettingsPanel />);
-
-      const trigger = screen.getByTestId('privacy-section-consent');
-      fireEvent.click(trigger.querySelector('button')!);
-
-      expect(screen.getByTestId('consent-toggle')).toBeInTheDocument();
     });
 
     it('expands analytics section on click and shows TelemetrySettings', () => {
@@ -104,11 +96,11 @@ describe('PrivacySettingsPanel', () => {
       fireEvent.click(dsSection.querySelector('button')!);
       expect(screen.getByTestId('data-storage-panel')).toBeInTheDocument();
 
-      // Open consent → data-storage should collapse
-      const consentSection = screen.getByTestId('privacy-section-consent');
-      fireEvent.click(consentSection.querySelector('button')!);
+      // Open analytics → data-storage should collapse
+      const analyticsSection = screen.getByTestId('privacy-section-analytics');
+      fireEvent.click(analyticsSection.querySelector('button')!);
       expect(screen.queryByTestId('data-storage-panel')).not.toBeInTheDocument();
-      expect(screen.getByTestId('consent-toggle')).toBeInTheDocument();
+      expect(screen.getByTestId('telemetry-settings')).toBeInTheDocument();
     });
 
     it('collapses section when clicking the same trigger again', () => {

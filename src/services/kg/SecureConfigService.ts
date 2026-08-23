@@ -170,10 +170,14 @@ export class SecureConfigService extends BaseService {
           client_id: process.env.GOOGLE_CLIENT_ID || '',
           client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
           redirect_uri: process.env.GOOGLE_REDIRECT_URI || '', // Dynamic loopback URI set at runtime (RFC 8252)
+          // Hand-duplicated from GMAIL_OAUTH_SCOPES in
+          // `src/plugins/gmail/services/oauth/gmailOAuthHelpers.ts` (see there
+          // for why each scope is required). Change both together.
           scopes: [
             'https://www.googleapis.com/auth/gmail.metadata',
             'https://www.googleapis.com/auth/contacts.readonly',
             'https://www.googleapis.com/auth/calendar.events.readonly',
+            'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
             'https://www.googleapis.com/auth/userinfo.email',
           ],
         };

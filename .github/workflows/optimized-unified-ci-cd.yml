@@ -17,6 +17,24 @@ on:
         required: false
         default: 'false'
         type: boolean
+      # Run the platform packaging jobs WITHOUT publishing, so a packaging
+      # failure can be reproduced in minutes instead of costing a release.
+      # The Windows job in particular only ever ran on a published release, so
+      # every fix attempt required minting a new version to test it.
+      platform_build:
+        description: 'Run platform packaging (no publish, artifacts uploaded)'
+        required: false
+        default: 'false'
+        type: boolean
+      platform:
+        description: 'Which platform to package when platform_build is set'
+        required: false
+        default: 'Windows'
+        type: choice
+        options:
+          - Windows
+          - macOS
+          - both
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -40,6 +58,11 @@ jobs:
       should_run_e2e: ${{ steps.decide.outputs.should_run_e2e }}
       should_build: ${{ steps.decide.outputs.should_build }}
       should_security_scan: ${{ steps.decide.outputs.should_security_scan }}
+      # JSON matrix for the release job. Computed here because the `matrix`
+      # context is NOT available in a job-level `if:` — the condition is
+      # evaluated before the matrix expands — so platform selection has to
+      # happen by building the matrix rather than filtering it.
+      platform_matrix: ${{ steps.decide.outputs.platform_matrix }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -80,6 +103,8 @@ jobs:
           E2E=${{ steps.changes.outputs.e2e }}
           SKIP=${{ github.event.inputs.skip_tests || 'false' }}
           FORCE=${{ github.event.inputs.force_build || 'false' }}
+          PLATFORM_BUILD=${{ github.event.inputs.platform_build || 'false' }}
+          PLATFORM=${{ github.event.inputs.platform || 'Windows' }}
 
           if [ "$SKIP" = "true" ]; then
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
@@ -97,7 +122,11 @@ jobs:
             echo "should_run_e2e=false" >> $GITHUB_OUTPUT
           fi
 
-          if [ "$FORCE" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
+          # platform_build must force a build: the release job requires
+          # needs.build.result == 'success', so a dispatch with no source
+          # changes would otherwise skip Build and silently never package
+          # anything — the dispatch would appear to run and do nothing.
+          if [ "$FORCE" = "true" ] || [ "$PLATFORM_BUILD" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
             echo "should_build=true" >> $GITHUB_OUTPUT
           else
             echo "should_build=false" >> $GITHUB_OUTPUT
@@ -107,6 +136,18 @@ jobs:
             echo "should_security_scan=true" >> $GITHUB_OUTPUT
           else
             echo "should_security_scan=false" >> $GITHUB_OUTPUT
+          fi
+
+          # A real release always packages both platforms. A dispatch packages
+          # only what was asked for, so a Windows-only reproduction does not
+          # also pay for a ~40 min macOS notarisation.
+          BOTH='[{"os":"macos-latest","platform":"macOS"},{"os":"windows-latest","platform":"Windows"}]'
+          if [ "${{ github.event_name }}" != "workflow_dispatch" ] || [ "$PLATFORM_BUILD" != "true" ] || [ "$PLATFORM" = "both" ]; then
+            echo "platform_matrix=$BOTH" >> $GITHUB_OUTPUT
+          elif [ "$PLATFORM" = "macOS" ]; then
+            echo 'platform_matrix=[{"os":"macos-latest","platform":"macOS"}]' >> $GITHUB_OUTPUT
+          else
+            echo 'platform_matrix=[{"os":"windows-latest","platform":"Windows"}]' >> $GITHUB_OUTPUT
           fi
 
   # --- Typecheck + lint + security (Linux, cheap) ---
@@ -229,7 +270,7 @@ jobs:
       - name: Unit tests with coverage — related fast path (failures tolerated)
         if: steps.changed.outputs.count != '0'
         run: |
-          xargs npx vitest related --run --passWithNoTests \
+          xargs npx --no-install vitest related --run --passWithNoTests \
             --project node --project happy-dom \
             --coverage --retry=2 < changed-src.txt || true
         env:
@@ -333,7 +374,7 @@ jobs:
             'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
             | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
           if [ -s changed-src.txt ]; then
-            xargs npx vitest related --run --passWithNoTests --project node-db < changed-src.txt \
+            xargs npx --no-install vitest related --run --passWithNoTests --project node-db < changed-src.txt \
               || { echo "::warning::Related integration tests FAILED — observe phase, not blocking yet. Reproduce locally with 'npm run test:integration'."; exit 0; }
           else
             echo "No changed product source — nothing related to run."
@@ -424,8 +465,8 @@ jobs:
         with:
           path: .native-cache
           key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install chromium
-      - run: npx electron-vite build
+      - run: npx --no-install playwright install chromium
+      - run: npx --no-install electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
       # and don't match GitHub's `macos-latest` runner's pixel output
@@ -438,7 +479,7 @@ jobs:
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
-          npx playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
+          npx --no-install playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NODE_ENV: test
@@ -494,7 +535,7 @@ jobs:
         with:
           path: ~/Library/Caches/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install chromium
+      - run: npx --no-install playwright install chromium
       # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
       # here rather than in the shard matrix: this job runs exactly once per
       # PR whenever e2e is triggered, so spec type errors gate merges (via the
@@ -508,7 +549,7 @@ jobs:
       - name: Run e2e (chrome-extension project)
         run: |
           NODE_OPTIONS="--import ./tests/e2e-extension/helpers/register-electron-stub.mjs" \
-            npx playwright test --project=chrome-extension --grep-invert @visual
+            npx --no-install playwright test --project=chrome-extension --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test
@@ -547,16 +588,43 @@ jobs:
   release:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    needs: [tests, build, e2e]
-    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && needs.build.result == 'success'
+    needs: [preflight, tests, build, e2e]
+    # Runs on a published release (the real thing), or on a manual dispatch
+    # with platform_build set — the dispatch path packages WITHOUT publishing
+    # so packaging failures are reproducible without minting a version.
+    #
+    # Platform selection happens in preflight's platform_matrix output, NOT
+    # here: the `matrix` context is unavailable in a job-level `if:` (the
+    # condition is evaluated before the matrix expands), so referencing
+    # matrix.platform here makes the whole workflow fail to load.
+    if: >-
+      always()
+      && (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+      && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+      && needs.build.result == 'success'
+      && (
+        github.event_name == 'release'
+        || (
+          github.event_name == 'workflow_dispatch'
+          && github.event.inputs.platform_build == 'true'
+        )
+      )
     strategy:
       matrix:
-        include:
-          - os: macos-latest
-            platform: macOS
-          - os: windows-latest
-            platform: Windows
+        include: ${{ fromJSON(needs.preflight.outputs.platform_matrix) }}
       fail-fast: false
+      # Serialised deliberately. Both platforms run `electron-builder
+      # --publish=always` against the SAME release in the artifacts repo, and
+      # electron-builder creates that release if it is missing. Run in
+      # parallel, both jobs issue create-a-release within a second of each
+      # other and the loser gets `422 Unprocessable Entity / Validation
+      # Failed`, aborting its upload. With max-parallel: 1 the first job
+      # creates the release and the second finds and reuses it.
+      #
+      # This was latent until v2.0.1: before then Windows always failed during
+      # the native rebuild, so only one job ever reached the publish step and
+      # the race could not occur.
+      max-parallel: 1
     # macOS notarization of both DMG + ZIP can exceed 30 min on busy Apple
     # servers. v0.6.4 was cancelled at the 30-min mark immediately after all
     # artifacts had uploaded successfully. 45 min gives headroom without
@@ -582,12 +650,76 @@ jobs:
         if: matrix.platform == 'macOS'
         working-directory: native/mac/ContactsHelper
         run: swift build -c release --arch arm64
+      # electron-publish resolves the target release by LISTING releases and
+      # matching on tag, then creates one if it finds no match. GitHub's list
+      # endpoint is eventually consistent, so a release created moments earlier
+      # can be missing from that list and the create call then fails with
+      # `422 already_exists` — which is what aborted the v2.0.2 macOS upload
+      # after only 3 of its 6 artifacts had been sent.
+      #
+      # Creating the release up front removes the create path entirely: every
+      # publisher finds an existing release and only uploads. `|| true` keeps
+      # this idempotent, so the second platform in the serialised matrix is a
+      # no-op rather than a failure.
+      # Created as a DRAFT, and promoted by the `release-promote` job only once
+      # every platform has uploaded. Uploads are incremental, so a job that dies
+      # partway leaves an incomplete release behind — and a published one
+      # immediately becomes `latest`. The update feed proxies to
+      # `releases/latest/download/latest*.yml`, so an incomplete release breaks
+      # update checks for every existing install: v2.0.1 shipped a lone orphan
+      # blockmap, and v2.0.2 landed 3 of 6 artifacts and 404'd the macOS feed
+      # until it was manually marked prerelease.
+      #
+      # A draft is never `latest`, so a failed release is now inert rather than
+      # harmful — and it stays visible for debugging.
+      #
+      # electron-publish accepts an existing draft unconditionally
+      # (gitHubPublisher.js: `if (release.draft) return release`) and never
+      # un-drafts one — there is no PATCH of the draft flag anywhere in that
+      # publisher — so promotion is ours to do and cannot happen early.
+      - name: Ensure draft release exists in the artifacts repo
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if gh release view "$TAG" --repo ch8ri0s/personalflow-releases >/dev/null 2>&1; then
+            echo "Release $TAG already exists in the artifacts repo"
+          else
+            echo "Creating DRAFT release $TAG in the artifacts repo"
+            gh release create "$TAG" \
+              --repo ch8ri0s/personalflow-releases \
+              --draft \
+              --title "$TAG" \
+              --notes "Artifacts for $TAG. See the source repository for release notes." \
+              || true
+          fi
+
+      # On a published release this uploads to the artifacts repo
+      # (`--publish=always`). On a manual dispatch it packages only
+      # (`build:signed` -> `--publish=never`), so the packaging path — which is
+      # where the Windows native rebuild fails — can be exercised without
+      # minting a version or touching the artifacts repo.
       - name: Build and publish
-        run: npm run build:publish
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            npm run build:publish
+          else
+            echo "Dispatch build: packaging without publishing"
+            npm run build:signed
+          fi
 
         env:
           CI: true
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          # electron-publish refuses to upload into a release published more
+          # than 2 hours ago ("existing release published more than 2 hours
+          # ago" -> returns null, uploads silently skipped). The matrix is
+          # serialised, so macOS notarisation plus the Windows build can
+          # approach that window on a slow run. The release we upload into is
+          # created by the step above, in this same run, so the age check
+          # protects nothing here.
+          EP_GH_IGNORE_TIME: 'true'
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
@@ -604,6 +736,22 @@ jobs:
       - name: Verify packaged windows bundle
         if: matrix.platform == 'Windows'
         run: node scripts/verify-packaged-win-app.cjs --strict
+
+      # Dispatch builds publish nothing, so surface the installers as workflow
+      # artifacts — otherwise a successful reproduction leaves nothing to
+      # inspect. Installers are large; a short retention keeps this cheap.
+      - name: Upload packaged installers (dispatch only)
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.platform }}
+          path: |
+            release/*/*.dmg
+            release/*/*.zip
+            release/*/*.exe
+            release/*/*.yml
+          if-no-files-found: warn
+          retention-days: 5
 
   # Package and upload the LinkedIn Chrome extension as a release asset.
   # Runs on ubuntu-latest (no native builds needed) independently of the
@@ -740,3 +888,62 @@ jobs:
           if [ "$CURRENT_BODY" -lt 200 ]; then
             gh release edit "$TAG" --notes-file /tmp/release-notes.md
           fi
+
+  # --- Promote the draft release once every platform has uploaded ---
+  #
+  # The artifacts release is created as a draft and stays one until this job
+  # runs. A draft is never `latest`, so a release that fails partway through
+  # uploading is inert: the update feed keeps resolving to the last COMPLETE
+  # release instead of a half-populated new one.
+  #
+  # `needs.release.result == 'success'` covers the whole matrix — a matrix job
+  # reports success only if every leg succeeded — so one platform failing
+  # leaves the draft unpromoted. That is the safe outcome: artifacts remain
+  # available for inspection, and no user's updater sees them.
+  #
+  # release-notes is a dependency so the notes are written BEFORE the release
+  # becomes visible, not after.
+  release-promote:
+    name: Promote release
+    runs-on: ubuntu-latest
+    needs: [release, release-notes]
+    if: always() && github.event_name == 'release' && needs.release.result == 'success'
+    timeout-minutes: 5
+    steps:
+      - name: Verify the draft carries a complete artifact set
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --repo ch8ri0s/personalflow-releases \
+            --json assets --jq '[.assets[].name]' > /tmp/assets.json
+          echo "Assets on $TAG:"; jq -r '.[] | "  " + .' /tmp/assets.json
+
+          # Anchored patterns matter here. v2.0.1 published a lone
+          # `...-mac-arm64.dmg.blockmap` with no installer beside it, so an
+          # unanchored "contains .dmg" test would have called that release
+          # complete — precisely the case this guard exists to reject.
+          MISSING=$(jq -r '
+            . as $a
+            | [
+                (if any($a[]; . == "latest-mac.yml")   then empty else "latest-mac.yml" end),
+                (if any($a[]; . == "latest.yml")       then empty else "latest.yml" end),
+                (if any($a[]; test("\\.dmg$"))         then empty else "<mac .dmg installer>" end),
+                (if any($a[]; test("\\.exe$"))         then empty else "<win .exe installer>" end)
+              ]
+            | join(", ")' /tmp/assets.json)
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Refusing to promote $TAG — missing: $MISSING"
+            echo "The draft stays in place for inspection. It is not 'latest', so no updater is affected."
+            exit 1
+          fi
+          echo "Artifact set complete."
+
+      - name: Promote draft to published
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release edit "$TAG" --repo ch8ri0s/personalflow-releases --draft=false
+          echo "Promoted $TAG — it is now the latest release."

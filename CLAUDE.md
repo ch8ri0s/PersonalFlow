@@ -74,7 +74,7 @@ Layer layouts are not listed here — enumerate the directories, and read the ne
 
 **Specs**: `specs/NNN-feature/` dirs (spec-kit layout: `spec.md`, `plan.md`, `tasks.md`, `contracts/`) hold per-feature contracts and design — check there before inventing types. `/src/electron/contracts/` does NOT exist.
 
-**Plugin boundary**: `src/plugins/**` reaches core services ONLY through `IPluginContext` — never import `src/services/` or `src/repositories/` directly (ESLint `no-restricted-imports` enforces this; `src/plugins/core/` is exempt).
+**Plugin boundary**: `src/plugins/**` receives host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`) — ADR-011 removed the old `IPluginContext` name. ESLint `no-restricted-imports` blocks only **absolute-path** imports of `src/services/**` / `src/repositories/**`, with `allowTypeImports: true`; **relative** imports are deliberately exempt (rationale inline in `eslint.config.js`), and ~100 exist today, so a relative import is not a violation. `src/plugins/core/` is exempt entirely. The real smell is a plugin **constructing** a core service (`new ConsentService(...)` in `AppleContactsSyncService`) instead of receiving it injected — see `appleConsentGate` for the preferred shape.
 
 ## Key Patterns
 
@@ -121,7 +121,7 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 
 # GitNexus — Code Intelligence
 
-This project is indexed by GitNexus as **PersonalFlow** (57021 symbols, 88126 relationships, 300 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
+This project is indexed by GitNexus as **PersonalFlow** (77675 symbols, 140208 relationships, 258 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
 
 > If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
 

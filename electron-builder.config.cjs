@@ -13,6 +13,13 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Apple signing identity: use specific certificate hash for security.
+// In CI, CSC_LINK imports the certificate which must match this identity.
+// APPLE_SIGNING_IDENTITY env var can override for CI if needed (e.g., alternate certificate).
+const appleSigningIdentity = isCI && process.env.APPLE_SIGNING_IDENTITY
+  ? process.env.APPLE_SIGNING_IDENTITY
+  : '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8'; // Developer ID Application: Olivier Schaer
+
 // Timestamp server with fallback options
 const timestampServers = [
   'http://timestamp.apple.com/ts01',
@@ -82,6 +89,11 @@ const config = {
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
 
+  // Custom macOS signing that handles pre-signed Electron framework.
+  // Runs INSTEAD of electron-builder's automatic signing (identity is set to null above).
+  // Handles validation of Electron framework and re-signing with proper flags.
+  afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',
@@ -114,7 +126,9 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
+    // NOTE: identity is set to null to disable electron-builder's automatic signing.
+    // The afterSign hook handles ALL signing explicitly with proper framework exclusion.
+    identity: null,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 
@@ -125,8 +139,19 @@ const config = {
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Code signing configuration with improved timestamp handling
-    signIgnore: [],
+    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
+    // Electron frameworks, helper processes, and native modules are pre-signed.
+    // Resources like images can't be signed. Attempting to re-sign fails with
+    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
+    signIgnore: [
+      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
+      '.*\\.framework.*',     // Frameworks (pre-signed)
+      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
+      '.*\\.so($|\\.).*',     // Shared objects including versioned
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource files
+    ],
 
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,

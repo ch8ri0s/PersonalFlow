@@ -16,7 +16,10 @@ public enum LaunchAgentStatus: String, Sendable {
 public enum LaunchAgentRegistrationError: Error, CustomStringConvertible {
     case registrationFailed(String)
     case unregistrationFailed(String)
+<<<<<<< HEAD
     case plistValidationFailed(String)
+=======
+>>>>>>> origin/dev
 
     public var description: String {
         switch self {
@@ -24,6 +27,7 @@ public enum LaunchAgentRegistrationError: Error, CustomStringConvertible {
             return "launchd agent registration failed: \(reason)"
         case let .unregistrationFailed(reason):
             return "launchd agent unregistration failed: \(reason)"
+<<<<<<< HEAD
         case let .plistValidationFailed(reason):
             return "launchd plist validation failed: \(reason)"
         }
@@ -49,6 +53,8 @@ public enum PlistValidationError: Error, CustomStringConvertible {
             return "Required plist key '\(key)' is missing"
         case let .invalidValue(key, value, expected):
             return "Plist key '\(key)' has value '\(value)' but expected '\(expected)'"
+=======
+>>>>>>> origin/dev
         }
     }
 }
@@ -79,6 +85,7 @@ public enum LaunchAgentRegistration {
         translate(service.status)
     }
 
+<<<<<<< HEAD
     /// Validates plist structure and required keys before attempting registration.
     /// Returns the resolved absolute path if valid.
     public static func validatePlist(
@@ -168,6 +175,11 @@ public enum LaunchAgentRegistration {
             throw LaunchAgentRegistrationError.plistValidationFailed(error.description)
         }
 
+=======
+    /// Idempotent: registering an already-enabled agent is a no-op.
+    @discardableResult
+    public static func register() throws -> LaunchAgentStatus {
+>>>>>>> origin/dev
         let service = service
         if service.status == .enabled { return .enabled }
         do {

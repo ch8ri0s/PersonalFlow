@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-08-08 # Epic 61 CLOSED on dev: final merge #720 landed red (7 e2e failures; E2E is not a required check) and was stabilized by #726 + the merge train #722/#723/#725. Also landed: e2e no-BS remediation (#722 — 199→149 tests, silent gates removed, layout barriers on __pfLayoutSettled), 8 product-bug fixes (#723 — company filter, delete-Undo/FTS triggers, note title, Create Anyway, CSV import, bulk refresh/restore, import history), GraphHiddenCountChip Escape fix (#725), committed node_modules symlink removed (#724). Dev e2e fully green for the first time since the epic merged. Session follow-ups ledgered in deferred-work.md (2026-08-08 section).
+last_updated: 2026-08-19 # STORY 62.5 READY-FOR-DEV (62-5-withdraw-consent-without-disconnecting.md, created on docs/story-62-5 from baseline b9e96e7c). 10 ACs + a blocking AC0 / 5 tasks / 24 subtasks. Epic 62's first substantially UI story: the read-only consent line in IntegrationDetailDialog becomes a three-state IntegrationConsentRow (Revoke / Review-and-allow), plus the FR39 retention confirmation. BLOCKING on 62.2 and 62.3 only — 62.4 is explicitly NOT a precondition, correcting the epic's ordering, because appleConsentGate already refuses an explicit revocation and 62.4 only changes how absence is treated. FIVE epic/spec errors corrected. (1) TODAY'S ROW LIES: IntegrationDetailDialog.tsx:193-206 conditions on grantedAt alone while revokeConsent preserves granted_at, so a REVOKED consent still renders "Consent Granted <old date>" — AC1 is a bug fix, and the revoked fixture is the only discriminating test (the two existing tests cover granted and absent, which is how it survived). (2) The epic's "check:components passes" clause is UNACHIEVABLE: the script exits 1 with 69 violations on dev and runs in no workflow; and IntegrationDetailDialog is 426 lines against a 500 limit, absent from the report — so NFR9's "already near the size gate" and the design spec's "already large" (:236-238) are both false. Replaced with a no-new-violation delta; src/renderer/CLAUDE.md's "enforces component size limits in CI" corrected too. (3) NFR4 IS FALSE AS WRITTEN and is SCOPED (epic amendment): `Consent` is two disjoint stores in one entity type, so "no path other than the dialog and the backfill writes granted:true" forbids seven legitimate consent_type writers Epic 62 does not own. NFR4 now covers ACTIVATION consents (integration_type-keyed) with three independent assertions — activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant (the only assertion no string sweep can express, and the one that goes red if integration_type ever leaves ALLOWED_JSON_PATHS). The full writer enumeration corrected the working list in both directions: four of nine cited sites are query filters or return literals, not writes; three real writers were missing (LinkedInService.ts:440, OpikService.ts:174, UserServiceHelpers.ts:42 via GdprConsentService.recordConsent) — which also makes EntityQueryBuilder.ts:62-71's "five other production paths" wrong at seven. (4) The design spec's useIntegrationConsent hook DOES NOT EXIST and its "one store written in exactly one place per outcome" (:56-58) is false. (5) The epic's ordering implies 62.4 blocks this story; it does not. Also decided: the row reads through getConsents/useConsent because PrivacyOperations has no getConsent and hasConsent is a boolean that cannot separate absent from revoked, and the parent dialog's own useConsent() instance is REMOVED (two instances = stale snapshot after a revoke); AC3's discriminator is the NEGATIVE — Revoke must never reach onDisconnect or gmail:disconnect, since "still connected after a revoke" passes trivially; AC5 asserts revoked_at is cleared on re-grant, because a surviving stamp is ambiguous-and-refused under 62.3's interlock; 62.2's useConsentGatedConnect must NOT be reused (it fires a connect action and arms the pending-grant marker, which would announce a consent write on the next unrelated gmail:oauth:completed) — the dialog is the reusable unit, not the hook; and AC4 pins a forbidden-verb assertion read from en.json rather than the identity-mocked translator, because the same dialog footer already renders "Remove All Imported Contacts" and a Trash2 disconnect. 4 Open Questions, one blocking the copy: FR39's "export or delete" cannot honestly be said to a Gmail user — no provenance-scoped delete exists for Gmail, only for Mac Contacts. PRIOR NOTE — STORY 62.4 READY-FOR-DEV (62-4-apple-contacts-access-requires-consent.md, created on docs/story-62-4 from baseline 736886da). 14 ACs / 5 tasks / 25 subtasks. The only story in Epic 62 that inverts SHIPPING behaviour: appleConsentGate goes from revocation-only fail-open to the shared three-state interlock, flipping seven passing assertions across two unit files (enumerated in the story, and required to be enumerated in the PR body). Its fail-open doc comment — which argues that treating absence as revoked "would brick sync for every pre-Story-6-4 install" — is rewritten alongside the code, because leaving it invites the next reader to revert. Blocking precondition on 62.3 (the interlock module, both code constants and the relocated seal key are 62.3 artefacts; landing first forces the duplicated predicate FR10 exists to prevent) and transitively on 62.2 (the backfill seals unconditionally, so a fresh install is sealed with zero Consent records). THREE epic errors corrected: the "three entrypoints" inventory is wrong in both directions (five gate consultations exist; "import from Apple" is not one of them); runEngineOnce returns { success: boolean } not a ServiceResult, so the epic's CONSENT_UNAVAILABLE AC is unsatisfiable at the engine entrypoint (logged, not returned); and the "granting consent must not modify macContacts.writeBackEnabled" AC is vacuous because ConsentService holds no settings port — replaced with a static sweep plus a revoke-side assertion. Signature change decided: isPrivacyConsentRevoked (boolean) → evaluateMacContactsConsent returning 'allow' | CONSENT_REQUIRED | CONSENT_UNAVAILABLE, with the rename mandatory because 'allow' is truthy and vi.fn()-typed mocks hide the resulting inversion from TypeScript. ADR-011: the `new ConsentService(` at AppleContactsSyncService.ts:133 IS removed and the sweep widened to src/plugins/**, but a global GUARDED_CONSTRUCTORS entry stays impossible — privacyHandlers.ts:66 is in src/electron/handlers/, outside ALLOWED_CONSTRUCTION_PATHS. New Open Question: the bidirectional engine pass uploads to Apple on read consent alone, and gating it on writeBackEnabled would break FR33. PRIOR NOTE — STORY 62.3 READY-FOR-DEV (62-3-gmail-data-access-requires-consent.md, created on docs/story-62-3 from baseline e797ada7). Six preparation findings verified against code, four of which contradict the epic or the design spec: GmailService.getValidAccessToken is not the sole token funnel (getMessages/getContacts bypass it and are reachable via connector:sync; Calendar uses its own OAuthTokenProvider over the same Google keychain blob and cannot be gated here); PluginContext has no consentService field so the prescribed wiring does not exist yet; getConsent synthesises the absent record so the interlock must classify on (granted, revoked_at); findConsentEntity's limit:1 makes FR31 unsatisfiable as written; the CONSENT_REQUIRED casing "collision" is two different transports (LinkedIn's lowercase code is an HTTP body value the shipped extension branches on) and resolves to UPPERCASE; the ai_cloud_* half of N-6 is unreachable behind CLOUD_AI_PROVIDERS_ENABLED=false. AC11 decides the connected-but-blocked exposure created by 62.2's renderer-only gating: gmail:startOAuth is gated in the main process. PRIOR NOTE — STORY 62.1 DONE (merged as 801de86c9 via PR #807); STORY 62.2 READY-FOR-DEV (62-2-see-what-an-integration-reads-before-connecting-it.md, created on docs/story-62-2 from baseline 8a17cc7b). Story 62.2 preparation verified four facts against code that contradict the epic: (1) Gmail's connect action never resolves in the renderer — gmail:startOAuth returns when the browser opens, so FR38's success confirmation must key off the existing gmail:oauth:completed subscription (useIntegrationStatus.ts:437-441), not the invoke; (2) NO code path can write a `decline` audit entry — 62.1 landed the ConsentAuditAction type but no writer, createAuditEntry is private, so FR20 needs a NEW kg:privacy channel, contradicting the epic's "no new IPC channel required" and turning two tests red; (3) getConsentHistory is fail-open AND unbounded (event_type/integration still not allowlisted) so it must not be used to assert the decline entry; (4) src/renderer/src/utils/consentGate.ts is dead code with zero importers, a second granted:true writer and a hardcoded English label map. IntegrationDataAccess.tsx restored from 0e8eb9ad5^ and verified to typecheck + lint clean at this baseline. PRIOR NOTE — STORY 62.1 IN REVIEW (implemented on feat/story-62-1-consent-backfill, not pushed). AC1 landed first as a security gate: integration_type/consent_type/granted added to ALLOWED_JSON_PATHS (+ boolean bind fix — SQLite cannot bind a JS boolean), closing the LinkedIn capture-gate fail-open; getDmaConsent and OpikService fixed by the same change. Epic 62 FR12 amended (backfill runs after registerHandlersWithFactory, from its own consent-backfill.ts). PRIOR NOTE — STORY 62.1 IN-PROGRESS. PRIOR NOTE — STORY 62.1 CREATED (ready-for-dev), epic-62 → in-progress. Story analysis found two live defects it must fix: integration_type missing from ALLOWED_JSON_PATHS (findConsentEntity returns the wrong record), and auditLogService null at the backfill hook point (grandfather entries dropped). PRIOR NOTE — EPIC 62 ADDED (consent on activation): 6 stories + retrospective, all backlog (no story files yet). Appended surgically rather than regenerating — the generator's key-derivation rules do not reproduce this file's stored keys (& → and, . → -, quotes/em-dashes/commas stripped), so a full regeneration would reset matched statuses and drop 132 inline ledgers. PRIOR NOTE — CORRECTED EPICS 1-49 TRACKING: 18 epics moved from in-progress→backlog (spec-complete but never started; deprioritized for post-ARR). Epic 7 marked done (5/7 complete). Epic 44 still in-progress (3/4 done, 44.4 awaiting manual AC2 validation). ONLY ACTIVE WORK: Epics 50-60 (ARR batch) + Epic 30 (Sigma.js in-review) + Epic 44.4. Net: 9 specs ready-for-dev backlog + 2 epics ready-to-start (54, 60) + 3 in-review (30, 44.4, 59).
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -124,7 +124,7 @@ development_status:
   epic-6-retrospective: done
 
   # Epic 7: Settings, Preferences & Updates (7 stories)
-  epic-7: in-progress
+  epic-7: done # 5/7 stories done; 2 frozen/deprioritized
   7-1-configure-application-preferences: done
   7-2-manage-integrations-panel: done
   7-3-manage-user-profile: done
@@ -212,7 +212,7 @@ development_status:
   epic-17-retrospective: optional
 
   # Epic 18: Email Content Extraction (1 story)
-  epic-18: in-progress
+  epic-18: backlog # spec-complete, never started; deprioritized in favor of Epics 50-60
   18-1-email-content-extraction-pipeline: ready-for-dev
   epic-18-retrospective: optional
 
@@ -227,7 +227,7 @@ development_status:
   epic-23-retrospective: optional
 
   # Epic 24: Premium Feature Licensing (5 stories)
-  epic-24: in-progress
+  epic-24: backlog # spec-complete, never started; deprioritized
   24-1-license-types-verification-service-and-ipc-handlers: ready-for-dev
   24-2-license-settings-panel: ready-for-dev
   24-3-premiumgate-component-and-feature-gating-hook: ready-for-dev
@@ -265,8 +265,8 @@ development_status:
   32-8-intelligence-plugin-gap-analysis-tool: backlog
   epic-32-retrospective: optional
 
-  # Epic 19: Network Identity & Registration (6 stories)
-  epic-19: in-progress
+  # Epic 19: Network Identity & Registration (6 stories) — Network stack v1
+  epic-19: backlog # spec-complete, never started; network phase (post-ARR)
   19-1-convex-project-setup-and-clerk-authentication: ready-for-dev
   19-2-e2e-encryption-service-and-key-management: ready-for-dev
   19-3-join-the-personalflow-network: ready-for-dev
@@ -275,16 +275,16 @@ development_status:
   19-6-network-privacy-controls: ready-for-dev
   epic-19-retrospective: optional
 
-  # Epic 20: Contact Discovery (4 stories)
-  epic-20: in-progress
+  # Epic 20: Contact Discovery (4 stories) — Network stack v2
+  epic-20: backlog # spec-complete, never started; network phase (post-ARR)
   20-1-bloom-filter-server-side-generation: ready-for-dev
   20-2-download-bloom-filter-and-local-contact-check: ready-for-dev
   20-3-phase-2-hash-confirmation: ready-for-dev
   20-4-discovery-results-display: ready-for-dev
   epic-20-retrospective: optional
 
-  # Epic 21: N+2 Introductions & Permissions (7 stories)
-  epic-21: in-progress
+  # Epic 21: N+2 Introductions & Permissions (7 stories) — Network stack v3
+  epic-21: backlog # spec-complete, never started; network phase (post-ARR)
   21-1-request-n2-introduction: ready-for-dev
   21-2-intermediary-permission-request-notification: ready-for-dev
   21-3-grant-permission-and-encrypted-card-delivery: ready-for-dev
@@ -295,12 +295,12 @@ development_status:
   epic-21-retrospective: optional
 
   # Epic 22: Introduction Inbox & Network Management (1 story)
-  epic-22: in-progress
+  epic-22: backlog # spec-complete, never started; network UI (post-ARR)
   22-1-introduction-inbox-ui: ready-for-dev
   epic-22-retrospective: optional
 
   # Epic 25: Expressive Graph Queries (5 stories)
-  epic-25: in-progress
+  epic-25: backlog # spec-complete, never started; graph perf work (post-ARR)
   25-1-performance-baseline-and-benchmark-suite: ready-for-dev
   25-2-ctebuilder-recursive-cte-building-blocks: ready-for-dev
   25-3-graphquery-fluent-graph-traversal-api: ready-for-dev
@@ -309,7 +309,7 @@ development_status:
   epic-25-retrospective: optional
 
   # Epic 26: Instant Graph Navigation (4 stories)
-  epic-26: in-progress
+  epic-26: backlog # spec-complete, never started; graph perf work (post-ARR)
   26-1-in-memory-adjacency-list-build-and-populate: ready-for-dev
   26-2-multi-hop-traversal-on-in-memory-index: ready-for-dev
   26-3-incremental-index-updates: ready-for-dev
@@ -326,7 +326,7 @@ development_status:
   epic-30-retrospective: optional
 
   # Epic 27: Smart Graph Visualization (4 stories)
-  epic-27: in-progress
+  epic-27: backlog # DROPPED 2026-07-06 — conflicts with Epic 30 Sigma.js migration; 27.1-2 ready-for-dev deprioritized
   27-1-frontend-performance-baseline: ready-for-dev
   27-2-backend-graph-query-endpoint: ready-for-dev
   27-3-knowledgegraphview-migration-to-backend-query: backlog # DROPPED 2026-07-06 — conflicts with Epic 30 Sigma.js migration
@@ -376,7 +376,7 @@ development_status:
   epic-39-retrospective: optional
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)
-  epic-40: in-progress # story files created 2026-05-16
+  epic-40: backlog # spec-complete, never started; infrastructure work (post-ARR)
   40-1-call-site-inventory-and-latency-baseline-for-entity-writes: ready-for-dev
   40-2-emit-observations-on-entity-property-writes: ready-for-dev
   40-3-observability-for-entity-write-latency: ready-for-dev
@@ -401,12 +401,12 @@ development_status:
   epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
   epic-43-retrospective: optional
 
-  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories) — original 3 added 2026-04-26; 44.4 follow-up added 2026-05-14
-  epic-44: in-progress
+  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories)
+  epic-44: in-progress # 3/4 done; 44.4 in review (manual AC2 parity gated)
   44-1-linkedin-tab-shell-and-connect-flow: done
   44-2-profile-url-display-and-search-fallback: done
   44-3-opt-in-diff-and-update-contact-from-profile: done
-  44-4-shared-extractor-and-expanded-diff-fields: review # completion pass 2026-07-06 — all tasks done except Task 3.1/3.3 (extension wrapper swap-over, gated on manual AC2 parity smoke)
+  44-4-shared-extractor-and-expanded-diff-fields: review # manual AC2 parity smoke test needed
   epic-44-retrospective: optional
 
   # Epic 45: Semantic Embedding Substrate + Dedup MVP (6 stories) — verified implemented in code 2026-07-06
@@ -421,10 +421,8 @@ development_status:
   45-6-remove-dead-embedding-coordinator-stubs: done
   epic-45-retrospective: optional
 
-  # Epic 46: Email Metadata Tag-Based Linking (8 stories) — all story files present (2026-06-17)
-  # Collision resolved 2026-07-06: the Parallel Contact Research epic that also claimed 46 was
-  # renumbered to Epic 60 (see bottom). Epic 46 now unambiguously = Email Metadata Tag-Based Linking.
-  epic-46: in-progress
+  # Epic 46: Email Metadata Tag-Based Linking (8 stories) — Email tagging (post-ARR)
+  epic-46: backlog # spec-complete, never started; email linking infrastructure (post-ARR)
   46-1-email-header-envelope-contract: ready-for-dev
   46-2-subject-to-tag-matcher: ready-for-dev
   46-3-suggest-tagged-with-for-participants: ready-for-dev
@@ -435,8 +433,8 @@ development_status:
   46-8-undo-provenance-audit: ready-for-dev
   epic-46-retrospective: optional
 
-  # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — no story files yet
-  epic-47: in-progress
+  # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — Cloud VIP monitoring (post-ARR)
+  epic-47: backlog # spec-complete, never started; VIP monitoring via Parallel API (post-ARR)
   47-1-detection-mechanism-validation-spike: ready-for-dev
   47-2-curate-the-vip-watchlist: ready-for-dev
   47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: ready-for-dev
@@ -444,8 +442,8 @@ development_status:
   47-5-monitoring-controls-costs-and-visibility: ready-for-dev
   epic-47-retrospective: optional
 
-  # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — no story files yet
-  epic-48: in-progress
+  # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — KG tier upgrade (post-ARR)
+  epic-48: backlog # spec-complete, never started; KG structural/inference tier (post-ARR)
   48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
   48-2-route-imports-through-the-structural-tier-first: ready-for-dev
   48-3-gate-the-inference-tier-on-structural-coverage: ready-for-dev
@@ -453,8 +451,8 @@ development_status:
   48-5-backfill-and-structural-vs-inferred-visibility: ready-for-dev
   epic-48-retrospective: optional
 
-  # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — no story files yet
-  epic-49: in-progress
+  # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — Insight layer (post-ARR)
+  epic-49: backlog # spec-complete, never started; gap analysis for contacts (post-ARR)
   49-1-gapanalysisservice-deterministic-per-contact-gap-signals: ready-for-dev
   49-2-graph-wide-gap-rollup: ready-for-dev
   49-3-profile-gaps-panel-in-the-contact-profile: ready-for-dev
@@ -584,6 +582,27 @@ development_status:
   61-6d-retire-legend-filtering: done # Groups C+D: legend is now informational (edge-type rows are plain divs; EDGE_TYPE_FILTER/isEdgeTypeActive/handleEdgeTypeClick and the filterOptions/onFilterChange props deleted), legendFilterOverride + the memo's override branch gone from KnowledgeGraphView, the three never-passed filterByJobTitle/Company/Tag props dropped, graphFilters.ts 304→110 lines (removeInsignificantHubs/removeOrphanedNodes + the 3 private job-title/company/tag helpers deleted; applyGraphFiltersWithCenter is now a delegation without its unused 4th param), 14 zero-consumer i18n keys × 2 locales. check:circular 5→3 — the two graph cycles needed TWO independent GraphLegend.tsx import edits (the GraphFilterOptions type-import AND the barrel→leaf useTranslation swap), not one as the spec implied. NEW GraphLegend.test.tsx (15 tests) — the component had zero tests before. ⚠️ 61-6f (still unwritten) now owns: the whole production-dead graphFilters.ts + its test, the three filterByJobTitle/Company/Tag fields on the SHARED GraphFilterOptions (useExpandCollapseGraph.ts:118-124), and the unreachable branches they feed in useGraphDeclutterDisclosure.ts:113-115 — both reviewers flagged that the surviving TYPE is what arms the trap. ⚠️ 61-6e: the filter panel is half-retired — toggleGraphFilter, graphMode.filterPanelOpen and the whole zero-consumer graphMode.keyboard block (incl. keyboard.filter "Toggle filters") survive the deletion of graphMode.filter.*. Both ledgered. spec-61-6d-retire-legend-filtering.md
   61-6e-collapse-mode-vocabulary: done # Groups E+H via bmad-dev-auto: GraphViewMode+GraphSeedMode collapsed onto GraphNodeMode (default now workRelationships; normalizeGraphNodeMode allowlist + derived LEGACY_DEFAULT kept verbatim), allRelationships card + NodeDetailsPanel/useGraphSelectionDetails + orphaned graphMode.details/nodeDetails i18n deleted (27 files, +148/−396, final 19617ec5b). Review: 5 patches, 0 loopbacks. ⚠️ deviations disclosed in spec: GraphModePage.selectViewMode had 3 live callers (kept, retyped); 2 baseline-red useExpandCollapseGraph tests repaired test-only. ⚠️ classic /network now has NO node-detail surface (accepted per intent contract). Ledgered: usage→locale i18n key gate. NOTE: 61-6d ledger flagged toggleGraphFilter/filterPanelOpen/graphMode.keyboard half-retirement as "natural owner 61-6e or 61-6f" — NOT taken here (out of spec scope), falls to 61-6f. spec-61-6e-collapse-mode-vocabulary.md
   epic-61-retrospective: optional
+
+  # Epic 62 — Consent Asked, Enforced, and Withdrawable (added 2026-08-14).
+  # 6 stories, 61 BDD ACs, FR1–FR39 (39/39 coverage verified). Source:
+  # epics/epic-62-consent-on-activation.md. Readiness-assessed in
+  # implementation-readiness-report-2026-08-14.md: 7 of 11 findings resolved,
+  # 4 informational/accepted; status NOT re-declared READY — the epic,
+  # assessment and fixes share one author, so an independent pass is still owed.
+  # ⚠️ Story order is load-bearing, not a preference: 62.1's sealed backfill must
+  # precede gate strictness (62.3/62.4), or a failed backfill silently kills
+  # Gmail and Apple sync. 62.6 is last because it consumes the error codes
+  # 62.3/62.4 introduce — but it is a RELEASE PREREQUISITE, not an optional
+  # tail: until it ships, a consent-refused operation reports itself as a
+  # broken connection.
+  epic-62: in-progress # first story created 2026-08-15
+  62-1-grandfather-existing-integrations-without-claiming-a-click: done # merged 2026-08-17 as 801de86c9 (PR #807). All 14 ACs satisfied. ⚠️ SIX KNOWN GAPS RIDE FORWARD, documented on PR #807 and ticketed: getConsentHistory + AuditLogService.getAuditLog still fail open and unbounded (event_type/integration not allowlisted — AC1 scoped to three keys); deleteUserData still over-matches every Consent row (#788, needs user_id allowlisted); revokeConsent does not take the module-level consent mutex that grantConsent does; the IPC integration-type enum (3 members) is narrower than ConsentService's IntegrationType (6); IntegrationDetailDialog cannot distinguish a grandfathered record from a user grant (owned by 62.6); and the backfill's repeated-failure surfacing is log-only, with renderer surfacing deferred to 62.6. Also tracked: #801, #802. PRIOR NOTE — sealed backfill + provenance + write serialisation; prerequisite for 62.3/62.4 strictness. ⚠️ SECURITY-RELEVANT: adversarial validation found that `Consent` is two stores in one entity type (ConsentService keys on integration_type; 5 other paths key on consent_type), and NONE of integration_type/consent_type/granted/user_id are in EntityQueryBuilder.ALLOWED_JSON_PATHS. getExtensionCaptureConsent therefore matches every Consent row and returns hardcoded granted:true — so minting ANY Consent entity opens the LinkedIn extension capture HTTP routes to users who never granted them. AC1 (allowlist fix + explicit regression test) is the precondition that makes the rest of this story safe; do not reorder it. Also: backfill moved AFTER registerHandlersWithFactory because auditLogService is null at the epic's stated hook point — Epic FR12 amended in the same PR. Two adjacent pre-existing defects documented but out of scope (revokeExtensionCaptureConsent + gmailOAuthEntities.revokeConsent are silent no-ops; deleteUserData over-matches Consent).
+  62-2-see-what-an-integration-reads-before-connecting-it: ready-for-dev # disclosure dialog incl. UX "You can" section (F5) + audit-info success confirmation (F6). 13 ACs / 6 tasks. ⚠️ The epic is WRONG on two points, corrected in the story: a new kg:privacy channel IS required (nothing can write a `decline` audit entry today), and FR38's "after the connect action resolves" cannot mean the gmail:startOAuth invoke, which returns as soon as the browser opens. ⚠️ AC13 enumerates four other gmail:startOAuth call sites the Integrations card gate would miss — GmailOnboarding must adopt the gate in this story or 62.3 bricks every new user.
+  62-3-gmail-data-access-requires-consent: ready-for-dev # token gate + shared seal-interlock predicate. 13 ACs / 5 tasks, created on docs/story-62-3 from baseline e797ada7. ⚠️ The epic and design spec are WRONG on two points, corrected in the story: (1) GmailService.getValidAccessToken is NOT the sole funnel — getMessages/getContacts call this.oauth.getValidAccessToken directly and are reachable over IPC via connector:sync → GmailConnector.fetchData, and Calendar never routes through GmailService at all (its own OAuthTokenProvider reads the same personalflow-gmail-oauth keychain blob), so "no remote Gmail or Calendar request is made" is unachievable here — filed as Open Question 1; (2) PluginContext has NO consentService field, so "resolve ConsentService from PluginContext" cannot be done today — this story adds it, wired from ONE instance beside auditLogService in initializeIntegrationServices. Also decided: getConsent synthesises the absent record, so the interlock classifies on (granted, revoked_at) not a null check; findConsentEntity's limit:1 makes FR31's duplicate logging unsatisfiable as written and is changed; 'CONSENT_REQUIRED' stays UPPERCASE — captureConsentGate's lowercase 'consent_required' is an HTTP body code the shipped Chrome extension branches on, a different transport, left untouched; the ai_cloud_* half of the N-6 trap is currently unreachable behind CLOUD_AI_PROVIDERS_ENABLED=false. ⚠️ AC11 disposes of the connected-but-blocked exposure that 62.2's renderer-only gating creates: gmail:startOAuth is gated in the MAIN process, covering all four call sites (GmailOnboarding, useGmailStatus, GmailSyncPanel, handleGmailReauth) and every future one.
+  62-4-apple-contacts-access-requires-consent: ready-for-dev # appleConsentGate inverted from revocation-only fail-open to the shared three-state interlock + per-direction write-back. 14 ACs / 5 tasks / 25 subtasks, created on docs/story-62-4 from baseline 736886da. 🚧 BLOCKING: must not merge before 62.3 (the interlock module, both code constants and the relocated seal key are all 62.3 artefacts — landing first forces the duplicated predicate FR10 exists to prevent) and transitively before 62.2 (the backfill seals unconditionally, so a fresh install is sealed with zero Consent records and only 62.2's dialog can write granted:true for mac_contacts). ⚠️ THE ONLY STORY IN THE EPIC THAT INVERTS SHIPPING BEHAVIOUR: seven passing assertions across two unit files flip from allow to refuse (appleConsentGate.test.ts:30-35, :37-40, :53-58; AppleContactsSyncService.consentGate.test.ts:145-146, :149-153, :207-218, :220-231) — 62.3 announced two. The fail-open DOC COMMENT at appleConsentGate.ts:22-31, which argues absence-as-revoked "would brick sync for every pre-Story-6-4 install", is rewritten with the code or the next reader reverts it. ⚠️ The epic is WRONG on THREE points, corrected in the story: (1) its "three entrypoints" inventory is wrong in both directions — "import from Apple" funnels through syncFromApple and is not a separate gate, while syncToApple, syncContactToApple and the engine pass are separate gates it omits (five consultations total); (2) runEngineOnce returns { success: boolean }, NOT a ServiceResult, so the epic's final AC (refuse with CONSENT_UNAVAILABLE) is UNSATISFIABLE at the engine entrypoint — the code is logged, not returned, and 62.6 must not expect to surface it from there; (3) the "granting consent must not modify macContacts.writeBackEnabled" AC is VACUOUS — ConsentService's constructor is (db, entityService, auditLogService?) and holds no settings port, so no consent write can reach that key; replaced with a static sweep over consent-writing modules plus a revoke-side behavioural assertion. Also decided: isPrivacyConsentRevoked → evaluateMacContactsConsent returning 'allow' | CONSENT_REQUIRED | CONSENT_UNAVAILABLE, and the RENAME IS MANDATORY because 'allow' is truthy and every call site refuses on truthy while vi.fn()-typed mocks hide the inversion from TypeScript; the existing harness's settings fake returns true for EVERY key, collapsing "sealed" and "write-back enabled" into one variable (AC11 requires key-switching fixtures); AppleWriteBackTap correctly stays ungated (it writes only contact_source_records and reaches Apple solely via the gated runEngineOnce); syncToApple looks like an FR32 violation but importSync.syncToApple performs NO Apple write at all — recorded and filed, not "fixed". AC14 REMOVES the ADR-011 `new ConsentService(` at AppleContactsSyncService.ts:133 (the site CLAUDE.md and the design spec both name as the real smell) and widens 62.3's gmail-scoped sweep to src/plugins/**, but a GLOBAL GUARDED_CONSTRUCTORS entry remains impossible: privacyHandlers.ts:66 sits in src/electron/handlers/, which ALLOWED_CONSTRUCTION_PATHS does not permit. 3 Open Questions, one new and material: the engine pass uploads to Apple on read consent alone (AppleSyncConnector.upload:472 / deleteRemote:518, ungated by writeBackEnabled) and the obvious fix would break FR33 because the pass is bidirectional.
+  62-5-withdraw-consent-without-disconnecting: ready-for-dev # interactive IntegrationConsentRow (Revoke / Review-and-allow) + FR39 retention copy. 10 ACs + a blocking AC0 / 5 tasks / 24 subtasks, created on docs/story-62-5 from baseline b9e96e7c. The epic's FIRST substantially UI story — component size, i18n en/fr parity, a11y and React key rules all apply. 🚧 BLOCKING on 62.2 (the disclosure dialog "Review and allow" reuses does not exist, and AC9's renderer sweep is RED ON ARRIVAL until 62.2 AC14 deletes consentGate.ts, a second live privacyClient.grantConsent caller) and on 62.3 (without the Gmail token gate a revoke blocks nothing). ⚠️ 62.4 is NOT a precondition — a correction to the epic's ordering: appleConsentGate.ts:33-38 already refuses an explicit revocation, so AC3/AC10's Apple clauses hold at this baseline; 62.4 changes how ABSENCE is treated, not a recorded "no". ⚠️ The epic and the design spec are WRONG on FIVE points, corrected in the story: (1) IntegrationDetailDialog.tsx:193-206 conditions on grantedAt alone while revokeConsent preserves granted_at (ConsentService.ts:241-251), so it renders "Consent Granted" for a REVOKED consent today — AC1 is a bug fix and the revoked fixture is the only discriminating test, which is exactly why the two existing tests (granted at :278-297, absent at :300-306) miss it; (2) check:components is RED on dev (exit 1, 69 violations) and runs in NO GitHub workflow, and IntegrationDetailDialog is 426 lines against MAX_LINES 500 and absent from the report — so the epic's "check:components passes" clause is UNACHIEVABLE, NFR9's "already near the size gate" is false, and the design spec's "already large and subject to the size gate" (:236-238) is false on both halves; AC7 replaces it with a no-new-violation delta; (3) NFR4's single-writer sweep is FALSE BY A WIDE MARGIN because `Consent` is two disjoint stores in one entity type — the epic forbids seven legitimate consent_type writers it does not own; AC9 SCOPES NFR4 to activation consents (integration_type-keyed) with three independent assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test proving no feature writer can produce an activation grant (the only one no string sweep can express, and the one that goes red if integration_type ever leaves ALLOWED_JSON_PATHS); the enumeration corrects the brief in BOTH directions — four of its nine cited sites are query filters or return literals rather than writes, and three real writers were missing (LinkedInService.ts:440, OpikService.ts:174, UserServiceHelpers.ts:42 → GdprConsentService.recordConsent), which also makes EntityQueryBuilder.ts:62-71's "five other production paths" wrong at seven; (4) the design spec's useIntegrationConsent hook DOES NOT EXIST (zero hits in src/ or tests/) and its "one store written in exactly one place per outcome" (:56-58) is false; (5) the epic's story ordering implies all four prior stories block this one. Also decided: PrivacyOperations has no getConsent and hasConsent is a boolean, so the three-state row must read through getConsents/useConsent — and because every useConsent() call site is an INDEPENDENT instance, the parent dialog's own call at :81/:104 is REMOVED rather than left beside the row's; FR22's "credentials untouched" is not buildable but breakable, so AC3's discriminator is the NEGATIVE (Revoke must never reach onDisconnect or gmail:disconnect, the path that actually dismantles the connection) — "still connected after a revoke" passes trivially; AC5 asserts revoked_at is CLEARED on re-grant, because a surviving stamp would be classified ambiguous-and-refused by 62.3's interlock; 62.2's useConsentGatedConnect must NOT be reused (it invokes a connect action and arms the pending-grant marker that would announce a consent write for the next unrelated gmail:oauth:completed) — the DIALOG is the reusable unit, the hook is not; and no existing copy contradicts FR39, the hazard is ADJACENCY — the same dialog already renders "Remove All Imported Contacts" (:377-390) and a Trash2 disconnect — so AC4 pins a forbidden-verb assertion read from en.json, not from the identity-mocked translator the panel tests use. 4 Open Questions, one blocking the copy: FR39's "export or delete" CANNOT be honestly said to a Gmail user — there is no provenance-scoped delete for Gmail, only for Mac Contacts.
+  62-6-understand-why-an-integration-stopped: backlog # CONSENT_REQUIRED/CONSENT_UNAVAILABLE surfacing (F1) + audit of all 5 getValidAccessToken callers
+  epic-62-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:

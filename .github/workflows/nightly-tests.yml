@@ -99,12 +99,12 @@ jobs:
         with:
           path: .native-cache
           key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install chromium
-      - run: npx electron-vite build
+      - run: npx --no-install playwright install chromium
+      - run: npx --no-install electron-vite build
       - name: Run @slow e2e specs (still excluding @visual)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
-          npx playwright test --project=electron --grep @slow --grep-invert @visual
+          npx --no-install playwright test --project=electron --grep @slow --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test

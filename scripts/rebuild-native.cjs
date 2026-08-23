@@ -28,6 +28,53 @@ function logError(message, error) {
   }
 }
 
+/**
+ * Remove a module's compiled bindings before rebuilding.
+ *
+ * Deletes only `build/Release/*.node`, not the whole `build/` tree. Two
+ * reasons, both learned the hard way:
+ *
+ * 1. The removal cannot be skipped. `prebuild-install` no-ops when a binding
+ *    already exists, so without this the rebuild reports success while leaving
+ *    the previous ABI's binary in place — switching Node -> Electron silently
+ *    produces an Electron app containing a Node-ABI binding, which crashes at
+ *    startup. (verify-native-modules.cjs does not catch this: it reads the
+ *    intended ABI from build/config.gypi, not from the binary.)
+ *
+ * 2. Removing the whole directory is what fails on Windows. The recursive
+ *    delete hit EBUSY, then EPERM once retries were added, and blocked every
+ *    Windows release build this project has attempted. The .node file is the
+ *    only thing prebuild-install's existence check looks at, so targeting it
+ *    directly does the necessary work with a far smaller surface —
+ *    config.gypi, object files and the directory handle itself are left alone.
+ *
+ * rmSync still retries natively (EBUSY/EPERM/ENOTEMPTY/EMFILE/ENFILE), and
+ * throws if a binding genuinely cannot be removed — continuing from there
+ * yields a wrong-ABI build that fails later and far less legibly.
+ */
+function clearNativeBindings(module) {
+  const releaseDir = path.join(__dirname, '..', 'node_modules', module, 'build', 'Release');
+  if (!fs.existsSync(releaseDir)) {
+    return;
+  }
+  const bindings = fs.readdirSync(releaseDir).filter((f) => f.endsWith('.node'));
+  if (bindings.length === 0) {
+    return;
+  }
+  log(`Clearing ${bindings.length} native binding(s) for ${module}...`);
+  for (const binding of bindings) {
+    const bindingPath = path.join(releaseDir, binding);
+    try {
+      fs.rmSync(bindingPath, { force: true, maxRetries: 10, retryDelay: 250 });
+    } catch (error) {
+      throw new Error(
+        `Could not remove ${module} binding ${binding} (${error.code || 'unknown'}) at ${bindingPath}. ` +
+          'Leaving it in place would make the rebuild a silent no-op and ship a wrong-ABI binary.'
+      );
+    }
+  }
+}
+
 function checkElectronVersion() {
   try {
     const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
@@ -97,17 +144,9 @@ function rebuildForElectron() {
 
   let allSuccess = true;
 
-  // Clean existing builds first to avoid conflicts
+  // Remove existing bindings so the rebuild cannot no-op — see clearNativeBindings.
   for (const module of installedModules) {
-    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
-    if (fs.existsSync(buildPath)) {
-      try {
-        log(`Cleaning existing build for ${module}...`);
-        fs.rmSync(buildPath, { recursive: true, force: true });
-      } catch (error) {
-        log(`Warning: Could not clean ${module} build directory`);
-      }
-    }
+    clearNativeBindings(module);
   }
 
   for (const module of installedModules) {
@@ -186,17 +225,9 @@ function rebuildForNode() {
 
   let allSuccess = true;
 
-  // Clean existing builds first to avoid conflicts
+  // Remove existing bindings so the rebuild cannot no-op — see clearNativeBindings.
   for (const module of installedModules) {
-    const buildPath = path.join(__dirname, '..', 'node_modules', module, 'build');
-    if (fs.existsSync(buildPath)) {
-      try {
-        log(`Cleaning existing build for ${module}...`);
-        fs.rmSync(buildPath, { recursive: true, force: true });
-      } catch (error) {
-        log(`Warning: Could not clean ${module} build directory`);
-      }
-    }
+    clearNativeBindings(module);
   }
 
   for (const module of installedModules) {
@@ -207,8 +238,15 @@ function rebuildForNode() {
         cwd: path.join(__dirname, '..'),
         env: {
           ...process.env,
-          // Force rebuild for current Node.js version
-          npm_config_build_from_source: 'true',
+          // Deliberately NOT setting npm_config_build_from_source. These
+          // packages install via `prebuild-install || node-gyp rebuild`, so
+          // forcing a source build skips the published prebuilt binary and
+          // compiles against the local toolchain. That compile cannot succeed
+          // under MSVC on Windows, which is what blocked the Windows release
+          // build. Letting prebuild-install run first fetches the ABI-matched
+          // prebuild (e.g. node-v127-win32-x64 on the CI runners) and falls
+          // back to node-gyp automatically when no prebuild exists for the
+          // current ABI — which is the case on newer local Node versions.
           npm_config_force: 'true'
         }
       });

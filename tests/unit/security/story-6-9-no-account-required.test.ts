@@ -353,12 +353,15 @@ describe('Story 6-9: No Account Required', () => {
         '../../../src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx'
       );
 
-      // The refactored panel uses collapsible sections for privacy sub-panels
+      // The refactored panel uses collapsible sections for privacy sub-panels.
+      // Per-integration consent is NOT one of them — it lives on the
+      // Integrations tab (IntegrationDetailDialog), which owns both the
+      // consent state and the data-access manifest for each integration.
       expect(content).toMatch(/privacy-settings-panel/);
       expect(content).toMatch(/DataStoragePanel/);
-      expect(content).toMatch(/ConsentToggle/);
       expect(content).toMatch(/TelemetrySettings/);
       expect(content).toMatch(/AuditLogView/);
+      expect(content).not.toMatch(/ConsentToggle/);
     });
   });
 });

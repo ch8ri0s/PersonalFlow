@@ -4,9 +4,10 @@ The broker is a **launchd agent** that bridges sandboxed macOS extensions and th
 
 **Constraints:**
 - Single writer: only Electron writes to encrypted SQLite (broker is stateless)
-- Ephemeral queue: broker restarts drop pending intents (extensions retry)
+- Ephemeral queue: broker restarts drop pending intents; extensions retry via normal flow
 - App Group container: must be team-prefixed on non-sandboxed Electron apps
 - JSON-RPC 2.0: single multiplexed socket, one method (`kg:extension-intent`), ID-based response routing
+- No backpressure on extensions: queue full returns explicit error; extensions must handle retry
 
 ## Critical: Team Prefix Validation Must Stay in Sync
 
@@ -196,8 +197,56 @@ echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.so
 - **Queue overflow silently drops tail** — if the queue is full and an in-flight intent is requeued, the newest item is dropped without notification
 - **No cryptographic verification of Electron responses** — any process with access to the socket can spoof responses
 
+## Lost Intents & Edge Cases
+
+### Broker Crash / Restart
+
+**What happens:** In-memory queue is lost; queued intents are discarded.
+
+**Why it's acceptable:**
+- Broker is ephemeral by design (launchd restarts it quickly)
+- Extensions reconnect and retry via normal flow
+- Electron persists confirmed intents to SQLite (durability is Electron's job)
+
+**Extension responsibility:** If an extension receives `{"status": "queued"}` and later the broker crashes, the extension should retry the intent when reconnecting. Extensions should not assume "queued" means durability.
+
+### Queue Overflow
+
+**What happens:** When queue reaches 100 pending intents, new intents are rejected with:
+```json
+{
+  "error": {
+    "code": -32000,
+    "message": "Intent queue is full; retry later",
+    "data": {"reason": "queue_overflow", "capacity": 100}
+  }
+}
+```
+
+**Why it happens:** Extensions are sending intents faster than Electron can process them.
+
+**Extension responsibility:** Back off and retry. Don't hammer the broker; let Electron catch up.
+
+### Electron Unresponsive / Hung
+
+**What happens:** Broker timeout (5 seconds) → intent is queued.
+
+**How to detect:** Monitor broker queue depth via ping response metrics. High `queue_depth` suggests Electron is hung or very slow.
+
+**What's guaranteed:** Broker will drain queue every 15 seconds, so intents won't wait indefinitely (at worst, 15 + 5 = 20 seconds).
+
+### Socket Path Mismatch (Diverged Team ID)
+
+**What happens:** Broker and Electron resolve different App Group containers. Both succeed at startup; socket silently never appears.
+
+**How to detect:** Broker logs the resolved container path at startup. If it differs from Electron's path, mismatch is the problem.
+
+**Prevention:** Both sides validate team-prefixed App Group ID using identical logic. Keep `AppGroup.swift` (broker) and `SMAppServiceRegistration.ts` (Electron) in sync.
+
+## Known Limitations
+
 These limitations are acceptable for Phase 1 (foundation). Phase 2 should add:
 - Automated sync test for team prefix regex
-- Monotonic clock for timeouts
+- Monotonic clock for timeouts (clock skew can cause unexpected queueing)
 - Audit logging for queue operations
 - Response signing/HMAC verification

@@ -126,13 +126,74 @@ Only Electron writes to SQLite. Broker:
 
 Broker **never** accesses SQLite, encryption keys, or any persistent state. All durability is Electron's responsibility.
 
+## Socket Cleanup & Abnormal Termination
+
+**On normal shutdown:** Broker removes socket file (line 185 in `SocketServer.swift`)  
+**On crash:** Socket file persists; removed on next broker startup (line 105 in `SocketServer.swift`)  
+**Owner-only permissions (0o600):** Prevent unauthorized access via orphaned socket  
+
+**Important:** If broker crashes and socket file persists, the extension attempting to connect may see:
+- Connection timeout (most likely) → intent is queued for retry
+- Socket exists but broker process dead → connection refused → intent is queued
+
+No active wait for broker restart; extensions rely on wakeup mechanism (launchd) to restart broker.
+
+## Input Validation & Payload Limits
+
+**Frame size limit:** 1 MB (enforced on both sides)
+- Broker: `FrameBuffer` rejects frames > 1MB with `invalidRequest` error
+- Electron: `ExtensionIntentSocketServer` rejects frames > 1MB
+- Prevents DOS via unbounded frame streaming
+
+**JSON-RPC validation** (broker enforces):
+- `jsonrpc` must be exactly `"2.0"`
+- `method` must be a known broker method (6 allowed)
+- `id` must be present and a finite number or string (prevents NaN/Infinity)
+- `params` must be an object (not null, not array)
+
+**Per-intent payload validation** (Electron enforces):
+- Zod schemas per intent type validate shape and field types
+- Rate limiting: 120 requests / 60 seconds
+- Prevents malformed payloads from reaching services
+
+**What is NOT validated:**
+- Payload field nesting depth (unbounded)
+- String field lengths (unbounded)
+- Array cardinality (unbounded)
+
+These are acceptable because:
+1. Broker payload size cap (1MB) provides hard limit
+2. Services are private to Electron (no external attacker)
+3. If Electron is compromised, attack surface is elsewhere
+
+## Extension Retry Strategy
+
+**Broker guarantees to extension:**
+- If intent is accepted (delivered or queued), response is sent within 5 seconds
+- If intent is rejected (queue full, malformed), error response is sent with reason code
+
+**Extension responsibilities:**
+- On `{"status": "queued"}` response: silently retry later (Electron will eventually process)
+- On `{"error": ...}` response: handle error (contact not found, invalid params, etc.)
+- No explicit retry on queue full: let broker handle via wakeup mechanism
+- On connection timeout: treat as queue (assume broker will process when it wakes)
+
+**Lost intents scenario (broker restart):**
+- Broker queue is ephemeral; any queued intents are lost on restart
+- Extensions that reconnect will time out (broker taking time to start)
+- Wakeup mechanism (launchd) restarts broker
+- Extension should retry via normal reconnect flow
+
 ## Gaps Closed by This Contract
 
 1. **Socket path mismatch:** Explicitly defined constants; both sides derive paths from same `AppGroup`.
 2. **Undefined "Electron running" detection:** File exists check + 1-second connect probe (line 92–97 in `UnixSocketElectronTransport.swift`).
 3. **No response shape guarantee:** `ServiceResult` shape defined here; broker relays verbatim and normalizes ID.
 4. **Queue semantics unclear:** Ephemeral, FIFO, max 100, dropped on broker restart; extensions retry.
-5. **No integration point documentation:** This contract pins the handshake.
+5. **Socket cleanup on crash:** Stale file removed on next startup; crashed intents retry via wakeup.
+6. **Payload validation:** Frame size limit 1MB; JSON-RPC schema validation; per-intent Zod schemas.
+7. **Extension retry strategy:** Documented expectations for extensions on queued/error responses.
+8. **No integration point documentation:** This contract pins the handshake.
 
 ## Implementation Checklist
 

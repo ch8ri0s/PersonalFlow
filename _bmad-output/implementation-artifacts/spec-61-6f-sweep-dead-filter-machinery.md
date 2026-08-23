@@ -219,3 +219,5 @@ Status: **review**. Implemented at baseline `dd4dc7d66` (spec-authoring commit; 
 
 - Ledger closures (append-only), the new open entry for the helpers orphan set, and the owed-e2e defer
   [`deferred-work.md:1`](deferred-work.md#L1)
+
+**Implementation commit:** `225183714569fef9511d1d6a2e9e423510c235aa` — the revision all Auto Run Result verification claims, AC greps, and ledger resolutions describe (working-tree state at commit time; baseline_commit dd4dc7d66 is the pre-change parent).

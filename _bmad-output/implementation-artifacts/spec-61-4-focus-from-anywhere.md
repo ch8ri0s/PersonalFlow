@@ -3,8 +3,8 @@ title: 'Story 61.4 — Focus from anywhere (search, member lists, mode switch)'
 type: 'feature'
 created: '2026-07-28'
 baseline_revision: '5c33942da59fe4faca7bdd96dd18df2551d00323'
-status: 'review'
-review_loop_iteration: 0
+status: 'done' # shipped c12b6a6f4; owed adversarial review ran 2026-08-01 (db1cc9876); merged to dev via PR #720 (2026-08-07)
+review_loop_iteration: 1
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-61-context.md'

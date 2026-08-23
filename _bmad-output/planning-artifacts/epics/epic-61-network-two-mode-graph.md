@@ -1,13 +1,20 @@
 ---
 epicNumber: 61
 title: 'Network Graph Redesign — Two Focused Modes + Focus-Driven Camera'
-status: 'draft'
+status: 'done' # all stories shipped; epic merged to dev via PR #720 (2026-08-07)
+completedAt: '2026-08-07'
 stepsCompleted:
   [
     'step-01-validate-prerequisites',
     'step-02-design-epics',
-    'step-03-create-stories (in progress)',
+    'step-03-create-stories',
   ]
+# Execution note: Story 61.6 was split (2026-07-30) into 61.6a–e, and 61.6a further into
+# 61.6a-i/ii/iii — 12 leaf stories total, all done. Per-story provenance: sprint-status.yaml.
+# Known post-ship drift vs this file's FR text (deliberately NOT amended here — the FRs below
+# read as authored): FR-NG11 tag threshold relaxed 2→1 (PR #713, single-contact tags now render);
+# NFR-NG2 shipped under the graphMode.* i18n namespace, not network.*; FR-NG3 secondary edges
+# (reports_to/manages/colleagues) unimplemented; click-to-isolate shipped unplanned (PRs #716–#718).
 dependencies: []
 relatedEpics:
   - 11 # Network visualization (FR54) — original graph view this epic supersedes

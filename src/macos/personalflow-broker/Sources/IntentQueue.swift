@@ -47,6 +47,12 @@ public enum IntentQueueError: Error, Equatable, CustomStringConvertible {
 /// Bounded, thread-safe FIFO buffer of intents awaiting an Electron wakeup.
 ///
 /// Never persisted: no file, no database, nothing that survives the process.
+<<<<<<< HEAD
+///
+/// Tracks metrics (enqueued count, overflows, peak depth, drains) for
+/// observability into queue health and Electron responsiveness.
+=======
+>>>>>>> origin/dev
 public final class IntentQueue: @unchecked Sendable {
     /// Contract cap from the epic plan: >100 pending intents is rejected.
     public static let defaultCapacity = 100
@@ -54,10 +60,19 @@ public final class IntentQueue: @unchecked Sendable {
     public let capacity: Int
     private let lock = NSLock()
     private var storage: [QueuedIntent] = []
+<<<<<<< HEAD
+    private let metrics: QueueMetrics
+
+    public init(capacity: Int = IntentQueue.defaultCapacity, metrics: QueueMetrics = QueueMetrics()) {
+        precondition(capacity > 0, "IntentQueue capacity must be positive")
+        self.capacity = capacity
+        self.metrics = metrics
+=======
 
     public init(capacity: Int = IntentQueue.defaultCapacity) {
         precondition(capacity > 0, "IntentQueue capacity must be positive")
         self.capacity = capacity
+>>>>>>> origin/dev
     }
 
     public var count: Int {
@@ -85,6 +100,10 @@ public final class IntentQueue: @unchecked Sendable {
             throw IntentQueueError.overflow(capacity: capacity)
         }
         storage.append(intent)
+<<<<<<< HEAD
+        metrics.recordEnqueue(depth: storage.count)
+=======
+>>>>>>> origin/dev
     }
 
     /// Pops the head (FIFO).
@@ -115,9 +134,31 @@ public final class IntentQueue: @unchecked Sendable {
         defer { lock.unlock() }
         let drained = storage
         storage.removeAll(keepingCapacity: true)
+<<<<<<< HEAD
+        if !drained.isEmpty {
+            metrics.recordDrain()
+        }
         return drained
     }
 
+    /// Records an overflow event (intent rejected due to capacity).
+    /// Called by ElectronBridge when enqueue() throws.
+    public func recordOverflow() {
+        metrics.recordOverflow()
+    }
+
+    /// Returns a snapshot of queue metrics for observability.
+    public func metricsSnapshot() -> QueueMetricsSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return metrics.snapshot(currentDepth: storage.count)
+    }
+
+=======
+        return drained
+    }
+
+>>>>>>> origin/dev
     /// Non-destructive snapshot (diagnostics / tests).
     public func snapshot() -> [QueuedIntent] {
         lock.lock()

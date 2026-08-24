@@ -139,14 +139,12 @@ const config = {
     // Notarization configuration (boolean only)
     notarize: !isDevelopment,
 
-    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
-    // Electron frameworks, helper processes, and native modules are pre-signed.
-    // Resources like images can't be signed. Attempting to re-sign fails with
-    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
+    // Code signing configuration for notarization compliance.
+    // The afterSign hook (sign-macos-app.cjs) re-signs the entire app bundle recursively,
+    // including all frameworks, dylibs, and helper processes.
+    // NOTE: We do NOT exclude binaries here — notarization requires all of them to be
+    // signed with the developer's certificate and timestamp.
     signIgnore: [
-      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
-      '.*\\.framework.*',     // Frameworks (pre-signed)
-      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
       '.*\\.so($|\\.).*',     // Shared objects including versioned
       '.*\\.node$',           // Node native modules (pre-signed)
       '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files

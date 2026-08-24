@@ -36,28 +36,68 @@ function verifySignature(filePath) {
 }
 
 /**
- * Re-sign the app bundle, excluding pre-signed frameworks
+ * Recursively sign all binaries in a directory
+ * @param {string} dirPath - Path to directory
+ * @param {string} identity - Signing identity
+ * @param {string} timestamp - Timestamp server
+ */
+function signBinariesInDirectory(dirPath, identity, timestamp) {
+  const binaryExtensions = ['.dylib', '.node', '.so'];
+  const baseName = path.basename(dirPath);
+
+  try {
+    const entries = fs.readdirSync(dirPath);
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry);
+      const stat = fs.statSync(fullPath);
+
+      // Recursively sign subdirectories
+      if (stat.isDirectory()) {
+        signBinariesInDirectory(fullPath, identity, timestamp);
+      }
+      // Sign matching binary files
+      else if (binaryExtensions.some(ext => entry.endsWith(ext))) {
+        try {
+          const args = ['--sign', identity, '--force', '--options', 'runtime'];
+          if (timestamp) {
+            args.push('--timestamp', timestamp);
+          }
+          args.push(fullPath);
+          execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+        } catch (err) {
+          logger.warn(`Skipped signing ${path.basename(fullPath)}: ${err.message}`);
+        }
+      }
+    }
+  } catch (error) {
+    logger.warn(`Error scanning ${dirPath}: ${error.message}`);
+  }
+}
+
+/**
+ * Re-sign the app bundle and all nested binaries
  * @param {string} appPath - Path to the .app bundle
  * @param {object} options - Signing options
- * @param {string} options.identity - Code signing identity (name or hash)
+ * @param {string} options.identity - Code signing identity (hash)
  * @param {string} options.entitlements - Path to entitlements file
  * @param {string} options.timestamp - Timestamp server URL
  */
 function resignApp(appPath, options) {
   const { identity, entitlements, timestamp } = options;
 
-  // Build codesign arguments
+  logger.info(`Pre-signing nested binaries (dylib, node, so files)...`);
+  signBinariesInDirectory(appPath, identity, timestamp);
+
+  // Then sign the app bundle itself with --deep
   const args = [
     '--sign', identity,
     '--force',
     '--deep',
-    '--preserve-metadata=identifier,entitlements,requirements',
     '--options', 'runtime',
   ];
 
-  // Only add timestamp for CI builds (where network is available)
-  // Local builds skip timestamping since they're not notarized
-  if (timestamp && process.env.CI === 'true') {
+  // Add timestamp server for all builds when notarizing
+  if (timestamp) {
     args.splice(4, 0, '--timestamp', timestamp);
   }
 
@@ -120,9 +160,12 @@ async function sign(context) {
   } = context;
 
   const appPath = path.join(appOutDir, 'PersonalFLOW.app');
+  // Use certificate hash for reliable signing (not just name/wildcard)
+  // Name-based matching ('Developer ID Application') can match multiple certs
+  // Hash ensures we sign with the exact intended certificate
   const identity = process.env.APPLE_SIGNING_IDENTITY ||
                    process.env.SIGNING_IDENTITY ||
-                   'Developer ID Application';
+                   '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8';
 
   const entitlements = path.join(
     process.cwd(),

@@ -6,12 +6,19 @@
 import AppIntents
 import Foundation
 
-/// Result from searching the network.
-public struct SearchResult: Identifiable {
+/// Result from searching the network (Identifiable for deepLinking).
+public struct SearchResult: Identifiable, Hashable {
     public let id: String
     public let name: String
     public let company: String?
     public let headline: String?
+
+    public init(id: String, name: String, company: String? = nil, headline: String? = nil) {
+        self.id = id
+        self.name = name
+        self.company = company
+        self.headline = headline
+    }
 
     public var description: String {
         var parts = [name]
@@ -22,6 +29,13 @@ public struct SearchResult: Identifiable {
             parts.append(headline)
         }
         return parts.joined(separator: " • ")
+    }
+
+    public var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(
+            title: .init(stringLiteral: name),
+            subtitle: description.count > name.count ? .init(stringLiteral: description) : nil
+        )
     }
 }
 
@@ -54,22 +68,49 @@ public struct SearchNetworkIntent: AppIntent {
 
             let result = try await brokerClient.call(method: "search_network", params: params)
 
-            // Parse results
-            if let resultObj = result?.objectValue,
-               let contactsArray = resultObj["contacts"]?.arrayValue {
-                let count = contactsArray.count
+            // Parse results from broker
+            let results = parseSearchResults(from: result)
+
+            if results.isEmpty {
                 return .result(
-                    dialog: "Found \(count) contact\(count == 1 ? "" : "s") matching '\(query)'."
+                    dialog: "No contacts found for '\(query)'."
                 )
             }
 
+            let count = results.count
+            let resultText = count == 1 ? "1 contact" : "\(count) contacts"
+            let contactList = results.prefix(3).map(\.description).joined(separator: "\n")
+
             return .result(
-                dialog: "No contacts found for '\(query)'."
+                dialog: "Found \(resultText) matching '\(query)':\n\(contactList)"
             )
         } catch let error as BrokerError {
             return .result(dialog: "Error: \(error.errorDescription ?? "Unknown error")")
         } catch {
             return .result(dialog: "An unexpected error occurred.")
+        }
+    }
+
+    // MARK: - Response Parsing
+
+    /// Parse contact results from broker response.
+    private func parseSearchResults(from response: AnyCodable?) -> [SearchResult] {
+        guard let resultObj = response?.objectValue,
+              let contactsArray = resultObj["contacts"]?.arrayValue else {
+            return []
+        }
+
+        return contactsArray.compactMap { contactValue in
+            guard let contactObj = contactValue.objectValue,
+                  let id = contactObj["id"]?.stringValue,
+                  let name = contactObj["name"]?.stringValue else {
+                return nil
+            }
+
+            let company = contactObj["company"]?.stringValue
+            let headline = contactObj["headline"]?.stringValue
+
+            return SearchResult(id: id, name: name, company: company, headline: headline)
         }
     }
 

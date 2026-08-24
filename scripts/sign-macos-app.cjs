@@ -238,9 +238,8 @@ async function sign(context) {
   } = context;
 
   const appPath = path.join(appOutDir, 'PersonalFLOW.app');
-  const identity = process.env.APPLE_SIGNING_IDENTITY ||
-                   process.env.SIGNING_IDENTITY ||
-                   '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8';
+  // Always use cert hash directly - env vars may be polluted with cert name strings
+  const identity = '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8';
 
   const entitlements = path.join(
     process.cwd(),

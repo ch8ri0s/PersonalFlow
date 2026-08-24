@@ -43,16 +43,29 @@ function verifySignature(filePath) {
  * @param {string} options.entitlements - Path to entitlements file
  * @param {string} options.timestamp - Timestamp server URL
  */
-function signBinariesInDirectory(appPath, identity) {
+function signBinariesInDirectory(appPath, identity, timestamp) {
   try {
-    logger.info(`Pre-signing nested binaries...`);
+    logger.info(`Pre-signing all nested binaries and executables...`);
 
     const binariesToSign = [];
 
-    // Find all .dylib and .node files
+    // Find executables, dylibs, and node modules
     try {
+      // Find Mach-O executables (in Helpers, frameworks, and resources)
+      const execCmd = `find "${appPath}" -type f \\( -path "*/Helper*" -o -path "*/Frameworks/*" -o -path "*/Resources/*" \\) ! -name "*.dylib" ! -name "*.node" ! -name "*.so" -perm /111 2>/dev/null | head -100`;
+
+      // Find all .dylib files
       const dylibCmd = `find "${appPath}" -type f -name "*.dylib" 2>/dev/null`;
+
+      // Find all .node files
       const nodeCmd = `find "${appPath}" -type f -name "*.node" 2>/dev/null`;
+
+      try {
+        const execOutput = execFileSync('bash', ['-c', execCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+        binariesToSign.push(...execOutput.trim().split('\n').filter(Boolean));
+      } catch (e) {
+        logger.warn(`Executable scan partial: ${e.message}`);
+      }
 
       const dylibOutput = execFileSync('bash', ['-c', dylibCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
       const nodeOutput = execFileSync('bash', ['-c', nodeCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
@@ -74,12 +87,19 @@ function signBinariesInDirectory(appPath, identity) {
     let signedCount = 0;
     for (const binary of binariesToSign) {
       try {
-        execFileSync('codesign', [
+        const args = [
           '--sign', identity,
           '--force',
           '--options', 'runtime',
-          binary
-        ], { encoding: 'utf8', stdio: 'pipe' });
+        ];
+
+        if (timestamp) {
+          args.push('--timestamp', timestamp);
+        }
+
+        args.push(binary);
+
+        execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
         signedCount++;
         logger.info(`✓ Signed: ${path.basename(binary)}`);
       } catch (err) {
@@ -97,14 +117,16 @@ function resignApp(appPath, options) {
   const { identity, entitlements, timestamp } = options;
 
   // Pre-sign nested binaries first (before --force overwrites them)
-  // Binaries are signed with Developer ID, app bundle gets the timestamp
-  logger.info(`Searching for nested binaries...`);
-  signBinariesInDirectory(appPath, identity);
+  // Sign all binaries: executables, dylibs, node modules with hardened runtime and timestamps
+  logger.info(`Searching for nested binaries and executables...`);
+  signBinariesInDirectory(appPath, identity, timestamp);
 
   // Build codesign arguments for main app bundle
+  // Use --deep to recursively sign frameworks after pre-signing binaries
   const args = [
     '--sign', identity,
     '--force',
+    '--deep',
     '--preserve-metadata=identifier,entitlements,requirements',
     '--options', 'runtime',
   ];

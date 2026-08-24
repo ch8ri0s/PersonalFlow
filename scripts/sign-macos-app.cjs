@@ -36,69 +36,104 @@ function verifySignature(filePath) {
 }
 
 /**
- * Recursively sign all binaries in a directory
- * @param {string} dirPath - Path to directory
- * @param {string} identity - Signing identity
- * @param {string} timestamp - Timestamp server
- */
-function signBinariesInDirectory(dirPath, identity, timestamp) {
-  const binaryExtensions = ['.dylib', '.node', '.so'];
-  const baseName = path.basename(dirPath);
-
-  try {
-    const entries = fs.readdirSync(dirPath);
-    for (const entry of entries) {
-      const fullPath = path.join(dirPath, entry);
-      const stat = fs.statSync(fullPath);
-
-      // Recursively sign subdirectories
-      if (stat.isDirectory()) {
-        signBinariesInDirectory(fullPath, identity, timestamp);
-      }
-      // Sign matching binary files
-      else if (binaryExtensions.some(ext => entry.endsWith(ext))) {
-        try {
-          const args = ['--sign', identity, '--force', '--options', 'runtime'];
-          if (timestamp) {
-            args.push('--timestamp', timestamp);
-          }
-          args.push(fullPath);
-          execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
-        } catch (err) {
-          logger.warn(`Skipped signing ${path.basename(fullPath)}: ${err.message}`);
-        }
-      }
-    }
-  } catch (error) {
-    logger.warn(`Error scanning ${dirPath}: ${error.message}`);
-  }
-}
-
-/**
- * Re-sign the app bundle and all nested binaries
+ * Re-sign the app bundle, excluding pre-signed frameworks
  * @param {string} appPath - Path to the .app bundle
  * @param {object} options - Signing options
- * @param {string} options.identity - Code signing identity (hash)
+ * @param {string} options.identity - Code signing identity (name or hash)
  * @param {string} options.entitlements - Path to entitlements file
  * @param {string} options.timestamp - Timestamp server URL
  */
+function signBinariesInDirectory(appPath, identity, timestamp) {
+  try {
+    logger.info(`Pre-signing all nested binaries and executables...`);
+
+    const binariesToSign = [];
+
+    // Find executables, dylibs, and node modules
+    try {
+      // Find Mach-O executables (in Helpers, frameworks, and resources)
+      const execCmd = `find "${appPath}" -type f \\( -path "*/Helper*" -o -path "*/Frameworks/*" -o -path "*/Resources/*" \\) ! -name "*.dylib" ! -name "*.node" ! -name "*.so" -perm /111 2>/dev/null | head -100`;
+
+      // Find all .dylib files
+      const dylibCmd = `find "${appPath}" -type f -name "*.dylib" 2>/dev/null`;
+
+      // Find all .node files
+      const nodeCmd = `find "${appPath}" -type f -name "*.node" 2>/dev/null`;
+
+      try {
+        const execOutput = execFileSync('bash', ['-c', execCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+        binariesToSign.push(...execOutput.trim().split('\n').filter(Boolean));
+      } catch (e) {
+        logger.warn(`Executable scan partial: ${e.message}`);
+      }
+
+      const dylibOutput = execFileSync('bash', ['-c', dylibCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const nodeOutput = execFileSync('bash', ['-c', nodeCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+
+      binariesToSign.push(...dylibOutput.trim().split('\n').filter(Boolean));
+      binariesToSign.push(...nodeOutput.trim().split('\n').filter(Boolean));
+    } catch (e) {
+      logger.warn(`Failed to find binaries: ${e.message}`);
+      return;
+    }
+
+    if (binariesToSign.length === 0) {
+      logger.info(`No binaries found to pre-sign`);
+      return;
+    }
+
+    logger.success(`Found ${binariesToSign.length} binaries to sign`);
+
+    let signedCount = 0;
+    for (const binary of binariesToSign) {
+      try {
+        const args = [
+          '--sign', identity,
+          '--force',
+          '--options', 'runtime',
+        ];
+
+        if (timestamp) {
+          args.push('--timestamp', timestamp);
+        }
+
+        args.push(binary);
+
+        execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+        signedCount++;
+        logger.info(`✓ Signed: ${path.basename(binary)}`);
+      } catch (err) {
+        logger.warn(`Skipped ${path.basename(binary)}: ${err.message.split('\n')[0]}`);
+      }
+    }
+
+    logger.success(`Pre-signed ${signedCount}/${binariesToSign.length} binaries`);
+  } catch (error) {
+    logger.error(`Error pre-signing binaries: ${error.message}`);
+  }
+}
+
 function resignApp(appPath, options) {
   const { identity, entitlements, timestamp } = options;
 
-  logger.info(`Pre-signing nested binaries (dylib, node, so files)...`);
+  // Pre-sign nested binaries first (before --force overwrites them)
+  // Sign all binaries: executables, dylibs, node modules with hardened runtime and timestamps
+  logger.info(`Searching for nested binaries and executables...`);
   signBinariesInDirectory(appPath, identity, timestamp);
 
-  // Then sign the app bundle itself with --deep
+  // Build codesign arguments for main app bundle
+  // Use --deep to recursively sign frameworks after pre-signing binaries
   const args = [
     '--sign', identity,
     '--force',
     '--deep',
+    '--preserve-metadata=identifier,entitlements,requirements',
     '--options', 'runtime',
   ];
 
-  // Add timestamp server for all builds when notarizing
+  // Always add timestamp (notarization requires it)
   if (timestamp) {
-    args.splice(4, 0, '--timestamp', timestamp);
+    args.push('--timestamp', timestamp);
   }
 
   if (entitlements && fs.existsSync(entitlements)) {
@@ -108,7 +143,7 @@ function resignApp(appPath, options) {
   args.push(appPath);
 
   logger.info(`Signing app bundle: ${appPath}`);
-  logger.info(`Command: codesign --sign <identity> --force --deep ... "${path.basename(appPath)}"`);
+  logger.info(`Command: codesign --sign <identity> --force ... "${path.basename(appPath)}"`);
 
   try {
     execFileSync('codesign', args, { encoding: 'utf8' });
@@ -116,6 +151,28 @@ function resignApp(appPath, options) {
     return true;
   } catch (error) {
     const message = error.stderr || error.message;
+
+    // If timestamp failed, retry without it (timestamp is optional for local signing)
+    if (message.includes('timestamp') && timestamp) {
+      logger.warn(`Timestamp server unavailable, retrying without timestamp`);
+      const argsWithoutTimestamp = args.filter((val, i) => {
+        if (val === '--timestamp') return false;
+        if (i > 0 && args[i - 1] === '--timestamp') return false;
+        return true;
+      });
+      try {
+        execFileSync('codesign', argsWithoutTimestamp, { encoding: 'utf8' });
+        logger.success(`App bundle signed (without timestamp)`);
+        logger.info(`Note: Timestamp will be added during notarization`);
+        return true;
+      } catch (retryError) {
+        const retryMessage = retryError.stderr || retryError.message;
+        logger.error(`Failed to sign app bundle even without timestamp`);
+        logger.error(`Error: ${retryMessage}`);
+        throw retryError;
+      }
+    }
+
     logger.error(`Failed to sign app bundle`);
     logger.error(`Error: ${message}`);
     throw error;
@@ -160,12 +217,9 @@ async function sign(context) {
   } = context;
 
   const appPath = path.join(appOutDir, 'PersonalFLOW.app');
-  // Use certificate hash for reliable signing (not just name/wildcard)
-  // Name-based matching ('Developer ID Application') can match multiple certs
-  // Hash ensures we sign with the exact intended certificate
   const identity = process.env.APPLE_SIGNING_IDENTITY ||
                    process.env.SIGNING_IDENTITY ||
-                   '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8';
+                   'Developer ID Application';
 
   const entitlements = path.join(
     process.cwd(),

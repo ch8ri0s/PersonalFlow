@@ -21,19 +21,35 @@ import type {
 
 // ── gmailApiClient mock — synthetic 250-sender corpus ────────────────────────
 
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+// `since` filtering is client-side only (Gmail's metadata scope has no
+// server-side date filter) — keep `isRateLimitError`/`isAuthError`/
+// `selectMessagesAfter` real via importOriginal so this mock doesn't drift
+// out of sync with gmailApiClient's export surface again.
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+      >();
+    return {
+      ...actual,
+      fetchMessageList: vi.fn(),
+      fetchBatchMetadata: vi.fn(),
+      selectMessagesAfter: vi.fn(actual.selectMessagesAfter),
+    };
+  }
+);
 
 import {
   fetchMessageList,
   fetchBatchMetadata,
+  selectMessagesAfter,
 } from '../../../src/plugins/gmail/services/gmailApiClient';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
+const mockSelectMessagesAfter = vi.mocked(selectMessagesAfter);
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -220,17 +236,19 @@ describe('Story 5.12 integration — onboarding quick scan against mocked Gmail 
     expect(mockFetchMessageList.mock.calls.length).toBeLessThan(4);
   });
 
-  it('forwards `since` to gmailApiClient as afterTimestamp', async () => {
+  it('forwards `since` as the afterTimestamp cutoff to selectMessagesAfter', async () => {
     const sinceIso = '2025-09-01T00:00:00.000Z';
 
     await service.startScan({ since: sinceIso, max_unique_senders: 100 });
     await waitForFinalProgress(service);
 
-    // All fetchMessageList calls should carry the `since` timestamp.
-    const calls = mockFetchMessageList.mock.calls;
+    // Gmail's metadata scope has no server-side date filter (see
+    // gmailApiClient.ts), so `since` is applied client-side per page via
+    // selectMessagesAfter rather than forwarded to fetchMessageList.
+    const calls = mockSelectMessagesAfter.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
-    for (const [, opts] of calls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+    for (const [, afterTimestamp] of calls) {
+      expect(afterTimestamp).toBe(sinceIso);
     }
   });
 });

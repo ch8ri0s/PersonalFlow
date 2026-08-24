@@ -1,0 +1,40 @@
+{
+  "": {
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/primary.swiftdeps"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/AddContactIntent.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/AddContactIntent.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/AddContactIntent.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/AddContactIntent~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/AddContactIntent.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/AddContactIntent.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/BrokerClient.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/BrokerClient.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/BrokerClient.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/BrokerClient~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/BrokerClient.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/BrokerClient.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/LogInteractionIntent.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/LogInteractionIntent.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/LogInteractionIntent.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/LogInteractionIntent~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/LogInteractionIntent.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/LogInteractionIntent.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/SearchNetworkIntent.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/SpotlightIndexer.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.dia"
+  }
+}

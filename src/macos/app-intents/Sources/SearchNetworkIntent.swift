@@ -33,7 +33,7 @@ public struct SearchNetworkIntent: AppIntent {
     public static let openAppWhenRun: Bool = false
     public static let isDiscoverable: Bool = true
 
-    @Parameter(title: "Search for", requestValueDialog: "Who are you looking for?")
+    @Parameter(title: "Search for")
     public var query: String
 
     public init() {}
@@ -44,12 +44,46 @@ public struct SearchNetworkIntent: AppIntent {
             return .result(dialog: "Please enter a search query.")
         }
 
-        // TODO: Call broker search_network method
-        // TODO: Parse results
-        // TODO: Return results or "no matches" dialog
+        do {
+            // Get broker socket path
+            let socketPath = try getSocketPath()
+            let brokerClient = BrokerClient(socketPath: socketPath)
 
-        return .result(
-            dialog: "Searching PersonalFlow for '\(query)'..."
-        )
+            // Call broker search_network method with required query parameter
+            let params: [String: AnyCodable] = ["query": .string(query)]
+
+            let result = try await brokerClient.call(method: "search_network", params: params)
+
+            // Parse results
+            if let resultObj = result?.objectValue,
+               let contactsArray = resultObj["contacts"]?.arrayValue {
+                let count = contactsArray.count
+                return .result(
+                    dialog: "Found \(count) contact\(count == 1 ? "" : "s") matching '\(query)'."
+                )
+            }
+
+            return .result(
+                dialog: "No contacts found for '\(query)'."
+            )
+        } catch let error as BrokerError {
+            return .result(dialog: "Error: \(error.errorDescription ?? "Unknown error")")
+        } catch {
+            return .result(dialog: "An unexpected error occurred.")
+        }
+    }
+
+    private func getSocketPath() throws -> String {
+        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
+        let groupID = "\(teamID).com.personalflow.crm.group"
+
+        let fm = FileManager.default
+        guard let container = fm.containerURL(
+            forSecurityApplicationGroupIdentifier: groupID
+        ) else {
+            throw BrokerError.brokerNotRunning
+        }
+
+        return container.appendingPathComponent("personalflow.sock").path
     }
 }

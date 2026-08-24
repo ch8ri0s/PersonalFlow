@@ -3,44 +3,32 @@
 // BrokerClientTests — Unit tests for broker JSON-RPC communication.
 // Epic 65: Test coverage for App Intents.
 
-import XCTest
+import Testing
 
 @testable import AppIntentsCore
 
-final class BrokerClientTests: XCTestCase {
-    var brokerClient: BrokerClient!
+@Suite("BrokerClient")
+struct BrokerClientTests {
+    @Test("broker not running error on missing socket")
+    func brokerNotRunning() async {
+        let brokerClient = BrokerClient(socketPath: "/tmp/test-personalflow-nonexistent.sock")
 
-    override func setUp() {
-        super.setUp()
-        // TODO: Set up test broker socket path
-        brokerClient = BrokerClient(socketPath: "/tmp/test-personalflow.sock")
-    }
-
-    override func tearDown() {
-        brokerClient = nil
-        super.tearDown()
-    }
-
-    func testBrokerNotRunning() async {
-        // Given: broker is not running
-        // When: we try to call the broker
-        // Then: we should get a brokerNotRunning error
         do {
             _ = try await brokerClient.call(method: "ping", params: [:])
-            XCTFail("Expected brokerNotRunning error")
+            Issue.record("Expected brokerNotRunning error")
         } catch let error as BrokerError {
             if case .brokerNotRunning = error {
                 // Expected
             } else {
-                XCTFail("Expected brokerNotRunning, got \(error)")
+                Issue.record("Expected brokerNotRunning, got \(error)")
             }
         } catch {
-            XCTFail("Expected BrokerError, got \(error)")
+            Issue.record("Expected BrokerError, got \(error)")
         }
     }
 
     // TODO: Add tests for:
-    // - Successful JSON-RPC calls
+    // - Successful JSON-RPC calls (requires mock broker socket)
     // - Timeout handling
     // - Invalid response handling
     // - Broker error responses

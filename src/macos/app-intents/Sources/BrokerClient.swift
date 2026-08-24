@@ -3,17 +3,18 @@
 // BrokerClient — JSON-RPC client for personalFlowBroker communication.
 // Epic 65: App Intents communication layer.
 
+import Darwin
 import Foundation
 
 /// Errors that can occur during broker communication.
-enum BrokerError: LocalizedError {
+public enum BrokerError: LocalizedError {
     case brokerNotRunning
     case connectionTimeout
     case invalidResponse
     case brokerError(code: Int, message: String)
     case requestFailed(reason: String)
 
-    var errorDescription: String? {
+    public var errorDescription: String? {
         switch self {
         case .brokerNotRunning:
             return "PersonalFlow is not running. Your intent will be processed when it launches."
@@ -30,29 +31,36 @@ enum BrokerError: LocalizedError {
 }
 
 /// JSON-RPC request to broker.
-struct BrokerRequest: Codable {
-    let jsonrpc: String = "2.0"
-    let method: String
-    let params: [String: AnyCodable]
-    let id: Int
+public struct BrokerRequest: Codable {
+    public let jsonrpc: String
+    public let method: String
+    public let params: [String: AnyCodable]
+    public let id: Int
+
+    public init(method: String, params: [String: AnyCodable], id: Int) {
+        self.jsonrpc = "2.0"
+        self.method = method
+        self.params = params
+        self.id = id
+    }
 }
 
 /// JSON-RPC response from broker.
-struct BrokerResponse: Codable {
-    let jsonrpc: String
-    let id: Int
-    let result: AnyCodable?
-    let error: BrokerErrorResponse?
+public struct BrokerResponse: Codable {
+    public let jsonrpc: String
+    public let id: Int
+    public let result: AnyCodable?
+    public let error: BrokerErrorResponse?
 }
 
-struct BrokerErrorResponse: Codable {
-    let code: Int
-    let message: String
-    let data: [String: AnyCodable]?
+public struct BrokerErrorResponse: Codable {
+    public let code: Int
+    public let message: String
+    public let data: [String: AnyCodable]?
 }
 
 /// Type-erased Codable wrapper for JSON values.
-enum AnyCodable: Codable {
+public enum AnyCodable: Codable, Equatable {
     case null
     case bool(Bool)
     case int(Int)
@@ -61,7 +69,7 @@ enum AnyCodable: Codable {
     case array([AnyCodable])
     case object([String: AnyCodable])
 
-    init(from decoder: Decoder) throws {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
 
         if container.decodeNil() {
@@ -86,7 +94,7 @@ enum AnyCodable: Codable {
         }
     }
 
-    func encode(to encoder: Encoder) throws {
+    public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
 
         switch self {
@@ -106,6 +114,34 @@ enum AnyCodable: Codable {
             try container.encode(object)
         }
     }
+
+    public var stringValue: String? {
+        if case let .string(value) = self {
+            return value
+        }
+        return nil
+    }
+
+    public var intValue: Int? {
+        if case let .int(value) = self {
+            return value
+        }
+        return nil
+    }
+
+    public var objectValue: [String: AnyCodable]? {
+        if case let .object(value) = self {
+            return value
+        }
+        return nil
+    }
+
+    public var arrayValue: [AnyCodable]? {
+        if case let .array(value) = self {
+            return value
+        }
+        return nil
+    }
 }
 
 /// Client for communicating with personalFlowBroker.
@@ -122,8 +158,105 @@ public class BrokerClient {
         let requestId = Int.random(in: 1...1_000_000)
         let request = BrokerRequest(method: method, params: params, id: requestId)
 
-        // TODO: Implement actual Unix socket communication
-        // This is a placeholder for the real implementation
-        throw BrokerError.brokerNotRunning
+        // Check if broker socket exists
+        guard FileManager.default.fileExists(atPath: socketPath) else {
+            throw BrokerError.brokerNotRunning
+        }
+
+        do {
+            // Connect to broker socket and send request
+            let socketFD = try createAndConnectSocket()
+            defer { close(socketFD) }
+
+            // Send JSON-RPC request
+            let encoder = JSONEncoder()
+            var requestData = try encoder.encode(request)
+            requestData.append(UInt8(ascii: "\n"))
+
+            let bytesWritten = requestData.withUnsafeBytes { buffer in
+                write(socketFD, buffer.baseAddress, buffer.count)
+            }
+
+            guard bytesWritten == requestData.count else {
+                throw BrokerError.requestFailed(reason: "Failed to write to socket")
+            }
+
+            // Read response
+            let response = try readResponse(from: socketFD)
+            return response.result
+        } catch let error as BrokerError {
+            throw error
+        } catch {
+            throw BrokerError.requestFailed(reason: error.localizedDescription)
+        }
+    }
+
+    private func createAndConnectSocket() throws -> Int32 {
+        let socketFD = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard socketFD >= 0 else {
+            throw BrokerError.requestFailed(reason: "Socket creation failed")
+        }
+
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+
+        let pathCString = socketPath.utf8CString
+        guard pathCString.count <= MemoryLayout.size(ofValue: addr.sun_path) else {
+            close(socketFD)
+            throw BrokerError.requestFailed(reason: "Socket path too long")
+        }
+
+        // Copy path to address structure
+        _ = pathCString.withUnsafeBytes { pathPtr in
+            withUnsafeMutableBytes(of: &addr.sun_path) { addrPtr in
+                memcpy(addrPtr.baseAddress, pathPtr.baseAddress, pathCString.count - 1)
+            }
+        }
+
+        // Connect
+        let result = withUnsafePointer(to: &addr) { ptr in
+            connect(socketFD, UnsafeRawPointer(ptr).assumingMemoryBound(to: sockaddr.self), socklen_t(MemoryLayout<sockaddr_un>.size))
+        }
+
+        guard result == 0 else {
+            close(socketFD)
+            throw BrokerError.brokerNotRunning
+        }
+
+        return socketFD
+    }
+
+    private func readResponse(from socketFD: Int32) throws -> BrokerResponse {
+        let decoder = JSONDecoder()
+        var buffer = Data()
+        let deadline = Date().addingTimeInterval(requestTimeout)
+
+        while Date() < deadline {
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            let bytesRead = read(socketFD, &chunk, chunk.count)
+
+            guard bytesRead >= 0 else {
+                throw BrokerError.connectionTimeout
+            }
+
+            if bytesRead == 0 {
+                continue // No data yet
+            }
+
+            buffer.append(chunk, count: bytesRead)
+
+            // Look for newline-delimited JSON
+            if let newlineIndex = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                let jsonData = buffer.subdata(in: 0..<newlineIndex)
+                do {
+                    let response = try decoder.decode(BrokerResponse.self, from: jsonData)
+                    return response
+                } catch {
+                    throw BrokerError.invalidResponse
+                }
+            }
+        }
+
+        throw BrokerError.connectionTimeout
     }
 }

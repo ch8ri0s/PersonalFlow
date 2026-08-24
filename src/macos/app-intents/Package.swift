@@ -18,16 +18,21 @@ let package = Package(
     products: [
         .library(name: "AppIntentsCore", targets: ["AppIntentsCore"]),
     ],
-    dependencies: [],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-testing.git", from: "0.12.0"),
+    ],
     targets: [
         .target(
             name: "AppIntentsCore",
-            path: "Sources",
-            dependencies: []
+            dependencies: [],
+            path: "Sources"
         ),
         .testTarget(
             name: "AppIntentsCoreTests",
-            dependencies: ["AppIntentsCore"],
+            dependencies: [
+                "AppIntentsCore",
+                .product(name: "Testing", package: "swift-testing"),
+            ],
             path: "Tests"
         ),
     ]

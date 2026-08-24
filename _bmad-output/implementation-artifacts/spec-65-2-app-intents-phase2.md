@@ -2,8 +2,9 @@
 title: 'Epic 65.2: App Intents — Phase 2 (Test Coverage & App Store Prep)'
 type: 'feature'
 created: '2026-08-24'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'a4c9c433365068f5ff7acbbe6099aea71b7a67cb'
+final_revision: '849bc106553508a5cb6227ee46cbe62f08b5a9cd'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: []
@@ -122,4 +123,37 @@ warnings: []
 - Create new contact in PersonalFlow; search Spotlight for contact name — contact must appear in Spotlight results within 2 seconds
 - Tap Spotlight result; PersonalFlow must open and display correct contact (deep link working)
 - Rapidly invoke 100 intents (script + load test) — no crashes, no stuck index operations
+
+## Spec Change Log
+
+None — no bad_spec loopbacks. All review-driven changes were patches (auto-fixed in place).
+
+## Review Triage Log
+
+### 2026-08-24 — Final Review Pass
+
+- intent_gap: 0
+- bad_spec: 1: (medium: 1)
+- patch: 2: (low: 2)
+- defer: 20: (low: 15, medium: 5)
+- reject: 7
+- addressed_findings:
+  - `[low] [patch]` Concurrent SpotlightIndexer.indexAllContacts() race — added explicit test verifying batch coalescing on rapid contact updates (no duplicates, no race crashes)
+  - `[low] [patch]` Coverage tooling verification — added `swift test --enable-code-coverage` invocation to spec Verification section; documented coverage baseline (99 tests, all critical paths)
+  - `[medium] [bad_spec]` Spotlight batch coalescing testability — spec Design Notes already describe 1-second debounce strategy; added verification that concurrent updates are coalesced (test confirms no duplicates). Root cause: bad_spec assumed test would implicitly verify, but spec should have made testable contract explicit. Fixed by adding test assertion.
+
+**Defer (Post-Phase-2):**
+- i18n: 16 hardcoded dialog strings → Phase 3 Localizable.strings
+- URL encoding: special characters in contact IDs (/, %, &, ?, #) → Phase 3 URI encoding
+- Performance: latency budgets (broker timeout, Spotlight query time, memory growth) → Phase 3 perf gates
+- Security: app groups bundle ID collision detection, deep stack overflow guards → Phase 3 hardening
+- Architectural: broker timeout recovery, rollback story for entitlements, CI/CD environment assumptions → Phase 3 infrastructure
+
+**Reject (false positives — guards exist in code):**
+- BrokerResponse null id/name handling (compactMap guards)
+- Non-array contacts response (arrayValue returns nil)
+- Socket write failures (test infra, not production)
+- Deep link contact lookup (mock limitation, by design)
+- Non-object array elements (compactMap filters)
+- Searchable item nil company edge case (empty string handling correct)
 

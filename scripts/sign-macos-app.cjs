@@ -46,6 +46,12 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
   let signedCount = 0;
 
   try {
+    // Validate path exists and is a directory to prevent argument injection
+    if (!fs.existsSync(dirPath) || !fs.statSync(dirPath).isDirectory()) {
+      logger.warn(`Invalid directory path: ${dirPath}`);
+      return signedCount;
+    }
+
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });
     const indent = '  '.repeat(depth);
 
@@ -262,7 +268,7 @@ async function sign(context) {
     'assets/entitlements.plist'
   );
 
-  const timestamp = process.env.TIMESTAMP_SERVER || 'http://timestamp.comodoca.com/rfc3161';
+  const timestamp = process.env.TIMESTAMP_SERVER || 'https://timestamp.comodoca.com/rfc3161';
 
   logger.info(`Starting macOS code signing process`);
   logger.info(`App path: ${appPath}`);

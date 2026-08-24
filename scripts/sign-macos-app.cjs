@@ -70,12 +70,13 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
             if (timestamp) args.push('--timestamp', timestamp);
             args.push(fullPath);
 
-            execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+            execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
             signedSet.add(fullPath);
             signedCount++;
             logger.info(`✓ ${path.basename(fullPath)}`);
           } catch (err) {
-            logger.warn(`Skipped ${entry.name}: ${err.message.split('\n')[0]}`);
+            const errOutput = (err.stderr || err.stdout || err.message || '').split('\n')[0];
+            logger.warn(`Failed ${entry.name}: ${errOutput || err.message}`);
           }
         } else if (isBinary) {
           // Try to sign potential executables (ShipIt, ContactsHelper, etc)
@@ -87,13 +88,16 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
               if (timestamp) args.push('--timestamp', timestamp);
               args.push(fullPath);
 
-              execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+              execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
               signedSet.add(fullPath);
               signedCount++;
               logger.info(`✓ ${path.basename(fullPath)}`);
             }
           } catch (err) {
-            // Silently skip files that can't be signed (not Mach-O)
+            const errOutput = (err.stderr || err.stdout || err.message || '').split('\n')[0];
+            if (errOutput && !errOutput.includes('not a Mach')) {
+              logger.warn(`Failed ${entry.name}: ${errOutput}`);
+            }
           }
         }
       }

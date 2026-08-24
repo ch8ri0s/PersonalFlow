@@ -42,11 +42,20 @@ function verifySignature(filePath) {
  * @param {string} timestamp - Timestamp server
  * @returns {number} Count of signed binaries
  */
-function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set()) {
+function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set(), depth = 0) {
   let signedCount = 0;
 
   try {
     const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    const indent = '  '.repeat(depth);
+
+    let dylibCount = 0;
+    for (const e of entries) {
+      if (e.name.endsWith('.dylib')) dylibCount++;
+    }
+    if (dylibCount > 0 || depth < 3) {
+      logger.info(`${indent}Scanning: ${path.basename(dirPath)} (${entries.length} items, ${dylibCount} dylibs)`);
+    }
 
     for (const entry of entries) {
       const fullPath = path.join(dirPath, entry.name);
@@ -54,9 +63,14 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
       // Skip already signed files to avoid duplication
       if (signedSet.has(fullPath)) continue;
 
+      // Skip non-macOS platform directories (linux, win32, etc)
+      if (entry.isDirectory() && /\/(linux|win32|win64)\b/.test(fullPath)) {
+        continue;
+      }
+
       if (entry.isDirectory()) {
         // Recursively process directories
-        signedCount += signBinariesRecursive(fullPath, identity, timestamp, signedSet);
+        signedCount += signBinariesRecursive(fullPath, identity, timestamp, signedSet, depth + 1);
       } else if (entry.isFile()) {
         // Check if file is a binary that needs signing
         const ext = path.extname(entry.name).toLowerCase();
@@ -65,18 +79,21 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
 
         if (isLibrary) {
           // Sign all dylib/node/so files
+          // Note: Skip timestamp for nested binaries - Apple's notarization service will add it
+          logger.info(`${indent}  -> Found ${entry.name} (${ext}), attempting to sign...`);
           try {
+            logger.info(`${indent}     -> Calling codesign on ${fullPath}`);
             const args = ['--sign', identity, '--force', '--options', 'runtime'];
-            if (timestamp) args.push('--timestamp', timestamp);
             args.push(fullPath);
 
+            logger.info(`${indent}     -> Args: ${args.join(' ')}`);
             execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
             signedSet.add(fullPath);
             signedCount++;
-            logger.info(`✓ ${path.basename(fullPath)}`);
+            logger.info(`${indent}  ✓ Signed ${entry.name}`);
           } catch (err) {
             const errOutput = (err.stderr || err.stdout || err.message || '').split('\n')[0];
-            logger.warn(`Failed ${entry.name}: ${errOutput || err.message}`);
+            logger.warn(`${indent}  ✗ Failed ${entry.name}: ${errOutput || err.message}`);
           }
         } else if (isBinary) {
           // Try to sign potential executables (ShipIt, ContactsHelper, etc)
@@ -85,7 +102,6 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
             // Check for execute permission
             if ((stat.mode & 0o111) !== 0) {
               const args = ['--sign', identity, '--force', '--options', 'runtime'];
-              if (timestamp) args.push('--timestamp', timestamp);
               args.push(fullPath);
 
               execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });

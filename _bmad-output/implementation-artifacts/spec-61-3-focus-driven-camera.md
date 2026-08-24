@@ -3,8 +3,8 @@ title: 'Story 61.3 — Focus-driven camera'
 type: 'feature'
 created: '2026-07-27'
 baseline_revision: 'c5873add371eb9dce57a8c1ca2dfb166332d03a8'
-status: 'review'
-review_loop_iteration: 0
+status: 'done' # shipped 90fbaa4b7; owed adversarial review ran 2026-08-01 (db1cc9876); merged to dev via PR #720 (2026-08-07)
+review_loop_iteration: 1
 followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-61-context.md'

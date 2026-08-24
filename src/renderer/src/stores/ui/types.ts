@@ -32,7 +32,6 @@ export interface GraphModeState {
   selectedNodeEntityType: string | null;
   zoom: number;
   searchOverlayOpen: boolean;
-  filterPanelOpen: boolean;
   nodeDetailOpen: boolean;
   graphViewMode: GraphNodeMode;
   graphStats: GraphStats;
@@ -80,7 +79,6 @@ export interface GraphSlice {
   setGraphSelectedNode: (nodeId: string | null) => void;
   openGraphSearch: () => void;
   closeGraphSearch: () => void;
-  toggleGraphFilter: () => void;
   openNodeDetail: (
     nodeId: string,
     nodeLabel?: string | null,

@@ -3160,11 +3160,6 @@
         "unknown": "Contact sans nom"
       }
     },
-    "keyboard": {
-      "escape": "Fermer les panneaux",
-      "filter": "Basculer les filtres",
-      "backspace": "Effacer l'entité centrale"
-    },
     "canvas": {
       "label": "Canevas du Graphe de Connaissances"
     },

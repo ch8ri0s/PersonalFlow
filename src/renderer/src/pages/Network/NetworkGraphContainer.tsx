@@ -37,7 +37,6 @@ export const NetworkGraphContainer: React.FC<NetworkGraphContainerProps> = ({
         filterByRelationType={filterByRelationType}
         graphFocusRef={graphFocusRef}
         onGraphRevisionChange={onGraphRevisionChange}
-        data-testid="page-network-graph-view"
       />
     </div>
   );

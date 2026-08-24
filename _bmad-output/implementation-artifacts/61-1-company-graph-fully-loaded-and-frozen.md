@@ -4,7 +4,7 @@ baseline_commit: c7c61f84d045533fe221c8c87e8b9d8dba5e4dde
 
 # Story 61.1: Company graph, fully loaded and frozen
 
-Status: review
+Status: done <!-- shipped c9f042466, merged via PR #699 (2026-07-26); epic merged to dev via PR #720 (2026-08-07) -->
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

@@ -26,7 +26,6 @@ describe('uiStore - viewMode', () => {
         selectedNodeId: null,
         zoom: 1,
         searchOverlayOpen: false,
-        filterPanelOpen: false,
         nodeDetailOpen: false,
         graphViewMode: 'workRelationships',
         graphStats: {
@@ -62,7 +61,6 @@ describe('uiStore - viewMode', () => {
     it('should have all graph overlays closed by default', () => {
       const gm = getGraphMode();
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
     });
 
@@ -148,14 +146,12 @@ describe('uiStore - viewMode', () => {
     it('should close all graph overlays', () => {
       // Open some overlays first
       useUIStore.getState().openGraphSearch();
-      useUIStore.getState().toggleGraphFilter();
       useUIStore.getState().openNodeDetail('node-1');
 
       useUIStore.getState().switchToClassic();
 
       const gm = getGraphMode();
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
     });
 
@@ -187,20 +183,6 @@ describe('uiStore - viewMode', () => {
       // idempotent when already closed
       useUIStore.getState().closeGraphSearch();
       expect(getGraphMode().searchOverlayOpen).toBe(false);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // toggleGraphFilter
-  // ---------------------------------------------------------------------------
-
-  describe('toggleGraphFilter', () => {
-    it('flips filterPanelOpen on then off', () => {
-      useUIStore.getState().toggleGraphFilter();
-      expect(getGraphMode().filterPanelOpen).toBe(true);
-
-      useUIStore.getState().toggleGraphFilter();
-      expect(getGraphMode().filterPanelOpen).toBe(false);
     });
   });
 
@@ -252,12 +234,6 @@ describe('uiStore - viewMode', () => {
       expect(getGraphMode().searchOverlayOpen).toBe(false);
     });
 
-    it('should close filter panel', () => {
-      useUIStore.getState().toggleGraphFilter();
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().filterPanelOpen).toBe(false);
-    });
-
     it('should close node detail', () => {
       useUIStore.getState().openNodeDetail('node-1');
       useUIStore.getState().closeAllGraphOverlays();
@@ -266,14 +242,12 @@ describe('uiStore - viewMode', () => {
 
     it('should close all overlays when all are open simultaneously', () => {
       useUIStore.getState().openGraphSearch();
-      useUIStore.getState().toggleGraphFilter();
       useUIStore.getState().openNodeDetail('node-1');
 
       useUIStore.getState().closeAllGraphOverlays();
 
       const gm = getGraphMode();
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
     });
 
@@ -282,7 +256,6 @@ describe('uiStore - viewMode', () => {
 
       const gm = getGraphMode();
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
     });
 

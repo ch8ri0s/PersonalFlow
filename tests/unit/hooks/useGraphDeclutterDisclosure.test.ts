@@ -70,6 +70,16 @@ describe('areRenderFiltersActive', () => {
     expect(areRenderFiltersActive('workRelationships', undefined)).toBe(false);
   });
 
+  it('is false for an empty options object and for an empty relation filter', () => {
+    // Empty-input false probes: an options object with nothing set, and an
+    // empty relation array (= "no filter" at every consumer), must not arm
+    // the "filters are on" messaging.
+    expect(areRenderFiltersActive('tagLinked', {})).toBe(false);
+    expect(
+      areRenderFiltersActive('tagLinked', { filterByRelationType: [] })
+    ).toBe(false);
+  });
+
   it('is false when the relation filter only contains the mode’s own hub relation', () => {
     // GraphModeCanvas derives this filter FROM the mode — not user narrowing.
     expect(
@@ -93,31 +103,6 @@ describe('areRenderFiltersActive', () => {
         showOnlyCurrentEmployment: true,
       })
     ).toBe(true);
-  });
-
-  it('is true for a job-title filter', () => {
-    expect(
-      areRenderFiltersActive('workRelationships', {
-        filterByJobTitle: 'CTO',
-      })
-    ).toBe(true);
-  });
-
-  it('is true for a company filter', () => {
-    expect(
-      areRenderFiltersActive('workRelationships', {
-        filterByCompany: 'Acme',
-      })
-    ).toBe(true);
-  });
-
-  it('is true for a non-empty tag filter, false for an empty one', () => {
-    expect(areRenderFiltersActive('tagLinked', { filterByTag: ['vip'] })).toBe(
-      true
-    );
-    expect(areRenderFiltersActive('tagLinked', { filterByTag: [] })).toBe(
-      false
-    );
   });
 });
 
@@ -425,7 +410,8 @@ describe('useGraphDeclutterDisclosure (hook wiring)', () => {
         declutter: null,
         graphRevision: 0,
         cameraRef,
-        filterOptions: { filterByJobTitle: 'CTO' },
+        // A relation filter excluding the mode's hub relation is user narrowing.
+        filterOptions: { filterByRelationType: ['tagged_with'] },
       })
     );
     expect(result.current.filtersActive).toBe(true);

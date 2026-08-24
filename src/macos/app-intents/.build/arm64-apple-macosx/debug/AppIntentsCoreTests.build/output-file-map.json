@@ -9,12 +9,26 @@
     "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/AddContactIntentTests.swiftdeps",
     "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/AddContactIntentTests.dia"
   },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Tests/BrokerClientIntegrationTests.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientIntegrationTests.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientIntegrationTests.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientIntegrationTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientIntegrationTests.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientIntegrationTests.dia"
+  },
   "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Tests/BrokerClientTests.swift": {
     "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientTests.d",
     "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientTests.swift.o",
     "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientTests~partial.swiftmodule",
     "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientTests.swiftdeps",
     "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/BrokerClientTests.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Tests/DeepLinkingTests.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/DeepLinkingTests.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/DeepLinkingTests.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/DeepLinkingTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/DeepLinkingTests.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/DeepLinkingTests.dia"
   },
   "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Tests/LogInteractionIntentTests.swift": {
     "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/LogInteractionIntentTests.d",
@@ -36,5 +50,12 @@
     "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexerTests~partial.swiftmodule",
     "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexerTests.swiftdeps",
     "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexerTests.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Tests/SpotlightIndexingIntegrationTests.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexingIntegrationTests.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexingIntegrationTests.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexingIntegrationTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexingIntegrationTests.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCoreTests.build/SpotlightIndexingIntegrationTests.dia"
   }
 }

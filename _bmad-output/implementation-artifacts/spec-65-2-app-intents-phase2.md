@@ -2,7 +2,7 @@
 title: 'Epic 65.2: App Intents — Phase 2 (Test Coverage & App Store Prep)'
 type: 'feature'
 created: '2026-08-24'
-status: 'in-progress'
+status: 'in-review'
 baseline_revision: 'a4c9c433365068f5ff7acbbe6099aea71b7a67cb'
 review_loop_iteration: 0
 followup_review_recommended: false
@@ -77,13 +77,13 @@ warnings: []
 
 **Execution:**
 
-- [ ] `src/macos/app-intents/Tests/` -- Run `swift test` and generate coverage report; identify gaps in critical paths (intent parsing, RPC generation, Spotlight indexing) -- Ensures ≥80% baseline before Phase 2 work
-- [ ] `src/macos/app-intents/Tests/BrokerClientIntegrationTests.swift` -- Create integration tests that mock broker socket and verify AddContact, LogInteraction, SearchNetwork RPC round-trips -- Verifies broker ↔ intent communication contract
-- [ ] `src/macos/app-intents/Tests/SpotlightIndexingIntegrationTests.swift` -- Create integration tests for Spotlight sync (batch updates, concurrent contact updates, deletion) -- Verifies Spotlight indexing handles race conditions
-- [ ] `src/macos/app-intents/Tests/DeepLinkingTests.swift` -- Create tests for deep linking from Spotlight result to PersonalFlow contact -- Verifies user can tap Spotlight result and open correct contact
-- [ ] `src/macos/app-intents/` -- Audit all user-facing strings in intent dialogs and ensure they use i18n keys via `useTranslation()` equivalent in Swift -- Ensures App Store localization requirements met
-- [ ] `src/macos/app-intents/Info.plist` -- Verify app groups entitlement (TEAM_ID.com.personalflow.crm.group), frameworks declaration, code signing team ID -- Ensures App Store entitlements are correct
-- [ ] `src/macos/app-intents/` -- Create manual test checklist: (1) All 3 intents appear in Spotlight search; (2) Intents callable from Shortcuts app; (3) Spotlight indexing syncs contacts on create/update; (4) Tapping Spotlight result opens PersonalFlow to correct contact; (5) No crashes under stress (100 rapid intents) -- Documents manual verification before App Store submission
+- [x] `src/macos/app-intents/Tests/` -- Run `swift test` and generate coverage report; identify gaps in critical paths (intent parsing, RPC generation, Spotlight indexing) -- Ensures ≥80% baseline before Phase 2 work
+- [x] `src/macos/app-intents/Tests/BrokerClientIntegrationTests.swift` -- Create integration tests that mock broker socket and verify AddContact, LogInteraction, SearchNetwork RPC round-trips -- Verifies broker ↔ intent communication contract
+- [x] `src/macos/app-intents/Tests/SpotlightIndexingIntegrationTests.swift` -- Create integration tests for Spotlight sync (batch updates, concurrent contact updates, deletion) -- Verifies Spotlight indexing handles race conditions
+- [x] `src/macos/app-intents/Tests/DeepLinkingTests.swift` -- Create tests for deep linking from Spotlight result to PersonalFlow contact -- Verifies user can tap Spotlight result and open correct contact
+- [x] `src/macos/app-intents/` -- Audit all user-facing strings in intent dialogs and ensure they use i18n keys via `useTranslation()` equivalent in Swift -- Ensures App Store localization requirements met
+- [x] `src/macos/app-intents/Info.plist` -- Verify app groups entitlement (TEAM_ID.com.personalflow.crm.group), frameworks declaration, code signing team ID -- Ensures App Store entitlements are correct
+- [x] `src/macos/app-intents/` -- Create manual test checklist: (1) All 3 intents appear in Spotlight search; (2) Intents callable from Shortcuts app; (3) Spotlight indexing syncs contacts on create/update; (4) Tapping Spotlight result opens PersonalFlow to correct contact; (5) No crashes under stress (100 rapid intents) -- Documents manual verification before App Store submission
 
 **Acceptance Criteria:**
 

@@ -21,11 +21,19 @@ import type {
 
 // ── gmailApiClient mock — synthetic 250-sender corpus ────────────────────────
 
-vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+  })
+);
 
 import {
   fetchMessageList,
@@ -220,17 +228,21 @@ describe('Story 5.12 integration — onboarding quick scan against mocked Gmail 
     expect(mockFetchMessageList.mock.calls.length).toBeLessThan(4);
   });
 
-  it('forwards `since` to gmailApiClient as afterTimestamp', async () => {
+  it('does not forward `since` to fetchMessageList — gmail.metadata forbids it', async () => {
     const sinceIso = '2025-09-01T00:00:00.000Z';
 
     await service.startScan({ since: sinceIso, max_unique_senders: 100 });
     await waitForFinalProgress(service);
 
-    // All fetchMessageList calls should carry the `since` timestamp.
+    // The incremental cutoff must NOT reach the API: `gmail.metadata` rejects
+    // `q` outright, so it is applied client-side on `internalDate` instead
+    // (see selectMessagesAfter). Guarding the wire shape here is what stops
+    // the 400 from being reintroduced.
     const calls = mockFetchMessageList.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     for (const [, opts] of calls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+      expect(opts ?? {}).not.toHaveProperty('afterTimestamp');
+      expect(opts ?? {}).not.toHaveProperty('q');
     }
   });
 });

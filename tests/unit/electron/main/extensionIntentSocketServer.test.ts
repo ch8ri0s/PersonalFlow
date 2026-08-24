@@ -117,8 +117,19 @@ describe('ExtensionIntentSocketServer', () => {
   let socketPath: string;
   let server: ExtensionIntentSocketServer;
   let execute: ReturnType<typeof vi.fn>;
+  let originalPlatform: NodeJS.Platform;
 
   beforeEach(async () => {
+    // start() gates on process.platform === 'darwin' (real socket bridge is
+    // macOS-only), but the suite itself exercises platform-independent
+    // JSON-RPC/socket framing and runs on ubuntu-latest in the PR gate — so
+    // force darwin here, same as the "is inert on non-macOS" test does for
+    // its own throwaway instance below.
+    originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', {
+      value: 'darwin',
+      configurable: true,
+    });
     directory = mkdtempSync(join(tmpdir(), 'pf-sock-'));
     socketPath = join(directory, 'electron.sock');
     execute = vi
@@ -142,6 +153,10 @@ describe('ExtensionIntentSocketServer', () => {
   afterEach(async () => {
     await server.stop();
     rmSync(directory, { recursive: true, force: true });
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      configurable: true,
+    });
   });
 
   it('creates the socket file and reports itself as listening', () => {
@@ -228,7 +243,12 @@ describe('ExtensionIntentSocketServer', () => {
   it('answers an unknown method with -32601 without executing anything', async () => {
     const client = await BrokerClient.connect(socketPath);
 
-    client.send({ jsonrpc: '2.0', method: 'kg:entity:delete', params: {}, id: 3 });
+    client.send({
+      jsonrpc: '2.0',
+      method: 'kg:entity:delete',
+      params: {},
+      id: 3,
+    });
     const response = await client.receive();
 
     expect(response.error?.code).toBe(JSON_RPC_ERRORS.METHOD_NOT_FOUND);

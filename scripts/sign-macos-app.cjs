@@ -43,22 +43,75 @@ function verifySignature(filePath) {
  * @param {string} options.entitlements - Path to entitlements file
  * @param {string} options.timestamp - Timestamp server URL
  */
+function signBinariesInDirectory(appPath, identity) {
+  try {
+    logger.info(`Pre-signing nested binaries...`);
+
+    const binariesToSign = [];
+
+    // Find all .dylib and .node files
+    try {
+      const dylibCmd = `find "${appPath}" -type f -name "*.dylib" 2>/dev/null`;
+      const nodeCmd = `find "${appPath}" -type f -name "*.node" 2>/dev/null`;
+
+      const dylibOutput = execFileSync('bash', ['-c', dylibCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const nodeOutput = execFileSync('bash', ['-c', nodeCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+
+      binariesToSign.push(...dylibOutput.trim().split('\n').filter(Boolean));
+      binariesToSign.push(...nodeOutput.trim().split('\n').filter(Boolean));
+    } catch (e) {
+      logger.warn(`Failed to find binaries: ${e.message}`);
+      return;
+    }
+
+    if (binariesToSign.length === 0) {
+      logger.info(`No binaries found to pre-sign`);
+      return;
+    }
+
+    logger.success(`Found ${binariesToSign.length} binaries to sign`);
+
+    let signedCount = 0;
+    for (const binary of binariesToSign) {
+      try {
+        execFileSync('codesign', [
+          '--sign', identity,
+          '--force',
+          '--options', 'runtime',
+          binary
+        ], { encoding: 'utf8', stdio: 'pipe' });
+        signedCount++;
+        logger.info(`✓ Signed: ${path.basename(binary)}`);
+      } catch (err) {
+        logger.warn(`Skipped ${path.basename(binary)}: ${err.message.split('\n')[0]}`);
+      }
+    }
+
+    logger.success(`Pre-signed ${signedCount}/${binariesToSign.length} binaries`);
+  } catch (error) {
+    logger.error(`Error pre-signing binaries: ${error.message}`);
+  }
+}
+
 function resignApp(appPath, options) {
   const { identity, entitlements, timestamp } = options;
 
-  // Build codesign arguments
+  // Pre-sign nested binaries first (before --force overwrites them)
+  // Binaries are signed with Developer ID, app bundle gets the timestamp
+  logger.info(`Searching for nested binaries...`);
+  signBinariesInDirectory(appPath, identity);
+
+  // Build codesign arguments for main app bundle
   const args = [
     '--sign', identity,
     '--force',
-    '--deep',
     '--preserve-metadata=identifier,entitlements,requirements',
     '--options', 'runtime',
   ];
 
-  // Only add timestamp for CI builds (where network is available)
-  // Local builds skip timestamping since they're not notarized
-  if (timestamp && process.env.CI === 'true') {
-    args.splice(4, 0, '--timestamp', timestamp);
+  // Always add timestamp (notarization requires it)
+  if (timestamp) {
+    args.push('--timestamp', timestamp);
   }
 
   if (entitlements && fs.existsSync(entitlements)) {
@@ -68,7 +121,7 @@ function resignApp(appPath, options) {
   args.push(appPath);
 
   logger.info(`Signing app bundle: ${appPath}`);
-  logger.info(`Command: codesign --sign <identity> --force --deep ... "${path.basename(appPath)}"`);
+  logger.info(`Command: codesign --sign <identity> --force ... "${path.basename(appPath)}"`);
 
   try {
     execFileSync('codesign', args, { encoding: 'utf8' });
@@ -76,6 +129,28 @@ function resignApp(appPath, options) {
     return true;
   } catch (error) {
     const message = error.stderr || error.message;
+
+    // If timestamp failed, retry without it (timestamp is optional for local signing)
+    if (message.includes('timestamp') && timestamp) {
+      logger.warn(`Timestamp server unavailable, retrying without timestamp`);
+      const argsWithoutTimestamp = args.filter((val, i) => {
+        if (val === '--timestamp') return false;
+        if (i > 0 && args[i - 1] === '--timestamp') return false;
+        return true;
+      });
+      try {
+        execFileSync('codesign', argsWithoutTimestamp, { encoding: 'utf8' });
+        logger.success(`App bundle signed (without timestamp)`);
+        logger.info(`Note: Timestamp will be added during notarization`);
+        return true;
+      } catch (retryError) {
+        const retryMessage = retryError.stderr || retryError.message;
+        logger.error(`Failed to sign app bundle even without timestamp`);
+        logger.error(`Error: ${retryMessage}`);
+        throw retryError;
+      }
+    }
+
     logger.error(`Failed to sign app bundle`);
     logger.error(`Error: ${message}`);
     throw error;

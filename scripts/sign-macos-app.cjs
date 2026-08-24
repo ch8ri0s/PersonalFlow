@@ -246,7 +246,7 @@ async function sign(context) {
     'assets/entitlements.plist'
   );
 
-  const timestamp = process.env.TIMESTAMP_SERVER || 'http://timestamp.apple.com/ts01';
+  const timestamp = process.env.TIMESTAMP_SERVER || 'http://timestamp.comodoca.com/rfc3161';
 
   logger.info(`Starting macOS code signing process`);
   logger.info(`App path: ${appPath}`);

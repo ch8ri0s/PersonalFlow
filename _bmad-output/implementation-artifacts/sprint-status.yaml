@@ -683,7 +683,7 @@ action_items:
       the top of handleReset (KnowledgeGraphView.tsx) and add the missing isolate-then-Reset
       e2e'
     owner: 'dev loop'
-    status: open
+    status: done # PR #828 merged to dev as 0136f1e26 (2026-08-24, content-verified); fix landed at the SigmaGraphCanvas seam (clearIsolationForReset wrapping resetView + resetToSeedView) rather than handleReset — strictly wider coverage than the action text prescribed; user-confirmed transition
     ref: '_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md'
   - id: 'epic-61-retro-item-12-decide-fr-ng3-implement-reports_to-manag'
     epic: 61

@@ -29,5 +29,12 @@
     "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent~partial.swiftmodule",
     "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.swiftdeps",
     "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SearchNetworkIntent.dia"
+  },
+  "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/Sources/SpotlightIndexer.swift": {
+    "dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.d",
+    "object": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.swift.o",
+    "swiftmodule": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer~partial.swiftmodule",
+    "swift-dependencies": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.swiftdeps",
+    "diagnostics": "/Users/olivier/.claude-squad/worktrees/olivier/macos-extensions_18cb78258fce7140/src/macos/app-intents/.build/arm64-apple-macosx/debug/AppIntentsCore.build/SpotlightIndexer.dia"
   }
 }

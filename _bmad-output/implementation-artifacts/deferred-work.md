@@ -501,3 +501,15 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   evidence: The Auto Run Result records `playwright --list` (collection only) for the two graph e2e specs; the same owed-e2e class was recorded for 61.2–61.5 before the epic merge. An executed `test:e2e` graph pass on this branch (or on dev right after merge) would discharge it.
   status: done 2026-08-24
   resolution: Executed on `fix/epic-61-stale-tracking` at `63865fd34` against a fresh `build:electron` (2026-08-24): `npx playwright test --project=electron tests/e2e/graph-interactions.spec.ts tests/e2e/graph-mode-aware-layout.spec.ts` — **20/20 passed (37s)**, including click-to-isolate paint/restore, Escape clearing isolation, single-contact-tag survival (threshold 1), focus handoff on mode switch (contact re-focus + company clear), hidden-search-match no-camera-move, and sigma canvas mounting with real dimensions in both modes. Node-ABI cache restored after the run (`native-cache-manager ensure node`, all from cache).
+
+## Deferred from: review of spec-61-retro-1-reset-clears-isolate (2026-08-24)
+
+- source_spec: `spec-61-retro-1-reset-clears-isolate.md`
+  summary: The inferred-edges (suggested co-attendance) overlay is cleared by pane-click but survives both Escape and the now-fixed Reset — a three-way clear asymmetry that predates the Reset fix.
+  evidence: `handlePaneClick` calls `clearInferred()` (`SigmaGraphCanvas.tsx` pane-click handler); the capture-phase Escape isolate handler and `clearIsolationForReset` clear isolation only. Verified 2026-08-24: after isolate → Reset (or Escape), the previously selected contact's inferred edges stay overlaid on the restored full extent. A consistent fix touches the Escape handler, which the Reset spec's Never-list deliberately excluded; needs its own small change deciding the intended semantics.
+  status: open
+
+- source_spec: `spec-61-retro-1-reset-clears-isolate.md`
+  summary: Reset-to-seed still never reframes the camera, and after the Reset fix the specific interplay is visible — clearing isolation via `resetToSeedRef` restores all nodes while the camera stays framed on the old isolated neighborhood.
+  evidence: `resetToSeedView` re-lays-out without a camera reframe (pre-existing, already ledgered under the 61.6b review defers: "reset-to-seed never reframes the camera"); the 61-retro-1 wrapper deliberately does not add `scheduleResetView` there because a reframe scheduled before the async re-layout completes would frame mid-layout positions. Fixing it means reframing on the re-layout's own completion callback.
+  status: open

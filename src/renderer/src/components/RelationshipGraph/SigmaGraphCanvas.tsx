@@ -35,10 +35,11 @@ import {
   createFocusCameraOperations,
   scheduleResetView,
 } from './sigmaFocusControls';
+import type { IsolateState } from '../../hooks/domain/useExpandCollapseGraph.helpers';
 import {
-  isHiddenUnderIsolate,
-  type IsolateState,
-} from '../../hooks/domain/useExpandCollapseGraph.helpers';
+  applyIsolateOverride,
+  hasVisibleNonFormerEmploymentEdge,
+} from './sigmaNodeReducerHelpers';
 
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
@@ -141,44 +142,6 @@ interface HoverState {
 }
 
 /**
- * True if `nodeId` has at least one visible edge that is NOT a former-
- * employment `works_at` edge. Used by the "show past employment" toggle
- * (Story 61.1, AC6) to hide contacts left orphaned once past-employment
- * edges are filtered out — extracted from `nodeReducer` to keep its
- * cognitive complexity within the project's ESLint budget.
- */
-function hasVisibleNonFormerEmploymentEdge(
-  graph: import('graphology').MultiGraph,
-  nodeId: string
-): boolean {
-  let found = false;
-  graph.forEachEdge(nodeId, (_edge, edgeAttrs) => {
-    if (found || edgeAttrs.hidden) return;
-    const isFormerEmployment =
-      edgeAttrs.relationType === 'works_at' && edgeAttrs.isCurrent === false;
-    if (!isFormerEmployment) found = true;
-  });
-  return found;
-}
-
-/**
- * Isolate overlay (click-to-isolate) early-return for `nodeReducer` — mutates
- * `res` in place and reports whether it applied, so the reducer can `return
- * res` immediately. Extracted (mirrors `hasVisibleNonFormerEmploymentEdge`
- * above) to keep `nodeReducer`'s own cognitive complexity within budget;
- * `isHiddenUnderIsolate` stays the single source of truth for the predicate.
- */
-function applyIsolateOverride(
-  isolateState: IsolateState,
-  res: Partial<NodeDisplayData>
-): boolean {
-  if (isolateState !== 'in' && isolateState !== 'out') return false;
-  res.hidden = isHiddenUnderIsolate(isolateState, false);
-  if (res.hidden) res.label = '';
-  return true;
-}
-
-/**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
  * Manages Sigma lifecycle, event wiring, hover dimming, and camera controls.
  */
@@ -228,7 +191,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   // Mirrors isolateActiveRef for rendering — the ref alone can't drive a
   // re-render, so the isolate-hint overlay (Task 7) reads this state instead.
-  // Kept in lockstep with isolateActiveRef at all four of its write sites.
+  // Kept in lockstep with isolateActiveRef at every write site: armed on
+  // node click; cleared by pane-click, Escape, the graph-identity effect,
+  // and the full-extent reset (clearIsolationForReset).
   const [isolateActive, setIsolateActive] = useState(false);
 
   // Context menu state
@@ -276,12 +241,40 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     hasSeedNodes,
   });
 
-  // Expose resetToSeedView to parent via ref
+  // Destructured so the callbacks below depend on the STABLE hook callbacks,
+  // not the `expandCollapse` object whose identity changes every render.
+  const { clearIsolation, resetToSeedView } = expandCollapse;
+
+  // "Full visible extent" implies "no isolation" (Epic 61 retro item 1):
+  // every full-extent reset handed out via the refs below clears the isolate
+  // overlay first — the same transition pane-click and Escape perform.
+  // Guarded on `isolateActiveRef` so the common no-isolation path performs
+  // no graph writes; returns whether isolation was actually cleared.
+  const clearIsolationForReset = useCallback((): boolean => {
+    if (!isolateActiveRef.current) return false;
+    isolateActiveRef.current = false;
+    setIsolateActive(false);
+    clearIsolation();
+    return true;
+  }, [clearIsolation]);
+
+  // Expose resetToSeedView to parent via ref. Reset-to-seed is a full-extent
+  // reset too: clear isolation BEFORE the re-layout so declutter + layout run
+  // on the full visible set. Deps carry both callbacks — no stale closure —
+  // and unmount nulls the ref (like graphRef/cameraRef below) so the wrapped
+  // closure cannot outlive its hook instance.
   useEffect(() => {
     if (resetToSeedRef) {
-      resetToSeedRef.current = expandCollapse.resetToSeedView;
+      resetToSeedRef.current = () => {
+        clearIsolationForReset();
+        resetToSeedView();
+      };
+      return () => {
+        resetToSeedRef.current = null;
+      };
     }
-  }, [resetToSeedRef, expandCollapse.resetToSeedView]);
+    return undefined;
+  }, [resetToSeedRef, clearIsolationForReset, resetToSeedView]);
 
   // Expose graphology graph for E2E testing and debugging. Also doubles as the
   // "new graph identity" hook: a new graph (mode switch / entity navigation /
@@ -405,6 +398,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     (nodeId: string, pos: { x: number; y: number }) => void
   >(() => {});
   const handlePaneClickRef = useRef<() => void>(() => {});
+  // Always-current ref for the guarded isolation-clear: the renderer effect
+  // runs on graph identity, not `expandCollapse` identity, so it must not
+  // capture `clearIsolationForReset` directly (same idiom as handleNodeClickRef).
+  const clearIsolationForResetRef = useRef<() => boolean>(() => false);
 
   // Wrap onNodeClick to isolate the clicked node's neighborhood (or, on a
   // curated ego network, keep the light-touch dim) when seed nodes are active.
@@ -489,6 +486,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     handleNodeDoubleClickRef.current = handleNodeDoubleClick;
     handleNodeRightClickRef.current = handleNodeRightClick;
     handlePaneClickRef.current = handlePaneClick;
+    clearIsolationForResetRef.current = clearIsolationForReset;
     focusActiveRef.current = focusActive;
   });
 
@@ -780,7 +778,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         zoomOut: () => renderer.getCamera().animatedUnzoom({ duration: 200 }),
         reset: () => renderer.getCamera().animatedReset({ duration: 300 }),
         focusNode: focusOps.focusNode,
-        resetView: focusOps.resetView,
+        // Full extent ⇒ no isolation (Epic 61 retro item 1): every caller
+        // (Reset button, clearFocus, resetGraphView, mode handoff) inherits
+        // the isolation-clear at this one seam. When isolation WAS active,
+        // defer the camera math past the reducer re-run (scheduleResetView)
+        // so it frames the restored full node set; otherwise this is exactly
+        // the old focusOps.resetView passthrough.
+        resetView: () =>
+          clearIsolationForResetRef.current()
+            ? scheduleResetView(renderer, focusOps)
+            : focusOps.resetView(),
         // Through the same always-current ref sigma's own `clickNode` listener
         // uses — so this IS the click path, not a copy of it (Story 61.4).
         selectNode: (nodeId: string) => handleNodeClickRef.current(nodeId),

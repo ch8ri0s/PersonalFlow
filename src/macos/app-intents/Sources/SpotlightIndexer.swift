@@ -7,13 +7,23 @@ import CoreSpotlight
 import Foundation
 
 /// Manages indexing of contacts into CoreSpotlight for Spotlight search.
-public class SpotlightIndexer {
+public final class SpotlightIndexer: Sendable {
     private let brokerClient: BrokerClient
     private let socketPath: String
 
     public init(socketPath: String) {
         self.socketPath = socketPath
         self.brokerClient = BrokerClient(socketPath: socketPath)
+    }
+
+    /// Index all contacts into Spotlight (initial or full re-index).
+    public func indexAllContacts() async {
+        do {
+            let contacts = try await fetchAllContacts()
+            indexContacts(contacts)
+        } catch {
+            print("Error indexing contacts: \(error)")
+        }
     }
 
     /// Remove contacts from Spotlight index.
@@ -35,6 +45,38 @@ public class SpotlightIndexer {
     }
 
     // MARK: - Private
+
+    // MARK: - Private
+
+    private func fetchAllContacts() async throws -> [SpotlightContact] {
+        let params: [String: AnyCodable] = [:]
+        let result = try await brokerClient.call(method: "get_contacts", params: params)
+
+        guard let resultObj = result?.objectValue,
+              let contactsArray = resultObj["contacts"]?.arrayValue else {
+            return []
+        }
+
+        return contactsArray.compactMap { contactValue in
+            guard let contactObj = contactValue.objectValue,
+                  let id = contactObj["id"]?.stringValue,
+                  let name = contactObj["name"]?.stringValue else {
+                return nil
+            }
+
+            let company = contactObj["company"]?.stringValue
+            let headline = contactObj["headline"]?.stringValue
+            let email = contactObj["email"]?.stringValue
+
+            return SpotlightContact(
+                id: id,
+                name: name,
+                company: company,
+                headline: headline,
+                email: email
+            )
+        }
+    }
 
     private func indexContacts(_ contacts: [SpotlightContact]) {
         let searchableItems = contacts.map { contact in

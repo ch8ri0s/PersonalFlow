@@ -145,7 +145,7 @@ public enum AnyCodable: Codable, Equatable {
 }
 
 /// Client for communicating with personalFlowBroker.
-public class BrokerClient {
+public final class BrokerClient: Sendable {
     private let socketPath: String
     private let requestTimeout: TimeInterval = 5.0
 

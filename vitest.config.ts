@@ -221,6 +221,10 @@ export default defineConfig({
             // see node-db-isolated below.
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            // Collides with apple-contacts-writeback-queue.test.ts, which
+            // vi.mock()s the same MacContactsBridge module path with a
+            // different factory — see node-db-isolated below.
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },
@@ -241,6 +245,7 @@ export default defineConfig({
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',
+            'tests/integration/plugins/consent-revoke-gate.test.ts',
           ],
         },
       },

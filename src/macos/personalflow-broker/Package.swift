@@ -22,6 +22,7 @@ let brokerCoreSources = [
     "IntentQueue.swift",
     "JSONRPC.swift",
     "LaunchAgentRegistration.swift",
+    "QueueMetrics.swift",
     "SocketServer.swift",
 ]
 
@@ -29,11 +30,15 @@ let package = Package(
     name: "personalflow-broker",
     platforms: [
         // SMAppService (launchd agent registration) requires macOS 13.
-        .macOS(.v13)
+        // Swift Testing framework requires macOS 14.0.
+        .macOS(.v14)
     ],
     products: [
         .executable(name: "personalflowbroker", targets: ["personalflowbroker"]),
         .library(name: "BrokerCore", targets: ["BrokerCore"]),
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-testing.git", from: "0.12.0"),
     ],
     targets: [
         .target(
@@ -50,8 +55,12 @@ let package = Package(
         ),
         .testTarget(
             name: "BrokerCoreTests",
-            dependencies: ["BrokerCore"],
+            dependencies: [
+                "BrokerCore",
+                .product(name: "Testing", package: "swift-testing"),
+            ],
             path: "Tests"
         ),
     ]
 )
+

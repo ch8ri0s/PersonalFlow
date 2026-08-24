@@ -79,11 +79,11 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
 
         if (isLibrary) {
           // Sign all dylib/node/so files
+          // Note: Skip timestamp for nested binaries - Apple's notarization service will add it
           logger.info(`${indent}  -> Found ${entry.name} (${ext}), attempting to sign...`);
           try {
             logger.info(`${indent}     -> Calling codesign on ${fullPath}`);
             const args = ['--sign', identity, '--force', '--options', 'runtime'];
-            if (timestamp) args.push('--timestamp', timestamp);
             args.push(fullPath);
 
             logger.info(`${indent}     -> Args: ${args.join(' ')}`);
@@ -102,7 +102,6 @@ function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set
             // Check for execute permission
             if ((stat.mode & 0o111) !== 0) {
               const args = ['--sign', identity, '--force', '--options', 'runtime'];
-              if (timestamp) args.push('--timestamp', timestamp);
               args.push(fullPath);
 
               execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -263,7 +262,7 @@ async function sign(context) {
     'assets/entitlements.plist'
   );
 
-  const timestamp = process.env.TIMESTAMP_SERVER || 'http://timestamp.apple.com/ts01';
+  const timestamp = process.env.TIMESTAMP_SERVER || 'http://timestamp.comodoca.com/rfc3161';
 
   logger.info(`Starting macOS code signing process`);
   logger.info(`App path: ${appPath}`);

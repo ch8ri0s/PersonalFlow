@@ -36,6 +36,76 @@ function verifySignature(filePath) {
 }
 
 /**
+ * Recursively sign all binaries in app bundle
+ * @param {string} dirPath - Directory to scan
+ * @param {string} identity - Code signing identity
+ * @param {string} timestamp - Timestamp server
+ * @returns {number} Count of signed binaries
+ */
+function signBinariesRecursive(dirPath, identity, timestamp, signedSet = new Set()) {
+  let signedCount = 0;
+
+  try {
+    const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+
+    for (const entry of entries) {
+      const fullPath = path.join(dirPath, entry.name);
+
+      // Skip already signed files to avoid duplication
+      if (signedSet.has(fullPath)) continue;
+
+      if (entry.isDirectory()) {
+        // Recursively process directories
+        signedCount += signBinariesRecursive(fullPath, identity, timestamp, signedSet);
+      } else if (entry.isFile()) {
+        // Check if file is a binary that needs signing
+        const ext = path.extname(entry.name).toLowerCase();
+        const isLibrary = ext === '.dylib' || ext === '.node' || ext === '.so';
+        const isBinary = ext === '' || ext === '.a'; // executables or static libs
+
+        if (isLibrary) {
+          // Sign all dylib/node/so files
+          try {
+            const args = ['--sign', identity, '--force', '--options', 'runtime'];
+            if (timestamp) args.push('--timestamp', timestamp);
+            args.push(fullPath);
+
+            execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+            signedSet.add(fullPath);
+            signedCount++;
+            logger.info(`✓ ${path.basename(fullPath)}`);
+          } catch (err) {
+            logger.warn(`Skipped ${entry.name}: ${err.message.split('\n')[0]}`);
+          }
+        } else if (isBinary) {
+          // Try to sign potential executables (ShipIt, ContactsHelper, etc)
+          try {
+            const stat = fs.statSync(fullPath);
+            // Check for execute permission
+            if ((stat.mode & 0o111) !== 0) {
+              const args = ['--sign', identity, '--force', '--options', 'runtime'];
+              if (timestamp) args.push('--timestamp', timestamp);
+              args.push(fullPath);
+
+              execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
+              signedSet.add(fullPath);
+              signedCount++;
+              logger.info(`✓ ${path.basename(fullPath)}`);
+            }
+          } catch (err) {
+            // Silently skip files that can't be signed (not Mach-O)
+          }
+        }
+      }
+    }
+  } catch (error) {
+    logger.warn(`Error scanning ${dirPath}: ${error.message}`);
+  }
+
+  return signedCount;
+}
+
+/**
  * Re-sign the app bundle, excluding pre-signed frameworks
  * @param {string} appPath - Path to the .app bundle
  * @param {object} options - Signing options
@@ -45,69 +115,16 @@ function verifySignature(filePath) {
  */
 function signBinariesInDirectory(appPath, identity, timestamp) {
   try {
-    logger.info(`Pre-signing all nested binaries and executables...`);
+    logger.info(`Pre-signing all nested binaries and executables recursively...`);
 
-    const binariesToSign = [];
+    const signedCount = signBinariesRecursive(appPath, identity, timestamp);
 
-    // Find executables, dylibs, and node modules
-    try {
-      // Find Mach-O executables (in Helpers, frameworks, and resources)
-      const execCmd = `find "${appPath}" -type f \\( -path "*/Helper*" -o -path "*/Frameworks/*" -o -path "*/Resources/*" \\) ! -name "*.dylib" ! -name "*.node" ! -name "*.so" -perm /111 2>/dev/null | head -100`;
-
-      // Find all .dylib files
-      const dylibCmd = `find "${appPath}" -type f -name "*.dylib" 2>/dev/null`;
-
-      // Find all .node files
-      const nodeCmd = `find "${appPath}" -type f -name "*.node" 2>/dev/null`;
-
-      try {
-        const execOutput = execFileSync('bash', ['-c', execCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
-        binariesToSign.push(...execOutput.trim().split('\n').filter(Boolean));
-      } catch (e) {
-        logger.warn(`Executable scan partial: ${e.message}`);
-      }
-
-      const dylibOutput = execFileSync('bash', ['-c', dylibCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
-      const nodeOutput = execFileSync('bash', ['-c', nodeCmd], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
-
-      binariesToSign.push(...dylibOutput.trim().split('\n').filter(Boolean));
-      binariesToSign.push(...nodeOutput.trim().split('\n').filter(Boolean));
-    } catch (e) {
-      logger.warn(`Failed to find binaries: ${e.message}`);
-      return;
-    }
-
-    if (binariesToSign.length === 0) {
+    if (signedCount === 0) {
       logger.info(`No binaries found to pre-sign`);
       return;
     }
 
-    logger.success(`Found ${binariesToSign.length} binaries to sign`);
-
-    let signedCount = 0;
-    for (const binary of binariesToSign) {
-      try {
-        const args = [
-          '--sign', identity,
-          '--force',
-          '--options', 'runtime',
-        ];
-
-        if (timestamp) {
-          args.push('--timestamp', timestamp);
-        }
-
-        args.push(binary);
-
-        execFileSync('codesign', args, { encoding: 'utf8', stdio: 'pipe' });
-        signedCount++;
-        logger.info(`✓ Signed: ${path.basename(binary)}`);
-      } catch (err) {
-        logger.warn(`Skipped ${path.basename(binary)}: ${err.message.split('\n')[0]}`);
-      }
-    }
-
-    logger.success(`Pre-signed ${signedCount}/${binariesToSign.length} binaries`);
+    logger.success(`Pre-signed ${signedCount} binaries`);
   } catch (error) {
     logger.error(`Error pre-signing binaries: ${error.message}`);
   }

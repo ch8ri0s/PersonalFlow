@@ -608,6 +608,65 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
   });
 
+  test('click-to-isolate: Reset restores the full view and clears the hint', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Isolate the current employer — the former employer is not adjacent and
+    // drops out of the painted set.
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBe('out');
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
+
+    // The node click also opened the detail overlay, which sits over the
+    // graph controls (top-right, higher z) at CI window sizes and would
+    // intercept the Reset click. Close it via its X button — unlike Escape,
+    // that preserves the isolate/focus state this test is about.
+    await graph.closeNodeDetailOverlay();
+    await expect(graph.isolateHint).toBeVisible();
+
+    // Let the isolate focus animation finish before sampling the baseline
+    // ratio — a mid-animation capture would make the post-reset ratio check
+    // below false-pass (still-moving camera) or false-fail (coincidental
+    // equality with a transient value). Settled = two identical consecutive
+    // samples, the same discipline waitForStableLayout applies to positions.
+    let isolatedRatio = await graph.cameraRatio();
+    await expect
+      .poll(
+        async () => {
+          const next = await graph.cameraRatio();
+          const stable = next === isolatedRatio;
+          isolatedRatio = next;
+          return stable;
+        },
+        { timeout: 10_000, intervals: [200, 400] }
+      )
+      .toBe(true);
+
+    // ONE press of the zoom Reset control clears isolation, drops the hint
+    // and frames the full extent. Pre-fix (post-merge review H1), Reset
+    // animated the camera while the rest of the graph stayed hidden and the
+    // hint stayed up — isolation was only cleared by pane-click and Escape.
+    await mainWindow.getByRole('button', { name: 'Reset view' }).click();
+
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
+    await expect.poll(() => graph.isolateStateOf(seed.formerCo)).toBeNull();
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+
+    // The camera really moved off the isolated framing to the full extent.
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(isolatedRatio);
+  });
+
   // ── Declutter threshold relaxed 2 → 1 ─────────────────────────────────────
 
   test('tag view: a single-contact tag still renders (declutter threshold relaxed to 1)', async () => {

@@ -170,6 +170,7 @@ vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
 // Import after mocks
 import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
+import type { SigmaCameraControls } from '../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas';
 
 // ── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -1409,5 +1410,188 @@ describe('click-to-isolate wiring', () => {
       fireSigmaEvent('clickStage', {}); // background click
     });
     expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+  });
+});
+
+// ── Epic 61 retro item 1: full-extent reset clears click-to-isolate ─────────
+//
+// `cameraRef.resetView` / `resetToSeedRef` are the one seam every full-extent
+// reset caller goes through (zoom Reset button, clearFocus, resetGraphView,
+// the mode handoff). These tests mount SigmaGraphCanvas directly and drive
+// that seam, asserting REAL graph attributes / rendered DOM — never that a
+// mock was called (the tautological-mock trap this suite was flagged for).
+describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) =>
+      opts.type === 'Contact'
+        ? {
+            success: true,
+            data: [
+              { id: SEED_NODE_ID, name: 'Test', updated_at: '2026-01-01' },
+            ],
+          }
+        : { success: true, data: [] }
+    );
+  });
+
+  /** Mount SigmaGraphCanvas directly with reset seams exposed. */
+  async function mountCanvas() {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const cameraRef: React.MutableRefObject<SigmaCameraControls | null> = {
+      current: null,
+    };
+    const resetToSeedRef: React.MutableRefObject<(() => void) | null> = {
+      current: null,
+    };
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+        cameraRef={cameraRef}
+        resetToSeedRef={resetToSeedRef}
+      />
+    );
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+    // Let any post-mount async seed work settle before the test acts.
+    await act(async () => {});
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph).toBeDefined();
+    return { cameraRef, resetToSeedRef, graph: graph! };
+  }
+
+  it('resetView under isolation clears isolateState and the hint BEFORE the camera math runs (matrix row 1)', async () => {
+    const { cameraRef, graph } = await mountCanvas();
+
+    // Arm isolation through sigma's own click path.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    const onceCallsBefore = mockSigmaOnce.mock.calls.length;
+    mockCamera.animate.mockClear();
+
+    // The seam under test: the wrapped full-extent reset.
+    await act(async () => {
+      cameraRef.current?.resetView();
+    });
+
+    // Isolation is cleared synchronously — real graph attrs, hint unmounted.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+
+    // The camera math was DEFERRED to afterRender (scheduleResetView), so it
+    // frames the reducer's restored full node set — not the isolated remnant.
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    const deferred = mockSigmaOnce.mock.calls
+      .slice(onceCallsBefore)
+      .find(([e]) => e === 'afterRender');
+    expect(deferred).toBeDefined();
+    await act(async () => {
+      (deferred?.[1] as () => void)();
+    });
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('resetView without isolation performs no graph writes and keeps the passthrough camera behavior (matrix row 2)', async () => {
+    const { cameraRef, graph } = await mountCanvas();
+
+    const attrsBefore = { ...graph.getNodeAttributes(SEED_NODE_ID) };
+    // Every node-attribute write surface graphology offers — the "zero graph
+    // writes" claim must cover merge/update, not just set/remove.
+    const writeSpies = [
+      vi.spyOn(graph, 'setNodeAttribute'),
+      vi.spyOn(graph, 'removeNodeAttribute'),
+      vi.spyOn(graph, 'mergeNodeAttributes'),
+      vi.spyOn(graph, 'updateNodeAttribute'),
+    ];
+    mockCamera.animate.mockClear();
+
+    await act(async () => {
+      cameraRef.current?.resetView();
+    });
+
+    // The guard held: zero graph attribute writes, attrs bit-identical.
+    for (const spy of writeSpies) expect(spy).not.toHaveBeenCalled();
+    expect(graph.getNodeAttributes(SEED_NODE_ID)).toEqual(attrsBefore);
+    // …and today's behavior is intact: focusOps.resetView ran synchronously.
+    expect(mockCamera.animate).toHaveBeenCalled();
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+  });
+
+  it('resetToSeedView under isolation clears isolateState and the hint (matrix row 3)', async () => {
+    const { resetToSeedRef, graph } = await mountCanvas();
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    await act(async () => {
+      resetToSeedRef.current?.();
+    });
+
+    // Isolation cleared before the re-layout — the seed node is back to a
+    // plain visible seed with no isolate overlay, and the hint is gone.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'hidden')).toBe(false);
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+  });
+
+  it('Escape after a Reset-cleared isolation falls through — the capture guard is off (matrix row 4)', async () => {
+    const { cameraRef, graph } = await mountCanvas();
+
+    // Arm isolation, then clear it via the wrapped full-extent reset.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await act(async () => {
+      cameraRef.current?.resetView();
+    });
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+
+    // Discriminator: reset must drop the REF the capture-phase Escape handler
+    // guards on, not only the hint state. A stale-true ref would make this
+    // Escape re-run the isolate clear + schedule another camera reset.
+    const onceCallsBefore = mockSigmaOnce.mock.calls.length;
+    mockCamera.animate.mockClear();
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    expect(
+      mockSigmaOnce.mock.calls
+        .slice(onceCallsBefore)
+        .find(([e]) => e === 'afterRender')
+    ).toBeUndefined();
   });
 });

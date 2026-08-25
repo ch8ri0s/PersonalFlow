@@ -115,7 +115,9 @@ public struct SearchNetworkIntent: AppIntent {
     }
 
     private func getSocketPath() throws -> String {
-        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
+        guard let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"], !teamID.isEmpty else {
+            throw BrokerError.brokerNotRunning
+        }
         let groupID = "\(teamID).com.personalflow.crm.group"
 
         let fm = FileManager.default

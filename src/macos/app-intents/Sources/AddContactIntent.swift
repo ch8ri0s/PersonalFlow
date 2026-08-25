@@ -86,9 +86,9 @@ public struct AddContactIntent: AppIntent {
 
     /// Get socket path from app group container.
     private func getSocketPath() throws -> String {
-        // TODO: Read team ID from environment or Electron configuration
-        // For now, use placeholder that will be set at runtime
-        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
+        guard let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"], !teamID.isEmpty else {
+            throw BrokerError.brokerNotRunning
+        }
         let groupID = "\(teamID).com.personalflow.crm.group"
 
         let fm = FileManager.default

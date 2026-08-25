@@ -4,12 +4,12 @@
  *
  * `personalFlowBroker` is a launchd agent, not a renderer: it cannot call
  * `ipcRenderer.invoke`. So the main process listens on a second Unix socket in
- * the same App Group container (`personalflow-electron.sock`) and speaks the
+ * the same App Group container (`.sock`) and speaks the
  * same newline-delimited JSON-RPC 2.0 the broker speaks to extensions.
  *
  * Direction of travel:
  *
- *   extension → personalflow.sock (broker) → personalflow-electron.sock (here)
+ *   extension → personalflow.sock (broker) → .sock (here)
  *
  * The socket's existence *is* the "Electron is running" signal the broker
  * probes before deciding to forward or queue, so it is created late (after
@@ -20,7 +20,13 @@
  * it parses a frame and delegates to `executeExtensionIntent`.
  */
 import { createServer, type Server, type Socket } from 'node:net';
-import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  statSync,
+  unlinkSync,
+} from 'node:fs';
 import { dirname } from 'node:path';
 import { logger } from '../../utils/logger';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
@@ -178,7 +184,7 @@ export class ExtensionIntentSocketServer {
 
   private defaultSocketPath(): string | null {
     const container = resolveAppGroupContainer();
-    return container ? `${container}/personalflow-electron.sock` : null;
+    return container ? `${container}/.sock` : null;
   }
 
   /**

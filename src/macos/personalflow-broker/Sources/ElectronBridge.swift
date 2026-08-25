@@ -75,7 +75,7 @@ public protocol ElectronWakeup: AnyObject {
 // MARK: - Unix socket transport
 
 /// Connects to the Electron main process over the second Unix socket in the
-/// App Group container (`personalflow-electron.sock`).
+/// App Group container (`.sock`).
 ///
 /// Deliberately one short-lived connection per exchange: the broker holds no
 /// state, and a per-request connection means a crashed Electron can never

@@ -82,7 +82,7 @@ public enum AppGroupResolver {
     /// Socket file the extensions connect to.
     public static let socketName = "personalflow.sock"
     /// Socket file the Electron main process listens on.
-    public static let electronSocketName = "personalflow-electron.sock"
+    public static let electronSocketName = ".sock"
     /// Environment variable used to override the group id (dev / CI / tests).
     public static let groupIdentifierEnvKey = "PERSONALFLOW_APP_GROUP_ID"
     /// Environment variable carrying just the team id (dev convenience).

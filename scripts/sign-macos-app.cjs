@@ -156,6 +156,78 @@ function signBinariesInDirectory(appPath, identity, timestamp) {
   }
 }
 
+/**
+ * Sign one bundle (framework, helper app) preserving its existing metadata.
+ * @param {string} bundlePath - Path to the bundle
+ * @param {string} identity - Code signing identity
+ * @returns {boolean} Whether signing succeeded
+ */
+function signBundle(bundlePath, identity) {
+  const args = [
+    '--sign', identity,
+    '--force',
+    '--options', 'runtime',
+    '--preserve-metadata=identifier,entitlements,requirements',
+    bundlePath,
+  ];
+
+  try {
+    execFileSync('codesign', args, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    logger.info(`  ✓ Signed bundle ${path.basename(bundlePath)}`);
+    return true;
+  } catch (err) {
+    const errOutput = (err.stderr || err.stdout || err.message || '').split('\n')[0];
+    logger.warn(`  ✗ Failed bundle ${path.basename(bundlePath)}: ${errOutput}`);
+    return false;
+  }
+}
+
+/**
+ * Sign nested frameworks and helper apps in dependency order (innermost first).
+ * Replaces --deep, which Apple does not support for distribution signing.
+ * @param {string} appPath - Path to the .app bundle
+ * @param {string} identity - Code signing identity
+ */
+function signNestedBundles(appPath, identity) {
+  const frameworksDir = path.join(appPath, 'Contents/Frameworks');
+
+  if (!fs.existsSync(frameworksDir)) {
+    logger.info(`No Frameworks directory to sign`);
+    return;
+  }
+
+  const entries = fs.readdirSync(frameworksDir, { withFileTypes: true });
+  const frameworks = entries.filter((e) => e.name.endsWith('.framework'));
+  const helperApps = entries.filter((e) => e.name.endsWith('.app'));
+
+  // Electron Framework ships its own helper executables — sign those first
+  for (const fw of frameworks) {
+    const helpersDir = path.join(frameworksDir, fw.name, 'Versions/A/Helpers');
+    if (!fs.existsSync(helpersDir)) continue;
+    for (const helper of fs.readdirSync(helpersDir, { withFileTypes: true })) {
+      const helperPath = path.join(helpersDir, helper.name);
+      if (helper.isDirectory() && helper.name.endsWith('.app')) {
+        signBundle(helperPath, identity);
+      } else if (helper.isFile()) {
+        signBundle(helperPath, identity);
+      }
+    }
+  }
+
+  // Then the frameworks themselves (sign the versioned directory, not the symlink)
+  for (const fw of frameworks) {
+    const versioned = path.join(frameworksDir, fw.name, 'Versions/A');
+    signBundle(fs.existsSync(versioned) ? versioned : path.join(frameworksDir, fw.name), identity);
+  }
+
+  // Then the helper .app bundles
+  for (const helperApp of helperApps) {
+    signBundle(path.join(frameworksDir, helperApp.name), identity);
+  }
+
+  logger.success(`Signed ${frameworks.length} frameworks and ${helperApps.length} helper apps`);
+}
+
 function resignApp(appPath, options) {
   const { identity, entitlements, timestamp } = options;
 
@@ -164,20 +236,18 @@ function resignApp(appPath, options) {
   logger.info(`Searching for nested binaries and executables...`);
   signBinariesInDirectory(appPath, identity, timestamp);
 
-  // Build codesign arguments for main app bundle
-  // Use --deep to recursively sign frameworks after pre-signing binaries
+  // Sign the remaining bundles inside-out: Electron's helper executables, then
+  // frameworks, then helper .app bundles. Apple does not support --deep for
+  // distribution signing — it produces signatures that notarize but fail to
+  // staple, so each bundle is signed explicitly in dependency order.
+  signNestedBundles(appPath, identity);
+
+  // Build codesign arguments for main app bundle (signed last, outermost)
   const args = [
     '--sign', identity,
     '--force',
-    '--deep',
-    '--preserve-metadata=identifier,entitlements,requirements',
     '--options', 'runtime',
   ];
-
-  // Always add timestamp (notarization requires it)
-  if (timestamp) {
-    args.push('--timestamp', timestamp);
-  }
 
   if (entitlements && fs.existsSync(entitlements)) {
     args.push('--entitlements', entitlements);
@@ -195,18 +265,16 @@ function resignApp(appPath, options) {
   } catch (error) {
     const message = error.stderr || error.message;
 
-    // If timestamp failed, retry without it (timestamp is optional for local signing)
-    if (message.includes('timestamp') && timestamp) {
-      logger.warn(`Timestamp server unavailable, retrying without timestamp`);
-      const argsWithoutTimestamp = args.filter((val, i) => {
-        if (val === '--timestamp') return false;
-        if (i > 0 && args[i - 1] === '--timestamp') return false;
-        return true;
-      });
+    // Developer ID signing timestamps against Apple by default. If the timestamp
+    // service is genuinely unreachable, fall back to an explicit --timestamp=none
+    // so the build still produces a signature (notarization will then reject it,
+    // which is the correct signal — a Developer ID build needs a secure timestamp).
+    if (message.includes('timestamp')) {
+      logger.warn(`Timestamp service unavailable, retrying with --timestamp=none`);
+      const argsNoTimestamp = ['--timestamp=none', ...args];
       try {
-        execFileSync('codesign', argsWithoutTimestamp, { encoding: 'utf8' });
-        logger.success(`App bundle signed (without timestamp)`);
-        logger.info(`Note: Timestamp will be added during notarization`);
+        execFileSync('codesign', argsNoTimestamp, { encoding: 'utf8' });
+        logger.warn(`App bundle signed WITHOUT a secure timestamp — notarization will fail`);
         return true;
       } catch (retryError) {
         const retryMessage = retryError.stderr || retryError.message;

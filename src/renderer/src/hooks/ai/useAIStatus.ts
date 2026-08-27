@@ -8,6 +8,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
+import { intelligenceDirectClient } from '../../ipc/clients';
+
 interface AIProviderDetails {
   name: string;
   available: boolean;
@@ -64,9 +66,9 @@ export function useAIStatus(
 
   const fetchStatus = useCallback(async () => {
     try {
-      const result = await window.api.intelligence.getAIStatus();
+      const result = await intelligenceDirectClient.getAIStatus();
       if (result.success && result.data) {
-        setStatus(result.data);
+        setStatus(result.data as AIStatus);
         setError(null);
       } else {
         setError(result.error || 'Failed to fetch AI status');

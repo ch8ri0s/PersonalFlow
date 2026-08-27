@@ -296,16 +296,20 @@ interface KGApi {
   'enrichment:get-history'?: (...args: any[]) => Promise<any>;
 }
 
-// Electron API for connector operations
-interface ElectronConnectorAPI {
-  invoke: (channel: string, params?: any) => Promise<any>;
+// Platform info bridge. This MUST mirror what `preload.ts` actually exposes via
+// `contextBridge.exposeInMainWorld('electron', ...)` -- today that is `platform`
+// and nothing else. It previously declared an `invoke` method the preload never
+// exposed, which let renderer code call `window.electron.invoke(...)` and fail at
+// runtime while still typechecking. All IPC goes through `window.kg`.
+interface ElectronPlatformAPI {
+  platform: string;
 }
 
 // Declare window interface - Pure KG-first
 declare global {
   interface Window {
     kg: KGApi;
-    electron: ElectronConnectorAPI;
+    electron: ElectronPlatformAPI;
   }
 
   // Sonar prefers `globalThis` over `window` for the renderer-side
@@ -313,7 +317,7 @@ declare global {
   // is the canonical way to make `globalThis.kg` typed (otherwise TS
   // emits TS7017 "no index signature on typeof globalThis").
   var kg: KGApi;
-  var electron: ElectronConnectorAPI;
+  var electron: ElectronPlatformAPI;
 }
 
 export {};

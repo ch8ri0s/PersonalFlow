@@ -70,10 +70,14 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     private readonly entityCache: EntityCacheService,
     private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
-    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
+    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter(),
+    // Injected rather than constructed in the body: the facade should not own
+    // persistence. Defaulted so the ~17 existing call sites stay unchanged;
+    // the composition root can hand in the shared repository instead.
+    entityRepository: EntityRepository = new EntityRepository(db)
   ) {
     super('EntityServiceFacade', db as any);
-    this.entityRepository = new EntityRepository(db);
+    this.entityRepository = entityRepository;
     this.entityEventEmitter = entityEventEmitter;
   }
 

@@ -25,8 +25,17 @@ import {
   CircleDashed,
 } from 'lucide-react';
 import { Contact } from '../../types/contacts';
+import {
+  getDisplayName,
+  getPrimaryEmail,
+  getPrimaryPhone,
+} from './contactTableFormatters';
+import {
+  buildAvatarColumn,
+  buildSelectColumn,
+} from './contactTableSelectionColumns';
 import { verificationStatus } from '../../utils/staleness';
-import { Button, Badge, Avatar, AvatarImage, AvatarFallback } from '../ui';
+import { Button, Badge } from '../ui';
 import { Link } from 'react-router-dom';
 import {
   DropdownMenu,
@@ -51,48 +60,6 @@ interface UseContactTableColumnsProps {
   highlightMap?: Map<string, HighlightRanges>;
 }
 
-// Helper functions
-const getInitials = (contact: Contact): string => {
-  const first = contact.firstName?.[0] || '';
-  const last = contact.lastName?.[0] || '';
-  return `${first}${last}`.toUpperCase() || '?';
-};
-
-const getDisplayName = (contact: Contact): string => {
-  if (contact.displayName && contact.displayName !== 'Unnamed Contact') {
-    return contact.displayName;
-  }
-  const firstName = contact.firstName || '';
-  const lastName = contact.lastName || '';
-  const fullName = `${firstName} ${lastName}`.trim();
-  if (fullName) return fullName;
-  const primaryEmail =
-    contact.emails?.find((e) => e.isPrimary)?.email ||
-    contact.emails?.[0]?.email ||
-    contact.email ||
-    '';
-  if (primaryEmail) return primaryEmail;
-  return 'Unnamed Contact';
-};
-
-const getPrimaryEmail = (contact: Contact): string => {
-  return (
-    contact.emails?.find((e) => e.isPrimary)?.email ||
-    contact.emails?.[0]?.email ||
-    contact.email ||
-    ''
-  );
-};
-
-const getPrimaryPhone = (contact: Contact): string => {
-  return (
-    contact.phones?.find((p) => p.isPrimary)?.phone ||
-    contact.phones?.[0]?.phone ||
-    contact.phone ||
-    ''
-  );
-};
-
 export const useContactTableColumns = ({
   navigate,
   onEditContact,
@@ -106,76 +73,8 @@ export const useContactTableColumns = ({
   const { tContacts, tAccessibility } = useTranslation();
   return useMemo<ColumnDef<Contact>[]>(
     () => [
-      {
-        id: 'select',
-        header: ({ table }) => (
-          <input
-            data-testid="virtualized-contact-table-select-all"
-            type="checkbox"
-            aria-label={tAccessibility('selectAllContacts')}
-            className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
-            checked={table.getIsAllPageRowsSelected()}
-            onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
-          />
-        ),
-        cell: ({ row }) => {
-          const contact = row.original;
-          const fullName =
-            [contact.firstName, contact.lastName]
-              .filter(Boolean)
-              .join(' ')
-              .trim() ||
-            contact.email ||
-            contact.id;
-          return (
-            <input
-              data-testid={`virtualized-contact-table-select-${contact.id}`}
-              type="checkbox"
-              aria-label={tAccessibility('selectContact', { name: fullName })}
-              className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
-              checked={row.getIsSelected()}
-              onChange={(e) => row.toggleSelected(e.target.checked)}
-            />
-          );
-        },
-        enableSorting: false,
-        enableHiding: false,
-        size: 50,
-      },
-      {
-        id: 'avatar',
-        header: '',
-        cell: ({ row }) => {
-          const contact = row.original;
-          return (
-            <div
-              className="cursor-pointer"
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  row.toggleSelected();
-                }
-              }}
-            >
-              <Avatar
-                className="h-8 w-8"
-                data-testid={`virtualized-contact-table-avatar-${contact.id}`}
-              >
-                <AvatarImage
-                  src={contact.avatarUrl || undefined}
-                  alt={getDisplayName(contact)}
-                />
-                <AvatarFallback className="text-xs bg-action-accent text-action-primary dark:bg-action-primary/20 dark:text-action-primary">
-                  {getInitials(contact)}
-                </AvatarFallback>
-              </Avatar>
-            </div>
-          );
-        },
-        enableSorting: false,
-        size: 60,
-      },
+      buildSelectColumn(tAccessibility),
+      buildAvatarColumn(),
       {
         id: 'name',
         header: tContacts('name'),
@@ -572,4 +471,9 @@ export const useContactTableColumns = ({
 };
 
 // Export helper functions for use in other components
-export { getDisplayName, getInitials, getPrimaryEmail, getPrimaryPhone };
+export {
+  getDisplayName,
+  getInitials,
+  getPrimaryEmail,
+  getPrimaryPhone,
+} from './contactTableFormatters';

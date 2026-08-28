@@ -24,14 +24,15 @@ Multi-step modals MUST collect data through the step flow:
 
 ## Data & IPC
 
-- Call the backend via `window.api.*`; handle `{ data, error }` — check `error.code` (e.g. `NOT_FOUND`) and toast + navigate; never assume `data`.
+- Call the backend via a typed client from `src/renderer/src/ipc/clients` (ESLint's `no-restricted-syntax` blocks raw `window.kg.*` outside `src/renderer/src/ipc/**`); handle `{ data, error }` — check `error.code` (e.g. `NOT_FOUND`) and toast + navigate; never assume `data`.
+- **`window.api` does not exist.** `preload.ts` exposes exactly two globals: `kg` (the full API) and `electron` (`{ platform }` only — no `invoke`). A `.d.ts` declaring anything else is wrong, not a contract; verify against the `contextBridge.exposeInMainWorld` calls before believing it.
 - Live views must react to `kg:change` broadcasts. If a mutation doesn't refresh a view, the handler probably forgot to broadcast (see `src/services/CLAUDE.md`) — fix the broadcast, don't poll.
 - Renderer caches must not gate fetches; a cache is a fallback, not a guard.
 - Renderer crypto: `globalThis.crypto.randomUUID()`, not `crypto.randomUUID()`.
 
 ## Gates & testing
 
-- `npm run check:components` enforces component size limits in CI — split components before they hit it.
+- `npm run check:components` enforces component size limits in CI (wired into the `quality` job). The 500-line **file** limit is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the ~50 pre-existing oversized hook bodies, and CI fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
 - Component tests use the vitest `happy-dom` project; render via `render` from `src/utils/test-utils.tsx` (a `customRender` re-export) or `src/renderer/src/test-utils/render.tsx`. `@tests/helpers/renderWithProviders` does NOT exist.
 - Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
 

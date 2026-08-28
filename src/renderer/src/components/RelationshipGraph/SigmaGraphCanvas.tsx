@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, {
-  Component,
   useCallback,
   useEffect,
   useMemo,
@@ -8,138 +7,37 @@ import React, {
   useState,
 } from 'react';
 import Sigma from 'sigma';
-import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EdgeContextMenu } from './EdgeContextMenu';
 import { GraphHintBar } from './GraphHintBar';
-import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
 import { useContainerWidthReady } from './hooks/useContainerWidthReady';
-import { drawCommunityHalos } from './drawCommunityHalos';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
-import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
-import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
-import type { GraphData, GraphOptions } from './types';
-import type {
-  GraphFilterOptions,
-  GraphMirrorState,
-} from '../../hooks/domain/useExpandCollapseGraph';
 import type { EntityNodeData } from './types';
-import { drawDashedEdges } from './drawDashedEdges';
+import { SigmaErrorBoundary } from './SigmaErrorBoundary';
+import { createOverlayRedraw } from './sigmaOverlayRedraw';
+import {
+  attachClickEvents,
+  attachHoverEvents,
+  attachNodeDrag,
+} from './sigmaEventBindings';
+import type { SigmaGraphCanvasProps } from './SigmaGraphCanvas.types';
+
+export type { SigmaCameraControls } from './SigmaGraphCanvas.types';
+import {
+  createEdgeReducer,
+  createNodeReducer,
+  type HoverState,
+} from './sigmaReducers';
 import {
   attachCameraGestureCancellation,
   createFocusCameraOperations,
   scheduleResetView,
 } from './sigmaFocusControls';
-import type { IsolateState } from '../../hooks/domain/useExpandCollapseGraph.helpers';
-import {
-  applyIsolateOverride,
-  hasVisibleNonFormerEmploymentEdge,
-} from './sigmaNodeReducerHelpers';
-
-/** Camera controls interface exposed to parent via ref. */
-export interface SigmaCameraControls {
-  zoomIn: () => void;
-  zoomOut: () => void;
-  reset: () => void;
-  /** Frame a node plus its visible direct neighbors (Story 61.3). */
-  focusNode: (nodeId: string) => void;
-  /** Frame the full visible extent (Story 61.3). */
-  resetView: () => void;
-  /**
-   * Run the canvas's OWN node-click path — dimming, the inferred-edge overlay
-   * and `onNodeClick` (Story 61.4). Search results and member lists call this
-   * so their focus is structurally identical to a real click.
-   */
-  selectNode: (nodeId: string) => void;
-  /** Post-`nodeReducer` visibility of `nodeId` (Story 61.4). */
-  isNodeVisible: (nodeId: string) => boolean;
-  /** Off-screen seed nodes bucketed by `entityType` (Story 61.5). */
-  countHiddenSeedsByType: () => Record<string, number>;
-}
-
-/** Fallback rendered when the Sigma canvas crashes (needs hooks, so not in the class). */
-const SigmaErrorFallback: React.FC = () => {
-  const { tGraphMode } = useTranslation();
-  return (
-    <div className="flex items-center justify-center w-full h-full text-muted-foreground">
-      <p>{tGraphMode('error.loadFailed')}</p>
-    </div>
-  );
-};
-
-/**
- * Error boundary wrapping Sigma — on crash, renders a simple error message.
- */
-class SigmaErrorBoundary extends Component<
-  { children: React.ReactNode },
-  { hasError: boolean }
-> {
-  constructor(props: { children: React.ReactNode }) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error) {
-    logger.error('SigmaGraphCanvas error boundary caught error', {
-      error: error.message,
-    });
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return <SigmaErrorFallback />;
-    }
-    return this.props.children;
-  }
-}
-
-interface SigmaGraphCanvasProps {
-  data: GraphData;
-  options: GraphOptions;
-  seedNodes?: SigmaNodeAttributes[];
-  filterOptions?: GraphFilterOptions;
-  /** Active graph node mode (Story 61.2) — authoritative over `filterOptions`. */
-  viewMode?: GraphNodeMode;
-  /** Whether this graph may use the per-mode position cache (Story 61.2).
-   * False for the focused-entity 2-hop network, which shares the mode but is
-   * not the mode's full seed. */
-  layoutCacheEnabled?: boolean;
-  /** True while this graph is the focused-entity 2-hop network (Story 61.5) —
-   * the declutter policy never runs on a curated ego network. */
-  isFocusedNetwork?: boolean;
-  onNodeClick?: (nodeId: string) => void;
-  onNodeDoubleClick?: (nodeId: string) => void;
-  /** Empty-canvas click — clears focus/selection in the parent (Story 61.3). */
-  onPaneClick?: () => void;
-  /**
-   * True while a focus is active or queued. Suppresses the `layoutVersion`
-   * auto-`animatedReset` below, which would otherwise fight the focus
-   * animation (Story 61.3).
-   */
-  focusActive?: boolean;
-  onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
-  /** Ref callback to receive the resetToSeedView function from the graph hook */
-  resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
-  /** Ref callback to receive sigma camera controls */
-  cameraRef?: React.MutableRefObject<SigmaCameraControls | null>;
-  /** Ref callback to expose the graphology graph for reading bridge/community attrs */
-  graphRef?: React.MutableRefObject<import('graphology').MultiGraph | null>;
-}
-
-/** Transient hover state — not stored in graphology to avoid conflicts with shouldDim. */
-interface HoverState {
-  hoveredNode?: string;
-  hoveredNeighbors?: Set<string>;
-}
 
 /**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
@@ -529,6 +427,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // Hover state — stored outside graph to avoid conflicts with shouldDim
     const hoverState: HoverState = {};
 
+    const reducerContext = { graph, hoverState, filterOptionsRef };
+
     // Detect dark mode for WebGL label color (CSS classes don't reach canvas)
     const isDark = document.documentElement.classList.contains('dark');
     const labelColor = isDark ? '#e2e8f0' : '#1e293b';
@@ -540,160 +440,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       defaultEdgeColor: '#94a3b8',
       defaultNodeColor: '#3b82f6',
       labelColor: { color: labelColor },
-      // nodeReducer: filter-as-lens + hover dimming + shouldDim (click-selection dimming)
-      nodeReducer: (node, nodeData) => {
-        const res: Partial<NodeDisplayData> = { ...nodeData };
-
-        // Isolate overlay (click-to-isolate) — takes precedence over every
-        // other visibility rule below. 'in' forces visible, 'out' forces
-        // hidden; an absent isolateState falls through to existing logic.
-        if (applyIsolateOverride(nodeData.isolateState as IsolateState, res)) {
-          return res;
-        }
-
-        // Visual filter — hide nodes that don't belong to the active mode
-        const activeFilter = filterOptionsRef.current?.filterByRelationType;
-        const isTagMode = activeFilter?.includes('tagged_with') === true;
-
-        // In tag mode: hide Email/Phone nodes (not Contact, Tag, or Company)
-        // Company nodes appear in the bottom Y-band of the layered layout
-        if (isTagMode) {
-          const entityType = nodeData.entityType as string | undefined;
-          if (entityType === 'Email' || entityType === 'Phone') {
-            res.hidden = true;
-            res.label = '';
-            return res;
-          }
-        }
-
-        // "Show past employment" toggle off (Story 61.1, AC6) — hide a Contact
-        // left with no OTHER visible edge once its only edge(s) were former
-        // employment. Unlike the relation-type-filter exemption below, seed
-        // nodes ARE hidden here: in full-load Company mode every node is a
-        // seed, so the exemption would otherwise defeat the whole point of
-        // the toggle.
-        if (
-          filterOptionsRef.current?.showOnlyCurrentEmployment &&
-          nodeData.entityType === 'Contact' &&
-          !hasVisibleNonFormerEmploymentEdge(graph, node)
-        ) {
-          res.hidden = true;
-          res.label = '';
-          return res;
-        }
-
-        // Hide nodes with no visible edges matching the active relation type filter.
-        // Seed nodes are always visible — they are anchor points and should never
-        // be hidden by the relation type filter (they may still be dimmed by hover/selection).
-        if (activeFilter && activeFilter.length > 0 && !nodeData.isSeed) {
-          let hasVisibleEdge = false;
-          graph.forEachEdge(node, (_edge, edgeAttrs) => {
-            if (!hasVisibleEdge) {
-              const relationType = edgeAttrs.relationType as string | undefined;
-              if (relationType && activeFilter.includes(relationType)) {
-                hasVisibleEdge = true;
-              }
-            }
-          });
-          if (!hasVisibleEdge) {
-            res.hidden = true;
-            res.label = '';
-            return res;
-          }
-        }
-
-        // Hover dimming — transient, not stored in graph
-        if (
-          hoverState.hoveredNode &&
-          node !== hoverState.hoveredNode &&
-          !hoverState.hoveredNeighbors?.has(node)
-        ) {
-          res.color = '#cccccc';
-          res.label = '';
-          res.zIndex = 0;
-          return res;
-        }
-
-        // Click-selection dimming — stored in graph as shouldDim
-        if (nodeData.shouldDim) {
-          res.color = '#cccccc';
-          res.label = '';
-          res.zIndex = 0;
-          return res;
-        }
-
-        // Badge label decoration (hidden neighbor count)
-        const hiddenCount = (nodeData.hiddenNeighborCount as number) || 0;
-        if (hiddenCount > 0) {
-          res.label = `${nodeData.label} (+${hiddenCount})`;
-        }
-
-        return res;
-      },
-      edgeReducer: (edge, edgeData) => {
-        const res: Partial<EdgeDisplayData> = { ...edgeData };
-
-        // Visual filter — hide edges not matching active relation type filter
-        const activeFilter = filterOptionsRef.current?.filterByRelationType;
-        if (activeFilter && activeFilter.length > 0) {
-          const relationType = edgeData.relationType as string | undefined;
-          if (!relationType || !activeFilter.includes(relationType)) {
-            res.hidden = true;
-            return res;
-          }
-        }
-
-        // Hoist extremities — used by both hover isolation and bridge override below
-        const [src, tgt] = graph.extremities(edge);
-
-        if (hoverState.hoveredNode) {
-          if (
-            src !== hoverState.hoveredNode &&
-            tgt !== hoverState.hoveredNode
-          ) {
-            res.hidden = true;
-          }
-        }
-
-        // Color + weight encoding by relation type
-        // Only restore hidden from edgeData if filter/hover logic hasn't already hidden this edge
-        if (!res.hidden) {
-          res.hidden = edgeData.hidden ?? false;
-        }
-        const relationType = edgeData.relationType as string | undefined;
-        const isCurrent = (edgeData.isCurrent as boolean | undefined) ?? true;
-        if (relationType === 'works_at') {
-          if (!isCurrent) {
-            // Former employment: hide from WebGL — drawn as dashed line on canvas overlay
-            res.hidden = true;
-            return res;
-          }
-          res.color = '#10b981'; // teal for current employment
-          res.size = 2.5;
-        } else if (
-          relationType === 'tagged_with' ||
-          relationType === 'knows' ||
-          relationType === INFERRED_EDGE_TYPE
-        ) {
-          // Hide from WebGL — drawn as dashed/dotted lines on canvas overlay
-          res.hidden = true;
-          return res;
-        } else {
-          res.color = '#64748b';
-          res.size = 1.0;
-        }
-
-        // Bridge edge override — amber if either endpoint is a bridge
-        if (!res.hidden) {
-          const srcBridge = graph.getNodeAttribute(src, 'isBridge') === true;
-          const tgtBridge = graph.getNodeAttribute(tgt, 'isBridge') === true;
-          if (srcBridge || tgtBridge) {
-            res.color = '#f59e0b';
-          }
-        }
-
-        return res;
-      },
+      // Frame-time appearance rules live in ./sigmaReducers.
+      nodeReducer: createNodeReducer(reducerContext),
+      edgeReducer: createEdgeReducer(reducerContext),
     });
 
     sigmaRef.current = renderer;
@@ -701,34 +450,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // tests need graphToViewport/camera to click nodes at real coordinates.
     (window as unknown as Record<string, unknown>).__pfSigma = renderer;
 
-    // ── Hover events ──
-    renderer.on('enterNode', ({ node }) => {
-      hoverState.hoveredNode = node;
-      hoverState.hoveredNeighbors = new Set(graph.neighbors(node));
-      renderer.refresh({ skipIndexation: true });
-    });
-    renderer.on('leaveNode', () => {
-      hoverState.hoveredNode = undefined;
-      hoverState.hoveredNeighbors = undefined;
-      renderer.refresh({ skipIndexation: true });
-    });
-
-    // ── Click events ──
-    renderer.on('clickNode', ({ node }) => {
-      handleNodeClickRef.current(node);
-    });
-    renderer.on('doubleClickNode', ({ node, event }) => {
-      event.preventSigmaDefault(); // prevent zoom-on-double-click
-      handleNodeDoubleClickRef.current(node);
-    });
-    renderer.on('rightClickNode', ({ node, event }) => {
-      const native = event.original;
-      const x = native instanceof MouseEvent ? native.clientX : 0;
-      const y = native instanceof MouseEvent ? native.clientY : 0;
-      handleNodeRightClickRef.current(node, { x, y });
-    });
-    renderer.on('clickStage', () => {
-      handlePaneClickRef.current();
+    attachHoverEvents(renderer, graph, hoverState);
+    attachClickEvents(renderer, {
+      onNodeClick: handleNodeClickRef,
+      onNodeDoubleClick: handleNodeDoubleClickRef,
+      onNodeRightClick: handleNodeRightClickRef,
+      onPaneClick: handlePaneClickRef,
     });
 
     // ── Right-click on inferred (suggested) edges ──
@@ -740,34 +467,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderer
     );
 
-    // ── Node drag ──
-    let draggedNode: string | null = null;
-    let isDragging = false;
-
-    renderer.on('downNode', ({ node }) => {
-      isDragging = true;
-      draggedNode = node;
-      graph.setNodeAttribute(node, 'highlighted', true);
-      if (!renderer.getCustomBBox()) renderer.setCustomBBox(renderer.getBBox());
-    });
-
-    renderer.on('moveBody', ({ event }) => {
-      if (!isDragging || !draggedNode) return;
-      const pos = renderer.viewportToGraph(event);
-      graph.setNodeAttribute(draggedNode, 'x', pos.x);
-      graph.setNodeAttribute(draggedNode, 'y', pos.y);
-      event.preventSigmaDefault();
-      event.original.preventDefault();
-      event.original.stopPropagation();
-    });
-
-    const handleMouseUp = () => {
-      if (draggedNode) graph.removeNodeAttribute(draggedNode, 'highlighted');
-      isDragging = false;
-      draggedNode = null;
-    };
-    renderer.on('upNode', handleMouseUp);
-    renderer.on('upStage', handleMouseUp);
+    const nodeDrag = attachNodeDrag(renderer, graph);
 
     // ── Camera controls ──
     const focusOps = createFocusCameraOperations(renderer, graph);
@@ -799,30 +499,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // Manual gestures always beat an in-flight focus animation (Story 61.3).
     const detachGestureCancellation = attachCameraGestureCancellation(
       renderer,
-      () => isDragging
+      nodeDrag.isDragging
     );
 
     // ── Overlays (community halos + dashed edges), redrawn each frame ──
-    const haloSizeCache = { w: 0, h: 0 };
-    const redrawOverlays = () => {
-      drawCommunityHalos({
-        svg: halosRef.current,
-        container: containerRef.current,
-        graph,
-        renderer,
-        filterByRelationType: filterOptionsRef.current?.filterByRelationType,
-        sizeCache: haloSizeCache,
-      });
-      drawDashedEdges({
-        canvas: dashCanvasRef.current,
-        container: containerRef.current,
-        graph,
-        renderer,
-        filterByRelationType: filterOptionsRef.current?.filterByRelationType,
-        hideFormerEmployment:
-          filterOptionsRef.current?.showOnlyCurrentEmployment,
-      });
-    };
+    const redrawOverlays = createOverlayRedraw({
+      graph,
+      renderer,
+      halosRef,
+      dashCanvasRef,
+      containerRef,
+      filterOptionsRef,
+    });
 
     renderer.on('afterRender', redrawOverlays);
 

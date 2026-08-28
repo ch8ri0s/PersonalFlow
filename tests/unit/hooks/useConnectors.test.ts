@@ -17,14 +17,15 @@ vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   }),
 }));
 
+// Mirror the real preload surface: `exposeInMainWorld('electron', ...)` exposes
+// ONLY `platform`, so every IPC call the hook makes goes through `kg.invoke`.
 const mockInvoke = vi.fn();
-const mockKgInvoke = vi.fn();
 global.window = {
   electron: {
-    invoke: mockInvoke,
+    platform: 'darwin',
   },
   kg: {
-    invoke: mockKgInvoke,
+    invoke: mockInvoke,
   },
 } as any;
 
@@ -42,7 +43,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       expect(result.current.connectors).toEqual([]);
@@ -78,7 +79,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       expect(result.current.isLoading).toBe(false);
@@ -91,13 +92,16 @@ describe('useConnectors', () => {
       mockInvoke
         .mockResolvedValueOnce({ success: true, data: [] })
         .mockResolvedValueOnce({ success: true, data: { total: 0 } })
-        .mockResolvedValueOnce({ success: false, error: 'Failed to load connectors' })
+        .mockResolvedValueOnce({
+          success: false,
+          error: 'Failed to load connectors',
+        })
         .mockResolvedValueOnce({ success: true, data: { total: 0 } });
 
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       await act(async () => {
@@ -125,7 +129,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       await act(async () => {
@@ -160,7 +164,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       await expect(async () => {
@@ -189,7 +193,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       act(() => {
@@ -226,7 +230,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       act(() => {
@@ -264,7 +268,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       act(() => {
@@ -303,7 +307,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       let connectionResult: boolean = true;
@@ -332,7 +336,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       act(() => {
@@ -369,7 +373,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
       });
 
       act(() => {
@@ -403,7 +407,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
       });
 
       await act(async () => {
@@ -431,7 +435,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 10));
+        await new Promise((resolve) => setTimeout(resolve, 10));
       });
 
       // Analytics are loaded lazily after connectors are available
@@ -454,7 +458,7 @@ describe('useConnectors', () => {
       const { result } = renderHook(() => useConnectors());
 
       await act(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
       // testConnection returns false when there's no integrationId in status

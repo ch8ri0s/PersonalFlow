@@ -13,12 +13,10 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
-// Apple signing identity: use specific certificate hash for security.
-// In CI, CSC_LINK imports the certificate which must match this identity.
-// APPLE_SIGNING_IDENTITY env var can override for CI if needed (e.g., alternate certificate).
-const appleSigningIdentity = isCI && process.env.APPLE_SIGNING_IDENTITY
-  ? process.env.APPLE_SIGNING_IDENTITY
-  : '61C1A72AB306649FF49CC64E7BBC98E13C8E02A8'; // Developer ID Application: Olivier Schaer
+// Apple signing identity is NOT configured here: `mac.identity` is null, so
+// electron-builder never signs. Both signing hooks own the identity instead --
+// scripts/sign-macos-app.cjs (app bundle) and scripts/notarize-macos-artifacts.cjs
+// (DMG), each honouring APPLE_SIGNING_IDENTITY for CI certificate overrides.
 
 // Timestamp server with fallback options
 const timestampServers = [
@@ -94,6 +92,15 @@ const config = {
   // Handles validation of Electron framework and re-signing with proper flags.
   afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
 
+  // Signs the DMG container, submits it to Apple, and staples the ticket.
+  // electron-builder's own notarization never runs because `mac.identity` is
+  // null (that disables its entire signing path), so this closes the release
+  // flow. Skips itself when Apple credentials are absent; set NOTARIZE_REQUIRED=1
+  // in the release workflow to make a skip a hard failure.
+  afterAllArtifactBuild: isDevelopment
+    ? undefined
+    : './scripts/notarize-macos-artifacts.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',
@@ -136,17 +143,17 @@ const config = {
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
     entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
 
-    // Notarization configuration (boolean only)
-    notarize: !isDevelopment,
+    // Notarization is handled by the afterAllArtifactBuild hook, not here.
+    // electron-builder skips its own notarization anyway while identity is null,
+    // so leaving this true only created the illusion that it ran.
+    notarize: false,
 
-    // Code signing configuration: exclude pre-signed binaries and non-signable resources.
-    // Electron frameworks, helper processes, and native modules are pre-signed.
-    // Resources like images can't be signed. Attempting to re-sign fails with
-    // errSecInternalComponent. electron-builder's codesign step skips these patterns.
+    // Code signing configuration for notarization compliance.
+    // The afterSign hook (sign-macos-app.cjs) re-signs the entire app bundle recursively,
+    // including all frameworks, dylibs, and helper processes.
+    // NOTE: We do NOT exclude binaries here — notarization requires all of them to be
+    // signed with the developer's certificate and timestamp.
     signIgnore: [
-      '.*Helper.*',           // Electron helper processes (pre-signed by Electron)
-      '.*\\.framework.*',     // Frameworks (pre-signed)
-      '.*\\.dylib$',          // Dynamic libraries (pre-signed)
       '.*\\.so($|\\.).*',     // Shared objects including versioned
       '.*\\.node$',           // Node native modules (pre-signed)
       '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files

@@ -174,6 +174,13 @@ jobs:
       - name: Repository test-coverage invariant
         run: npm run check:repo-coverage
 
+      # Component size limits (500 code lines/file, 100/function, JSX depth 6,
+      # 10 props). CLAUDE.md has listed this as a PR gate for a long time, but
+      # it was never actually wired into a workflow -- the script exits 1 on
+      # violation and nothing ran it, so the limits drifted.
+      - name: Component size limits
+        run: npm run check:components
+
       - name: Security audit
         run: |
           npm audit --audit-level moderate --json > audit.json || true

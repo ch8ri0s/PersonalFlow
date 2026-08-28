@@ -247,8 +247,13 @@ vi.mock('../../../src/renderer/src/components/ui/EmptyState', () => ({
 }));
 
 // Mock ContactInfoTab and CompanyTab
-vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
-  ContactInfoTab: ({ contact }: { contact: Contact }) => (
+// ContactDetail page tabs. `ContactDetailTabs` imports these from their leaf
+// modules (going through the barrel from inside its own directory would risk an
+// import cycle), so the stubs are registered against both the barrel and each
+// leaf path. Defined once via vi.hoisted -- vi.mock factories are hoisted above
+// module scope and cannot close over ordinary consts.
+const tabStubs = vi.hoisted(() => ({
+  ContactInfoTab: ({ contact }: { contact: any }) => (
     <div data-testid="contact-info-tab">
       <div data-testid="contact-email">{contact.email}</div>
       <div data-testid="contact-phone">{contact.phone}</div>
@@ -258,7 +263,7 @@ vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
       {contact.bio && <div data-testid="contact-bio">{contact.bio}</div>}
     </div>
   ),
-  CompanyTab: ({ company }: { company: Company | null }) => (
+  CompanyTab: ({ company }: { company: any }) => (
     <div data-testid="company-tab">
       {company ? (
         <>
@@ -275,6 +280,26 @@ vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
   ),
   LinkedInTab: () => <div data-testid="linkedin-tab" />,
 }));
+
+vi.mock('../../../src/renderer/src/components/ContactDetail', () => tabStubs);
+vi.mock(
+  '../../../src/renderer/src/components/ContactDetail/tabs/ContactInfoTab',
+  () => ({
+    ContactInfoTab: tabStubs.ContactInfoTab,
+  })
+);
+vi.mock(
+  '../../../src/renderer/src/components/ContactDetail/tabs/LinkedInTab',
+  () => ({
+    LinkedInTab: tabStubs.LinkedInTab,
+  })
+);
+vi.mock(
+  '../../../src/renderer/src/components/ContactDetail/CompanyTab',
+  () => ({
+    CompanyTab: tabStubs.CompanyTab,
+  })
+);
 
 // Mock EntityNotesTab
 vi.mock('../../../src/renderer/src/components/Notes', () => ({

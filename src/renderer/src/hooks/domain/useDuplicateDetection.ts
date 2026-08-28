@@ -2,104 +2,17 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import { duplicateDirectClient } from '../../ipc/clients';
+import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 import type {
-  DuplicateGroup,
-  DuplicateStatus,
-  DetectionMethod,
-} from '../../../../contracts/dedup/duplicate-detection.contract';
+  BatchSession,
+  UseDuplicateDetectionReturn,
+  FindAllParams,
+  FindForEntityParams,
+  FindForEntityResult,
+  GetGroupsParams,
+} from './useDuplicateDetection.types';
 
-// ============================================================================
-// Types
-// ============================================================================
-
-/** Batch review session state */
-export interface BatchSession {
-  batchId: string;
-  groups: DuplicateGroup[];
-  currentIndex: number;
-  totalCount: number;
-  reviewedCount: number;
-  mergedCount: number;
-  skippedCount: number;
-  dismissedCount: number;
-}
-
-interface UseDuplicateDetectionReturn {
-  // State
-  groups: DuplicateGroup[];
-  currentGroup: DuplicateGroup | null;
-  isLoading: boolean;
-  error: string | null;
-  totalCount: number;
-  hasMore: boolean;
-
-  // Batch review state
-  batchSession: BatchSession | null;
-  currentBatchGroup: DuplicateGroup | null;
-
-  // Actions
-  findAllDuplicates: (params?: FindAllParams) => Promise<void>;
-  findForEntity: (
-    entityId: string,
-    params?: FindForEntityParams
-  ) => Promise<FindForEntityResult | null>;
-  getGroups: (params?: GetGroupsParams) => Promise<void>;
-  getGroup: (groupId: string) => Promise<void>;
-  createBatch: (
-    groupIds: string[],
-    batchName?: string
-  ) => Promise<string | null>;
-  getBatchQueue: (batchId: string) => Promise<DuplicateGroup[]>;
-  markReviewed: (
-    groupId: string,
-    decision: 'merge' | 'skip' | 'not_duplicate',
-    notes?: string
-  ) => Promise<void>;
-  dismiss: (groupId: string, reason?: string) => Promise<void>;
-  clearError: () => void;
-
-  // Batch navigation actions
-  navigateToBatchGroup: (index: number) => void;
-  nextBatchGroup: () => void;
-  previousBatchGroup: () => void;
-  recordBatchDecision: (decision: 'merge' | 'skip' | 'dismiss') => void;
-  endBatchSession: () => void;
-}
-
-interface FindAllParams {
-  entityType?: 'Contact' | 'Company';
-  threshold?: number;
-  detectionMethod?: DetectionMethod;
-  useBlocking?: boolean;
-  maxCandidates?: number;
-  createGroups?: boolean;
-}
-
-interface FindForEntityParams {
-  threshold?: number;
-  detectionMethod?: DetectionMethod;
-  maxResults?: number;
-}
-
-interface FindForEntityResult {
-  hasDuplicates: boolean;
-  potentialDuplicates: Array<{
-    entity: any;
-    confidenceScore: number;
-    fieldScores: Record<string, number>;
-  }>;
-}
-
-interface GetGroupsParams {
-  status?: DuplicateStatus;
-  entityType?: 'Contact' | 'Company';
-  confidenceMin?: number;
-  confidenceMax?: number;
-  batchId?: string;
-  limit?: number;
-  offset?: number;
-  includeMembers?: boolean;
-}
+export type { BatchSession } from './useDuplicateDetection.types';
 
 // ============================================================================
 // Hook

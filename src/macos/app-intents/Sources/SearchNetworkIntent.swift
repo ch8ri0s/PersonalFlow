@@ -60,7 +60,7 @@ public struct SearchNetworkIntent: AppIntent {
 
         do {
             // Get broker socket path
-            let socketPath = try getSocketPath()
+            let socketPath = try resolveBrokerSocketPath()
             let brokerClient = BrokerClient(socketPath: socketPath)
 
             // Call broker search_network method with required query parameter
@@ -114,19 +114,4 @@ public struct SearchNetworkIntent: AppIntent {
         }
     }
 
-    private func getSocketPath() throws -> String {
-        guard let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"], !teamID.isEmpty else {
-            throw BrokerError.brokerNotRunning
-        }
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }

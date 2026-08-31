@@ -45,7 +45,7 @@ public struct ContactQuery: EntityQuery {
     }
 
     private func searchContactsViaBroker(query: String) async throws -> [ContactQueryResult] {
-        let socketPath = try getSocketPath()
+        let socketPath = try resolveBrokerSocketPath()
         let brokerClient = BrokerClient(socketPath: socketPath)
 
         let params: [String: AnyCodable] = ["query": .string(query)]
@@ -68,21 +68,6 @@ public struct ContactQuery: EntityQuery {
         }
     }
 
-    private func getSocketPath() throws -> String {
-        guard let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"], !teamID.isEmpty else {
-            throw BrokerError.brokerNotRunning
-        }
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }
 
 /// Intent to log an interaction with a contact.
@@ -116,7 +101,7 @@ public struct LogInteractionIntent: AppIntent {
 
         do {
             // Get broker socket path
-            let socketPath = try getSocketPath()
+            let socketPath = try resolveBrokerSocketPath()
             let brokerClient = BrokerClient(socketPath: socketPath)
 
             // Build params with required fields (date is passed as-is)
@@ -152,19 +137,4 @@ public struct LogInteractionIntent: AppIntent {
         }
     }
 
-    private func getSocketPath() throws -> String {
-        guard let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"], !teamID.isEmpty else {
-            throw BrokerError.brokerNotRunning
-        }
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }

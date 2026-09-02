@@ -1,7 +1,9 @@
 ---
 epicNumber: 65
 title: 'macOS Extensions — App Intents + Spotlight Integration'
-status: 'draft'
+status: 'in-progress'
+statusVerifiedAt: '2026-09-02'
+statusEvidence: 'Stories 65.1-65.7 all have implementation commits (65.1 e86fc0c53, 65.2 b566a10d2, 65.3 ec734da93, 65.4 d8d3ee4ad, 65.5 cf01db3e8 + a4c9c4333, 65.6/65.7 a95990466 + 849bc1065 + 367d0c630). Only Phase 1 is merged to dev (bd7e479fc, PR #825); Phase 2 (test coverage, App Store prep) and Phase 3 (socket bridge, privacy manifest, team-ID app-group resolution) remain on branch feature/epic-65-app-intents. Open blocker recorded in 34d8f4b59: Spotlight discovery.'
 stepsCompleted:
   - 'step-01-validate-prerequisites'
   - 'step-02-design-epics (in progress)'
@@ -153,15 +155,18 @@ So that users can search contacts directly in system Spotlight.
 **And** all items are indexed via CoreSpotlight.default.index(items)
 
 **And** when a contact is created/updated:
+
 - Broker receives IPC event from Electron
 - SpotlightIndexer calls indexContacts([updated_contact])
 - Updates are batched/coalesced (1-second debounce window)
 
 **And** when a contact is deleted:
+
 - Broker receives kg:contact-deleted event
 - SpotlightIndexer removes contact from index
 
 **And** when user taps a Spotlight result:
+
 - macOS opens PersonalFlow with deep link to that contact
 
 **And** tests cover index builder, batch coalescer, deletion, deep linking
@@ -181,10 +186,12 @@ So that we can confidently launch.
 **Then** coverage is ≥80% on AddContactIntent, LogInteractionIntent, SearchNetworkIntent, SpotlightIndexer
 
 **And** I run integration tests:
+
 - Mock broker, verify intents send correct RPC methods
 - Mock Electron, verify intents receive correct responses
 
 **And** I run manual tests:
+
 - Spotlight search shows all 3 intents
 - Intents are draggable in Shortcuts app
 - Spotlight index shows contacts after creation
@@ -203,6 +210,7 @@ So that this epic can ship independently and be ready for launch.
 **Given** all App Intents and Spotlight code is implemented
 **When** I run integration tests
 **Then** tests cover:
+
 - Broker → Electron communication (AddContact, LogInteraction, SearchNetwork intents)
 - Spotlight indexing sync with contact creation/update/deletion
 - Deep linking from Spotlight result to PersonalFlow
@@ -210,12 +218,14 @@ So that this epic can ship independently and be ready for launch.
 - All error scenarios (broker unreachable, malformed response, network errors)
 
 **And** App Store submission prep includes:
+
 - Entitlements verified (app groups, frameworks)
 - Privacy manifest review
 - Code signing checklist
 - Localization strings in place (i18n network namespace)
 
 **And** manual testing checklist:
+
 - All 3 intents appear in Spotlight
 - Intents callable from Shortcuts app
 - Spotlight indexing updates contacts on creation/update
@@ -225,6 +235,7 @@ So that this epic can ship independently and be ready for launch.
 ---
 
 **Milestone (End of Epic 65):**
+
 - [ ] 3 intents defined and callable
 - [ ] Intents appear in Spotlight, Shortcuts, Apple Intelligence
 - [ ] Spotlight indexing working (contacts synced, search results accurate)

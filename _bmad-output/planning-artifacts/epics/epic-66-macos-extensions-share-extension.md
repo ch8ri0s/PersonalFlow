@@ -82,6 +82,7 @@ So that I can capture diverse content types.
 **Given** user taps Share in Safari and selects "Add to PersonalFlow"
 **When** extension receives NSExtensionItem with content
 **Then** it detects payload type and generates structured data:
+
 - URL: { "source": "url", "url": "...", "metadata": {...} }
 - vCard: { "source": "vcard", "vcard": "BEGIN:VCARD..." }
 - Text: { "source": "text", "text": "...", "source_app": "Safari" }
@@ -105,6 +106,7 @@ So that user knows whether capture succeeded.
 **Given** extension extracts URL/vCard/text payload
 **When** it calls broker's capture_from_share RPC method
 **Then** it handles the async response:
+
 - Success (Electron running): returns immediately with "Added to PersonalFlow"
 - Success (Electron closed): returns "PersonalFlow is starting..." (queued)
 - Error: shows "Failed to capture: [reason]"
@@ -128,6 +130,7 @@ So that this epic can ship independently and be ready for launch.
 **Given** all Share Extension code is implemented
 **When** I run integration tests
 **Then** tests cover:
+
 - Share Extension → Broker RPC for all payload types (URL, vCard, text)
 - Electron processing of capture_from_share intent
 - Async response handling (immediate if Electron running, queued if closed)
@@ -136,12 +139,14 @@ So that this epic can ship independently and be ready for launch.
 - Timeout handling (5s max wait)
 
 **And** App Store submission prep includes:
+
 - Entitlements verified (app groups, Share action metadata)
 - Privacy manifest review
 - Code signing checklist
 - UI localization (no hardcoded strings)
 
 **And** manual testing checklist:
+
 - "Add to PersonalFlow" appears in Safari, Mail, Notes Share Sheet
 - URL capture works (metadata extracted)
 - vCard capture works (fields parsed)
@@ -153,6 +158,7 @@ So that this epic can ship independently and be ready for launch.
 ---
 
 **Milestone (End of Epic 66):**
+
 - [ ] Share Extension action available in Safari, Mail, Notes, etc.
 - [ ] Payload extraction working (URL, vCard, text)
 - [ ] Capture works when Electron is running and when closed

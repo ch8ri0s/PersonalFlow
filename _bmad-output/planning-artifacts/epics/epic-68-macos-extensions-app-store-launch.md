@@ -1,7 +1,10 @@
 ---
 epicNumber: 68
 title: 'macOS Extensions — App Store Launch'
-status: 'draft'
+status: 'superseded'
+supersededBy: 67
+supersededAt: '2026-09-02'
+supersededReason: 'Duplicate of Epic 67. Both were emitted by the same authoring run (51b5b81d1, 2026-08-14) with near-identical story sets (Codesign/Notarize/Build, Submit to App Store, Monitor Post-Launch). The authored program is 4 epics — epics.md frontmatter says epicCount: 4 and its manifest lists only 64-67 — so 68 is a spurious fifth. Epic 67 is canonical: it depends on 64/65/66 and documents that integration testing is embedded in those epics, whereas 68 depended on 67. Epic 68 has zero implementation commits and was referenced nowhere. Number retained, never reuse it.'
 stepsCompleted:
   - 'step-01-validate-prerequisites'
   - 'step-02-design-epics (in progress)'
@@ -55,11 +58,13 @@ So that binaries meet macOS security requirements.
 **Given** all code is ready
 **When** I run build for distribution
 **Then** I generate:
+
 - Codesigned binaries (development + distribution certs)
 - Provisioning profiles for all targets (broker, App Intents, Share Extension)
 - Notarized app bundle (sent to Apple, stapled with ticket)
 
 **And** verification passes:
+
 - `codesign -v -v` all binaries show valid signatures
 - `stapler validate` confirms notarization ticket attached
 - All entitlements are correct (no sandbox violations, app group matches)
@@ -77,17 +82,20 @@ So that extensions reach users.
 **Given** app is built and notarized
 **When** I submit to App Store Connect
 **Then** I:
+
 - Increment app version (e.g., 1.1.0)
 - Write release notes: "New: native Spotlight search, Shortcuts support, one-click Share Sheet capture"
 - Upload binaries
 - Mark build for review
 
 **And** during review (expected 1–3 days):
+
 - Respond promptly to any privacy/security questions
 - Clarify entitlements (app groups, extensions, launchd agent)
 - Provide legal review if needed
 
 **And** once approved:
+
 - App is live on App Store
 - Users can update to see new extensions
 
@@ -104,6 +112,7 @@ So that I can fix issues quickly.
 **Given** app is live
 **When** I monitor post-launch
 **Then** I:
+
 - Monitor Sentry (or equivalent) for crashes:
   - Watch for "socket not found" (indicates App Group mismatch in wild)
   - Watch for RPC timeouts, broker crashes, Spotlight indexing errors
@@ -111,6 +120,7 @@ So that I can fix issues quickly.
 - Prepare post-launch support doc (known issues, workarounds)
 
 **And** success metrics:
+
 - Zero critical crashes in first 100 users
 - ≥3 users comment "feels native"
 - Average rating ≥4.5 stars
@@ -118,6 +128,7 @@ So that I can fix issues quickly.
 ---
 
 **Milestone (End of Epic 68 / Phase 1 Complete):**
+
 - [ ] App Store build live
 - [ ] All extensions available to macOS users
 - [ ] Crash monitoring in place

@@ -7,7 +7,7 @@ description: >-
   when the user asks about their contacts, their network, who they know at a
   company, how they know someone, or wants to record someone they just met.
 metadata:
-  version: 0.10.0
+  version: 2.0.4
 ---
 
 # Using PersonalFLOW

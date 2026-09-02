@@ -78,3 +78,23 @@
   uninstrumented. lcov is emitted regardless of test pass/fail.
 - **Evidence:** PR #493 — `CompanyModal.test.tsx` flaked 4× under coverage; fixed
   by isolating coverage into the `coverage-gate` job.
+
+### [audit] Inventory audits must read the integration branch, not your worktree
+
+- **Trigger:** auditing any repo-wide registry or inventory — epic lists,
+  `sprint-status.yaml`, route tables, migration sets — from whatever checkout
+  you happen to be sitting in.
+- **Rule:** a worktree can be **hundreds of commits behind `origin/dev`**, and a
+  truncated inventory looks exactly like a complete one — nothing errors, the
+  files simply stop early. Fetch, then read the integration branch directly
+  (`git show origin/dev:<path>`, `git ls-tree -r origin/dev`) and cross-check
+  against `git log --all`. Also check **more than one source**: registries
+  disagree with each other. And when judging whether work shipped, verify **by
+  content**, not reachability — a squash-merged PR leaves its story commits
+  unreachable from `dev` even though the code is there.
+- **Evidence:** 2026-09-02 — an epic-registry audit run from a worktree 121
+  commits behind `origin/dev` reported "highest epic = 61". Reality on `dev`:
+  epic files through **68**, with Epic 65 already shipping. `epics/index.md`
+  stopped at 62 while `sprint-status.yaml` stopped at 62 and the files went to
+  68; Epic 65's Phase 1 was on `dev` only via squash `bd7e479fc`, so
+  `--contains` would have called five shipped stories unstarted.

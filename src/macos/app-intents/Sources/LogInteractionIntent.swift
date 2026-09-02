@@ -45,42 +45,17 @@ public struct ContactQuery: EntityQuery {
     }
 
     private func searchContactsViaBroker(query: String) async throws -> [ContactQueryResult] {
-        let socketPath = try getSocketPath()
+        let socketPath = try resolveBrokerSocketPath()
         let brokerClient = BrokerClient(socketPath: socketPath)
 
         let params: [String: AnyCodable] = ["query": .string(query)]
         let result = try await brokerClient.call(method: "search_network", params: params)
 
-        guard let resultObj = result?.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            return ContactQueryResult(id: id, displayName: name, company: company)
+        return ContactPayload.contacts(from: result).map { contact in
+            ContactQueryResult(id: contact.id, displayName: contact.name, company: contact.company)
         }
     }
 
-    private func getSocketPath() throws -> String {
-        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }
 
 /// Intent to log an interaction with a contact.
@@ -114,7 +89,7 @@ public struct LogInteractionIntent: AppIntent {
 
         do {
             // Get broker socket path
-            let socketPath = try getSocketPath()
+            let socketPath = try resolveBrokerSocketPath()
             let brokerClient = BrokerClient(socketPath: socketPath)
 
             // Build params with required fields (date is passed as-is)
@@ -150,17 +125,4 @@ public struct LogInteractionIntent: AppIntent {
         }
     }
 
-    private func getSocketPath() throws -> String {
-        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }

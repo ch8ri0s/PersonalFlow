@@ -70,6 +70,9 @@ struct SearchNetworkIntentTests {
     }
 
     // MARK: - Response Parsing
+    // Payload-shape edge cases (missing id/name, empty array, missing key, nil
+    // response) are covered once in ContactPayloadTests; here we test only the
+    // mapping into SearchResult.
 
     @Test("Parse single contact result")
     func parseSingleResult() {
@@ -84,7 +87,7 @@ struct SearchNetworkIntentTests {
             ]),
         ])
 
-        let results = parseSearchResults(from: response)
+        let results = SearchNetworkIntent.parseSearchResults(from: response)
 
         #expect(results.count == 1)
         #expect(results[0].id == "c-1")
@@ -118,86 +121,12 @@ struct SearchNetworkIntentTests {
             ]),
         ])
 
-        let results = parseSearchResults(from: response)
+        let results = SearchNetworkIntent.parseSearchResults(from: response)
 
         #expect(results.count == 3)
         #expect(results[0].name == "John Doe")
         #expect(results[1].name == "Jane Smith")
         #expect(results[2].name == "Bob Johnson")
-    }
-
-    @Test("Handle missing id in results (skip contact)")
-    func skipResultWithoutId() {
-        let response: AnyCodable = .object([
-            "contacts": .array([
-                .object([
-                    "name": .string("John Doe"),
-                    "company": .string("Acme Inc"),
-                ]),
-                .object([
-                    "id": .string("c-2"),
-                    "name": .string("Jane Smith"),
-                    "company": .null,
-                ]),
-            ]),
-        ])
-
-        let results = parseSearchResults(from: response)
-
-        #expect(results.count == 1)
-        #expect(results[0].name == "Jane Smith")
-    }
-
-    @Test("Handle missing name in results (skip contact)")
-    func skipResultWithoutName() {
-        let response: AnyCodable = .object([
-            "contacts": .array([
-                .object([
-                    "id": .string("c-1"),
-                    "company": .string("Acme Inc"),
-                ]),
-                .object([
-                    "id": .string("c-2"),
-                    "name": .string("Jane Smith"),
-                ]),
-            ]),
-        ])
-
-        let results = parseSearchResults(from: response)
-
-        #expect(results.count == 1)
-        #expect(results[0].name == "Jane Smith")
-    }
-
-    @Test("Handle empty contacts array")
-    func emptyContactsArray() {
-        let response: AnyCodable = .object([
-            "contacts": .array([]),
-        ])
-
-        let results = parseSearchResults(from: response)
-
-        #expect(results.isEmpty)
-    }
-
-    @Test("Handle missing contacts key")
-    func missingContactsKey() {
-        let response: AnyCodable = .object([
-            "error": .string("not found"),
-        ])
-
-        let results = parseSearchResults(from: response)
-
-        #expect(results.isEmpty)
-    }
-
-    @Test("Handle null response")
-    func nullResponse() {
-        let response: AnyCodable? = nil
-
-        let results = parseSearchResults(from: response)
-
-        #expect(results.isEmpty)
     }
 
     // MARK: - RPC Payload Generation
@@ -235,25 +164,4 @@ struct SearchNetworkIntentTests {
         #expect(displayResults[2].name == "Contact 3")
     }
 
-    // MARK: - Helpers
-
-    private func parseSearchResults(from response: AnyCodable?) -> [SearchResult] {
-        guard let resultObj = response?.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            let headline = contactObj["headline"]?.stringValue
-
-            return SearchResult(id: id, name: name, company: company, headline: headline)
-        }
-    }
 }

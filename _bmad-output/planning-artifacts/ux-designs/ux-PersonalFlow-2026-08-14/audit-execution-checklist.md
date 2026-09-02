@@ -11,15 +11,15 @@
 
 **If a tool crashes or times out, follow this:**
 
-| Tool | Failure Mode | Fallback | Notes |
-|------|---|---|---|
-| **Lighthouse** | Times out (>60 sec) on a page | Skip Lighthouse, use axe only; note in results "Lighthouse timeout" | axe catches most WCAG violations anyway |
-| **Lighthouse** | DevTools tab missing | Refresh Chrome; if still missing, reinstall Chrome or use Edge | Don't spend >15 min troubleshooting |
-| **axe DevTools** | Extension crashes during scan | Hard refresh (Cmd+Shift+R), re-run scan | If crashes again, skip page and note "axe unstable" |
-| **axe DevTools** | Reports 0 violations but page has obvious errors | axe may be overfit to your app's state. Proceed to manual testing (Day 6) | Use manual + VoiceOver as confirmation |
-| **WAVE** | Extension doesn't install | Skip WAVE, use Lighthouse + axe (WAVE is optional anyway) | No single tool is required; two tools suffice |
-| **VoiceOver** | Mac crashes or VoiceOver won't enable | Restart Mac, re-enable (Cmd+F5) | Test on the pages that matter most if time is short |
-| **App crash** | PersonalFlow crashes during testing | Restart app, clear browser cache, re-run scan on that page | Note crash in "Blockers" section of task results |
+| Tool             | Failure Mode                                     | Fallback                                                                  | Notes                                               |
+| ---------------- | ------------------------------------------------ | ------------------------------------------------------------------------- | --------------------------------------------------- |
+| **Lighthouse**   | Times out (>60 sec) on a page                    | Skip Lighthouse, use axe only; note in results "Lighthouse timeout"       | axe catches most WCAG violations anyway             |
+| **Lighthouse**   | DevTools tab missing                             | Refresh Chrome; if still missing, reinstall Chrome or use Edge            | Don't spend >15 min troubleshooting                 |
+| **axe DevTools** | Extension crashes during scan                    | Hard refresh (Cmd+Shift+R), re-run scan                                   | If crashes again, skip page and note "axe unstable" |
+| **axe DevTools** | Reports 0 violations but page has obvious errors | axe may be overfit to your app's state. Proceed to manual testing (Day 6) | Use manual + VoiceOver as confirmation              |
+| **WAVE**         | Extension doesn't install                        | Skip WAVE, use Lighthouse + axe (WAVE is optional anyway)                 | No single tool is required; two tools suffice       |
+| **VoiceOver**    | Mac crashes or VoiceOver won't enable            | Restart Mac, re-enable (Cmd+F5)                                           | Test on the pages that matter most if time is short |
+| **App crash**    | PersonalFlow crashes during testing              | Restart app, clear browser cache, re-run scan on that page                | Note crash in "Blockers" section of task results    |
 
 **Decision rule:** Don't let one tool failure block the audit. Document the failure and move to fallback. If >2 tools fail on a page, mark that page "INCOMPLETE" and escalate to Day 21 synthesis.
 
@@ -53,9 +53,10 @@
 **Page:** Contacts List (`/contacts`)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **LIGHT MODE:**
 
@@ -67,8 +68,8 @@
   - Wait 30 seconds for scan
 - [ ] Screenshot report (scroll to capture all violations)
 - [ ] Record in `component-audit-results.md`:
-  - [ ] Lighthouse score: ____ / 100
-  - [ ] Total violations: ____
+  - [ ] Lighthouse score: \_\_\_\_ / 100
+  - [ ] Total violations: \_\_\_\_
   - [ ] Top 3 violations (copy exact text from report)
   - [ ] Screenshot filename: `lighthouse-contacts-light-001.png`
 
@@ -78,11 +79,12 @@
 - [ ] Hard refresh page (Cmd+Shift+R)
 - [ ] Re-run Lighthouse scan (same steps as above)
 - [ ] Record:
-  - [ ] Dark mode score: ____ / 100
-  - [ ] Violations unique to dark mode: ____
+  - [ ] Dark mode score: \_\_\_\_ / 100
+  - [ ] Violations unique to dark mode: \_\_\_\_
   - [ ] Screenshot filename: `lighthouse-contacts-dark-001.png`
 
 **CONTRAST COMPARISON:**
+
 - [ ] Compare light vs. dark scores
 - [ ] If dark score is >10 points lower, note contrast issue in results table
 - [ ] If both modes pass, mark both as ✅
@@ -94,9 +96,10 @@
 **Pages:** Contact Detail + Graph View
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Contact Detail** (`/contacts/1` or any real ID)
 
@@ -119,9 +122,10 @@
 **Pages:** Settings + Suggestions Inbox + Command Palette
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Settings** (`/settings`)
 
@@ -155,9 +159,10 @@
 **For each of the 6 pages, run axe scan in BOTH modes and document:**
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **SCAN TEMPLATE (repeat for each page × 2 modes):**
 
@@ -169,13 +174,13 @@
 - [ ] Click "Scan ALL of my page"
 - [ ] Wait for scan complete (~15 sec)
 - [ ] Document:
-  - [ ] Violations (red) count: ____
-  - [ ] Best Practices (yellow) count: ____
-  - [ ] Needs Review (blue) count: ____
+  - [ ] Violations (red) count: \_\_\_\_
+  - [ ] Best Practices (yellow) count: \_\_\_\_
+  - [ ] Needs Review (blue) count: \_\_\_\_
   - [ ] Top 3 violations (copy exact text):
-    1. ____
-    2. ____
-    3. ____
+    1. ***
+    2. ***
+    3. ***
   - [ ] For each violation, note:
     - [ ] Component name (e.g., "Button.close")
     - [ ] Severity via decision tree (CRITICAL/HIGH/MEDIUM/LOW) — see task-9
@@ -192,6 +197,7 @@
   - [ ] Are contrast issues in dark only? Mark in results table.
 
 **Pages to scan:**
+
 1. Contacts List
 2. Contact Detail
 3. Graph View
@@ -204,9 +210,10 @@
 ### Day 6: Manual Spot-Checks + Component Inventory (3 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 #### Component Inventory Creation
 
@@ -232,12 +239,12 @@
 ```markdown
 ## Appendix: Component Inventory
 
-| Component | File Path | Task #10 Coverage | High-Risk | Notes |
-|-----------|-----------|---|---|---|
-| Button | src/renderer/components/ui/Button.tsx | Light+Dark | No | Primary action |
-| IconButton | src/renderer/components/ui/IconButton.tsx | Light+Dark | Yes | No aria-label? |
-| Modal | src/renderer/components/Modal.tsx | Light+Dark | Yes | Missing DialogDescription? |
-| ContactsTable | src/renderer/components/ContactsTable.tsx | Light+Dark | Yes | Dense table, accessibility risk |
+| Component     | File Path                                 | Task #10 Coverage | High-Risk | Notes                           |
+| ------------- | ----------------------------------------- | ----------------- | --------- | ------------------------------- |
+| Button        | src/renderer/components/ui/Button.tsx     | Light+Dark        | No        | Primary action                  |
+| IconButton    | src/renderer/components/ui/IconButton.tsx | Light+Dark        | Yes       | No aria-label?                  |
+| Modal         | src/renderer/components/Modal.tsx         | Light+Dark        | Yes       | Missing DialogDescription?      |
+| ContactsTable | src/renderer/components/ContactsTable.tsx | Light+Dark        | Yes       | Dense table, accessibility risk |
 ```
 
 #### Icon-Only Buttons Check
@@ -250,6 +257,7 @@
 - [ ] If present: Mark ✅ in inventory
 
 **Examples to check:**
+
 - [ ] Close button (modals)
 - [ ] Settings/gear icon
 - [ ] Delete/trash icon
@@ -267,6 +275,7 @@
 - [ ] If present: Mark ✅
 
 **Check in app at runtime too:**
+
 - [ ] Open Settings modal
 - [ ] Open Delete confirmation
 - [ ] Open any other modal
@@ -298,9 +307,10 @@
 ### Day 7: Finalize Task #10 (2 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 - [ ] Review all findings from Days 1-6
 - [ ] Sort findings by severity using decision tree (task-9-audit-framework.md):
@@ -308,26 +318,24 @@
   - [ ] HIGH (WCAG violation, must fix)
   - [ ] MEDIUM (WCAG violation, edge case)
   - [ ] LOW (best practice, nice-to-have)
-  
 - [ ] Create summary table at top of `component-audit-results.md`:
 
 ```markdown
 ## Summary
 
-| Severity | Count | Est. Total Fix Time | Blockers |
-|----------|-------|---|---|
-| CRITICAL | —— | —— hrs | ☐ None ☐ Yes (describe) |
-| HIGH | —— | —— hrs | |
-| MEDIUM | —— | —— hrs | |
-| LOW | —— | —— hrs | |
-| **TOTAL** | **——** | **—— hrs** | |
+| Severity  | Count  | Est. Total Fix Time | Blockers                |
+| --------- | ------ | ------------------- | ----------------------- |
+| CRITICAL  | ——     | —— hrs              | ☐ None ☐ Yes (describe) |
+| HIGH      | ——     | —— hrs              |                         |
+| MEDIUM    | ——     | —— hrs              |                         |
+| LOW       | ——     | —— hrs              |                         |
+| **TOTAL** | **——** | **—— hrs**          |                         |
 ```
 
 - [ ] Remediation Priority Order (for Phase 2):
   - [ ] List CRITICAL issues first (must fix to ship)
   - [ ] Then HIGH issues (WCAG compliance)
   - [ ] MEDIUM/LOW in backlog
-  
 - [ ] Task #10 Completion Checklist:
   - [ ] All 6 pages scanned (Lighthouse + axe, light + dark)
   - [ ] Manual spot-checks completed (icons, modals, forms, focus)
@@ -337,7 +345,7 @@
   - [ ] Time logged for each day
   - [ ] Blockers documented (tool failures, skipped pages)
 
-**TOTAL TASK #10 TIME:** Days 2-7 actual hours logged = _____ hrs (Planned: 6-8 hrs)
+**TOTAL TASK #10 TIME:** Days 2-7 actual hours logged = **\_** hrs (Planned: 6-8 hrs)
 
 - [ ] **Mark Task #10 ✅ COMPLETE**
 
@@ -346,20 +354,23 @@
 ### Week 1 Summary
 
 **What you completed:**
+
 - ✅ Scanned 6 key pages with Lighthouse (light + dark)
 - ✅ Scanned 6 key pages with axe DevTools (light + dark)
 - ✅ Manual verification of icons, modals, forms, focus
 - ✅ Component inventory created
-- ✅ ~____ issues found (____% CRITICAL, ____% HIGH, ____% MEDIUM, ____% LOW)
-- ✅ Estimated remediation: ____ hours
+- ✅ ~\_**\_ issues found (\_\_**% CRITICAL, \_**\_% HIGH, \_\_**% MEDIUM, \_\_\_\_% LOW)
+- ✅ Estimated remediation: \_\_\_\_ hours
 
 **Blockers encountered:**
-- ☐ Tool failures (list): ________________
-- ☐ Pages not accessible: ________________
-- ☐ App instability: ________________
+
+- ☐ Tool failures (list): **\*\***\_\_\_\_**\*\***
+- ☐ Pages not accessible: **\*\***\_\_\_\_**\*\***
+- ☐ App instability: **\*\***\_\_\_\_**\*\***
 - ☐ None
 
 **What's ready for Task #11 (next week):**
+
 - `component-audit-results.md` completed
 - Component inventory for targeted testing
 - Remediation priority list for developers
@@ -373,9 +384,10 @@
 **For each of 6 key pages × 2 modes (light + dark):**
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Page: [Name]** — Light Mode
 
@@ -391,7 +403,6 @@
     - [ ] Expected order vs. actual
     - [ ] File path if identifiable
     - [ ] Severity (HIGH if confusing, MEDIUM if minor)
-  
 - [ ] **Focus Ring Visibility Test:**
   - [ ] Tab through page again, watching for ring
   - [ ] Is ring visible on EVERY interactive element?
@@ -418,6 +429,7 @@
   - [ ] If different, mark "MODE-SPECIFIC" issue
 
 **Pages to test:**
+
 1. Contacts List
 2. Contact Detail
 3. Graph View
@@ -439,11 +451,11 @@
 
 ## Summary
 
-| Page | Mode | Tab Order Issue? | Focus Ring Invisible? | Shortcuts Broken? | Total Issues | Severity |
-|------|------|---|---|---|---|---|
-| Contacts List | Light | ☐ No ☐ Yes | ☐ No ☐ Yes | ☐ No ☐ Yes | — | — |
-| Contacts List | Dark | ☐ No ☐ Yes | ☐ No ☐ Yes | ☐ No ☐ Yes | — | — |
-| [repeat for all pages × 2 modes] | — | — | — | — | — | — |
+| Page                             | Mode  | Tab Order Issue? | Focus Ring Invisible? | Shortcuts Broken? | Total Issues | Severity |
+| -------------------------------- | ----- | ---------------- | --------------------- | ----------------- | ------------ | -------- |
+| Contacts List                    | Light | ☐ No ☐ Yes       | ☐ No ☐ Yes            | ☐ No ☐ Yes        | —            | —        |
+| Contacts List                    | Dark  | ☐ No ☐ Yes       | ☐ No ☐ Yes            | ☐ No ☐ Yes        | —            | —        |
+| [repeat for all pages × 2 modes] | —     | —                | —                     | —                 | —            | —        |
 
 ---
 
@@ -451,25 +463,25 @@
 
 ### Tab Order Issues
 
-| Page | Mode | Component | Issue | File Path | Severity | Screenshot |
-|------|------|-----------|-------|-----------|----------|---|
-| Contacts List | Light | ContactsTable | Tab skips from "Name" col to outside table | `src/renderer/components/ContactsTable.tsx:120` | HIGH | `manual-contacts-light-taborder-001.png` |
-| Settings | Dark | Toggle switches | Tab order reversed (right-to-left) | `src/renderer/components/SettingsForm.tsx:45` | MEDIUM | `manual-settings-dark-taborder-001.png` |
+| Page          | Mode  | Component       | Issue                                      | File Path                                       | Severity | Screenshot                               |
+| ------------- | ----- | --------------- | ------------------------------------------ | ----------------------------------------------- | -------- | ---------------------------------------- |
+| Contacts List | Light | ContactsTable   | Tab skips from "Name" col to outside table | `src/renderer/components/ContactsTable.tsx:120` | HIGH     | `manual-contacts-light-taborder-001.png` |
+| Settings      | Dark  | Toggle switches | Tab order reversed (right-to-left)         | `src/renderer/components/SettingsForm.tsx:45`   | MEDIUM   | `manual-settings-dark-taborder-001.png`  |
 
 ### Focus Ring Visibility Issues
 
-| Page | Mode | Component | Ring Contrast/Size | Severity | Screenshot |
-|------|------|-----------|---|---|---|
-| Graph View | Dark | Node | Invisible (same color as background) | HIGH | `manual-graph-dark-focus-ring-001.png` |
-| Command Palette | Both | Input field | 1px, hard to see | MEDIUM | `manual-palette-light-focus-ring-001.png` |
+| Page            | Mode | Component   | Ring Contrast/Size                   | Severity | Screenshot                                |
+| --------------- | ---- | ----------- | ------------------------------------ | -------- | ----------------------------------------- |
+| Graph View      | Dark | Node        | Invisible (same color as background) | HIGH     | `manual-graph-dark-focus-ring-001.png`    |
+| Command Palette | Both | Input field | 1px, hard to see                     | MEDIUM   | `manual-palette-light-focus-ring-001.png` |
 
 ### Keyboard Shortcuts Issues
 
-| Page | Shortcut | Expected | Actual | Severity | Notes |
-|------|----------|----------|--------|----------|-------|
-| Any | Cmd+K | Open command palette | Doesn't open | CRITICAL | Check if feature-flagged |
-| Modals | Escape | Close modal | Closes all modals (cascade) | HIGH | Should close one level only |
-| Graph View | Arrow keys | Navigate nodes | No response | HIGH | Check if node has focus first |
+| Page       | Shortcut   | Expected             | Actual                      | Severity | Notes                         |
+| ---------- | ---------- | -------------------- | --------------------------- | -------- | ----------------------------- |
+| Any        | Cmd+K      | Open command palette | Doesn't open                | CRITICAL | Check if feature-flagged      |
+| Modals     | Escape     | Close modal          | Closes all modals (cascade) | HIGH     | Should close one level only   |
+| Graph View | Arrow keys | Navigate nodes       | No response                 | HIGH     | Check if node has focus first |
 ```
 
 ---
@@ -477,9 +489,10 @@
 ### Day 11: Finalize Task #11 (1.5 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 - [ ] Review keyboard findings from Days 8-10
 - [ ] Categorize by severity using decision tree:
@@ -493,13 +506,13 @@
 ```markdown
 ## Summary
 
-| Severity | Count | Est. Fix Time |
-|----------|-------|---|
-| CRITICAL | — | — hrs |
-| HIGH | — | — hrs |
-| MEDIUM | — | — hrs |
-| LOW | — | — hrs |
-| **TOTAL** | **—** | **— hrs** |
+| Severity  | Count | Est. Fix Time |
+| --------- | ----- | ------------- |
+| CRITICAL  | —     | — hrs         |
+| HIGH      | —     | — hrs         |
+| MEDIUM    | —     | — hrs         |
+| LOW       | —     | — hrs         |
+| **TOTAL** | **—** | **— hrs**     |
 
 ## Blockers
 
@@ -513,7 +526,6 @@
   - [ ] "All icon buttons skip in tab order" → component-level fix
   - [ ] "Focus ring invisible only in dark mode" → token/CSS issue
   - [ ] "Modal escape closes all" → handler issue
-  
 - [ ] **Mark Task #11 ✅ COMPLETE**
 
 ---
@@ -521,19 +533,22 @@
 ### Week 2a Summary
 
 **Completed:**
+
 - ✅ Tab order tested on 6 pages × 2 modes
 - ✅ Focus visibility assessed
 - ✅ Keyboard shortcuts verified
 - ✅ Component patterns identified
-- ✅ ~____ issues found
+- ✅ ~\_\_\_\_ issues found
 
 **Blockers:**
+
 - ☐ None
 - ☐ Cmd+K feature-flagged (can't test fully)
 - ☐ Graph canvas not keyboard-accessible (covered by Task #15)
 - ☐ [other]
 
 **Ready for Tasks #12–14:**
+
 - Keyboard findings ready
 - Focus issues isolated
 - Shortcut issues clear
@@ -552,6 +567,7 @@
 - [ ] Web rotor: VO+U (lists headings, links, forms)
 
 **Basic VoiceOver Controls Cheat Sheet:**
+
 ```
 VO key = Control+Option
 
@@ -573,9 +589,10 @@ Interaction:
 **Test Sequence — Day 12:**
 
 **Time Log:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Page: Contacts List** (`/contacts`)
 
@@ -612,9 +629,10 @@ Interaction:
 **Test Sequence — Day 13:**
 
 **Time Log:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Page: Contact Detail Form** (`/contacts/1`)
 
@@ -649,9 +667,10 @@ Interaction:
 **Test Sequence — Day 14:**
 
 **Time Log:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Page: Graph View** (`/graph`)
 
@@ -713,9 +732,10 @@ Interaction:
 ### Day 16: Finalize Task #12 (1.5 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 - [ ] Review screen reader findings (Days 12-15)
 - [ ] Categorize by severity:
@@ -739,12 +759,12 @@ Interaction:
 
 ## Summary
 
-| Page | Heading Hierarchy | Link Text | Form Labels | Validation Announced? | Error Count | Severity |
-|------|---|---|---|---|---|---|
-| Contacts List | ✅ Correct | ⚠️ Vague (2 links) | ✅ All associated | ✅ Yes | 2 | MEDIUM |
-| Detail Form | ❌ Skips h2 | ✅ Descriptive | ❌ 3 missing | ⚠️ Partial | 5 | HIGH |
-| Graph | N/A (canvas) | N/A | N/A | N/A | — | CRITICAL |
-| Settings | ✅ Correct | N/A | N/A | ✅ Yes | 1 | LOW |
+| Page          | Heading Hierarchy | Link Text          | Form Labels       | Validation Announced? | Error Count | Severity |
+| ------------- | ----------------- | ------------------ | ----------------- | --------------------- | ----------- | -------- |
+| Contacts List | ✅ Correct        | ⚠️ Vague (2 links) | ✅ All associated | ✅ Yes                | 2           | MEDIUM   |
+| Detail Form   | ❌ Skips h2       | ✅ Descriptive     | ❌ 3 missing      | ⚠️ Partial            | 5           | HIGH     |
+| Graph         | N/A (canvas)      | N/A                | N/A               | N/A                   | —           | CRITICAL |
+| Settings      | ✅ Correct        | N/A                | N/A               | ✅ Yes                | 1           | LOW      |
 
 ---
 
@@ -752,21 +772,21 @@ Interaction:
 
 ### Heading Hierarchy Issues
 
-| Page | Issue | File Path | Severity | Fix Est. |
-|------|-------|-----------|----------|----------|
-| Detail Form | Skips from h1 to h3 | `src/renderer/components/ContactForm.tsx:12` | MEDIUM | 0.5 hrs |
+| Page        | Issue               | File Path                                    | Severity | Fix Est. |
+| ----------- | ------------------- | -------------------------------------------- | -------- | -------- |
+| Detail Form | Skips from h1 to h3 | `src/renderer/components/ContactForm.tsx:12` | MEDIUM   | 0.5 hrs  |
 
 ### Form Label Issues
 
-| Page | Field | Status | File Path | Severity | Fix Est. |
-|------|-------|--------|-----------|----------|----------|
-| Detail Form | Email | Missing label | `src/renderer/components/ContactForm.tsx:85` | HIGH | 0.5 hrs |
-| Settings | Theme toggle | Label not associated | `src/renderer/components/Settings.tsx:120` | HIGH | 0.5 hrs |
+| Page        | Field        | Status               | File Path                                    | Severity | Fix Est. |
+| ----------- | ------------ | -------------------- | -------------------------------------------- | -------- | -------- |
+| Detail Form | Email        | Missing label        | `src/renderer/components/ContactForm.tsx:85` | HIGH     | 0.5 hrs  |
+| Settings    | Theme toggle | Label not associated | `src/renderer/components/Settings.tsx:120`   | HIGH     | 0.5 hrs  |
 
 ### Critical Issues
 
-| Issue | Impact | Recommendation |
-|-------|--------|---|
+| Issue                | Impact                                | Recommendation                            |
+| -------------------- | ------------------------------------- | ----------------------------------------- |
 | Graph not accessible | Blind users can't explore connections | Add text alternative (list or table view) |
 ```
 
@@ -782,20 +802,23 @@ Interaction:
 ### Week 2-3a Summary
 
 **Completed:**
+
 - ✅ VoiceOver testing on 4+ pages
 - ✅ Form field announcements verified
 - ✅ Heading hierarchy checked
 - ✅ Link descriptions assessed
 - ✅ Graph accessibility evaluated
-- ✅ ~____ issues found
+- ✅ ~\_\_\_\_ issues found
 
 **Blockers:**
+
 - ☐ None
 - ☐ VoiceOver crashes (restart Mac)
 - ☐ Graph canvas crashes when navigated
 - ☐ [other]
 
 **Ready for Tasks #13–16:**
+
 - Screen reader findings documented
 - Form/label issues clear
 - Graph accessibility scope defined
@@ -807,9 +830,10 @@ Interaction:
 ### Day 17: DialogDescription Audit (Task #13) (1.5 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **For EVERY modal in the app:**
 
@@ -854,11 +878,11 @@ Interaction:
 
 ## Summary
 
-| Modal Name | Has DialogDescription? | Has Descriptive Text? | File Path | Severity | Screenshot |
-|-----------|---|---|---|---|---|
-| Settings | ❌ NO | N/A | `src/renderer/components/SettingsModal.tsx:45` | HIGH | `manual-modal-settings-dialogdesc.png` |
-| Delete Contact | ✅ YES | ✅ YES | `src/renderer/components/DeleteModal.tsx:12` | PASS | `manual-modal-delete-dialogdesc.png` |
-| Confirm Action | ✅ YES | ⚠️ EMPTY | `src/renderer/components/ConfirmModal.tsx:30` | MEDIUM | `manual-modal-confirm-dialogdesc.png` |
+| Modal Name     | Has DialogDescription? | Has Descriptive Text? | File Path                                      | Severity | Screenshot                             |
+| -------------- | ---------------------- | --------------------- | ---------------------------------------------- | -------- | -------------------------------------- |
+| Settings       | ❌ NO                  | N/A                   | `src/renderer/components/SettingsModal.tsx:45` | HIGH     | `manual-modal-settings-dialogdesc.png` |
+| Delete Contact | ✅ YES                 | ✅ YES                | `src/renderer/components/DeleteModal.tsx:12`   | PASS     | `manual-modal-delete-dialogdesc.png`   |
+| Confirm Action | ✅ YES                 | ⚠️ EMPTY              | `src/renderer/components/ConfirmModal.tsx:30`  | MEDIUM   | `manual-modal-confirm-dialogdesc.png`  |
 
 ---
 
@@ -866,10 +890,10 @@ Interaction:
 
 ### Missing DialogDescription
 
-| Modal | Issue | File Path | Severity | Fix Est. |
-|-------|-------|-----------|----------|----------|
-| Settings | No DialogDescription element | `src/renderer/components/SettingsModal.tsx:45` | HIGH | 0.5 hrs |
-| Create Contact | Empty DialogDescription (no text) | `src/renderer/components/CreateModal.tsx:22` | MEDIUM | 0.25 hrs |
+| Modal          | Issue                             | File Path                                      | Severity | Fix Est. |
+| -------------- | --------------------------------- | ---------------------------------------------- | -------- | -------- |
+| Settings       | No DialogDescription element      | `src/renderer/components/SettingsModal.tsx:45` | HIGH     | 0.5 hrs  |
+| Create Contact | Empty DialogDescription (no text) | `src/renderer/components/CreateModal.tsx:22`   | MEDIUM   | 0.25 hrs |
 
 ---
 
@@ -885,9 +909,10 @@ Interaction:
 ### Day 18: Icon-Only Button Audit (Task #14) (1.5 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Find all icon-only buttons:**
 
@@ -935,12 +960,12 @@ First, use component inventory from Task #10 → search for IconButton or button
 
 ## Summary
 
-| Button Type | Count | Missing aria-label | Correct Label | Severity |
-|------------|-------|---|---|---|
-| Close (modal) | 5 | ❌ 5 | — | CRITICAL |
-| Delete | 3 | ✅ 0 | ✅ 3 | PASS |
-| Add | 2 | ⚠️ 1 | ✅ 1 | CRITICAL |
-| Settings/gear | 2 | ❌ 2 | — | CRITICAL |
+| Button Type   | Count | Missing aria-label | Correct Label | Severity |
+| ------------- | ----- | ------------------ | ------------- | -------- |
+| Close (modal) | 5     | ❌ 5               | —             | CRITICAL |
+| Delete        | 3     | ✅ 0               | ✅ 3          | PASS     |
+| Add           | 2     | ⚠️ 1               | ✅ 1          | CRITICAL |
+| Settings/gear | 2     | ❌ 2               | —             | CRITICAL |
 
 ---
 
@@ -948,11 +973,11 @@ First, use component inventory from Task #10 → search for IconButton or button
 
 ### Missing aria-label
 
-| Button Type | Page | File Path | Label Text | Severity | Fix Est. |
-|------------|------|-----------|---|---|---|
-| Close | Settings modal | `src/renderer/components/SettingsModal.tsx:88` | Should be: "Close settings dialog" | CRITICAL | 0.25 hrs |
-| Settings/gear | Contacts header | `src/renderer/components/ContactsHeader.tsx:45` | Should be: "Open settings" | CRITICAL | 0.25 hrs |
-| Add | Contact Detail | `src/renderer/components/ContactDetail.tsx:120` | Should be: "Add new phone number" | CRITICAL | 0.25 hrs |
+| Button Type   | Page            | File Path                                       | Label Text                         | Severity | Fix Est. |
+| ------------- | --------------- | ----------------------------------------------- | ---------------------------------- | -------- | -------- |
+| Close         | Settings modal  | `src/renderer/components/SettingsModal.tsx:88`  | Should be: "Close settings dialog" | CRITICAL | 0.25 hrs |
+| Settings/gear | Contacts header | `src/renderer/components/ContactsHeader.tsx:45` | Should be: "Open settings"         | CRITICAL | 0.25 hrs |
+| Add           | Contact Detail  | `src/renderer/components/ContactDetail.tsx:120` | Should be: "Add new phone number"  | CRITICAL | 0.25 hrs |
 
 ---
 
@@ -968,18 +993,21 @@ First, use component inventory from Task #10 → search for IconButton or button
 ### Week 3a Summary
 
 **Completed:**
+
 - ✅ All modals inspected for DialogDescription
 - ✅ All icon buttons inspected for aria-label
 - ✅ Missing labels/descriptions documented
-- ✅ ~____ issues found
+- ✅ ~\_\_\_\_ issues found
 
 **Blockers:**
+
 - ☐ None
 - ☐ Modal source not accessible (minified JS?)
 - ☐ Icon button component used inconsistently
 - ☐ [other]
 
 **Ready for Tasks #15–16:**
+
 - Dialog findings clear
 - Button label gaps mapped
 - Remediation ready
@@ -991,9 +1019,10 @@ First, use component inventory from Task #10 → search for IconButton or button
 ### Day 19: Graph Accessibility (Task #15) (2 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Setup:**
 
@@ -1060,12 +1089,12 @@ First, use component inventory from Task #10 → search for IconButton or button
 
 ## Findings
 
-| Criterion | Result | Evidence | Severity |
-|-----------|--------|----------|----------|
-| Keyboard navigable (Tab to nodes)? | ❌ NO | No focus ring on nodes | CRITICAL |
-| Screen reader announces nodes? | ❌ NO | VoiceOver announces "Canvas" only, not nodes | CRITICAL |
-| Text alternative (list/table)? | ❌ NO | No "View as List" option | CRITICAL |
-| Understands connections? | ⚠️ PARTIALLY | Visual only; connections invisible to SR | CRITICAL |
+| Criterion                          | Result       | Evidence                                     | Severity |
+| ---------------------------------- | ------------ | -------------------------------------------- | -------- |
+| Keyboard navigable (Tab to nodes)? | ❌ NO        | No focus ring on nodes                       | CRITICAL |
+| Screen reader announces nodes?     | ❌ NO        | VoiceOver announces "Canvas" only, not nodes | CRITICAL |
+| Text alternative (list/table)?     | ❌ NO        | No "View as List" option                     | CRITICAL |
+| Understands connections?           | ⚠️ PARTIALLY | Visual only; connections invisible to SR     | CRITICAL |
 
 ---
 
@@ -1112,9 +1141,10 @@ Graph is currently **NOT accessible to keyboard/screen reader users**. Remediati
 ### Day 20: CI/CD Setup (Task #16) (3 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Step 1: Inventory Test Infrastructure**
 
@@ -1129,9 +1159,11 @@ Graph is currently **NOT accessible to keyboard/screen reader users**. Remediati
   - [ ] What test framework? (jest/vitest/playwright)
 
 - [ ] **Check `package.json` for existing a11y tools:**
+
   ```bash
   grep -i "jest-axe\|axe-playwright\|axe-core" package.json
   ```
+
   - [ ] Already installed? Y/N
   - [ ] If yes: Can reuse. If no: Will install.
 
@@ -1141,12 +1173,12 @@ Graph is currently **NOT accessible to keyboard/screen reader users**. Remediati
 
 Based on test structure, pick one:
 
-| Framework | Tool | Command | Use For |
-|-----------|------|---------|---------|
-| **jest** | jest-axe | `npm install --save-dev jest-axe` | Unit tests |
-| **vitest** | jest-axe | `npm install --save-dev jest-axe` | Unit tests |
-| **playwright** | axe-playwright | `npm install --save-dev axe-playwright` | E2E tests |
-| **cypress** | axe-core | `npm install --save-dev axe-core` | E2E tests |
+| Framework      | Tool           | Command                                 | Use For    |
+| -------------- | -------------- | --------------------------------------- | ---------- |
+| **jest**       | jest-axe       | `npm install --save-dev jest-axe`       | Unit tests |
+| **vitest**     | jest-axe       | `npm install --save-dev jest-axe`       | Unit tests |
+| **playwright** | axe-playwright | `npm install --save-dev axe-playwright` | E2E tests  |
+| **cypress**    | axe-core       | `npm install --save-dev axe-core`       | E2E tests  |
 
 - [ ] **Install chosen tool:**
   ```bash
@@ -1201,24 +1233,24 @@ describe('Button Accessibility', () => {
 Create file: `tests/e2e/accessibility.spec.ts`
 
 ```typescript
-import { test, expect } from '@playwright/test'
-import { injectAxe, checkA11y } from 'axe-playwright'
+import { test, expect } from '@playwright/test';
+import { injectAxe, checkA11y } from 'axe-playwright';
 
 test.describe('Accessibility', () => {
   test('Contacts page has no a11y violations', async ({ page }) => {
-    await page.goto('/contacts')
-    await injectAxe(page)
+    await page.goto('/contacts');
+    await injectAxe(page);
     await checkA11y(page, null, {
       detailedReport: true,
-    })
-  })
+    });
+  });
 
   test('Settings page passes a11y', async ({ page }) => {
-    await page.goto('/settings')
-    await injectAxe(page)
-    await checkA11y(page)
-  })
-})
+    await page.goto('/settings');
+    await injectAxe(page);
+    await checkA11y(page);
+  });
+});
 ```
 
 - [ ] Run test:
@@ -1250,10 +1282,10 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
-      
+
       - run: npm ci
-      - run: npm run test:a11y  # or: npm run test tests/accessibility
-      
+      - run: npm run test:a11y # or: npm run test tests/accessibility
+
       # (Optional) Also run e2e a11y tests
       - run: npm run test:e2e -- --grep "Accessibility"
 ```
@@ -1276,7 +1308,7 @@ jobs:
 
 Create file: `ci-a11y-setup.md`
 
-```markdown
+````markdown
 # CI/CD Accessibility Testing Setup
 
 **Date:** [today]  
@@ -1299,15 +1331,19 @@ Create file: `ci-a11y-setup.md`
 ## Implementation
 
 ### Test File Location
+
 - Unit tests: `tests/accessibility/`
 - E2E tests: `tests/e2e/accessibility.spec.ts`
 
 ### Test Command
+
 ```bash
 npm run test:a11y
 ```
+````
 
 ### CI Workflow
+
 - File: `.github/workflows/a11y.yml`
 - Runs on: Pull requests to dev/main
 - Fails if: Violations found
@@ -1317,11 +1353,13 @@ npm run test:a11y
 ## Sample Results
 
 **Button component:**
+
 - ✅ Pass: Primary button
 - ✅ Pass: Icon button with aria-label
 - ✅ Pass: Disabled button
 
 **Contacts page (E2E):**
+
 - ✅ Pass: Page loads without a11y violations
 - (To expand: Add settings, detail form, graph)
 
@@ -1349,13 +1387,14 @@ npm run test:e2e tests/e2e/accessibility.spec.ts -- --reporter=html
 ```
 
 Check report to see exact violations (contrast, missing aria-label, etc.).
-```
+
+````
 
 - [ ] Commit:
   ```bash
   git add ci-a11y-setup.md tests/accessibility tests/e2e
   git commit -m "ci: implement accessibility testing suite"
-  ```
+````
 
 - [ ] **Mark Task #16 ✅ COMPLETE**
 
@@ -1364,6 +1403,7 @@ Check report to see exact violations (contrast, missing aria-label, etc.).
 ### Week 3b Summary
 
 **Completed:**
+
 - ✅ Graph accessibility assessed (keyboard, SR, text alt)
 - ✅ CI/CD a11y testing tool installed
 - ✅ Sample tests created + passing
@@ -1371,6 +1411,7 @@ Check report to see exact violations (contrast, missing aria-label, etc.).
 - ✅ Documentation completed
 
 **Blockers:**
+
 - ☐ None
 - ☐ Graph uses canvas (tooling limitation)
 - ☐ CI tool install failed (resolve: delete node_modules, npm ci)
@@ -1378,6 +1419,7 @@ Check report to see exact violations (contrast, missing aria-label, etc.).
 - ☐ [other]
 
 **Deliverables:**
+
 - `graph-accessibility.md` — Accessibility assessment + recommendations
 - `ci-a11y-setup.md` — Tool + test configuration
 - `.github/workflows/a11y.yml` — CI pipeline
@@ -1390,38 +1432,33 @@ Check report to see exact violations (contrast, missing aria-label, etc.).
 ### Day 21: Synthesis & Prioritization (3.5 hours)
 
 **TIME LOG:**
-- [ ] Start time: ______
-- [ ] End time: ______
-- [ ] Actual hours: ______
+
+- [ ] Start time: **\_\_**
+- [ ] End time: **\_\_**
+- [ ] Actual hours: **\_\_**
 
 **Step 1: Read All Audit Documents**
 
 - [ ] `component-audit-results.md` (Task #10)
   - [ ] Skim summary table (severity breakdown)
   - [ ] Note patterns (e.g., "All icon buttons missing aria-label")
-  
 - [ ] `keyboard-audit.md` (Task #11)
   - [ ] Tab order issues (count + severity)
   - [ ] Focus ring issues (count + severity)
   - [ ] Keyboard shortcut failures (count + severity)
-  
 - [ ] `screen-reader-audit.md` (Task #12)
   - [ ] Heading hierarchy issues (count + severity)
   - [ ] Form label issues (count + severity)
   - [ ] Graph accessibility (CRITICAL? HIGH?)
-  
 - [ ] `dialog-verification.md` (Task #13)
   - [ ] Missing DialogDescription (count + severity)
-  
 - [ ] `icon-button-audit.md` (Task #14)
   - [ ] Missing aria-label (count + severity)
-  
 - [ ] `graph-accessibility.md` (Task #15)
   - [ ] Graph keyboard-navigable? (Y/N)
   - [ ] Graph SR-announced? (Y/N)
   - [ ] Text alternative exists? (Y/N)
   - [ ] Severity assessment
-  
 - [ ] `ci-a11y-setup.md` (Task #16)
   - [ ] Tool installed? (Y/N)
   - [ ] Tests passing? (Y/N)
@@ -1434,23 +1471,24 @@ Create table in `accessibility-audit-summary.md`:
 ```markdown
 ## Severity Breakdown
 
-| Severity | Task #10 | Task #11 | Task #12 | Task #13 | Task #14 | Task #15 | Task #16 | **TOTAL** |
-|----------|----------|----------|----------|----------|----------|----------|----------|-----------|
-| CRITICAL | — | — | — | — | — | — | — | **——** |
-| HIGH | — | — | — | — | — | — | 0 | **——** |
-| MEDIUM | — | — | — | — | 0 | 0 | 0 | **——** |
-| LOW | — | — | 0 | 0 | 0 | 0 | 0 | **——** |
-| **TOTAL** | **——** | **——** | **——** | **——** | **——** | **——** | **0–1** | **——** |
+| Severity  | Task #10 | Task #11 | Task #12 | Task #13 | Task #14 | Task #15 | Task #16 | **TOTAL** |
+| --------- | -------- | -------- | -------- | -------- | -------- | -------- | -------- | --------- |
+| CRITICAL  | —        | —        | —        | —        | —        | —        | —        | **——**    |
+| HIGH      | —        | —        | —        | —        | —        | —        | 0        | **——**    |
+| MEDIUM    | —        | —        | —        | —        | 0        | 0        | 0        | **——**    |
+| LOW       | —        | —        | 0        | 0        | 0        | 0        | 0        | **——**    |
+| **TOTAL** | **——**   | **——**   | **——**   | **——**   | **——**   | **——**   | **0–1**  | **——**    |
 
 **Hours Logged:**
-- Task #10: _____ hrs (planned: 6–8)
-- Task #11: _____ hrs (planned: 4–5)
-- Task #12: _____ hrs (planned: 5–6)
-- Task #13: _____ hrs (planned: 1.5)
-- Task #14: _____ hrs (planned: 1.5)
-- Task #15: _____ hrs (planned: 2)
-- Task #16: _____ hrs (planned: 3)
-- **Total: _____ hrs (planned: 23–26)**
+
+- Task #10: **\_** hrs (planned: 6–8)
+- Task #11: **\_** hrs (planned: 4–5)
+- Task #12: **\_** hrs (planned: 5–6)
+- Task #13: **\_** hrs (planned: 1.5)
+- Task #14: **\_** hrs (planned: 1.5)
+- Task #15: **\_** hrs (planned: 2)
+- Task #16: **\_** hrs (planned: 3)
+- **Total: **\_** hrs (planned: 23–26)**
 ```
 
 **Step 3: Identify Patterns & Cross-Cutting Issues**
@@ -1490,7 +1528,7 @@ File: `accessibility-audit-summary.md`
 
 **Date:** [today]  
 **Auditor:** [you]  
-**Total Time Invested:** _____ hours (planned: 23–26)  
+**Total Time Invested:** **\_** hours (planned: 23–26)  
 **Status:** ✅ COMPLETE
 
 ---
@@ -1509,30 +1547,30 @@ PersonalFlow completed a comprehensive WCAG 2.1 AA audit across 6 key pages, 361
 
 ## Severity Breakdown
 
-| Severity | Count | Example Issues | Est. Fix Time |
-|----------|-------|---|---|
-| **CRITICAL** | — | Icon buttons missing labels (12 buttons), Graph not accessible | —— hrs |
-| **HIGH** | — | Form labels unassociated (5 fields), Tab order broken (2 pages) | —— hrs |
-| **MEDIUM** | — | Heading hierarchy (1 page), Focus ring faint (dark mode) | —— hrs |
-| **LOW** | — | Semantic HTML, minor UX improvements | —— hrs |
-| **PASS** | — | Primary buttons, main navigation, basic contrast | — |
+| Severity     | Count | Example Issues                                                  | Est. Fix Time |
+| ------------ | ----- | --------------------------------------------------------------- | ------------- |
+| **CRITICAL** | —     | Icon buttons missing labels (12 buttons), Graph not accessible  | —— hrs        |
+| **HIGH**     | —     | Form labels unassociated (5 fields), Tab order broken (2 pages) | —— hrs        |
+| **MEDIUM**   | —     | Heading hierarchy (1 page), Focus ring faint (dark mode)        | —— hrs        |
+| **LOW**      | —     | Semantic HTML, minor UX improvements                            | —— hrs        |
+| **PASS**     | —     | Primary buttons, main navigation, basic contrast                | —             |
 
 ---
 
 ## Top 10 Issues (By Priority)
 
-| Rank | Issue | Severity | Pages | Count | Est. Fix | File Path |
-|------|-------|----------|-------|-------|----------|-----------|
-| 1 | Icon buttons missing aria-label | CRITICAL | Contacts, Settings, Detail | 12 | 1.0 hr | `src/renderer/components/ui/IconButton.tsx` |
-| 2 | Graph not keyboard/SR accessible | CRITICAL | Graph | 1 | 3–4 hrs | `src/renderer/components/GraphView.tsx` |
-| 3 | Form labels unassociated with inputs | HIGH | Detail, Settings | 5 | 1.5 hrs | `src/renderer/components/ContactForm.tsx:85` |
-| 4 | Tab order reversed on Settings toggles | HIGH | Settings | 1 | 0.5 hr | `src/renderer/components/SettingsForm.tsx:45` |
-| 5 | Modals missing DialogDescription | HIGH | Settings, Delete confirm | 2 | 1.0 hr | `src/renderer/components/SettingsModal.tsx:45` |
-| 6 | Focus ring invisible in dark mode | HIGH | Graph, Command Palette | 2 | 2.0 hrs | `src/renderer/styles/focus.css` (token) |
-| 7 | Heading hierarchy broken (h1→h3 skip) | MEDIUM | Detail form | 1 | 0.5 hr | `src/renderer/components/ContactForm.tsx:12` |
-| 8 | Command Palette keyboard shortcuts broken | CRITICAL | All pages | 1 | 1.0 hr | (Cmd+K not working; feature-flagged?) |
-| 9 | VoiceOver doesn't announce error messages | HIGH | Forms | 3 | 1.5 hrs | `src/renderer/components/FormField.tsx` |
-| 10 | Link text too vague ("click here") | MEDIUM | Contacts table | 2 | 0.5 hr | `src/renderer/components/ContactsTable.tsx:120` |
+| Rank | Issue                                     | Severity | Pages                      | Count | Est. Fix | File Path                                       |
+| ---- | ----------------------------------------- | -------- | -------------------------- | ----- | -------- | ----------------------------------------------- |
+| 1    | Icon buttons missing aria-label           | CRITICAL | Contacts, Settings, Detail | 12    | 1.0 hr   | `src/renderer/components/ui/IconButton.tsx`     |
+| 2    | Graph not keyboard/SR accessible          | CRITICAL | Graph                      | 1     | 3–4 hrs  | `src/renderer/components/GraphView.tsx`         |
+| 3    | Form labels unassociated with inputs      | HIGH     | Detail, Settings           | 5     | 1.5 hrs  | `src/renderer/components/ContactForm.tsx:85`    |
+| 4    | Tab order reversed on Settings toggles    | HIGH     | Settings                   | 1     | 0.5 hr   | `src/renderer/components/SettingsForm.tsx:45`   |
+| 5    | Modals missing DialogDescription          | HIGH     | Settings, Delete confirm   | 2     | 1.0 hr   | `src/renderer/components/SettingsModal.tsx:45`  |
+| 6    | Focus ring invisible in dark mode         | HIGH     | Graph, Command Palette     | 2     | 2.0 hrs  | `src/renderer/styles/focus.css` (token)         |
+| 7    | Heading hierarchy broken (h1→h3 skip)     | MEDIUM   | Detail form                | 1     | 0.5 hr   | `src/renderer/components/ContactForm.tsx:12`    |
+| 8    | Command Palette keyboard shortcuts broken | CRITICAL | All pages                  | 1     | 1.0 hr   | (Cmd+K not working; feature-flagged?)           |
+| 9    | VoiceOver doesn't announce error messages | HIGH     | Forms                      | 3     | 1.5 hrs  | `src/renderer/components/FormField.tsx`         |
+| 10   | Link text too vague ("click here")        | MEDIUM   | Contacts table             | 2     | 0.5 hr   | `src/renderer/components/ContactsTable.tsx:120` |
 
 ---
 
@@ -1540,12 +1578,12 @@ PersonalFlow completed a comprehensive WCAG 2.1 AA audit across 6 key pages, 361
 
 **Fixing these components unblocks multiple issues:**
 
-| Component | Issues | Count | Est. Fix | Impact |
-|-----------|--------|-------|----------|--------|
-| IconButton | Missing aria-label on all icon-only buttons | 12 | 1.0 hr | 12 CRITICAL → PASS |
-| ContactForm | Unassociated labels + broken hierarchy | 5 | 1.5 hrs | 5 HIGH → PASS |
-| Modal | Missing DialogDescription | 2 | 1.0 hr | 2 HIGH → PASS |
-| SettingsForm | Tab order + missing labels | 3 | 1.5 hrs | 3 issues → PASS |
+| Component    | Issues                                      | Count | Est. Fix | Impact             |
+| ------------ | ------------------------------------------- | ----- | -------- | ------------------ |
+| IconButton   | Missing aria-label on all icon-only buttons | 12    | 1.0 hr   | 12 CRITICAL → PASS |
+| ContactForm  | Unassociated labels + broken hierarchy      | 5     | 1.5 hrs  | 5 HIGH → PASS      |
+| Modal        | Missing DialogDescription                   | 2     | 1.0 hr   | 2 HIGH → PASS      |
+| SettingsForm | Tab order + missing labels                  | 3     | 1.5 hrs  | 3 issues → PASS    |
 
 **Total component-level effort: 5 hours** = 50% of estimated remediation
 
@@ -1584,6 +1622,7 @@ PersonalFlow completed a comprehensive WCAG 2.1 AA audit across 6 key pages, 361
 ## Next: Phase 2 Remediation
 
 **Recommended Approach:**
+
 1. **Sprint 1 (1 week):** Component-level fixes (IconButton, forms, modals) — 5 hours
 2. **Sprint 2 (1 week):** Page-level fixes (tab order, focus, headings) — 5 hours
 3. **Sprint 3 (optional):** Graph alternative + CI automation — 4 hours
@@ -1596,7 +1635,8 @@ PersonalFlow completed a comprehensive WCAG 2.1 AA audit across 6 key pages, 361
 
 All audit documents and screenshots:
 ```
-_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
+
+\_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 ├── audit-execution-checklist.md (this file)
 ├── task-9-audit-framework.md
 ├── component-audit-setup.md
@@ -1609,6 +1649,7 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 ├── ci-a11y-setup.md (Task #16)
 ├── accessibility-audit-summary.md (this summary)
 └── audit-screenshots/ (all Lighthouse/axe/manual/VoiceOver screenshots)
+
 ```
 
 ---
@@ -1627,12 +1668,12 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 ### Task #10: Component Audit ✅
 
 - [ ] All 6 key pages scanned with Lighthouse (light + dark modes)
-  - [ ] Contacts List: Light score __/100, Dark score __/100
-  - [ ] Contact Detail: Light score __/100, Dark score __/100
-  - [ ] Graph View: Light score __/100, Dark score __/100
-  - [ ] Settings: Light score __/100, Dark score __/100
-  - [ ] Suggestions: Light score __/100, Dark score __/100 (or "not implemented")
-  - [ ] Command Palette: Light score __/100, Dark score __/100
+  - [ ] Contacts List: Light score **/100, Dark score **/100
+  - [ ] Contact Detail: Light score **/100, Dark score **/100
+  - [ ] Graph View: Light score **/100, Dark score **/100
+  - [ ] Settings: Light score **/100, Dark score **/100
+  - [ ] Suggestions: Light score **/100, Dark score **/100 (or "not implemented")
+  - [ ] Command Palette: Light score **/100, Dark score **/100
 
 - [ ] All 6 pages scanned with axe DevTools (light + dark modes)
   - [ ] Violations (red) count documented
@@ -1663,7 +1704,7 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 - [ ] Tab order tested on all 6 pages (light + dark modes)
   - [ ] Logical order? (left→right, top→bottom)
   - [ ] Focus traps? (list any)
-  - [ ] Issues found: ____ total
+  - [ ] Issues found: \_\_\_\_ total
 
 - [ ] Focus ring visibility assessed:
   - [ ] Visible on all interactive elements? Y/N
@@ -1675,7 +1716,7 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
   - [ ] Escape (close modals): Works? Y/N
   - [ ] Arrow keys (graph): Works? Y/N
   - [ ] Enter (buttons/links): Works? Y/N
-  - [ ] Broken shortcuts: ____ total
+  - [ ] Broken shortcuts: \_\_\_\_ total
 
 - [ ] Deliverables:
   - [ ] `keyboard-audit.md` (with findings table + severity breakdown)
@@ -1696,12 +1737,12 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 
 - [ ] Heading hierarchy verified:
   - [ ] Correct on all pages? Y/N
-  - [ ] Hierarchy issues: ____ found
+  - [ ] Hierarchy issues: \_\_\_\_ found
 
 - [ ] Form labels tested:
   - [ ] Labels associated with inputs? (all pages)
   - [ ] Error states announced? Y/N
-  - [ ] Unassociated labels: ____ found
+  - [ ] Unassociated labels: \_\_\_\_ found
 
 - [ ] Deliverables:
   - [ ] `screen-reader-audit.md` (with Rotor findings + announced fields)
@@ -1718,12 +1759,12 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
   - [ ] Delete confirmation: Has DialogDescription? Y/N
   - [ ] Create modal: Has DialogDescription? Y/N
   - [ ] Edit modal: Has DialogDescription? Y/N
-  - [ ] Other modals: ____ total inspected
+  - [ ] Other modals: \_\_\_\_ total inspected
 
 - [ ] DialogDescription quality:
   - [ ] Has descriptive text? (not empty)
-  - [ ] Missing on: ____ modals
-  - [ ] Empty on: ____ modals
+  - [ ] Missing on: \_\_\_\_ modals
+  - [ ] Empty on: \_\_\_\_ modals
 
 - [ ] Deliverables:
   - [ ] `dialog-verification.md` (with per-modal status table)
@@ -1736,15 +1777,15 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
 ### Task #14: Icon-Only Button Audit ✅
 
 - [ ] All icon-only buttons found + inspected:
-  - [ ] Close buttons: ____ total, ____ missing aria-label
-  - [ ] Delete/trash: ____ total, ____ missing aria-label
-  - [ ] Settings/gear: ____ total, ____ missing aria-label
-  - [ ] Add/plus: ____ total, ____ missing aria-label
-  - [ ] Other icons: ____ total, ____ missing aria-label
+  - [ ] Close buttons: \_**\_ total, \_\_** missing aria-label
+  - [ ] Delete/trash: \_**\_ total, \_\_** missing aria-label
+  - [ ] Settings/gear: \_**\_ total, \_\_** missing aria-label
+  - [ ] Add/plus: \_**\_ total, \_\_** missing aria-label
+  - [ ] Other icons: \_**\_ total, \_\_** missing aria-label
 
 - [ ] aria-label quality (when present):
   - [ ] Descriptive text? ("Close settings" not just "button")
-  - [ ] Vague labels: ____ found
+  - [ ] Vague labels: \_\_\_\_ found
 
 - [ ] Deliverables:
   - [ ] `icon-button-audit.md` (with per-button status table + file paths)
@@ -1791,7 +1832,7 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
   - [ ] Location: `tests/` directory ✅
 
 - [ ] a11y testing tool installed:
-  - [ ] Tool chosen: jest-axe / axe-playwright / other: _______
+  - [ ] Tool chosen: jest-axe / axe-playwright / other: **\_\_\_**
   - [ ] Install verified: `npm list [tool]` ✅
 
 - [ ] Sample test created + passing:
@@ -1827,22 +1868,22 @@ _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/
   - [ ] `ci-a11y-setup.md` ✅
 
 - [ ] Findings aggregated:
-  - [ ] Total CRITICAL issues: ____
-  - [ ] Total HIGH issues: ____
-  - [ ] Total MEDIUM issues: ____
-  - [ ] Total LOW issues: ____
-  - [ ] Total hours invested: ____ (planned: 23–26)
+  - [ ] Total CRITICAL issues: \_\_\_\_
+  - [ ] Total HIGH issues: \_\_\_\_
+  - [ ] Total MEDIUM issues: \_\_\_\_
+  - [ ] Total LOW issues: \_\_\_\_
+  - [ ] Total hours invested: \_\_\_\_ (planned: 23–26)
 
 - [ ] Patterns identified:
-  - [ ] Component-level fixes (e.g., IconButton): ____ issues
-  - [ ] Page-level fixes (e.g., tab order): ____ issues
-  - [ ] Feature-level fixes (e.g., graph alt): ____ issues
+  - [ ] Component-level fixes (e.g., IconButton): \_\_\_\_ issues
+  - [ ] Page-level fixes (e.g., tab order): \_\_\_\_ issues
+  - [ ] Feature-level fixes (e.g., graph alt): \_\_\_\_ issues
 
 - [ ] Remediation plan created:
   - [ ] Top 10 issues prioritized (with file paths + fix estimates)
   - [ ] Component-level fixes identified (high ROI)
   - [ ] Shipping blockers identified (if any)
-  - [ ] Estimated Phase 2 effort: ____ hours
+  - [ ] Estimated Phase 2 effort: \_\_\_\_ hours
 
 - [ ] Deliverables:
   - [ ] `accessibility-audit-summary.md` (executive summary + top 10 + recommendations)
@@ -1859,37 +1900,44 @@ All tasks (#9–16) finished. Audit artifacts ready for Phase 2 (Remediation).
 ## Notes & Guardrails
 
 **Screenshots:**
+
 - Store all screenshots in: `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-08-14/audit-screenshots/`
 - Use naming scheme from `component-audit-setup.md`: `[tool]-[page]-[mode]-[type]-[#].png`
 - Link screenshots in results table with relative path
 
 **Time Management:**
+
 - Track actual hours per day (not estimates)
 - If a day overruns by >1 hour, note the blocker
 - Don't sacrifice quality for speed — better late + accurate than on-time + incomplete
 - If falling behind by >4 hours by Day 5, escalate to Day 21 synthesis
 
 **Tool Failures:**
+
 - Use fallback plan (see "Tool Failure Fallback Plan" at top of checklist)
 - Don't spend >15 min troubleshooting one tool
 - If >2 tools fail on a page, mark page "INCOMPLETE" and continue
 
 **Dark Mode Testing:**
+
 - Every page scanned in BOTH light AND dark modes
 - If Lighthouse scores differ >10 points, record contrast issue
 - If violations differ, note which mode in results table
 
 **Source-of-Truth:**
+
 - Every issue must link to file path + line number (if possible)
 - Component names must match `src/renderer/components/` inventory
 - Screenshots are evidence, not replacements for code locations
 
 **Conflicts:**
+
 - If tools disagree (e.g., Lighthouse ✓ vs. axe ✗), record both
 - Use severity decision tree to break ties
 - VoiceOver behavior is ground truth over tool violations
 
 **When Stuck:**
+
 - Re-read `component-audit-setup.md` (detailed step-by-step)
 - Refer to `task-9-audit-framework.md` (severity decision tree, conflict resolution)
 - Check "Tool Failure Fallback Plan" above

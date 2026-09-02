@@ -129,7 +129,7 @@ export function resolveAppGroupContainer(
     appGroupId
   );
 
-  const socketPath = join(containerPath, 'personalflow-electron.sock');
+  const socketPath = join(containerPath, '.sock');
   if (Buffer.byteLength(socketPath, 'utf8') > SOCKET_PATH_BYTE_LIMIT) {
     logger.error(
       'App Group socket path exceeds the Unix socket length limit; the broker bridge cannot be used',
@@ -319,9 +319,12 @@ export async function ensureBrokerRegistered(
 
   const result = await registerBrokerLaunchAgent(options);
   if (!result.success) {
-    logger.warn('personalFlowBroker not registered; macOS extensions inactive', {
-      reason: result.error,
-    });
+    logger.warn(
+      'personalFlowBroker not registered; macOS extensions inactive',
+      {
+        reason: result.error,
+      }
+    );
     return 'unknown';
   }
   return result.data?.status ?? 'unknown';

@@ -32,7 +32,7 @@ public struct AddContactIntent: AppIntent {
 
         do {
             // Get broker socket path from app group
-            let socketPath = try getSocketPath()
+            let socketPath = try resolveBrokerSocketPath()
             let brokerClient = BrokerClient(socketPath: socketPath)
 
             // Call broker add_contact method with source parameter (required by broker)
@@ -84,20 +84,4 @@ public struct AddContactIntent: AppIntent {
         return false
     }
 
-    /// Get socket path from app group container.
-    private func getSocketPath() throws -> String {
-        // TODO: Read team ID from environment or Electron configuration
-        // For now, use placeholder that will be set at runtime
-        let teamID = ProcessInfo.processInfo.environment["PERSONALFLOW_TEAM_ID"] ?? "TEAMID"
-        let groupID = "\(teamID).com.personalflow.crm.group"
-
-        let fm = FileManager.default
-        guard let container = fm.containerURL(
-            forSecurityApplicationGroupIdentifier: groupID
-        ) else {
-            throw BrokerError.brokerNotRunning
-        }
-
-        return container.appendingPathComponent("personalflow.sock").path
-    }
 }

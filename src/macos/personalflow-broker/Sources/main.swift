@@ -30,20 +30,14 @@ struct BrokerOptions {
     var containerRoot: String?
     var socketPathOverride: String?
     var electronSocketPathOverride: String?
-<<<<<<< HEAD
     var electronBundleId: String?
-=======
->>>>>>> origin/dev
     var verbose = false
 }
 
 func parseArguments(_ arguments: [String], environment: [String: String]) -> BrokerOptions {
     var options = BrokerOptions()
     options.groupIdentifier = AppGroupResolver.identifierFromEnvironment(environment)
-<<<<<<< HEAD
     options.electronBundleId = environment["PERSONALFLOW_ELECTRON_BUNDLE_ID"]?.trimmingCharacters(in: .whitespaces)
-=======
->>>>>>> origin/dev
 
     var index = 0
     while index < arguments.count {
@@ -65,10 +59,7 @@ func parseArguments(_ arguments: [String], environment: [String: String]) -> Bro
         case "--container-root": options.containerRoot = value()
         case "--socket-path": options.socketPathOverride = value()
         case "--electron-socket-path": options.electronSocketPathOverride = value()
-<<<<<<< HEAD
         case "--electron-bundle-id": options.electronBundleId = value() ?? options.electronBundleId
-=======
->>>>>>> origin/dev
         default:
             FileHandle.standardError.write(Data("Unknown argument: \(argument)\n".utf8))
         }
@@ -93,10 +84,7 @@ COMMANDS:
 
 OPTIONS:
   --group-id <id>              Team-prefixed App Group id (or $\(AppGroupResolver.groupIdentifierEnvKey))
-<<<<<<< HEAD
   --electron-bundle-id <id>    Electron app bundle id (or $PERSONALFLOW_ELECTRON_BUNDLE_ID)
-=======
->>>>>>> origin/dev
   --container-root <path>      Override the Group Containers root (dev only)
   --socket-path <path>         Override the extension-facing socket path (dev only)
   --electron-socket-path <p>   Override the Electron-facing socket path (dev only)
@@ -170,10 +158,7 @@ do {
 
 let socketPath = options.socketPathOverride ?? configuration.socketPath
 let electronSocketPath = options.electronSocketPathOverride ?? configuration.electronSocketPath
-<<<<<<< HEAD
 let electronBundleId = options.electronBundleId ?? "com.personalflow.crm"
-=======
->>>>>>> origin/dev
 
 logger.info("personalFlowBroker \(brokerVersion) starting")
 logger.info("App Group:        \(configuration.identifier)")
@@ -181,10 +166,7 @@ logger.info("Team ID:          \(configuration.teamIdentifier)")
 logger.info("Container:        \(configuration.containerPath)")
 logger.info("Extension socket: \(socketPath)")
 logger.info("Electron socket:  \(electronSocketPath)")
-<<<<<<< HEAD
 logger.info("Electron bundle:  \(electronBundleId)")
-=======
->>>>>>> origin/dev
 
 // MARK: - Wiring
 
@@ -197,11 +179,7 @@ let transport = UnixSocketElectronTransport(socketPath: electronSocketPath, logg
 let bridge = ElectronBridge(
     transport: transport,
     queue: intentQueue,
-<<<<<<< HEAD
     wakeup: OpenApplicationWakeup(bundleIdentifier: electronBundleId, logger: logger),
-=======
-    wakeup: OpenApplicationWakeup(logger: logger),
->>>>>>> origin/dev
     logger: logger
 )
 let router = BrokerRouter(bridge: bridge, version: brokerVersion, logger: logger)

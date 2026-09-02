@@ -19,16 +19,19 @@
 ## Tool Setup (15 minutes)
 
 ### 1. Chrome DevTools (Built-in)
+
 - Already installed with Chrome
 - Open: F12 or Cmd+Option+I
 - Navigate to: Lighthouse tab (in DevTools)
 
 ### 2. axe DevTools Extension
+
 - **Install:** https://chrome.google.com/webstore/detail/axe-devtools-web-accessibility-testing/lhdoppojpmngadmnkpklempisson
 - **Use:** Open DevTools → axe DevTools tab
 - **Benefit:** More detailed ARIA/semantic violations than Lighthouse
 
 ### 3. WAVE Browser Extension (Optional, for visual feedback)
+
 - **Install:** https://chrome.google.com/webstore/detail/wave-evaluation-tool/jbbplnpobllcpibcl-ppbcberibnbipmn
 - **Use:** Click WAVE icon in toolbar → visual overlay on page
 - **Benefit:** Color-coded feedback (errors, warnings, info)
@@ -39,14 +42,14 @@
 
 PersonalFlow has these critical surfaces — test each with all 3 tools:
 
-| Page | Route | Why Important |
-|------|-------|---------------|
-| **Contacts List** | `/contacts` | Primary view, dense table, interaction |
-| **Contact Detail** | `/contacts/[id]` | Forms, modals, panels, state changes |
-| **Graph View** | `/graph` | Complex visualization, keyboard nav |
-| **Settings** | `/settings` | Forms, tabs, toggle switches |
-| **Suggestions Inbox** | `/suggestions` (if exists) | New feature, state management |
-| **Command Palette** | `Cmd+K` anywhere | Critical UX, keyboard-driven |
+| Page                  | Route                      | Why Important                          |
+| --------------------- | -------------------------- | -------------------------------------- |
+| **Contacts List**     | `/contacts`                | Primary view, dense table, interaction |
+| **Contact Detail**    | `/contacts/[id]`           | Forms, modals, panels, state changes   |
+| **Graph View**        | `/graph`                   | Complex visualization, keyboard nav    |
+| **Settings**          | `/settings`                | Forms, tabs, toggle switches           |
+| **Suggestions Inbox** | `/suggestions` (if exists) | New feature, state management          |
+| **Command Palette**   | `Cmd+K` anywhere           | Critical UX, keyboard-driven           |
 
 ---
 
@@ -69,6 +72,7 @@ PersonalFlow has these critical surfaces — test each with all 3 tools:
    - Top 3 violations
 
 **Key violations to watch for:**
+
 - Color contrast issues
 - Missing ARIA labels
 - Missing form labels
@@ -140,15 +144,15 @@ Create file: `component-audit-results.md`
 
 ## Summary
 
-| Page | Lighthouse Score (Light) | Lighthouse Score (Dark) | axe Violations | Status |
-|------|--------------------------|------------------------|-----------------|--------|
-| Contacts List | —/100 | —/100 | — | ⏳ |
-| Contact Detail | —/100 | —/100 | — | ⏳ |
-| Graph View | —/100 | —/100 | — | ⏳ |
-| Settings | —/100 | —/100 | — | ⏳ |
-| Command Palette | —/100 | —/100 | — | ⏳ |
-| Suggestions | —/100 | —/100 | — | ⏳ |
-| **TOTAL** | — | — | — | ⏳ |
+| Page            | Lighthouse Score (Light) | Lighthouse Score (Dark) | axe Violations | Status |
+| --------------- | ------------------------ | ----------------------- | -------------- | ------ |
+| Contacts List   | —/100                    | —/100                   | —              | ⏳     |
+| Contact Detail  | —/100                    | —/100                   | —              | ⏳     |
+| Graph View      | —/100                    | —/100                   | —              | ⏳     |
+| Settings        | —/100                    | —/100                   | —              | ⏳     |
+| Command Palette | —/100                    | —/100                   | —              | ⏳     |
+| Suggestions     | —/100                    | —/100                   | —              | ⏳     |
+| **TOTAL**       | —                        | —                       | —              | ⏳     |
 
 ---
 
@@ -156,37 +160,40 @@ Create file: `component-audit-results.md`
 
 ### Critical Issues (Fail WCAG)
 
-| Page | Mode | Component | Issue | Severity | File Path / ID | Fix Est. | Screenshot | Notes |
-|------|------|-----------|-------|----------|---|---|---|---|
-| Contacts List | Light | Column header "Name" | Missing role="columnheader" | HIGH | `src/renderer/components/ContactsTable.tsx:45` | 0.5 hrs | `screenshot-001.png` | Screen reader doesn't announce as table header |
-| Contact Detail | Both | Email input | Label not associated with input | CRITICAL | `src/renderer/components/ContactForm.tsx:72` | 0.5 hrs | `screenshot-002.png`, `screenshot-002-dark.png` | VoiceOver can't announce label |
-| Graph View | Dark | Node focus ring | Contrast 2.1:1, needs 3:1 | HIGH | `src/renderer/components/GraphView.tsx:120` (focus-ring CSS) | 1.0 hrs | `screenshot-003-dark.png` | Focus invisible on dark background only |
+| Page           | Mode  | Component            | Issue                           | Severity | File Path / ID                                               | Fix Est. | Screenshot                                      | Notes                                          |
+| -------------- | ----- | -------------------- | ------------------------------- | -------- | ------------------------------------------------------------ | -------- | ----------------------------------------------- | ---------------------------------------------- |
+| Contacts List  | Light | Column header "Name" | Missing role="columnheader"     | HIGH     | `src/renderer/components/ContactsTable.tsx:45`               | 0.5 hrs  | `screenshot-001.png`                            | Screen reader doesn't announce as table header |
+| Contact Detail | Both  | Email input          | Label not associated with input | CRITICAL | `src/renderer/components/ContactForm.tsx:72`                 | 0.5 hrs  | `screenshot-002.png`, `screenshot-002-dark.png` | VoiceOver can't announce label                 |
+| Graph View     | Dark  | Node focus ring      | Contrast 2.1:1, needs 3:1       | HIGH     | `src/renderer/components/GraphView.tsx:120` (focus-ring CSS) | 1.0 hrs  | `screenshot-003-dark.png`                       | Focus invisible on dark background only        |
 
 ### High Issues (Non-Compliant)
 
-| Page | Component | Issue | Severity | Details |
-|------|-----------|-------|----------|---------|
-| Settings | Toggle switch | Missing aria-label | MEDIUM | Icon-only toggle, not announced to screen readers |
+| Page     | Component     | Issue              | Severity | Details                                           |
+| -------- | ------------- | ------------------ | -------- | ------------------------------------------------- |
+| Settings | Toggle switch | Missing aria-label | MEDIUM   | Icon-only toggle, not announced to screen readers |
 
 ### Best Practices
 
-| Page | Component | Issue | Severity | Details |
-|------|-----------|-------|----------|---------|
-| Contacts List | Pagination | Links not in <nav> | LOW | Semantic HTML opportunity |
+| Page          | Component  | Issue              | Severity | Details                   |
+| ------------- | ---------- | ------------------ | -------- | ------------------------- |
+| Contacts List | Pagination | Links not in <nav> | LOW      | Semantic HTML opportunity |
 
 ---
 
 ## Component Inventory
 
 ### ✅ Already Passing
+
 - Primary buttons (navy, good contrast)
 - Focus rings (tested on light/dark)
 - Main heading hierarchy (h1 → h2 → h3)
 
 ### ❌ Needs Fixes
+
 - [Record findings here as you scan]
 
 ### ⏳ Needs Manual Verification
+
 - [Record components that need deeper testing]
 
 ---
@@ -205,6 +212,7 @@ Create file: `component-audit-results.md`
 ### Week 1 — This Week
 
 **Day 1-2: Tool Setup + Lighthouse (2 hours)**
+
 - [ ] Install axe DevTools extension
 - [ ] Run Lighthouse on 6 key pages
 - [ ] Screenshot all results
@@ -212,17 +220,20 @@ Create file: `component-audit-results.md`
 - [ ] Fill in Lighthouse scores
 
 **Day 3-4: axe DevTools (3 hours)**
+
 - [ ] Run axe scan on all 6 pages
 - [ ] Document violations in Detailed Findings table
 - [ ] Screenshot each violation
 
 **Day 5: Manual Spot-Checks (2-3 hours)**
+
 - [ ] Check all icon-only buttons for aria-label
 - [ ] Verify DialogDescription in modals
 - [ ] Inspect form field labels
 - [ ] Test focus ring visibility
 
 **Day 6: Synthesis (1 hour)**
+
 - [ ] Review all findings
 - [ ] Categorize by severity
 - [ ] Create prioritized issue list
@@ -245,6 +256,7 @@ Examples:
 ```
 
 **Fields:**
+
 - `tool`: `lighthouse`, `axe`, `manual`, `voiceover`
 - `page`: `contacts`, `detail`, `graph`, `settings`, `suggestions`, `command-palette`
 - `mode`: `light`, `dark`, `both` (if issue in both)

@@ -3,6 +3,7 @@
 The broker is a **launchd agent** that bridges sandboxed macOS extensions and the Electron main process over Unix sockets in the shared App Group container. It routes JSON-RPC 2.0 requests from extensions, queues intents when Electron is unavailable, and forwards them when Electron comes back online.
 
 **Constraints:**
+
 - Single writer: only Electron writes to encrypted SQLite (broker is stateless)
 - Ephemeral queue: broker restarts drop pending intents; extensions retry via normal flow
 - App Group container: must be team-prefixed on non-sandboxed Electron apps
@@ -39,17 +40,21 @@ Binary output: `.build/debug/personalflowbroker` or `.build/release/personalflow
 ## Running
 
 **Required configuration:**
+
 - Team-prefixed App Group ID (for socket path)
 
 **Optional configuration:**
+
 - Electron bundle ID (for app wakeup; defaults to `com.personalflow.crm`)
 
 ### Provide App Group ID via:
+
 - `--group-id TEAMID.com.personalflow.crm.group` flag, or
 - `PERSONALFLOW_APP_GROUP_ID` environment variable, or
 - `PERSONALFLOW_TEAM_ID` environment variable (auto-suffixed with the base group ID)
 
 ### Provide Electron bundle ID via:
+
 - `--electron-bundle-id com.example.myapp` flag, or
 - `PERSONALFLOW_ELECTRON_BUNDLE_ID` environment variable
 
@@ -99,6 +104,7 @@ Extension
 ```
 
 If Electron is unreachable:
+
 ```
   → broker stores intent in memory queue (max 100 items)
   → broker returns {"jsonrpc":"2.0","id":N,"result":{"status":"queued",...}}
@@ -127,6 +133,7 @@ swift test
 ```
 
 Test suites:
+
 - `SocketServerTests` — socket creation, JSON-RPC parsing, concurrent requests, EOF handling
 - `IntegrationTests` — end-to-end broker ↔ Electron over real sockets
 - `IntentQueueTests` — queue overflow, FIFO ordering, concurrent access
@@ -150,6 +157,7 @@ Target: ≥80% coverage on critical paths (socket, JSON-RPC, queue, IPC).
 ### Plist Validation
 
 The broker validates the launchd plist structure before attempting registration:
+
 - Checks file exists and is readable
 - Validates required keys: `Label`, `ProgramArguments`, `RunAtLoad`
 - Confirms `Label` matches `com.personalflow.broker`
@@ -184,6 +192,7 @@ echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.so
 ```
 
 **Interpretation:**
+
 - High `total_overflows` → extensions overload broker; Electron too slow
 - Rising `queue_depth` → Electron unavailable or unresponsive
 - `total_drains < total_enqueued` → queue accumulates over time (Electron not keeping up)
@@ -204,6 +213,7 @@ echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.so
 **What happens:** In-memory queue is lost; queued intents are discarded.
 
 **Why it's acceptable:**
+
 - Broker is ephemeral by design (launchd restarts it quickly)
 - Extensions reconnect and retry via normal flow
 - Electron persists confirmed intents to SQLite (durability is Electron's job)
@@ -213,12 +223,13 @@ echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.so
 ### Queue Overflow
 
 **What happens:** When queue reaches 100 pending intents, new intents are rejected with:
+
 ```json
 {
   "error": {
     "code": -32000,
     "message": "Intent queue is full; retry later",
-    "data": {"reason": "queue_overflow", "capacity": 100}
+    "data": { "reason": "queue_overflow", "capacity": 100 }
   }
 }
 ```
@@ -246,6 +257,7 @@ echo '{"jsonrpc":"2.0","method":"ping","id":1}' | nc -U /path/to/personalflow.so
 ## Known Limitations
 
 These limitations are acceptable for Phase 1 (foundation). Phase 2 should add:
+
 - Automated sync test for team prefix regex
 - Monotonic clock for timeouts (clock skew can cause unexpected queueing)
 - Audit logging for queue operations

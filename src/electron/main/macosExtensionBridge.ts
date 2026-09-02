@@ -74,7 +74,7 @@ export async function startMacosExtensionBridge(
     if (socketServer.socketPath.length > 100) {
       logger.warn(
         `Extension socket path is suspiciously long (${socketServer.socketPath.length} chars). ` +
-        `Verify the App Group ID matches the broker's team-prefixed identifier.`,
+          `Verify the App Group ID matches the broker's team-prefixed identifier.`,
         { socketPath: socketServer.socketPath }
       );
     }

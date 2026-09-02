@@ -46,36 +46,9 @@ public final class SpotlightIndexer: Sendable {
 
     // MARK: - Private
 
-    // MARK: - Private
-
     private func fetchAllContacts() async throws -> [SpotlightContact] {
-        let params: [String: AnyCodable] = [:]
-        let result = try await brokerClient.call(method: "get_contacts", params: params)
-
-        guard let resultObj = result?.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            let headline = contactObj["headline"]?.stringValue
-            let email = contactObj["email"]?.stringValue
-
-            return SpotlightContact(
-                id: id,
-                name: name,
-                company: company,
-                headline: headline,
-                email: email
-            )
-        }
+        let result = try await brokerClient.call(method: "get_contacts", params: [:])
+        return ContactPayload.contacts(from: result)
     }
 
     private func indexContacts(_ contacts: [SpotlightContact]) {
@@ -97,30 +70,11 @@ public final class SpotlightIndexer: Sendable {
         attributeSet.title = contact.name
 
         // Description: company + headline
-        var description = ""
-        if let company = contact.company {
-            description = company
-        }
-        if let headline = contact.headline {
-            if !description.isEmpty {
-                description += " • "
-            }
-            description += headline
-        }
+        let description = contact.displaySummary
         attributeSet.contentDescription = description.isEmpty ? nil : description
 
         // Keywords for search
-        var keywords: [String] = [contact.name]
-        if let company = contact.company {
-            keywords.append(company)
-        }
-        if let headline = contact.headline {
-            keywords.append(headline)
-        }
-        if let email = contact.email {
-            keywords.append(email)
-        }
-        attributeSet.keywords = keywords
+        attributeSet.keywords = contact.searchKeywords
 
         // Create searchable item
         let item = CSSearchableItem(
@@ -133,11 +87,5 @@ public final class SpotlightIndexer: Sendable {
     }
 }
 
-/// Represents a contact for indexing.
-struct SpotlightContact {
-    let id: String
-    let name: String
-    let company: String?
-    let headline: String?
-    let email: String?
-}
+/// Represents a contact for indexing — the broker payload shape, unchanged.
+public typealias SpotlightContact = BrokerContact

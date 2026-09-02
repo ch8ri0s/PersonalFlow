@@ -18,11 +18,13 @@ public static let electronSocketName = "personalflow-electron.sock"
 ```
 
 **Extension-facing socket (broker listens):**
+
 ```
 ~/Library/Group Containers/{TEAM_ID}.com.personalflow.crm.group/personalflow.sock
 ```
 
 **Broker-facing socket (Electron listens):**
+
 ```
 ~/Library/Group Containers/{TEAM_ID}.com.personalflow.crm.group/personalflow-electron.sock
 ```
@@ -43,6 +45,7 @@ Both sides speak **newline-delimited JSON-RPC 2.0**:
 ```
 
 **Frame size limit:** 1 MB (enforced by both sides)
+
 - Broker: `FrameBuffer` init with `maxFrameBytes: 1 << 20`
 - Electron: `ExtensionIntentSocketServer` with `MAX_FRAME_BYTES = 1024 * 1024`
 
@@ -82,6 +85,7 @@ Broker **relays verbatim**, with **ID normalization** (line 441 in `ElectronBrid
 **Default timeout:** 5 seconds (configurable via `ElectronBridge.defaultTimeout`)
 
 **Behavior on timeout/unreachable:**
+
 1. Intent is queued in broker's in-memory buffer (ephemeral, max 100)
 2. Extension receives `{"status": "queued", "reason": "...", "queue_depth": N}`
 3. Broker calls `OpenApplicationWakeup.wake()` to launch Electron via `/usr/bin/open -g`
@@ -107,18 +111,19 @@ Broker **relays verbatim**, with **ID normalization** (line 441 in `ElectronBrid
 
 Shared JSON-RPC error codes:
 
-| Code | Meaning | Source |
-|------|---------|--------|
-| -32700 | Parse error (not JSON) | Both |
-| -32600 | Invalid Request (JSON but malformed) | Both |
-| -32601 | Method not found | Broker |
-| -32602 | Invalid params | Broker (pre-validation) |
-| -32603 | Internal error (Electron crashed mid-response) | Broker |
-| -32000 | Server error (Electron unavailable, queue full, etc.) | Broker |
+| Code   | Meaning                                               | Source                  |
+| ------ | ----------------------------------------------------- | ----------------------- |
+| -32700 | Parse error (not JSON)                                | Both                    |
+| -32600 | Invalid Request (JSON but malformed)                  | Both                    |
+| -32601 | Method not found                                      | Broker                  |
+| -32602 | Invalid params                                        | Broker (pre-validation) |
+| -32603 | Internal error (Electron crashed mid-response)        | Broker                  |
+| -32000 | Server error (Electron unavailable, queue full, etc.) | Broker                  |
 
 ## Guarantee: Single-Writer Principle
 
 Only Electron writes to SQLite. Broker:
+
 - Accepts requests from extensions
 - Queues ephemeral intents (no persistence)
 - Forwards to Electron
@@ -130,9 +135,10 @@ Broker **never** accesses SQLite, encryption keys, or any persistent state. All 
 
 **On normal shutdown:** Broker removes socket file (line 185 in `SocketServer.swift`)  
 **On crash:** Socket file persists; removed on next broker startup (line 105 in `SocketServer.swift`)  
-**Owner-only permissions (0o600):** Prevent unauthorized access via orphaned socket  
+**Owner-only permissions (0o600):** Prevent unauthorized access via orphaned socket
 
 **Important:** If broker crashes and socket file persists, the extension attempting to connect may see:
+
 - Connection timeout (most likely) → intent is queued for retry
 - Socket exists but broker process dead → connection refused → intent is queued
 
@@ -141,27 +147,32 @@ No active wait for broker restart; extensions rely on wakeup mechanism (launchd)
 ## Input Validation & Payload Limits
 
 **Frame size limit:** 1 MB (enforced on both sides)
+
 - Broker: `FrameBuffer` rejects frames > 1MB with `invalidRequest` error
 - Electron: `ExtensionIntentSocketServer` rejects frames > 1MB
 - Prevents DOS via unbounded frame streaming
 
 **JSON-RPC validation** (broker enforces):
+
 - `jsonrpc` must be exactly `"2.0"`
 - `method` must be a known broker method (6 allowed)
 - `id` must be present and a finite number or string (prevents NaN/Infinity)
 - `params` must be an object (not null, not array)
 
 **Per-intent payload validation** (Electron enforces):
+
 - Zod schemas per intent type validate shape and field types
 - Rate limiting: 120 requests / 60 seconds
 - Prevents malformed payloads from reaching services
 
 **What is NOT validated:**
+
 - Payload field nesting depth (unbounded)
 - String field lengths (unbounded)
 - Array cardinality (unbounded)
 
 These are acceptable because:
+
 1. Broker payload size cap (1MB) provides hard limit
 2. Services are private to Electron (no external attacker)
 3. If Electron is compromised, attack surface is elsewhere
@@ -169,16 +180,19 @@ These are acceptable because:
 ## Extension Retry Strategy
 
 **Broker guarantees to extension:**
+
 - If intent is accepted (delivered or queued), response is sent within 5 seconds
 - If intent is rejected (queue full, malformed), error response is sent with reason code
 
 **Extension responsibilities:**
+
 - On `{"status": "queued"}` response: silently retry later (Electron will eventually process)
 - On `{"error": ...}` response: handle error (contact not found, invalid params, etc.)
 - No explicit retry on queue full: let broker handle via wakeup mechanism
 - On connection timeout: treat as queue (assume broker will process when it wakes)
 
 **Lost intents scenario (broker restart):**
+
 - Broker queue is ephemeral; any queued intents are lost on restart
 - Extensions that reconnect will time out (broker taking time to start)
 - Wakeup mechanism (launchd) restarts broker

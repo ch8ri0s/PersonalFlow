@@ -60,7 +60,7 @@ public struct BrokerErrorResponse: Codable {
 }
 
 /// Type-erased Codable wrapper for JSON values.
-public enum AnyCodable: Codable, Equatable {
+public enum AnyCodable: Codable, Equatable, Sendable {
     case null
     case bool(Bool)
     case int(Int)

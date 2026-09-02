@@ -1,12 +1,14 @@
 # PersonalFLOW - System Architecture Overview
 
+> **SUPERSEDED (2026-09-02).** Do not implement from this file. The binding architecture spine is [`_bmad-output/planning-artifacts/architecture.md`](../../_bmad-output/planning-artifacts/architecture.md) (AD-1..AD-20). This 2025-09 overview predates plugins, the composition root, the broker, and Electron 42.
+
 ## Document Status
-**Status**: ✅ **APPROVED for Implementation** (Grade A-)  
-**Version**: 1.0  
-**Last Updated**: 2025-09-09  
-**Architect**: Software Architecture Agent  
-**Reviewer**: Quality Review Agent (88% confidence)  
-**Approval**: Ready for development with high confidence
+**Status**: Historical — superseded by the 2026-09-02 architecture spine
+**Version**: 1.0
+**Last Updated**: 2025-09-09
+**Architect**: Software Architecture Agent
+**Reviewer**: Quality Review Agent (88% confidence)
+**Approval**: Void — see the spine
 
 ---
 

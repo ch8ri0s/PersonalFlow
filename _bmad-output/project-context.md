@@ -26,10 +26,10 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 ## Technology Stack & Versions
 
 - **Electron ^42.0.0** · **React ^19.1.0** · **TypeScript ^6.0.2** (strict) · Node **≥22.13** · electron-vite ^5.0.0
-- **better-sqlite3-multiple-ciphers ^12.11.1** (encrypted SQLite, WAL) · keytar for credentials
+- **better-sqlite3-multiple-ciphers ^12.11.1** (encrypted SQLite, WAL) · Electron `safeStorage` via `src/utils/keychain.ts` (not keytar)
 - **@huggingface/transformers ^4.1.0** (NOT the legacy `@xenova/transformers` package) · Vercel `ai` SDK ^7.0.5 · local models: `onnx-community/gemma-3-1b-it-ONNX` (q4, generation), `Xenova/all-MiniLM-L6-v2` (384-dim embeddings) · `AIProviderManager` modes: `local` (default) / `ollama`
 - Tailwind ^4.2.1 + shadcn/ui · Zod ^4.3.6 · Vitest ^4.1.6 · i18next ^26.3.1 · ESLint ^9 flat config (`--max-warnings=0`)
-- ⚠️ **Version drift**: CLAUDE.md cites older versions (Electron 41, TS 5.9) — `package.json` is the truth; never trust prose counts/versions.
+- ⚠️ **Version drift**: `package.json` is the truth; never trust prose counts/versions. Architecture spine stack table last distilled 2026-09-02.
 
 ## Critical Implementation Rules
 
@@ -57,7 +57,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 - `window.kg.system` is a **function** (`kg:system:operation`), not a namespace — new system channels expose on the `kg` root.
 - New renderer code uses typed IPC clients (`src/renderer/src/ipc/clients.ts`), never raw `window.kg.invoke` (migration in progress — don't add new direct calls).
 - Plugins receive host capabilities via **`PluginContext`** (`src/plugins/core/types.ts`). ADR-011 (Accepted 2026-05-18) collapsed `IPluginContext` into it; the old name no longer appears anywhere in `src/` and survives only in historical planning artifacts (epics 34–37 and their story files), which are left as written. ESLint blocks **absolute-path** imports of `src/services/**` / `src/repositories/**` with `allowTypeImports: true`, while **relative** imports are intentionally exempt — `eslint.config.js` states the reason inline: connector plugins need shared utilities (`CompanyExtractionService`, `ContactSuggestionPipeline`, scanning infra), so the boundary targets absolute barrel imports, not file-level relative paths. ~100 relative service imports exist in `src/plugins/**` today (~75% `import type`), so a relative import is normal, not a violation. The real boundary smell is a plugin **constructing** a core service instead of receiving it — `AppleContactsSyncService` calls `new ConsentService(db, entityService)`; `appleConsentGate` shows the preferred shape, taking `Pick<ConsentService, 'getConsent'>` as an injected parameter with a type-only import.
-- Main process owns SQLite + AI inference; renderer is a pure React SPA behind the preload bridge.
+- Main process owns SQLite (single writer). Renderer is a pure React SPA behind the preload bridge. Inference must not block or kill the writer process (architecture AD-14: `utilityProcess`; in-process embedding queues are not isolation).
 
 ### React Rules
 

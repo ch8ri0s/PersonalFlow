@@ -72,7 +72,7 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
 ## Paths
 
 - `sprint_status` = `{implementation_artifacts}/sprint-status.yaml`
-- `epics_file` = `{planning_artifacts}/epics.md`
+- `epics_file` = the program document that contains the target epic. Resolve it by searching `{planning_artifacts}/epics*.md` and `{planning_artifacts}/epics/epic-<N>-*.md` for the epic number you are storying. Programs are one document each (`epics-<slug>.md`), so the bare `epics.md` is NOT authoritative — it holds whichever program was authored last and may belong to an entirely different track.
 - `prd_file` = `{planning_artifacts}/prd.md`
 - `architecture_file` = `{planning_artifacts}/architecture.md`
 - `ux_file` = `{planning_artifacts}/*ux*.md`

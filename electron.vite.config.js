@@ -59,6 +59,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
+          aiProcess: resolve(__dirname, 'src/main/aiProcess.ts'),
         },
         external: [
           'better-sqlite3',

@@ -94,12 +94,12 @@ export class AIProviderManager {
     // Register Transformers.js provider (always available).
     // Forward modelsPath so the internal TransformersService downloads to the
     // same directory the IPC handlers probe for "installed" status.
-    const transformersProvider = new TransformersProvider(
-      this.db,
-      this.config.modelsPath
-        ? { modelsPath: this.config.modelsPath }
-        : undefined
-    );
+    const transformersProvider = new TransformersProvider(this.db, {
+      ...(this.config.modelsPath ? { modelsPath: this.config.modelsPath } : {}),
+      ...(this.config.isolatedInference
+        ? { isolatedInference: this.config.isolatedInference }
+        : {}),
+    });
     this.providers.set('transformers', transformersProvider);
 
     // Register Ollama provider (may not be available)

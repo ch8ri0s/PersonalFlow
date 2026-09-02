@@ -25,6 +25,7 @@ import type { SecureConfigService } from '../../services/kg/SecureConfigService'
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
+import { spawnIsolatedInference } from '../aiProcess/createElectronAIProcess';
 
 /**
  * Initialize AI and intelligence services
@@ -58,13 +59,27 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
   } = dependencies;
 
-  const transformersService = new TransformersService(db, {
-    useLocalModels: true,
-    embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-    cacheModels: true,
-    modelsPath: path.join(app.getPath('userData'), 'models'),
+  const modelsPath = path.join(app.getPath('userData'), 'models');
+  const embeddingModel = 'Xenova/all-MiniLM-L6-v2';
+  const textModel = 'onnx-community/gemma-3-1b-it-ONNX';
+
+  const isolatedInference = await spawnIsolatedInference({
+    modelsPath,
+    embeddingModel,
+    textModel,
   });
+
+  const transformersService = new TransformersService(
+    db,
+    {
+      useLocalModels: true,
+      embeddingModel,
+      textModel,
+      cacheModels: true,
+      modelsPath,
+    },
+    isolatedInference ?? undefined
+  );
   await transformersService.initialize();
   logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
@@ -78,7 +93,8 @@ export async function initializeIntelligenceServices(
     {
       preferredProvider: 'auto',
       enableFallback: true,
-      modelsPath: path.join(app.getPath('userData'), 'models'),
+      modelsPath,
+      isolatedInference: isolatedInference ?? undefined,
     },
     dependencies.kgSettingsService
   );

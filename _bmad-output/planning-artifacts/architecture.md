@@ -151,7 +151,7 @@ flowchart TB
 
 - **Binds:** Transformers.js, ONNX, embeddings, entity extraction
 - **Prevents:** CPU inference on Electron main as the steady state; treating in-process "workers" as isolation
-- **Rule:** Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. `EntityEmbeddingService` in-process concurrency is not that isolation. Until the utility process ships, new inference paths must not assume main-thread budget. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
+- **Rule:** Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. Live path: `src/main/aiProcess.ts` (child, inference only) and `AIProcessManager` (parent). Main still persists embeddings (AD-2). `EntityEmbeddingService` in-process concurrency is not that isolation. Headless MCP may keep Transformers.js in-process because it is already a separate OS process. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
 
 ### AD-15 — Relation types are a closed union [ADOPTED]
 
@@ -293,17 +293,16 @@ Mapped to PRD areas, not FR numbers.
 
 ## Deferred
 
-| Item                                                                   | Why it can wait                                                                       | Revisit when                                                              |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `utilityProcess` implementation for AD-14                              | Rule is binding; the in-process queue still runs today                                | Next inference or embedding change, or a main-process jank/crash incident |
-| Explicit `@electron/fuses` in the pack pipeline                        | Transitive via electron-builder; not flipped in-repo                                  | Next signed-release hardening pass                                        |
-| `ses.setPermissionRequestHandler` on remote sessions                   | LinkedIn tab already sandboxed                                                        | Next change to that BrowserWindow                                         |
-| Collapse renderer IPC to one client module                             | Typed clients are the mandated new path; leftover `.d.ts` still confuses agents       | Next IPC family addition                                                  |
-| Merge ADR folders into one index                                       | Two trees exist; citing both is enough                                                | Docs cleanup, not a runtime fork                                          |
-| Shard epics 50–59 into `epics/`                                        | `epics.md` is the remediation program on purpose                                      | When that program is closed                                               |
-| Generic undo Command stack from 2026-02-04                             | Soft-delete undo window and merge-undo work exist; a second stack would split writers | Only if merge undo cannot be finished on the current path (Epic 43)       |
-| Tauri / Linux / team-shared graphs                                     | PRD Vision; would reopen AD-2 and AD-3                                                | Explicit Vision milestone                                                 |
-| tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                            | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                      |
+| Item                                                                   | Why it can wait                                                                       | Revisit when                                                        |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Explicit `@electron/fuses` in the pack pipeline                        | Transitive via electron-builder; not flipped in-repo                                  | Next signed-release hardening pass                                  |
+| `ses.setPermissionRequestHandler` on remote sessions                   | LinkedIn tab already sandboxed                                                        | Next change to that BrowserWindow                                   |
+| Collapse renderer IPC to one client module                             | Typed clients are the mandated new path; leftover `.d.ts` still confuses agents       | Next IPC family addition                                            |
+| Merge ADR folders into one index                                       | Two trees exist; citing both is enough                                                | Docs cleanup, not a runtime fork                                    |
+| Shard epics 50–59 into `epics/`                                        | `epics.md` is the remediation program on purpose                                      | When that program is closed                                         |
+| Generic undo Command stack from 2026-02-04                             | Soft-delete undo window and merge-undo work exist; a second stack would split writers | Only if merge undo cannot be finished on the current path (Epic 43) |
+| Tauri / Linux / team-shared graphs                                     | PRD Vision; would reopen AD-2 and AD-3                                                | Explicit Vision milestone                                           |
+| tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                            | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                |
 
 ## Withdrawn (2026-02-04)
 

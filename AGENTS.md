@@ -45,8 +45,9 @@ Use 'bd' for task tracking
 
 ## Code Intelligence
 
-This repo is indexed by **CodeGraph** (`.codegraph/`, live file watcher — no manual re-index).
+This repo is indexed by **CodeGraph** (`.codegraph/`).
 
 - One tool: `codegraph_explore` (MCP) or `codegraph explore "<question or symbols>"` / `codegraph node <symbol|file>` (shell).
 - Reach for it before grep/find when locating code or checking who calls what: one call returns verbatim line-numbered source plus the call paths and blast radius.
 - It reports what it found, not what it missed. For negative or exhaustive claims ("nothing else calls X", "this is dead"), confirm with grep before asserting.
+- **Check freshness first.** The file watcher only runs while the CodeGraph daemon is alive, and it exits after 5 minutes idle — so anything landing while it is down (a `git pull`, another worktree, overnight work) is silently missed. A stale index does not error; it answers "no indexed file matches" for code that exists. Run `codegraph sync` (incremental, ~1s) after pulling or at session start; `codegraph status` shows the current state.

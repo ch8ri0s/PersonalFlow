@@ -123,14 +123,24 @@ If all validations pass:
 
 - Update any remaining placeholders in the document
 - Ensure proper formatting
-- Save the final epics.md
+- Save the final `{epics_output}` (never `{planning_artifacts}/epics.md`)
+- **Register the program — it is not delivered until it is tracked:**
+  - Add a registry line for it to `{planning_artifacts}/epics/index.md`,
+    linking `{epics_output}` and listing each epic with its status.
+  - Add epic keys and per-story keys to
+    `{implementation_artifacts}/sprint-status.yaml`. Edit that file
+    **surgically — never regenerate it**: its stored keys do not round-trip
+    through the generator's key-derivation rules, so regenerating resets
+    matched statuses and drops its inline ledgers.
+  - Skipping this is how Epics 64-68 shipped code while invisible to both
+    registries (epic-61 retro item 17).
 
 **Present Final Menu:**
 **All validations complete!** [C] Complete Workflow
 
 HALT — wait for user input before proceeding.
 
-When C is selected, the workflow is complete and the epics.md is ready for development.
+When C is selected, the workflow is complete, `{epics_output}` is saved, and the program is registered in both `epics/index.md` and `sprint-status.yaml`.
 
 Epics and Stories complete. Invoke the `bmad-help` skill.
 

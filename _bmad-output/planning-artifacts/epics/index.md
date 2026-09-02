@@ -474,6 +474,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 16: UX Graph Experience & Enhanced Command Palette](./epic-16-ux-graph-command-palette.md) — _validated_
 - Epic 17: Rich Notes & Backlinks — **done** (tracked in sprint-status.yaml only; no epic file — number reused from former gap)
 - Epic 18: Email Content Extraction — _in-progress_ (story 18.1 ready-for-dev; tracked in sprint-status.yaml only; no epic file — number reused from former gap)
+- [Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera](./epic-61-network-two-mode-graph.md) — **done** (merged to dev via PR #720, 2026-08-07; 6 stories — 61.6 split into 6a–e, 6a into 6a-i/ii/iii, 12 leaf stories total, per-story provenance in sprint-status.yaml; replaces the filter-everything graph with Company + Tag modes and a focus-driven camera; supersedes the graph interaction surface of Epics 11/14/16)
 
 ### Network Effect Track
 

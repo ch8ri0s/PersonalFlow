@@ -16,6 +16,7 @@ public enum LaunchAgentStatus: String, Sendable {
 public enum LaunchAgentRegistrationError: Error, CustomStringConvertible {
     case registrationFailed(String)
     case unregistrationFailed(String)
+    case plistValidationFailed(String)
 
     public var description: String {
         switch self {
@@ -23,6 +24,31 @@ public enum LaunchAgentRegistrationError: Error, CustomStringConvertible {
             return "launchd agent registration failed: \(reason)"
         case let .unregistrationFailed(reason):
             return "launchd agent unregistration failed: \(reason)"
+        case let .plistValidationFailed(reason):
+            return "launchd plist validation failed: \(reason)"
+        }
+    }
+}
+
+public enum PlistValidationError: Error, CustomStringConvertible {
+    case notFound(path: String)
+    case unreadable(path: String, reason: String)
+    case malformed
+    case missingKey(String)
+    case invalidValue(key: String, value: String, expected: String)
+
+    public var description: String {
+        switch self {
+        case let .notFound(path):
+            return "Plist not found at \(path)"
+        case let .unreadable(path, reason):
+            return "Cannot read plist at \(path): \(reason)"
+        case .malformed:
+            return "Plist is malformed (invalid XML or structure)"
+        case let .missingKey(key):
+            return "Required plist key '\(key)' is missing"
+        case let .invalidValue(key, value, expected):
+            return "Plist key '\(key)' has value '\(value)' but expected '\(expected)'"
         }
     }
 }
@@ -53,9 +79,95 @@ public enum LaunchAgentRegistration {
         translate(service.status)
     }
 
+    /// Validates plist structure and required keys before attempting registration.
+    /// Returns the resolved absolute path if valid.
+    public static func validatePlist(
+        at plistPath: String? = nil
+    ) throws -> String {
+        // Determine plist path: use provided path or search common locations
+        let path: String
+        if let explicit = plistPath {
+            path = explicit
+        } else {
+            // Search in common bundle locations
+            let candidates = [
+                "/Applications/PersonalFLOW.app/Contents/Library/LaunchAgents/\(plistName)",
+                "/usr/local/opt/personalflow/Contents/Library/LaunchAgents/\(plistName)",
+            ]
+            guard let found = candidates.first(where: { FileManager.default.fileExists(atPath: $0) })
+            else {
+                throw PlistValidationError.notFound(path: plistName)
+            }
+            path = found
+        }
+
+        // Verify file exists and is readable
+        guard FileManager.default.fileExists(atPath: path) else {
+            throw PlistValidationError.notFound(path: path)
+        }
+
+        // Parse plist
+        guard let plist = NSDictionary(contentsOfFile: path) else {
+            throw PlistValidationError.malformed
+        }
+
+        // Validate required keys
+        let requiredKeys = ["Label", "ProgramArguments", "RunAtLoad"]
+        for key in requiredKeys {
+            guard plist[key] != nil else {
+                throw PlistValidationError.missingKey(key)
+            }
+        }
+
+        // Validate Label matches expected value
+        guard let label = plist["Label"] as? String else {
+            throw PlistValidationError.invalidValue(
+                key: "Label",
+                value: plist["Label"] as? String ?? "nil",
+                expected: LaunchAgentRegistration.label
+            )
+        }
+        guard label == LaunchAgentRegistration.label else {
+            throw PlistValidationError.invalidValue(
+                key: "Label",
+                value: label,
+                expected: LaunchAgentRegistration.label
+            )
+        }
+
+        // Validate ProgramArguments is an array
+        guard let args = plist["ProgramArguments"] as? [Any], !args.isEmpty else {
+            throw PlistValidationError.invalidValue(
+                key: "ProgramArguments",
+                value: plist["ProgramArguments"] as? String ?? "nil",
+                expected: "non-empty array of strings"
+            )
+        }
+
+        // Validate RunAtLoad is true (required for background agent)
+        guard let runAtLoad = plist["RunAtLoad"] as? Bool, runAtLoad else {
+            throw PlistValidationError.invalidValue(
+                key: "RunAtLoad",
+                value: (plist["RunAtLoad"] as? NSNumber)?.stringValue ?? "false",
+                expected: "true"
+            )
+        }
+
+        return path
+    }
+
     /// Idempotent: registering an already-enabled agent is a no-op.
+    /// Pre-validates plist before attempting registration.
     @discardableResult
     public static func register() throws -> LaunchAgentStatus {
+        // Validate plist before attempting registration — fail fast with clear error
+        do {
+            let plistPath = try validatePlist()
+            BrokerLogger.shared.debug("Validated launchd plist at \(plistPath)")
+        } catch let error as PlistValidationError {
+            throw LaunchAgentRegistrationError.plistValidationFailed(error.description)
+        }
+
         let service = service
         if service.status == .enabled { return .enabled }
         do {

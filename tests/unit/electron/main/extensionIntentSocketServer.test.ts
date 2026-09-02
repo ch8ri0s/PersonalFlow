@@ -12,7 +12,16 @@
  * database, so it belongs in the `node` project that the PR gate actually
  * runs (`tests/integration/**` is excluded from `test:ci:unit`).
  */
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+  vi,
+} from 'vitest';
 import { connect, type Socket } from 'net';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'os';
@@ -117,6 +126,25 @@ describe('ExtensionIntentSocketServer', () => {
   let socketPath: string;
   let server: ExtensionIntentSocketServer;
   let execute: ReturnType<typeof vi.fn>;
+  let originalPlatform: NodeJS.Platform;
+
+  // The server gates on process.platform === 'darwin', but this suite runs
+  // on Linux CI runners (ubuntu-latest) too — stub darwin so the real
+  // listening path is exercised here, not just the inert one below.
+  beforeAll(() => {
+    originalPlatform = process.platform;
+    Object.defineProperty(process, 'platform', {
+      value: 'darwin',
+      configurable: true,
+    });
+  });
+
+  afterAll(() => {
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      configurable: true,
+    });
+  });
 
   beforeEach(async () => {
     directory = mkdtempSync(join(tmpdir(), 'pf-sock-'));
@@ -228,7 +256,12 @@ describe('ExtensionIntentSocketServer', () => {
   it('answers an unknown method with -32601 without executing anything', async () => {
     const client = await BrokerClient.connect(socketPath);
 
-    client.send({ jsonrpc: '2.0', method: 'kg:entity:delete', params: {}, id: 3 });
+    client.send({
+      jsonrpc: '2.0',
+      method: 'kg:entity:delete',
+      params: {},
+      id: 3,
+    });
     const response = await client.receive();
 
     expect(response.error?.code).toBe(JSON_RPC_ERRORS.METHOD_NOT_FOUND);

@@ -64,7 +64,6 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
         graphMode: {
           ...graphMode,
           searchOverlayOpen: false,
-          filterPanelOpen: false,
           nodeDetailOpen: false,
         },
       },

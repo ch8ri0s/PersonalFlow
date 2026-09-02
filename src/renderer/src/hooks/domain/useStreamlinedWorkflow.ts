@@ -5,294 +5,36 @@ import { contactClient, workflowContactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
 import {
-  detectCountry,
-  getRendererDefaultCountry,
-} from '../../utils/phoneFormatter';
+  computeEmailDiff,
+  computePhoneDiff,
+  toBackendStreamlinedData,
+} from './useStreamlinedWorkflow.transforms';
+
+// Re-exported so `from './useStreamlinedWorkflow'` importers (and the unit
+// tests covering these pure functions) keep resolving unchanged.
+import type {
+  CompanyExtractionData,
+  UseStreamlinedWorkflowReturn,
+  WorkflowResult,
+} from './useStreamlinedWorkflow.types';
+
+export type {
+  CompanyExtractionData,
+  UseStreamlinedWorkflowReturn,
+  WorkflowResult,
+} from './useStreamlinedWorkflow.types';
+
+export {
+  computeEmailDiff,
+  computePhoneDiff,
+  toBackendStreamlinedData,
+} from './useStreamlinedWorkflow.transforms';
 import type {
   StreamlinedContactData,
   WorkflowOptions,
   DuplicateContact,
   ConfirmationData,
 } from '../../types/streamlinedContact';
-import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
-
-// =============================================================================
-// Contact Method Diff Utilities
-// =============================================================================
-
-interface EmailDiff {
-  add: Array<{ address: string; is_primary: boolean; type: string }>;
-  remove: string[];
-  update: Array<{
-    id: string;
-    address: string;
-    is_primary: boolean;
-    type: string;
-  }>;
-}
-
-interface PhoneDiff {
-  add: Array<{
-    number: string;
-    is_primary: boolean;
-    type: string;
-    country_code: string;
-  }>;
-  remove: string[];
-  update: Array<{
-    id: string;
-    number: string;
-    is_primary: boolean;
-    type: string;
-  }>;
-}
-
-/**
- * Compute diff between original and current email arrays.
- * - Items with id in original but not current → remove
- * - Items without id (new) → add
- * - Items with id in both, with changes → update
- */
-export function computeEmailDiff(
-  original: EmailEntry[],
-  current: EmailEntry[]
-): EmailDiff {
-  const origById = new Map(original.filter((e) => e.id).map((e) => [e.id!, e]));
-  const currById = new Map(current.filter((e) => e.id).map((e) => [e.id!, e]));
-
-  const add = current
-    .filter((e) => !e.id)
-    .filter((e) => e.value)
-    .map((e) => ({
-      address: e.value,
-      is_primary: e.isPrimary || false,
-      type: e.type || 'work',
-    }));
-
-  const remove = original
-    .filter((e) => e.id && !currById.has(e.id!))
-    .map((e) => e.id!);
-
-  const update = current
-    .filter((e) => e.id && origById.has(e.id!))
-    .filter((e) => {
-      const orig = origById.get(e.id!)!;
-      return (
-        e.value !== orig.value ||
-        e.isPrimary !== orig.isPrimary ||
-        e.type !== orig.type
-      );
-    })
-    .map((e) => ({
-      id: e.id!,
-      address: e.value,
-      is_primary: e.isPrimary || false,
-      type: e.type || 'work',
-    }));
-
-  return { add, remove, update };
-}
-
-/**
- * Compute diff between original and current phone arrays.
- * Same logic as computeEmailDiff but uses 'number' instead of 'address'.
- */
-export function computePhoneDiff(
-  original: PhoneEntry[],
-  current: PhoneEntry[]
-): PhoneDiff {
-  const origById = new Map(original.filter((p) => p.id).map((p) => [p.id!, p]));
-  const currById = new Map(current.filter((p) => p.id).map((p) => [p.id!, p]));
-
-  // For brand-new phone rows the form doesn't stamp countryCode onto
-  // the entry, so fall back to a best-effort detection from the typed
-  // value (respects the + prefix) and ultimately to the user's
-  // preferred region set on the formatter.
-  const add = current
-    .filter((p) => !p.id)
-    .filter((p) => p.value)
-    .map((p) => {
-      const country =
-        p.countryCode ||
-        detectCountry(p.value || '') ||
-        getRendererDefaultCountry();
-      return {
-        number: p.value,
-        is_primary: p.isPrimary || false,
-        type: p.type || 'mobile',
-        country_code: country || '',
-      };
-    });
-
-  const remove = original
-    .filter((p) => p.id && !currById.has(p.id!))
-    .map((p) => p.id!);
-
-  const update = current
-    .filter((p) => p.id && origById.has(p.id!))
-    .filter((p) => {
-      const orig = origById.get(p.id!)!;
-      return (
-        p.value !== orig.value ||
-        p.isPrimary !== orig.isPrimary ||
-        p.type !== orig.type
-      );
-    })
-    .map((p) => ({
-      id: p.id!,
-      number: p.value,
-      is_primary: p.isPrimary || false,
-      type: p.type || 'mobile',
-    }));
-
-  return { add, remove, update };
-}
-
-// =============================================================================
-// Backend Payload Transform
-// =============================================================================
-
-interface BackendStreamlinedContactData {
-  first_name: string;
-  last_name: string;
-  job_title: string;
-  company: string;
-  notes: string;
-  linkedin_url: string;
-  emails: Array<{
-    address: string;
-    is_primary: boolean;
-    type: string;
-    is_verified: boolean;
-  }>;
-  phones: Array<{
-    number: string;
-    is_primary: boolean;
-    type: string;
-    country_code: string;
-  }>;
-}
-
-/**
- * Transform renderer camelCase form data into the backend snake_case
- * shape expected by contact:streamlined:create
- * (schemas.workflow.streamlinedCreate): emails as {address, is_primary,
- * type, is_verified}, phones as {number, is_primary, type,
- * country_code}, empty rows filtered out.
- *
- * EVERY submit path through the streamlined pipeline MUST go through
- * this helper — submitting raw form data ({value, isPrimary} entries)
- * fails backend Zod validation and the contact is never created.
- */
-export function toBackendStreamlinedData(
-  formData: StreamlinedContactData
-): BackendStreamlinedContactData {
-  return {
-    first_name: formData.firstName,
-    last_name: formData.lastName,
-    job_title: formData.jobTitle || '',
-    company: formData.companyName || '',
-    notes: formData.notes || '',
-    linkedin_url: formData.linkedinUrl || '',
-    emails: (formData.emails || [])
-      .filter((e) => e.value)
-      .map((e) => ({
-        address: e.value,
-        is_primary: e.isPrimary || false,
-        type: e.type || 'work',
-        is_verified: false,
-      })),
-    phones: (formData.phones || [])
-      .filter((p) => p.value)
-      .map((p) => ({
-        number: p.value,
-        is_primary: p.isPrimary || false,
-        type: p.type || 'mobile',
-        country_code: '',
-      })),
-  };
-}
-
-export interface WorkflowResult {
-  success: boolean;
-  contactId?: string;
-  requiresConfirmation?: boolean;
-  confirmationData?: ConfirmationData;
-  error?: string;
-}
-
-export interface CompanyExtractionData {
-  extractedCompanies: Array<{
-    id?: string;
-    name: string;
-    domain?: string;
-    confidence: number;
-    source: 'domain' | 'signature' | 'ai_inference';
-    isExisting: boolean;
-  }>;
-  selectedCompany?: {
-    id?: string;
-    name: string;
-    isNew: boolean;
-  };
-}
-
-export interface UseStreamlinedWorkflowReturn {
-  // State
-  isSubmitting: boolean;
-  showConfirmation: boolean;
-  showMergeDialog: boolean;
-  showCompanyDialog: boolean;
-  confirmationData: ConfirmationData | null;
-  selectedDuplicate: DuplicateContact | null;
-  companyExtractionData: CompanyExtractionData | null;
-  confirmationTimer: number | null;
-
-  // Actions
-  createContact: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<WorkflowResult>;
-  updateContact: (
-    contactId: string,
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions,
-    originalData?: Partial<StreamlinedContactData>
-  ) => Promise<WorkflowResult>;
-  handleConfirmationProceed: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleMergeComplete: (
-    mergedData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleMergeSkip: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleCompanyConfirmation: (
-    formData: StreamlinedContactData,
-    companyDecision: {
-      action: 'create' | 'select' | 'skip';
-      companyId?: string;
-      companyName?: string;
-    },
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-
-  // State management
-  setShowConfirmation: (show: boolean) => void;
-  setShowMergeDialog: (show: boolean) => void;
-  setShowCompanyDialog: (show: boolean) => void;
-  setSelectedDuplicate: (duplicate: DuplicateContact | null) => void;
-  setCompanyExtractionData: (data: CompanyExtractionData | null) => void;
-  startConfirmationTimer: () => void;
-  stopConfirmationTimer: () => void;
-
-  // Cleanup
-  resetWorkflow: () => void;
-}
 
 export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const { t } = useTranslation();

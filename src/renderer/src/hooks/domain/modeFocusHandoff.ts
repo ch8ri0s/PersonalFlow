@@ -15,8 +15,7 @@
  * Entity types both modes seed, and therefore the only types whose focus can
  * survive a mode switch. Company mode seeds Contacts + Companies
  * (`useGraphSeed.fetchWorkSeedNodes`); Tag mode seeds Contacts + Tags
- * (`fetchTagSeedNodes`, mirrored by `MODE_ENTITY_ALLOWLIST`). Contacts are the
- * intersection.
+ * (`fetchTagSeedNodes`). Contacts are the intersection.
  */
 export const MODE_PORTABLE_ENTITY_TYPES: readonly string[] = ['Contact'];
 

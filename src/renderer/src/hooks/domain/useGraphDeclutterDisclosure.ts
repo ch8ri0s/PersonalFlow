@@ -110,9 +110,6 @@ export function areRenderFiltersActive(
     return true;
   }
   if (filterOptions.showOnlyCurrentEmployment === true) return true;
-  if (filterOptions.filterByJobTitle) return true;
-  if (filterOptions.filterByCompany) return true;
-  if ((filterOptions.filterByTag?.length ?? 0) > 0) return true;
   return false;
 }
 

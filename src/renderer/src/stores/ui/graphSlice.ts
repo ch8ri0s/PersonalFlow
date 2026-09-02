@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Graph slice — graph-view sub-state (center/selected node, overlays, filters,
- * stats) and the refresh trigger used to force a graph re-fetch.
+ * Graph slice — graph-view sub-state (center/selected node, overlays, stats)
+ * and the refresh trigger used to force a graph re-fetch.
  */
 
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
@@ -19,7 +19,6 @@ export const initialGraphMode: GraphModeState = {
   selectedNodeEntityType: null,
   zoom: 1,
   searchOverlayOpen: false,
-  filterPanelOpen: false,
   nodeDetailOpen: false,
   graphViewMode: 'workRelationships',
   graphStats: {
@@ -71,18 +70,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'closeGraphSearch'
     ),
 
-  toggleGraphFilter: () =>
-    set(
-      (state) => ({
-        graphMode: {
-          ...state.graphMode,
-          filterPanelOpen: !state.graphMode.filterPanelOpen,
-        },
-      }),
-      false,
-      'toggleGraphFilter'
-    ),
-
   openNodeDetail: (
     nodeId: string,
     nodeLabel?: string | null,
@@ -123,7 +110,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
         graphMode: {
           ...state.graphMode,
           searchOverlayOpen: false,
-          filterPanelOpen: false,
           nodeDetailOpen: false,
         },
       }),

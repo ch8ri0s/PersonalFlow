@@ -18,6 +18,7 @@ epicNumberingStartsAt: 62
 uxDocumentIncluded: true
 revisions:
   - '2026-08-14 — findings F1, F2, F5, F9 from implementation-readiness-report-2026-08-14.md addressed; FR32–FR37 added, Story 62.6 added, UX document included after initial exclusion proved wrong'
+  - '2026-08-25 — adversarial-review consolidation: corrections recorded by story preparations 62.2–62.6 folded back into the epic (FR36 seven call sites across five modules; NFR4 scoped to activation consents; NFR8/NFR9 check:components reality; "no new IPC channel" and PluginContext-wiring claims corrected; FR31 read path; FR38 completion signal; Story 62.1 AC hook point aligned with amended FR12; Story 62.3 Calendar limitation; Story 62.4 gate inventory, engine-code limitation, vacuous AC replaced). FR coverage map now maps FR→story. FR29 diagnostics-panel surfacing reassigned to Story 62.6. #787 recorded closed via PR #807; #788 disposition recorded (not folded in, still open). Known-open-items section added.'
 ---
 
 # PersonalFlow - Epic Breakdown (Consent on Activation)
@@ -28,9 +29,11 @@ This document decomposes the approved consent-on-activation design into
 implementable epics and stories. Scope is Gmail and Mac Contacts only.
 
 Epic numbering continues the existing registry: `epics.md` holds Epics 50–59,
-`epics/` holds Epic 60 (Parallel Connector) and Epic 61 (Network Two-Mode
-Graph). This work therefore starts at **Epic 62**. The active Epics 50–59
-program in `epics.md` is untouched.
+and `epics/` holds one file per epic — the 01–49 archive plus Epic 60
+(Parallel Contact Research) and Epic 61 (Network Two-Mode Graph). This work
+therefore starts at **Epic 62**. The active Epics 50–59 program in `epics.md`
+is untouched. (Epics 64–68, the macOS extensions program, were added to
+`epics/` after this document was authored; no Epic 63 file exists.)
 
 The UX design specification **is** an input. An earlier revision excluded it on
 the premise that the consent dialog merely follows the in-repo
@@ -58,7 +61,7 @@ Electron application.
 **Main-process enforcement**
 
 - FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses.
-- FR7: Apple **read-direction** operations — engine sync run and import from Apple — consult `appleConsentGate` at call time against the `mac_contacts` consent.
+- FR7: Apple **read-direction** operations — engine sync run and import from Apple — consult `appleConsentGate` at call time against the `mac_contacts` consent. _Amended by Story 62.4:_ the gate's evaluation returns a three-state result — `'allow' | 'CONSENT_REQUIRED' | 'CONSENT_UNAVAILABLE'` — so Apple refusals carry the same codes as Gmail's (FR6). One entrypoint structurally cannot return a code: `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult`, so there the decision is **logged** with its code and the return stays `{ success: false }`; 62.6 must not expect to surface a consent code originating from the engine pass.
 - FR8: Gate decisions are evaluated on every call and never cached, so a revocation takes effect on the very next operation.
 - FR9: An explicit revocation (`granted === false` with a stamped `revoked_at`) refuses in both gates regardless of seal state.
 
@@ -71,7 +74,7 @@ Electron application.
 
 - FR12: A one-shot backfill runs at startup from its own module `src/electron/initialization/consent-backfill.ts`, invoked from `src/main/index.ts` **after** `registerHandlersWithFactory`, sealed by the setting `privacy.consentBackfill.v1`. _Amended by Story 62.1:_ the originally stated hook point (`integration-services.ts`) cannot audit — `getSharedAuditLogService()` throws before the privacy handlers register, `integration-services.ts` swallows that and yields `null`, and `createAuditEntry` early-returns without it, so every grandfathered grant would go unrecorded (FR19). FR12's real constraint was "not from `ConsentService.initializeService()`" (which runs three times); running after handler registration honours that, and the seal only has to exist before the gates read it in 62.3/62.4.
 - FR13: Gmail is backfilled when its Integration entity reports `status === 'connected'`.
-- FR14: Mac Contacts is backfilled when `macContacts.lastImportAt` is present or `macContacts.writeBackEnabled` is true.
+- FR14: Mac Contacts is backfilled when `macContacts.lastImportAt` is present or `macContacts.writeBackEnabled` is true. _Clarified 2026-08-25:_ `writeBackEnabled` serves here as **evidence of prior read use** (write-back presupposes a working read sync), not as a write-direction toggle conferring read authority — the inverse inference (read consent conferring write authority) remains forbidden by FR32, and the backfill never touches `writeBackEnabled` itself. The asymmetry is deliberate and is recorded in Story 62.6's known-open-items list.
 - FR15: Every backfill write is guarded by "no `Consent` entity exists for this integration type yet", so repeated runs produce exactly one record.
 - FR16: The seal is written only after all backfill writes succeed; a partial run leaves the seal unset.
 - FR17: Backfilled records carry `source: 'grandfathered'`.
@@ -98,9 +101,9 @@ Electron application.
 **Consent record integrity and concurrency**
 
 - FR28: Consent writes for a given `integration_type` are serialised, so a backfill running at startup and a dialog grant from a fast user click cannot both pass the "no record yet" guard. A genuine `user_granted` record is never overwritten by, or duplicated alongside, a `grandfathered` one.
-- FR29: A backfill that fails on **three consecutive startups** surfaces that condition rather than retrying silently, so a user running indefinitely with both gates fail-open is discoverable instead of invisible. Three is chosen deliberately: long enough to absorb a transient first-launch failure (a locked database, a slow keychain) without crying wolf, short enough to surface within a day of ordinary use. The consecutive-failure count is persisted so it survives restarts, and resets to zero on the first success.
+- FR29: A backfill that fails on **three consecutive startups** surfaces that condition rather than retrying silently, so a user running indefinitely with both gates fail-open is discoverable instead of invisible. Three is chosen deliberately: long enough to absorb a transient first-launch failure (a locked database, a slow keychain) without crying wolf, short enough to surface within a day of ordinary use. The consecutive-failure count is persisted so it survives restarts, and resets to zero on the first success. _Ownership amended 2026-08-25:_ Story 62.1 shipped the log-only half (error log with a distinct marker); the user-visible half — exposure in the diagnostics panel — was deferred at 62.1's merge and is now **explicitly owned by Story 62.6**, so the requirement is not orphaned between the two.
 - FR30: A consent record that is internally inconsistent — `granted: true` with a stamped `revoked_at` — is treated as revoked. Ambiguous consent data fails closed.
-- FR31: Where multiple consent records exist for one `integration_type`, the most recently stamped record is authoritative, and the duplicate condition is logged.
+- FR31: Where multiple consent records exist for one `integration_type`, the most recently stamped record is authoritative, and the duplicate condition is logged. _Amended by Story 62.3:_ as originally written this was unsatisfiable — `findConsentEntity` queried with `limit: 1`, so no consumer could ever observe a second record to compare or log. 62.3 changes the read path so duplicates are observable before the newest-wins rule applies.
 
 **Per-direction consent for Mac Contacts**
 
@@ -111,25 +114,25 @@ Electron application.
 
 - FR34: The renderer maps `CONSENT_REQUIRED` to its own user-readable message naming consent as the cause — never "not connected" — and offers an affordance that opens the integration's consent row.
 - FR35: The renderer maps `CONSENT_UNAVAILABLE` to a distinct message meaning "we could not verify your consent", separate from both `CONSENT_REQUIRED` and connection failure, so a transient store error is never reported as a user decision.
-- FR36: Every existing caller of `getValidAccessToken` that currently collapses any token failure into "not connected" is audited and updated to distinguish the consent codes. The audit is enumerated, not sampled: `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailHeaderEnvelopeStream`, and the Gmail plugin's `index.ts`.
+- FR36: Every existing caller of `getValidAccessToken` that currently collapses any token failure into "not connected" is audited and updated to distinguish the consent codes. The audit is enumerated, not sampled. _Enumeration corrected 2026-08-25 (Story 62.6, verified against code):_ the audit is **seven call sites across five modules** — `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailService` (the two internal bypasses in `getMessages` and `getContacts` that 62.3 AC7 gates), and the Gmail plugin's `index.ts`. The original enumeration named `GmailHeaderEnvelopeStream`, which contains **no** `getValidAccessToken` call — it receives an injected token getter, and the real call site is `gmail/index.ts`, already listed — and omitted `GmailService`, the one module 62.3 had to add a gate for. (`gmailHandlers.ts` matches a grep only in a comment; it is not a caller.)
 
 **Disclosure completeness**
 
-- FR37: The consent dialog states what the user retains, not only what is accessed. Alongside the manifest's accessed / not-accessed lists it presents a "You can" section covering: revoke access at any time in Settings; view everything synced in the audit log; export or delete the data at any time. The audit log is named explicitly, per the UX specification's Consent Dialogs pattern.
-- FR38: Connecting an integration ends in a **success confirmation that names the audit entry just written** — step 4 of the UX specification's Integration Consent Flow. The confirmation states that consent was recorded and points to where it can be inspected, so the grant is observable to the user rather than only to the database.
-- FR39: The revoke confirmation states **what happens to data already imported**: it is retained in the Knowledge Graph and simply stops being refreshed, and the user may export or delete it at any time. This closes the second clause of PRD FR27, which requires revocation to carry "clear confirmation of what happens to already-imported data". Revocation stops future processing; it is not a deletion, and the dialog must not let a user infer otherwise.
+- FR37: The consent dialog states what the user retains, not only what is accessed. Alongside the manifest's accessed / not-accessed lists it presents a "You can" section covering: revoke access at any time in Settings; view everything synced in the audit log; export or delete the data at any time. The audit log is named explicitly, per the UX specification's Consent Dialogs pattern. _Constraint added 2026-08-25 (Story 62.5, Open Question):_ the "delete" clause must be **per-integration truthful** — no provenance-scoped delete exists for Gmail (only for Mac Contacts), so the Gmail copy must not promise a deletion capability the product does not have.
+- FR38: Connecting an integration ends in a **success confirmation that names the audit entry just written** — step 4 of the UX specification's Integration Consent Flow. The confirmation states that consent was recorded and points to where it can be inspected, so the grant is observable to the user rather than only to the database. _Amended by Story 62.2:_ for Gmail, "after the connect action resolves" cannot mean the `gmail:startOAuth` invoke, which returns as soon as the browser opens; the confirmation keys off the existing `gmail:oauth:completed` subscription.
+- FR39: The revoke confirmation states **what happens to data already imported**: it is retained in the Knowledge Graph and simply stops being refreshed, and the user may export or delete it at any time. This closes the second clause of PRD FR27, which requires revocation to carry "clear confirmation of what happens to already-imported data". Revocation stops future processing; it is not a deletion, and the dialog must not let a user infer otherwise. FR37's per-integration truthfulness constraint applies here identically: the deletion clause cannot be said as written to a Gmail user (no provenance-scoped Gmail delete exists).
 
 ### NonFunctional Requirements
 
 - NFR1 (Privacy correctness): The consent dialog must write the same store the gate reads — `Consent` entities via `ConsentService`. A dialog writing one store while a gate reads another is the specific defect this design exists to avoid.
 - NFR2 (Audit integrity): The audit log must never attribute a grant to a user action that did not occur; grandfathered records are distinguishable from user-granted ones.
 - NFR3 (Safety): A failed or unrun backfill must never brick a working integration. Strictness is conditional on the seal.
-- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write `granted: true`, and this property is enforced by test rather than convention.
+- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write an **activation-consent** grant, and this property is enforced by test rather than convention. _Scoped 2026-08-25 (Story 62.5):_ as originally written ("no path writes `granted: true`") this was false by a wide margin — the `Consent` entity type is two disjoint stores, and the `consent_type`-keyed feature store has at least seven legitimate writers Epic 62 does not own (LinkedIn capture/DMA, GDPR, Opik, Gmail OAuth entities). NFR4 governs the `integration_type`-keyed **activation** consents only, enforced by 62.5 AC9's three assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant.
 - NFR5 (Freshness): Gate decisions read persisted state per call with no caching layer.
 - NFR6 (i18n): All user-facing strings resolve through `useTranslation()` keys with en and fr parity; no hardcoded text.
 - NFR7 (Accessibility): The consent dialog carries `DialogDescription`, icon-only controls carry `aria-label`, and colour is never the sole indicator of consent state.
-- NFR8 (Quality gates): Diff coverage ≥80% on changed lines, `check:components`, and `check:repo-coverage` all pass.
-- NFR9 (Component size): The consent row ships as its own file rather than growing `IntegrationDetailDialog`, which is already near the size gate.
+- NFR8 (Quality gates): Diff coverage ≥80% on changed lines and `check:repo-coverage` pass. _Corrected 2026-08-25 (Story 62.5):_ "`check:components` passes" was unachievable as written — the script exits 1 with 69 pre-existing violations on `dev` and runs in no CI workflow. The gate is a **no-new-violation delta**: this epic's changes add nothing to the `check:components` report.
+- NFR9 (Component size): The consent row ships as its own file rather than growing `IntegrationDetailDialog`. _Corrected 2026-08-25:_ the original justification ("already near the size gate") was asserted, not measured — the dialog is 426 lines against a 500 limit and absent from the size report. The own-file rule stands on separation-of-concerns grounds.
 
 ### Additional Requirements
 
@@ -137,10 +140,10 @@ Technical requirements from Architecture and the project's persistent facts that
 shape implementation:
 
 - No database migration is required. Consent is a KG `Consent` entity whose properties are JSON, so `source` is added without schema change. "Backfill" here means a one-shot data write, not a SQL migration.
-- No new `kg:*` IPC channel is required — `kg:privacy:grantConsent` and siblings already exist. Adding the `source` parameter changes the Zod schema in `src/electron/validation/featureSchemas.ts` only. This avoids the two-red-tests rule that a new channel triggers (contract-integrity snapshot plus handler registration count).
+- ~~No new `kg:*` IPC channel is required~~ _Corrected by Story 62.2:_ **one new channel is required.** `kg:privacy:grantConsent` and siblings exist and absorb the `source` parameter as a Zod-schema change only — but no code path can write FR20's `decline` audit entry (`createAuditEntry` is private and 62.1 landed only the action type), so 62.2 adds a new `kg:privacy` channel for it, paying the two-red-tests cost (contract-integrity snapshot plus handler registration count) the original claim said this epic would avoid.
 - IPC payloads stay snake_case while renderer methods stay camelCase; `createIPCClient` transforms both directions.
 - New renderer code uses the typed IPC clients in `src/renderer/src/ipc/clients.ts`, never raw `window.kg.invoke`.
-- **Plugin boundary (ADR-011)**: the Gmail gate lives under `src/plugins/gmail/`, which reaches core services through `PluginContext` rather than constructing them. `appleConsentGate` is the correct template: it imports `ConsentService` as a **type only** and receives the instance as a narrowed parameter (`Pick<ConsentService, 'getConsent'>`), so it carries no runtime coupling. ESLint permits this on two independent counts — the `**/src/services/**` restriction sets `allowTypeImports: true`, and the rule's config deliberately exempts relative paths, its comment stating that connector plugins need shared utilities and that the boundary targets absolute barrel imports. The pattern to avoid sits one level up in the wiring: `AppleContactsSyncService` value-imports `ConsentService` and calls `new ConsentService(db, entityService)`, constructing a core service inside a plugin. The gate takes its dependency injected; the plugin's composition point resolves `ConsentService` from `PluginContext`.
+- **Plugin boundary (ADR-011)**: the Gmail gate lives under `src/plugins/gmail/`, which reaches core services through `PluginContext` rather than constructing them. `appleConsentGate` is the correct template: it imports `ConsentService` as a **type only** and receives the instance as a narrowed parameter (`Pick<ConsentService, 'getConsent'>`), so it carries no runtime coupling. ESLint permits this on two independent counts — the `**/src/services/**` restriction sets `allowTypeImports: true`, and the rule's config deliberately exempts relative paths, its comment stating that connector plugins need shared utilities and that the boundary targets absolute barrel imports. The pattern to avoid sits one level up in the wiring: `AppleContactsSyncService` value-imports `ConsentService` and calls `new ConsentService(db, entityService)`, constructing a core service inside a plugin. The gate takes its dependency injected; the plugin's composition point resolves `ConsentService` from `PluginContext`. _Corrected by Story 62.3:_ `PluginContext` has **no** `consentService` field today — the prescribed resolution path did not exist when this was written. 62.3 adds the field, wired from one instance beside `auditLogService` in `initializeIntegrationServices`; 62.4 then removes the `new ConsentService(...)` construction site.
 - `ServiceResult` already carries `code?: number | string`; no result-type change is needed for `CONSENT_REQUIRED` or `CONSENT_UNAVAILABLE`.
 - The backfill must not run from `ConsentService.initializeService()`: that service is constructed in `ElectronAdapter`, `privacyHandlers`, and `AppleContactsSyncService`, so initialisation-time execution would run it up to three times.
 - Unit tests are native-module-free: import `better-sqlite3` as a type only and mock the db handle, so red→green never requires `npm run rebuild:node`.
@@ -163,6 +166,8 @@ is enforced" can honestly claim.
   **Why it matters here:** it deletes `Consent` entities indiscriminately, including the `grandfathered` records Story 62.1 writes. A user deletion would silently reset the epic's entire consent state.
 
 > ⚠️ **Coordination — these touch the same file as Story 62.1.** AC1 of Story 62.1 adds `integration_type`, `consent_type` and `granted` to `EntityQueryBuilder.ALLOWED_JSON_PATHS`; #788 needs `user_id` in the same list. Whoever lands second will conflict. Sequence them, or fold #788's one-line allowlist change into Story 62.1 and leave only its regression test on the ticket.
+>
+> **Disposition (recorded 2026-08-25):** the fold-in did **not** happen. Story 62.1 merged (PR #807) scoped to its three keys; [#787](https://github.com/ch8ri0s/PersonalFlow/issues/787) is **closed** by that PR as predicted, but [#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains **open** — `user_id` is still not allowlisted and `deleteUserData` still over-matches every Consent row, including this epic's `grandfathered` records. #788 owns that fix and rides forward outside this epic; the sequencing hazard the warning described is resolved (62.1 landed first), the defect is not.
 
 ### UX Design Requirements
 
@@ -196,79 +201,86 @@ dedicated **Consent Dialogs** pattern section. The readiness assessment
 
 ### FR Coverage Map
 
+_Rewritten 2026-08-25._ The original map assigned every FR to "Epic 62" — the
+only epic in this document — a mapping structurally incapable of detecting a
+gap. It now maps each FR to the **story** that owns it; where ownership is
+split, every owning story is listed. (This rewrite is how the FR29 orphan was
+caught: its two halves had silently landed in different stories.)
+
 **Activation and disclosure**
 
-- FR1: Epic 62 — Connect checks `granted === true` (not record existence); absent and revoked both route to the dialog
-- FR2: Epic 62 — Consent dialog discloses accessed and not-accessed data from the manifest
-- FR3: Epic 62 — Decline writes no Consent entity and does not connect
-- FR4: Epic 62 — Allow writes `source: 'user_granted'` before the connect action
-- FR5: Epic 62 — Already-granted consent bypasses the dialog entirely
+- FR1: 62.2 — Connect checks `granted === true` (not record existence); absent and revoked both route to the dialog
+- FR2: 62.2 — Consent dialog discloses accessed and not-accessed data from the manifest
+- FR3: 62.2 — Decline writes no Consent entity and does not connect
+- FR4: 62.2 — Allow writes `source: 'user_granted'` before the connect action
+- FR5: 62.2 — Already-granted consent bypasses the dialog entirely
 
 **Main-process enforcement**
 
-- FR6: Epic 62 — `getValidAccessToken` returns `CONSENT_REQUIRED` when the Gmail gate refuses
-- FR7: Epic 62 — Apple sync, import, and write-back consult the gate at call time
-- FR8: Epic 62 — Gate decisions are never cached
-- FR9: Epic 62 — Explicit revocation refuses in both gates regardless of seal
+- FR6: 62.3 — `getValidAccessToken` returns `CONSENT_REQUIRED` when the Gmail gate refuses
+- FR7: 62.4 — Apple read-direction operations consult the gate at call time (tri-state result; engine pass logs its code)
+- FR8: 62.3 (Gmail) + 62.4 (Apple) — Gate decisions are never cached
+- FR9: 62.3 (Gmail) + 62.4 (Apple) — Explicit revocation refuses in both gates regardless of seal
 
 **Seal interlock**
 
-- FR10: Epic 62 — Both gates route through one shared decision function
-- FR11: Epic 62 — Absent record refuses when sealed, allows when unsealed
+- FR10: 62.3 (defines the shared function) + 62.4 (routes `appleConsentGate` through it)
+- FR11: 62.3 (Gmail) + 62.4 (Apple) — Absent record refuses when sealed, allows when unsealed
 
 **Backfill**
 
-- FR12: Epic 62 — One-shot sealed backfill at startup from `consent-backfill.ts`, called after `registerHandlersWithFactory` (amended by Story 62.1 so grandfathered grants can be audited)
-- FR13: Epic 62 — Gmail backfilled when its Integration entity reports connected
-- FR14: Epic 62 — Mac Contacts backfilled on `lastImportAt` or `writeBackEnabled`
-- FR15: Epic 62 — Writes guarded by "no Consent entity yet", so reruns yield one record
-- FR16: Epic 62 — Seal written only after all writes succeed
-- FR17: Epic 62 — Backfilled records carry `source: 'grandfathered'`
+- FR12: 62.1 ✅ — One-shot sealed backfill from `consent-backfill.ts`, called after `registerHandlersWithFactory` (amended by 62.1 so grandfathered grants can be audited)
+- FR13: 62.1 ✅ — Gmail backfilled when its Integration entity reports connected
+- FR14: 62.1 ✅ — Mac Contacts backfilled on `lastImportAt` or `writeBackEnabled` (see FR14's evidence-of-read-use clarification)
+- FR15: 62.1 ✅ — Writes guarded by "no Consent entity yet", so reruns yield one record
+- FR16: 62.1 ✅ — Seal written only after all writes succeed
+- FR17: 62.1 ✅ — Backfilled records carry `source: 'grandfathered'`
 
 **Consent store extensions**
 
-- FR18: Epic 62 — `grantConsent` accepts and persists `source`
-- FR19: Epic 62 — Audit action union widens to include `grandfather` and `decline`
-- FR20: Epic 62 — Declining records a `decline` audit entry
+- FR18: 62.1 ✅ — `grantConsent` accepts and persists `source`
+- FR19: 62.1 ✅ — Audit action union widened (type landed in 62.1; the `decline` **writer** lands in 62.2 via a new channel)
+- FR20: 62.2 — Declining records a `decline` audit entry
 
 **Revocation**
 
-- FR21: Epic 62 — Interactive `IntegrationConsentRow` with Revoke / Review-and-allow
-- FR22: Epic 62 — Revoking blocks operations while retaining credentials
-- FR23: Epic 62 — Re-granting requires no re-authentication
+- FR21: 62.5 — Interactive `IntegrationConsentRow` with Revoke / Review-and-allow
+- FR22: 62.5 — Revoking blocks operations (via 62.3/62.4's gates) while retaining credentials
+- FR23: 62.5 — Re-granting requires no re-authentication
 
 **Error and edge behaviour**
 
-- FR24: Epic 62 — Grant write failure aborts connect and surfaces the error
-- FR25: Epic 62 — Gate read failure refuses with `CONSENT_UNAVAILABLE`
-- FR26: Epic 62 — Revocation latency bounded by the next token acquisition, stated and tested
-- FR27: Epic 62 — Gmail status polling still reports true connection state
+- FR24: 62.2 — Grant write failure aborts connect and surfaces the error
+- FR25: 62.3 (Gmail) + 62.4 (Apple; unreturnable at the engine entrypoint, logged there) — `CONSENT_UNAVAILABLE` on gate read failure
+- FR26: 62.3 — Revocation latency bounded by the next token acquisition, stated and tested
+- FR27: 62.3 (polling truth) + 62.6 (connected-but-blocked presentation) — Gmail status reflects true connection state
 
 **Consent record integrity and concurrency**
 
-- FR28: Epic 62 — Consent writes serialised per integration type; no duplicate or downgraded record
-- FR29: Epic 62 — Repeated backfill failure is surfaced, not silently retried
-- FR30: Epic 62 — Internally inconsistent records are treated as revoked (fail closed)
-- FR31: Epic 62 — Most recently stamped record wins when duplicates exist; condition logged
+- FR28: 62.1 ✅ — Consent writes serialised per integration type; no duplicate or downgraded record
+- FR29: **split** — 62.1 ✅ (persisted count, error log with distinct marker) + 62.6 (diagnostics-panel exposure; assigned 2026-08-25, previously orphaned)
+- FR30: 62.3 (shared interlock; 62.4 inherits via FR10 routing) — inconsistent records treated as revoked
+- FR31: 62.3 — Most recently stamped record wins; duplicate logged (read path changed to make duplicates observable)
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: Epic 62 — Write-back requires read consent **and** `writeBackEnabled`; read consent alone never grants it
-- FR33: Epic 62 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back
+- FR32: 62.4 — Write-back requires read consent **and** `writeBackEnabled`; read consent alone never grants it
+- FR33: 62.4 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back
 
 **Surfacing consent state to the user**
 
-- FR34: Epic 62 — `CONSENT_REQUIRED` gets its own message naming consent, plus an affordance to the consent row
-- FR35: Epic 62 — `CONSENT_UNAVAILABLE` gets a distinct "couldn't verify consent" message
-- FR36: Epic 62 — All five enumerated `getValidAccessToken` callers audited for the new failure reason
+- FR34: 62.6 — `CONSENT_REQUIRED` gets its own message naming consent, plus an affordance to the consent row
+- FR35: 62.6 — `CONSENT_UNAVAILABLE` gets a distinct "couldn't verify consent" message
+- FR36: 62.6 — All seven enumerated `getValidAccessToken` call sites audited for the new failure reason
 
 **Disclosure completeness**
 
-- FR37: Epic 62 — Dialog presents a "You can" control section and names the audit log
-- FR38: Epic 62 — Connect ends in a success confirmation naming the audit entry just written
-- FR39: Epic 62 — Revoke confirmation states that imported data is retained, stops refreshing, and remains exportable/deletable
+- FR37: 62.2 — Dialog presents a "You can" control section and names the audit log (deletion clause per-integration truthful)
+- FR38: 62.2 — Connect ends in a success confirmation naming the audit entry just written (keyed off `gmail:oauth:completed`)
+- FR39: 62.5 — Revoke confirmation states that imported data is retained, stops refreshing, and remains exportable/deletable (deletion clause per-integration truthful)
 
-**Coverage: 39/39 FRs mapped. No gaps.**
+**Coverage: 39/39 FRs mapped to stories.** FR29 is deliberately split across
+62.1 and 62.6; no FR is unowned.
 
 ## Epic List
 
@@ -421,7 +433,7 @@ So that the audit log tells the truth about how my consent was obtained.
 **Then** no SQL migration file is required
 **And** pre-existing Consent entities without a `source` property remain readable
 
-**Given** the backfill is wired into `src/electron/initialization/integration-services.ts`
+**Given** the backfill lives in its own module `src/electron/initialization/consent-backfill.ts`, invoked from `src/main/index.ts` **after** `registerHandlersWithFactory` (per amended FR12 — the audit service does not exist before handler registration, and this AC originally named `integration-services.ts`, contradicting the amendment)
 **When** the app starts
 **Then** it runs exactly once per startup
 **And** it is NOT invoked from `ConsentService.initializeService()`, which would run it up to three times given that service's three construction sites
@@ -503,7 +515,8 @@ So that my consent is a condition on access rather than a record of a click.
 **Given** the seal is present and no Consent entity exists for `gmail` (FR6, FR11)
 **When** any caller requests a Gmail access token
 **Then** `getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }`
-**And** no remote Gmail or Calendar request is made
+**And** no remote Gmail request is made — including via the two internal bypasses (`getMessages`/`getContacts` call `this.oauth.getValidAccessToken` directly and are reachable over `connector:sync`), which this story gates alongside the public method
+**And** _(scope correction 2026-08-25)_ Calendar is **excluded**: it never routes through `GmailService` — its own `OAuthTokenProvider` reads the same keychain blob — and cannot be gated here. Recorded in the known-open-items list rather than silently claimed
 
 **Given** the seal is absent and no Consent entity exists for `gmail` (FR11, NFR3)
 **When** a token is requested
@@ -579,10 +592,11 @@ So that letting PersonalFLOW read my contacts never silently grants it permissio
 **Given** a user grants `mac_contacts` consent through the activation dialog (FR32)
 **When** the grant is written
 **Then** `macContacts.writeBackEnabled` is **not** modified as a side effect, so read consent never confers write authority
+**And** _(corrected 2026-08-25 — as a behavioural assertion this is vacuous: `ConsentService` holds no settings port, so no consent write can reach that key)_ the property is enforced by a static sweep over consent-writing modules plus a revoke-side behavioural assertion, per the story file
 
 **Given** the seal is absent and no Consent entity exists for `mac_contacts` (FR11, NFR3)
 **When** an Apple operation is attempted
-**Then** it proceeds, so a pre-Story-6-4 install whose backfill has not run is not bricked
+**Then** it proceeds, so a pre-backfill install whose backfill has not run is not bricked _(wording corrected 2026-08-25: "pre-Story-6-4" was a stale cross-reference copied from the `appleConsentGate` doc comment's old numbering scheme)_
 
 **Given** consent is explicitly revoked (FR9)
 **When** an Apple operation is attempted, with the seal present or absent
@@ -595,12 +609,13 @@ So that letting PersonalFLOW read my contacts never silently grants it permissio
 **Given** consent is revoked between two operations (FR7, FR8, FR33)
 **When** the next operation runs
 **Then** it is refused without an app restart
-**And** all three entrypoints — engine sync run, import from Apple, and the write-back queue — are asserted, not just one
+**And** every gate consultation is asserted, not just one — _(inventory corrected 2026-08-25: the original "three entrypoints — engine sync run, import from Apple, and the write-back queue" was wrong in both directions; there are **five** consultations: `syncFromApple` (which "import from Apple" funnels through, along with `importContacts`, `syncContacts` and `connector:sync`), `syncToApple`, `syncContactToApple`, the write-back queue, and the engine run)_
 **And** revoking `mac_contacts` refuses write-back as well as read, since write-back requires both consents
 
 **Given** the consent read throws (FR25)
 **When** an Apple operation is attempted
 **Then** it is refused with `CONSENT_UNAVAILABLE`
+**And** _(limitation recorded 2026-08-25)_ at the engine entrypoint the code cannot be **returned** — `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult` — so there the refusal is logged with its code and the return stays `{ success: false }`; 62.6 derives the engine path's consent-blocked state from the consent record, not from a refused run
 
 ### Story 62.5: Withdraw consent without disconnecting
 
@@ -641,16 +656,16 @@ So that stopping data access costs one click and restoring it does not mean re-a
 
 **Given** the consent row is added (NFR9)
 **Then** it ships as its own `IntegrationConsentRow` file rather than growing `IntegrationDetailDialog`
-**And** `check:components` passes
+**And** the change adds no new `check:components` violation _(corrected 2026-08-25 per amended NFR8 — the script is red on `dev` with 69 pre-existing violations and wired to no workflow, so "passes" was unachievable)_
 
 **Given** the consent row renders (NFR7)
 **Then** its control has an accessible name
 **And** consent state is not conveyed by colour alone
 
-**Given** the epic is complete (NFR4)
+**Given** the epic is complete (NFR4, as scoped 2026-08-25)
 **When** the codebase is scanned
-**Then** no path other than the consent dialog and the backfill writes `granted: true`
-**And** this single-writer property is asserted by test rather than left as convention
+**Then** no path other than the consent dialog and the backfill writes an **activation-consent** grant (`integration_type`-keyed; the `consent_type`-keyed feature-consent writers this epic does not own are out of scope)
+**And** this single-writer property is asserted by test rather than left as convention — via the activation-scoped static sweep, literal caller sets at both layers, and the cross-namespace node-db test of 62.5 AC9
 
 ### Story 62.6: Understand why an integration stopped
 
@@ -671,10 +686,15 @@ So that I fix the right thing instead of hunting for a broken connection that is
 **Then** it shows a distinct message meaning "we could not verify your consent"
 **And** that message differs from both the `CONSENT_REQUIRED` message and any connection-failure message, so a transient store error is never reported as a decision the user made
 
-**Given** the five existing callers of `getValidAccessToken` (FR36)
+**Given** the seven existing call sites of `getValidAccessToken`, across five modules (FR36 as corrected)
 **When** each is audited
-**Then** `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailHeaderEnvelopeStream`, and the Gmail plugin's `index.ts` each distinguish the two consent codes from a generic token failure
+**Then** `gmailDataHandlers`, `GmailScanAdapter`, `GmailScanService`, `GmailService` (the `getMessages`/`getContacts` internal bypasses), and the Gmail plugin's `index.ts` each distinguish the two consent codes from a generic token failure _(the original list named `GmailHeaderEnvelopeStream`, which contains no call — it receives an injected token getter — and omitted `GmailService`)_
 **And** the audit is enumerated rather than sampled — a caller left collapsing every failure into "not connected" fails this criterion
+
+**Given** the backfill has surfaced its three-consecutive-failures condition in the error log (FR29 — user-visible half, reassigned here 2026-08-25 after 62.1 shipped log-only)
+**When** the user opens the diagnostics panel
+**Then** the condition is visible there, naming the backfill and the consequence (both gates fail-open until it succeeds)
+**And** it clears once a backfill run succeeds
 
 **Given** consent for Gmail is revoked while the integration remains connected (FR34, Epic FR27)
 **When** the user opens the Integrations tab
@@ -689,3 +709,28 @@ So that I fix the right thing instead of hunting for a broken connection that is
 **Given** a user follows the affordance from a refused operation (FR34)
 **When** they grant consent from the consent row
 **Then** the previously refused operation can be retried without an app restart, since the gate is uncached
+
+## Known items Epic 62 does not close
+
+_Added 2026-08-25._ Recorded so "consent is enforced" is claimed no more
+broadly than it is true. Each item is documented in the story preparations
+(primarily 62.6's ride-forward list) and needs an owner outside this epic:
+
+1. **Calendar is ungatable from this epic.** The calendar connectors run their
+   own `OAuthTokenProvider` over the same Google keychain blob and never route
+   through `GmailService.getValidAccessToken`, so the Gmail gate does not bind
+   them (62.3, Open Question 1).
+2. **The Apple engine upload path is ungated by `writeBackEnabled`.** The
+   bidirectional engine pass uploads to Apple on read consent alone
+   (`AppleSyncConnector.upload`/`deleteRemote`); the obvious fix would break
+   FR33 because the pass is bidirectional (62.4, Open Question 1).
+3. **`macContacts:getStatus` leaks three contact names unfenced** (62.6).
+4. **The backfill infers read consent from the write toggle** — accepted as an
+   evidence-of-prior-use heuristic (see FR14's clarification), but it remains
+   an inference, not a recorded user decision.
+5. **`source: 'grandfathered'` is accepted over IPC** — renderer code could
+   mint a grandfathered grant, which sits uneasily beside NFR2 (62.6).
+6. **`ConflictDetectionService` is ungated** (62.6).
+7. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
+   `deleteUserData` still deletes every Consent row, including this epic's
+   `grandfathered` records (see the Adjacent defects disposition).

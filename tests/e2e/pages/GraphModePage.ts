@@ -238,16 +238,8 @@ export class GraphModePage extends BasePage {
     const option = this.page.locator(`[data-testid="${testId}"]`);
     await option.waitFor({ state: 'visible' });
     // On narrow CI windows the node-detail overlay can physically cover the
-    // mode toggle and intercept the click. Close it via its X button first —
-    // the realistic user action, and unlike Escape (#719: one Escape clears
-    // isolation + focus + overlay together) it preserves the focus state the
-    // mode-switch tests are asserting on.
-    if (await this.nodeDetailOverlay.isVisible().catch(() => false)) {
-      await this.nodeDetailOverlay
-        .locator('[data-testid="node-detail-close"]')
-        .click();
-      await this.nodeDetailOverlay.waitFor({ state: 'hidden', timeout: 5000 });
-    }
+    // mode toggle and intercept the click. Close it via its X button first.
+    await this.closeNodeDetailOverlay();
     await option.click();
     // Confirm the click landed. Without this a missed click surfaces later as
     // an unrelated timeout in whatever assertion follows.
@@ -455,6 +447,18 @@ export class GraphModePage extends BasePage {
   async doubleClickNode(nodeId: string): Promise<void> {
     const pos = await this.nodeScreenPosition(nodeId);
     await this.page.mouse.dblclick(pos.x, pos.y);
+  }
+
+  /** Close the node detail overlay via its X button — the realistic user
+   * action, and unlike Escape (#719: one Escape clears isolation + focus +
+   * overlay together) it preserves the isolate/focus state a test may still
+   * be asserting on. No-op when the overlay is not open. */
+  async closeNodeDetailOverlay(): Promise<void> {
+    if (!(await this.nodeDetailOverlay.isVisible().catch(() => false))) return;
+    await this.nodeDetailOverlay
+      .locator('[data-testid="node-detail-close"]')
+      .click();
+    await this.nodeDetailOverlay.waitFor({ state: 'hidden', timeout: 5000 });
   }
 
   /** Close the node detail overlay a single click leaves behind. */

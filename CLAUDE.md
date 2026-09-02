@@ -117,50 +117,6 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 
 > Documentation: [`/docs/04-specification/`](/docs/04-specification/) (specs) | [`/docs/05-implementation/`](/docs/05-implementation/) (impl details)
 
-<!-- gitnexus:start -->
-# GitNexus — Code Intelligence
-
-This project is indexed by GitNexus as **PersonalFlow** (78871 symbols, 143287 relationships, 258 execution flows). Use the GitNexus MCP tools to understand code, assess impact, and navigate safely.
-
-> If any GitNexus tool warns the index is stale, run `npx gitnexus analyze` in terminal first.
-
-## Always Do
-
-- **MUST run impact analysis before editing any symbol.** Before modifying a function, class, or method, run `gitnexus_impact({target: "symbolName", direction: "upstream"})` and report the blast radius (direct callers, affected processes, risk level) to the user.
-- **MUST run `gitnexus_detect_changes()` before committing** to verify your changes only affect expected symbols and execution flows.
-- **MUST warn the user** if impact analysis returns HIGH or CRITICAL risk before proceeding with edits.
-- When exploring unfamiliar code, use `gitnexus_query({query: "concept"})` to find execution flows instead of grepping. It returns process-grouped results ranked by relevance.
-- When you need full context on a specific symbol — callers, callees, which execution flows it participates in — use `gitnexus_context({name: "symbolName"})`.
-
-## Never Do
-
-- NEVER edit a function, class, or method without first running `gitnexus_impact` on it.
-- NEVER ignore HIGH or CRITICAL risk warnings from impact analysis.
-- NEVER rename symbols with find-and-replace — use `gitnexus_rename` which understands the call graph.
-- NEVER commit changes without running `gitnexus_detect_changes()` to check affected scope.
-
-## Resources
-
-| Resource | Use for |
-|----------|---------|
-| `gitnexus://repo/PersonalFlow/context` | Codebase overview, check index freshness |
-| `gitnexus://repo/PersonalFlow/clusters` | All functional areas |
-| `gitnexus://repo/PersonalFlow/processes` | All execution flows |
-| `gitnexus://repo/PersonalFlow/process/{name}` | Step-by-step execution trace |
-
-## CLI
-
-| Task | Read this skill file |
-|------|---------------------|
-| Understand architecture / "How does X work?" | `.claude/skills/gitnexus/gitnexus-exploring/SKILL.md` |
-| Blast radius / "What breaks if I change X?" | `.claude/skills/gitnexus/gitnexus-impact-analysis/SKILL.md` |
-| Trace bugs / "Why is X failing?" | `.claude/skills/gitnexus/gitnexus-debugging/SKILL.md` |
-| Rename / extract / split / refactor | `.claude/skills/gitnexus/gitnexus-refactoring/SKILL.md` |
-| Tools, resources, schema reference | `.claude/skills/gitnexus/gitnexus-guide/SKILL.md` |
-| Index, status, clean, wiki CLI commands | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md` |
-
-<!-- gitnexus:end -->
-
 # GBrain — Cross-Session Knowledge
 
 A shared knowledge brain (Supabase + pgvector, 768-d nomic embeddings) accessed via the `gbrain` MCP. It holds decisions, transcripts, docs, and an indexed copy of the PersonalFLOW code — the **same brain** the self-hosted Hermes WebUI reads, so anything captured here is queryable from the browser/phone too.
@@ -170,10 +126,10 @@ A shared knowledge brain (Supabase + pgvector, 768-d nomic embeddings) accessed 
 | Need                                                               | Use                                                  |
 | ------------------------------------------------------------------ | ---------------------------------------------------- |
 | "What did we decide / discuss before?" — memory, transcripts, docs | **gbrain** (`search`, `recall`, `query`, `get_page`) |
-| Code impact / callers / callees / execution flows (authoritative)  | **GitNexus**                                         |
+| Code impact / callers / callees / call paths (authoritative)       | **CodeGraph** (`codegraph_explore`)                  |
 | Exact string or file                                               | **Grep**                                             |
 
-gbrain's `code_*` surfaces overlap GitNexus but are thinner — GitNexus stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
+gbrain's `code_*` surfaces overlap CodeGraph but are thinner — CodeGraph stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
 
 ## Capture habit
 

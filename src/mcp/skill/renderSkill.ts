@@ -21,10 +21,15 @@ export interface RenderOptions {
 
 /** Escape the cell separator so a description can never break the table. */
 function cell(text: string): string {
-  return text
-    .replaceAll('|', String.raw`\|`)
-    .replaceAll(/\s*\n\s*/g, ' ')
-    .trim();
+  return (
+    text
+      .replaceAll('|', String.raw`\|`)
+      // `\s+`, not `\s*\n\s*`: `\s` already matches `\n`, so the latter can split
+      // a single whitespace run many ways — super-linear backtracking on long
+      // runs. Collapsing every run is also what a one-line table cell wants.
+      .replaceAll(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function byPluginThenName(
@@ -71,8 +76,8 @@ export function renderSkill(
   const rendered = template.replaceAll(
     /\{\{([A-Z_]+)\}\}/g,
     (whole, key: string) =>
-      Object.prototype.hasOwnProperty.call(substitutions, key)
-        ? // eslint-disable-next-line security/detect-object-injection -- key is /[A-Z_]+/ and hasOwnProperty-checked against a literal map
+      Object.hasOwn(substitutions, key)
+        ? // eslint-disable-next-line security/detect-object-injection -- key is /[A-Z_]+/ and Object.hasOwn-checked against a literal map
           substitutions[key]
         : whole
   );
@@ -82,7 +87,7 @@ export function renderSkill(
   // then ships with braces where the version belongs. SKILL.template.md is in
   // .prettierignore for this reason; this check is the backstop if that entry
   // is ever removed.
-  const mangled = rendered.match(/\{\s+\{\s*[A-Z_]+\s*\}\s+\}/);
+  const mangled = /\{\s+\{\s*[A-Z_]+\s*\}\s+\}/.exec(rendered);
   if (mangled) {
     throw new Error(
       `SKILL template has a Prettier-mangled placeholder: ${mangled[0]}. ` +
@@ -92,7 +97,7 @@ export function renderSkill(
 
   // A renamed placeholder would otherwise ship literally into the document,
   // where it reads as documentation rather than as a bug.
-  const leftover = rendered.match(/\{\{([A-Z_]+)\}\}/);
+  const leftover = /\{\{([A-Z_]+)\}\}/.exec(rendered);
   if (leftover) {
     throw new Error(
       `SKILL template has an unfilled placeholder: ${leftover[0]}. ` +

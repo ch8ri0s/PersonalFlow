@@ -86,4 +86,26 @@ describe('renderSkill', () => {
       })
     ).toThrow(/prettier/i);
   });
+
+  it('collapses any whitespace run in a description into a single-spaced cell', () => {
+    // Descriptions are authored as wrapped multi-line strings; a table cell has
+    // to be one line. Collapsing every whitespace run (not just runs containing
+    // a newline) keeps the pattern unambiguous — `\\s*\\n\\s*` could split a run
+    // many ways, which is super-linear backtracking on long whitespace.
+    const wrapped: SkillCatalog = {
+      tools: [
+        {
+          name: 'find-contacts',
+          description: 'Line one\n   continued  after   gaps.',
+          category: 'read',
+          plugin: 'contacts',
+        },
+      ],
+      prompts: [],
+    };
+
+    const out = renderSkill(TEMPLATE, wrapped, { version: '1.2.3' });
+
+    expect(out).toContain('Line one continued after gaps.');
+  });
 });

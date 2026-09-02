@@ -1,7 +1,9 @@
 ---
 epicNumber: 64
 title: 'macOS Extensions — personalFlowBroker Foundation'
-status: 'draft'
+status: 'in-progress'
+statusVerifiedAt: '2026-09-02'
+statusEvidence: 'Spec hardened after adversarial review (6a353fb88 edge cases/security, 6cb7f4f8b broker-Electron integration contract + socket path validation, dad81b721 remaining review gaps). Broker socket implementation (ExtensionIntentSocketServer) landed under the Epic 65 Phase 3 commits on feature/epic-65-app-intents. Nothing from this epic is merged to dev.'
 stepsCompleted:
   - 'step-01-validate-prerequisites'
   - 'step-02-design-epics (in progress)'
@@ -235,11 +237,13 @@ So that Epics 65–66 can confidently depend on it.
 **Then** coverage is ≥80% on critical paths (socket creation, JSON-RPC parsing, intent queuing)
 
 **And** I run integration tests:
+
 - Broker ↔ Electron via real socket + real IPC
 - Mock SQLite (use test DB)
 - Verify error handling for all failure scenarios
 
 **And** I run manual validation checklist:
+
 - App and extensions see same App Group container
 - Socket is writable and persistent across restarts
 - launchd agent restarts broker if killed
@@ -249,6 +253,7 @@ So that Epics 65–66 can confidently depend on it.
 ---
 
 **Milestone (End of Epic 64):**
+
 - [ ] Broker socket working, accepts JSON-RPC, routes to handlers
 - [ ] Electron IPC handler working, processes intents
 - [ ] Socket lifecycle tested (startup, shutdown, crash recovery)

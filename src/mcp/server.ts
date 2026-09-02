@@ -9,6 +9,13 @@
  *
  * Usage:
  *   node dist-mcp/server.js [--db-path /path/to/db]
+ *   node dist-mcp/server.js --install-skill ~/.claude/skills
+ *   node dist-mcp/server.js --print-skill   (see note below)
+ *
+ * Note: a transitive dependency (`natural`) calls `dotenv.config()` at import
+ * time, which logs a banner to stdout. Prefer `--install-skill` when you want a
+ * file; redirecting `--print-skill` captures that banner too unless
+ * DOTENV_CONFIG_QUIET=true is set.
  *
  * Environment:
  *   PERSONALFLOW_DB_PATH     — path to SQLite database
@@ -24,6 +31,7 @@ import { loadToolGate, readMcpEnabled } from './consent';
 import { installAuditLogging } from './audit';
 import type { ToolCategory, ToolGate } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
+import { parseSkillCommand, runSkillCommand } from './skill/skillCli';
 
 // Import plugins
 import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
@@ -92,6 +100,16 @@ async function loadPlugins(
 
 /** Main entry point. */
 async function main(): Promise<void> {
+  // Phase 0: `--install-skill` / `--print-skill`. Deliberately ahead of both
+  // `headlessInit` and the `mcp_enabled` gate — the skill document is static
+  // text with no contact data in it, and the moment a user needs to install it
+  // is before they have enabled the server. See src/mcp/skill/skillCli.ts.
+  const skillCommand = parseSkillCommand(process.argv);
+  if (skillCommand) {
+    runSkillCommand(skillCommand);
+    return;
+  }
+
   const cliDbPath = parseCliDbPath();
 
   // Phase 1: Initialize services (headless — no Electron)

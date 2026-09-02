@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 //
 // SpotlightIndexingIntegrationTests — Integration tests for Spotlight indexing.
-// Tests batch coalescing, concurrent updates, and deletion scenarios.
+// Tests batch coalescing, concurrent updates, and deletion scenarios against a
+// mock broker socket. Payload parsing and searchable-item attribute edge cases
+// are unit-tested in ContactPayloadTests.
 // Epic 65, Story 65.6.
 
 import CoreSpotlight
@@ -16,8 +18,10 @@ struct SpotlightIndexingIntegrationTests {
     // MARK: - Mock Broker Socket Helpers
 
     private func createTestSocket() -> (path: String, fd: Int32) {
-        let tmpdir = FileManager.default.temporaryDirectory
-        let socketPath = tmpdir.appendingPathComponent("test-spotlight-\(UUID().uuidString).sock").path
+        // Keep the path short: sun_path caps Unix socket paths at 104 bytes on
+        // macOS, and temporaryDirectory (/var/folders/…) plus a UUID sits right
+        // at that boundary.
+        let socketPath = "/tmp/pf-test-\(UUID().uuidString.prefix(8)).sock"
 
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return (socketPath, -1) }
@@ -55,6 +59,11 @@ struct SpotlightIndexingIntegrationTests {
     }
 
     private func acceptConnection(serverFD: Int32) -> Int32 {
+        // Bounded accept: if the client under test fails before connecting, a
+        // bare accept() would block the whole test run forever.
+        var pollFD = pollfd(fd: serverFD, events: Int16(POLLIN), revents: 0)
+        guard poll(&pollFD, 1, 5000) > 0 else { return -1 }
+
         var clientAddr = sockaddr_un()
         var clientAddrLen = socklen_t(MemoryLayout<sockaddr_un>.size)
 
@@ -100,6 +109,50 @@ struct SpotlightIndexingIntegrationTests {
         }
     }
 
+    /// Accept one connection, verify it is a get_contacts request, and answer
+    /// it with the given contacts. Returns false (recording an Issue) on any
+    /// socket failure.
+    private func serveOneGetContacts(serverFD: Int32, contacts: [AnyCodable]) -> Bool {
+        let clientFD = acceptConnection(serverFD: serverFD)
+        guard clientFD >= 0 else {
+            Issue.record("Failed to accept connection")
+            return false
+        }
+        defer { close(clientFD) }
+
+        guard let request = readBrokerRequest(from: clientFD) else {
+            Issue.record("Failed to read request")
+            return false
+        }
+
+        #expect(request.method == "get_contacts")
+
+        let response = BrokerResponse(
+            jsonrpc: "2.0",
+            id: request.id,
+            result: .object(["contacts": .array(contacts)]),
+            error: nil
+        )
+
+        return sendBrokerResponse(to: clientFD, response: response)
+    }
+
+    private func contactObject(
+        id: String,
+        name: String,
+        company: String? = nil,
+        headline: String? = nil,
+        email: String? = nil
+    ) -> AnyCodable {
+        .object([
+            "id": .string(id),
+            "name": .string(name),
+            "company": company.map { AnyCodable.string($0) } ?? .null,
+            "headline": headline.map { AnyCodable.string($0) } ?? .null,
+            "email": email.map { AnyCodable.string($0) } ?? .null,
+        ])
+    }
+
     // MARK: - Batch Coalescing Tests
 
     @Test("Multiple contacts added in rapid succession are coalesced into single batch")
@@ -113,65 +166,16 @@ struct SpotlightIndexingIntegrationTests {
             await indexer.indexAllContacts()
         }
 
-        // Server accepts one connection
-        let clientFD = acceptConnection(serverFD: serverFD)
-        guard clientFD >= 0 else {
-            Issue.record("Failed to accept connection")
-            return
-        }
-
-        defer { close(clientFD) }
-
-        // Read get_contacts request
-        guard let request = readBrokerRequest(from: clientFD) else {
-            Issue.record("Failed to read request")
-            return
-        }
-
-        #expect(request.method == "get_contacts")
-
-        // Send response with multiple contacts
-        let response = BrokerResponse(
-            jsonrpc: "2.0",
-            id: request.id,
-            result: .object([
-                "contacts": .array([
-                    .object([
-                        "id": .string("c-1"),
-                        "name": .string("Alice"),
-                        "company": .string("TechCorp"),
-                        "headline": .string("Engineer"),
-                        "email": .string("alice@tech.com"),
-                    ]),
-                    .object([
-                        "id": .string("c-2"),
-                        "name": .string("Bob"),
-                        "company": .string("TechCorp"),
-                        "headline": .string("Manager"),
-                        "email": .string("bob@tech.com"),
-                    ]),
-                    .object([
-                        "id": .string("c-3"),
-                        "name": .string("Charlie"),
-                        "company": .null,
-                        "headline": .null,
-                        "email": .null,
-                    ]),
-                ]),
-            ]),
-            error: nil
-        )
-
-        let success = sendBrokerResponse(to: clientFD, response: response)
-        #expect(success)
+        // A single get_contacts request should carry all contacts in one batch
+        let served = serveOneGetContacts(serverFD: serverFD, contacts: [
+            contactObject(id: "c-1", name: "Alice", company: "TechCorp", headline: "Engineer", email: "alice@tech.com"),
+            contactObject(id: "c-2", name: "Bob", company: "TechCorp", headline: "Manager", email: "bob@tech.com"),
+            contactObject(id: "c-3", name: "Charlie"),
+        ])
+        #expect(served)
 
         // Wait for indexing to complete
         await indexTask.value
-
-        // Verify that indexing was called (contacts were processed)
-        // In a real scenario, we would verify CSSearchableIndex calls
-        // For this test, we verify the request was made correctly
-        #expect(request.method == "get_contacts")
     }
 
     @Test("Concurrent contact updates don't cause duplicate index operations")
@@ -180,8 +184,9 @@ struct SpotlightIndexingIntegrationTests {
         defer { cleanupTestSocket(path: socketPath, fd: serverFD) }
 
         let indexer = SpotlightIndexer(socketPath: socketPath)
+        let alice = contactObject(id: "c-1", name: "Alice", company: "TechCorp")
 
-        // Simulate concurrent indexing calls
+        // Simulate concurrent indexing calls; each opens its own connection
         let task1 = Task {
             await indexer.indexAllContacts()
         }
@@ -190,118 +195,15 @@ struct SpotlightIndexingIntegrationTests {
             await indexer.indexAllContacts()
         }
 
-        // Both requests should go to the same broker
-        let clientFD1 = acceptConnection(serverFD: serverFD)
-        guard clientFD1 >= 0 else {
-            Issue.record("Failed to accept first connection")
-            return
-        }
-
-        defer { close(clientFD1) }
-
-        // Read first request
-        guard let request1 = readBrokerRequest(from: clientFD1) else {
-            Issue.record("Failed to read first request")
-            return
-        }
-
-        #expect(request1.method == "get_contacts")
-
-        // Send response to first request
-        let response1 = BrokerResponse(
-            jsonrpc: "2.0",
-            id: request1.id,
-            result: .object([
-                "contacts": .array([
-                    .object([
-                        "id": .string("c-1"),
-                        "name": .string("Alice"),
-                        "company": .string("TechCorp"),
-                        "headline": .null,
-                        "email": .null,
-                    ]),
-                ]),
-            ]),
-            error: nil
-        )
-
-        let success1 = sendBrokerResponse(to: clientFD1, response: response1)
-        #expect(success1)
-
+        let served1 = serveOneGetContacts(serverFD: serverFD, contacts: [alice])
+        #expect(served1)
         await task1.value
 
-        // Handle second connection similarly
-        let clientFD2 = acceptConnection(serverFD: serverFD)
-        guard clientFD2 >= 0 else {
-            Issue.record("Failed to accept second connection")
-            return
-        }
-
-        defer { close(clientFD2) }
-
-        guard let request2 = readBrokerRequest(from: clientFD2) else {
-            Issue.record("Failed to read second request")
-            return
-        }
-
-        #expect(request2.method == "get_contacts")
-
-        let response2 = BrokerResponse(
-            jsonrpc: "2.0",
-            id: request2.id,
-            result: .object([
-                "contacts": .array([
-                    .object([
-                        "id": .string("c-1"),
-                        "name": .string("Alice"),
-                        "company": .string("TechCorp"),
-                        "headline": .null,
-                        "email": .null,
-                    ]),
-                ]),
-            ]),
-            error: nil
-        )
-
-        let success2 = sendBrokerResponse(to: clientFD2, response: response2)
-        #expect(success2)
-
+        let served2 = serveOneGetContacts(serverFD: serverFD, contacts: [alice])
+        #expect(served2)
         await task2.value
 
         // Both tasks completed successfully
-    }
-
-    // MARK: - Contact Parsing and Filtering
-
-    @Test("Contacts missing required fields are skipped silently")
-    func skipMalformedContacts() {
-        let response: AnyCodable = .object([
-            "contacts": .array([
-                .object([
-                    "id": .string("c-1"),
-                    "name": .string("Alice"),
-                ]),
-                .object([
-                    // Missing id — should be skipped
-                    "name": .string("Bob"),
-                ]),
-                .object([
-                    "id": .string("c-3"),
-                    // Missing name — should be skipped
-                    "company": .string("TechCorp"),
-                ]),
-                .object([
-                    "id": .string("c-4"),
-                    "name": .string("Charlie"),
-                ]),
-            ]),
-        ])
-
-        let contacts = parseContactsFromResponse(response)
-
-        #expect(contacts.count == 2)
-        #expect(contacts[0].id == "c-1")
-        #expect(contacts[1].id == "c-4")
     }
 
     // MARK: - Deletion Tests
@@ -326,123 +228,5 @@ struct SpotlightIndexingIntegrationTests {
         indexer.clearIndex()
 
         // Verify no errors (clearing is asynchronous)
-    }
-
-    // MARK: - Searchable Item Construction
-
-    @Test("Searchable items include contact keywords for search")
-    func searchableItemKeywords() {
-        let contact = SpotlightContact(
-            id: "c-1",
-            name: "John Doe",
-            company: "Acme Inc",
-            headline: "VP Engineering",
-            email: "john@acme.com"
-        )
-
-        // Build keywords as the indexer does
-        var keywords: [String] = [contact.name]
-        if let company = contact.company {
-            keywords.append(company)
-        }
-        if let headline = contact.headline {
-            keywords.append(headline)
-        }
-        if let email = contact.email {
-            keywords.append(email)
-        }
-
-        #expect(keywords.count == 4)
-        #expect(keywords.contains("John Doe"))
-        #expect(keywords.contains("Acme Inc"))
-        #expect(keywords.contains("VP Engineering"))
-        #expect(keywords.contains("john@acme.com"))
-    }
-
-    @Test("Searchable item description combines company and headline correctly")
-    func searchableItemDescription() {
-        let tests: [(String, String?, String?, String)] = [
-            ("c-1", "Acme Inc", "VP Engineering", "Acme Inc • VP Engineering"),
-            ("c-2", "Tech Corp", nil, "Tech Corp"),
-            ("c-3", nil, "Senior Manager", "Senior Manager"),
-            ("c-4", nil, nil, ""),
-        ]
-
-        for (_, company, headline, expected) in tests {
-            var description = ""
-            if let company = company {
-                description = company
-            }
-            if let headline = headline {
-                if !description.isEmpty {
-                    description += " • "
-                }
-                description += headline
-            }
-
-            #expect(description == expected)
-        }
-    }
-
-    // MARK: - Error Handling
-
-    @Test("Empty contacts response is handled gracefully")
-    func emptyContactsResponse() {
-        let response: AnyCodable = .object([
-            "contacts": .array([]),
-        ])
-
-        let contacts = parseContactsFromResponse(response)
-
-        #expect(contacts.isEmpty)
-    }
-
-    @Test("Missing contacts key in response is handled gracefully")
-    func missingContactsKey() {
-        let response: AnyCodable = .object([
-            "error": .string("not found"),
-        ])
-
-        let contacts = parseContactsFromResponse(response)
-
-        #expect(contacts.isEmpty)
-    }
-
-    @Test("Null response is handled gracefully")
-    func nullResponse() {
-        let response: AnyCodable? = nil
-
-        let contacts = parseContactsFromResponse(response ?? .null)
-
-        #expect(contacts.isEmpty)
-    }
-
-    // MARK: - Helpers
-
-    private func parseContactsFromResponse(_ response: AnyCodable) -> [SpotlightContact] {
-        guard let resultObj = response.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            let headline = contactObj["headline"]?.stringValue
-            let email = contactObj["email"]?.stringValue
-
-            return SpotlightContact(
-                id: id,
-                name: name,
-                company: company,
-                headline: headline,
-                email: email
-            )
-        }
     }
 }

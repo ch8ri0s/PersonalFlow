@@ -21,14 +21,7 @@ public struct SearchResult: Identifiable, Hashable {
     }
 
     public var description: String {
-        var parts = [name]
-        if let company = company {
-            parts.append(company)
-        }
-        if let headline = headline {
-            parts.append(headline)
-        }
-        return parts.joined(separator: " • ")
+        [name, company, headline].compactMap { $0 }.joined(separator: " • ")
     }
 
     public var displayRepresentation: DisplayRepresentation {
@@ -69,7 +62,7 @@ public struct SearchNetworkIntent: AppIntent {
             let result = try await brokerClient.call(method: "search_network", params: params)
 
             // Parse results from broker
-            let results = parseSearchResults(from: result)
+            let results = Self.parseSearchResults(from: result)
 
             if results.isEmpty {
                 return .result(
@@ -94,23 +87,14 @@ public struct SearchNetworkIntent: AppIntent {
     // MARK: - Response Parsing
 
     /// Parse contact results from broker response.
-    private func parseSearchResults(from response: AnyCodable?) -> [SearchResult] {
-        guard let resultObj = response?.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            let headline = contactObj["headline"]?.stringValue
-
-            return SearchResult(id: id, name: name, company: company, headline: headline)
+    static func parseSearchResults(from response: AnyCodable?) -> [SearchResult] {
+        ContactPayload.contacts(from: response).map { contact in
+            SearchResult(
+                id: contact.id,
+                name: contact.name,
+                company: contact.company,
+                headline: contact.headline
+            )
         }
     }
 

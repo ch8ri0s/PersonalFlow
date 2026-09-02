@@ -51,20 +51,8 @@ public struct ContactQuery: EntityQuery {
         let params: [String: AnyCodable] = ["query": .string(query)]
         let result = try await brokerClient.call(method: "search_network", params: params)
 
-        guard let resultObj = result?.objectValue,
-              let contactsArray = resultObj["contacts"]?.arrayValue else {
-            return []
-        }
-
-        return contactsArray.compactMap { contactValue in
-            guard let contactObj = contactValue.objectValue,
-                  let id = contactObj["id"]?.stringValue,
-                  let name = contactObj["name"]?.stringValue else {
-                return nil
-            }
-
-            let company = contactObj["company"]?.stringValue
-            return ContactQueryResult(id: id, displayName: name, company: company)
+        return ContactPayload.contacts(from: result).map { contact in
+            ContactQueryResult(id: contact.id, displayName: contact.name, company: contact.company)
         }
     }
 

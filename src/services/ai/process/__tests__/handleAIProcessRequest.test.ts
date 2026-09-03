@@ -90,4 +90,59 @@ describe('handleAIProcessRequest', () => {
     expect(response.id).toBe('x');
     expect(response.error).toMatch(/unknown/i);
   });
+
+  it('rejects malformed requests without an id', async () => {
+    const response = await handleAIProcessRequest(
+      { type: 'ping' },
+      pipelines()
+    );
+    expect(response).toEqual({
+      id: '',
+      success: false,
+      error: 'Malformed AI process request',
+    });
+  });
+
+  it('routes generate and warmup-text through the injected pipelines', async () => {
+    const impl = pipelines();
+    const messages = [{ role: 'user', content: 'hi' }];
+    const options = { max_new_tokens: 4 };
+
+    const generated = await handleAIProcessRequest(
+      { id: 'g', type: 'generate', payload: { messages, options } },
+      impl
+    );
+    const warmed = await handleAIProcessRequest(
+      { id: 'w', type: 'warmup-text' },
+      impl
+    );
+
+    expect(impl.generate).toHaveBeenCalledWith(messages, options);
+    expect(impl.warmupText).toHaveBeenCalledOnce();
+    expect(generated).toEqual({
+      id: 'g',
+      success: true,
+      result: [{ generated_text: 'ok' }],
+    });
+    expect(warmed).toEqual({ id: 'w', success: true });
+  });
+
+  it('maps pipeline throws to a failed response', async () => {
+    const impl = pipelines({
+      embed: vi.fn().mockRejectedValue(new Error('onnx exploded')),
+    });
+    const response = await handleAIProcessRequest(
+      {
+        id: 'e',
+        type: 'embed',
+        payload: { input: 'x', pooling: 'mean', normalize: true },
+      },
+      impl
+    );
+    expect(response).toEqual({
+      id: 'e',
+      success: false,
+      error: 'onnx exploded',
+    });
+  });
 });

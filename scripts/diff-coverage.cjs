@@ -55,6 +55,8 @@ const EXCLUDE_RE = [
   /(^|\/)types\//,
   /\/index\.(ts|tsx|js|jsx)$/,
   /^src\/main\/index\.ts$/,
+  // AI utilityProcess entry — same class as main/index: process wiring only
+  /^src\/main\/aiProcess\.ts$/,
   /^src\/main\/preload(\.ts$|\/)/, // preload bridge — e2e-covered, not unit
   // DB migrations — integration-covered (tests/integration/migrations/), never
   // loaded in unit runs where better-sqlite3 is globally mocked

@@ -81,6 +81,7 @@ export class AIProviderManager {
       cloudProvider: config?.cloudProvider,
       fallbackChain: config?.fallbackChain,
       modelsPath: config?.modelsPath,
+      isolatedInference: config?.isolatedInference,
     };
     this.settingsService = settingsService;
   }

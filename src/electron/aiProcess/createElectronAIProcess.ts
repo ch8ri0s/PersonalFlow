@@ -5,13 +5,14 @@
  */
 import { app, utilityProcess } from 'electron';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { logger } from '../../utils/logger';
 import { AIProcessManager } from '../../services/ai/process/AIProcessManager';
 import type { IsolatedInferenceClient } from '../../services/ai/process/protocol';
 import { resolveAIProcessModulePath } from './resolveAIProcessModulePath';
 
-const DEFAULT_EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
-const DEFAULT_TEXT_MODEL = 'onnx-community/gemma-3-1b-it-ONNX';
+export const DEFAULT_EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
+export const DEFAULT_TEXT_MODEL = 'onnx-community/gemma-3-1b-it-ONNX';
 
 let singleton: AIProcessManager | null = null;
 
@@ -75,4 +76,26 @@ export async function shutdownIsolatedInference(): Promise<void> {
   if (!manager) return;
   await manager.shutdown();
   logger.info('AI utilityProcess shut down');
+}
+
+/**
+ * Boot helper: models live under userData/models with the product default
+ * embedding + text model ids. Callers pass app.getPath('userData').
+ */
+export function isolatedInferenceOptionsForUserData(
+  userDataPath: string
+): SpawnIsolatedInferenceOptions {
+  return {
+    modelsPath: path.join(userDataPath, 'models'),
+    embeddingModel: DEFAULT_EMBEDDING_MODEL,
+    textModel: DEFAULT_TEXT_MODEL,
+  };
+}
+
+export async function spawnIsolatedInferenceForUserData(
+  userDataPath: string
+): Promise<IsolatedInferenceClient | null> {
+  return spawnIsolatedInference(
+    isolatedInferenceOptionsForUserData(userDataPath)
+  );
 }

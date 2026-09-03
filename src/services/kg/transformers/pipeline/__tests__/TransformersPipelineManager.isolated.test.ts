@@ -85,4 +85,38 @@ describe('TransformersPipelineManager isolated inference', () => {
     expect(embeddingFn).toHaveBeenCalled();
     expect(isolated.embed).not.toHaveBeenCalled();
   });
+
+  it('marks ready without loading huggingface when isolated inference is up', async () => {
+    const isolated: IsolatedInferenceClient = {
+      isAvailable: () => true,
+      embed: vi.fn(),
+      generate: vi.fn(),
+      warmupText: vi.fn(),
+    };
+    const manager = new TransformersPipelineManager(BASE_CONFIG, isolated);
+    const hf = await import('@huggingface/transformers');
+
+    await manager.ensureReady();
+
+    expect(manager.isInitialized()).toBe(true);
+    expect(hf.pipeline).not.toHaveBeenCalled();
+  });
+
+  it('downloadTextModel warms the isolated text pipeline', async () => {
+    const onProgress = vi.fn();
+    const isolated: IsolatedInferenceClient = {
+      isAvailable: () => true,
+      embed: vi.fn(),
+      generate: vi.fn(),
+      warmupText: vi.fn().mockResolvedValue(undefined),
+    };
+    const manager = new TransformersPipelineManager(BASE_CONFIG, isolated);
+
+    const result = await manager.downloadTextModel(onProgress);
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ modelId: BASE_CONFIG.textModel });
+    expect(isolated.warmupText).toHaveBeenCalledOnce();
+    expect(onProgress).toHaveBeenCalledWith({ status: 'ready' });
+  });
 });

@@ -25,7 +25,11 @@ import type { SecureConfigService } from '../../services/kg/SecureConfigService'
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
-import { spawnIsolatedInference } from '../aiProcess/createElectronAIProcess';
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_TEXT_MODEL,
+  spawnIsolatedInferenceForUserData,
+} from '../aiProcess/createElectronAIProcess';
 
 /**
  * Initialize AI and intelligence services
@@ -60,14 +64,12 @@ export async function initializeIntelligenceServices(
   } = dependencies;
 
   const modelsPath = path.join(app.getPath('userData'), 'models');
-  const embeddingModel = 'Xenova/all-MiniLM-L6-v2';
-  const textModel = 'onnx-community/gemma-3-1b-it-ONNX';
+  const embeddingModel = DEFAULT_EMBEDDING_MODEL;
+  const textModel = DEFAULT_TEXT_MODEL;
 
-  const isolatedInference = await spawnIsolatedInference({
-    modelsPath,
-    embeddingModel,
-    textModel,
-  });
+  const isolatedInference = await spawnIsolatedInferenceForUserData(
+    app.getPath('userData')
+  );
 
   const transformersService = new TransformersService(
     db,

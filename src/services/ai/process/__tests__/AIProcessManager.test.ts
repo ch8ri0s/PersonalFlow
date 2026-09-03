@@ -216,4 +216,105 @@ describe('AIProcessManager', () => {
     expect(manager.isAvailable()).toBe(false);
     expect(child.killed).toBe(true);
   });
+
+  it('rejects spawn after shutdown and coalesces in-flight spawn', async () => {
+    const child = new FakeChild();
+    const manager = new AIProcessManager({
+      fork: () => child,
+      modulePath: '/virtual/aiProcess.js',
+    });
+    await manager.shutdown();
+    await expect(manager.spawn()).rejects.toThrow(/shut down/);
+
+    const healthy = new FakeChild();
+    const live = new AIProcessManager({
+      fork: () => healthy,
+      modulePath: '/virtual/aiProcess.js',
+    });
+    const first = live.spawn();
+    const second = live.spawn();
+    await waitForPing(healthy);
+    replyToPing(healthy);
+    await Promise.all([first, second]);
+    expect(live.isAvailable()).toBe(true);
+  });
+
+  it('warmupText and failed embed RPC surface errors', async () => {
+    const child = new FakeChild();
+    const manager = new AIProcessManager({
+      fork: () => child,
+      modulePath: '/virtual/aiProcess.js',
+    });
+    await spawnHealthy(manager, child);
+
+    const warm = manager.warmupText();
+    await vi.waitFor(() => {
+      expect(child.posted.some((m) => m.type === 'warmup-text')).toBe(true);
+    });
+    const warmReq = child.posted.find((m) => m.type === 'warmup-text')!;
+    child.emitMessage({ id: warmReq.id, success: true });
+    await warm;
+
+    const embedMissing = manager.embed({
+      input: 'x',
+      pooling: 'mean',
+      normalize: true,
+    });
+    await vi.waitFor(() => {
+      expect(child.posted.filter((m) => m.type === 'embed')).toHaveLength(1);
+    });
+    const embedReq = child.posted.find((m) => m.type === 'embed')!;
+    child.emitMessage({ id: embedReq.id, success: true, result: {} });
+    await expect(embedMissing).rejects.toThrow(/no data/);
+
+    const generateFail = manager.generate({
+      messages: [],
+      options: {},
+    });
+    await vi.waitFor(() => {
+      expect(child.posted.some((m) => m.type === 'generate')).toBe(true);
+    });
+    const genReq = child.posted.find((m) => m.type === 'generate')!;
+    child.emitMessage({
+      id: genReq.id,
+      success: false,
+      error: 'generate failed',
+    });
+    await expect(generateFail).rejects.toThrow(/generate failed/);
+  });
+
+  it('rejects RPC when the process is not available', async () => {
+    const manager = new AIProcessManager({
+      fork: () => new FakeChild(),
+      modulePath: '/virtual/aiProcess.js',
+    });
+    await expect(
+      manager.embed({ input: 'x', pooling: 'mean', normalize: true })
+    ).rejects.toThrow(/not available/);
+  });
+
+  it('stops restarting after maxRestarts', async () => {
+    const children: FakeChild[] = [];
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    const manager = new AIProcessManager({
+      fork: () => {
+        const child = new FakeChild();
+        children.push(child);
+        return child;
+      },
+      modulePath: '/virtual/aiProcess.js',
+      sleep,
+      backoffMs: () => 1,
+      maxRestarts: 0,
+    });
+
+    await spawnHealthyFromForks(manager, children);
+    children[0]!.emitExit(1);
+
+    await vi.waitFor(() => {
+      expect(manager.isAvailable()).toBe(false);
+    });
+    await Promise.resolve();
+    expect(children).toHaveLength(1);
+  });
 });

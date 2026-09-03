@@ -12,10 +12,10 @@
  *   node dist-mcp/server.js --install-skill ~/.claude/skills
  *   node dist-mcp/server.js --print-skill   (see note below)
  *
- * Note: a transitive dependency (`natural`) calls `dotenv.config()` at import
- * time, which logs a banner to stdout. Prefer `--install-skill` when you want a
- * file; redirecting `--print-skill` captures that banner too unless
- * DOTENV_CONFIG_QUIET=true is set.
+ * Note: stdout is reserved for JSON-RPC (and `--print-skill`). A first-import
+ * guard (`stdioGuard.install`) reroutes console stdout methods to stderr and
+ * silences dotenv's import-time banner. Prefer `--install-skill` when you want
+ * a file. See ADR-0037.
  *
  * Environment:
  *   PERSONALFLOW_DB_PATH     — path to SQLite database

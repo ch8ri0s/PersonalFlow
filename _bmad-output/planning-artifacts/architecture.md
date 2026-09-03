@@ -7,7 +7,7 @@ paradigm: local-first knowledge-graph desktop
 scope: Electron app, MCP server, macOS broker and App Intents, Chrome LinkedIn extension
 status: final
 created: 2026-01-29
-updated: 2026-09-02
+updated: 2026-09-03
 binds:
   - prd.md capability contract
 sources:
@@ -85,7 +85,7 @@ flowchart TB
 
 - **Binds:** every `BrowserWindow` and webview, including the LinkedIn tab
 - **Prevents:** `nodeIntegration`, disabled context isolation, unsandboxed remote content, raw `ipcRenderer` in React
-- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration.
+- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration. Packaged binaries flip `electronFuses` in `electron-builder.config.cjs` (`RunAsNode` / Node options / inspect off; embedded ASAR integrity + `OnlyLoadAppFromAsar` on). Unsigned `NODE_ENV=development` packs leave fuses unset so local debugging still works.
 
 ### AD-4 — IPC is factory-registered, Zod-validated, and allowlisted [ADOPTED]
 
@@ -295,7 +295,6 @@ Mapped to PRD areas, not FR numbers.
 
 | Item                                                                   | Why it can wait                                                                       | Revisit when                                                        |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Explicit `@electron/fuses` in the pack pipeline                        | Transitive via electron-builder; not flipped in-repo                                  | Next signed-release hardening pass                                  |
 | `ses.setPermissionRequestHandler` on remote sessions                   | LinkedIn tab already sandboxed                                                        | Next change to that BrowserWindow                                   |
 | Collapse renderer IPC to one client module                             | Typed clients are the mandated new path; leftover `.d.ts` still confuses agents       | Next IPC family addition                                            |
 | Merge ADR folders into one index                                       | Two trees exist; citing both is enough                                                | Docs cleanup, not a runtime fork                                    |

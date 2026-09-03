@@ -67,6 +67,18 @@ describe('MCP packaging', () => {
         : `These scripts package the app without building the MCP server first: ${missing.join(', ')}`
     ).toEqual([]);
   });
+
+  it('flips production Electron fuses via electron-builder (not a hand afterPack)', () => {
+    // NODE_ENV=test is not "development", so production fuses are exported.
+    // Unsigned (Dev) packs clear electronFuses in electron-builder.config.cjs.
+    expect(builderConfig.electronFuses).toEqual({
+      runAsNode: false,
+      enableNodeCliInspectArguments: false,
+      enableNodeOptionsEnvironmentVariable: false,
+      enableEmbeddedAsarIntegrityValidation: true,
+      onlyLoadAppFromAsar: true,
+    });
+  });
 });
 
 describe('resolveMcpServerPath', () => {
@@ -85,7 +97,9 @@ describe('resolveMcpServerPath', () => {
 
   it('redirects into app.asar.unpacked when packaged', () => {
     mockApp.isPackaged = true;
-    mockApp.getAppPath.mockReturnValue('/Applications/App.app/Resources/app.asar');
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/App.app/Resources/app.asar'
+    );
 
     expect(resolveMcpServerPath()).toBe(
       '/Applications/App.app/Resources/app.asar.unpacked/dist-mcp/mcp/server.js'
@@ -94,7 +108,9 @@ describe('resolveMcpServerPath', () => {
 
   it('never hands out a path inside the asar archive when packaged', () => {
     mockApp.isPackaged = true;
-    mockApp.getAppPath.mockReturnValue('/Applications/App.app/Resources/app.asar');
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/App.app/Resources/app.asar'
+    );
 
     // The whole point: /…/app.asar/… is unreadable to an external process.
     expect(resolveMcpServerPath()).not.toMatch(/app\.asar\//);
@@ -119,7 +135,9 @@ describe('resolveMcpLaunchConfig', () => {
 
   it('runs the app binary as Node when packaged, so the native ABI matches', () => {
     mockApp.isPackaged = true;
-    mockApp.getAppPath.mockReturnValue('/Applications/App.app/Resources/app.asar');
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/App.app/Resources/app.asar'
+    );
 
     const config = resolveMcpLaunchConfig('/db/personalflow.db');
 
@@ -153,7 +171,9 @@ describe('buildMcpClientConfigJson', () => {
 
   it('is valid JSON a user can paste unedited', () => {
     mockApp.isPackaged = true;
-    mockApp.getAppPath.mockReturnValue('/Applications/App.app/Resources/app.asar');
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/App.app/Resources/app.asar'
+    );
 
     const parsed = JSON.parse(buildMcpClientConfigJson('/db/personalflow.db'));
     const server = parsed.mcpServers[MCP_SERVER_KEY];

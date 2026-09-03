@@ -267,6 +267,18 @@ const config = {
   // Compression configuration
   compression: 'maximum',
 
+  // Electron binary fuses — flipped after pack, before signing (electron-builder
+  // @electron/fuses integration). RunAsNode stays off because AD-14 inference
+  // uses utilityProcess, not ELECTRON_RUN_AS_NODE / child_process.fork.
+  // Cleared for NODE_ENV=development below so unsigned local packs stay debuggable.
+  electronFuses: {
+    runAsNode: false,
+    enableNodeCliInspectArguments: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  },
+
   // Artifact name templates
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
 
@@ -302,6 +314,8 @@ if (isDevelopment) {
   config.mac.notarize = false;
   config.mac.hardenedRuntime = false;
   config.mac.gatekeeperAssess = false;
+  // Keep ELECTRON_RUN_AS_NODE / inspect available for unsigned local packs.
+  config.electronFuses = undefined;
   
   // Add development suffix to app name
   config.productName = 'PersonalFLOW (Dev)';

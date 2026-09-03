@@ -27,13 +27,17 @@ export class TransformersProvider implements AIProvider {
   private isInitialized = false;
 
   constructor(db: IDatabaseAccess, config?: ProviderConfig) {
-    this.transformersService = new TransformersService(db, {
-      useLocalModels: true,
-      embeddingModel: config?.embeddingModel || 'Xenova/all-MiniLM-L6-v2',
-      textModel: config?.textModel || 'onnx-community/gemma-3-1b-it-ONNX',
-      cacheModels: true,
-      modelsPath: config?.modelsPath || './models',
-    });
+    this.transformersService = new TransformersService(
+      db,
+      {
+        useLocalModels: true,
+        embeddingModel: config?.embeddingModel || 'Xenova/all-MiniLM-L6-v2',
+        textModel: config?.textModel || 'onnx-community/gemma-3-1b-it-ONNX',
+        cacheModels: true,
+        modelsPath: config?.modelsPath || './models',
+      },
+      config?.isolatedInference
+    );
   }
 
   /**

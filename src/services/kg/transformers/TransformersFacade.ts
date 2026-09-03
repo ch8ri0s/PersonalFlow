@@ -36,6 +36,7 @@ import { TextGenerationService } from './text/TextGenerationService';
 import { EntityExtractionService } from './extraction/EntityExtractionService';
 import { SenderClassificationService } from './extraction/SenderClassificationService';
 import { DuplicationAnalysisService } from './extraction/DuplicationAnalysisService';
+import type { IsolatedInferenceClient } from '../../ai/process/protocol';
 
 const DEFAULT_CONFIG: TransformersConfig = {
   useLocalModels: true,
@@ -54,12 +55,19 @@ export class TransformersFacade extends BaseService {
   private readonly senderClassificationService: SenderClassificationService;
   private readonly duplicationAnalysisService: DuplicationAnalysisService;
 
-  constructor(db: IDatabaseAccess, config?: Partial<TransformersConfig>) {
+  constructor(
+    db: IDatabaseAccess,
+    config?: Partial<TransformersConfig>,
+    isolated?: IsolatedInferenceClient
+  ) {
     super('TransformersService', db as any);
     const mergedConfig: TransformersConfig = { ...DEFAULT_CONFIG, ...config };
     const entityRepo = new EntityRepository(db);
 
-    this.pipelineManager = new TransformersPipelineManager(mergedConfig);
+    this.pipelineManager = new TransformersPipelineManager(
+      mergedConfig,
+      isolated
+    );
     this.embeddingService = new EmbeddingService(
       this.pipelineManager,
       entityRepo

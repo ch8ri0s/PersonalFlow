@@ -5,6 +5,7 @@
  */
 
 import type { Entity } from '../kg/EntityService.types';
+import type { IsolatedInferenceClient } from './process/protocol';
 
 /**
  * Message format for chat interfaces
@@ -181,6 +182,11 @@ export interface AIProviderManagerConfig {
    * the IPC handlers probe for "installed" status.
    */
   modelsPath?: string;
+  /**
+   * Optional utilityProcess client. When healthy, TransformersProvider
+   * runs ONNX off the SQLite writer process (AD-14).
+   */
+  isolatedInference?: IsolatedInferenceClient;
 }
 
 /**

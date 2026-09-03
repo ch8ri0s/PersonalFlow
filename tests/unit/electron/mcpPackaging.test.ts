@@ -130,7 +130,9 @@ describe('resolveMcpLaunchConfig', () => {
     expect(config.packaged).toBe(false);
     // Dev node_modules already match the dev Node ABI.
     expect(config.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    expect(config.env.PERSONALFLOW_MCP).toBe('1');
     expect(config.env.PERSONALFLOW_DB_PATH).toBe('/db/personalflow.db');
+    expect(config.env.ELECTRON_USER_DATA).toBe('/db');
   });
 
   it('runs the app binary as Node when packaged, so the native ABI matches', () => {
@@ -145,11 +147,16 @@ describe('resolveMcpLaunchConfig', () => {
     // Electron's ABI, and the signed bundle cannot be rebuilt at launch.
     expect(config.command).toBe(process.execPath);
     expect(config.env.ELECTRON_RUN_AS_NODE).toBe('1');
+    expect(config.env.PERSONALFLOW_MCP).toBe('1');
+    expect(config.env.ELECTRON_USER_DATA).toBe('/db');
     expect(config.packaged).toBe(true);
   });
 
-  it('omits the db path when none is known', () => {
-    expect(resolveMcpLaunchConfig().env.PERSONALFLOW_DB_PATH).toBeUndefined();
+  it('omits the db path when none is known but still marks the process as MCP', () => {
+    const env = resolveMcpLaunchConfig().env;
+    expect(env.PERSONALFLOW_DB_PATH).toBeUndefined();
+    expect(env.ELECTRON_USER_DATA).toBeUndefined();
+    expect(env.PERSONALFLOW_MCP).toBe('1');
   });
 });
 

@@ -18,7 +18,9 @@
  * DOTENV_CONFIG_QUIET=true is set.
  *
  * Environment:
+ *   PERSONALFLOW_MCP=1       — required: refuse key generation / key-file writes
  *   PERSONALFLOW_DB_PATH     — path to SQLite database
+ *   ELECTRON_USER_DATA       — userData dir (encryption.key lives here)
  *   PERSONALFLOW_NOTES_DIR   — path to markdown notes directory
  *
  * Story 32.1

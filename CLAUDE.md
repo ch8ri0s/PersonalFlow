@@ -10,7 +10,7 @@ PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 
 **Architecture**: service facades + factory-pattern IPC handlers + repository pattern — enumerate `src/electron/handlers/migrated/` for the handler set rather than trusting a file count.
 
-> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
+> Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture spine: [`/_bmad-output/planning-artifacts/architecture.md`](/_bmad-output/planning-artifacts/architecture.md)
 
 ## Critical Rules
 
@@ -20,7 +20,7 @@ PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first 
 
 - SQL/services/handlers: `first_name`, `is_current`, `linkedin_url`
 - React/hooks/components: `firstName`, `isCurrent`, `linkedinUrl`
-- Transformer layer converts between the two
+- Typed IPC clients (`src/renderer/src/ipc/`) and residual preload helpers convert at the bridge — never inside services (AD-5)
 
 > Complete guide: [`/docs/04-specification/patterns/naming-conventions.md`](/docs/04-specification/patterns/naming-conventions.md)
 
@@ -55,10 +55,11 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 
 When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
 
+- **Architecture spine** → `_bmad-output/planning-artifacts/architecture.md` (re-distilled 2026-09-02, AD-1..AD-20). Nested `CLAUDE.md` files are layer-local traps and must not contradict those ADs. The 2026-02-04 Electron-38 snapshot of this file is superseded. `docs/04-specification/00-architecture-overview.md` and `01-service-architecture.md` remain **SUPERSEDED**.
 - **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
 - **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system, and `src/electron/ai-worker/` no longer exists.
 - **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
-- **Service architecture docs** → `docs/04-specification/01-service-architecture.md` and the "7 services / 3 tables" model in older ADRs/epics/docs are **SUPERSEDED** — the implemented reality is facades + factory handlers + repositories (enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`).
+- **Service layout** → facades + factory handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`. Do not implement the old "7 services / 3 tables" model.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
 
 ## Architecture

@@ -17,6 +17,7 @@ let package = Package(
     ],
     products: [
         .library(name: "AppIntentsCore", targets: ["AppIntentsCore"]),
+        .executable(name: "PersonalFlowIntents", targets: ["PersonalFlowIntentsApp"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-testing.git", from: "0.12.0"),
@@ -26,6 +27,11 @@ let package = Package(
             name: "AppIntentsCore",
             dependencies: [],
             path: "Sources"
+        ),
+        .executableTarget(
+            name: "PersonalFlowIntentsApp",
+            dependencies: ["AppIntentsCore"],
+            path: "App"
         ),
         .testTarget(
             name: "AppIntentsCoreTests",

@@ -293,5 +293,36 @@ describe('EntityCacheService', () => {
         .get('contact-l') as any;
       expect(legacyRow.current_position).toBe('CTO');
     });
+
+    it('counts tagged_with relations for tags (and leftover has_tag)', async () => {
+      const now = new Date().toISOString();
+      const insertEntity = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
+         VALUES (?, ?, ?, '{}', 1, ?, ?)`
+      );
+      const insertRelation = db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
+         VALUES (?, ?, ?, ?, '{}', 1, ?, ?)`
+      );
+
+      insertEntity.run('contact-tag', 'Contact', 'Tagged', now, now);
+      insertEntity.run('tag-vip', 'Tag', 'VIP', now, now);
+      insertRelation.run(
+        'rel-tw',
+        'contact-tag',
+        'tag-vip',
+        'tagged_with',
+        now,
+        now
+      );
+
+      const result = await service.refreshContactCache('contact-tag');
+      expect(result.success).toBe(true);
+      const row = db
+        .prepare('SELECT tags, tag_count FROM contact_list_cache WHERE id = ?')
+        .get('contact-tag') as { tags: string; tag_count: number };
+      expect(JSON.parse(row.tags)).toEqual(['VIP']);
+      expect(row.tag_count).toBe(1);
+    });
   });
 });

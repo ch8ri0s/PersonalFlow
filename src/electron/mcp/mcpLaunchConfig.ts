@@ -27,7 +27,7 @@
  */
 
 import { app } from 'electron';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /** Compiled output of `tsconfig.mcp.json` (outDir `dist-mcp`, rootDir `src`). */
 const MCP_SERVER_RELATIVE_PATH = join('dist-mcp', 'mcp', 'server.js');
@@ -76,7 +76,13 @@ export function resolveMcpLaunchConfig(dbPath?: string): McpLaunchConfig {
   const packaged = app.isPackaged;
   const serverPath = resolveMcpServerPath();
 
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = {
+    // Activates MCP-only guards: refuse encryption-key writes, fail-fast
+    // instead of generating a new key, and keep diagnostic banners off
+    // stdout. scripts/start-mcp-server.cjs already sets this; Settings
+    // must too or the copy-paste mcp.json path is unprotected.
+    PERSONALFLOW_MCP: '1',
+  };
   if (packaged) {
     // Run the app's own binary as a Node runtime so the native SQLite module
     // (built for Electron's ABI) loads. See the module docblock.
@@ -84,6 +90,11 @@ export function resolveMcpLaunchConfig(dbPath?: string): McpLaunchConfig {
   }
   if (dbPath) {
     env.PERSONALFLOW_DB_PATH = dbPath;
+    // applicationPaths.encryptionKeyPath is join(userDataPath, 'encryption.key').
+    // PERSONALFLOW_DB_PATH only relocates the SQLite file; without this, MCP
+    // looks for the wrapping key under ~/.personalflow/data while the app
+    // stores it next to the real database.
+    env.ELECTRON_USER_DATA = dirname(dbPath);
   }
 
   return {

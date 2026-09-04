@@ -119,6 +119,10 @@ describe('Settings Database IPC Handlers', () => {
       expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_DB_PATH).toBe(
         '/mock/userData/database-dev.db'
       );
+      expect(parsed.mcpServers.personalflow.env.PERSONALFLOW_MCP).toBe('1');
+      expect(parsed.mcpServers.personalflow.env.ELECTRON_USER_DATA).toBe(
+        '/mock/userData'
+      );
       expect(result.success).toBe(true);
       expect(result.data.database_path).toBe('/mock/userData/database-dev.db');
       expect(result.data.file_size_bytes).toBe(1048576);

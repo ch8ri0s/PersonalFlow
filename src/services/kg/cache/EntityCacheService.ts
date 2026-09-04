@@ -175,12 +175,12 @@ export class EntityCacheService extends BaseDatabaseService {
         ),
         tags = (
           SELECT json_group_array(e.name) FROM relations r JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('tagged_with', 'has_tag')
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         ),
         tag_count = (
           SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('tagged_with', 'has_tag')
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         )
       WHERE id = ?

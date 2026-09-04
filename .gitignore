@@ -271,6 +271,10 @@ plans/
 # src/macos/ and tests/e2e-extension/ entries.
 .build/
 
+# Same shape for Xcode per-user state (window layout, scheme ordering): it
+# regenerates on open and differs per machine, so it never belongs in git.
+xcuserdata/
+
 # Office temp files
 ~$*.pptx
 ~$*.docx

@@ -34,7 +34,11 @@ import './stdioGuard.install';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
-import { loadToolGate, readMcpEnabled } from './consent';
+import {
+  loadToolGate,
+  readMcpEnabled,
+  setMcpWriterLockDbPath,
+} from './consent';
 import { installAuditLogging } from './audit';
 import type { ToolCategory, ToolGate } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
@@ -122,6 +126,13 @@ async function main(): Promise<void> {
   // Phase 1: Initialize services (headless — no Electron)
   console.error('PersonalFLOW MCP Server starting...');
   const services = await headlessInit(cliDbPath);
+  // AD-2: write/delete tools consult `{db}.writer.lock` via checkGate.
+  setMcpWriterLockDbPath(services.db.getDbPath());
+  if (!services.db.holdsWriterLock()) {
+    console.error(
+      'PersonalFLOW MCP: another process holds the database writer lock — serving read-only until PersonalFLOW is closed.'
+    );
+  }
 
   // Phase 1.5: Master gate — `mcp_enabled` (Settings → Integrations → AI
   // Agent Access). FAIL CLOSED: seeded default is disabled, and if the

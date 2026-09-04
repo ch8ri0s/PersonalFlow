@@ -1,11 +1,17 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import {
   loadToolGate,
   checkGate,
   CONSENT_SETTING_KEYS,
   CONSENT_DEFAULTS,
+  setMcpWriterLockDbPath,
+  WRITER_LOCK_DENIED_MESSAGE,
 } from '../../../src/mcp/consent';
+import { acquireElectronWriterLock } from '../../../src/database/dbWriterLock';
 
 function makeSettingsService(values: Record<string, unknown>) {
   return {
@@ -22,6 +28,11 @@ function makeSettingsService(values: Record<string, unknown>) {
 describe('MCP consent gate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setMcpWriterLockDbPath(null);
+  });
+
+  afterEach(() => {
+    setMcpWriterLockDbPath(null);
   });
 
   it('applies defaults when settings are missing (read/write on, delete off)', async () => {
@@ -109,5 +120,31 @@ describe('MCP consent gate', () => {
     expect(denied).not.toBeNull();
     expect(denied?.isError).toBe(true);
     expect(denied?.content[0].text).toContain('disabled in PersonalFLOW');
+  });
+
+  it('denies write/delete when Electron holds the writer lock', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-consent-lock-'));
+    const dbPath = path.join(dir, 'database.db');
+    fs.writeFileSync(dbPath, '');
+    try {
+      acquireElectronWriterLock(dbPath, {
+        pid: 4242,
+        now: () => 't',
+        isAlive: () => true,
+      });
+      setMcpWriterLockDbPath(dbPath);
+
+      const gate = await loadToolGate(makeSettingsService({}));
+      expect(gate.allows('read')).toBe(true);
+      expect(gate.allows('write')).toBe(false);
+      expect(gate.allows('delete')).toBe(false);
+
+      const denied = await checkGate(gate, 'write');
+      expect(denied?.isError).toBe(true);
+      expect(denied?.content[0].text).toBe(WRITER_LOCK_DENIED_MESSAGE);
+      expect(await checkGate(gate, 'read')).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

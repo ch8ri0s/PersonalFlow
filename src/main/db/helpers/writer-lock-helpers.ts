@@ -38,13 +38,12 @@ export function acquireDbWriterLock(
   return acquired;
 }
 
-/** Release only when this open() acquired the lock. Returns false after release. */
+/** Release only when this open() acquired the lock. */
 export function releaseDbWriterLock(
   dbPath: string,
   holder: WriterHolder,
   held: boolean
-): boolean {
-  if (!held) return false;
+): void {
+  if (!held) return;
   releaseWriterLock(dbPath, holder);
-  return false;
 }

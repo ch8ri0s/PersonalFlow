@@ -251,11 +251,8 @@ export class MainDatabaseService implements IDatabaseAccess {
     }
 
     if (this.writerLockHeld) {
-      this.writerLockHeld = releaseDbWriterLock(
-        this.dbPath,
-        this.writerHolder,
-        this.writerLockHeld
-      );
+      releaseDbWriterLock(this.dbPath, this.writerHolder, this.writerLockHeld);
+      this.writerLockHeld = false;
     }
 
     // Clean up encryption service

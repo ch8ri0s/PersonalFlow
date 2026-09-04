@@ -32,7 +32,7 @@ Multi-step modals MUST collect data through the step flow:
 
 ## Gates & testing
 
-- `npm run check:components` enforces component size limits in CI (wired into the `quality` job). The 500-line **file** limit is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the ~50 pre-existing oversized hook bodies, and CI fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
+- `npm run check:components` enforces component size limits in CI (wired into the `quality` job; ADR-0036). The 500-line **file** limit is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and CI fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
 - Component tests use the vitest `happy-dom` project; render via `render` from `src/utils/test-utils.tsx` (a `customRender` re-export) or `src/renderer/src/test-utils/render.tsx`. `@tests/helpers/renderWithProviders` does NOT exist.
 - Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
 

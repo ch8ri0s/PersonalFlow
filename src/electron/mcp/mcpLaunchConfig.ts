@@ -20,6 +20,8 @@
  * behaves as a Node runtime with Electron's ABI. `sqliteLoader.isElectron()`
  * already treats that variable as "in Electron" (`src/database/sqliteLoader.ts`),
  * so the correct native module is selected with no further work.
+ * Production packs MUST leave the `runAsNode` fuse enabled
+ * (`electron-builder.config.cjs`); otherwise Electron ignores this variable.
  *
  * In development the repo's `node_modules` are compiled for whatever the dev
  * loop last used, and `scripts/start-mcp-server.cjs` exists to reconcile that,

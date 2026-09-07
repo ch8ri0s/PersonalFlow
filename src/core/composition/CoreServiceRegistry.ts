@@ -220,7 +220,8 @@ export class CoreServiceRegistry {
       this._dbOwned = true;
     }
 
-    // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
+    // Optional busy_timeout when MCP opens while Electron holds the file
+    // (AD-2: MCP stays read-only; reads may still wait briefly on WAL).
     // Validated and floored already in bootstrap() before DB is opened.
     if (options.busyTimeout != null) {
       const timeout = Math.floor(Number(options.busyTimeout));

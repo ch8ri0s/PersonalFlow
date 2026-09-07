@@ -20,111 +20,34 @@ import {
   performEncryptionMigration,
 } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
-
-/**
- * LRU (Least Recently Used) Cache implementation for prepared statements
- * Provides automatic eviction of least recently used items when capacity is reached
- *
- * @template K - Key type (typically string for SQL queries)
- * @template V - Value type (typically prepared statements)
- */
-class LRUCache<K, V> {
-  private cache: Map<K, V>;
-  private maxSize: number;
-  private hits = 0;
-  private misses = 0;
-
-  constructor(maxSize: number = 500) {
-    this.cache = new Map();
-    this.maxSize = maxSize;
-  }
-
-  /**
-   * Get value from cache and mark as recently used
-   * @param key - Cache key
-   * @returns Cached value or undefined if not found
-   */
-  get(key: K): V | undefined {
-    const value = this.cache.get(key);
-    if (value !== undefined) {
-      // Move to end (most recently used)
-      this.cache.delete(key);
-      this.cache.set(key, value);
-      this.hits++;
-    } else {
-      this.misses++;
-    }
-    return value;
-  }
-
-  /**
-   * Set value in cache, evicting oldest if at capacity
-   * @param key - Cache key
-   * @param value - Value to cache
-   */
-  set(key: K, value: V): void {
-    // Remove if exists to update position
-    this.cache.delete(key);
-
-    // Evict oldest if at capacity
-    if (this.cache.size >= this.maxSize) {
-      const firstKey = this.cache.keys().next().value;
-      if (firstKey !== undefined) {
-        this.cache.delete(firstKey);
-      }
-    }
-
-    this.cache.set(key, value);
-  }
-
-  /**
-   * Clear all cached items
-   */
-  clear(): void {
-    this.cache.clear();
-    this.hits = 0;
-    this.misses = 0;
-  }
-
-  /**
-   * Get current cache size
-   */
-  get size(): number {
-    return this.cache.size;
-  }
-
-  /**
-   * Get cache statistics
-   */
-  getStats(): {
-    size: number;
-    maxSize: number;
-    hits: number;
-    misses: number;
-    hitRate: number;
-  } {
-    const total = this.hits + this.misses;
-    return {
-      size: this.cache.size,
-      maxSize: this.maxSize,
-      hits: this.hits,
-      misses: this.misses,
-      hitRate: total > 0 ? this.hits / total : 0,
-    };
-  }
-}
+import {
+  acquireDbWriterLock,
+  releaseDbWriterLock,
+  resolveWriterHolder,
+} from './helpers/writer-lock-helpers';
+import {
+  holdsWriterLock as lockFileHeldByUs,
+  type WriterHolder,
+} from '../../database/dbWriterLock';
+import { LRUCache } from './helpers/lruCache';
 
 export class MainDatabaseService implements IDatabaseAccess {
   private _db: BetterSqlite3.Database | null = null;
-  private dbPath: string;
+  private readonly dbPath: string;
   private transactionDepth = 0;
   private savepoints: string[] = [];
   private vectorSearchEnabled = false;
   private encryptionService: DatabaseEncryptionService | null = null;
-  private encryptionEnabled = false;
+  private readonly encryptionEnabled: boolean;
+  /** Set when this process acquired `{dbPath}.writer.lock` (AD-2). */
+  private writerLockHeld = false;
+  private readonly writerHolder: WriterHolder;
 
   // LRU cache for prepared statements (500 max size)
-  private statementCache = new LRUCache<string, BetterSqlite3.Statement>(500);
+  private readonly statementCache = new LRUCache<
+    string,
+    BetterSqlite3.Statement
+  >(500);
 
   // Query performance tracking
   private slowQueryThresholdMs = 100; // Log queries slower than 100ms
@@ -135,6 +58,10 @@ export class MainDatabaseService implements IDatabaseAccess {
 
     // Check if encryption should be enabled
     this.encryptionEnabled = DatabaseEncryptionService.isEncryptionEnabled();
+
+    // MCP sets PERSONALFLOW_MCP=1; Electron never does. Same MainDatabaseService
+    // boots both paths — holder is derived from env so AD-2 stays in one place.
+    this.writerHolder = resolveWriterHolder();
   }
 
   /**
@@ -154,18 +81,37 @@ export class MainDatabaseService implements IDatabaseAccess {
       this.initializeDatabase();
       this.applyEncryptionPragmas();
       this.applyStandardPragmas();
+      this.writerLockHeld = acquireDbWriterLock(this.dbPath, this.writerHolder);
       this.vectorSearchEnabled = loadVectorExtension(this._db!);
 
       logger.info('Database initialized successfully', {
         path: this.dbPath,
         vectorSearchEnabled: this.vectorSearchEnabled,
+        writerLockHeld: this.writerLockHeld,
+        writerHolder: this.writerHolder,
       });
 
-      await this.runMigrations();
+      // Migrations mutate schema — skip when MCP is read-only under Electron.
+      if (this.writerLockHeld) {
+        await this.runMigrations();
+      } else {
+        logger.info(
+          'Skipping migrations — another process holds the writer lock (AD-2)'
+        );
+      }
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
       throw error;
     }
+  }
+
+  /** Whether this process currently owns `{dbPath}.writer.lock` (re-reads file). */
+  holdsWriterLock(): boolean {
+    return lockFileHeldByUs(this.dbPath, this.writerHolder);
+  }
+
+  getDbPath(): string {
+    return this.dbPath;
   }
 
   /**
@@ -302,6 +248,11 @@ export class MainDatabaseService implements IDatabaseAccess {
       this._db.close();
       this._db = null;
       logger.info('Database closed');
+    }
+
+    if (this.writerLockHeld) {
+      releaseDbWriterLock(this.dbPath, this.writerHolder, this.writerLockHeld);
+      this.writerLockHeld = false;
     }
 
     // Clean up encryption service

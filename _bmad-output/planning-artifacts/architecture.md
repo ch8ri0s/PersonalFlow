@@ -79,7 +79,7 @@ flowchart TB
 
 - **Binds:** Electron main, MCP headless, macOS extensions, Chrome extension, Swift helpers
 - **Prevents:** two processes opening the same encrypted SQLite file as writers; App Intents or the extension opening the DB directly
-- **Rule:** Only one process at a time may hold the writer connection. Electron main is the writer while the app runs. App Intents, Spotlight, and the Chrome extension never open SQLite. When Electron is down, the broker may queue; it must not open the DB. MCP headless (`McpAdapter` over `CoreServiceRegistry`) is a separate process that can open the file — do not run it as a writer against a file Electron already holds.
+- **Rule:** Only one process at a time may hold the writer connection. Electron main is the writer while the app runs. App Intents, Spotlight, and the Chrome extension never open SQLite. When Electron is down, the broker may queue; it must not open the DB. MCP headless (`McpAdapter` over `CoreServiceRegistry`) is a separate process that can open the file — do not run it as a writer against a file Electron already holds. Enforcement: `{dbPath}.writer.lock` (`src/database/dbWriterLock.ts`); Electron always acquires (steals live MCP); MCP acquires only when free and denies write/delete tools otherwise.
 
 ### AD-3 — Renderer is unprivileged [ADOPTED]
 

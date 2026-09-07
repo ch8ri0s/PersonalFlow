@@ -3,10 +3,10 @@
  * Unit tests — GAP #11 Story 6-4 privacy-consent gate on
  * `AppleContactsSyncService` (main-process enforcement).
  *
- * The service builds its OWN `ConsentService` over the injected db/entity
- * stack, so these tests drive the gate through a FAKE entity service whose
- * `queryEntities` returns controllable persisted Consent entities — the REAL
- * `ConsentService.getConsent` read path runs, only the storage seam is faked.
+ * The test composition root builds `ConsentService` over a fake entity
+ * service whose `queryEntities` returns controllable Consent entities — the
+ * real `ConsentService.getConsent` read path runs, only the storage seam is
+ * faked.
  *
  * Pinned semantics:
  * - an explicitly revoked consent (granted=false + revoked_at) rejects every
@@ -20,6 +20,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { AppleContactsSyncService } from '../../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentService';
 import { PRIVACY_CONSENT_REVOKED_ERROR } from '../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 import { MockPlatformChecker } from '../../../../../src/utils/PlatformChecker';
 
@@ -81,7 +82,8 @@ function makeService(): {
     {} as any, // relationshipService — not reached behind the gate
     {} as any, // searchService — not reached behind the gate
     {} as any, // transactionManager — not reached behind the gate
-    new MockPlatformChecker('darwin')
+    new MockPlatformChecker('darwin'),
+    new ConsentService(db, entityService)
   );
 
   // Write-back eligibility toggle ON — proves the privacy gate rejects even

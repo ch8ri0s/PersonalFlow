@@ -23,6 +23,8 @@ import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
 import { ChatMessageRepository } from './ChatMessageRepository';
+import { SyncConflictRepository } from './SyncConflictRepository';
+import { SyncStatusRepository } from './SyncStatusRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
@@ -236,6 +238,20 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'chatMessage',
       () => new ChatMessageRepository(this.db)
+    );
+  }
+
+  getSyncConflictRepository(): SyncConflictRepository {
+    return this.lazyHandlerRepo(
+      'syncConflict',
+      () => new SyncConflictRepository(this.db)
+    );
+  }
+
+  getSyncStatusRepository(): SyncStatusRepository {
+    return this.lazyHandlerRepo(
+      'syncStatus',
+      () => new SyncStatusRepository(this.db)
     );
   }
 

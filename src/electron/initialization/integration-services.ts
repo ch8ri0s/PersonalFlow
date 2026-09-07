@@ -37,6 +37,7 @@ import type {
   PluginContext,
   CaptureReconciliationAccess,
 } from '../../plugins/core/types';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
 import {
   reconcileCapture,
@@ -81,6 +82,7 @@ export async function initializeIntegrationServices(
     transactionManager: TransactionManager;
     suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
+    consentService: ConsentService;
   }
 ): Promise<{
   opikService: OpikService;
@@ -98,6 +100,7 @@ export async function initializeIntegrationServices(
     transactionManager,
     suggestionRepository,
     activityRegistryService,
+    consentService,
   } = dependencies;
 
   // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
@@ -151,6 +154,7 @@ export async function initializeIntegrationServices(
       suggestionRepository,
       activityRegistryService,
       auditLogService,
+      consentService,
       db,
       pluginRegistry,
     })
@@ -225,6 +229,7 @@ function buildElectronContext(
     auditLogService:
       | import('../../services/kg/privacy/AuditLogService').AuditLogService
       | null;
+    consentService: ConsentService;
     db: IDatabaseAccess;
     pluginRegistry: PluginRegistry;
   }
@@ -244,6 +249,7 @@ function buildElectronContext(
     settingsService: deps.kgSettingsService,
     suggestionRepository: deps.suggestionRepository,
     auditLogService: deps.auditLogService,
+    consentService: deps.consentService,
     activityRegistryService: deps.activityRegistryService,
     db: deps.db as any,
     connectorRegistry,

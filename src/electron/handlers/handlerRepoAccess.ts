@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
-import type { Services } from '../../types/serviceManager';
+import type { HandlerRepoServices } from './handler-repo-services.types';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
-import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
-import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
+import { SyncConflictRepository } from '../../repositories/SyncConflictRepository';
+import { SyncStatusRepository } from '../../repositories/SyncStatusRepository';
 
 const syncReposByDb = new WeakMap<
   IDatabaseAccess,
@@ -15,7 +15,7 @@ const syncReposByDb = new WeakMap<
  * construct when tests (or boot) supply only `db`.
  */
 export function handlerRepo<T>(
-  services: Services,
+  services: HandlerRepoServices,
   fromManager: (rm: RepositoryManager) => T,
   fromDb: (db: IDatabaseAccess) => T
 ): T | null {
@@ -40,13 +40,21 @@ function syncReposFor(db: IDatabaseAccess): {
 }
 
 export function getSyncConflictRepository(
-  services: Services
+  services: HandlerRepoServices
 ): SyncConflictRepository | null {
-  return services.db ? syncReposFor(services.db).conflict : null;
+  return handlerRepo(
+    services,
+    (rm) => rm.getSyncConflictRepository(),
+    (db) => syncReposFor(db).conflict
+  );
 }
 
 export function getSyncStatusRepository(
-  services: Services
+  services: HandlerRepoServices
 ): SyncStatusRepository | null {
-  return services.db ? syncReposFor(services.db).status : null;
+  return handlerRepo(
+    services,
+    (rm) => rm.getSyncStatusRepository(),
+    (db) => syncReposFor(db).status
+  );
 }

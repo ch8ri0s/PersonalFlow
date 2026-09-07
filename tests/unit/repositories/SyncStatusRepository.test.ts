@@ -14,11 +14,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
-import { SyncStatusRepository } from '../../../../../src/services/kg/sync/SyncStatusRepository';
-import { up as upSyncStatus } from '../../../../../src/database/migrations/20260712000000-sync-status';
-import { up as upQuarantine } from '../../../../../src/database/migrations/20260719000000-add-sync-status-quarantine';
-import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
-import type { SyncStatusRow } from '../../../../../src/services/kg/sync/SyncConnector.types';
+import { SyncStatusRepository } from '../../../src/repositories/SyncStatusRepository';
+import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
+import { up as upQuarantine } from '../../../src/database/migrations/20260719000000-add-sync-status-quarantine';
+import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import type { SyncStatusRow } from '../../../src/services/kg/sync/SyncConnector.types';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {

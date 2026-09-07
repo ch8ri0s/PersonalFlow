@@ -142,7 +142,8 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       relationshipService,
       searchService,
       transactionManager,
-      new MockPlatformChecker('darwin')
+      new MockPlatformChecker('darwin'),
+      makeConsentService()
     );
     (syncService as any).generateId = () => randomUUID();
     await syncService.initialize();

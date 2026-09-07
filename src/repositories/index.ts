@@ -44,3 +44,5 @@ export {
 
 // Manager
 export { RepositoryManager } from './RepositoryManager';
+export { SyncConflictRepository } from './SyncConflictRepository';
+export { SyncStatusRepository } from './SyncStatusRepository';

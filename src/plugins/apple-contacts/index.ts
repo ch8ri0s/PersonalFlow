@@ -129,7 +129,8 @@ export class AppleContactsPlugin implements Plugin {
       ctx.relationshipService as any,
       ctx.searchService as any,
       ctx.transactionManager,
-      new PlatformChecker()
+      new PlatformChecker(),
+      ctx.consentService
     );
     this._appleSyncService.setSettingsService(ctx.settingsService);
     this._appleSyncService.setWriteBackRepo(writeBackQueueRepo);

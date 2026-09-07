@@ -26,17 +26,17 @@ export const useGmailSuggestions = (): UseGmailSuggestionsReturn => {
   });
 
   /**
-   * Track analytics events safely
+   * Track analytics events safely (fire-and-forget; swallow IPC failures)
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
-    try {
-      analyticsClient.track({
+    void analyticsClient
+      .track({
         event: eventName,
         properties: data,
+      })
+      .catch((error) => {
+        logger.warn('Analytics tracking failed:', { error });
       });
-    } catch (error) {
-      logger.warn('Analytics tracking failed:', { error });
-    }
   }, []);
 
   /**

@@ -254,6 +254,12 @@ describe('RepositoryManager', () => {
       expect(manager.getChatMessageRepository()).toBe(
         manager.getChatMessageRepository()
       );
+      expect(manager.getSyncConflictRepository()).toBe(
+        manager.getSyncConflictRepository()
+      );
+      expect(manager.getSyncStatusRepository()).toBe(
+        manager.getSyncStatusRepository()
+      );
     });
 
     it('should throw when getting handler repositories before initialization', () => {

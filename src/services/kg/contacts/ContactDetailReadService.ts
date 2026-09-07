@@ -8,8 +8,8 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { ServiceResultBuilder } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg';
 import { isContact } from '../entityType';
-import type { ContactDetailReadDeps } from './ContactDetailRead.types';
 import type {
+  ContactDetailReadDeps,
   ContactDetailReadParams,
   ContactNote,
   Employment,

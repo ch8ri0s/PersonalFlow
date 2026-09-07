@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { IPCHandlerFactory } from './ipcHandlerFactory';
-import { Services } from '../../types/serviceManager';
+import type { HandlerGroupServices } from './handler-group-services.types';
 import { logger } from '../../utils/logger';
 import {
   handlerRepo,
@@ -31,11 +31,11 @@ import {
 } from './migrated/mergeFieldSelectionHandlers';
 import { registerExtensionIntentHandlers } from './migrated/kg-extension-intent';
 
-export function registerAndLog(
+export function registerAndLog<TServices>(
   name: string,
   factory: IPCHandlerFactory,
-  registerFn: (factory: IPCHandlerFactory, services: Services) => void,
-  services: Services
+  registerFn: (factory: IPCHandlerFactory, services: TServices) => void,
+  services: TServices
 ): void {
   const beforeCount = factory.getMetrics().totalHandlers;
   registerFn(factory, services);
@@ -45,7 +45,7 @@ export function registerAndLog(
 
 export function registerMacosExtensionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: HandlerGroupServices
 ): void {
   const observationRepository = handlerRepo(
     services,
@@ -67,7 +67,7 @@ export function registerMacosExtensionHandlers(
 
 export function registerEmailTagAndProvenanceHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: HandlerGroupServices
 ): void {
   const sharedContactInteractionRepo = handlerRepo(
     services,
@@ -134,7 +134,7 @@ export function registerEmailTagAndProvenanceHandlers(
 
 export function registerSyncConflictHandlerGroup(
   factory: IPCHandlerFactory,
-  services: Services
+  services: HandlerGroupServices
 ): void {
   const before = factory.getMetrics().totalHandlers;
   const db = services.db;
@@ -176,7 +176,7 @@ export function registerSyncConflictHandlerGroup(
 
 export function registerPrivacyAndExportHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: HandlerGroupServices
 ): void {
   registerAndLog(
     'Privacy handlers',

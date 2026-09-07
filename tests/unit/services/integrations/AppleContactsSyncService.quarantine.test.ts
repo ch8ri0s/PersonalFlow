@@ -8,6 +8,7 @@
  * SQL-shaped mock db, rather than mocking the repositories themselves --
  * proves the composition, not just that a method was called.
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import { APPLE_SYNC_ENGINE_TOKEN_KEY } from '../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
@@ -97,7 +98,9 @@ function createService(rows: SyncStatusRow[]) {
     { getEntity: vi.fn() } as any,
     {} as any,
     {} as any,
-    {} as any
+    {} as any,
+    undefined,
+    neverGrantedConsent
   );
   svc.setSettingsService(settings as any);
   return { svc, db, settings };

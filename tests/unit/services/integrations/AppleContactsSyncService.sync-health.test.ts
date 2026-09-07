@@ -18,6 +18,7 @@
  * The native bridge is mocked at module level; getSyncHealth never touches
  * it.
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 vi.unmock('better-sqlite3');
@@ -93,7 +94,8 @@ function makeService(db: IDatabaseAccess): AppleContactsSyncService {
     {} as any, // relationshipService
     {} as any, // searchService
     { executeWithRetry: vi.fn() } as any, // transactionManager
-    { isDarwin: () => true, getPlatform: () => 'darwin' } as any
+    { isDarwin: () => true, getPlatform: () => 'darwin' } as any,
+    neverGrantedConsent
   );
 }
 

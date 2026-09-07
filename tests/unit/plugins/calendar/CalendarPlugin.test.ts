@@ -177,6 +177,7 @@ function createMockElectronContext(opts: MockCtxOptions = {}): PluginContext {
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: dbNull ? null : ({} as any),
     connectorRegistry: { register: vi.fn(), unregister: vi.fn() } as any,
@@ -311,9 +312,8 @@ describe('CalendarPlugin', () => {
       // A regression here silently kills calendar interaction recording (the
       // sync service treats a missing interactionRepo as "not wired" and
       // degrades without erroring), so the constructed dep is pinned.
-      const { ContactInteractionRepository } = await import(
-        '../../../../src/repositories/ContactInteractionRepository'
-      );
+      const { ContactInteractionRepository } =
+        await import('../../../../src/repositories/ContactInteractionRepository');
       const syncServiceArgs: unknown[][] = [];
       mocks.syncServiceImpl = (...args: unknown[]) => {
         syncServiceArgs.push(args);

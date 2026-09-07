@@ -24,6 +24,7 @@ import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactW
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { ContactHydrationService } from '../../src/services/kg/contacts/ContactHydrationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 import {
   EntityCRUDFacade,
   EntityCreateService,
@@ -119,7 +120,8 @@ describe('ContactWorkflowService.updateContact - contact method edits', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: new EntityRepository(dbService) }
     );
     const relationshipService = new RelationshipService(dbService);
     const searchService = new SearchService(dbService);

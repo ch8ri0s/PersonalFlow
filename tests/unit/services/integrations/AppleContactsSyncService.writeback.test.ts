@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type {
@@ -139,7 +140,9 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       mockEntityService,
       createMockRelationshipService(),
       createMockSearchService(),
-      createMockTransactionManager()
+      createMockTransactionManager(),
+      undefined,
+      neverGrantedConsent
     );
     service.setWriteBackRepo(mockWriteBackRepo);
     // The write-back consent gate (`macContacts.writeBackEnabled`) is now
@@ -351,7 +354,9 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockEntityService(),
         createMockRelationshipService(),
         createMockSearchService(),
-        createMockTransactionManager()
+        createMockTransactionManager(),
+        undefined,
+        neverGrantedConsent
       );
       // NOT setting writeBackRepo
 
@@ -490,7 +495,9 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         entityService,
         createMockRelationshipService(),
         createMockSearchService(),
-        createMockTransactionManager()
+        createMockTransactionManager(),
+        undefined,
+        neverGrantedConsent
       );
       svc.setWriteBackRepo(createMockWriteBackRepo());
       // Grant the reconciled write-back consent gate (Side A guarantee) so this
@@ -538,7 +545,9 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         entityService,
         createMockRelationshipService(),
         createMockSearchService(),
-        createMockTransactionManager()
+        createMockTransactionManager(),
+        undefined,
+        neverGrantedConsent
       );
       svc.setWriteBackRepo(createMockWriteBackRepo());
       // Grant the reconciled write-back consent gate (Side A guarantee) so this
@@ -589,7 +598,9 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockEntityService(),
         createMockRelationshipService(),
         createMockSearchService(),
-        createMockTransactionManager()
+        createMockTransactionManager(),
+        undefined,
+        neverGrantedConsent
       );
 
       const result = await svc.getWriteBackQueueStats();

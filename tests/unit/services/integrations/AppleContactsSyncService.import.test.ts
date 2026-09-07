@@ -4,6 +4,7 @@
  * Tests for AppleContactsSyncService import pipeline (Story 9-1)
  * Tests Tasks 1-4: syncFromApple(), batch processing, duplicate detection, company creation
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -168,7 +169,8 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       mocks.relationshipService as any,
       mocks.searchService as any,
       mocks.transactionManager as any,
-      mocks.platformChecker as any
+      mocks.platformChecker as any,
+      neverGrantedConsent
     );
   });
 

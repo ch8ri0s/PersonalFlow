@@ -9,10 +9,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
-import { SyncConflictRepository } from '../../../../../src/services/kg/sync/SyncConflictRepository';
-import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
-import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
-import type { ConflictOutcome } from '../../../../../src/services/kg/sync/SyncConnector.types';
+import { SyncConflictRepository } from '../../../src/repositories/SyncConflictRepository';
+import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
+import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import type { ConflictOutcome } from '../../../src/services/kg/sync/SyncConnector.types';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {

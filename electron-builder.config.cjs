@@ -268,11 +268,17 @@ const config = {
   compression: 'maximum',
 
   // Electron binary fuses — flipped after pack, before signing (electron-builder
-  // @electron/fuses integration). RunAsNode stays off because AD-14 inference
-  // uses utilityProcess, not ELECTRON_RUN_AS_NODE / child_process.fork.
-  // Cleared for NODE_ENV=development below so unsigned local packs stay debuggable.
+  // @electron/fuses integration). Cleared for NODE_ENV=development below so
+  // unsigned local packs stay debuggable.
+  //
+  // runAsNode MUST stay enabled: packaged MCP launch runs this binary with
+  // ELECTRON_RUN_AS_NODE=1 so better-sqlite3-multiple-ciphers (Electron ABI)
+  // can load. AD-14 inference uses utilityProcess and does not need this fuse;
+  // MCP still does (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse
+  // makes ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the
+  // GUI app instead of the MCP stdio server.
   electronFuses: {
-    runAsNode: false,
+    runAsNode: true,
     enableNodeCliInspectArguments: false,
     enableNodeOptionsEnvironmentVariable: false,
     enableEmbeddedAsarIntegrityValidation: true,

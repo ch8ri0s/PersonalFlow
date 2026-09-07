@@ -85,7 +85,7 @@ flowchart TB
 
 - **Binds:** every `BrowserWindow` and webview, including the LinkedIn tab
 - **Prevents:** `nodeIntegration`, disabled context isolation, unsandboxed remote content, raw `ipcRenderer` in React
-- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration. Packaged binaries flip `electronFuses` in `electron-builder.config.cjs` (`RunAsNode` / Node options / inspect off; embedded ASAR integrity + `OnlyLoadAppFromAsar` on). Unsigned `NODE_ENV=development` packs leave fuses unset so local debugging still works.
+- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration. Packaged binaries flip `electronFuses` in `electron-builder.config.cjs` (Node options / inspect off; embedded ASAR integrity + `OnlyLoadAppFromAsar` on). `RunAsNode` stays **on**: packaged MCP launch (`src/electron/mcp/mcpLaunchConfig.ts`) runs the app binary with `ELECTRON_RUN_AS_NODE=1` so the Electron-ABI SQLite module loads. AD-14 utilityProcess replaced in-process inference forks, not this MCP path. Unsigned `NODE_ENV=development` packs leave fuses unset so local debugging still works.
 
 ### AD-4 — IPC is factory-registered, Zod-validated, and allowlisted [ADOPTED]
 

@@ -37,6 +37,11 @@ const packageJson = require_('../../../package.json');
 const MCP_GLOB = 'dist-mcp/**/*';
 
 describe('MCP packaging', () => {
+  afterEach(() => {
+    mockApp.isPackaged = false;
+    mockApp.getAppPath.mockReturnValue('/repo');
+  });
+
   it('includes dist-mcp in the packaged files', () => {
     expect(builderConfig.files).toContain(MCP_GLOB);
   });
@@ -72,12 +77,28 @@ describe('MCP packaging', () => {
     // NODE_ENV=test is not "development", so production fuses are exported.
     // Unsigned (Dev) packs clear electronFuses in electron-builder.config.cjs.
     expect(builderConfig.electronFuses).toEqual({
-      runAsNode: false,
+      runAsNode: true,
       enableNodeCliInspectArguments: false,
       enableNodeOptionsEnvironmentVariable: false,
       enableEmbeddedAsarIntegrityValidation: true,
       onlyLoadAppFromAsar: true,
     });
+  });
+
+  it('keeps RunAsNode enabled while packaged MCP launch uses ELECTRON_RUN_AS_NODE', () => {
+    // Coupling guard: PR #844 turned the fuse off on the premise that AD-14
+    // utilityProcess replaced ELECTRON_RUN_AS_NODE. Packaged MCP still launches
+    // process.execPath with that env (see resolveMcpLaunchConfig). With the
+    // fuse off, Electron ignores the variable and the GUI app starts instead
+    // of the stdio server.
+    mockApp.isPackaged = true;
+    mockApp.getAppPath.mockReturnValue(
+      '/Applications/App.app/Resources/app.asar'
+    );
+
+    const config = resolveMcpLaunchConfig('/db/personalflow.db');
+    expect(config.env.ELECTRON_RUN_AS_NODE).toBe('1');
+    expect(builderConfig.electronFuses.runAsNode).toBe(true);
   });
 });
 

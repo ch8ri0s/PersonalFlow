@@ -35,6 +35,10 @@ export function registerDuplicateHandlers(
   factory: IPCHandlerFactory,
   services: DuplicateHandlerServices
 ): void {
+  const pinRepo = (): FieldPinRepository | null =>
+    services.fieldPinRepository ??
+    (services.db ? new FieldPinRepository(services.db) : null);
+
   // 1. FIND_ALL - Find all duplicates with detection
   factory.register({
     channel: 'duplicate:find-all',
@@ -567,7 +571,8 @@ export function registerDuplicateHandlers(
     schema: PinFieldRequestSchema,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params: PinFieldRequest) => {
-      if (!services.db) {
+      const repo = pinRepo();
+      if (!repo) {
         logger.error('Database not available for duplicate:pin-field');
         return {
           success: false,
@@ -577,11 +582,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        new FieldPinRepository(services.db).pin(
-          params.entity_id,
-          params.field,
-          params.value
-        );
+        repo.pin(params.entity_id, params.field, params.value);
 
         logger.debug('Pinned field', {
           entity_id: params.entity_id,
@@ -605,7 +606,8 @@ export function registerDuplicateHandlers(
     schema: UnpinFieldRequestSchema,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params: UnpinFieldRequest) => {
-      if (!services.db) {
+      const repo = pinRepo();
+      if (!repo) {
         logger.error('Database not available for duplicate:unpin-field');
         return {
           success: false,
@@ -615,10 +617,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        new FieldPinRepository(services.db).unpin(
-          params.entity_id,
-          params.field
-        );
+        repo.unpin(params.entity_id, params.field);
 
         logger.debug('Unpinned field', {
           entity_id: params.entity_id,

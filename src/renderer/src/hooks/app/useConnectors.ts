@@ -8,7 +8,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
-import { connectorClient } from '../../ipc/clients';
+import { connectorClient, pluginDisconnectClient } from '../../ipc/clients';
 
 export interface ConnectorMetadata {
   name: string;
@@ -345,9 +345,7 @@ export const useConnectors = (): UseConnectorsReturn => {
             integrationId: status.integrationId,
           });
         } else {
-          // Plugin-owned channels (gmail:disconnect, …) are not on connectorClient.
-          // eslint-disable-next-line no-restricted-syntax -- plugin disconnect is not a connector:* channel
-          result = await window.kg.invoke(`${connectorName}:disconnect`, {});
+          result = await pluginDisconnectClient(connectorName).disconnect();
         }
 
         if (result?.success) {

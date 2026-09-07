@@ -386,3 +386,18 @@ export interface AppOperations {
   /** Get current network connectivity status */
   getNetworkStatus: () => Promise<ServiceResult<unknown>>;
 }
+
+/**
+ * Renderer change-feed bookkeeping (kg:subscribe / kg:unsubscribe).
+ * Main process is a no-op acknowledgement; filtering is client-side.
+ */
+export interface KgChangeOperations {
+  subscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  unsubscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
+}

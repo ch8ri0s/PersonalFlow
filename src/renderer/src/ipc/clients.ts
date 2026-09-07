@@ -90,6 +90,7 @@ import type {
   ExportOperations,
   ConnectorOperations,
   AppOperations,
+  KgChangeOperations,
 } from './operations/miscOperations';
 import type { AppleSyncOperations } from './operations/appleSyncOperations';
 import type {
@@ -826,6 +827,25 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
   'linkedin',
   integrationConfig
 );
+
+/**
+ * kg:subscribe / kg:unsubscribe — UnifiedData change-feed bookkeeping.
+ */
+export const kgChangeClient = createIPCClient<KgChangeOperations>(
+  'kg',
+  integrationConfig
+);
+
+interface PluginDisconnectOps {
+  disconnect: () => Promise<ServiceResult<void>>;
+}
+
+/** Plugin-owned `*:disconnect` channels (gmail, linkedin, macContacts, …). */
+export function pluginDisconnectClient(
+  pluginName: string
+): PluginDisconnectOps {
+  return createIPCClient<PluginDisconnectOps>(pluginName, integrationConfig);
+}
 
 // =============================================================================
 // Event Clients (push events from main process)

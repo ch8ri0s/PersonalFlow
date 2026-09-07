@@ -220,7 +220,17 @@ function registerIntegrationHandlers(
   registerAndLog(
     'Duplicate handlers',
     factory,
-    registerDuplicateHandlers,
+    (f, s) =>
+      registerDuplicateHandlers(f, {
+        duplicatesFacade: s.duplicatesFacade,
+        kgEntityService: s.kgEntityService,
+        db: s.db,
+        fieldPinRepository: handlerRepo(
+          s,
+          (rm) => rm.getFieldPinRepository(),
+          (db) => new FieldPinRepository(db)
+        ),
+      }),
     services
   );
   registerAndLog('Merge handlers', factory, registerMergeHandlers, services);

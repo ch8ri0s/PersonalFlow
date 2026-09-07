@@ -22,6 +22,7 @@ import { FieldPinRepository } from './FieldPinRepository';
 import { ContactInteractionRepository } from './ContactInteractionRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
+import { ChatMessageRepository } from './ChatMessageRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
@@ -228,6 +229,13 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'duplicateGroup',
       () => new DuplicateGroupRepository(this.db)
+    );
+  }
+
+  getChatMessageRepository(): ChatMessageRepository {
+    return this.lazyHandlerRepo(
+      'chatMessage',
+      () => new ChatMessageRepository(this.db)
     );
   }
 

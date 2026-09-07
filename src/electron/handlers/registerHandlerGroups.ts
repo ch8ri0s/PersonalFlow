@@ -2,7 +2,11 @@
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
-import { handlerRepo } from './handlerRepoAccess';
+import {
+  handlerRepo,
+  getSyncConflictRepository,
+  getSyncStatusRepository,
+} from './handlerRepoAccess';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
@@ -11,8 +15,6 @@ import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRep
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
 import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
-import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
-import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
 import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
@@ -137,29 +139,34 @@ export function registerSyncConflictHandlerGroup(
   const before = factory.getMetrics().totalHandlers;
   const db = services.db;
   if (db) {
-    const syncConflictRepo = new SyncConflictRepository(db);
-    const sourceRecordRepo =
-      handlerRepo(
-        services,
-        (rm) => rm.getContactSourceRecordRepository(),
-        (d) => new ContactSourceRecordRepository(d)
-      ) ?? new ContactSourceRecordRepository(db);
-    const observationRepo =
-      handlerRepo(
-        services,
-        (rm) => rm.getObservationRepository(),
-        (d) => new ObservationRepository(d)
-      ) ?? new ObservationRepository(db);
-    registerSyncConflictHandlers(factory, {
-      syncConflictRepository: syncConflictRepo,
-      conflictResolutionService: new ConflictResolutionService({
-        conflictRepo: syncConflictRepo,
-        statusRepo: new SyncStatusRepository(db),
-        sourceRecordRepo,
-        observationRepo,
-        db,
-      }),
-    });
+    const syncConflictRepo = getSyncConflictRepository(services);
+    const syncStatusRepo = getSyncStatusRepository(services);
+    if (!syncConflictRepo || !syncStatusRepo) {
+      registerSyncConflictHandlers(factory, {});
+    } else {
+      const sourceRecordRepo =
+        handlerRepo(
+          services,
+          (rm) => rm.getContactSourceRecordRepository(),
+          (d) => new ContactSourceRecordRepository(d)
+        ) ?? new ContactSourceRecordRepository(db);
+      const observationRepo =
+        handlerRepo(
+          services,
+          (rm) => rm.getObservationRepository(),
+          (d) => new ObservationRepository(d)
+        ) ?? new ObservationRepository(db);
+      registerSyncConflictHandlers(factory, {
+        syncConflictRepository: syncConflictRepo,
+        conflictResolutionService: new ConflictResolutionService({
+          conflictRepo: syncConflictRepo,
+          statusRepo: syncStatusRepo,
+          sourceRecordRepo,
+          observationRepo,
+          db,
+        }),
+      });
+    }
   } else {
     registerSyncConflictHandlers(factory, {});
   }

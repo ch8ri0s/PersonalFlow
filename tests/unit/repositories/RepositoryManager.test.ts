@@ -251,6 +251,9 @@ describe('RepositoryManager', () => {
       expect(manager.getDuplicateGroupRepository()).toBe(
         manager.getDuplicateGroupRepository()
       );
+      expect(manager.getChatMessageRepository()).toBe(
+        manager.getChatMessageRepository()
+      );
     });
 
     it('should throw when getting handler repositories before initialization', () => {

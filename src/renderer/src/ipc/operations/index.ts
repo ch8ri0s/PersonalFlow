@@ -110,4 +110,5 @@ export type {
   ExportOperations,
   ConnectorOperations,
   AppOperations,
+  KgChangeOperations,
 } from './miscOperations';

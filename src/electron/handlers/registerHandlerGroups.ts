@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { IPCHandlerFactory } from './ipcHandlerFactory';
+import { Services } from '../../types/serviceManager';
+import { logger } from '../../utils/logger';
+import { handlerRepo } from './handlerRepoAccess';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
+import { JobChangeHintSuppressionRepository } from '../../repositories/JobChangeHintSuppressionRepository';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
+import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
+import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
+import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
+import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
+import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
+import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
+import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
+import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
+import {
+  registerPrivacyHandlers,
+  getSharedAuditLogService,
+} from './migrated/privacyHandlers';
+import { registerExportHandlers } from './migrated/exportHandlers';
+import {
+  registerMergeFieldSelectionHandlers,
+  type MergeFieldSelectionHandlerDependencies,
+} from './migrated/mergeFieldSelectionHandlers';
+import { registerExtensionIntentHandlers } from './migrated/kg-extension-intent';
+
+export function registerAndLog(
+  name: string,
+  factory: IPCHandlerFactory,
+  registerFn: (factory: IPCHandlerFactory, services: Services) => void,
+  services: Services
+): void {
+  const beforeCount = factory.getMetrics().totalHandlers;
+  registerFn(factory, services);
+  const handlerCount = factory.getMetrics().totalHandlers - beforeCount;
+  logger.info(`  ✓ ${name}: ${handlerCount} channels registered`);
+}
+
+export function registerMacosExtensionHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  const observationRepository = handlerRepo(
+    services,
+    (rm) => rm.getObservationRepository(),
+    (db) => new ObservationRepository(db)
+  );
+  registerAndLog(
+    'macOS extension intent handlers',
+    factory,
+    (f, s) =>
+      registerExtensionIntentHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        observationRepository,
+      }),
+    services
+  );
+}
+
+export function registerEmailTagAndProvenanceHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  const sharedContactInteractionRepo = handlerRepo(
+    services,
+    (rm) => rm.getContactInteractionRepository(),
+    (db) => new ContactInteractionRepository(db)
+  );
+  const jobChangeSuppressionRepo = handlerRepo(
+    services,
+    (rm) => rm.getJobChangeHintSuppressionRepository(),
+    (db) => new JobChangeHintSuppressionRepository(db)
+  );
+  const jobChangeHintService =
+    services.db && services.suggestionRepository && jobChangeSuppressionRepo
+      ? new JobChangeHintService({
+          contextReader: new KgJobChangeContextReader(services.db),
+          suggestionRepo: services.suggestionRepository,
+          suppression: jobChangeSuppressionRepo,
+        })
+      : null;
+  registerAndLog(
+    'Email/calendar tag workflow handlers',
+    factory,
+    (f, s) =>
+      registerEmailTagWorkflowHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        kgRelationshipService: s.kgRelationshipService,
+        suggestionRepository: s.suggestionRepository,
+        pluginRegistry: s.pluginRegistry,
+        contactInteractionRepository: sharedContactInteractionRepo,
+        jobChangeHintService,
+      }),
+    services
+  );
+
+  if (services.db) {
+    const fieldProvenanceRepo =
+      handlerRepo(
+        services,
+        (rm) => rm.getFieldProvenanceRepository(),
+        (db) => new FieldProvenanceRepository(db)
+      ) ?? new FieldProvenanceRepository(services.db);
+    registerProvenanceHandlers(factory, {
+      kgProvenanceService: {
+        getByEntity: async (entityId) => {
+          try {
+            return {
+              success: true,
+              data: fieldProvenanceRepo.getByEntity(entityId),
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            };
+          }
+        },
+      },
+    });
+  } else {
+    registerProvenanceHandlers(factory, {});
+  }
+}
+
+export function registerSyncConflictHandlerGroup(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  const before = factory.getMetrics().totalHandlers;
+  const db = services.db;
+  if (db) {
+    const syncConflictRepo = new SyncConflictRepository(db);
+    const sourceRecordRepo =
+      handlerRepo(
+        services,
+        (rm) => rm.getContactSourceRecordRepository(),
+        (d) => new ContactSourceRecordRepository(d)
+      ) ?? new ContactSourceRecordRepository(db);
+    const observationRepo =
+      handlerRepo(
+        services,
+        (rm) => rm.getObservationRepository(),
+        (d) => new ObservationRepository(d)
+      ) ?? new ObservationRepository(db);
+    registerSyncConflictHandlers(factory, {
+      syncConflictRepository: syncConflictRepo,
+      conflictResolutionService: new ConflictResolutionService({
+        conflictRepo: syncConflictRepo,
+        statusRepo: new SyncStatusRepository(db),
+        sourceRecordRepo,
+        observationRepo,
+        db,
+      }),
+    });
+  } else {
+    registerSyncConflictHandlers(factory, {});
+  }
+  const count = factory.getMetrics().totalHandlers - before;
+  logger.info(`  ✓ Sync conflict handlers: ${count} channels registered`);
+}
+
+export function registerPrivacyAndExportHandlers(
+  factory: IPCHandlerFactory,
+  services: Services
+): void {
+  registerAndLog(
+    'Privacy handlers',
+    factory,
+    registerPrivacyHandlers,
+    services
+  );
+  registerAndLog(
+    'Export handlers',
+    factory,
+    (f, s) => registerExportHandlers(f, s, getSharedAuditLogService()),
+    services
+  );
+
+  if (services.db) {
+    const mergeFieldSelectionDeps: MergeFieldSelectionHandlerDependencies = {
+      duplicateGroupRepo:
+        handlerRepo(
+          services,
+          (rm) => rm.getDuplicateGroupRepository(),
+          (db) => new DuplicateGroupRepository(db)
+        ) ?? new DuplicateGroupRepository(services.db),
+      mergeFieldSelectionService: new MergeFieldSelectionService(),
+    };
+    registerAndLog(
+      'Merge field selection handlers',
+      factory,
+      (f, s) =>
+        registerMergeFieldSelectionHandlers(f, s, mergeFieldSelectionDeps),
+      services
+    );
+  }
+}

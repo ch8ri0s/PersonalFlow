@@ -237,6 +237,29 @@ describe('RepositoryManager', () => {
 
       expect(entityRepo1).toBe(entityRepo2);
     });
+
+    it('should lazy-construct handler repositories as singletons', () => {
+      const first = manager.getObservationRepository();
+      const second = manager.getObservationRepository();
+      expect(first).toBe(second);
+      expect(manager.getContactSourceRecordRepository()).toBe(
+        manager.getContactSourceRecordRepository()
+      );
+      expect(manager.getFieldPinRepository()).toBe(
+        manager.getFieldPinRepository()
+      );
+      expect(manager.getDuplicateGroupRepository()).toBe(
+        manager.getDuplicateGroupRepository()
+      );
+    });
+
+    it('should throw when getting handler repositories before initialization', () => {
+      const uninitializedManager = new RepositoryManager(dbService);
+
+      expect(() => uninitializedManager.getObservationRepository()).toThrow(
+        'RepositoryManager not initialized'
+      );
+    });
   });
 
   describe('Performance Metrics', () => {

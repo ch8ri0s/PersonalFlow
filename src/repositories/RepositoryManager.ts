@@ -15,13 +15,21 @@ import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
 import { IVectorRepository } from './interfaces/IVectorRepository';
+import { ObservationRepository } from './ObservationRepository';
+import { ContactSourceRecordRepository } from './ContactSourceRecordRepository';
+import { FieldProvenanceRepository } from './FieldProvenanceRepository';
+import { FieldPinRepository } from './FieldPinRepository';
+import { ContactInteractionRepository } from './ContactInteractionRepository';
+import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
+import { DuplicateGroupRepository } from './DuplicateGroupRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
-  private db: IDatabaseAccess;
+  private readonly db: IDatabaseAccess;
   private entityRepository?: IEntityRepository;
   private relationRepository?: IRelationRepository;
   private vectorRepository?: IVectorRepository;
+  private readonly handlerRepos = new Map<string, unknown>();
   private initialized = false;
 
   constructor(db: IDatabaseAccess) {
@@ -174,6 +182,55 @@ export class RepositoryManager {
     return this.vectorRepository || null;
   }
 
+  getObservationRepository(): ObservationRepository {
+    return this.lazyHandlerRepo(
+      'observation',
+      () => new ObservationRepository(this.db)
+    );
+  }
+
+  getContactSourceRecordRepository(): ContactSourceRecordRepository {
+    return this.lazyHandlerRepo(
+      'contactSourceRecord',
+      () => new ContactSourceRecordRepository(this.db)
+    );
+  }
+
+  getFieldProvenanceRepository(): FieldProvenanceRepository {
+    return this.lazyHandlerRepo(
+      'fieldProvenance',
+      () => new FieldProvenanceRepository(this.db)
+    );
+  }
+
+  getFieldPinRepository(): FieldPinRepository {
+    return this.lazyHandlerRepo(
+      'fieldPin',
+      () => new FieldPinRepository(this.db)
+    );
+  }
+
+  getContactInteractionRepository(): ContactInteractionRepository {
+    return this.lazyHandlerRepo(
+      'contactInteraction',
+      () => new ContactInteractionRepository(this.db)
+    );
+  }
+
+  getJobChangeHintSuppressionRepository(): JobChangeHintSuppressionRepository {
+    return this.lazyHandlerRepo(
+      'jobChangeHintSuppression',
+      () => new JobChangeHintSuppressionRepository(this.db)
+    );
+  }
+
+  getDuplicateGroupRepository(): DuplicateGroupRepository {
+    return this.lazyHandlerRepo(
+      'duplicateGroup',
+      () => new DuplicateGroupRepository(this.db)
+    );
+  }
+
   /**
    * Get all performance metrics from repositories
    */
@@ -227,7 +284,19 @@ export class RepositoryManager {
     this.entityRepository = undefined;
     this.relationRepository = undefined;
     this.vectorRepository = undefined;
+    this.handlerRepos.clear();
     logger.info('RepositoryManager shutdown completed');
+  }
+
+  private lazyHandlerRepo<T>(key: string, factory: () => T): T {
+    this.ensureInitialized();
+    const existing = this.handlerRepos.get(key);
+    if (existing) {
+      return existing as T;
+    }
+    const created = factory();
+    this.handlerRepos.set(key, created);
+    return created;
   }
 
   /**

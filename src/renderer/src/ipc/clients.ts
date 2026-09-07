@@ -110,6 +110,16 @@ const defaultConfig: IPCClientConfig = {
 };
 
 /**
+ * Mixed-key IPC schemas (connector:*, macContacts:*, gmail:*, linkedin:*).
+ * Auto snake/camel transform would rewrite `integrationId` and fail Zod.
+ */
+const integrationConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
+};
+
+/**
  * Contact IPC Client
  *
  * Provides type-safe access to all contact operations.
@@ -714,7 +724,7 @@ export const exportClient = createIPCClient<ExportOperations>(
  */
 export const connectorClient = createIPCClient<ConnectorOperations>(
   'connector',
-  defaultConfig
+  integrationConfig
 );
 
 /**
@@ -765,18 +775,6 @@ export function createCustomDirectClient<TOperations extends object>(
     ...config,
   });
 }
-
-/**
- * Integration clients (Apple sync, Gmail, LinkedIn) use NO case transformation
- * because their backend strict-zod schemas mix snake_case and camelCase keys.
- * Auto-transforming would cause `.strict()` validation failures. Callers must
- * pass keys verbatim matching the handler schema.
- */
-const integrationConfig: IPCClientConfig = {
-  debug: process.env.NODE_ENV === 'development',
-  transformToSnakeCase: false,
-  transformToCamelCase: false,
-};
 
 /**
  * Apple Contacts Sync Client

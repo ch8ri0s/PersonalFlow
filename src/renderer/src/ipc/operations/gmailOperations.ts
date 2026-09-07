@@ -114,6 +114,7 @@ export interface GmailOperations {
   }) => Promise<ServiceResult<GmailContactSuggestion[]>>;
   rejectSuggestion: (params: {
     suggestionId: string;
+    reason?: string;
   }) => Promise<ServiceResult<void>>;
   getRecentEmails: (params?: {
     limit?: number;

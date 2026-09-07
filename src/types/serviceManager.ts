@@ -14,6 +14,7 @@ import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { IRelationshipInferenceService } from '../services/kg/relationship/RelationshipInferenceService.types';
 import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
 import type { PluginRegistry } from '../plugins/core/PluginRegistry';
+import type { RepositoryManager } from '../repositories/RepositoryManager';
 
 /**
  * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
@@ -23,6 +24,11 @@ import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 export interface Services {
   // Core Infrastructure
   db: IDatabaseAccess | null;
+  /**
+   * Optional composition root for handler-owned repositories.
+   * Absent in tests and partial bags — callers must fall back to `new` + `db`.
+   */
+  repositoryManager?: RepositoryManager | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT

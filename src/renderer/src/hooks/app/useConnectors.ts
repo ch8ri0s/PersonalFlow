@@ -8,6 +8,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
+import { connectorClient } from '../../ipc/clients';
 
 export interface ConnectorMetadata {
   name: string;
@@ -110,17 +111,15 @@ export const useConnectors = (): UseConnectorsReturn => {
   const loadConnectors = useCallback(async () => {
     try {
       logger.info('[useConnectors] Loading available connectors...');
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-      const result = await window.kg.invoke('connector:list', {});
+      const result = await connectorClient.list();
 
-      if (result.success && result.data) {
+      if (result.success && Array.isArray(result.data)) {
         logger.info('[useConnectors] Loaded connectors:', result.data);
-        setConnectors(result.data);
+        setConnectors(result.data as ConnectorMetadata[]);
       } else {
-        logger.error(
-          '[useConnectors] Failed to load connectors:',
-          result.error
-        );
+        logger.error('[useConnectors] Failed to load connectors:', {
+          error: result.error,
+        });
       }
     } catch (error) {
       logger.error('[useConnectors] Error loading connectors:', error as Error);
@@ -132,11 +131,10 @@ export const useConnectors = (): UseConnectorsReturn => {
    */
   const loadStats = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-      const result = await window.kg.invoke('connector:stats', {});
+      const result = await connectorClient.stats();
 
-      if (result.success && result.data) {
-        setStats(result.data);
+      if (result.success && result.data && typeof result.data === 'object') {
+        setStats(result.data as ConnectorStats);
       }
     } catch (error) {
       logger.error('[useConnectors] Error loading stats:', error as Error);
@@ -157,21 +155,36 @@ export const useConnectors = (): UseConnectorsReturn => {
           return;
         }
 
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-        const result = await window.kg.invoke('connector:is-authenticated', {
+        const result = await connectorClient['is-authenticated']({
           name: connectorName,
           integrationId,
         });
 
         if (result?.success) {
+          const payload = result.data as
+            | {
+                connected?: boolean;
+                email?: string;
+                lastSync?: string;
+              }
+            | boolean
+            | undefined;
+          const connected =
+            typeof payload === 'object' && payload !== null
+              ? Boolean(payload.connected)
+              : payload === true;
           const status: ConnectorStatus = {
             connectorName,
-            connected: result.data?.connected || result.data === true,
+            connected,
             integrationId,
-            userEmail: result.data?.email,
-            lastSync: result.data?.lastSync
-              ? new Date(result.data.lastSync)
-              : undefined,
+            userEmail:
+              typeof payload === 'object' && payload !== null
+                ? payload.email
+                : undefined,
+            lastSync:
+              typeof payload === 'object' && payload?.lastSync
+                ? new Date(payload.lastSync)
+                : undefined,
           };
 
           setStatuses((prev) => new Map(prev).set(connectorName, status));
@@ -191,13 +204,14 @@ export const useConnectors = (): UseConnectorsReturn => {
    */
   const loadAnalytics = useCallback(async (connectorName: string) => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-      const result = await window.kg.invoke('connector:get-analytics', {
+      const result = await connectorClient['get-analytics']({
         name: connectorName,
       });
 
       if (result.success && result.data) {
-        setAnalytics((prev) => new Map(prev).set(connectorName, result.data));
+        setAnalytics((prev) =>
+          new Map(prev).set(connectorName, result.data as ConnectorAnalytics)
+        );
       }
     } catch {
       logger.debug(
@@ -249,18 +263,20 @@ export const useConnectors = (): UseConnectorsReturn => {
           return updated;
         });
 
-        // Use unified connector API for all connectors
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-        const result = await window.kg.invoke('connector:authenticate', {
+        const result = await connectorClient.authenticate({
           name: connectorName,
-          credentials,
+          credentials: credentials ?? {},
         });
 
         if (result?.success) {
           logger.info(
             `[useConnectors] ${connectorName} connected successfully`
           );
-          await loadStatus(connectorName, result.data?.integration_id);
+          await loadStatus(
+            connectorName,
+            (result.data as { integration_id?: string } | undefined)
+              ?.integration_id
+          );
 
           toast.success(`${connectorName} connected`, {
             description: 'Your integration has been set up successfully',
@@ -324,14 +340,13 @@ export const useConnectors = (): UseConnectorsReturn => {
         let result;
 
         if (status?.integrationId) {
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-          result = await window.kg.invoke('connector:disconnect', {
+          result = await connectorClient.disconnect({
             name: connectorName,
             integrationId: status.integrationId,
           });
         } else {
-          // Use legacy handler
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+          // Plugin-owned channels (gmail:disconnect, …) are not on connectorClient.
+          // eslint-disable-next-line no-restricted-syntax -- plugin disconnect is not a connector:* channel
           result = await window.kg.invoke(`${connectorName}:disconnect`, {});
         }
 
@@ -376,13 +391,18 @@ export const useConnectors = (): UseConnectorsReturn => {
           return false;
         }
 
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients. Blocked: connectorClient uses transformToSnakeCase, but the connector:* Zod schemas require camelCase (integrationId), so routing through it today would fail validation.
-        const result = await window.kg.invoke('connector:test-connection', {
+        const result = await connectorClient['test-connection']({
           name: connectorName,
           integrationId: status.integrationId,
         });
 
-        return result.success && result.data?.healthy;
+        const healthy =
+          typeof result.data === 'object' &&
+          result.data !== null &&
+          'healthy' in result.data
+            ? Boolean((result.data as { healthy?: boolean }).healthy)
+            : false;
+        return result.success && healthy;
       } catch (error) {
         logger.error(
           `[useConnectors] Connection test failed for ${connectorName}:`,

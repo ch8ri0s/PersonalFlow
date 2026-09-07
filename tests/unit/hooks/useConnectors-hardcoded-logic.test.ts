@@ -92,17 +92,17 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
       // After fix, ALL connectors should use unified API:
       expect(window.kg.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'gmail',
-        credentials: undefined,
+        credentials: {},
       });
 
       expect(window.kg.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'linkedin',
-        credentials: undefined,
+        credentials: {},
       });
 
       expect(window.kg.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'salesforce',
-        credentials: undefined,
+        credentials: {},
       });
 
       // Should NOT call legacy hardcoded handlers
@@ -138,12 +138,12 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
       // After fix, should use unified connector API:
       expect(window.kg.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'gmail',
-        credentials: undefined,
+        credentials: {},
       });
 
       expect(window.kg.invoke).toHaveBeenCalledWith('connector:authenticate', {
         name: 'linkedin',
-        credentials: undefined,
+        credentials: {},
       });
 
       // Should NOT call legacy OAuth handlers
@@ -203,7 +203,7 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
           'connector:authenticate',
           {
             name,
-            credentials: undefined,
+            credentials: {},
           }
         );
       }
@@ -242,7 +242,7 @@ describe('useConnectors - Architecture: Hardcoded Logic Removal', () => {
           'connector:authenticate',
           {
             name,
-            credentials: undefined,
+            credentials: {},
           }
         );
       }

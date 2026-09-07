@@ -23,6 +23,14 @@ const mockFs = vi.hoisted(() => ({
   readdirSync: vi.fn().mockReturnValue([]),
   unlinkSync: vi.fn(),
   existsSync: vi.fn().mockReturnValue(true),
+  // AD-2 writer lock ({db}.writer.lock) — initialize() acquires before migrations
+  writeFileSync: vi.fn(),
+  renameSync: vi.fn(),
+  readFileSync: vi.fn(() => {
+    const err = new Error('ENOENT: no such file or directory');
+    (err as NodeJS.ErrnoException).code = 'ENOENT';
+    throw err;
+  }),
 }));
 
 const mockMigrator = vi.hoisted(() => ({

@@ -294,6 +294,7 @@ jobs:
           DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
           DIFF_COVERAGE_MIN: '80'
           DIFF_COVERAGE_ENFORCE: '1'
+          DIFF_COVERAGE_STRICT: '1' # Fail when changed src files are absent from unit lcov
       - name: Unit tests with coverage — full-suite fallback (fast verdict failed)
         if: steps.fast_gate.outcome == 'failure'
         run: npm run test:ci:unit -- --coverage --retry=2 || true
@@ -308,7 +309,7 @@ jobs:
           DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
           DIFF_COVERAGE_MIN: '80'
           DIFF_COVERAGE_ENFORCE: '1' # ADR-014 Phase 2: BLOCK PRs < 80% on new code
-
+          DIFF_COVERAGE_STRICT: '1'
   # --- PR-scoped mutation gate — "test the tests", OBSERVE phase ---
   # Runs Stryker only on changed files that fall inside the mutation
   # allowlist (stryker.config.json: dedup core, IPC transforms,

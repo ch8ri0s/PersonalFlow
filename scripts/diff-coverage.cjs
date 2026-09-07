@@ -159,6 +159,16 @@ function lcovHits() {
  * Decide pass/fail from aggregated patch stats.
  * Pure — unit-tested. totalExec===0 with unmeasured files must not look like 100%.
  */
+function computeOverallPercent(totalExec, totalCov, unmeasuredCount) {
+  if (totalExec > 0) {
+    return (totalCov / totalExec) * 100;
+  }
+  if (unmeasuredCount > 0) {
+    return 0;
+  }
+  return 100;
+}
+
 function evaluatePatchCoverage({
   totalExec,
   totalCov,
@@ -166,12 +176,7 @@ function evaluatePatchCoverage({
   min,
   strict,
 }) {
-  const overall =
-    totalExec > 0
-      ? (totalCov / totalExec) * 100
-      : unmeasuredCount > 0
-        ? 0
-        : 100;
+  const overall = computeOverallPercent(totalExec, totalCov, unmeasuredCount);
 
   const reasons = [];
   if (totalExec > 0 && overall + 1e-9 < min) {
@@ -189,8 +194,96 @@ function evaluatePatchCoverage({
   return { overall, failed: reasons.length > 0, reasons };
 }
 
+/** Score one file's changed lines against its lcov hit map. */
+function scoreFileAgainstLcov(lines, hitMap) {
+  let exec = 0;
+  let cov = 0;
+  const uncovered = [];
+  for (const ln of [...lines].sort((a, b) => a - b)) {
+    if (!hitMap.has(ln)) continue;
+    exec++;
+    if (hitMap.get(ln) > 0) cov++;
+    else uncovered.push(ln);
+  }
+  return { exec, cov, uncovered };
+}
+
+/** Aggregate patch rows + unmeasured list from changed lines ∩ lcov. */
+function aggregatePatchCoverage(changed, lcov) {
+  let totalExec = 0;
+  let totalCov = 0;
+  const rows = [];
+  const unmeasured = [];
+
+  for (const [file, lines] of [...changed].sort((a, b) =>
+    a[0].localeCompare(b[0])
+  )) {
+    const hitMap = lcov.get(file);
+    if (!hitMap) {
+      unmeasured.push(file);
+      continue;
+    }
+    const { exec, cov, uncovered } = scoreFileAgainstLcov(lines, hitMap);
+    if (exec > 0) {
+      totalExec += exec;
+      totalCov += cov;
+      rows.push({ file, exec, cov, pct: (cov / exec) * 100, uncovered });
+    }
+  }
+
+  return { totalExec, totalCov, rows, unmeasured };
+}
+
+function formatUncoveredSample(uncovered) {
+  if (!uncovered.length) return '';
+  const sample = uncovered.slice(0, 12).join(', ');
+  const more = uncovered.length > 12 ? ' …' : '';
+  return `\n        uncovered: ${sample}${more}`;
+}
+
+function printPatchReport(rows, unmeasured) {
+  console.log(`\nPatch coverage (new/changed lines vs ${BASE}) — min ${MIN}%\n`);
+  for (const r of rows) {
+    const tag = r.pct + 1e-9 >= MIN ? '✅' : '❌';
+    console.log(
+      `  ${tag} ${r.pct.toFixed(1).padStart(5)}%  ${r.file}  (${r.cov}/${r.exec})${formatUncoveredSample(r.uncovered)}`
+    );
+  }
+  for (const f of unmeasured) {
+    console.log(`  ⚠️  ----  ${f}  (not in unit lcov — integration/e2e only?)`);
+  }
+}
+
+function printFailureReasons(reasons, overall, unmeasuredCount) {
+  if (reasons.includes('below-min')) {
+    console.error(
+      `\n❌ diff-coverage: ${overall.toFixed(1)}% < ${MIN}% minimum on new code.`
+    );
+  }
+  if (reasons.includes('unmeasured')) {
+    console.error(
+      `\n❌ diff-coverage (strict): ${unmeasuredCount} changed in-scope file(s) absent from coverage.`
+    );
+    return;
+  }
+  if (reasons.includes('nothing-measurable')) {
+    console.error(
+      `\n❌ diff-coverage: ${unmeasuredCount} changed file(s) have no coverage data — not treating as 100%.`
+    );
+  }
+}
+
+function exitAfterFailure() {
+  if (ENFORCE) process.exit(1);
+  console.log(
+    '\n⚠️  diff-coverage: OBSERVE MODE — reporting only (set DIFF_COVERAGE_ENFORCE=1 to block).'
+  );
+  process.exit(0);
+}
+
 module.exports = {
   evaluatePatchCoverage,
+  computeOverallPercent,
   inScope,
   INCLUDE_RE,
   EXCLUDE_RE,
@@ -205,50 +298,11 @@ function main() {
     process.exit(0);
   }
 
-  const lcov = lcovHits();
-  let totalExec = 0;
-  let totalCov = 0;
-  const rows = [];
-  const unmeasured = [];
-
-  for (const [file, lines] of [...changed].sort((a, b) =>
-    a[0].localeCompare(b[0])
-  )) {
-    const hitMap = lcov.get(file);
-    if (!hitMap) {
-      unmeasured.push(file);
-      continue;
-    }
-    let exec = 0;
-    let cov = 0;
-    const uncovered = [];
-    for (const ln of [...lines].sort((a, b) => a - b)) {
-      if (hitMap.has(ln)) {
-        exec++;
-        if (hitMap.get(ln) > 0) cov++;
-        else uncovered.push(ln);
-      }
-    }
-    if (exec > 0) {
-      totalExec += exec;
-      totalCov += cov;
-      rows.push({ file, exec, cov, pct: (cov / exec) * 100, uncovered });
-    }
-  }
-
-  console.log(`\nPatch coverage (new/changed lines vs ${BASE}) — min ${MIN}%\n`);
-  for (const r of rows) {
-    const tag = r.pct + 1e-9 >= MIN ? '✅' : '❌';
-    let line = `  ${tag} ${r.pct.toFixed(1).padStart(5)}%  ${r.file}  (${r.cov}/${r.exec})`;
-    if (r.uncovered.length) {
-      const sample = r.uncovered.slice(0, 12).join(', ');
-      line += `\n        uncovered: ${sample}${r.uncovered.length > 12 ? ' …' : ''}`;
-    }
-    console.log(line);
-  }
-  for (const f of unmeasured) {
-    console.log(`  ⚠️  ----  ${f}  (not in unit lcov — integration/e2e only?)`);
-  }
+  const { totalExec, totalCov, rows, unmeasured } = aggregatePatchCoverage(
+    changed,
+    lcovHits()
+  );
+  printPatchReport(rows, unmeasured);
 
   const { overall, failed, reasons } = evaluatePatchCoverage({
     totalExec,
@@ -263,25 +317,8 @@ function main() {
   );
 
   if (failed) {
-    if (reasons.includes('below-min')) {
-      console.error(
-        `\n❌ diff-coverage: ${overall.toFixed(1)}% < ${MIN}% minimum on new code.`
-      );
-    }
-    if (reasons.includes('unmeasured')) {
-      console.error(
-        `\n❌ diff-coverage (strict): ${unmeasured.length} changed in-scope file(s) absent from coverage.`
-      );
-    } else if (reasons.includes('nothing-measurable')) {
-      console.error(
-        `\n❌ diff-coverage: ${unmeasured.length} changed file(s) have no coverage data — not treating as 100%.`
-      );
-    }
-    if (ENFORCE) process.exit(1);
-    console.log(
-      '\n⚠️  diff-coverage: OBSERVE MODE — reporting only (set DIFF_COVERAGE_ENFORCE=1 to block).'
-    );
-    process.exit(0);
+    printFailureReasons(reasons, overall, unmeasured.length);
+    exitAfterFailure();
   }
   console.log('\n✅ diff-coverage: new-code coverage gate passed.');
   process.exit(0);

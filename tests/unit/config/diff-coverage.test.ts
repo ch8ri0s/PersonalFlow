@@ -7,7 +7,10 @@ import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { evaluatePatchCoverage } = require('../../../scripts/diff-coverage.cjs');
+const {
+  evaluatePatchCoverage,
+  computeOverallPercent,
+} = require('../../../scripts/diff-coverage.cjs');
 
 describe('evaluatePatchCoverage', () => {
   it('passes when measurable coverage meets the minimum', () => {
@@ -71,5 +74,19 @@ describe('evaluatePatchCoverage', () => {
     expect(result.overall).toBe(100);
     expect(result.failed).toBe(true);
     expect(result.reasons).toContain('unmeasured');
+  });
+});
+
+describe('computeOverallPercent', () => {
+  it('uses coverage ratio when executable lines exist', () => {
+    expect(computeOverallPercent(4, 3, 0)).toBe(75);
+  });
+
+  it('returns 0 when nothing is measurable and files are unmeasured', () => {
+    expect(computeOverallPercent(0, 0, 1)).toBe(0);
+  });
+
+  it('returns 100 when nothing is measurable and nothing is unmeasured', () => {
+    expect(computeOverallPercent(0, 0, 0)).toBe(100);
   });
 });

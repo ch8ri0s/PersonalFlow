@@ -5,6 +5,7 @@ import { useTranslation } from '../../hooks';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { Button, Badge } from '../../ui';
 import { logger } from '../../utils/logger';
+import { gmailClient } from '../../ipc/clients';
 import RecentEmailsCard from './RecentEmailsCard';
 import UpcomingEventsCard from './UpcomingEventsCard';
 import type { EmailSnippet } from './RecentEmailsCard';
@@ -48,8 +49,7 @@ const GmailSyncPanel: React.FC = () => {
   const checkConnectionStatus = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:getStatus', {});
+      const response = await gmailClient.getStatus();
 
       if (response.success && response.data) {
         setConnectionStatus(response.data);
@@ -76,12 +76,11 @@ const GmailSyncPanel: React.FC = () => {
     setEmailsLoading(true);
     setEmailsError(null);
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('gmail:getRecentEmails', {
+      const result = await gmailClient.getRecentEmails({
         limit: PREVIEW_LIMIT,
       });
       if (result.success && result.data) {
-        setEmails(result.data);
+        setEmails(result.data as unknown as EmailSnippet[]);
       } else {
         setEmailsError(result.error || 'Failed to load emails');
         setEmails([]);
@@ -98,12 +97,11 @@ const GmailSyncPanel: React.FC = () => {
     setEventsLoading(true);
     setEventsError(null);
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('gmail:getUpcomingEvents', {
+      const result = await gmailClient.getUpcomingEvents({
         limit: PREVIEW_LIMIT,
       });
       if (result.success && result.data) {
-        setEvents(result.data);
+        setEvents(result.data as unknown as CalendarEventPreview[]);
       } else {
         setEventsError(result.error || 'Failed to load events');
         setEvents([]);
@@ -142,8 +140,7 @@ const GmailSyncPanel: React.FC = () => {
   const handleConnect = async () => {
     try {
       setIsConnecting(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:startOAuth', {});
+      const response = await gmailClient.startOAuth();
       if (response.success) {
         connectTimerRef.current = setTimeout(
           () => checkConnectionStatus(),
@@ -169,8 +166,7 @@ const GmailSyncPanel: React.FC = () => {
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('gmail:forceReloadCredentials', {});
+      await gmailClient.forceReloadCredentials();
       await checkConnectionStatus();
       await Promise.all([loadRecentEmails(), loadUpcomingEvents()]);
     } catch (error) {

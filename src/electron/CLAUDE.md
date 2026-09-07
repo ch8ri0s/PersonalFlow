@@ -10,12 +10,12 @@ Missing any step fails silently (channel unreachable or payload dropped):
    ⚠️ `/src/electron/contracts/` does NOT exist — older skills/docs citing it are wrong.
 2. **Handler** in `handlers/migrated/` — factory pattern, Zod-validate input at the boundary, return `ServiceResult`.
 3. **Register** via `registerAndLog()` in `handlers/registerHandlers.ts`.
-4. **Preload exposure — BOTH places**: the allowlist in `src/main/preload.ts` AND the matching channel module in `src/main/preload/` (one file per family: `entity.ts`, `merge.ts`, `duplicate.ts`, …). The preload module also owns the payload key transform — keys must be camelCase on the renderer side or they're dropped silently.
+4. **Preload + allowlist**: add the invoke prefix (or exact channel) **once** in `src/shared/ipcChannelAllowlist.ts`. Preload (`channels.ts`), `channelRegistry.ts`, and `securityConfig.channelWhitelist` all derive from that file. Also add the matching channel module in `src/main/preload/` (one file per family: `entity.ts`, `merge.ts`, `duplicate.ts`, …). The preload module owns the payload key transform — keys must be camelCase on the renderer side or they're dropped silently.
 5. **Update the handler-count assertion** in the registration test, or CI fails.
 
 Checker: `node scripts/validate-ipc-contracts.cjs`.
 
-## Channel prefixes (truth: enumerate `src/main/preload/`)
+## Channel prefixes (truth: `src/shared/ipcChannelAllowlist.ts`)
 
 | Family                                               | Prefix                             |
 | ---------------------------------------------------- | ---------------------------------- |
@@ -23,7 +23,9 @@ Checker: `node scripts/validate-ipc-contracts.cjs`.
 | duplicate, merge, gmail, linkedin                    | `<family>:*` — **no `kg:` prefix** |
 | LinkedIn tab control                                 | `kg:linkedin-tab:*`                |
 
-New channel family = three mirrors to keep in sync: handler registration, preload module, renderer IPC types (the renderer has TWO IPC type declaration files — type decls are documentation-only and don't enforce anything at runtime).
+New channel family: add the prefix **once** to `IPC_CHANNEL_PREFIXES` (do not add both `foo:` and `kg:foo:`). Then register the handler, expose it from a preload family module, and type it on `window.kg` in `src/renderer/src/types/window.d.ts` (plus `kg-api-*.d.ts`). Renderer type decls do not enforce anything at runtime.
+
+`relationship:` is a security exception: preload allows the prefix, but the handler whitelist is only `relationship:getEngagementSuggestions` (Story 55.2) — do not add `relationship:*`.
 
 ## Handler shape
 

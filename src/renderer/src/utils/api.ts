@@ -13,6 +13,7 @@ import { analyticsClient } from '../ipc/clients';
 export const api = {
   /**
    * Invoke an IPC method with arguments
+   * @deprecated Use typed clients in `src/renderer/src/ipc/clients.ts`.
    */
   invoke: (channel: string, ...args: any[]): Promise<any> => {
     // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md

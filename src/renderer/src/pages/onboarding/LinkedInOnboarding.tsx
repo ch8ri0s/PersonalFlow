@@ -16,6 +16,7 @@ import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
 import { useOpenLinkedInExtensionFolder } from '../../hooks/app/useOpenLinkedInExtensionFolder';
+import { systemClient } from '../../ipc/clients';
 
 /** Wizard step identifiers */
 type WizardStep = 'install' | 'connect' | 'capture';
@@ -92,8 +93,7 @@ export const LinkedInOnboarding: React.FC = () => {
 
   const handleOpenLinkedIn = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('system:openExternal', {
+      await systemClient.openExternal({
         url: 'https://www.linkedin.com',
       });
     } catch {

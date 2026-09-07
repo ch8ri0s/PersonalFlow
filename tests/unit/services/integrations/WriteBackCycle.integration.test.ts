@@ -20,6 +20,7 @@
  * tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts,
  * which covers those behaviors on the production (connector) path.
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { WriteBackQueueService } from '../../../../src/plugins/apple-contacts/services/WriteBackQueueService';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
@@ -277,7 +278,9 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       mockEntityService,
       createMockRelationshipService(),
       createMockSearchService(),
-      createMockTransactionManager()
+      createMockTransactionManager(),
+      undefined,
+      neverGrantedConsent
     );
     syncService.setWriteBackRepo(
       trackingRepo as unknown as WriteBackQueueRepository
@@ -354,5 +357,4 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       expect.objectContaining({ first_name: 'Jonathan' })
     );
   });
-
 });

@@ -23,6 +23,7 @@
 
 import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { FieldPinRepository } from '../../../repositories/FieldPinRepository';
 
 export interface DuplicateHandlerServices {
   /**
@@ -54,11 +55,14 @@ export interface DuplicateHandlerServices {
   kgEntityService: any;
 
   /**
-   * Raw database access — Story 52.6 backs `duplicate:pin-field` /
-   * `duplicate:unpin-field` with a `FieldPinRepository` constructed inline
-   * per call (thin handler, mirrors the ContactSourceRecordRepository /
-   * FieldProvenanceRepository "guard on services.db" pattern used by the
-   * entity handlers). `null` at boot before the database is ready.
+   * Raw database access — Story 52.6 pin/unpin when no repository is injected.
+   * `null` at boot before the database is ready.
    */
   db: IDatabaseAccess | null;
+
+  /**
+   * Shared pin store from RepositoryManager when the composition root
+   * supplied one; otherwise handlers construct from `db`.
+   */
+  fieldPinRepository?: FieldPinRepository | null;
 }

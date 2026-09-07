@@ -14,6 +14,7 @@ import {
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { gmailClient, settingsClient } from '../../ipc/clients';
 
 /** Wizard step identifiers */
 type WizardStep = 'explanation' | 'connecting' | 'discovery' | 'summary';
@@ -101,8 +102,7 @@ export const GmailOnboarding: React.FC = () => {
     setStep('connecting');
 
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const authResult = await window.kg.invoke('gmail:startOAuth', {});
+      const authResult = await gmailClient.startOAuth();
 
       if (!mountedRef.current) return;
 
@@ -123,8 +123,7 @@ export const GmailOnboarding: React.FC = () => {
         }
 
         try {
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-          const statusResult = await window.kg.invoke('gmail:getStatus', {});
+          const statusResult = await gmailClient.getStatus();
           if (statusResult?.success && statusResult.data?.connected) {
             // OAuth completed — stop polling and start discovery
             if (pollIntervalRef.current) {
@@ -244,16 +243,20 @@ export const GmailOnboarding: React.FC = () => {
    */
   const queueDeepScanPending = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const completed = await window.kg.invoke('kg:settings:get', {
+      const completed = await settingsClient.get({
         key: 'gmail_deep_scan_completed_at',
       });
-      if (completed?.success && completed.data?.value) {
+      const completedValue =
+        completed.data &&
+        typeof completed.data === 'object' &&
+        'value' in completed.data
+          ? (completed.data as { value?: unknown }).value
+          : completed.data;
+      if (completed?.success && completedValue) {
         // Already ran a deep scan once — don't re-queue.
         return;
       }
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:settings:update', {
+      await settingsClient.update({
         key: 'gmail_deep_scan_pending',
         value: 'true',
       });

@@ -128,6 +128,7 @@ function createMockElectronContext(
     settingsService: {} as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: {} as any,
     connectorRegistry: connectorRegistry as any,

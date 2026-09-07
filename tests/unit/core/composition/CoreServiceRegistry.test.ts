@@ -36,6 +36,7 @@ const {
   };
   const mockRepositoryManager = {
     initialize: vi.fn().mockResolvedValue(undefined),
+    getEntityRepository: vi.fn().mockReturnValue({}),
   };
   const mockTransactionManager = {};
   const mockValidationService = {};
@@ -131,6 +132,7 @@ vi.mock('../../../../src/main/db/MainDatabaseService', () => ({
 vi.mock('../../../../src/repositories/RepositoryManager', () => ({
   RepositoryManager: class {
     initialize = mockRepositoryManager.initialize;
+    getEntityRepository = mockRepositoryManager.getEntityRepository;
   },
 }));
 

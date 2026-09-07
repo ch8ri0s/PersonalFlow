@@ -275,7 +275,8 @@ export function createEntityServiceFacade(
     entityQuery,
     entityCache,
     contactList,
-    entityValidation
+    entityValidation,
+    { entityRepository: new EntityRepository(dbWrapper) }
   );
 }
 

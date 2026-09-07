@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Single IPC channel allowlist for PersonalFLOW.
+ *
+ * Preload invoke/on, channelRegistry (CI), and the handler security
+ * whitelist all derive from these lists. Adding a family means editing
+ * this file once — not three copies.
+ *
+ * Prefix convention (existing code uses both; pick ONE for a new family):
+ * - KG core: `kg:<family>:` (entity, relation, search, chat, settings, system).
+ * - Plugins / review flows: `<family>:` with no `kg:` (gmail, linkedin,
+ *   duplicate, merge, activity, calendar).
+ * Do not register both `foo:` and `kg:foo:` for the same new family.
+ */
+
+/** Invoke prefixes. A channel is allowed if it starts with any of these. */
+export const IPC_CHANNEL_PREFIXES = [
+  'kg:',
+  'entity:',
+  'relation:',
+  'search:',
+  'contact:',
+  'contactsNative:',
+  'company:',
+  'organization:',
+  'workflow:',
+  'contact-workflow:',
+  'merge-workflow:',
+  'import-workflow:',
+  'bulk-import:',
+  'duplicate:',
+  'merge:',
+  'gmail:',
+  'linkedin:',
+  'public-linkedin:',
+  'mac-contacts:',
+  'macContacts:',
+  'calendar:',
+  'analytics:',
+  'settings:',
+  'user:',
+  'intelligence:',
+  'ai:',
+  'update:',
+  'version:',
+  'system:',
+  'app:',
+  'sync:',
+  'migration:',
+  'tag:',
+  'relationship:',
+  'data:',
+  'connector:',
+  'note:',
+  'reminder:',
+  'enrichment:',
+  'suggestion:',
+  'bookmark:',
+  'navigation:',
+  'export:',
+  'activity:',
+] as const;
+
+/** Invoke channels matched literally (no prefix). */
+export const IPC_EXACT_INVOKE_CHANNELS = [
+  'enhance-contact',
+  'clear-model-cache',
+  'preload-log',
+  'start-sync',
+  'stop-sync',
+  'get-sync-status',
+  'services-ready',
+  'log',
+  'getAvailablePrompts',
+] as const;
+
+/**
+ * Push events the renderer may subscribe to via ipcRenderer.on().
+ * Live list is what preload used to keep only in VALID_EVENT_CHANNELS.
+ */
+export const IPC_EVENT_CHANNELS = [
+  'sync-progress',
+  'import-progress',
+  'services-ready',
+  'update-available',
+  'update-downloaded',
+  'update-error',
+  'download-progress',
+  'data-changed',
+  'linkedin:profileCandidates',
+  'linkedin:progress',
+  'linkedin:debug',
+  'linkedin:contact-imported',
+  'linkedin:extension-approval-required',
+  'linkedin-tab:sign-in-detected',
+  'linkedin-tab:navigation',
+  'kg:change',
+  'gmail:scan:progress',
+  'gmail:scan:suggestionsCreated',
+  'gmail:oauth:completed',
+  'export:progress',
+  'app:networkStatusChanged',
+  'activity:progress',
+  'ai:hardware-recommendation',
+  'ai:localModelDownloadProgress',
+  'company:bulkEnrichmentProgress',
+] as const;
+
+/** Event prefixes (subscribe), in addition to IPC_EVENT_CHANNELS. */
+export const IPC_EVENT_CHANNEL_PREFIXES = ['datasource:'] as const;
+
+/**
+ * Prefixes that must NOT become `prefix*` on the handler security whitelist.
+ * Story 55.2: only `relationship:getEngagementSuggestions` is live.
+ */
+export const IPC_SECURITY_PREFIX_EXCEPTIONS: ReadonlySet<string> = new Set([
+  'relationship:',
+]);
+
+export const IPC_SECURITY_EXACT_CHANNELS = [
+  'relationship:getEngagementSuggestions',
+] as const;
+
+/**
+ * Security patterns that are not invoke prefixes (events, nested kg:system).
+ */
+export const IPC_SECURITY_EXTRA_PATTERNS = [
+  'datasource:*',
+  'kg:system:*',
+] as const;
+
+export type IpcChannelPrefix = (typeof IPC_CHANNEL_PREFIXES)[number];
+
+export function isIpcInvokeChannelAllowed(channel: string): boolean {
+  if (!channel || typeof channel !== 'string') return false;
+  for (const exact of IPC_EXACT_INVOKE_CHANNELS) {
+    if (channel === exact) return true;
+  }
+  for (const prefix of IPC_CHANNEL_PREFIXES) {
+    if (channel.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+export function isIpcEventChannelAllowed(channel: string): boolean {
+  if (!channel || typeof channel !== 'string') return false;
+  for (const exact of IPC_EVENT_CHANNELS) {
+    if (channel === exact) return true;
+  }
+  for (const prefix of IPC_EVENT_CHANNEL_PREFIXES) {
+    if (channel.startsWith(prefix)) return true;
+  }
+  return false;
+}
+
+/**
+ * Handler-factory security whitelist derived from the invoke prefix list.
+ * `prefix:` → `prefix:*`, minus {@link IPC_SECURITY_PREFIX_EXCEPTIONS}.
+ */
+export function buildIpcSecurityWhitelist(): string[] {
+  const patterns: string[] = [];
+  for (const prefix of IPC_CHANNEL_PREFIXES) {
+    if (IPC_SECURITY_PREFIX_EXCEPTIONS.has(prefix)) continue;
+    patterns.push(`${prefix}*`);
+  }
+  for (const extra of IPC_SECURITY_EXTRA_PATTERNS) {
+    patterns.push(extra);
+  }
+  for (const exact of IPC_SECURITY_EXACT_CHANNELS) {
+    patterns.push(exact);
+  }
+  return patterns;
+}

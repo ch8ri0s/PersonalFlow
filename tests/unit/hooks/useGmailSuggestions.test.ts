@@ -323,7 +323,7 @@ describe('useGmailSuggestions', () => {
       expect(mockInvoke).toHaveBeenCalledWith(
         'analytics:track',
         expect.objectContaining({
-          event: 'gmail_suggestions_load_error',
+          event: 'gmail_suggestions_load_failed',
           properties: expect.objectContaining({
             error: 'Network error',
             page: 1,

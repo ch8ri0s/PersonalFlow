@@ -4,6 +4,7 @@ import {
   UnifiedContactFormData,
   EnrichmentData,
 } from '../types/UnifiedContactModal';
+import { linkedinClient } from '../ipc/clients';
 
 export interface LinkedInProfile {
   fullName?: string;
@@ -141,8 +142,9 @@ export async function enrichFromLinkedIn(
     const cleanUrl = validation.cleanUrl!;
     logger.info('Enriching contact from LinkedIn', { url: cleanUrl });
 
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    const result = await window.kg.invoke('linkedin:enrichProfile', cleanUrl);
+    const result = (await linkedinClient.enrichProfile(
+      cleanUrl
+    )) as LinkedInEnrichmentResult;
 
     if (result.success) {
       logger.info('LinkedIn enrichment successful', {
@@ -329,7 +331,7 @@ export function generateLinkedInNotes(profile: LinkedInProfile): string {
 
   if (profile.experience && profile.experience.length > 0) {
     const currentRole = profile.experience.find((exp) => exp.current);
-    if (currentRole && currentRole.description) {
+    if (currentRole?.description) {
       notes.push(`Current role: ${currentRole.description}`);
     }
   }

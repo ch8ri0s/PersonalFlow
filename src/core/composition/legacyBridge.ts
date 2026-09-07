@@ -12,8 +12,6 @@ import { EntityProjectionService } from '../../services/kg/EntityProjectionServi
 import { RelationshipInferenceService } from '../../services/kg/relationship/RelationshipInferenceService';
 import { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
-import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
-import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 
 /**
  * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
@@ -27,6 +25,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
   return {
     // Core Infrastructure
     db: electron.infrastructure.db as any,
+    repositoryManager: electron.infrastructure.repositoryManager,
     opikService: electron.integrations.opikService as any,
 
     // AI Process Management
@@ -113,10 +112,10 @@ export function toLegacyServices(electron: ElectronServices): Services {
       electron.workflows.contactHydrationService as any,
       {
         survivorshipService: new SurvivorshipService(),
-        contactSourceRecordRepo: new ContactSourceRecordRepository(
-          electron.infrastructure.db as any
-        ),
-        fieldPinRepo: new FieldPinRepository(electron.infrastructure.db as any),
+        contactSourceRecordRepo:
+          electron.infrastructure.repositoryManager.getContactSourceRecordRepository(),
+        fieldPinRepo:
+          electron.infrastructure.repositoryManager.getFieldPinRepository(),
       }
     ),
 

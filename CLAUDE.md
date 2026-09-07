@@ -132,6 +132,15 @@ A shared knowledge brain (Supabase + pgvector, 768-d nomic embeddings) accessed 
 
 gbrain's `code_*` surfaces overlap CodeGraph but are thinner — CodeGraph stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
 
+**GitNexus is gone.** Do not call `gitnexus_*` tools, read `.claude/skills/gitnexus/`, or treat a missing GitNexus MCP as a gap. The replacement is **CodeGraph** (`.codegraph/`).
+
+## CodeGraph
+
+- One tool: `codegraph_explore` (MCP) or `codegraph explore "<question or symbols>"` / `codegraph node <symbol|file>` (shell).
+- Reach for it **before** grep/find when locating code or checking who calls what. One call returns verbatim line-numbered source plus call paths and blast radius.
+- It reports what it found, not what it missed. For negative or exhaustive claims ("nothing else calls X", "this is dead"), confirm with grep before asserting.
+- **Check freshness first.** The file watcher only runs while the CodeGraph daemon is alive, and it exits after 5 minutes idle — so anything landing while it is down (`git pull`, another worktree, overnight work) is silently missed. A stale index does not error; it answers "no indexed file matches" for code that exists. Run `codegraph sync` (incremental, ~1s) after pulling or at session start; `codegraph status` shows the current state.
+
 ## Capture habit
 
 When a non-obvious decision lands, persist it with `put_page` (or `extract_facts`) so it survives context resets and shows up in Hermes. This is the cross-session, cross-device complement to local `MEMORY.md`.

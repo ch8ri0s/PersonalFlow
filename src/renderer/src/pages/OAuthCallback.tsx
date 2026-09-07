@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, XCircle } from 'lucide-react';
 import { logger } from '../utils/logger';
+import { gmailClient } from '../ipc/clients';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 
 export const OAuthCallback: React.FC = () => {
@@ -48,8 +49,7 @@ export const OAuthCallback: React.FC = () => {
         });
 
         // Complete OAuth flow via IPC
-        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-        const result = await window.kg.invoke('gmail:completeOAuth', {
+        const result = await gmailClient.completeOAuth({
           code,
           state,
         });
@@ -59,7 +59,9 @@ export const OAuthCallback: React.FC = () => {
           setStatus('success');
           setTimeout(() => navigate('/settings'), 2000);
         } else {
-          logger.error('Gmail OAuth completion failed:', result.error);
+          logger.error('Gmail OAuth completion failed:', {
+            error: result.error,
+          });
           setStatus('error');
           setErrorMessage(result.error || 'Failed to complete authentication');
           setTimeout(() => navigate('/settings'), 3000);

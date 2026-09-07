@@ -3,6 +3,7 @@
  * Tests special characters, Unicode, emojis, SQL injection, and boundary conditions
  */
 
+import { neverGrantedConsent } from '../helpers/consent-stub';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
@@ -108,7 +109,9 @@ describe('Apple Contacts Sync - Edge Cases', () => {
       entityService,
       relationshipService,
       searchService,
-      transactionManager
+      transactionManager,
+      undefined,
+      neverGrantedConsent
     );
     // Override generateId to produce UUIDs (source generateId uses timestamp-based IDs
     // that fail AppleSyncStateRepository's Zod UUID validation)

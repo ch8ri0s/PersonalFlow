@@ -113,6 +113,7 @@ export class ElectronAdapter {
       transactionManager,
       suggestionRepository,
       activityRegistryService,
+      consentService,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies

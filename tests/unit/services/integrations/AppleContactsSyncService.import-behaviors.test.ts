@@ -12,6 +12,7 @@
  * chunking is proven with a single case that crosses the real default batch
  * size (50) — larger fixtures prove nothing extra and only slow the suite.
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -297,7 +298,8 @@ function createService(mocks: Mocks) {
     mocks.relationshipService as any,
     mocks.searchService as any,
     mocks.transactionManager as any,
-    mocks.platformChecker as any
+    mocks.platformChecker as any,
+    neverGrantedConsent
   );
 }
 

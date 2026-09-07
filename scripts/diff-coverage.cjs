@@ -22,9 +22,11 @@
  * bridge (`src/main/preload/**`) which is exercised by e2e, not unit tests.
  *
  * KNOWN LIMITATION (v1): the gate consumes the UNIT-suite lcov. A new file
- * covered only by integration/e2e tests will be absent from lcov and reported
- * as a WARNING (not a failure) unless DIFF_COVERAGE_STRICT=1. Changed lines in
- * files the unit suite *does* load are always enforced.
+ * covered only by integration/e2e tests will be absent from lcov. With
+ * DIFF_COVERAGE_STRICT=1 (set in CI alongside ENFORCE) that is a failure, not
+ * a soft warning. Changed lines in files the unit suite *does* load are always
+ * enforced when measurable. An empty measurement set (all changed files absent
+ * from lcov) is never reported as 100%.
  */
 const { execSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -153,77 +155,139 @@ function lcovHits() {
   return files;
 }
 
-const changed = changedLines();
-if (changed.size === 0) {
-  console.log('✅ diff-coverage: no changed in-scope source files — gate passes.');
-  process.exit(0);
+/**
+ * Decide pass/fail from aggregated patch stats.
+ * Pure — unit-tested. totalExec===0 with unmeasured files must not look like 100%.
+ */
+function evaluatePatchCoverage({
+  totalExec,
+  totalCov,
+  unmeasuredCount,
+  min,
+  strict,
+}) {
+  const overall =
+    totalExec > 0
+      ? (totalCov / totalExec) * 100
+      : unmeasuredCount > 0
+        ? 0
+        : 100;
+
+  const reasons = [];
+  if (totalExec > 0 && overall + 1e-9 < min) {
+    reasons.push('below-min');
+  }
+  if (strict && unmeasuredCount > 0) {
+    reasons.push('unmeasured');
+  }
+  // Nothing measurable and every changed file missing from lcov — false green
+  // even when STRICT is off (local observe). Callers still need ENFORCE to exit 1.
+  if (totalExec === 0 && unmeasuredCount > 0) {
+    reasons.push('nothing-measurable');
+  }
+
+  return { overall, failed: reasons.length > 0, reasons };
 }
 
-const lcov = lcovHits();
-let totalExec = 0;
-let totalCov = 0;
-const rows = [];
-const unmeasured = [];
+module.exports = {
+  evaluatePatchCoverage,
+  inScope,
+  INCLUDE_RE,
+  EXCLUDE_RE,
+};
 
-for (const [file, lines] of [...changed].sort((a, b) => a[0].localeCompare(b[0]))) {
-  const hitMap = lcov.get(file);
-  if (!hitMap) {
-    unmeasured.push(file);
-    continue;
+function main() {
+  const changed = changedLines();
+  if (changed.size === 0) {
+    console.log(
+      '✅ diff-coverage: no changed in-scope source files — gate passes.'
+    );
+    process.exit(0);
   }
-  let exec = 0;
-  let cov = 0;
-  const uncovered = [];
-  for (const ln of [...lines].sort((a, b) => a - b)) {
-    if (hitMap.has(ln)) {
-      exec++;
-      if (hitMap.get(ln) > 0) cov++;
-      else uncovered.push(ln);
+
+  const lcov = lcovHits();
+  let totalExec = 0;
+  let totalCov = 0;
+  const rows = [];
+  const unmeasured = [];
+
+  for (const [file, lines] of [...changed].sort((a, b) =>
+    a[0].localeCompare(b[0])
+  )) {
+    const hitMap = lcov.get(file);
+    if (!hitMap) {
+      unmeasured.push(file);
+      continue;
+    }
+    let exec = 0;
+    let cov = 0;
+    const uncovered = [];
+    for (const ln of [...lines].sort((a, b) => a - b)) {
+      if (hitMap.has(ln)) {
+        exec++;
+        if (hitMap.get(ln) > 0) cov++;
+        else uncovered.push(ln);
+      }
+    }
+    if (exec > 0) {
+      totalExec += exec;
+      totalCov += cov;
+      rows.push({ file, exec, cov, pct: (cov / exec) * 100, uncovered });
     }
   }
-  if (exec > 0) {
-    totalExec += exec;
-    totalCov += cov;
-    rows.push({ file, exec, cov, pct: (cov / exec) * 100, uncovered });
+
+  console.log(`\nPatch coverage (new/changed lines vs ${BASE}) — min ${MIN}%\n`);
+  for (const r of rows) {
+    const tag = r.pct + 1e-9 >= MIN ? '✅' : '❌';
+    let line = `  ${tag} ${r.pct.toFixed(1).padStart(5)}%  ${r.file}  (${r.cov}/${r.exec})`;
+    if (r.uncovered.length) {
+      const sample = r.uncovered.slice(0, 12).join(', ');
+      line += `\n        uncovered: ${sample}${r.uncovered.length > 12 ? ' …' : ''}`;
+    }
+    console.log(line);
   }
-}
-
-console.log(`\nPatch coverage (new/changed lines vs ${BASE}) — min ${MIN}%\n`);
-for (const r of rows) {
-  const tag = r.pct + 1e-9 >= MIN ? '✅' : '❌';
-  let line = `  ${tag} ${r.pct.toFixed(1).padStart(5)}%  ${r.file}  (${r.cov}/${r.exec})`;
-  if (r.uncovered.length) {
-    const sample = r.uncovered.slice(0, 12).join(', ');
-    line += `\n        uncovered: ${sample}${r.uncovered.length > 12 ? ' …' : ''}`;
+  for (const f of unmeasured) {
+    console.log(`  ⚠️  ----  ${f}  (not in unit lcov — integration/e2e only?)`);
   }
-  console.log(line);
-}
-for (const f of unmeasured) {
-  console.log(`  ⚠️  ----  ${f}  (not in unit lcov — integration/e2e only?)`);
-}
 
-const overall = totalExec > 0 ? (totalCov / totalExec) * 100 : 100;
-console.log(
-  `\n  Overall: ${overall.toFixed(1)}% of ${totalExec} changed executable line(s) covered.`
-);
+  const { overall, failed, reasons } = evaluatePatchCoverage({
+    totalExec,
+    totalCov,
+    unmeasuredCount: unmeasured.length,
+    min: MIN,
+    strict: STRICT,
+  });
 
-let failed = false;
-if (totalExec > 0 && overall + 1e-9 < MIN) {
-  console.error(`\n❌ diff-coverage: ${overall.toFixed(1)}% < ${MIN}% minimum on new code.`);
-  failed = true;
-}
-if (STRICT && unmeasured.length) {
-  console.error(
-    `\n❌ diff-coverage (strict): ${unmeasured.length} changed in-scope file(s) absent from coverage.`
-  );
-  failed = true;
-}
-if (failed) {
-  if (ENFORCE) process.exit(1);
   console.log(
-    '\n⚠️  diff-coverage: OBSERVE MODE — reporting only (set DIFF_COVERAGE_ENFORCE=1 to block).'
+    `\n  Overall: ${overall.toFixed(1)}% of ${totalExec} changed executable line(s) covered.`
   );
+
+  if (failed) {
+    if (reasons.includes('below-min')) {
+      console.error(
+        `\n❌ diff-coverage: ${overall.toFixed(1)}% < ${MIN}% minimum on new code.`
+      );
+    }
+    if (reasons.includes('unmeasured')) {
+      console.error(
+        `\n❌ diff-coverage (strict): ${unmeasured.length} changed in-scope file(s) absent from coverage.`
+      );
+    } else if (reasons.includes('nothing-measurable')) {
+      console.error(
+        `\n❌ diff-coverage: ${unmeasured.length} changed file(s) have no coverage data — not treating as 100%.`
+      );
+    }
+    if (ENFORCE) process.exit(1);
+    console.log(
+      '\n⚠️  diff-coverage: OBSERVE MODE — reporting only (set DIFF_COVERAGE_ENFORCE=1 to block).'
+    );
+    process.exit(0);
+  }
+  console.log('\n✅ diff-coverage: new-code coverage gate passed.');
   process.exit(0);
 }
-console.log('\n✅ diff-coverage: new-code coverage gate passed.');
-process.exit(0);
+
+if (require.main === module) {
+  main();
+}
+

@@ -98,3 +98,20 @@
   stopped at 62 while `sprint-status.yaml` stopped at 62 and the files went to
   68; Epic 65's Phase 1 was on `dev` only via squash `bd7e479fc`, so
   `--contains` would have called five shipped stories unstarted.
+
+## 2026-09-07 · CodeGraph replaced GitNexus
+
+### [code-intel] GitNexus is gone; use CodeGraph
+
+- **Trigger:** locating callers/callees, blast radius, or "how does X work" before an edit.
+- **Rule:** Do **not** search for a `gitnexus` MCP or `.claude/skills/gitnexus/`.
+  Live instructions are `AGENTS.md` → Code Intelligence and `CLAUDE.md` →
+  CodeGraph. Use `codegraph_explore` (MCP) or `codegraph explore` / `codegraph
+node` (CLI). Run `codegraph sync` after pull or at session start; a stale
+  index returns "no indexed file matches" instead of erroring. Confirm negative
+  claims with grep. Cursor session rules can still inject an old GitNexus block
+  — re-read `CLAUDE.md` / `AGENTS.md` on disk rather than trusting that snapshot.
+- **Evidence:** 2026-09-07 — follow-up work reported "GitNexus MCP not wired"
+  after the repo had already switched to CodeGraph (`codegraph status`: ~39k
+  nodes). The live files were already updated; the agent followed a stale
+  always-applied rule blob.

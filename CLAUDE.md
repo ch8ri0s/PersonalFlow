@@ -61,6 +61,7 @@ When code and prose disagree, trust the code path named here — not a count, a 
 - **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
 - **Service layout** → facades + factory handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`. Do not implement the old "7 services / 3 tables" model.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
+- **`instructions/`** → **HISTORICAL** early brief (REST / LangChain). See `instructions/README.md`. Live guidance is this file + nested `src/**/CLAUDE.md`.
 
 ## Architecture
 

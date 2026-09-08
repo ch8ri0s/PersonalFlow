@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { contactClient, workflowContactClient } from '../../ipc/clients';
+import { workflowContactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
 import {
-  computeEmailDiff,
-  computePhoneDiff,
   toBackendStreamlinedData,
   buildWorkflowUpdateContactData,
-  toSparseMethodDiff,
+  sparseContactMethodDiffs,
 } from './useStreamlinedWorkflow.transforms';
 import {
   routeCreateConfirmation,
   type CreateConfirmationPayload,
 } from './useStreamlinedWorkflow.confirmation';
 import { createContactSkippingDuplicates } from './useStreamlinedWorkflow.create';
+import { changeCompanyIfNeeded } from './useStreamlinedWorkflow.update';
 import type {
   CompanyExtractionData,
   UseStreamlinedWorkflowReturn,
@@ -142,14 +141,10 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     ): Promise<WorkflowResult> => {
       setIsSubmitting(true);
       try {
-        const emailDiff = originalData
-          ? computeEmailDiff(originalData.emails || [], formData.emails || [])
-          : { add: [], remove: [], update: [] };
-        const phoneDiff = originalData
-          ? computePhoneDiff(originalData.phones || [], formData.phones || [])
-          : { add: [], remove: [], update: [] };
-        const emails = toSparseMethodDiff(emailDiff);
-        const phones = toSparseMethodDiff(phoneDiff);
+        const { emails, phones } = sparseContactMethodDiffs(
+          formData,
+          originalData
+        );
         const result = await workflowContactClient.updateContact({
           contactId,
           contactData: buildWorkflowUpdateContactData(formData),
@@ -165,29 +160,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
             result.error || t('contacts.workflow.failedToUpdate')
           );
         }
-        const companyChanged =
-          originalData &&
-          (formData.companyName !== originalData.companyName ||
-            formData.companyId !== originalData.companyId);
-        if (companyChanged && formData.companyName?.trim()) {
-          try {
-            await contactClient.changeCompany({
-              contactId,
-              companyId: formData.companyId || undefined,
-              companyName: !formData.companyId
-                ? formData.companyName
-                : undefined,
-            });
-          } catch (companyError: unknown) {
-            logger.error('useStreamlinedWorkflow: Company change failed', {
-              contactId,
-              error:
-                companyError instanceof Error
-                  ? companyError.message
-                  : companyError,
-            });
-          }
-        }
+        await changeCompanyIfNeeded(contactId, formData, originalData);
         return { success: true, contactId };
       } catch (error: unknown) {
         const message =

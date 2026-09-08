@@ -42,8 +42,10 @@ export function routeCreateConfirmation(
   }
 
   if (confirmationData.duplicates?.length) {
-    const best = confirmationData.duplicates.reduce((top, current) =>
-      current.confidence > top.confidence ? current : top
+    const duplicates = confirmationData.duplicates;
+    const best = duplicates.reduce(
+      (top, current) => (current.confidence > top.confidence ? current : top),
+      duplicates[0]
     );
     return { ...empty, showMergeDialog: true, selectedDuplicate: best };
   }

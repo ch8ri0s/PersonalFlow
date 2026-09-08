@@ -211,6 +211,44 @@ export function toSparseMethodDiff<
   };
 }
 
+const EMPTY_METHOD_DIFF = {
+  add: [] as never[],
+  remove: [] as never[],
+  update: [] as never[],
+};
+
+/** Email/phone sparse diffs for workflow update; empty when no original snapshot. */
+export function sparseContactMethodDiffs(
+  formData: StreamlinedContactData,
+  originalData?: Partial<StreamlinedContactData>
+) {
+  if (!originalData) {
+    return {
+      emails: toSparseMethodDiff(EMPTY_METHOD_DIFF),
+      phones: toSparseMethodDiff(EMPTY_METHOD_DIFF),
+    };
+  }
+  return {
+    emails: toSparseMethodDiff(
+      computeEmailDiff(originalData.emails || [], formData.emails || [])
+    ),
+    phones: toSparseMethodDiff(
+      computePhoneDiff(originalData.phones || [], formData.phones || [])
+    ),
+  };
+}
+
+export function companyChangedOnUpdate(
+  formData: StreamlinedContactData,
+  originalData?: Partial<StreamlinedContactData>
+): boolean {
+  if (!originalData) return false;
+  return (
+    formData.companyName !== originalData.companyName ||
+    formData.companyId !== originalData.companyId
+  );
+}
+
 export function toBackendStreamlinedData(
   formData: StreamlinedContactData
 ): BackendStreamlinedContactData {

@@ -52,8 +52,8 @@ export interface ContactDetailLoadedViewModel {
   navigateToNext: () => void;
   hasPrevious: boolean;
   hasNext: boolean;
-  currentPosition: number;
-  totalItems: number;
+  currentPosition?: number;
+  totalItems?: number;
   notes: ContactDetailTabsProps['notes'];
   isLoadingNotes: boolean;
   isNoteDialogOpen: boolean;

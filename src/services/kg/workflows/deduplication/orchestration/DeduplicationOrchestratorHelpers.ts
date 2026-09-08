@@ -6,9 +6,9 @@ import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { EntityCluster } from './ClusteringService';
 import type { NormalizedEntityWithDedupeKeys } from '../interfaces';
 import type {
-  DeduplicationConfig,
   DeduplicationPipelineResult,
   PipelineStageEvent,
+  ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 
 export interface HashMatchResult {
@@ -97,7 +97,7 @@ export function buildPipelineResult(opts: {
   preprocessingTime: number;
   hashMatchingTime: number;
   normalizedCount: number;
-  mergedConfig: Required<DeduplicationConfig>;
+  mergedConfig: ResolvedDeduplicationConfig;
   eventLog: PipelineStageEvent[];
   startTime: number;
 }): DeduplicationPipelineResult {

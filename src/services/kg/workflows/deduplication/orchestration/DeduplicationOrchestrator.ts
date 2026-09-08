@@ -19,6 +19,7 @@ import type {
   PipelineStageEvent,
   DeduplicationPipelineResult,
   OrchestratorDependencies,
+  ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 import { DEFAULT_CONFIG } from './DeduplicationOrchestrator.types';
 import {
@@ -391,7 +392,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
   private runBlocking(
     entitiesForBlocking: NormalizedEntityWithDedupeKeys[],
     totalEntityCount: number,
-    mergedConfig: Required<DeduplicationConfig>,
+    mergedConfig: ResolvedDeduplicationConfig,
     emitStageEvent: (e: PipelineStageEvent) => void
   ):
     | {

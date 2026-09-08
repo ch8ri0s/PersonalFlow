@@ -20,7 +20,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 
 - **Diff coverage ≥80% on changed lines** (ADR-014, `scripts/diff-coverage.cjs`, enforcing). CI also sets `DIFF_COVERAGE_STRICT=1` so changed `src/**` files absent from unit lcov fail (not a soft warning). Empty measurement is never treated as 100%.
 - `check:repo-coverage` — every repository class needs a test.
-- Stryker `mutation:diff` on changed dedup/IPC/normalization files — observe-only for now.
+- Stryker `mutation:diff` on changed dedup/IPC/normalization files — **enforcing** via `MUTATION_ENFORCE=1` (QA-02).
 - Coverage thresholds are per-glob only (`src/utils/**`, `src/electron/oauth/**`) and CI-only — global thresholds are intentionally off because better-sqlite3/electron are globally mocked.
 
 ## Helpers (real paths — older skills cite fabricated ones)

@@ -180,7 +180,7 @@ export interface OrchestratorDependencies {
   clusteringService: ClusteringServiceLike;
 }
 
-export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {
+export const DEFAULT_CONFIG: Required<Omit<DeduplicationConfig, 'signal'>> = {
   // Story 52.4 Phase 2 (AC2): single source of truth — traces to
   // `DeduplicationConfig.thresholds.reviewThreshold`, never a hardcoded
   // literal duplicated here.
@@ -190,3 +190,7 @@ export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {
   maxCandidates: Infinity,
   emitEvents: true,
 };
+
+/** Defaults filled in; `signal` remains optional (caller-only). */
+export type ResolvedDeduplicationConfig = typeof DEFAULT_CONFIG &
+  Pick<DeduplicationConfig, 'signal'>;

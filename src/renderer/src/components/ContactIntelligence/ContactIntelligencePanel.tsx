@@ -213,6 +213,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             scannedContactsCount={null}
             error={duplicateDetection.error}
             onLoadDuplicates={duplicateDetection.scanForDuplicates}
+            onCancelScan={duplicateDetection.cancelScan}
             onPreviewMerge={(duplicate: any) =>
               modalState.openDuplicatePreviewModal(duplicate)
             }

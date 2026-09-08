@@ -35,6 +35,7 @@ interface DuplicateContactsPanelProps {
   scannedContactsCount: number | null;
   error: string | null;
   onLoadDuplicates: () => Promise<void>;
+  onCancelScan?: () => Promise<void>;
   onPreviewMerge: (duplicate: DuplicateContact) => void;
   onStartMerge: (duplicate: DuplicateContact) => void;
 }
@@ -47,10 +48,11 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   scannedContactsCount,
   error,
   onLoadDuplicates,
+  onCancelScan,
   onPreviewMerge,
   onStartMerge,
 }) => {
-  const { tIntelligence } = useTranslation();
+  const { tIntelligence, tCommon } = useTranslation();
 
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 90) return 'bg-error-100 text-error-700';
@@ -96,22 +98,37 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             </Badge>
           )}
         </CardTitle>
-        <Button
-          onClick={onLoadDuplicates}
-          disabled={isLoading || isScanning}
-          size="sm"
-          variant="outline"
-          data-testid="intelligence-duplicates-panel-scan-button"
-        >
-          {isLoading || isScanning ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-          {isScanning
-            ? tIntelligence('scanningDuplicates')
-            : tIntelligence('scanForDuplicates')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {(isLoading || isScanning) && onCancelScan ? (
+            <Button
+              onClick={() => {
+                void onCancelScan();
+              }}
+              size="sm"
+              variant="ghost"
+              data-testid="intelligence-duplicates-panel-cancel-button"
+              aria-label={tCommon('cancelScan')}
+            >
+              {tCommon('cancelScan')}
+            </Button>
+          ) : null}
+          <Button
+            onClick={onLoadDuplicates}
+            disabled={isLoading || isScanning}
+            size="sm"
+            variant="outline"
+            data-testid="intelligence-duplicates-panel-scan-button"
+          >
+            {isLoading || isScanning ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {isScanning
+              ? tIntelligence('scanningDuplicates')
+              : tIntelligence('scanForDuplicates')}
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent data-testid="intelligence-duplicates-panel-content">

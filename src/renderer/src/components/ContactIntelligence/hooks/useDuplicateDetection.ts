@@ -83,6 +83,15 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           average_confidence: averageDuplicateConfidence(duplicates),
           source: 'contact_intelligence_panel',
         });
+      } else if (result.code === 'CANCELLED') {
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          error: null,
+        }));
+        safeTrackEvent('duplicate_detection_cancelled', {
+          source: 'contact_intelligence_panel',
+        });
       } else {
         const errorMessage = result.error || 'Failed to scan for duplicates';
         setState((prev) => ({
@@ -114,6 +123,22 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       });
 
       logger.error('Duplicate detection error:', error as Record<string, any>);
+    }
+  }, [safeTrackEvent]);
+
+  /**
+   * PERF-02 — abort an in-flight find-all via main-process AbortController
+   */
+  const cancelScan = useCallback(async () => {
+    try {
+      await duplicateDirectClient.cancelScan();
+      safeTrackEvent('duplicate_detection_cancel_requested', {
+        source: 'contact_intelligence_panel',
+      });
+    } catch (error) {
+      logger.warn('Failed to cancel duplicate scan:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, [safeTrackEvent]);
 
@@ -321,6 +346,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     error: state.error,
     mergeInProgress: state.mergeInProgress,
     scanForDuplicates,
+    cancelScan,
     mergeDuplicate,
     previewMerge,
     reset,

@@ -366,4 +366,10 @@ export interface DuplicateDirectOperations {
       truncatedCandidates: number;
     }>
   >;
+
+  /**
+   * Abort an in-flight find-all scan (PERF-02).
+   * Channel: duplicate:cancel-scan
+   */
+  cancelScan: () => Promise<ServiceResult<{ cancelled: boolean }>>;
 }

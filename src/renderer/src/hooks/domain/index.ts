@@ -12,6 +12,8 @@ export { useStreamlinedContactForm } from './useStreamlinedContactForm';
 
 // Contact Detail (Feature: 006)
 export { useContactDetail, contactDetailKeys } from './useContactDetail';
+export { useContactDetailPageData } from './useContactDetailPageData';
+export { useContactDetailNameEdit } from './useContactDetailNameEdit';
 export {
   useContactNavigation,
   createListContext,

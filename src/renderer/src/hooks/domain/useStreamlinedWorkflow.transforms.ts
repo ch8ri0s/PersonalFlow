@@ -183,6 +183,72 @@ interface BackendStreamlinedContactData {
  * this helper — submitting raw form data ({value, isPrimary} entries)
  * fails backend Zod validation and the contact is never created.
  */
+export function buildWorkflowUpdateContactData(
+  formData: StreamlinedContactData
+): Record<string, unknown> {
+  const contactData: Record<string, unknown> = {};
+  if (formData.firstName !== undefined)
+    contactData.first_name = formData.firstName;
+  if (formData.lastName !== undefined)
+    contactData.last_name = formData.lastName;
+  if (formData.jobTitle !== undefined)
+    contactData.job_title = formData.jobTitle;
+  if (formData.companyName !== undefined)
+    contactData.company = formData.companyName;
+  if (formData.notes !== undefined) contactData.notes = formData.notes;
+  if (formData.linkedinUrl !== undefined)
+    contactData.linkedin_url = formData.linkedinUrl;
+  return contactData;
+}
+
+export function toSparseMethodDiff<
+  T extends { add: unknown[]; remove: unknown[]; update: unknown[] },
+>(diff: T): { add?: T['add']; remove?: T['remove']; update?: T['update'] } {
+  return {
+    add: diff.add.length ? diff.add : undefined,
+    remove: diff.remove.length ? diff.remove : undefined,
+    update: diff.update.length ? diff.update : undefined,
+  };
+}
+
+const EMPTY_METHOD_DIFF = {
+  add: [] as never[],
+  remove: [] as never[],
+  update: [] as never[],
+};
+
+/** Email/phone sparse diffs for workflow update; empty when no original snapshot. */
+export function sparseContactMethodDiffs(
+  formData: StreamlinedContactData,
+  originalData?: Partial<StreamlinedContactData>
+) {
+  if (!originalData) {
+    return {
+      emails: toSparseMethodDiff(EMPTY_METHOD_DIFF),
+      phones: toSparseMethodDiff(EMPTY_METHOD_DIFF),
+    };
+  }
+  return {
+    emails: toSparseMethodDiff(
+      computeEmailDiff(originalData.emails || [], formData.emails || [])
+    ),
+    phones: toSparseMethodDiff(
+      computePhoneDiff(originalData.phones || [], formData.phones || [])
+    ),
+  };
+}
+
+export function companyChangedOnUpdate(
+  formData: StreamlinedContactData,
+  originalData?: Partial<StreamlinedContactData>
+): boolean {
+  if (!originalData) return false;
+  return (
+    formData.companyName !== originalData.companyName ||
+    formData.companyId !== originalData.companyId
+  );
+}
+
 export function toBackendStreamlinedData(
   formData: StreamlinedContactData
 ): BackendStreamlinedContactData {

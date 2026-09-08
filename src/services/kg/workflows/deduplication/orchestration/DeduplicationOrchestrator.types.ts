@@ -194,3 +194,20 @@ export const DEFAULT_CONFIG: Required<Omit<DeduplicationConfig, 'signal'>> = {
 /** Defaults filled in; `signal` remains optional (caller-only). */
 export type ResolvedDeduplicationConfig = typeof DEFAULT_CONFIG &
   Pick<DeduplicationConfig, 'signal'>;
+
+/**
+ * State threaded through a single `deduplicate()` run. `stage` is mutated as
+ * the pipeline advances so a throw from any stage can be attributed to the
+ * stage that was executing.
+ */
+export interface PipelineRunContext {
+  entities: Entity[];
+  entityType: EntityType;
+  config: ResolvedDeduplicationConfig;
+  /** Activity registry id for progress reporting; null when no registry is wired. */
+  activityId: string | null;
+  eventLog: PipelineStageEvent[];
+  startTime: number;
+  stage: PipelineStage;
+  emitStageEvent: (event: PipelineStageEvent) => void;
+}

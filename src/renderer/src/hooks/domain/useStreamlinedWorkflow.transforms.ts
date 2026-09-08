@@ -183,6 +183,34 @@ interface BackendStreamlinedContactData {
  * this helper — submitting raw form data ({value, isPrimary} entries)
  * fails backend Zod validation and the contact is never created.
  */
+export function buildWorkflowUpdateContactData(
+  formData: StreamlinedContactData
+): Record<string, unknown> {
+  const contactData: Record<string, unknown> = {};
+  if (formData.firstName !== undefined)
+    contactData.first_name = formData.firstName;
+  if (formData.lastName !== undefined)
+    contactData.last_name = formData.lastName;
+  if (formData.jobTitle !== undefined)
+    contactData.job_title = formData.jobTitle;
+  if (formData.companyName !== undefined)
+    contactData.company = formData.companyName;
+  if (formData.notes !== undefined) contactData.notes = formData.notes;
+  if (formData.linkedinUrl !== undefined)
+    contactData.linkedin_url = formData.linkedinUrl;
+  return contactData;
+}
+
+export function toSparseMethodDiff<
+  T extends { add: unknown[]; remove: unknown[]; update: unknown[] },
+>(diff: T): { add?: T['add']; remove?: T['remove']; update?: T['update'] } {
+  return {
+    add: diff.add.length ? diff.add : undefined,
+    remove: diff.remove.length ? diff.remove : undefined,
+    update: diff.update.length ? diff.update : undefined,
+  };
+}
+
 export function toBackendStreamlinedData(
   formData: StreamlinedContactData
 ): BackendStreamlinedContactData {

@@ -9,6 +9,14 @@ import { useState, useCallback, useEffect } from 'react';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import { connectorClient, pluginDisconnectClient } from '../../ipc/clients';
+import {
+  parseConnectorAuthPayload,
+  setConnectorStatusFlags,
+  isHealthyConnectionResult,
+  type ConnectorStatus,
+} from './useConnectors.helpers';
+
+export type { ConnectorStatus } from './useConnectors.helpers';
 
 export interface ConnectorMetadata {
   name: string;
@@ -28,16 +36,6 @@ export interface ConnectorMetadata {
   };
   version: string;
   icon?: string;
-}
-
-export interface ConnectorStatus {
-  connectorName: string;
-  connected: boolean;
-  integrationId?: string;
-  userEmail?: string;
-  lastSync?: Date;
-  error?: string;
-  isLoading?: boolean;
 }
 
 export interface ConnectorStats {
@@ -161,32 +159,18 @@ export const useConnectors = (): UseConnectorsReturn => {
         });
 
         if (result?.success) {
-          const payload = result.data as
-            | {
-                connected?: boolean;
-                email?: string;
-                lastSync?: string;
-              }
-            | boolean
-            | undefined;
-          const connected =
-            typeof payload === 'object' && payload !== null
-              ? Boolean(payload.connected)
-              : payload === true;
-          const status: ConnectorStatus = {
+          const status = parseConnectorAuthPayload(
             connectorName,
-            connected,
             integrationId,
-            userEmail:
-              typeof payload === 'object' && payload !== null
-                ? payload.email
-                : undefined,
-            lastSync:
-              typeof payload === 'object' && payload?.lastSync
-                ? new Date(payload.lastSync)
-                : undefined,
-          };
-
+            result.data as
+              | {
+                  connected?: boolean;
+                  email?: string;
+                  lastSync?: string;
+                }
+              | boolean
+              | undefined
+          );
           setStatuses((prev) => new Map(prev).set(connectorName, status));
         }
       } catch (error) {
@@ -252,16 +236,9 @@ export const useConnectors = (): UseConnectorsReturn => {
       try {
         logger.info(`[useConnectors] Connecting to ${connectorName}...`);
 
-        // Update loading state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName) || {
-            connectorName,
-            connected: false,
-          };
-          updated.set(connectorName, { ...current, isLoading: true });
-          return updated;
-        });
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, { isLoading: true })
+        );
 
         const result = await connectorClient.authenticate({
           name: connectorName,
@@ -290,20 +267,12 @@ export const useConnectors = (): UseConnectorsReturn => {
           error as Error
         );
 
-        // Update error state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName) || {
-            connectorName,
-            connected: false,
-          };
-          updated.set(connectorName, {
-            ...current,
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, {
             isLoading: false,
             error: error instanceof Error ? error.message : 'Connection failed',
-          });
-          return updated;
-        });
+          })
+        );
 
         toast.error(`Failed to connect ${connectorName}`, {
           description:
@@ -314,15 +283,9 @@ export const useConnectors = (): UseConnectorsReturn => {
 
         throw error;
       } finally {
-        // Clear loading state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName);
-          if (current) {
-            updated.set(connectorName, { ...current, isLoading: false });
-          }
-          return updated;
-        });
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, { isLoading: false })
+        );
       }
     },
     [loadStatus, toast]
@@ -394,13 +357,7 @@ export const useConnectors = (): UseConnectorsReturn => {
           integrationId: status.integrationId,
         });
 
-        const healthy =
-          typeof result.data === 'object' &&
-          result.data !== null &&
-          'healthy' in result.data
-            ? Boolean((result.data as { healthy?: boolean }).healthy)
-            : false;
-        return result.success && healthy;
+        return isHealthyConnectionResult(result);
       } catch (error) {
         logger.error(
           `[useConnectors] Connection test failed for ${connectorName}:`,

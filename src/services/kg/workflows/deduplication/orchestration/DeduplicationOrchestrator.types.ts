@@ -20,6 +20,11 @@ export interface DeduplicationConfig {
   fieldWeights?: FieldWeights;
   maxCandidates?: number;
   emitEvents?: boolean;
+  /**
+   * Optional abort signal — checked between pipeline stages so a long scan
+   * can be cancelled without waiting for the full run (PERF-02).
+   */
+  signal?: AbortSignal;
 }
 
 export type PipelineStage =

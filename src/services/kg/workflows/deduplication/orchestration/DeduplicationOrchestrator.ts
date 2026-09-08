@@ -26,6 +26,7 @@ import {
   buildPipelineResult,
   validateInputEntities,
   validateFieldWeights,
+  abortIfRequested,
   type HashMatchResult,
 } from './DeduplicationOrchestratorHelpers';
 
@@ -77,6 +78,12 @@ export class DeduplicationOrchestrator extends EventEmitter {
     let currentStage: PipelineStage = 'preprocessing';
 
     try {
+      const earlyAbort = abortIfRequested(mergedConfig.signal);
+      if (earlyAbort) {
+        this.failActivityCancelled(activityId);
+        return earlyAbort;
+      }
+
       const validationError = validateInputEntities(entities, entityType);
       if (validationError) return validationError;
 
@@ -90,12 +97,24 @@ export class DeduplicationOrchestrator extends EventEmitter {
       if (!preprocessingResult.success) return preprocessingResult.error!;
       const { normalized, preprocessingTime } = preprocessingResult;
 
+      const afterPreprocess = abortIfRequested(mergedConfig.signal);
+      if (afterPreprocess) {
+        this.failActivityCancelled(activityId);
+        return afterPreprocess;
+      }
+
       // Stage 0: Hash Matching
       currentStage = 'hash_matching';
       const { hashMatchResult, hashMatchingTime } = this.runHashMatching(
         normalized as NormalizedEntityWithDedupeKeys[],
         emitStageEvent
       );
+
+      const afterHash = abortIfRequested(mergedConfig.signal);
+      if (afterHash) {
+        this.failActivityCancelled(activityId);
+        return afterHash;
+      }
 
       // Stage 2: Blocking
       currentStage = 'blocking';
@@ -107,6 +126,12 @@ export class DeduplicationOrchestrator extends EventEmitter {
       );
       if (!blockingResult.success) return blockingResult.error!;
 
+      const afterBlocking = abortIfRequested(mergedConfig.signal);
+      if (afterBlocking) {
+        this.failActivityCancelled(activityId);
+        return afterBlocking;
+      }
+
       // Stage 3: Comparison
       currentStage = 'comparison';
       const compResult = await this.runComparison(
@@ -115,6 +140,12 @@ export class DeduplicationOrchestrator extends EventEmitter {
         emitStageEvent
       );
       if (!compResult.success) return compResult.error!;
+
+      const afterComparison = abortIfRequested(mergedConfig.signal);
+      if (afterComparison) {
+        this.failActivityCancelled(activityId);
+        return afterComparison;
+      }
 
       // Stage 4: Matching
       currentStage = 'matching';
@@ -125,6 +156,12 @@ export class DeduplicationOrchestrator extends EventEmitter {
         emitStageEvent
       );
       if (!matchResult.success) return matchResult.error!;
+
+      const afterMatching = abortIfRequested(mergedConfig.signal);
+      if (afterMatching) {
+        this.failActivityCancelled(activityId);
+        return afterMatching;
+      }
 
       // Stage 5: Clustering
       currentStage = 'clustering';
@@ -177,6 +214,15 @@ export class DeduplicationOrchestrator extends EventEmitter {
         error: `Pipeline execution failed: ${error instanceof Error ? error.message : String(error)}`,
         code: 500,
       };
+    }
+  }
+
+  private failActivityCancelled(activityId: string | null): void {
+    if (this.activityRegistryService && activityId) {
+      this.activityRegistryService.failActivity(
+        activityId,
+        'Deduplication cancelled'
+      );
     }
   }
 

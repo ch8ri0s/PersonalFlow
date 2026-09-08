@@ -106,6 +106,9 @@ export interface FindDuplicatesOptions {
 
   /** Maximum candidates to check (optional) */
   maxCandidates?: number;
+
+  /** Optional abort signal forwarded to the pipeline (PERF-02) */
+  signal?: AbortSignal;
 }
 
 /**
@@ -289,7 +292,7 @@ export class DeduplicationService extends BaseService {
         return {
           success: false,
           error: `Deduplication failed: ${pipelineResult.error}`,
-          code: 500,
+          code: pipelineResult.code === 'CANCELLED' ? 'CANCELLED' : 500,
         };
       }
 
@@ -339,6 +342,7 @@ export class DeduplicationService extends BaseService {
       maxCandidates,
       fieldWeights: entityConfig.fieldWeights,
       emitEvents: this.config.enableEvents,
+      signal: options.signal,
     };
 
     return { pipelineConfig, entitiesToCheck };

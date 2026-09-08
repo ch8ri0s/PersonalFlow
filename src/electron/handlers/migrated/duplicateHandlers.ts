@@ -18,6 +18,7 @@ import {
   PinFieldRequestSchema,
   UnpinFieldRequestSchema,
   RunHistoricalSweepRequestSchema,
+  CancelDuplicateScanRequestSchema,
   type FindAllDuplicatesRequest,
   type FindDuplicatesForEntityRequest,
   type GetDuplicateGroupsRequest,
@@ -30,6 +31,12 @@ import {
   type PinFieldRequest,
   type UnpinFieldRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
+
+/**
+ * PERF-02 — in-flight find-all AbortController. Only one full scan runs at a
+ * time; cancel-scan aborts it between dedup pipeline stages.
+ */
+let inflightFindAll: AbortController | null = null;
 
 export function registerDuplicateHandlers(
   factory: IPCHandlerFactory,
@@ -63,6 +70,9 @@ export function registerDuplicateHandlers(
         };
       }
 
+      const abortController = new AbortController();
+      inflightFindAll = abortController;
+
       try {
         const result = await services.duplicatesFacade?.review.detectDuplicates(
           {
@@ -76,6 +86,7 @@ export function registerDuplicateHandlers(
             // Vector detection is on a separate IPC (duplicate:run-scan).
             detection_method: 'fuzzy',
             create_groups: params.options?.create_groups ?? true,
+            signal: abortController.signal,
           }
         );
 
@@ -106,6 +117,10 @@ export function registerDuplicateHandlers(
               ? error.message
               : 'Failed to find duplicates',
         };
+      } finally {
+        if (inflightFindAll === abortController) {
+          inflightFindAll = null;
+        }
       }
     },
   });
@@ -672,6 +687,23 @@ export function registerDuplicateHandlers(
               : 'Failed to run historical sweep',
         };
       }
+    },
+  });
+
+  // PERF-02: cancel in-flight find-all (AbortSignal between pipeline stages)
+  factory.register({
+    channel: 'duplicate:cancel-scan',
+    schema: CancelDuplicateScanRequestSchema,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async () => {
+      const controller = inflightFindAll;
+      if (!controller) {
+        logger.info('[duplicate:cancel-scan] No in-flight find-all to cancel');
+        return { success: true, data: { cancelled: false } };
+      }
+      controller.abort();
+      logger.info('[duplicate:cancel-scan] Aborted in-flight find-all');
+      return { success: true, data: { cancelled: true } };
     },
   });
 

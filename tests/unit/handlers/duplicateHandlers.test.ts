@@ -80,6 +80,7 @@ describe('Duplicate IPC Handlers', () => {
         'duplicate:pin-field',
         'duplicate:unpin-field',
         'duplicate:run-historical-sweep',
+        'duplicate:cancel-scan',
       ]);
     });
   });
@@ -120,6 +121,7 @@ describe('Duplicate IPC Handlers', () => {
         // from the IPC schema (vector lives on duplicate:run-scan).
         detection_method: 'fuzzy',
         create_groups: true,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -156,6 +158,7 @@ describe('Duplicate IPC Handlers', () => {
         // detection_method always 'fuzzy' — see default-options test above.
         detection_method: 'fuzzy',
         create_groups: false,
+        signal: expect.any(AbortSignal),
       });
     });
 
@@ -715,6 +718,55 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'DB write failed',
       });
+    });
+  });
+
+  describe('duplicate:cancel-scan Handler (PERF-02)', () => {
+    it('returns cancelled:false when no find-all is in flight', async () => {
+      const handler = registeredHandlers.get('duplicate:cancel-scan');
+      expect(handler).toBeDefined();
+      const result = await handler.handler({});
+      expect(result).toEqual({
+        success: true,
+        data: { cancelled: false },
+      });
+    });
+
+    it('aborts an in-flight find-all and returns cancelled:true', async () => {
+      let resolveDetect: ((value: unknown) => void) | undefined;
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
+        .fn()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveDetect = resolve;
+            })
+        );
+
+      const findAll = registeredHandlers.get('duplicate:find-all');
+      const findAllPromise = findAll.handler({});
+
+      // Let the handler register the AbortController
+      await Promise.resolve();
+
+      const cancel = registeredHandlers.get('duplicate:cancel-scan');
+      const cancelResult = await cancel.handler({});
+      expect(cancelResult).toEqual({
+        success: true,
+        data: { cancelled: true },
+      });
+
+      const detectCall =
+        mockServices.duplicatesFacade!.review.detectDuplicates.mock.calls[0][0];
+      expect(detectCall.signal.aborted).toBe(true);
+
+      resolveDetect?.({
+        success: false,
+        error: 'Deduplication cancelled',
+        code: 'CANCELLED',
+      });
+      const findAllResult = await findAllPromise;
+      expect(findAllResult.code).toBe('CANCELLED');
     });
   });
 

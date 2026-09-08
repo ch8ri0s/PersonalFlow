@@ -814,4 +814,77 @@ describe('DeduplicationOrchestrator', () => {
       expect(result.data!.duplicatesFound).toBeGreaterThan(0);
     });
   });
+
+  describe('AbortSignal cancellation (PERF-02)', () => {
+    const sampleContacts: Entity[] = [
+      {
+        id: 'c1',
+        type: 'Contact',
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
+      },
+      {
+        id: 'c2',
+        type: 'Contact',
+        properties: {
+          first_name: 'Jon',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
+      },
+      {
+        id: 'c3',
+        type: 'Contact',
+        properties: {
+          first_name: 'Jane',
+          last_name: 'Smith',
+          email: 'jane@example.com',
+        },
+      },
+    ];
+
+    it('returns CANCELLED immediately when signal is already aborted', async () => {
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = await orchestrator.deduplicate(sampleContacts, 'Contact', {
+        signal: controller.signal,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('CANCELLED');
+      expect(result.error).toMatch(/cancelled|aborted/i);
+    });
+
+    it('stops after a completed stage when signal aborts mid-pipeline', async () => {
+      const controller = new AbortController();
+      orchestrator.on('stage', (event) => {
+        if (event.stage === 'blocking' && event.status === 'completed') {
+          controller.abort();
+        }
+      });
+
+      const result = await orchestrator.deduplicate(sampleContacts, 'Contact', {
+        signal: controller.signal,
+        threshold: 0.7,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('CANCELLED');
+      // Must not have reached a successful completed emit
+      expect(result.data).toBeUndefined();
+    });
+
+    it('completes normally when signal is present but never aborted', async () => {
+      const controller = new AbortController();
+      const result = await orchestrator.deduplicate(sampleContacts, 'Contact', {
+        signal: controller.signal,
+        threshold: 0.7,
+      });
+      expect(result.success).toBe(true);
+    });
+  });
 });

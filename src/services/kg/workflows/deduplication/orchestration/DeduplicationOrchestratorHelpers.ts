@@ -232,3 +232,25 @@ export function validateFieldWeights(
   }
   return errors;
 }
+
+/** ServiceResult returned when an AbortSignal cancels the pipeline (PERF-02). */
+export function cancelledPipelineResult<T = never>(): ServiceResult<T> {
+  return {
+    success: false,
+    error: 'Deduplication cancelled',
+    code: 'CANCELLED',
+  };
+}
+
+/**
+ * Returns a cancelled result when `signal` is aborted; otherwise null.
+ * Call between pipeline stages so long scans can stop without finishing.
+ */
+export function abortIfRequested(
+  signal: AbortSignal | undefined
+): ServiceResult<never> | null {
+  if (signal?.aborted) {
+    return cancelledPipelineResult();
+  }
+  return null;
+}

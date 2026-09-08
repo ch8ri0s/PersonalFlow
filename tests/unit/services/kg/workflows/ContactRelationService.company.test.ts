@@ -122,7 +122,8 @@ describe.sequential('ContactRelationService - Company Relationships', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: { getEntityHistory: vi.fn().mockResolvedValue([]) } }
     );
     await entityService.initialize();
 

@@ -21,6 +21,7 @@ import {
 } from '../../src/services/kg/EntityServiceFacade';
 import { DatabaseService } from '../../src/types/services';
 import { v4 as uuidv4 } from 'uuid';
+import { createEntityServiceFacade } from '../helpers/facade-factory';
 
 // Test database setup
 let db: Database;
@@ -146,7 +147,7 @@ beforeEach(async () => {
 
   // Initialize services
   dbService = new MockDatabaseService(db);
-  entityService = new EntityService(dbService);
+  entityService = createEntityServiceFacade(db);
 });
 
 afterEach(() => {

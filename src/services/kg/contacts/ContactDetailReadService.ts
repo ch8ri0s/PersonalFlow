@@ -84,7 +84,7 @@ export class ContactDetailReadService {
     if (!contactResult.success || !contactResult.data) {
       return ServiceResultBuilder.error('Contact not found');
     }
-    const contactEntity = contactResult.data as Entity;
+    const contactEntity = contactResult.data;
     if (!isContact(contactEntity)) {
       return ServiceResultBuilder.error('Entity is not a Contact');
     }
@@ -132,7 +132,7 @@ export class ContactDetailReadService {
       await this.services.kgEntityService.getEntitiesByIds(companyIds);
     const companyMap = new Map<string, Entity>();
     if (companiesResult.success && companiesResult.data) {
-      for (const company of companiesResult.data as Entity[]) {
+      for (const company of companiesResult.data) {
         companyMap.set(company.id, company);
       }
     }
@@ -172,7 +172,7 @@ export class ContactDetailReadService {
       return undefined;
     }
 
-    return (notesResult.data as Entity[]).map(transformToNote).sort((a, b) => {
+    return notesResult.data.map(transformToNote).sort((a, b) => {
       const dateA = new Date(a.createdAt).getTime();
       const dateB = new Date(b.createdAt).getTime();
       return dateB - dateA;
@@ -215,7 +215,7 @@ export class ContactDetailReadService {
       return { date: null, type: null };
     }
 
-    const interactions = (interactionsResult.data as Entity[])
+    const interactions = interactionsResult.data
       .filter((e) => INTERACTION_TYPES.has(e.type))
       .sort((a, b) => {
         const dateA = new Date(a.created_at || 0).getTime();
@@ -264,7 +264,7 @@ export class ContactDetailReadService {
     }
 
     const interactionMap = new Map<string, Entity>();
-    for (const entity of interactionsResult.data as Entity[]) {
+    for (const entity of interactionsResult.data) {
       if (INTERACTION_TYPES.has(entity.type)) {
         interactionMap.set(entity.id, entity);
       }

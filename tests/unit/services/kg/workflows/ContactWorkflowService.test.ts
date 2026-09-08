@@ -133,7 +133,8 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: { getEntityHistory: vi.fn().mockResolvedValue([]) } }
     );
     await entityService.initialize();
 

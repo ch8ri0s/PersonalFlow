@@ -11,7 +11,7 @@ Local traps for `src/services/kg/**`. General backend conventions: `../CLAUDE.md
 - `merge/GoldenRecordBuilder.test.ts` (+ property tests)
 - `thresholdSingleSource.test.ts`
 
-**Not PR-blocking** — full SQLite pipeline tests under `tests/integration/**` (and fixtures in `tests/fixtures/dedup/`) are excluded from `test:ci:unit`. PR CI runs a related subset as **"Integration (related, observe)"** (warns only). Nightly runs the full suite. A green PR still does not prove the SQLite pipeline:
+**Not covered by the unit PR job alone** — full SQLite pipeline tests under `tests/integration/**` (and fixtures in `tests/fixtures/dedup/`) are excluded from `test:ci:unit`. PRs run a related subset via **Integration (related)** (blocking — QA-01). Nightly runs the full suite. Related graph coverage can still miss a path, so run locally when touching this dir:
 
 ```bash
 npm run test:integration   # run locally before opening a PR that touches this dir

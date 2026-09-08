@@ -343,15 +343,14 @@ jobs:
           MUTATION_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
           # MUTATION_ENFORCE: '1'   # set to BLOCK PRs whose changed core logic has weak tests
 
-  # --- PR-scoped related integration tests — OBSERVE phase ---
+  # --- PR-scoped related integration tests — ENFORCING (QA-01 / Phase 1) ---
   # The integration suite (real SQLite, tests/integration/**) historically ran
   # NIGHTLY ONLY, so a dedup/merge/sync change could merge with its own tests
   # never executed on the PR. This job runs just the integration tests related
   # (static module graph) to the PR's changed source files — typically minutes,
-  # not the full-suite cost. Observe-only for now, same ratchet pattern as the
-  # mutation gate: flip the `exit 0` to `exit 1` once signal/noise is proven.
+  # not the full-suite cost. Failures BLOCK the PR (promoted from observe).
   integration-related:
-    name: Integration (related, observe)
+    name: Integration (related)
     runs-on: ubuntu-latest
     needs: [preflight, quality]
     if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
@@ -382,8 +381,7 @@ jobs:
             'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
             | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
           if [ -s changed-src.txt ]; then
-            xargs npx --no-install vitest related --run --passWithNoTests --project node-db < changed-src.txt \
-              || { echo "::warning::Related integration tests FAILED — observe phase, not blocking yet. Reproduce locally with 'npm run test:integration'."; exit 0; }
+            xargs npx --no-install vitest related --run --passWithNoTests --project node-db < changed-src.txt
           else
             echo "No changed product source — nothing related to run."
           fi

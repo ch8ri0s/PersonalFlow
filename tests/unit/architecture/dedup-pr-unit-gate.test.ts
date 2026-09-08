@@ -3,9 +3,10 @@
  * L2 maintainability gate: scoring / config / golden-record unit suites must
  * remain on the PR path (`test:ci:unit` includes tests/unit/**).
  *
- * Full SQLite dedup pipelines stay under tests/integration/** (observe-only
- * on PRs). This gate only asserts the pure unit surface cannot silently
- * disappear.
+ * Full SQLite dedup pipelines live under tests/integration/** and are now
+ * exercised on PRs via the blocking `Integration (related)` job when the
+ * static graph links them to changed source (QA-01). This gate only asserts
+ * the pure unit surface cannot silently disappear.
  */
 import { describe, it, expect, vi } from 'vitest';
 

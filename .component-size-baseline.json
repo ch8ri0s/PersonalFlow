@@ -125,7 +125,7 @@
     "src/renderer/src/hooks/app/useConnectors.ts": [
       {
         "name": "useConnectors",
-        "lines": 314
+        "lines": 299
       }
     ],
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
@@ -215,7 +215,7 @@
     "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": [
       {
         "name": "useStreamlinedWorkflow",
-        "lines": 312
+        "lines": 286
       }
     ],
     "src/renderer/src/hooks/mergeOperations/useMergePreview.ts": [

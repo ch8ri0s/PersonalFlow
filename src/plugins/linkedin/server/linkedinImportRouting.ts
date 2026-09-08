@@ -22,7 +22,7 @@ import type {
   SearchByLinkedinUrlFn,
   UpdateContactFn,
   DuplicateHandling,
-} from './linkedinApiHandlers';
+} from './linkedinCaptureDeps.types';
 
 /**
  * Normalize email/phone arrays from mixed string/object to object-only.

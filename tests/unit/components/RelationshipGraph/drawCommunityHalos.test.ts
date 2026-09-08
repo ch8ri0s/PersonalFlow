@@ -177,6 +177,58 @@ describe('drawCommunityHalos', () => {
     expect(svg.querySelectorAll('circle')).toHaveLength(1);
   });
 
+  it('reuses the same SVG ellipse DOM node across consecutive redraws (PERF-01)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+    graph.addNode('b', { x: 20, y: 20, hidden: false, communityId: 0 });
+    const sizeCache = { w: 0, h: 0 };
+    const renderer = makeFakeRenderer();
+
+    drawCommunityHalos({ svg, container, graph, renderer, sizeCache });
+    const first = svg.querySelector('ellipse');
+    expect(first).not.toBeNull();
+    const firstCx = first!.getAttribute('cx');
+
+    // Simulate a camera pan: viewport projection shifts.
+    (
+      renderer as unknown as {
+        graphToViewport: (p: { x: number; y: number }) => {
+          x: number;
+          y: number;
+        };
+      }
+    ).graphToViewport = ({ x, y }: { x: number; y: number }) => ({
+      x: x + 5,
+      y: y + 5,
+    });
+
+    drawCommunityHalos({ svg, container, graph, renderer, sizeCache });
+    const second = svg.querySelector('ellipse');
+    expect(second).toBe(first);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
+    expect(second!.getAttribute('cx')).not.toBe(firstCx);
+  });
+
+  it('reuses the same SVG circle DOM node for bridge glow across redraws (PERF-01)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      isBridge: true,
+      size: 10,
+    });
+    const sizeCache = { w: 0, h: 0 };
+    const renderer = makeFakeRenderer();
+
+    drawCommunityHalos({ svg, container, graph, renderer, sizeCache });
+    const first = svg.querySelector('circle');
+    expect(first).not.toBeNull();
+
+    drawCommunityHalos({ svg, container, graph, renderer, sizeCache });
+    expect(svg.querySelector('circle')).toBe(first);
+  });
+
   it('skips singleton communities', () => {
     const graph = new MultiGraph();
     graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });

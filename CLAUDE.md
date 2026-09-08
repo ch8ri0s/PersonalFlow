@@ -88,9 +88,9 @@ Pattern detail lives in the nested guide for the layer it applies to — modal s
 
 ### Commands
 
-Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs, `SKIP_REBUILD=true`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs only a related, observe-only subset — run it locally).
+Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs, `SKIP_REBUILD=true`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs a related, **blocking** subset — still run the full suite locally when unsure).
 
-**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); Stryker `mutation:diff` (observe-only for now). Details: `tests/CLAUDE.md`.
+**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); related integration (`Integration (related)`, enforcing); Stryker `mutation:diff` (observe-only for now). Details: `tests/CLAUDE.md`.
 
 ### Git Flow
 

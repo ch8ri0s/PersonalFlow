@@ -468,7 +468,8 @@ export class DeduplicationService extends BaseService {
   async findAllDuplicates(
     entities: Entity[],
     entityType: EntityType,
-    threshold?: number
+    threshold?: number,
+    signal?: AbortSignal
   ): Promise<ServiceResult<DeduplicationPipelineResult>> {
     try {
       // Get configuration
@@ -485,9 +486,24 @@ export class DeduplicationService extends BaseService {
         maxCandidates: entityConfig.maxCandidates,
         fieldWeights: entityConfig.fieldWeights,
         emitEvents: this.config.enableEvents,
+        signal,
       };
 
-      return await this.orchestrator.deduplicate(entities, entityType, config);
+      const pipelineResult = await this.orchestrator.deduplicate(
+        entities,
+        entityType,
+        config
+      );
+
+      if (!pipelineResult.success && pipelineResult.code === 'CANCELLED') {
+        return {
+          success: false,
+          error: pipelineResult.error ?? 'Deduplication cancelled',
+          code: 'CANCELLED',
+        };
+      }
+
+      return pipelineResult;
     } catch (error) {
       return {
         success: false,

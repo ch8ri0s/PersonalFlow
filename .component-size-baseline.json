@@ -47,7 +47,7 @@
     "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": [
       {
         "name": "useDuplicateDetection",
-        "lines": 271
+        "lines": 265
       }
     ],
     "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": [
@@ -125,7 +125,7 @@
     "src/renderer/src/hooks/app/useConnectors.ts": [
       {
         "name": "useConnectors",
-        "lines": 299
+        "lines": 298
       }
     ],
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [

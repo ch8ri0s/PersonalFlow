@@ -8,9 +8,12 @@ import {
 } from '../../../ipc/clients';
 import type {
   UseDuplicateDetectionReturn,
-  DuplicateContact,
   DuplicateDetectionState,
 } from '../types/contactIntelligenceTypes';
+import {
+  mapDuplicateGroupsToContacts,
+  averageDuplicateConfidence,
+} from './useDuplicateDetection.helpers';
 
 /**
  * Custom hook for duplicate contact detection and merging
@@ -64,40 +67,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       })) as any;
 
       if (result.success && result.data) {
-        // Transform duplicate groups to old format for compatibility.
-        // duplicateDirectClient returns the wire payload verbatim, so keys
-        // match the snake_case contract schema.
-        const duplicates =
-          result.data.duplicate_groups?.flatMap((group: any) => {
-            if (!group.members || group.members.length < 2) return [];
-
-            // Extract the representative and other members
-            const representative = group.members.find(
-              (m: any) => m.is_representative
-            );
-            const otherMembers = group.members.filter(
-              (m: any) => !m.is_representative
-            );
-
-            // Create duplicate entries for each non-representative member
-            return otherMembers.map((member: any) => ({
-              id: member.entity_id,
-              name:
-                member.entity?.properties?.first_name &&
-                member.entity?.properties?.last_name
-                  ? `${member.entity.properties.first_name} ${member.entity.properties.last_name}`
-                  : member.entity?.properties?.name || 'Unknown',
-              email: member.entity?.properties?.email || '',
-              company: member.entity?.properties?.company || '',
-              confidence: group.confidence_score,
-              conflictFields: Object.keys(member.field_scores || {}),
-              mergePreview: {
-                primaryContact: representative?.entity,
-                duplicateContact: member.entity,
-                suggestedMerge: representative?.entity,
-              },
-            }));
-          }) || [];
+        const duplicates = mapDuplicateGroupsToContacts(
+          result.data.duplicate_groups
+        );
 
         setState((prev) => ({
           ...prev,
@@ -108,11 +80,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
         safeTrackEvent('duplicate_detection_completed', {
           duplicates_found: duplicates.length,
-          average_confidence:
-            duplicates.reduce(
-              (sum: number, d: DuplicateContact) => sum + d.confidence,
-              0
-            ) / duplicates.length || 0,
+          average_confidence: averageDuplicateConfidence(duplicates),
           source: 'contact_intelligence_panel',
         });
       } else if (result.code === 'CANCELLED') {

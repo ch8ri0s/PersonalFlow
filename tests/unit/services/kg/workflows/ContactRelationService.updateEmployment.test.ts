@@ -31,6 +31,7 @@ import { EntityQueryBuilder } from '../../../../../src/services/kg/query/EntityQ
 import { EntityCacheService } from '../../../../../src/services/kg/cache/EntityCacheService';
 import { ContactListService } from '../../../../../src/services/kg/contacts/ContactListService';
 import { EntityValidationService } from '../../../../../src/services/kg/validation/EntityValidationService';
+import { EntityRepository } from '../../../../../src/repositories/EntityRepository';
 import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
@@ -118,7 +119,8 @@ describe.sequential('ContactRelationService - updateWorksAtRelation', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: new EntityRepository(dbService) }
     );
     await entityService.initialize();
 

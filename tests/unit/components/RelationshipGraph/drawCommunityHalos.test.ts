@@ -29,6 +29,13 @@ function makeSvg(): SVGSVGElement {
   ) as SVGSVGElement;
 }
 
+/** Document order of overlay shapes — washes (ellipse) must precede glows (circle). */
+function overlayPaintOrder(svg: SVGSVGElement): string[] {
+  return Array.from(svg.querySelectorAll('ellipse, circle')).map(
+    (el) => el.localName
+  );
+}
+
 describe('drawCommunityHalos', () => {
   let svg: SVGSVGElement;
 
@@ -250,6 +257,41 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
     expect(svg.querySelector('circle')).toBe(first);
+  });
+
+  it('keeps community washes under reused bridge glows after isolate/clear churn', () => {
+    const graph = new MultiGraph();
+    graph.addNode('bridge', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      isBridge: true,
+      size: 10,
+    });
+    graph.addNode('a', { x: 10, y: 0, hidden: false, communityId: 0 });
+    graph.addNode('b', { x: 30, y: 0, hidden: false, communityId: 0 });
+    const sizeCache = { w: 0, h: 0 };
+    const renderer = makeFakeRenderer();
+
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    expect(overlayPaintOrder(svg)).toEqual(['ellipse', 'circle']);
+    const leftoverGlow = svg.querySelector('circle');
+    expect(leftoverGlow).not.toBeNull();
+
+    // Isolate: community members leave; the leftover bridge circle stays in the DOM.
+    graph.setNodeAttribute('a', 'isolateState', 'out');
+    graph.setNodeAttribute('b', 'isolateState', 'out');
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(0);
+    expect(svg.querySelector('circle')).toBe(leftoverGlow);
+
+    // Clear isolate: a new community ellipse is created while the glow is reused.
+    graph.setNodeAttribute('a', 'isolateState', 'in');
+    graph.setNodeAttribute('b', 'isolateState', 'in');
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
+    expect(svg.querySelector('circle')).toBe(leftoverGlow);
+    expect(overlayPaintOrder(svg)).toEqual(['ellipse', 'circle']);
   });
 
   it('skips singleton communities', () => {

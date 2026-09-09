@@ -121,6 +121,20 @@ describe('DuplicateReviewService detection + decisions', () => {
     );
   });
 
+  it('opts into include_embedding so UnifiedDedupMatcher can score semantic similarity', async () => {
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: [contactEntity('a'), contactEntity('b')],
+    });
+
+    await service.detectDuplicates({ entity_type: 'Contact' });
+
+    expect(entityService.searchEntities).toHaveBeenCalledWith(
+      { type: 'Contact', is_current: true },
+      expect.objectContaining({ include_embedding: true })
+    );
+  });
+
   it('does not hydrate Company entities', async () => {
     const entities = [
       { id: 'c1', type: 'Company', name: 'c1', properties: {} },

@@ -34,32 +34,74 @@ export const COMMUNITY_COLORS = [
 const PADDING = 20;
 const HALO_ATTR = 'data-community-id';
 const BRIDGE_ATTR = 'data-bridge-node';
+const HALO_LAYER_ATTR = 'data-halo-layer';
+const BRIDGE_LAYER_ATTR = 'data-bridge-layer';
 
 function clearSvg(svg: SVGSVGElement): void {
   while (svg.firstChild) svg.removeChild(svg.firstChild);
 }
 
-function indexSvgChildren(
-  svg: SVGSVGElement,
+function indexKeyedChildren(
+  parent: SVGElement,
   attr: string
 ): Map<string, SVGElement> {
   const map = new Map<string, SVGElement>();
-  for (const child of Array.from(svg.children)) {
+  for (const child of Array.from(parent.children)) {
     const key = child.getAttribute(attr);
     if (key != null) map.set(key, child as SVGElement);
   }
   return map;
 }
 
+function findDirectLayer(svg: SVGSVGElement, attr: string): SVGGElement | null {
+  for (const child of Array.from(svg.children)) {
+    if (child.localName === 'g' && child.hasAttribute(attr)) {
+      return child as SVGGElement;
+    }
+  }
+  return null;
+}
+
+function createLayer(attr: string): SVGGElement {
+  const layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  layer.setAttribute(attr, '');
+  return layer;
+}
+
+/**
+ * Pin community washes under amber bridge glows. Reused SVG nodes keep their
+ * original DOM order, so a newly created ellipse would otherwise append after
+ * leftover circles after isolate/clear or other halo membership churn.
+ */
+function ensurePaintLayers(svg: SVGSVGElement): {
+  haloLayer: SVGGElement;
+  bridgeLayer: SVGGElement;
+} {
+  const haloLayer =
+    findDirectLayer(svg, HALO_LAYER_ATTR) ?? createLayer(HALO_LAYER_ATTR);
+  const bridgeLayer =
+    findDirectLayer(svg, BRIDGE_LAYER_ATTR) ?? createLayer(BRIDGE_LAYER_ATTR);
+  if (svg.firstChild !== haloLayer) svg.insertBefore(haloLayer, svg.firstChild);
+  if (haloLayer.nextSibling !== bridgeLayer) {
+    svg.insertBefore(bridgeLayer, haloLayer.nextSibling);
+  }
+  for (const child of Array.from(svg.children)) {
+    if (child === haloLayer || child === bridgeLayer) continue;
+    if (child.hasAttribute(HALO_ATTR)) haloLayer.appendChild(child);
+    else if (child.hasAttribute(BRIDGE_ATTR)) bridgeLayer.appendChild(child);
+  }
+  return { haloLayer, bridgeLayer };
+}
+
 function syncEllipse(options: {
-  svg: SVGSVGElement;
+  parent: SVGElement;
   existing: Map<string, SVGElement>;
   seen: Set<string>;
   cid: number;
   geometry: { cx: number; cy: number; rx: number; ry: number };
   color: string;
 }): void {
-  const { svg, existing, seen, cid, geometry, color } = options;
+  const { parent, existing, seen, cid, geometry, color } = options;
   const key = String(cid);
   seen.add(key);
   let ellipse = existing.get(key) as SVGEllipseElement | undefined;
@@ -70,7 +112,7 @@ function syncEllipse(options: {
     ellipse.setAttribute('stroke-opacity', '0.20');
     ellipse.setAttribute('stroke-width', '1.5');
     ellipse.setAttribute('stroke-dasharray', '5,3');
-    svg.appendChild(ellipse);
+    parent.appendChild(ellipse);
   }
   ellipse.setAttribute('cx', String(geometry.cx));
   ellipse.setAttribute('cy', String(geometry.cy));
@@ -81,14 +123,14 @@ function syncEllipse(options: {
 }
 
 function syncBridgeCircle(options: {
-  svg: SVGSVGElement;
+  parent: SVGElement;
   existing: Map<string, SVGElement>;
   seen: Set<string>;
   nodeId: string;
   vp: { x: number; y: number };
   glowR: number;
 }): void {
-  const { svg, existing, seen, nodeId, vp, glowR } = options;
+  const { parent, existing, seen, nodeId, vp, glowR } = options;
   seen.add(nodeId);
   let circle = existing.get(nodeId) as SVGCircleElement | undefined;
   if (!circle) {
@@ -99,7 +141,7 @@ function syncBridgeCircle(options: {
     circle.setAttribute('stroke', '#f59e0b');
     circle.setAttribute('stroke-opacity', '0.50');
     circle.setAttribute('stroke-width', '1');
-    svg.appendChild(circle);
+    parent.appendChild(circle);
   }
   circle.setAttribute('cx', String(vp.x));
   circle.setAttribute('cy', String(vp.y));
@@ -214,8 +256,9 @@ export function drawCommunityHalos(options: {
   const { communityNodes, bridgeNodes } =
     options.groups ?? collectHaloGroups(graph);
 
-  const existingEllipses = indexSvgChildren(svg, HALO_ATTR);
-  const existingCircles = indexSvgChildren(svg, BRIDGE_ATTR);
+  const { haloLayer, bridgeLayer } = ensurePaintLayers(svg);
+  const existingEllipses = indexKeyedChildren(haloLayer, HALO_ATTR);
+  const existingCircles = indexKeyedChildren(bridgeLayer, BRIDGE_ATTR);
   const seenEllipses = new Set<string>();
   const seenCircles = new Set<string>();
 
@@ -239,7 +282,7 @@ export function drawCommunityHalos(options: {
 
     const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length]!;
     syncEllipse({
-      svg,
+      parent: haloLayer,
       existing: existingEllipses,
       seen: seenEllipses,
       cid,
@@ -270,7 +313,7 @@ export function drawCommunityHalos(options: {
     const glowR =
       cameraRatio > 0 ? (nodeSize * 1.8) / cameraRatio : nodeSize * 1.8;
     syncBridgeCircle({
-      svg,
+      parent: bridgeLayer,
       existing: existingCircles,
       seen: seenCircles,
       nodeId: id,

@@ -1915,6 +1915,9 @@
     "panelTitle": "Entreprises en double",
     "scanForDuplicates": "Rechercher les doublons",
     "scanning": "Analyse en cours...",
+    "cancelScan": "Annuler",
+    "scanProgressStatus": "{{percent}} % terminé",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
     "loadingDuplicates": "Chargement des entreprises en double...",
     "scanningDescription": "Analyse des entreprises pour détecter les doublons potentiels...",
     "noDuplicatesFound": "Aucune entreprise en double trouvée",
@@ -1937,6 +1940,8 @@
     "aria": {
       "duplicatePanel": "Panneau de détection des entreprises en double",
       "scanButton": "Rechercher les entreprises en double",
+      "cancelScanButton": "Annuler l'analyse des entreprises en double",
+      "scanProgress": "Progression de l'analyse des entreprises en double",
       "groupCard": "Groupe d'entreprises en double avec {{count}} membres, {{confidence}}% de confiance",
       "mergeButton": "Fusionner les entreprises en double de ce groupe",
       "skipButton": "Ignorer ce groupe de doublons pour le moment",

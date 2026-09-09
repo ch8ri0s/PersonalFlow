@@ -932,6 +932,9 @@ i18n.use(initReactI18next).init({
           panelTitle: 'Duplicate Companies',
           scanForDuplicates: 'Scan for Duplicates',
           scanning: 'Scanning...',
+          cancelScan: 'Cancel',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           loadingDuplicates: 'Loading duplicate companies...',
           scanningDescription:
             'Analyzing companies for potential duplicates...',
@@ -951,6 +954,8 @@ i18n.use(initReactI18next).init({
           aria: {
             duplicatePanel: 'Company duplicate detection panel',
             scanButton: 'Scan for duplicate companies',
+            cancelScanButton: 'Cancel the duplicate company scan',
+            scanProgress: 'Duplicate company scan progress',
             mergeButton: 'Merge duplicate companies in this group',
             skipButton: 'Skip this duplicate group for now',
             dismissButton: 'Dismiss this group as not duplicates',

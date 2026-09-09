@@ -1,0 +1,942 @@
+<title>Unplugging Gmail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* ------------------------------------------------------------------
+   TOKEN PLAN
+   Palette (light): paper #EDF0F3 (ledger sheet), ink #141D26,
+   graph teal #1B7A8C (nodes, edges, the local store), consent amber
+   #B9781A (gates, human decides), unplug crimson #B03A47 (the sensor
+   being removed), rule slate #C6CED6.
+   Faces: Bricolage Grotesque (display), IBM Plex Sans (body),
+   IBM Plex Mono (ids, ledger digits).
+   Layout concept: a ledger page with a sticky technique rail on the
+   left and a wide instrument column on the right; each technique is
+   drawn as its own instrument, and the page ends in the sequenced
+   direction like the last entries of a server log.
+   ------------------------------------------------------------------ */
+:root{
+  --paper:#EDF0F3; --paper-2:#FFFFFF; --paper-3:#E2E7EC;
+  --ink:#141D26; --ink-2:#3F4B58; --ink-3:#6B7887;
+  --rule:#C6CED6; --rule-2:#AAB5C0;
+  --graph:#1B7A8C; --graph-soft:#D6EAEE; --graph-ink:#0F4F5C;
+  --consent:#B9781A; --consent-soft:#F5E7C9; --consent-ink:#6E4508;
+  --unplug:#B03A47; --unplug-soft:#F4D9DD; --unplug-ink:#6F1F29;
+  --focus:#1B7A8C;
+  --display:"Bricolage Grotesque","Avenir Next Condensed","Helvetica Neue",Arial,sans-serif;
+  --body:"IBM Plex Sans","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --mono:"IBM Plex Mono","SFMono-Regular",Menlo,Consolas,monospace;
+  --fs-0:.8125rem; --fs-1:.9375rem; --fs-2:1.0625rem; --fs-3:1.375rem; --fs-4:1.875rem; --fs-5:clamp(2.6rem,7vw,5rem);
+  --measure:65ch;
+  --r:4px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --paper:#0F151B; --paper-2:#161E26; --paper-3:#1D2731;
+    --ink:#E6EBEF; --ink-2:#AEB9C3; --ink-3:#7E8A96;
+    --rule:#2B3640; --rule-2:#3A4651;
+    --graph:#57BBCB; --graph-soft:#143842; --graph-ink:#9BDCE6;
+    --consent:#E2A648; --consent-soft:#3A2C13; --consent-ink:#F1CF8E;
+    --unplug:#E37582; --unplug-soft:#3F1C22; --unplug-ink:#F3B3BA;
+    --focus:#57BBCB;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0F151B; --paper-2:#161E26; --paper-3:#1D2731;
+  --ink:#E6EBEF; --ink-2:#AEB9C3; --ink-3:#7E8A96;
+  --rule:#2B3640; --rule-2:#3A4651;
+  --graph:#57BBCB; --graph-soft:#143842; --graph-ink:#9BDCE6;
+  --consent:#E2A648; --consent-soft:#3A2C13; --consent-ink:#F1CF8E;
+  --unplug:#E37582; --unplug-soft:#3F1C22; --unplug-ink:#F3B3BA;
+  --focus:#57BBCB;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:var(--fs-1);line-height:1.55;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2,h3,h4{font-family:var(--display);font-weight:600;line-height:1.08;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:var(--fs-5);font-weight:700;font-variation-settings:"opsz" 96;letter-spacing:-.025em}
+h2{font-size:var(--fs-4)}
+h3{font-size:var(--fs-3)}
+h4{font-size:var(--fs-2);font-weight:600}
+p{margin:0}
+a{color:var(--graph-ink);text-decoration-thickness:1px;text-underline-offset:.15em}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:2px}
+button{font:inherit;color:inherit}
+.label{font-family:var(--mono);font-size:var(--fs-0);text-transform:uppercase;letter-spacing:.12em;color:var(--ink-3)}
+.id{font-family:var(--mono);font-size:var(--fs-0);letter-spacing:.04em;color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.prose{max-width:var(--measure)}
+.prose p+p{margin-top:.75em}
+.num{font-variant-numeric:tabular-nums}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- frame ---------- */
+.page{max-width:1280px;margin:0 auto;padding:0 clamp(1rem,3vw,2.5rem)}
+.masthead{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 0;border-bottom:1px solid var(--rule)}
+.masthead .label{color:var(--ink-2)}
+.toggle{border:1px solid var(--rule-2);background:var(--paper-2);border-radius:999px;padding:.35rem .85rem;font-family:var(--mono);font-size:var(--fs-0);letter-spacing:.06em;cursor:pointer}
+.toggle:hover{border-color:var(--graph)}
+
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:2.5rem;align-items:end;padding:3.5rem 0 3rem;border-bottom:1px solid var(--rule)}
+.hero .kicker{display:flex;gap:1.25rem;flex-wrap:wrap;margin-bottom:1.25rem}
+.hero .lede{font-size:var(--fs-2);color:var(--ink-2);margin-top:1.25rem;max-width:var(--measure)}
+.hero .lede strong{color:var(--ink);font-weight:600}
+.hero-figure{margin:0;min-width:0}
+.hero-figure svg{width:100%;height:auto;display:block}
+.hero-figure figcaption{margin-top:.5rem;color:var(--ink-3);font-size:var(--fs-0)}
+.dia-box{fill:var(--paper-2);stroke:var(--rule-2)}
+.dia-graph-box{fill:var(--paper-2);stroke:var(--graph);stroke-width:1.5}
+.dia-node{fill:var(--graph)}
+.dia-edge{stroke:var(--graph);stroke-width:1.4;fill:none}
+.dia-text{font-family:var(--mono);font-size:10px;fill:var(--ink-2);letter-spacing:.06em;text-transform:uppercase}
+.dia-text-strong{font-family:var(--display);font-size:13px;font-weight:600;fill:var(--ink)}
+.dia-unplug{stroke:var(--unplug);stroke-width:2;fill:none}
+.dia-unplug-dash{stroke:var(--unplug);stroke-width:2;fill:none;stroke-dasharray:4 5}
+.dia-unplug-fill{fill:var(--unplug)}
+.dia-consent{stroke:var(--consent);stroke-width:2;fill:none}
+.dia-consent-fill{fill:var(--consent)}
+.dia-flow{stroke:var(--ink-3);stroke-width:1.2;fill:none;marker-end:url(#arrow)}
+.dia-chat{fill:var(--paper-3)}
+
+/* ---------- body grid: rail + column ---------- */
+.body{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(1.5rem,4vw,3.5rem);padding-top:2rem}
+.rail{position:sticky;top:1rem;align-self:start;display:flex;flex-direction:column;gap:.25rem}
+.rail .label{margin-bottom:.5rem}
+.chip{display:flex;align-items:baseline;gap:.6rem;text-align:left;width:100%;padding:.35rem .5rem;border:0;background:transparent;border-left:2px solid transparent;border-radius:0;cursor:pointer;color:var(--ink-2);font-size:var(--fs-0);line-height:1.3}
+.chip .k{font-family:var(--mono);color:var(--ink-3);font-variant-numeric:tabular-nums;min-width:2.4ch}
+.chip:hover{color:var(--ink);background:var(--paper-3)}
+.chip[aria-pressed="true"]{border-left-color:var(--graph);color:var(--ink);background:var(--paper-2)}
+.chip.all{margin-bottom:.35rem}
+.rail .rail-note{margin-top:1rem;color:var(--ink-3);font-size:var(--fs-0);line-height:1.4}
+.column{min-width:0;display:flex;flex-direction:column;gap:5rem;padding-bottom:4rem}
+.column>section[hidden]{display:none}
+
+/* ---------- section head ---------- */
+.sec-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1rem;align-items:end;padding-bottom:1rem;border-bottom:2px solid var(--ink);margin-bottom:1.5rem}
+.sec-head .label{margin-bottom:.45rem;display:block}
+.sec-head .count{font-family:var(--mono);font-size:var(--fs-0);color:var(--ink-3);font-variant-numeric:tabular-nums;white-space:nowrap;padding-bottom:.35rem}
+.sec-intro{margin-bottom:1.5rem;color:var(--ink-2)}
+
+/* ---------- ground truth ledger ---------- */
+.ledger{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:2rem 3rem}
+.ledger h3{margin-bottom:.75rem;font-size:var(--fs-2)}
+.ledger ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.ledger li{display:grid;grid-template-columns:5.5ch minmax(0,1fr);gap:.75rem;padding:.55rem 0;border-bottom:1px solid var(--rule);font-size:var(--fs-0);line-height:1.45;color:var(--ink-2)}
+.ledger li b{color:var(--ink);font-weight:600}
+.ledger li .id{padding-top:.15em}
+.ledger li.hot{background:linear-gradient(90deg,var(--unplug-soft),transparent 60%);margin:0 -.5rem;padding-left:.5rem;padding-right:.5rem}
+.ledger li.warm{background:linear-gradient(90deg,var(--consent-soft),transparent 60%);margin:0 -.5rem;padding-left:.5rem;padding-right:.5rem}
+.reframe{margin-top:2rem;padding:1.25rem 1.5rem;border-left:3px solid var(--graph);background:var(--paper-2)}
+.reframe p{max-width:var(--measure)}
+
+/* ---------- 1 JTBD: hire slips ---------- */
+.slips{display:grid;gap:1.5rem}
+.slip-group{display:grid;grid-template-columns:180px minmax(0,1fr);gap:1rem;align-items:start;padding-top:1rem;border-top:1px solid var(--rule)}
+.slip-group>.label{padding-top:.4rem;color:var(--ink-2)}
+.slip-group>.label small{display:block;text-transform:none;letter-spacing:0;font-family:var(--body);color:var(--ink-3);margin-top:.35rem;line-height:1.4}
+.slip-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:.75rem}
+.slip{background:var(--paper-2);border:1px solid var(--rule);padding:.85rem .95rem 1rem;display:flex;flex-direction:column;gap:.45rem;position:relative}
+.slip::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--ink-3)}
+.slip.sensor::before{background:var(--unplug)}
+.slip.surface::before{background:var(--graph)}
+.slip.rehire::before{background:var(--consent)}
+.slip q{font-family:var(--display);font-size:var(--fs-2);font-weight:600;line-height:1.2;quotes:"\201C" "\201D"}
+.slip p{font-size:var(--fs-0);color:var(--ink-2)}
+
+/* ---------- 2 KCJ: deletion manifest ---------- */
+.manifest{background:var(--paper-2);border:1px solid var(--rule);font-family:var(--mono);font-size:var(--fs-0);overflow-x:auto}
+.manifest .mrow{display:grid;grid-template-columns:2.5ch 7ch minmax(0,1fr);gap:0 .75rem;padding:.6rem .9rem;border-bottom:1px solid var(--rule);min-width:520px;align-items:start}
+.manifest .mrow:last-child{border-bottom:0}
+.manifest .sign{font-weight:500;text-align:center}
+.manifest .del{background:color-mix(in srgb,var(--unplug-soft) 55%,transparent)}
+.manifest .del .sign{color:var(--unplug)}
+.manifest .add{background:color-mix(in srgb,var(--graph-soft) 55%,transparent)}
+.manifest .add .sign{color:var(--graph)}
+.manifest .mod .sign{color:var(--consent)}
+.manifest .mrow .id{padding-top:.05em}
+.manifest .t{font-family:var(--body);color:var(--ink);line-height:1.45}
+.manifest .t b{font-family:var(--mono);font-weight:500}
+.manifest .head{background:var(--paper-3);color:var(--ink-3);letter-spacing:.1em;text-transform:uppercase;font-size:.7rem}
+
+/* ---------- 3 Trait Transfer ---------- */
+.transfer{display:grid;gap:.5rem}
+.trow{display:grid;grid-template-columns:5ch minmax(0,1fr) 2.5rem minmax(0,1.2fr);gap:.75rem;align-items:center;background:var(--paper-2);border:1px solid var(--rule);padding:.75rem .9rem}
+.trow .from{color:var(--ink-2)}
+.trow .from b{display:block;font-family:var(--display);font-weight:600;font-size:var(--fs-2);color:var(--ink);line-height:1.15;margin-bottom:.15rem}
+.trow .arrow{justify-self:center;color:var(--graph);font-size:1.25rem;line-height:1}
+.trow.anti .arrow{color:var(--unplug)}
+.trow.both .arrow{color:var(--consent)}
+.trow .to{color:var(--ink);line-height:1.45}
+.trow .tag{display:inline-block;font-family:var(--mono);font-size:.7rem;letter-spacing:.1em;text-transform:uppercase;padding:.1rem .4rem;border:1px solid currentColor;border-radius:2px;margin-left:.4rem;vertical-align:middle}
+.trow.anti .tag{color:var(--unplug)}
+.trow.both .tag{color:var(--consent)}
+
+/* ---------- 4 Assumption Reversal ---------- */
+.flips{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:.75rem}
+.flip{background:var(--paper-2);border:1px solid var(--rule);padding:.9rem 1rem;display:grid;gap:.5rem}
+.flip .was{color:var(--ink-3);text-decoration:line-through;text-decoration-color:var(--unplug);text-decoration-thickness:1.5px;font-family:var(--display);font-size:var(--fs-2);line-height:1.2}
+.flip .now{color:var(--ink);line-height:1.45;padding-left:.9rem;border-left:2px solid var(--graph)}
+
+/* ---------- 5 Cursed Genie ---------- */
+.genie{overflow-x:auto}
+.genie table{border-collapse:collapse;width:100%;min-width:720px;font-size:var(--fs-0)}
+.genie th{text-align:left;font-family:var(--mono);font-weight:500;text-transform:uppercase;letter-spacing:.12em;font-size:.7rem;color:var(--ink-3);padding:.5rem .75rem;border-bottom:2px solid var(--ink)}
+.genie td{padding:.75rem;border-bottom:1px solid var(--rule);vertical-align:top;line-height:1.45;color:var(--ink-2)}
+.genie td.wish{color:var(--ink);font-family:var(--display);font-weight:600;font-size:var(--fs-1);line-height:1.2}
+.genie td.curse{background:color-mix(in srgb,var(--unplug-soft) 45%,transparent)}
+.genie td.patch{background:color-mix(in srgb,var(--graph-soft) 45%,transparent);color:var(--ink)}
+.genie td .id{display:block;margin-bottom:.3rem}
+
+/* ---------- 6 Courtroom ---------- */
+.court{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.side{border:1px solid var(--rule);background:var(--paper-2);padding:1rem 1.1rem 1.1rem}
+.side h3{font-size:var(--fs-2);margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1px solid var(--rule)}
+.side.pros h3{color:var(--unplug-ink)}
+.side.def h3{color:var(--graph-ink)}
+.side ul{list-style:none;margin:0;padding:0;display:grid;gap:.7rem}
+.side li{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:.6rem;font-size:var(--fs-0);line-height:1.45;color:var(--ink-2)}
+.bench{grid-column:1/-1;background:var(--ink);color:var(--paper);padding:1.25rem 1.5rem;display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.25rem;align-items:start}
+.bench .gavel{font-family:var(--mono);font-size:var(--fs-0);letter-spacing:.12em;text-transform:uppercase;color:var(--consent);padding-top:.25rem;white-space:nowrap}
+.bench p{max-width:var(--measure);line-height:1.5}
+.bench .rider{margin-top:.75rem;padding-top:.75rem;border-top:1px solid color-mix(in srgb,var(--paper) 25%,transparent);color:color-mix(in srgb,var(--paper) 80%,transparent)}
+.bench .id{color:color-mix(in srgb,var(--paper) 55%,transparent)}
+
+/* ---------- 7 Ecosystem strata ---------- */
+.strata{display:grid;gap:0;border:1px solid var(--rule);background:var(--paper-2)}
+.stratum{display:grid;grid-template-columns:150px 5ch minmax(0,1fr);gap:1rem;padding:.85rem 1rem;border-bottom:1px solid var(--rule);align-items:start}
+.stratum:last-child{border-bottom:0}
+.stratum .role{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;padding-top:.2rem}
+.stratum p{font-size:var(--fs-0);line-height:1.45;color:var(--ink-2)}
+.stratum.apex{background:linear-gradient(90deg,var(--paper-3),transparent 40%)}
+.stratum.apex .role{color:var(--ink)}
+.stratum.moat .role,.stratum.keystone .role{color:var(--graph)}
+.stratum.keystone{background:linear-gradient(90deg,var(--graph-soft),transparent 45%)}
+.stratum.sensor .role{color:var(--consent)}
+.stratum.decay .role,.stratum.parasite .role{color:var(--unplug)}
+.stratum.decomp .role{color:var(--ink-3)}
+
+/* ---------- 8 Morphological grid ---------- */
+.morph{overflow-x:auto}
+.morph table{border-collapse:separate;border-spacing:0;min-width:820px;width:100%;font-size:var(--fs-0)}
+.morph th.param{text-align:left;font-family:var(--mono);font-weight:500;text-transform:uppercase;letter-spacing:.12em;font-size:.7rem;color:var(--ink-2);padding:.6rem .75rem;border-bottom:1px solid var(--rule);border-right:2px solid var(--ink);background:var(--paper-2);white-space:nowrap;vertical-align:top;width:11rem}
+.morph th.param small{display:block;text-transform:none;letter-spacing:0;font-family:var(--body);font-weight:400;color:var(--consent-ink);margin-top:.25rem;white-space:normal;line-height:1.3}
+.morph td{padding:.55rem .6rem;border-bottom:1px solid var(--rule);border-right:1px dashed var(--rule);vertical-align:top;background:var(--paper-2);min-width:130px}
+.morph td:last-child{border-right:0}
+.morph td.empty{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--paper-3) 6px 8px);color:var(--ink-3)}
+.morph .opt{display:block;color:var(--ink);line-height:1.3;margin-bottom:.3rem}
+.morph .marks{display:flex;gap:.25rem;flex-wrap:wrap}
+.mark{display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;border-radius:999px;font-family:var(--mono);font-size:.7rem;font-weight:500;color:var(--paper-2);background:var(--ink-3)}
+.mark.a{background:var(--graph)}
+.mark.b{background:var(--ink)}
+.mark.c{background:var(--ink-3)}
+.mark.d{background:var(--consent)}
+.mark.e{background:var(--unplug)}
+.configs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.75rem;margin-top:1.25rem}
+.config{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.6rem;align-items:start;padding:.75rem .85rem;border:1px solid var(--rule);background:var(--paper-2);font-size:var(--fs-0);color:var(--ink-2);line-height:1.4}
+.config b{display:block;color:var(--ink);font-family:var(--display);font-size:var(--fs-1);margin-bottom:.15rem}
+.config.reco{border-color:var(--graph);box-shadow:inset 0 0 0 1px var(--graph)}
+.empties{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.75rem;margin-top:1rem}
+.empty-cell{padding:.75rem .85rem;border:1px dashed var(--rule-2);background:repeating-linear-gradient(135deg,transparent 0 6px,var(--paper-3) 6px 8px);font-size:var(--fs-0);color:var(--ink-2);line-height:1.4}
+.empty-cell b{color:var(--ink);display:block;margin-bottom:.15rem}
+.morph-notes{display:grid;gap:.6rem;margin-top:1.25rem}
+.morph-notes p{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:.6rem;font-size:var(--fs-0);line-height:1.45;color:var(--ink-2);max-width:none}
+
+/* ---------- 9 Scenario cross ---------- */
+.cross-wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem 1rem}
+.axis-y{writing-mode:vertical-rl;transform:rotate(180deg);font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);display:flex;justify-content:space-between;padding:1rem 0}
+.axis-x{grid-column:2;display:flex;justify-content:space-between;font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding:0 .5rem}
+.cross{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;background:var(--ink);border:2px solid var(--ink)}
+.quad{background:var(--paper-2);padding:1rem 1rem 3.25rem;min-height:190px;display:grid;gap:.45rem;align-content:start}
+.quad h4{font-size:var(--fs-2)}
+.quad p{font-size:var(--fs-0);color:var(--ink-2);line-height:1.45}
+.quad.dark{background:var(--paper-3)}
+.center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(66%,440px);background:var(--ink);color:var(--paper);padding:.9rem 1.1rem;border:2px solid var(--consent);font-size:var(--fs-0);line-height:1.45;z-index:2}
+.center b{display:block;font-family:var(--display);font-size:var(--fs-2);color:var(--consent);margin-bottom:.25rem}
+.center .id{color:color-mix(in srgb,var(--paper) 55%,transparent)}
+.indicators{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:.75rem;margin-top:1.25rem}
+.indicator{display:grid;grid-template-columns:5ch minmax(0,1fr);gap:.6rem;padding:.75rem .9rem;border-left:3px solid var(--consent);background:var(--paper-2);font-size:var(--fs-0);line-height:1.45;color:var(--ink-2)}
+.indicator b{color:var(--ink)}
+
+/* ---------- 10 Backcasting reversed timeline ---------- */
+.backcast{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:2rem}
+.timeline{list-style:none;margin:0;padding:0;position:relative}
+.timeline::before{content:"";position:absolute;left:1.35rem;top:1.5rem;bottom:1.5rem;width:2px;background:linear-gradient(180deg,var(--graph),var(--rule-2) 60%,var(--consent))}
+.step{display:grid;grid-template-columns:2.75rem minmax(0,1fr);gap:1rem;padding:.6rem 0;position:relative}
+.step .n{width:2.75rem;height:2.75rem;border-radius:999px;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:1.05rem;background:var(--paper-2);border:2px solid var(--rule-2);color:var(--ink-2);position:relative;z-index:1;font-variant-numeric:tabular-nums}
+.step.end .n{background:var(--graph);border-color:var(--graph);color:var(--paper-2)}
+.step.first .n{background:var(--consent);border-color:var(--consent);color:var(--paper-2)}
+.step .card{background:var(--paper-2);border:1px solid var(--rule);padding:.8rem .95rem;display:grid;gap:.35rem}
+.step.end .card{border-color:var(--graph)}
+.step.first .card{border-color:var(--consent)}
+.step .card .when{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+.step .card p{font-size:var(--fs-0);color:var(--ink-2);line-height:1.45}
+.step .card b{color:var(--ink)}
+.before{display:grid;grid-template-columns:2.75rem auto;gap:1rem;align-items:center;padding:.1rem 0}
+.before span{font-family:var(--mono);font-size:.7rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);padding-left:.25rem}
+.before i{display:block;width:2.75rem;text-align:center;color:var(--ink-3);font-style:normal}
+.tracks{display:grid;gap:.75rem;align-content:start;position:sticky;top:1rem}
+.track{border:1px dashed var(--rule-2);padding:.85rem .95rem;background:var(--paper-2);font-size:var(--fs-0);line-height:1.45;color:var(--ink-2);display:grid;gap:.35rem}
+.track b{color:var(--ink);font-family:var(--display);font-size:var(--fs-1)}
+
+/* ---------- synthesis ---------- */
+.synth{margin-top:1rem;padding-top:3rem;border-top:3px double var(--ink)}
+.synth .sec-head{border-bottom-color:var(--graph)}
+.insights{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem}
+.insight{background:var(--paper-2);border:1px solid var(--rule);padding:1.1rem 1.2rem 1.25rem;display:grid;gap:.5rem;align-content:start}
+.insight.wide{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem 2rem;border-color:var(--graph)}
+.insight.wide h3{grid-column:1/-1}
+.insight h3{font-size:var(--fs-3)}
+.insight p{color:var(--ink-2);line-height:1.5}
+.insight p b{color:var(--ink);font-weight:600}
+.insight .kind{font-family:var(--mono);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--graph)}
+.insight.blocker .kind{color:var(--unplug)}
+.insight.watch .kind{color:var(--consent)}
+
+.direction{margin-top:3rem;background:var(--ink);color:var(--paper);padding:2rem clamp(1.25rem,4vw,2.5rem) 2.25rem}
+.direction .label{color:var(--consent)}
+.direction h2{color:var(--paper);margin:.5rem 0 1.5rem;font-size:var(--fs-4)}
+.direction ol{list-style:none;margin:0;padding:0;display:grid;gap:0;counter-reset:dir}
+.direction li{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:1rem;padding:.9rem 0;border-top:1px solid color-mix(in srgb,var(--paper) 18%,transparent);align-items:start}
+.direction li::before{counter-increment:dir;content:counter(dir,decimal-leading-zero);font-family:var(--display);font-weight:700;font-size:1.5rem;color:var(--consent);line-height:1;font-variant-numeric:tabular-nums}
+.direction li b{display:block;font-family:var(--display);font-size:var(--fs-2);font-weight:600;margin-bottom:.15rem}
+.direction li p{color:color-mix(in srgb,var(--paper) 78%,transparent);font-size:var(--fs-0);line-height:1.5;max-width:var(--measure)}
+.direction .measure{margin-top:1.25rem;padding:1rem 1.1rem;border:1px solid var(--consent);display:grid;grid-template-columns:auto minmax(0,1fr);gap:1rem;align-items:start}
+.direction .measure .label{padding-top:.2rem;white-space:nowrap}
+.direction .measure p{font-size:var(--fs-0);line-height:1.5;color:color-mix(in srgb,var(--paper) 85%,transparent)}
+
+footer{padding:2rem 0 3rem;border-top:1px solid var(--rule);color:var(--ink-3);font-family:var(--mono);font-size:var(--fs-0);display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;font-variant-numeric:tabular-nums}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference){
+  .chip,.toggle,.slip,.trow,.flip{transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+}
+
+/* ---------- responsive ---------- */
+@media (max-width:1000px){
+  .hero{grid-template-columns:1fr}
+  .body{grid-template-columns:1fr}
+  .rail{position:static;flex-direction:row;flex-wrap:wrap;gap:.25rem .5rem;border-bottom:1px solid var(--rule);padding-bottom:1rem}
+  .rail .label{width:100%}
+  .chip{width:auto;border-left:0;border:1px solid var(--rule);border-radius:999px;padding:.3rem .7rem}
+  .chip[aria-pressed="true"]{border-color:var(--graph)}
+  .chip .k{display:none}
+  .rail .rail-note{display:none}
+  .slip-group{grid-template-columns:1fr}
+  .court{grid-template-columns:1fr}
+  .backcast{grid-template-columns:1fr}
+  .tracks{position:static}
+  .insight.wide{grid-template-columns:1fr}
+}
+@media (max-width:640px){
+  .trow{grid-template-columns:5ch minmax(0,1fr)}
+  .trow .arrow{grid-column:2;justify-self:start;transform:rotate(90deg)}
+  .trow .to{grid-column:2}
+  .stratum{grid-template-columns:1fr;gap:.25rem}
+  .stratum .id{order:-1}
+  .cross{grid-template-columns:1fr;grid-template-rows:auto}
+  .center{position:static;transform:none;width:auto;grid-column:1/-1}
+  .axis-y{display:none}
+  .axis-x{display:none}
+  .quad{padding-bottom:1rem;min-height:0}
+  .bench{grid-template-columns:1fr}
+  .direction li{grid-template-columns:2.25rem minmax(0,1fr)}
+}
+</style>
+
+<div class="page">
+  <header class="masthead">
+    <span class="label">PersonalFLOW · brainstorm keepsake · 2026-09-08</span>
+    <button class="toggle" id="themeToggle" type="button" aria-label="Toggle light or dark theme">theme: auto</button>
+  </header>
+
+  <section class="hero" aria-labelledby="title">
+    <div>
+      <div class="kicker">
+        <span class="label">Ideate for me</span>
+        <span class="label num">108 ideas</span>
+        <span class="label num">10 techniques</span>
+      </div>
+      <h1 id="title">Unplugging Gmail</h1>
+      <p class="lede">Should PersonalFLOW drop its Gmail integration and push a Claude / OpenAI skill so the assistant becomes the front-end, the way Claudeforce put Salesforce inside Claude? The session found that this is <strong>two decisions wearing one hat</strong>: unplugging a sensor, and moving the front door. One of them wins in every future. The other is only safe once the local app becomes the server of record.</p>
+    </div>
+    <figure class="hero-figure">
+      <svg viewBox="0 0 720 250" role="img" aria-labelledby="diaTitle">
+        <title id="diaTitle">A Gmail header-scan cable pulled out of a local knowledge graph, which now talks to an assistant window through a consent gate</title>
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5 0 10z" fill="currentColor" style="color:var(--ink-3)"/></marker>
+        </defs>
+        <!-- the unplugged sensor -->
+        <g>
+          <rect x="14" y="88" width="120" height="74" rx="4" class="dia-box"/>
+          <text x="74" y="112" text-anchor="middle" class="dia-text-strong">Gmail scan</text>
+          <text x="74" y="130" text-anchor="middle" class="dia-text">header-only sensor</text>
+          <text x="74" y="146" text-anchor="middle" class="dia-text">oauth grant held here</text>
+          <!-- cable -->
+          <path d="M134 125 H172" class="dia-unplug"/>
+          <rect x="172" y="117" width="18" height="16" rx="2" class="dia-unplug-fill"/>
+          <path d="M190 121 h10 M190 129 h10" class="dia-unplug"/>
+          <!-- gap: the socket sits further right -->
+          <path d="M214 125 H246" class="dia-unplug-dash"/>
+          <text x="204" y="105" text-anchor="middle" class="dia-text" style="fill:var(--unplug)">unplugged</text>
+        </g>
+        <!-- the local graph -->
+        <g>
+          <rect x="250" y="40" width="220" height="170" rx="6" class="dia-graph-box"/>
+          <text x="360" y="62" text-anchor="middle" class="dia-text-strong">PersonalFLOW</text>
+          <text x="360" y="78" text-anchor="middle" class="dia-text">local · encrypted · server of record</text>
+          <path d="M300 120 L340 100 L390 118 L420 150 M340 100 L330 150 M390 118 L340 100 M330 150 L390 160 L420 150 M390 160 L390 118" class="dia-edge"/>
+          <circle cx="300" cy="120" r="6" class="dia-node"/>
+          <circle cx="340" cy="100" r="7" class="dia-node"/>
+          <circle cx="390" cy="118" r="6" class="dia-node"/>
+          <circle cx="420" cy="150" r="5" class="dia-node"/>
+          <circle cx="330" cy="150" r="5" class="dia-node"/>
+          <circle cx="390" cy="160" r="6" class="dia-node"/>
+          <!-- suggestions inbox tray -->
+          <rect x="270" y="176" width="180" height="22" rx="3" style="fill:var(--consent-soft);stroke:var(--consent);stroke-width:1.2"/>
+          <text x="360" y="191" text-anchor="middle" class="dia-text" style="fill:var(--consent-ink)">suggestions inbox · human decides</text>
+        </g>
+        <!-- consent gate -->
+        <g>
+          <path d="M470 125 H504" class="dia-flow"/>
+          <path d="M556 125 H592" class="dia-flow"/>
+          <path d="M592 140 H556" class="dia-flow"/>
+          <rect x="508" y="98" width="44" height="54" rx="3" class="dia-consent"/>
+          <path d="M530 108 v10 M530 132 v12" class="dia-consent"/>
+          <circle cx="530" cy="125" r="5" class="dia-consent-fill"/>
+          <text x="530" y="170" text-anchor="middle" class="dia-text" style="fill:var(--consent-ink)">consent</text>
+          <text x="530" y="184" text-anchor="middle" class="dia-text" style="fill:var(--consent-ink)">per host · per tool</text>
+        </g>
+        <!-- assistant window -->
+        <g>
+          <rect x="596" y="70" width="110" height="112" rx="5" class="dia-box"/>
+          <rect x="596" y="70" width="110" height="16" rx="5" style="fill:var(--paper-3)"/>
+          <text x="651" y="106" text-anchor="middle" class="dia-text-strong">assistant</text>
+          <rect x="606" y="118" width="70" height="8" rx="4" class="dia-chat"/>
+          <rect x="626" y="132" width="70" height="8" rx="4" style="fill:var(--graph-soft)"/>
+          <rect x="606" y="146" width="56" height="8" rx="4" class="dia-chat"/>
+          <rect x="618" y="160" width="78" height="8" rx="4" style="fill:var(--graph-soft)"/>
+          <text x="651" y="200" text-anchor="middle" class="dia-text">claude · codex · local</text>
+        </g>
+        <text x="651" y="226" text-anchor="middle" class="dia-text">holds its own gmail and calendar grants</text>
+      </svg>
+      <figcaption>The shape the session converged on: the sensor leaves, the assistant arrives, and the inbox stays as the one gate.</figcaption>
+    </figure>
+  </section>
+
+  <div class="body">
+    <nav class="rail" aria-label="Filter by technique">
+      <span class="label">Techniques</span>
+      <button class="chip all" type="button" data-filter="all" aria-pressed="true"><span class="k">all</span><span>Show everything</span></button>
+      <button class="chip" type="button" data-filter="jtbd" aria-pressed="false"><span class="k">12</span><span>Job to Be Done</span></button>
+      <button class="chip" type="button" data-filter="kcj" aria-pressed="false"><span class="k">12</span><span>Kill the Crown Jewel</span></button>
+      <button class="chip" type="button" data-filter="tt" aria-pressed="false"><span class="k">11</span><span>Trait Transfer</span></button>
+      <button class="chip" type="button" data-filter="ar" aria-pressed="false"><span class="k">12</span><span>Assumption Reversal</span></button>
+      <button class="chip" type="button" data-filter="cg" aria-pressed="false"><span class="k">11</span><span>Cursed Genie</span></button>
+      <button class="chip" type="button" data-filter="da" aria-pressed="false"><span class="k">11</span><span>Courtroom</span></button>
+      <button class="chip" type="button" data-filter="eco" aria-pressed="false"><span class="k">11</span><span>Ecosystem Thinking</span></button>
+      <button class="chip" type="button" data-filter="ma" aria-pressed="false"><span class="k">11</span><span>Morphological Analysis</span></button>
+      <button class="chip" type="button" data-filter="sc" aria-pressed="false"><span class="k">8</span><span>Scenario Cross</span></button>
+      <button class="chip" type="button" data-filter="bc" aria-pressed="false"><span class="k">9</span><span>Backcasting</span></button>
+      <p class="rail-note">The ground truth and the synthesis stay visible whatever you filter. Idea ids (JTBD-1, CG-7...) match the memlog.</p>
+    </nav>
+
+    <main class="column">
+
+      <!-- ============ GROUND TRUTH ============ -->
+      <section id="ground" aria-labelledby="h-ground">
+        <div class="sec-head">
+          <div><span class="label">Before ideating</span><h2 id="h-ground">What is true today</h2></div>
+          <span class="count">10 facts · 6 context lines</span>
+        </div>
+        <div class="ledger">
+          <div>
+            <h3>Outside the repo</h3>
+            <ol>
+              <li><span class="id">CTX</span><span><b>Claudeforce</b> (2026-08-26): Salesforce inside Claude Cowork as a plugin with 37 prebuilt sales skills. Sellers query and update the live CRM without opening Salesforce. Pilot now, open beta September 2026, expanding to service, marketing and commerce.</span></li>
+              <li><span class="id">CTX</span><span>Claudeforce mechanics: MCP Apps plus the Einstein Trust Layer. An admin connects once, permissions are managed centrally, Claude reasons over skills first and then calls tools.</span></li>
+              <li><span class="id">CTX</span><span><b>ChatGPT accepts remote HTTPS MCP endpoints only.</b> Local stdio servers need a bridge (mcp-remote). Claude Desktop, Claude Code and Cursor run local servers directly. The OpenAI App directory became a Plugin directory on 2026-07-09.</span></li>
+              <li><span class="id">CTX</span><span>product-vision.md lists Gmail discovery as a product goal and "works where users work (Gmail, LinkedIn, Contacts)" as a core principle. The Networker persona is a heavy multi-account Gmail user.</span></li>
+              <li><span class="id">CTX</span><span>PersonalFLOW already ships an MCP server, default-off via mcp_enabled; ADR-013 names it the External Agent Surface. A 2026-05-19 discovery doc already positions the product as the privacy-respecting memory layer for agents.</span></li>
+              <li><span class="id">CTX</span><span>gbrain holds no prior decision on dropping Gmail or on skill-as-front-end. No beads issue, ADR or planning doc argues for it or prices Gmail's maintenance cost.</span></li>
+            </ol>
+          </div>
+          <div>
+            <h3>Inside the repo</h3>
+            <ol>
+              <li><span class="id">F-1</span><span>The Gmail plugin is a <b>header-only scan</b> (gmail.metadata, no bodies). Scope was narrowed from gmail.readonly to shorten Google verification; metadata scope forbids q= search, so incremental scans page client-side.</span></li>
+              <li><span class="id">F-2</span><span>Gmail never writes KG entities. It emits ai_suggestions (contact, tag_link, job_change) reviewed in the suggestions inbox, plus contact_interactions rows holding an opaque messageId only.</span></li>
+              <li class="num"><span class="id">F-3</span><span>Footprint: about 24 src files / 5.9k lines, 21 renderer files / 3.1k lines, 49 test files / 22k lines, 57 i18n keys (en + fr), 7 IPC channels.</span></li>
+              <li class="warm"><span class="id">F-4</span><span>Gmail is the <b>sole implementor</b> of IEmailHeaderEmittingPlugin and IScanCapablePlugin. Dropping it orphans JobChangeHintService, the email path of EmailMetadataTagWorkflow, the email half of contact_interactions, and the DuplicateScanDeepGmail prelude.</span></li>
+              <li class="hot"><span class="id">F-5</span><span><b>Google Calendar reuses the Gmail OAuth grant.</b> Dropping the grant breaks calendar sync unless the grant is re-homed.</span></li>
+              <li><span class="id">F-6</span><span>Consent stack: ConsentService scopes (read_emails, read_contacts, read_calendar), IntegrationManifest accessed / not-accessed lists, NetworkAllowlist, AuditLog, keychain tokens, a disconnect dialog. No CASA or restricted-scope assessment doc exists.</span></li>
+              <li class="hot"><span class="id">F-7</span><span>MCP server: 17 tools and 3 prompts over stdio, launched by the client as a separate process (ELECTRON_RUN_AS_NODE). <b>Write and delete tools are refused while the desktop app is open</b> (single-writer lock).</span></li>
+              <li><span class="id">F-8</span><span>Skill use-personalflow v2.0.4, tool table generated from plugin registration, installed via --install-skill. No ChatGPT or OpenAI path exists. ADR-013 (Proposed) wants per-tool consent default-off; today gates are per category with write default ON and the master switch default OFF.</span></li>
+              <li><span class="id">F-9</span><span>ADR-013 excludes IntegrationServices from the MCP pack: no Gmail or LinkedIn call is reachable through MCP.</span></li>
+              <li><span class="id">F-10</span><span>Other connectors: LinkedIn (browser extension capture, DMA consent), Apple Contacts (macOS local), Calendar (Google via the Gmail grant, plus a Microsoft / CalDAV registry), shared oauth-core, and a CSV importer.</span></li>
+            </ol>
+          </div>
+        </div>
+        <div class="reframe prose">
+          <span class="label">Why these facts reframe the question</span>
+          <p style="margin-top:.5rem">Gmail was never the front-end and never wrote to the graph. It was a low-signal sensor feeding a human-gated inbox, riding an OAuth grant that calendar also depends on. And the "front-end" candidate, the MCP server, refuses writes while the app is open. So the question is not "Gmail or skill". It is: what do we lose when a sensor is unplugged, and what must be true of the app before an assistant can stand at its front door?</p>
+        </div>
+      </section>
+
+      <!-- ============ 1 JTBD ============ -->
+      <section data-technique="jtbd" aria-labelledby="h-jtbd">
+        <div class="sec-head">
+          <div><span class="label">Technique 1 of 10 · what each tool is hired for</span><h2 id="h-jtbd">Job to Be Done</h2></div>
+          <span class="count">JTBD-1 to 12</span>
+        </div>
+        <p class="sec-intro prose">Treat Gmail scan and an assistant skill as things the user hires. Write the hire slip for each job, then ask who else could take the job.</p>
+        <div class="slips">
+          <div class="slip-group">
+            <span class="label">Jobs Gmail scan is hired for<small>The sensor jobs: bulk, passive, statistical.</small></span>
+            <div class="slip-list">
+              <article class="slip sensor"><span class="id">JTBD-1</span><q>Populate my CRM with the people I already talk to, without typing</q><p>Cold start. The job is bulk discovery, not email.</p></article>
+              <article class="slip sensor"><span class="id">JTBD-2</span><q>Tell me when someone changes company or goes quiet</q><p>Passive freshness via JobChangeHint and contact_interactions. A background sensor, not a UI.</p></article>
+              <article class="slip sensor"><span class="id">JTBD-3</span><q>Show me who matters</q><p>Ranking by email frequency. A statistic only a batch header scan computes cheaply.</p></article>
+            </div>
+          </div>
+          <div class="slip-group">
+            <span class="label">Jobs a skill is hired for<small>The surface jobs: synchronous, intent-driven, per conversation.</small></span>
+            <div class="slip-list">
+              <article class="slip surface"><span class="id">JTBD-4</span><q>Act on what I know right now</q><p>Brief me, log this, draft that. Synchronous and intent-driven, one conversation at a time.</p></article>
+              <article class="slip surface"><span class="id">JTBD-5</span><q>Never open the CRM</q><p>Claudeforce's real job is not CRM access. The app becomes a ledger you trust, not a place you visit.</p></article>
+            </div>
+          </div>
+          <div class="slip-group">
+            <span class="label">How the sensor jobs get re-hired<small>Every Gmail job has a taker that does not need PersonalFLOW to hold a Google grant.</small></span>
+            <div class="slip-list">
+              <article class="slip rehire"><span class="id">JTBD-6</span><q>Sensor and surface are complementary</q><p>Gmail is an ingestion sensor, the skill is an interaction surface. Dropping Gmail removes a sensor; it does not remove a front-end.</p></article>
+              <article class="slip rehire"><span class="id">JTBD-7</span><q>Hire the host's own sensor</q><p>Claude and ChatGPT already hold verified Gmail and Calendar connectors. The skill can say: look at my recent email via your connector and propose contacts to PersonalFLOW.</p></article>
+              <article class="slip rehire"><span class="id">JTBD-8</span><q>Cold start via Takeout</q><p>Google Takeout or a Google Contacts CSV export into the existing importer. Zero OAuth, zero verification.</p></article>
+              <article class="slip rehire"><span class="id">JTBD-9</span><q>Who matters, answered by the assistant</q><p>"Who have I emailed most this quarter" answered by the host's connector, then persisted as an observation.</p></article>
+              <article class="slip rehire"><span class="id">JTBD-10</span><q>Freshness moves from polling to logging</q><p>Every time the user tells the assistant about a conversation, an interaction row lands. Richer than a header ever was.</p></article>
+            </div>
+          </div>
+          <div class="slip-group">
+            <span class="label">Who is not served, and what remains<small>The hire slips nobody signs.</small></span>
+            <div class="slip-list">
+              <article class="slip"><span class="id">JTBD-11</span><q>The lawyer did not hire a cloud AI</q><p>Persona 2 hires PersonalFLOW precisely because it does not send data to a cloud AI. For them the skill is a downgrade, not an upgrade.</p></article>
+              <article class="slip"><span class="id">JTBD-12</span><q>The desktop's remaining job</q><p>Review (dedup, merges, suggestions), consent and audit, graph visualization. The things a chat window does badly.</p></article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 2 KCJ ============ -->
+      <section data-technique="kcj" aria-labelledby="h-kcj">
+        <div class="sec-head">
+          <div><span class="label">Technique 2 of 10 · delete the thing and see what grows</span><h2 id="h-kcj">Kill the Crown Jewel</h2></div>
+          <span class="count">KCJ-1 to 12</span>
+        </div>
+        <p class="sec-intro prose">Read as a removal manifest. Red lines leave the product, teal lines replace them, amber lines are rewired in place.</p>
+        <div class="manifest" role="table" aria-label="Removal manifest">
+          <div class="mrow head" role="row"><span role="columnheader">op</span><span role="columnheader">id</span><span role="columnheader">change</span></div>
+          <div class="mrow del" role="row"><span class="sign">−</span><span class="id">KCJ-1</span><span class="t">Delete the Gmail plugin entirely. In its place, a <b>connect your AI assistant</b> onboarding step: copy mcp.json, install the skill, test the connection.</span></div>
+          <div class="mrow mod" role="row"><span class="sign">~</span><span class="id">KCJ-2</span><span class="t">Re-home the Google OAuth grant to calendar-core with only <b>calendar.*</b> and <b>userinfo.email</b> scopes so Google Calendar survives the deletion.</span></div>
+          <div class="mrow del" role="row"><span class="sign">−</span><span class="id">KCJ-3</span><span class="t">Or go further: drop the Google grant entirely and let the skill read calendar via the host's connector, emitting interactions through a new <b>add-interaction</b> tool.</span></div>
+          <div class="mrow add" role="row"><span class="sign">+</span><span class="id">KCJ-4</span><span class="t">Replace the Gmail implementation of IEmailHeaderEmittingPlugin with an <b>AgentEnvelopeEmitter</b>: the skill posts header-like envelopes (from, to, date, subject hash) that feed EmailMetadataTagWorkflow and JobChangeHintService unchanged.</span></div>
+          <div class="mrow add" role="row"><span class="sign">+</span><span class="id">KCJ-5</span><span class="t">Keep the suggestions inbox as the agent write path: a new <b>propose-contact</b> tool writes ai_suggestions with source_context='agent:&lt;host&gt;', so "AI assists, human decides" is preserved and the review UI stays alive.</span></div>
+          <div class="mrow del" role="row"><span class="sign">−</span><span class="id">KCJ-6</span><span class="t">Delete 22k lines of Gmail tests and the 1.8k-line senders fixture. Redirect that budget to an <b>MCP contract suite</b>: skill catalog snapshot, consent matrix, writer-lock behaviour.</span></div>
+          <div class="mrow add" role="row"><span class="sign">+</span><span class="id">KCJ-7</span><span class="t">Onboarding without Gmail: Welcome, then import CSV or Apple Contacts, then connect the assistant, then a first prompt run by the assistant: "import the people I emailed most in six months".</span></div>
+          <div class="mrow del" role="row"><span class="sign">−</span><span class="id">KCJ-8</span><span class="t">The freed Google Cloud project: no OAuth consent-screen brand verification, no 100-test-user cap, no annual restricted-scope assessment. Document this as the concrete cost removed.</span></div>
+          <div class="mrow mod" role="row"><span class="sign">~</span><span class="id">KCJ-9</span><span class="t">Keep a <b>Gmail (legacy)</b> build flag for one release so alpha users can export their scan state before it vanishes. Delete in the next minor.</span></div>
+          <div class="mrow mod" role="row"><span class="sign">~</span><span class="id">KCJ-10</span><span class="t">Redesign ContactIntelligencePanel: the Gmail sub-panel becomes an <b>Agent activity</b> panel showing what the assistant asked and wrote. The audit log surfaced as a feature.</span></div>
+          <div class="mrow mod" role="row"><span class="sign">~</span><span class="id">KCJ-11</span><span class="t">Without the header scan, "contact frequency" becomes an interaction count derived from agent-logged interactions plus calendar attendance. Expose it as a graph edge weight.</span></div>
+          <div class="mrow del" role="row"><span class="sign">−</span><span class="id">KCJ-12</span><span class="t">Kill the crown jewel of the UI too: the assistant becomes the default surface, and the Electron window opens only for review queues, graph views and settings. Tray app plus on-demand window.</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 3 Trait Transfer ============ -->
+      <section data-technique="tt" aria-labelledby="h-tt">
+        <div class="sec-head">
+          <div><span class="label">Technique 3 of 10 · borrow from Claudeforce</span><h2 id="h-tt">Trait Transfer</h2></div>
+          <span class="count">TT-1 to 11</span>
+        </div>
+        <p class="sec-intro prose">Each Claudeforce trait on the left, its PersonalFLOW translation on the right. One trait is refused, one cuts both ways.</p>
+        <div class="transfer">
+          <div class="trow"><span class="id">TT-1</span><div class="from"><b>Admin connects once</b>Central setup, no per-user wiring.</div><span class="arrow" aria-hidden="true">→</span><div class="to">A one-click <b>.mcpb</b> desktop-extension bundle for Claude Desktop instead of hand-editing mcp.json.</div></div>
+          <div class="trow"><span class="id">TT-2</span><div class="from"><b>37 prebuilt skills</b>Not generic API prompts.</div><span class="arrow" aria-hidden="true">→</span><div class="to">A PersonalFLOW skill pack: brief-me-before-call, who-should-I-reconnect-with, log-this-conversation, import-people-from-this-thread, draft-follow-up-with-context, weekly-review, intro-path-to-X.</div></div>
+          <div class="trow"><span class="id">TT-3</span><div class="from"><b>Claude reasons over skills before tools</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">SKILL.md becomes the product spec: versioned, changelogged, tested by an eval harness that replays prompts against the tool catalog.</div></div>
+          <div class="trow"><span class="id">TT-4</span><div class="from"><b>A Trust Layer between agent and data</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">ConsentService plus the audit log is the local Trust Layer. Market it: your Trust Layer lives on your laptop, not in Salesforce's cloud.</div></div>
+          <div class="trow"><span class="id">TT-5</span><div class="from"><b>Generative UI inside Claude</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">MCP Apps widgets for a contact card, a merge-review card and a mini graph, so common views never need the Electron window.</div></div>
+          <div class="trow"><span class="id">TT-6</span><div class="from"><b>Expand from sales to service and marketing</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">Skill packs by persona: Networker pack, Founder pack, Job-seeker pack, Family-and-friends pack.</div></div>
+          <div class="trow"><span class="id">TT-7</span><div class="from"><b>A plugin in a vendor directory</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">List PersonalFLOW in the Claude plugin directory and the OpenAI Plugin directory. An app-store channel a desktop CRM never had.</div></div>
+          <div class="trow"><span class="id">TT-8</span><div class="from"><b>Governed actions</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">Every write tool declares its blast radius (create, modify, merge, delete) and the skill instructs the assistant to preview before commit, matching the existing delete-preview pattern.</div></div>
+          <div class="trow anti"><span class="id">TT-9</span><div class="from"><b>Centralized administration</b>Claudeforce centralizes.</div><span class="arrow" aria-hidden="true">✕</span><div class="to">Refused. PersonalFLOW stays single-user-local: "admin" is the user, and consent is granted per host (Claude, Codex, local agent), never globally.<span class="tag">anti-trait</span></div></div>
+          <div class="trow both"><span class="id">TT-10</span><div class="from"><b>You never need the app again</b></div><span class="arrow" aria-hidden="true">⇄</span><div class="to">Adopt it as the design bar for daily tasks. Reject it for irreversible ones (merge, delete), which stay in the desktop review UI.<span class="tag">cuts both ways</span></div></div>
+          <div class="trow"><span class="id">TT-11</span><div class="from"><b>Expanding surface through 2026</b></div><span class="arrow" aria-hidden="true">→</span><div class="to">The skill pack becomes the release cadence unit ("v1.1 adds 4 skills") instead of UI features.</div></div>
+        </div>
+      </section>
+
+      <!-- ============ 4 Assumption Reversal ============ -->
+      <section data-technique="ar" aria-labelledby="h-ar">
+        <div class="sec-head">
+          <div><span class="label">Technique 4 of 10 · strike it and flip it</span><h2 id="h-ar">Assumption Reversal</h2></div>
+          <span class="count">AR-1 to 12</span>
+        </div>
+        <p class="sec-intro prose">Twelve assumptions in the original framing, each struck through and reversed.</p>
+        <div class="flips">
+          <article class="flip"><span class="id">AR-1</span><p class="was">PersonalFLOW needs to hold the Gmail grant</p><p class="now">The assistant already holds a verified Gmail grant. PersonalFLOW never touches Google again and only receives derived facts.</p></article>
+          <article class="flip"><span class="id">AR-2</span><p class="was">The Electron app is the front-end</p><p class="now">The app is a local daemon with a review console. The front-end is whichever agent the user talks to.</p></article>
+          <article class="flip"><span class="id">AR-3</span><p class="was">The MCP server is a side process</p><p class="now">The running app is the server. The stdio shim proxies over a Unix socket to the live process, which dissolves the writer lock.</p></article>
+          <article class="flip"><span class="id">AR-4</span><p class="was">Skill means Claude or OpenAI</p><p class="now">One host-agnostic skill plus MCP catalog targets Claude Desktop, Claude Code, Codex CLI, Cursor and self-hosted agents (Hermes) equally.</p></article>
+          <article class="flip"><span class="id">AR-5</span><p class="was">Privacy-first means no cloud AI</p><p class="now">Privacy-first means the user chooses which agent sees what, per host, per tool, with an audit trail. The app enforces it.</p></article>
+          <article class="flip"><span class="id">AR-6</span><p class="was">Agents write directly to the graph</p><p class="now">Agents only propose. The suggestions inbox is the sole write path unless the user flips a per-tool "direct write" consent.</p></article>
+          <article class="flip"><span class="id">AR-7</span><p class="was">Dropping Gmail loses data</p><p class="now">Header data was low-signal (who emailed whom). Agent-logged interactions carry topic, sentiment and next step. Richer per record.</p></article>
+          <article class="flip"><span class="id">AR-8</span><p class="was">Bulk import needs an OAuth scan</p><p class="now">Bulk import is a Claude Code or Codex loop over the host's Gmail connector, or a Takeout CSV. The app only needs a fast propose-batch tool.</p></article>
+          <article class="flip"><span class="id">AR-9</span><p class="was">The user must have a paid AI subscription</p><p class="now">Ship a local-agent path (Ollama plus an open agent) so the privacy persona keeps a front-end that never leaves the machine.</p></article>
+          <article class="flip"><span class="id">AR-10</span><p class="was">Less UI means less product</p><p class="now">Less UI means the review queue, graph and consent screens get all the design attention, and each ships smaller.</p></article>
+          <article class="flip"><span class="id">AR-11</span><p class="was">ChatGPT needs a public URL, so OpenAI is out</p><p class="now">OpenAI is reachable via Codex CLI locally today. ChatGPT web comes later via an optional Tailscale-Funnel style relay the user runs themselves.</p></article>
+          <article class="flip"><span class="id">AR-12</span><p class="was">The skill is documentation</p><p class="now">The skill is the API contract. The tool catalog is generated from registration, so the skill can be diffed and gated in CI like an IPC snapshot.</p></article>
+        </div>
+      </section>
+
+      <!-- ============ 5 Cursed Genie ============ -->
+      <section data-technique="cg" aria-labelledby="h-cg">
+        <div class="sec-head">
+          <div><span class="label">Technique 5 of 10 · every wish granted literally</span><h2 id="h-cg">Cursed Genie</h2></div>
+          <span class="count">CG-1 to 11</span>
+        </div>
+        <p class="sec-intro prose">Grant each wish exactly as worded, watch it curdle, then write the patch that has to ship with it.</p>
+        <div class="genie">
+          <table>
+            <thead><tr><th scope="col">Wish granted</th><th scope="col">The curse</th><th scope="col">The patch</th></tr></thead>
+            <tbody>
+              <tr><td class="wish"><span class="id">CG-1</span>The assistant is the front-end</td><td class="curse">Writes are refused because the app is open, so the user must quit PersonalFLOW to use PersonalFLOW.</td><td class="patch">Socket proxy into the live app, before anything else ships.</td></tr>
+              <tr><td class="wish"><span class="id">CG-2</span>Drop Gmail</td><td class="curse">Google Calendar silently stops syncing because the grant died with it.</td><td class="patch">A migration re-homes or re-consents the calendar grant with an explicit UI notice.</td></tr>
+              <tr><td class="wish"><span class="id">CG-3</span>Claude imports my contacts</td><td class="curse">Claude pastes 400 email addresses from a newsletter as contacts.</td><td class="patch">Proposals go to the inbox with batch-dismiss, and the dismissed-email blocklist survives the Gmail deletion.</td></tr>
+              <tr><td class="wish"><span class="id">CG-4</span>Never open the app</td><td class="curse">Nobody reviews the suggestion inbox and 2,000 proposals rot.</td><td class="patch">The weekly-review skill surfaces the inbox count and lets the assistant triage in chat.</td></tr>
+              <tr><td class="wish"><span class="id">CG-5</span>The assistant knows my network</td><td class="curse">Every brief is now stored in Anthropic or OpenAI conversation logs.</td><td class="patch">Redaction rules per field (email, phone, notes) and a "summaries only" default mode.</td></tr>
+              <tr><td class="wish"><span class="id">CG-6</span>Works with OpenAI too, via a hosted relay</td><td class="curse">PersonalFLOW now runs a cloud endpoint holding user data.</td><td class="patch">The relay is user-run only (Funnel, cloudflared), never PersonalFLOW-hosted.</td></tr>
+              <tr><td class="wish"><span class="id">CG-7</span>Agents log interactions</td><td class="curse">A prompt-injected email tells Claude to delete a contact.</td><td class="patch">Delete stays behind confirm:true plus the desktop UI; agent-sourced writes carry provenance source='agent:&lt;host&gt;' with an undo window.</td></tr>
+              <tr><td class="wish"><span class="id">CG-8</span>One skill for all hosts</td><td class="curse">Codex, Claude and Cursor each parse SKILL.md differently and silently ignore half the instructions.</td><td class="patch">A per-host eval harness with golden prompts.</td></tr>
+              <tr><td class="wish"><span class="id">CG-9</span>The app is a daemon</td><td class="curse">The daemon has no window, so consent prompts never appear.</td><td class="patch">Tray icon plus native notification for first-use-per-session consent.</td></tr>
+              <tr><td class="wish"><span class="id">CG-10</span>Dedup via the assistant</td><td class="curse">Claude merges two "John Smith"s on vibes.</td><td class="patch">merge-contacts requires a duplicate-group id from find-duplicates, never free-form ids.</td></tr>
+              <tr><td class="wish"><span class="id">CG-11</span>Rich interactions</td><td class="curse">The KG fills with 5,000 verbose observations and semantic search degrades.</td><td class="patch">Observation kinds (interaction, brief, note) with a retention and embedding policy per kind.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============ 6 Courtroom ============ -->
+      <section data-technique="da" aria-labelledby="h-da">
+        <div class="sec-head">
+          <div><span class="label">Technique 6 of 10 · the case against, the case for, the ruling</span><h2 id="h-da">Devil's Advocate Courtroom</h2></div>
+          <span class="count">DA-1 to 11</span>
+        </div>
+        <div class="court">
+          <div class="side pros">
+            <h3>Prosecution: do not drop Gmail</h3>
+            <ul>
+              <li><span class="id">DA-1</span><span>Dropping Gmail kills the only passive sensor. Without it the graph only grows when the user remembers to talk to the assistant, and dormant relationships go dark.</span></li>
+              <li><span class="id">DA-2</span><span>"Privacy-first" becomes marketing fiction once the daily front-end is a cloud LLM. Persona 2 churns and the differentiator against Attio and Folk vanishes.</span></li>
+              <li><span class="id">DA-3</span><span>The user base narrows to people paying Anthropic or OpenAI. A free local CRM now has a paid prerequisite.</span></li>
+              <li><span class="id">DA-4</span><span>Platform risk: Anthropic ships first-party contact memory and PersonalFLOW becomes a redundant MCP server nobody installs.</span></li>
+              <li><span class="id">DA-5</span><span>22k lines of tests and 57 i18n keys are sunk cost, but the Gmail plugin also carries the plugin contracts (IScanCapablePlugin) other connectors were meant to reuse.</span></li>
+            </ul>
+          </div>
+          <div class="side def">
+            <h3>Defense: drop it</h3>
+            <ul>
+              <li><span class="id">DA-6</span><span>Gmail scan is header-only and produces low-signal suggestions. The maintenance tax (Google verification, metadata-scope contortions, 30k lines) is out of proportion to the value.</span></li>
+              <li><span class="id">DA-7</span><span>The assistant path yields richer data (topic, next step) and covers Outlook, iMessage, Slack and anything else the host can read, which Gmail scan never could.</span></li>
+              <li><span class="id">DA-8</span><span>Privacy is preserved where it matters: the graph stays local, encrypted, audited. What leaves is what the user chooses to discuss with an assistant they already trust with their email.</span></li>
+              <li><span class="id">DA-9</span><span>The local-agent path (Ollama plus an open agent) keeps a zero-cloud front-end for persona 2. The platform risk is answered by structure and provenance that Claude memory does not have.</span></li>
+            </ul>
+          </div>
+          <div class="bench">
+            <span class="gavel">Verdict</span>
+            <div>
+              <p><span class="id">DA-10</span> Drop Gmail-the-OAuth-grant, keep Gmail-the-capability by re-hiring the host's connector. Make the local app the server of record with a proposal-first write path. Ship a local-agent option in the same release so the privacy promise survives.</p>
+              <p class="rider"><span class="id">DA-11</span> Rider: do not drop Gmail before the writer lock is dissolved and propose-contact exists. Sequence matters more than the decision.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 7 Ecosystem ============ -->
+      <section data-technique="eco" aria-labelledby="h-eco">
+        <div class="sec-head">
+          <div><span class="label">Technique 7 of 10 · who eats whom, and what is the soil</span><h2 id="h-eco">Ecosystem Thinking</h2></div>
+          <span class="count">ECO-1 to 11</span>
+        </div>
+        <p class="sec-intro prose">Read top to bottom like a soil profile: the apex at the surface, the keystone and the decomposers underneath.</p>
+        <div class="strata">
+          <div class="stratum apex"><span class="role">Apex predator</span><span class="id">ECO-1</span><p>The host (Claude, ChatGPT, Codex) eats Gmail, Calendar, Slack, Notion. PersonalFLOW stops competing for prey and becomes the soil that stores what the host digests.</p></div>
+          <div class="stratum moat"><span class="role">Niche / moat</span><span class="id">ECO-2</span><p>What hosts cannot fill: structured, deduplicated, provenance-tracked, temporal (works_at with valid_from), local and encrypted. Defend that, not ingestion.</p></div>
+          <div class="stratum sensor"><span class="role">Symbiont sensor</span><span class="id">ECO-3</span><p>The LinkedIn extension stays. It captures what no API gives, and becomes the second sensor next to the assistant.</p></div>
+          <div class="stratum sensor"><span class="role">Local sensor</span><span class="id">ECO-4</span><p>Apple Contacts stays as the local, grant-free sensor. Together with CSV it forms the zero-cloud cold-start path.</p></div>
+          <div class="stratum decay"><span class="role">Decay</span><span class="id">ECO-5</span><p>Google Calendar via the Gmail grant decays into "calendar via host connector" the same way. calendar-core's Microsoft / CalDAV registry becomes dead weight unless kept for the local-only persona.</p></div>
+          <div class="stratum"><span class="role">New species</span><span class="id">ECO-6</span><p>Third-party skill packs (a recruiter pack, a founder pack) built on the public tool catalog. PersonalFLOW becomes a platform for prompts, not code.</p></div>
+          <div class="stratum"><span class="role">Precedent</span><span class="id">ECO-7</span><p>gbrain / Hermes in the user's own stack proves a self-hosted agent with MCP is a viable local host. The skill should work there first, as the privacy-preserving default.</p></div>
+          <div class="stratum parasite"><span class="role">Parasite</span><span class="id">ECO-8</span><p>Prompt injection through host-read content. The defense is proposal-first writes and provenance: the parasite can only add to the inbox, never to the graph.</p></div>
+          <div class="stratum"><span class="role">Energy flow</span><span class="id">ECO-9</span><p>Today data flows Gmail to app to user. After, it flows user to assistant to app and back, and the app is queried far more than it is written to. Optimize the read tools (search-graph, get-contact, get-network) for latency first.</p></div>
+          <div class="stratum keystone"><span class="role">Keystone species</span><span class="id">ECO-10</span><p>The suggestions inbox connects every sensor (assistant, LinkedIn, CSV) to the graph through one human gate. Invest there.</p></div>
+          <div class="stratum decomp"><span class="role">Decomposers</span><span class="id">ECO-11</span><p>An audit log that expires, a retention policy for agent-sourced observations, and an "undo agent session" operation.</p></div>
+        </div>
+      </section>
+
+      <!-- ============ 8 Morphological ============ -->
+      <section data-technique="ma" aria-labelledby="h-ma">
+        <div class="sec-head">
+          <div><span class="label">Technique 8 of 10 · the configuration space</span><h2 id="h-ma">Morphological Analysis</h2></div>
+          <span class="count">MA-1 to 11</span>
+        </div>
+        <p class="sec-intro prose"><span class="id">MA-1</span> Five parameters, each with its options. The lettered marks trace five named configurations through the grid.</p>
+        <div class="morph">
+          <table>
+            <thead class="sr-only"><tr><th scope="col">Parameter</th><th scope="col">Options</th></tr></thead>
+            <tbody>
+              <tr>
+                <th scope="row" class="param">Host</th>
+                <td><span class="opt">Claude Desktop</span><span class="marks"><span class="mark a" title="Claudeforce-lite">A</span><span class="mark d" title="Widget-first">D</span></span></td>
+                <td><span class="opt">Claude Code</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+                <td><span class="opt">Codex CLI</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+                <td><span class="opt">ChatGPT web via relay</span><span class="marks"><span class="mark e" title="Relay for ChatGPT">E</span></span></td>
+                <td><span class="opt">Local agent</span><span class="marks"><span class="mark b" title="Zero-cloud">B</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="param">Transport<small>MA-9: the real decision</small></th>
+                <td><span class="opt">stdio side-process</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+                <td><span class="opt">stdio proxy to live app</span><span class="marks"><span class="mark a" title="Claudeforce-lite">A</span><span class="mark b" title="Zero-cloud">B</span></span></td>
+                <td><span class="opt">Local HTTP loopback</span><span class="marks"><span class="mark e" title="Relay for ChatGPT">E</span></span></td>
+                <td><span class="opt">User-run tunnel</span><span class="marks"><span class="mark e" title="Relay for ChatGPT">E</span></span></td>
+                <td class="empty"></td>
+              </tr>
+              <tr>
+                <th scope="row" class="param">Write path<small>MA-10: the real principle</small></th>
+                <td><span class="opt">Direct</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+                <td><span class="opt">Proposal inbox</span><span class="marks"><span class="mark b" title="Zero-cloud">B</span><span class="mark d" title="Widget-first">D</span></span></td>
+                <td><span class="opt">Hybrid per tool</span><span class="marks"><span class="mark a" title="Claudeforce-lite">A</span></span></td>
+                <td class="empty"></td>
+                <td class="empty"></td>
+              </tr>
+              <tr>
+                <th scope="row" class="param">Ingest</th>
+                <td><span class="opt">Host connector</span><span class="marks"><span class="mark a" title="Claudeforce-lite">A</span></span></td>
+                <td><span class="opt">Takeout CSV</span><span class="marks"><span class="mark b" title="Zero-cloud">B</span></span></td>
+                <td><span class="opt">Apple Contacts</span><span class="marks"><span class="mark b" title="Zero-cloud">B</span></span></td>
+                <td><span class="opt">LinkedIn extension</span><span class="marks"></span></td>
+                <td><span class="opt">None (developer types)</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+              </tr>
+              <tr>
+                <th scope="row" class="param">UI</th>
+                <td><span class="opt">Full Electron</span><span class="marks"><span class="mark b" title="Zero-cloud">B</span></span></td>
+                <td><span class="opt">Tray + review window</span><span class="marks"><span class="mark a" title="Claudeforce-lite">A</span></span></td>
+                <td><span class="opt">MCP Apps widgets only</span><span class="marks"><span class="mark d" title="Widget-first">D</span></span></td>
+                <td><span class="opt">None</span><span class="marks"><span class="mark c" title="Developer-native">C</span></span></td>
+                <td class="empty"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="configs">
+          <div class="config reco"><span class="mark a">A</span><div><b>Claudeforce-lite</b><span class="id">MA-2</span> Claude Desktop, stdio proxy, hybrid writes, host-connector ingest, tray-and-review UI. The closest analogue and the recommended v1.</div></div>
+          <div class="config"><span class="mark b">B</span><div><b>Zero-cloud</b><span class="id">MA-3</span> Local agent, stdio proxy, proposal inbox, CSV and Apple ingest, full Electron. The persona-2 build, shipped as a documented profile, not a separate product.</div></div>
+          <div class="config"><span class="mark c">C</span><div><b>Developer-native</b><span class="id">MA-4</span> Claude Code or Codex CLI, stdio side-process, direct writes, no ingest, no UI. Today's state, kept as the power-user profile.</div></div>
+          <div class="config"><span class="mark d">D</span><div><b>Widget-first</b><span class="id">MA-5</span> Claude Desktop plus MCP Apps widgets for contact card and merge review, proposal inbox rendered inside Claude. The Electron window becomes optional.</div></div>
+          <div class="config"><span class="mark e">E</span><div><b>Relay for ChatGPT</b><span class="id">MA-6</span> User-run cloudflared or Funnel tunnel to a loopback HTTP transport with a bearer token. Documented as advanced, never default.</div></div>
+        </div>
+        <div class="empties">
+          <div class="empty-cell"><b>Empty cell: ChatGPT + no relay</b><span class="id">MA-7</span> Impossible today. Note it as a platform dependency to watch, not a feature to build.</div>
+          <div class="empty-cell"><b>Empty cell: local agent + MCP Apps widgets</b><span class="id">MA-8</span> Does not exist yet. Treat the widget layer as Claude-only for now.</div>
+        </div>
+        <div class="morph-notes">
+          <p><span class="id">MA-9</span><span>The transport row is the real decision: stdio proxy to the live app is the only cell compatible with "the app stays open while the assistant is the front-end".</span></p>
+          <p><span class="id">MA-10</span><span>The write-path row is the real product principle: proposal inbox by default, direct write per tool by explicit consent. It spans every host and keeps "human decides".</span></p>
+          <p><span class="id">MA-11</span><span>A settings page can literally present this matrix: pick a host, see the transport and consent defaults it implies, get the install snippet.</span></p>
+        </div>
+      </section>
+
+      <!-- ============ 9 Scenario Cross ============ -->
+      <section data-technique="sc" aria-labelledby="h-sc">
+        <div class="sec-head">
+          <div><span class="label">Technique 9 of 10 · four futures on two uncertainties</span><h2 id="h-sc">Scenario Cross</h2></div>
+          <span class="count">SC-1 to 8</span>
+        </div>
+        <p class="sec-intro prose"><span class="id">SC-1</span> Axis A: do hosts keep letting third-party local MCP servers hold user context, or do they build first-party contact memory? Axis B: do privacy-conscious users accept a cloud assistant as the daily surface, or not?</p>
+        <div class="cross-wrap">
+          <div class="axis-y" aria-hidden="true"><span>Hosts close: first-party memory</span><span>Hosts stay open to local MCP</span></div>
+          <div class="cross">
+            <div class="quad">
+              <span class="id">SC-2 · open hosts, users accept</span>
+              <h4>The memory layer in the directories</h4>
+              <p>PersonalFLOW is the memory layer in the Claude and OpenAI directories. Growth via app-store discovery. Electron shrinks to a review console.</p>
+            </div>
+            <div class="quad">
+              <span class="id">SC-3 · open hosts, users refuse</span>
+              <h4>Your agent, your machine</h4>
+              <p>The local-agent profile carries the product. Electron stays primary and the skill is a power feature.</p>
+            </div>
+            <div class="quad dark">
+              <span class="id">SC-4 · closed hosts, users accept</span>
+              <h4>Survive as the store the host syncs from</h4>
+              <p>Hosts absorb contact memory. PersonalFLOW survives only as the structured, exportable, provenance-rich store that host memory syncs from, or dies.</p>
+            </div>
+            <div class="quad dark">
+              <span class="id">SC-5 · closed hosts, users refuse</span>
+              <h4>Back to a local CRM with local sensors</h4>
+              <p>Dropping Gmail here would have been a mistake. So keep the plugin contracts (IScanCapablePlugin) alive even after Gmail is gone.</p>
+            </div>
+            <div class="center">
+              <span class="id">SC-6</span>
+              <b>The move that wins in all four</b>
+              Make the app the server of record with proposal-first writes, keep sensor contracts alive, ship the skill host-agnostic, keep a zero-cloud profile. Only the Gmail OAuth grant loses in every quadrant.
+            </div>
+          </div>
+          <div class="axis-x" aria-hidden="true"><span>Users accept a cloud assistant daily</span><span>Users refuse</span></div>
+        </div>
+        <div class="indicators">
+          <div class="indicator"><span class="id">SC-7</span><span><b>Leading indicator:</b> Anthropic or OpenAI ships a native "people you know" memory. If it lands, pivot the skill to sync-out (export the graph into host memory) rather than serve-in.</span></div>
+          <div class="indicator"><span class="id">SC-8</span><span><b>Leading indicator:</b> ChatGPT accepts local MCP servers. The day it does, the relay idea dies and the OpenAI path becomes symmetric with Claude.</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 10 Backcasting ============ -->
+      <section data-technique="bc" aria-labelledby="h-bc">
+        <div class="sec-head">
+          <div><span class="label">Technique 10 of 10 · from the end state back to this month</span><h2 id="h-bc">Backcasting</h2></div>
+          <span class="count">BC-1 to 9</span>
+        </div>
+        <p class="sec-intro prose">Read downward: the finished product first, then each step that had to happen before it, down to the first move. Numbers are execution order.</p>
+        <div class="backcast">
+          <ol class="timeline">
+            <li class="step end"><span class="n">7</span><div class="card"><span class="when">End state · v1.0 of the shift <span class="id">BC-1</span></span><p>A user installs PersonalFLOW, clicks <b>Add to Claude</b> (.mcpb bundle), asks "brief me before my 3pm", and gets a card. Proposals land in an inbox. The Electron window is opened for the weekly review. Gmail is not in the product.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step"><span class="n">6</span><div class="card"><span class="when">Skill pack v1 <span class="id">BC-2</span></span><p>Seven skills ship with an eval harness that replays golden prompts against each host and the generated tool catalog.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step"><span class="n">5</span><div class="card"><span class="when">Onboarding rewritten <span class="id">BC-3</span></span><p>CSV, Apple and LinkedIn import, then "connect your AI assistant" with test-connection. The Gmail step deleted, i18n keys pruned.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step"><span class="n">4</span><div class="card"><span class="when">Gmail removed <span class="id">BC-4</span></span><p>Behind a one-release deprecation. The Google grant re-homed to calendar-core, or calendar moved to the host-connector path. JobChangeHint and tag workflows re-fed by an <b>AgentEnvelopeEmitter</b>.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step"><span class="n">3</span><div class="card"><span class="when">Proposal-first tools and consent <span class="id">BC-5</span></span><p>New tools propose-contact, propose-batch, add-interaction. Per-tool consent (ADR-013 finished) with source='agent:&lt;host&gt;' provenance on every write.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step"><span class="n">2</span><div class="card"><span class="when">Transport change <span class="id">BC-6</span></span><p>The MCP transport becomes a stdio shim that proxies to the running app over a Unix socket or named pipe with a session token (linkedinApiServer precedent). The writer lock goes away.</p></div></li>
+            <li class="before"><i aria-hidden="true">↑</i><span>before that</span></li>
+            <li class="step first"><span class="n">1</span><div class="card"><span class="when">First move · this month <span class="id">BC-7</span></span><p>Write the ADR that reframes PersonalFLOW as <b>server of record plus review console</b>, lists Gmail as deprecated, and gates all of the above on the transport change.</p></div></li>
+          </ol>
+          <div class="tracks">
+            <div class="track"><span class="id">BC-8</span><b>Measurement from day one</b>Audit-log counts of agent reads and writes per week become the north-star proxy: briefs served, proposals accepted. They replace "contacts imported from Gmail".</div>
+            <div class="track"><span class="id">BC-9</span><b>Parallel track</b>A zero-cloud profile doc (Ollama plus a local agent), validated on the user's own Hermes setup before any public messaging changes.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SYNTHESIS ============ -->
+      <section class="synth" id="synthesis" aria-labelledby="h-synth">
+        <div class="sec-head">
+          <div><span class="label">Synthesis · domains covered: jobs, deletion, analogy, assumptions, failure modes, adversarial, systems, configuration space, futures, execution path</span><h2 id="h-synth">Ten insights and a direction</h2></div>
+          <span class="count">108 ideas distilled</span>
+        </div>
+        <div class="insights">
+          <article class="insight wide">
+            <h3><span class="kind">Insight 1 · the reframe</span><br>Two decisions wearing one hat</h3>
+            <p>"Drop Gmail, push a skill" is really: <b>(a)</b> stop holding third-party OAuth grants and let the assistant hold them, and <b>(b)</b> make the assistant a first-class front-end.</p>
+            <p>(a) is a cost decision that wins in every future. (b) is a positioning decision that is only safe if the local app becomes the server of record with a proposal-first write path.</p>
+          </article>
+          <article class="insight blocker">
+            <span class="kind">Insight 2 · the blocker nobody mentioned</span>
+            <h3>A front-end that only works when the app is closed</h3>
+            <p>The existing MCP server refuses writes while the desktop app is open. That is the exact inverse of Claudeforce. The stdio-shim-proxies-to-live-app transport, already sketched in the 2026-05-19 discovery doc, is the prerequisite for everything else and should be sequenced first.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 3 · what is actually lost</span>
+            <h3>Not email. A passive sensor.</h3>
+            <p>Header scan gave frequency ranking and job-change hints with no user effort. The replacement is the host's own Gmail and Calendar connector driven by the skill, plus agent-logged interactions that are richer per record but zero without user intent. Keep IScanCapablePlugin and IEmailHeaderEmittingPlugin alive via an AgentEnvelopeEmitter so JobChangeHint and the tag workflows survive.</p>
+          </article>
+          <article class="insight blocker">
+            <span class="kind">Insight 4 · the hidden coupling</span>
+            <h3>Calendar rides the Gmail grant</h3>
+            <p>Dropping Gmail without re-homing or re-routing calendar silently breaks calendar sync. This is a migration item, not a footnote.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 5 · the privacy paradox, resolved</span>
+            <h3>You choose which agent sees what</h3>
+            <p>The daily surface moving to a cloud LLM contradicts the core promise for persona 2. The resolution was found three times independently (AR-9, MA-3, SC-3): ship a zero-cloud profile (local agent plus CSV, Apple and LinkedIn ingest) in the same release, and enforce per-host, per-tool consent with redaction defaults and a "summaries only" mode. Privacy becomes a choice the app enforces locally.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 6 · asymmetry of hosts</span>
+            <h3>Claude first, Codex second, ChatGPT by relay</h3>
+            <p>Claude Desktop and Code, Codex CLI, Cursor and self-hosted agents run local MCP. ChatGPT web does not. "Claude / OpenAI skill" therefore means one host-agnostic skill plus an eval harness per host, with ChatGPT reachable only via a user-run relay.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 7 · the keystone</span>
+            <h3>The suggestions inbox is the write path</h3>
+            <p>Every sensor already flows through it. Making it the default agent write path (propose-contact, propose-batch, add-interaction with source='agent:&lt;host&gt;') keeps "AI assists, human decides", neutralizes prompt-injection writes, and gives the shrunken Electron UI a clear job: review, consent, audit, graph.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 8 · what the UI becomes</span>
+            <h3>Where irreversible things get decided</h3>
+            <p>A tray-resident server of record plus an on-demand review console. MCP Apps widgets (contact card, merge review) cover the common views inside Claude. The Electron window stops being where the product lives.</p>
+          </article>
+          <article class="insight">
+            <span class="kind">Insight 9 · distribution upside</span>
+            <h3>An app-store channel a desktop CRM never had</h3>
+            <p>A .mcpb "Add to Claude" bundle and listings in the Claude and OpenAI plugin directories. The skill pack (seven skills) becomes the unit of release and the marketing surface.</p>
+          </article>
+          <article class="insight watch">
+            <span class="kind">Insight 10 · what to watch</span>
+            <h3>Two quarterly checks</h3>
+            <p>A first-party "people you know" memory from Anthropic or OpenAI would flip the skill from serve-in to sync-out. ChatGPT accepting local servers would kill the relay idea. Both are leading indicators worth a quarterly look.</p>
+          </article>
+        </div>
+
+        <div class="direction" aria-labelledby="h-dir">
+          <span class="label">Direction · recommended path, in order</span>
+          <h2 id="h-dir">Server of record first, then unplug</h2>
+          <ol>
+            <li><div><b>Write the ADR</b><p>Reframe PersonalFLOW as server of record plus review console. List Gmail as deprecated. Gate everything below on the transport change.</p></div></li>
+            <li><div><b>Socket proxy transport</b><p>The stdio shim proxies to the running app over a Unix socket or named pipe with a session token. The writer lock dissolves.</p></div></li>
+            <li><div><b>Proposal-first tools, per-tool consent, provenance</b><p>propose-contact, propose-batch, add-interaction. Finish ADR-013. Every agent write carries source='agent:&lt;host&gt;'.</p></div></li>
+            <li><div><b>Remove Gmail</b><p>Behind a one-release deprecation, with the calendar grant re-homed and an AgentEnvelopeEmitter feeding JobChangeHint and the tag workflows.</p></div></li>
+            <li><div><b>Onboarding rewrite, .mcpb, skill pack v1, eval harness</b><p>CSV, Apple and LinkedIn import, then "Add to Claude". Seven skills, golden prompts replayed per host.</p></div></li>
+            <li><div><b>Zero-cloud profile</b><p>Local agent plus local ingest, validated on the user's own Hermes stack before public messaging changes.</p></div></li>
+          </ol>
+          <div class="measure">
+            <span class="label">Measure</span>
+            <p>Audit-log counts from day one: briefs served, proposals accepted. Not contacts imported from Gmail.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <footer>
+    <span>session 2026-09-08</span>
+    <span>autonomous stance (Ideate for me)</span>
+    <span>108 ideas · 10 techniques</span>
+    <span>source: .memlog.md</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var chips=document.querySelectorAll('.chip');
+  var sections=document.querySelectorAll('section[data-technique]');
+  function apply(f){
+    sections.forEach(function(s){s.hidden=(f!=='all'&&s.dataset.technique!==f);});
+    chips.forEach(function(c){c.setAttribute('aria-pressed',String(c.dataset.filter===f));});
+  }
+  chips.forEach(function(c){c.addEventListener('click',function(){apply(c.dataset.filter);});});
+
+  var btn=document.getElementById('themeToggle');
+  var order=['auto','light','dark'];
+  function setTheme(t){
+    if(t==='auto'){root.removeAttribute('data-theme');}else{root.setAttribute('data-theme',t);}
+    btn.textContent='theme: '+t;
+    try{localStorage.setItem('unplug-theme',t);}catch(e){}
+  }
+  var saved='auto';
+  try{saved=localStorage.getItem('unplug-theme')||'auto';}catch(e){}
+  if(order.indexOf(saved)<0)saved='auto';
+  setTheme(saved);
+  btn.addEventListener('click',function(){
+    var cur=root.getAttribute('data-theme')||'auto';
+    setTheme(order[(order.indexOf(cur)+1)%order.length]);
+  });
+})();
+</script>

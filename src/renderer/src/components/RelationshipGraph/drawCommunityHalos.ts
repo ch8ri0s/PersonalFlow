@@ -115,42 +115,20 @@ function removeUnseen(
   }
 }
 
+/** Visible nodes grouped by community, plus the visible bridge nodes. */
+export interface HaloGroups {
+  communityNodes: Map<number, string[]>;
+  bridgeNodes: string[];
+}
+
 /**
- * Draw community halos + bridge glow rings into `svg`. `sizeCache` is a caller-
- * owned mutable `{ w, h }` so the SVG dimensions are only re-set when the
- * container actually resizes (avoids a forced layout every frame).
+ * Group visible nodes by `communityId` and collect visible bridges in one
+ * pass. PERF-01: this is the only O(N) walk in the halo redraw, and its
+ * inputs (visibility, community, bridge flags) do not change on a camera pan
+ * or a layout tick — callers cache the result and rebuild it only when a
+ * non-position node attribute changes (see `isPositionOnlyNodeUpdate`).
  */
-export function drawCommunityHalos(options: {
-  svg: SVGSVGElement | null;
-  container: HTMLElement | null;
-  graph: MultiGraph;
-  renderer: Sigma;
-  filterByRelationType?: string[];
-  sizeCache: { w: number; h: number };
-}): void {
-  const { svg, container, graph, renderer, filterByRelationType, sizeCache } =
-    options;
-  if (!svg) return;
-
-  // No halos in Tags mode — layered bands provide visual grouping
-  if (filterByRelationType?.includes('tagged_with') === true) {
-    clearSvg(svg);
-    return;
-  }
-
-  // Sync SVG dimensions to the Sigma container (only when changed)
-  if (container) {
-    const w = container.offsetWidth;
-    const h = container.offsetHeight;
-    if (w !== sizeCache.w || h !== sizeCache.h) {
-      sizeCache.w = w;
-      sizeCache.h = h;
-      svg.setAttribute('width', String(w));
-      svg.setAttribute('height', String(h));
-    }
-  }
-
-  // Group visible nodes by communityId; collect bridges in the same pass.
+export function collectHaloGroups(graph: MultiGraph): HaloGroups {
   const communityNodes = new Map<number, string[]>();
   const bridgeNodes: string[] = [];
   graph.forEachNode((id, attrs) => {
@@ -168,6 +146,73 @@ export function drawCommunityHalos(options: {
     }
     if (attrs.isBridge === true) bridgeNodes.push(id);
   });
+  return { communityNodes, bridgeNodes };
+}
+
+const POSITION_ATTRS = new Set(['x', 'y']);
+
+/** Structural subset of graphology's `AttributeUpdatePayload` we inspect. */
+export interface NodeUpdatePayload {
+  type: string;
+  name?: PropertyKey;
+  data?: Record<string, unknown>;
+}
+
+/**
+ * True when a graphology `nodeAttributesUpdated` payload only moved the node
+ * (`x`/`y`) — such updates cannot change `HaloGroups`. `replace`/`update`/
+ * `remove` payloads are treated as grouping changes (conservative).
+ */
+export function isPositionOnlyNodeUpdate(payload: NodeUpdatePayload): boolean {
+  if (payload.type === 'set') {
+    return typeof payload.name === 'string' && POSITION_ATTRS.has(payload.name);
+  }
+  if (payload.type === 'merge' && payload.data) {
+    return Object.keys(payload.data).every((k) => POSITION_ATTRS.has(k));
+  }
+  return false;
+}
+
+/**
+ * Draw community halos + bridge glow rings into `svg`. `sizeCache` is a caller-
+ * owned mutable `{ w, h }` so the SVG dimensions are only re-set when the
+ * container actually resizes (avoids a forced layout every frame).
+ *
+ * `dimensions` come from `renderer.getDimensions()` — Sigma's cached container
+ * size — never from `offsetWidth`, which would force a synchronous layout on
+ * every frame right after the previous frame dirtied the SVG.
+ */
+export function drawCommunityHalos(options: {
+  svg: SVGSVGElement | null;
+  dimensions: { width: number; height: number };
+  graph: MultiGraph;
+  renderer: Sigma;
+  filterByRelationType?: string[];
+  sizeCache: { w: number; h: number };
+  /** Cached grouping (PERF-01); computed on the fly when absent. */
+  groups?: HaloGroups;
+}): void {
+  const { svg, dimensions, graph, renderer, filterByRelationType, sizeCache } =
+    options;
+  if (!svg) return;
+
+  // No halos in Tags mode — layered bands provide visual grouping
+  if (filterByRelationType?.includes('tagged_with') === true) {
+    clearSvg(svg);
+    return;
+  }
+
+  // Sync SVG dimensions to the Sigma container (only when changed)
+  const { width: w, height: h } = dimensions;
+  if (w !== sizeCache.w || h !== sizeCache.h) {
+    sizeCache.w = w;
+    sizeCache.h = h;
+    svg.setAttribute('width', String(w));
+    svg.setAttribute('height', String(h));
+  }
+
+  const { communityNodes, bridgeNodes } =
+    options.groups ?? collectHaloGroups(graph);
 
   const existingEllipses = indexSvgChildren(svg, HALO_ATTR);
   const existingCircles = indexSvgChildren(svg, BRIDGE_ATTR);

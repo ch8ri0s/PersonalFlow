@@ -104,25 +104,25 @@ function paintOverlayEdge(options: {
     return;
   }
 
+  // One attribute-bag lookup per endpoint instead of four (PERF-01) — this
+  // runs for every overlay edge on every frame.
+  const s = graph.getNodeAttributes(src);
+  const t = graph.getNodeAttributes(tgt);
   if (
-    isHiddenUnderIsolate(
-      graph.getNodeAttribute(src, 'isolateState') as IsolateState,
-      graph.getNodeAttribute(src, 'hidden') === true
-    ) ||
-    isHiddenUnderIsolate(
-      graph.getNodeAttribute(tgt, 'isolateState') as IsolateState,
-      graph.getNodeAttribute(tgt, 'hidden') === true
-    )
+    isHiddenUnderIsolate(s.isolateState as IsolateState, s.hidden === true) ||
+    isHiddenUnderIsolate(t.isolateState as IsolateState, t.hidden === true)
   ) {
     return;
   }
 
-  const srcX = graph.getNodeAttribute(src, 'x') as number;
-  const srcY = graph.getNodeAttribute(src, 'y') as number;
-  const tgtX = graph.getNodeAttribute(tgt, 'x') as number;
-  const tgtY = graph.getNodeAttribute(tgt, 'y') as number;
-  const vpSrc = renderer.graphToViewport({ x: srcX, y: srcY });
-  const vpTgt = renderer.graphToViewport({ x: tgtX, y: tgtY });
+  const vpSrc = renderer.graphToViewport({
+    x: s.x as number,
+    y: s.y as number,
+  });
+  const vpTgt = renderer.graphToViewport({
+    x: t.x as number,
+    y: t.y as number,
+  });
 
   ctx.beginPath();
   ctx.setLineDash(style.dash);
@@ -140,7 +140,8 @@ function paintOverlayEdge(options: {
  */
 export function drawDashedEdges(options: {
   canvas: HTMLCanvasElement | null;
-  container: HTMLElement | null;
+  /** From `renderer.getDimensions()` — Sigma's cached size, no forced layout. */
+  dimensions: { width: number; height: number };
   graph: MultiGraph;
   renderer: Sigma;
   filterByRelationType?: string[];
@@ -152,17 +153,16 @@ export function drawDashedEdges(options: {
 }): void {
   const {
     canvas,
-    container,
+    dimensions,
     graph,
     renderer,
     filterByRelationType,
     hideFormerEmployment,
     edgeKeys,
   } = options;
-  if (!canvas || !container) return;
+  if (!canvas) return;
 
-  const w = container.offsetWidth;
-  const h = container.offsetHeight;
+  const { width: w, height: h } = dimensions;
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;

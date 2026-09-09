@@ -27,8 +27,11 @@ export interface DownloadProgressEvent {
 export class TransformersPipelineManager {
   private initialized = false;
   private pipeline: any = null;
+  private factoryLoadPromise: Promise<void> | null = null;
   private embeddingPipeline: any = null;
+  private embeddingPipelinePromise: Promise<any> | null = null;
   private textGenerationPipeline: any = null;
+  private textGenerationPipelinePromise: Promise<any> | null = null;
 
   constructor(
     private readonly config: TransformersConfig,
@@ -53,7 +56,12 @@ export class TransformersPipelineManager {
       return;
     }
     if (this.initialized && this.pipeline) return;
-    await this.loadInProcessFactory();
+    this.factoryLoadPromise ??= this.loadInProcessFactory();
+    try {
+      await this.factoryLoadPromise;
+    } finally {
+      this.factoryLoadPromise = null;
+    }
   }
 
   async getEmbeddingPipeline(): Promise<any> {
@@ -62,14 +70,18 @@ export class TransformersPipelineManager {
       return this.callIsolatedEmbed;
     }
     await this.ensureReady();
-    if (!this.embeddingPipeline) {
-      this.embeddingPipeline = await this.pipeline(
-        'feature-extraction',
-        this.config.embeddingModel,
-        { dtype: 'q8' }
-      );
+    if (this.embeddingPipeline) return this.embeddingPipeline;
+    this.embeddingPipelinePromise ??= this.pipeline(
+      'feature-extraction',
+      this.config.embeddingModel,
+      { dtype: 'q8' }
+    );
+    try {
+      this.embeddingPipeline = await this.embeddingPipelinePromise;
+      return this.embeddingPipeline;
+    } finally {
+      this.embeddingPipelinePromise = null;
     }
-    return this.embeddingPipeline;
   }
 
   async getTextGenerationPipeline(): Promise<any> {
@@ -78,10 +90,7 @@ export class TransformersPipelineManager {
       return this.callIsolatedGenerate;
     }
     await this.ensureReady();
-    if (!this.textGenerationPipeline) {
-      this.textGenerationPipeline = await this.createTextPipeline();
-    }
-    return this.textGenerationPipeline;
+    return this.ensureTextGenerationPipeline();
   }
 
   /**
@@ -101,10 +110,7 @@ export class TransformersPipelineManager {
           return { modelId: this.config.textModel! };
         }
         await this.ensureReady();
-        if (!this.textGenerationPipeline) {
-          this.textGenerationPipeline =
-            await this.createTextPipeline(onProgress);
-        }
+        await this.ensureTextGenerationPipeline(onProgress);
         onProgress?.({ status: 'ready' });
         return { modelId: this.config.textModel! };
       },
@@ -117,7 +123,10 @@ export class TransformersPipelineManager {
 
   cleanup(): void {
     this.embeddingPipeline = null;
+    this.embeddingPipelinePromise = null;
     this.textGenerationPipeline = null;
+    this.textGenerationPipelinePromise = null;
+    this.factoryLoadPromise = null;
     this.initialized = false;
   }
 
@@ -172,5 +181,18 @@ export class TransformersPipelineManager {
       cache_dir: this.config.modelsPath,
       ...(onProgress ? { progress_callback: onProgress } : {}),
     });
+  }
+
+  private async ensureTextGenerationPipeline(
+    onProgress?: (event: DownloadProgressEvent) => void
+  ): Promise<any> {
+    if (this.textGenerationPipeline) return this.textGenerationPipeline;
+    this.textGenerationPipelinePromise ??= this.createTextPipeline(onProgress);
+    try {
+      this.textGenerationPipeline = await this.textGenerationPipelinePromise;
+      return this.textGenerationPipeline;
+    } finally {
+      this.textGenerationPipelinePromise = null;
+    }
   }
 }

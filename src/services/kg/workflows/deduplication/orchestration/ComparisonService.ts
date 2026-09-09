@@ -46,6 +46,23 @@ export type { ComparisonResult };
 const COMPARISON_YIELD_CHUNK_SIZE = 250;
 
 /**
+ * Invoke a progress listener without letting it break the batch — progress is
+ * cosmetic, a scan must never fail because a subscriber threw.
+ */
+function reportProgress(
+  onProgress: ((compared: number, total: number) => void) | undefined,
+  compared: number,
+  total: number
+): void {
+  if (!onProgress) return;
+  try {
+    onProgress(compared, total);
+  } catch {
+    // Error-isolated: a failing progress listener must not abort comparison.
+  }
+}
+
+/**
  * Comparison Service for entity similarity calculation
  *
  * Stateless service that delegates to entity-specific strategies.
@@ -157,6 +174,9 @@ export class ComparisonService {
    *
    * @param pairs - Array of entity pairs to compare
    * @param type - Entity type for all pairs
+   * @param onProgress - PERF-02: called with (comparedSoFar, total) at each
+   * yield boundary and once more when the batch finishes, so callers can
+   * drive a determinate progress bar. Listener errors are swallowed.
    * @returns ServiceResult with array of ComparisonResult
    *
    * @example
@@ -166,7 +186,8 @@ export class ComparisonService {
 
   async batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
-    type: EntityType
+    type: EntityType,
+    onProgress?: (compared: number, total: number) => void
   ): Promise<ServiceResult<ComparisonResult[]>> {
     try {
       // Handle empty array
@@ -197,9 +218,11 @@ export class ComparisonService {
 
         const isLastPair = i === pairs.length - 1;
         if (!isLastPair && (i + 1) % COMPARISON_YIELD_CHUNK_SIZE === 0) {
+          reportProgress(onProgress, i + 1, pairs.length);
           await new Promise<void>((resolve) => setImmediate(resolve));
         }
       }
+      reportProgress(onProgress, pairs.length, pairs.length);
 
       // Return success even if some pairs failed
       // (better than failing entire batch)

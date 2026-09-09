@@ -15,6 +15,7 @@ import { logger } from '../../../../../utils/logger';
 import type { ActivityRegistryService } from '../../../orchestration/ActivityRegistryService';
 import type {
   DeduplicationConfig,
+  DeduplicationProgressEvent,
   PipelineStage,
   PipelineStageEvent,
   PipelineRunContext,
@@ -23,6 +24,7 @@ import type {
   ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 import { DEFAULT_CONFIG } from './DeduplicationOrchestrator.types';
+import { computeDeduplicationProgressPercent } from './deduplicationProgress';
 import {
   performHashMatching,
   buildPipelineResult,
@@ -34,6 +36,7 @@ import {
 
 export type {
   DeduplicationConfig,
+  DeduplicationProgressEvent,
   PipelineStage,
   PipelineStageEvent,
   DeduplicationPipelineResult,
@@ -98,8 +101,48 @@ export class DeduplicationOrchestrator extends EventEmitter {
         eventLog.push(event);
         if (mergedConfig.emitEvents) this.emit('stage', event);
         this.forwardStageToActivity(activityId, event);
+        if (event.status === 'started') {
+          // The registry update above already carries the stage-boundary
+          // percentage; this only fans the same value out to in-process
+          // 'progress' subscribers.
+          this.emitProgressEvent(mergedConfig, event.stage, 0, 0);
+        }
+      },
+      reportProgress: (stage, completed, total) => {
+        const percent = computeDeduplicationProgressPercent(
+          stage,
+          completed,
+          total
+        );
+        if (this.activityRegistryService && activityId) {
+          // Only `progress_percent` moves here: `items_total` counts entities
+          // for the whole run, while sub-stage counters are pairs. Writing
+          // pairs into an entity-denominated counter would make the activity
+          // centre read "4000 of 200".
+          this.activityRegistryService.updateActivity(activityId, {
+            progress_percent: percent,
+          });
+        }
+        this.emitProgressEvent(mergedConfig, stage, completed, total);
       },
     };
+  }
+
+  /** Fan a determinate progress tick out to in-process subscribers. */
+  private emitProgressEvent(
+    config: ResolvedDeduplicationConfig,
+    stage: PipelineStage,
+    completed: number,
+    total: number
+  ): void {
+    if (!config.emitEvents) return;
+    const event: DeduplicationProgressEvent = {
+      stage,
+      percent: computeDeduplicationProgressPercent(stage, completed, total),
+      completed,
+      total,
+    };
+    this.emit('progress', event);
   }
 
   /**
@@ -166,7 +209,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const compResult = await this.runComparison(
       blockingResult.candidatePairs,
       ctx.entityType,
-      ctx.emitStageEvent
+      ctx.emitStageEvent,
+      (compared, total) => ctx.reportProgress('comparison', compared, total)
     );
     if (!compResult.success) return compResult.error!;
 
@@ -294,6 +338,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
       this.activityRegistryService.updateActivity(activityId, {
         current_stage: display.name,
         completed_stages: display.completed,
+        progress_percent: computeDeduplicationProgressPercent(event.stage),
       });
     }
   }
@@ -547,7 +592,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
   private async runComparison(
     candidatePairs: Array<[any, any]>,
     entityType: EntityType,
-    emitStageEvent: (e: PipelineStageEvent) => void
+    emitStageEvent: (e: PipelineStageEvent) => void,
+    onProgress: (compared: number, total: number) => void
   ): Promise<
     | { success: true; comparisons: any[]; comparisonTime: number }
     | { success: false; error: ServiceResult<DeduplicationPipelineResult> }
@@ -560,7 +606,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const comparisonStart = Date.now();
     const comparisonResult = await this.comparisonService.batchCompare(
       candidatePairs,
-      entityType
+      entityType,
+      onProgress
     );
     if (!comparisonResult.success || !comparisonResult.data) {
       emitStageEvent({

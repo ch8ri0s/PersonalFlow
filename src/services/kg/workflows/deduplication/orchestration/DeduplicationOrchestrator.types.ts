@@ -43,6 +43,19 @@ export interface PipelineStageEvent {
   error?: string;
 }
 
+/**
+ * Determinate progress tick for a running scan (PERF-02). `percent` is the
+ * whole-pipeline 0–100 value; `completed`/`total` describe the sub-stage work
+ * that produced it (pairs compared, for the comparison stage) and are 0 for
+ * stage-boundary ticks that carry no sub-stage counter.
+ */
+export interface DeduplicationProgressEvent {
+  stage: PipelineStage;
+  percent: number;
+  completed: number;
+  total: number;
+}
+
 export interface DeduplicationPipelineResult {
   clusters: EntityCluster[];
   totalEntities: number;
@@ -156,7 +169,9 @@ export interface BlockingServiceLike {
 export interface ComparisonServiceLike {
   batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
-    type: EntityType
+    type: EntityType,
+    /** PERF-02: sub-stage progress ticks — (pairs compared, pairs total). */
+    onProgress?: (compared: number, total: number) => void
   ): Promise<ServiceResult<ComparisonResult[]>>;
 }
 
@@ -210,4 +225,13 @@ export interface PipelineRunContext {
   startTime: number;
   stage: PipelineStage;
   emitStageEvent: (event: PipelineStageEvent) => void;
+  /**
+   * Publish a determinate progress tick (PERF-02). Called on stage
+   * boundaries and, inside the comparison stage, per chunk of pairs scored.
+   */
+  reportProgress: (
+    stage: PipelineStage,
+    completed: number,
+    total: number
+  ) => void;
 }

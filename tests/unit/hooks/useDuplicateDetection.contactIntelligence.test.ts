@@ -220,6 +220,42 @@ describe('useDuplicateDetection', () => {
       expect(result.current.duplicates).toHaveLength(1);
     });
 
+    it('ignores a superseded scan resolving CANCELLED after a newer scan succeeded', async () => {
+      // beginDedupJob aborts the earlier run when a new one starts, so the
+      // first request can resolve CANCELLED *after* the second has already
+      // delivered results. That late outcome must not flip the panel back to
+      // "cancelled".
+      let resolveFirst!: (value: unknown) => void;
+      mockFindAll.mockImplementationOnce(
+        () => new Promise((resolve) => (resolveFirst = resolve))
+      );
+      mockFindAll.mockResolvedValueOnce(createDuplicateApiResponse());
+
+      const { result } = renderHook(() => useDuplicateDetection());
+
+      let firstScan!: Promise<void>;
+      act(() => {
+        firstScan = result.current.scanForDuplicates();
+      });
+      await act(async () => {
+        await result.current.scanForDuplicates();
+      });
+      expect(result.current.duplicates).toHaveLength(1);
+
+      await act(async () => {
+        resolveFirst({
+          success: false,
+          code: 'CANCELLED',
+          error: 'Deduplication cancelled',
+        });
+        await firstScan;
+      });
+
+      expect(result.current.cancelled).toBe(false);
+      expect(result.current.loading).toBe(false);
+      expect(result.current.duplicates).toHaveLength(1);
+    });
+
     it('should handle service errors gracefully', async () => {
       mockFindAll.mockRejectedValue(new Error('Service unavailable'));
 

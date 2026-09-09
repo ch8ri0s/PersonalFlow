@@ -210,17 +210,20 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           </div>
         )}
 
-        {!isLoading && !isScanning && isCancelled && (
-          <div
-            className="text-center py-8"
-            data-testid="intelligence-duplicates-panel-cancelled"
-          >
-            <XCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">
-              {tIntelligence('scanCancelled')}
-            </p>
-          </div>
-        )}
+        {!isLoading &&
+          !isScanning &&
+          isCancelled &&
+          duplicates.length === 0 && (
+            <div
+              className="text-center py-8"
+              data-testid="intelligence-duplicates-panel-cancelled"
+            >
+              <XCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">
+                {tIntelligence('scanCancelled')}
+              </p>
+            </div>
+          )}
 
         {!isLoading &&
           !isScanning &&

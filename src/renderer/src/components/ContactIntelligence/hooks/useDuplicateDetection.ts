@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { logger } from '../../../utils/logger';
 import {
   duplicateDirectClient,
@@ -20,14 +20,16 @@ import {
  * Custom hook for duplicate contact detection and merging
  * Handles scanning, previewing, and merging duplicate contacts
  */
+const initialState = (): DuplicateDetectionState => ({
+  duplicates: [],
+  loading: false,
+  error: null,
+  cancelled: false,
+  mergeInProgress: new Set(),
+});
+
 export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
-  const [state, setState] = useState<DuplicateDetectionState>({
-    duplicates: [],
-    loading: false,
-    error: null,
-    cancelled: false,
-    mergeInProgress: new Set(),
-  });
+  const [state, setState] = useState<DuplicateDetectionState>(initialState);
 
   /**
    * Track analytics events safely
@@ -47,9 +49,19 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   );
 
   /**
+   * Monotonic id of the latest scan. Starting a new find-all aborts the
+   * previous one in the main process, so an older request can still resolve
+   * (typically CANCELLED) after a newer one — its outcome must be dropped.
+   */
+  const latestScan = useRef(0);
+
+  /**
    * Scan for duplicate contacts across the database
    */
   const scanForDuplicates = useCallback(async () => {
+    const scanId = ++latestScan.current;
+    const isCurrent = () => latestScan.current === scanId;
+
     setState((prev) => ({
       ...prev,
       loading: true,
@@ -69,6 +81,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         similarityThreshold: 0.6,
       })) as any;
 
+      if (!isCurrent()) return;
+
       if (result.success && result.data) {
         const duplicates = mapDuplicateGroupsToContacts(
           result.data.duplicate_groups
@@ -79,6 +93,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           loading: false,
           duplicates,
           error: null,
+          cancelled: false,
         }));
 
         safeTrackEvent('duplicate_detection_completed', {
@@ -104,6 +119,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           ...prev,
           loading: false,
           error: errorMessage,
+          cancelled: false,
         }));
 
         safeTrackEvent('duplicate_detection_failed', {
@@ -112,6 +128,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -121,6 +138,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         ...prev,
         loading: false,
         error: errorMessage,
+        cancelled: false,
       }));
 
       safeTrackEvent('duplicate_detection_error', {
@@ -274,13 +292,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
    * Reset duplicate detection state
    */
   const reset = useCallback(() => {
-    setState({
-      duplicates: [],
-      loading: false,
-      error: null,
-      cancelled: false,
-      mergeInProgress: new Set(),
-    });
+    latestScan.current += 1;
+    setState(initialState());
   }, []);
 
   /**

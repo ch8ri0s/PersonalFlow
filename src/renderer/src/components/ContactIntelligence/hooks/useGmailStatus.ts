@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import { gmailClient } from '../../../ipc/clients';
+import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
 
 interface GmailStatus {
   isConnected: boolean;
@@ -17,6 +18,9 @@ export const useGmailStatus = () => {
   });
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const connectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Story 62.2 AC13: this hook has no render surface of its own, so the
+  // dialog element is handed back for the consuming panel to render.
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   const checkGmailStatus = useCallback(async () => {
     try {
@@ -53,7 +57,7 @@ export const useGmailStatus = () => {
     }
   }, []);
 
-  const handleConnectGmail = async () => {
+  const startOAuthFlow = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
       const response = await gmailClient.startOAuth();
@@ -78,6 +82,8 @@ export const useGmailStatus = () => {
       }));
     }
   };
+
+  const handleConnectGmail = () => requestConnect('gmail', startOAuthFlow);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,5 +116,6 @@ export const useGmailStatus = () => {
     gmailStatus,
     checkGmailStatus,
     handleConnectGmail,
+    consentDialog,
   };
 };

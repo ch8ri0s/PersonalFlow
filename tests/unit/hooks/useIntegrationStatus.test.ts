@@ -48,6 +48,10 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 }));
 
 import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
+import {
+  markPendingConsentGrant,
+  resetPendingConsentGrants,
+} from '../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
 
 describe('useIntegrationStatus — calendar channels', () => {
   let mockInvoke: ReturnType<typeof vi.fn>;
@@ -111,5 +115,128 @@ describe('useIntegrationStatus — calendar channels', () => {
     });
 
     expect(mockInvoke).toHaveBeenCalledWith('calendar:disconnect', {});
+  });
+});
+
+/**
+ * Story 62.2 AC8/AC9 — "your consent was recorded" must describe a write that
+ * actually happened. The marker set by the consent gate is the only evidence
+ * of that, so every path here asserts on the marker, not on the connect.
+ */
+describe('useIntegrationStatus — guarded consent confirmation', () => {
+  let mockInvoke: ReturnType<typeof vi.fn>;
+  let oauthCompletedHandlers: ((data?: unknown) => void)[];
+  let unsubscribe: ReturnType<typeof vi.fn>;
+
+  const consentToast = () =>
+    mockToastApi.success.mock.calls.filter(
+      ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetPendingConsentGrants();
+    oauthCompletedHandlers = [];
+    unsubscribe = vi.fn();
+    mockInvoke = vi.fn(async (channel: string) => {
+      if (channel === 'macContacts:getStatus') {
+        return { success: true, data: { connected: true, contactCount: 3 } };
+      }
+      return { success: true, data: {} };
+    });
+    Object.defineProperty(globalThis, 'kg', {
+      value: {
+        invoke: mockInvoke,
+        on: vi.fn((channel: string, handler: (data?: unknown) => void) => {
+          if (channel === 'gmail:oauth:completed') {
+            oauthCompletedHandlers.push(handler);
+          }
+          return unsubscribe;
+        }),
+      },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('confirms the audit entry after a macContacts connect that granted consent', async () => {
+    markPendingConsentGrant('mac_contacts');
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.connectIntegration('macContacts');
+    });
+
+    expect(consentToast()).toHaveLength(1);
+    expect(consentToast()[0][1]).toMatchObject({
+      description: 'settings.consentDialog.consentRecordedDescription',
+    });
+  });
+
+  it('stays silent for a macContacts connect with no grant behind it', async () => {
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.connectIntegration('macContacts');
+    });
+
+    expect(consentToast()).toHaveLength(0);
+    // The ordinary "connected" toast still fires — only the consent claim is
+    // withheld.
+    expect(mockToastApi.success).toHaveBeenCalledWith(
+      'companies.integrationConnected',
+      expect.anything()
+    );
+  });
+
+  it('confirms on gmail:oauth:completed when this flow wrote the grant', async () => {
+    markPendingConsentGrant('gmail');
+    renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      oauthCompletedHandlers[0]?.({ email: 'user@example.com' });
+      await Promise.resolve();
+    });
+
+    expect(consentToast()).toHaveLength(1);
+  });
+
+  it('AC9: says nothing on a reauth completion that wrote no grant', async () => {
+    renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      oauthCompletedHandlers[0]?.({ email: 'user@example.com' });
+      await Promise.resolve();
+    });
+
+    expect(consentToast()).toHaveLength(0);
+    expect(mockToastApi.success).toHaveBeenCalledWith(
+      'companies.integrationConnected',
+      expect.anything()
+    );
+  });
+
+  it('confirms once per grant, not on every later completion', async () => {
+    markPendingConsentGrant('gmail');
+    renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      oauthCompletedHandlers[0]?.({});
+      await Promise.resolve();
+    });
+    await act(async () => {
+      oauthCompletedHandlers[0]?.({});
+      await Promise.resolve();
+    });
+
+    expect(consentToast()).toHaveLength(1);
+  });
+
+  it('unsubscribes from the completion bridge on unmount', () => {
+    const { unmount } = renderHook(() => useIntegrationStatus());
+
+    unmount();
+
+    expect(unsubscribe).toHaveBeenCalled();
   });
 });

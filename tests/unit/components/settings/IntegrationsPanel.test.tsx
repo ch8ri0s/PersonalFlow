@@ -46,6 +46,29 @@ vi.mock(
   })
 );
 
+// Mock the consent disclosure dialog (Story 62.2) — its own contract is
+// covered by tests/unit/components/settings/privacy/IntegrationConsentDialog
+// and the gate hook's tests; here it only has to be observable.
+vi.mock(
+  '../../../../src/renderer/src/components/settings/privacy/IntegrationConsentDialog',
+  () => ({
+    default: ({ open, integrationType, onAllow, onCancel }: any) =>
+      open ? (
+        <div
+          data-testid="integration-consent-dialog"
+          data-integration-type={integrationType}
+        >
+          <button data-testid="integration-consent-allow" onClick={onAllow}>
+            Allow
+          </button>
+          <button data-testid="integration-consent-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      ) : null,
+  })
+);
+
 // Mock formatRelativeTime
 vi.mock('../../../../src/renderer/src/utils/dateFormatters', () => ({
   formatRelativeTime: (date: any) => (date ? '2 hours ago' : ''),
@@ -276,8 +299,25 @@ describe('IntegrationsPanel', () => {
     onRefresh: vi.fn(),
   };
 
+  /**
+   * Story 62.2: Connect for gmail/macContacts consults consent first. Most
+   * cases here exercise the connect path itself, so consent reads as granted
+   * by default; the gate's own describe block below drives the ungranted case.
+   */
+  function stubConsent(granted: boolean) {
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+      (channel: string) =>
+        Promise.resolve(
+          channel === 'kg:privacy:hasConsent'
+            ? { success: true, data: granted }
+            : { success: true, data: null }
+        )
+    );
+  }
+
   beforeEach(() => {
     vi.clearAllMocks();
+    stubConsent(true);
   });
 
   describe('Component Rendering', () => {
@@ -367,7 +407,11 @@ describe('IntegrationsPanel', () => {
         screen.getByRole('button', { name: /Connect to Gmail/i })
       );
 
-      expect(mockActions.onConnect).toHaveBeenCalledWith('gmail');
+      // Consent is read before the connect runs, so this is now async.
+      await waitFor(() =>
+        expect(mockActions.onConnect).toHaveBeenCalledWith('gmail')
+      );
+      expect(screen.queryByTestId('integration-consent-dialog')).toBeNull();
     });
 
     it('should show loading state during connection', () => {
@@ -948,6 +992,192 @@ describe('IntegrationsPanel', () => {
     });
   });
 
+  // Story 62.2: the panel is the Integrations-card end of the consent gate.
+  // What matters here is the wiring — that Connect cannot reach
+  // `actions.onConnect` without a grant, and that a consent-write failure
+  // does not surface as "Failed to connect to Gmail" in the panel banner.
+  describe('Story 62.2 — consent disclosure gate', () => {
+    beforeEach(() => {
+      stubConsent(false);
+    });
+
+    it('opens the disclosure instead of connecting when consent is not granted', async () => {
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      expect(screen.getByTestId('integration-consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'gmail'
+      );
+      expect(mockActions.onConnect).not.toHaveBeenCalled();
+      expect(mockOnShowMessage).not.toHaveBeenCalled();
+    });
+
+    it('connects after the grant is recorded on Allow', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string) => {
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: false });
+          }
+          return Promise.resolve({ success: true, data: null });
+        }
+      );
+
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      await waitFor(() =>
+        expect(mockActions.onConnect).toHaveBeenCalledWith('gmail')
+      );
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'kg:privacy:grantConsent',
+        expect.objectContaining({ integration_type: 'gmail' })
+      );
+    });
+
+    it('records a decline and connects nothing on Cancel', async () => {
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('integration-consent-cancel'));
+
+      await waitFor(() =>
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:privacy:declineConsent',
+          { integration_type: 'gmail' }
+        )
+      );
+      expect(screen.queryByTestId('integration-consent-dialog')).toBeNull();
+      expect(mockActions.onConnect).not.toHaveBeenCalled();
+      expect(window.kg.invoke).not.toHaveBeenCalledWith(
+        'kg:privacy:grantConsent',
+        expect.anything()
+      );
+    });
+
+    it('AC6: a failed grant keeps the dialog open and skips the panel banner', async () => {
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string) => {
+          if (channel === 'kg:privacy:hasConsent') {
+            return Promise.resolve({ success: true, data: false });
+          }
+          if (channel === 'kg:privacy:grantConsent') {
+            return Promise.resolve({ success: false, error: 'write failed' });
+          }
+          return Promise.resolve({ success: true, data: null });
+        }
+      );
+
+      render(
+        <IntegrationsPanel
+          services={[mockGmailService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(
+        screen.getByRole('button', { name: /Connect to Gmail/i })
+      );
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      await waitFor(() =>
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:privacy:grantConsent',
+          expect.objectContaining({ integration_type: 'gmail' })
+        )
+      );
+      expect(
+        screen.getByTestId('integration-consent-dialog')
+      ).toBeInTheDocument();
+      expect(mockActions.onConnect).not.toHaveBeenCalled();
+      // A consent-write failure must not be reported as a connect failure.
+      expect(mockOnShowMessage).not.toHaveBeenCalled();
+    });
+
+    it('gates macContacts on its mac_contacts consent record', async () => {
+      const macContactsService: IntegrationService = {
+        id: 'macContacts',
+        name: 'Apple Contacts',
+        description: 'Sync with Apple Contacts app',
+        icon: Mail,
+        status: { connected: false },
+        isLoading: false,
+      };
+
+      render(
+        <IntegrationsPanel
+          services={[macContactsService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('macContacts-connect-button'));
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      expect(screen.getByTestId('integration-consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'mac_contacts'
+      );
+      expect(mockActions.onConnect).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Forward Compatibility', () => {
     it('should handle future service properties gracefully', () => {
       const futureService = {
@@ -1042,6 +1272,11 @@ describe('IntegrationsPanel', () => {
       // `data` is the raw stored value itself (or `null` when unset) --
       // never `{ value }` -- see settings-get-value-shape.test.ts.
       (window.kg.invoke as any).mockImplementation((channel: string) => {
+        // Story 62.2: already-consented user, so connect runs without the
+        // disclosure dialog.
+        if (channel === 'kg:privacy:hasConsent') {
+          return Promise.resolve({ success: true, data: true });
+        }
         if (channel === 'kg:settings:get') {
           return Promise.resolve({ success: true, data: null });
         }

@@ -150,6 +150,24 @@ export function registerPrivacyHandlers(
     },
   });
 
+  // Record a declined consent disclosure — audit only, no Consent entity
+  // (Story 62.2, FR20)
+  factory.register({
+    channel: 'kg:privacy:declineConsent',
+    schema: schemas.privacy.declineConsent,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getConsentService().recordDecline(
+        params.integration_type,
+        params.scopes
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to record consent decline');
+      }
+      return result;
+    },
+  });
+
   // Revoke consent for an integration
   factory.register({
     channel: 'kg:privacy:revokeConsent',

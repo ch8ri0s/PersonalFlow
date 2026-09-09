@@ -77,6 +77,7 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:getConsents',
         'kg:privacy:grantConsent',
         'kg:privacy:revokeConsent',
+        'kg:privacy:declineConsent',
         'kg:privacy:getConsent',
         'kg:privacy:getConsentHistory',
         'kg:privacy:hasConsent',
@@ -139,6 +140,29 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(false);
+    });
+
+    // Story 62.2 (FR20) — a decline is audit-only. The handler must not
+    // produce a Consent entity, so nothing can later read it as a decision.
+    it('should record a decline without writing a Consent entity', async () => {
+      const handler = registeredHandlers.get('kg:privacy:declineConsent');
+      const mockEntity = mockServices.kgEntityService as any;
+
+      const result = await handler.handler({
+        integration_type: 'gmail',
+        scopes: ['read_emails'],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('gmail');
+      expect(result.data.scopes).toEqual(['read_emails']);
+
+      const createdTypes = mockEntity.createEntity.mock.calls.map(
+        ([type]: [string]) => type
+      );
+      expect(createdTypes).not.toContain('Consent');
+      expect(createdTypes).toContain('AuditLog');
+      expect(mockEntity.updateEntity).not.toHaveBeenCalled();
     });
 
     it('should call getConsent on getConsent handler', async () => {

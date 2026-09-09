@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
 import { appleSyncClient, settingsClient } from '../../ipc/clients';
+import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
+import { useGmailOAuthCompleted } from './useGmailOAuthCompleted';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -80,6 +82,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const toast = useToast();
   const { t } = useTranslation();
+
+  // Story 62.2 AC8 — silent unless THIS flow wrote the grant (see the hook).
+  const confirmConsentRecorded = useConsentRecordedToast();
 
   const loadGmailStatus = useCallback(async () => {
     try {
@@ -330,6 +335,11 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
         await reloadStatusFor(serviceId);
+        // Mac Contacts' invoke resolves with the real TCC outcome, so the
+        // connect action genuinely completed here (unlike Gmail — Fact 1).
+        if (serviceId === 'macContacts') {
+          confirmConsentRecorded('mac_contacts');
+        }
         // Gmail authorizes asynchronously via the RFC 8252 loopback flow: at
         // this point the browser has only just opened and the account is still
         // "pending", so a success toast here would be premature and misleading.
@@ -354,7 +364,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [invokeConnectChannel, reloadStatusFor, toast, t]
+    [invokeConnectChannel, reloadStatusFor, confirmConsentRecorded, toast, t]
   );
 
   const disconnectIntegration = useCallback(
@@ -428,37 +438,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     [invokeRefreshChannel, reloadStatusFor, handleGmailReauth, toast, t]
   );
 
-  // The Gmail OAuth loopback flow completes in the main process (RFC 8252),
-  // so clicking "Connect" only opens the browser — the real completion lands
-  // ~seconds later with no return value the renderer can await. Subscribe to
-  // the main-process `gmail:oauth:completed` bridge so the status refreshes
-  // (and the success toast fires) the moment authorization actually succeeds,
-  // instead of staying stuck on the stale "not connected" snapshot.
-  useEffect(() => {
-    const unsubscribe = globalThis.kg?.on?.(
-      'gmail:oauth:completed',
-      (data?: { integration_id?: string; email?: string }) => {
-        logger.info('Gmail OAuth completed (loopback) — refreshing status', {
-          hasEmail: Boolean(data?.email),
-        });
-        loadGmailStatus()
-          .then(() => {
-            toast.success(
-              t('companies.integrationConnected', { service: 'Gmail' }),
-              { description: t('companies.integrationSetupSuccess') }
-            );
-          })
-          .catch((error) => {
-            logger.error('Failed to refresh Gmail status after OAuth:', {
-              error: error instanceof Error ? error.message : String(error),
-            });
-          });
-      }
-    );
-    return () => {
-      unsubscribe?.();
-    };
-  }, [loadGmailStatus, toast, t]);
+  useGmailOAuthCompleted({ loadGmailStatus, confirmConsentRecorded });
 
   return {
     gmailStatus,

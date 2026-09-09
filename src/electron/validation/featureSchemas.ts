@@ -99,6 +99,14 @@ export const privacyRevokeConsentSchema = z.object({
   integration_type: integrationTypeSchema,
 });
 
+// Story 62.2 (FR20) — audit-only decline. Mirrors revokeConsent's shape and
+// carries the disclosed scopes so the audit row records WHAT was declined.
+// There is no `source`: a decline writes no Consent entity to stamp.
+export const privacyDeclineConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+  scopes: z.array(z.string()).optional(),
+});
+
 export const privacyGetConsentSchema = z.object({
   integration_type: integrationTypeSchema,
 });
@@ -294,6 +302,7 @@ export const privacySchemas = {
   getConsents: privacyGetConsentsSchema,
   grantConsent: privacyGrantConsentSchema,
   revokeConsent: privacyRevokeConsentSchema,
+  declineConsent: privacyDeclineConsentSchema,
   getConsent: privacyGetConsentSchema,
   getConsentHistory: privacyGetConsentHistorySchema,
   hasConsent: privacyHasConsentSchema,

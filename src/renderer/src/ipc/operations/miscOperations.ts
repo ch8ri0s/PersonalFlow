@@ -167,6 +167,14 @@ export interface PrivacyOperations {
     integrationType: string;
   }) => Promise<ServiceResult<unknown>>;
 
+  /** Record that the user declined a consent disclosure (Story 62.2).
+   * Audit-only: writes a `decline` audit entry and no Consent record, so a
+   * decline never becomes a stored decision the activation gates can read. */
+  declineConsent: (params: {
+    integrationType: string;
+    scopes?: string[];
+  }) => Promise<ServiceResult<unknown>>;
+
   /** Get the privacy audit log with optional filters */
   getAuditLog: (params: {
     filters?: Record<string, unknown>;

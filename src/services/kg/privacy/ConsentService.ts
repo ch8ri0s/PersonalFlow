@@ -85,6 +85,13 @@ export interface IntegrationConsent {
   source: ConsentSource;
 }
 
+/** Outcome of an audit-only decline (Story 62.2). No Consent entity exists. */
+export interface ConsentDecline {
+  integration_type: IntegrationType;
+  scopes: string[];
+  declined_at: string;
+}
+
 /** Audit log entry for consent changes */
 export interface ConsentAuditEntry {
   id: string;
@@ -269,6 +276,41 @@ export class ConsentService extends BaseService {
       {
         service: this.serviceName,
         operation: 'revokeConsent',
+      }
+    );
+  }
+
+  /**
+   * Record that the user declined a consent disclosure (Story 62.2, FR20).
+   *
+   * Audit-only on purpose: a decline writes NO Consent entity. Minting a
+   * `granted: false` record would make "a record exists" indistinguishable
+   * from "the user answered Allow" for the activation gates 62.3/62.4 build
+   * on, and would give the user a stored decision they never asked to keep.
+   *
+   * The audit write is best-effort, exactly as it is for grant and revoke:
+   * `createAuditEntry` logs and swallows an AuditLogService failure rather
+   * than failing the caller.
+   */
+  async recordDecline(
+    integrationType: IntegrationType,
+    scopes?: string[]
+  ): Promise<ServiceResult<ConsentDecline>> {
+    return safeExecute(
+      async () => {
+        const resolvedScopes = scopes || DEFAULT_SCOPES[integrationType] || [];
+
+        await this.createAuditEntry(integrationType, 'decline', resolvedScopes);
+
+        return {
+          integration_type: integrationType,
+          scopes: resolvedScopes,
+          declined_at: new Date().toISOString(),
+        };
+      },
+      {
+        service: this.serviceName,
+        operation: 'recordDecline',
       }
     );
   }

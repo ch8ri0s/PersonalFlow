@@ -53,6 +53,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'analytics:track-event',
     'kg:privacy:grantConsent',
     'kg:privacy:revokeConsent',
+    'kg:privacy:declineConsent',
     'kg:privacy:setTelemetryEnabled',
     'kg:privacy:exportAuditLog',
     'kg:settings:exportDatabase',

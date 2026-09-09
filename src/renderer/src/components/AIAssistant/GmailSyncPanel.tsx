@@ -6,6 +6,7 @@ import { LoadingSpinner } from '../LoadingSpinner';
 import { Button, Badge } from '../../ui';
 import { logger } from '../../utils/logger';
 import { gmailClient } from '../../ipc/clients';
+import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 import RecentEmailsCard from './RecentEmailsCard';
 import UpcomingEventsCard from './UpcomingEventsCard';
 import type { EmailSnippet } from './RecentEmailsCard';
@@ -36,6 +37,8 @@ const GmailSyncPanel: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = React.useState(false);
   const connectTimerRef =
     React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Story 62.2 AC13: disclose before OAuth from this panel too
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   // Clean up connect timer on unmount
   React.useEffect(() => {
@@ -137,7 +140,7 @@ const GmailSyncPanel: React.FC = () => {
     loadUpcomingEvents,
   ]);
 
-  const handleConnect = async () => {
+  const startOAuthFlow = async () => {
     try {
       setIsConnecting(true);
       const response = await gmailClient.startOAuth();
@@ -162,6 +165,8 @@ const GmailSyncPanel: React.FC = () => {
       setIsConnecting(false);
     }
   };
+
+  const handleConnect = () => requestConnect('gmail', startOAuthFlow);
 
   const handleRefresh = async () => {
     try {
@@ -291,6 +296,9 @@ const GmailSyncPanel: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Consent disclosure before Gmail OAuth (Story 62.2 AC13) */}
+      {consentDialog}
     </div>
   );
 };

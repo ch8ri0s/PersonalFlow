@@ -4,6 +4,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConsentService } from '../../../../src/services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../../src/services/kg/privacy/AuditLogService';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
 
@@ -669,6 +670,94 @@ describe('ConsentService', () => {
       expect(store.entities).toHaveLength(1);
       expect(store.entityService.createEntity).toHaveBeenCalledTimes(1);
       expect(store.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+  });
+
+  // ==================== Story 62.2 — audit-only decline =================
+
+  describe('recordDecline (Story 62.2 AC7)', () => {
+    // Asserted against the rows the store actually holds, NOT through
+    // getConsentHistory: that reader drops its `event_type` / `integration`
+    // filters (they are absent from ALLOWED_JSON_PATHS) and defaults a missing
+    // action to 'grant', so it passes for the wrong reason. Fact 3 of the story.
+    it('writes one decline AuditLog row and no Consent entity', async () => {
+      const store = createFakeEntityStore();
+      const auditLogService = new AuditLogService(
+        mockDb as never,
+        store.entityService as never
+      );
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        auditLogService
+      );
+
+      const result = await service.recordDecline('gmail', ['read_emails']);
+
+      expect(result.success).toBe(true);
+      expect(result.data!.integration_type).toBe('gmail');
+      expect(result.data!.scopes).toEqual(['read_emails']);
+
+      expect(store.entities.filter((e) => e.type === 'Consent')).toEqual([]);
+
+      const auditRows = store.entities.filter((e) => e.type === 'AuditLog');
+      expect(auditRows).toHaveLength(1);
+      expect(auditRows[0].properties).toMatchObject({
+        event_type: 'consent_change',
+        integration: 'gmail',
+        description: 'Consent declined for gmail',
+        processed_locally: true,
+      });
+      expect(JSON.parse(auditRows[0].properties.metadata_json)).toEqual({
+        action: 'decline',
+        scopes: ['read_emails'],
+      });
+    });
+
+    it('falls back to the integration default scopes', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        new AuditLogService(mockDb as never, store.entityService as never)
+      );
+
+      const result = await service.recordDecline('mac_contacts');
+
+      expect(result.data!.scopes).toEqual(['read_contacts', 'write_contacts']);
+      const auditRows = store.entities.filter((e) => e.type === 'AuditLog');
+      expect(JSON.parse(auditRows[0].properties.metadata_json).scopes).toEqual([
+        'read_contacts',
+        'write_contacts',
+      ]);
+    });
+
+    it('leaves hasConsent false — a decline is not a stored decision', async () => {
+      const store = createFakeEntityStore();
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        new AuditLogService(mockDb as never, store.entityService as never)
+      );
+
+      await service.recordDecline('gmail');
+
+      const consent = await service.getConsent('gmail');
+      expect(consent.data!.granted).toBe(false);
+      expect(consent.data!.granted_at).toBeNull();
+      expect(consent.data!.revoked_at).toBeNull();
+      expect((await service.hasConsent('gmail')).data).toBe(false);
+    });
+
+    it('does not fail when the audit write fails', async () => {
+      mockAuditLogService.logEvent.mockRejectedValueOnce(
+        new Error('Audit log creation failed')
+      );
+
+      const result = await consentService.recordDecline('gmail');
+
+      expect(result.success).toBe(true);
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
     });
   });
 

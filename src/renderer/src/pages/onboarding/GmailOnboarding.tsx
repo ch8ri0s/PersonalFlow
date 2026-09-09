@@ -15,6 +15,7 @@ import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { gmailClient, settingsClient } from '../../ipc/clients';
+import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 
 /** Wizard step identifiers */
 type WizardStep = 'explanation' | 'connecting' | 'discovery' | 'summary';
@@ -54,6 +55,7 @@ export const GmailOnboarding: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   const [step, setStep] = useState<WizardStep>('explanation');
   const [error, setError] = useState<string | null>(null);
@@ -97,7 +99,7 @@ export const GmailOnboarding: React.FC = () => {
    * Opens Google consent in the system browser (RFC 8252).
    * Then polls gmail:getStatus to detect when the callback completes.
    */
-  const handleConnect = useCallback(async () => {
+  const startOAuthFlow = useCallback(async () => {
     setError(null);
     setStep('connecting');
 
@@ -149,6 +151,14 @@ export const GmailOnboarding: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
+
+  // Story 62.2 AC13: first-run activation goes through the same disclosure
+  // gate as the Integrations card — otherwise 62.3's strict token gate would
+  // brick every new user.
+  const handleConnect = useCallback(
+    () => requestConnect('gmail', startOAuthFlow),
+    [requestConnect, startOAuthFlow]
+  );
 
   /**
    * Start the Gmail contact discovery scan.
@@ -411,6 +421,9 @@ export const GmailOnboarding: React.FC = () => {
       style={{ background: 'var(--gradient-hero)' }}
       data-testid="gmail-onboarding"
     >
+      {/* Consent disclosure before OAuth (Story 62.2 AC13) */}
+      {consentDialog}
+
       {/* Error overlay — shown on any step */}
       {error && (
         <div

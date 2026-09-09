@@ -36,6 +36,7 @@ import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationMan
 import { useConsent } from '../../../hooks/useConsent';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
 import { connectorClient } from '../../../ipc/clients';
+import { toIntegrationType } from '../../../utils/integrationServiceMapping';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -57,13 +58,6 @@ export interface IntegrationDetailDialogProps {
   onResetImports?: () => void;
 }
 
-/** Map service IDs to integration_type values used by consent/manifest */
-const serviceIdToIntegrationType: Record<string, string> = {
-  gmail: 'gmail',
-  linkedin: 'linkedin',
-  macContacts: 'mac_contacts',
-};
-
 const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   open,
   onOpenChange,
@@ -74,9 +68,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
-  const integrationType = service
-    ? serviceIdToIntegrationType[service.id] || service.id
-    : '';
+  const integrationType = service ? toIntegrationType(service.id) : '';
   const { manifest } = useIntegrationManifest(integrationType);
   const { consents } = useConsent();
 

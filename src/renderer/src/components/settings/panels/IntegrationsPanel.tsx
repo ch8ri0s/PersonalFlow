@@ -25,6 +25,7 @@ import MCPSettingsSection from './MCPSettingsSection';
 import IntegrationCard from './IntegrationCard';
 import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
+import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,
@@ -32,6 +33,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   onShowMessage,
 }) => {
   const { t, tCompanies, tCommon } = useTranslation();
+
+  // Consent disclosure gate (Story 62.2 AC1) — owns its own dialog state
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
@@ -78,7 +82,11 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     setShowWelcomeModal(true);
   }, [services]);
 
-  const handleConnect = async (serviceId: string) => {
+  // Story 62.2: the actual connect path. Gmail and Mac Contacts only reach it
+  // once the disclosure dialog has recorded a grant (AC1); a failed grant
+  // never gets here, so the banner below stays reserved for real connect
+  // failures (AC6).
+  const performConnect = async (serviceId: string) => {
     try {
       await actions.onConnect(serviceId);
 
@@ -121,6 +129,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       );
     }
   };
+
+  const handleConnect = (serviceId: string) =>
+    requestConnect(serviceId, performConnect);
 
   const handleDisconnectRequest = (serviceId: string) => {
     const service = services.find((s) => s.id === serviceId);
@@ -229,6 +240,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
           <LinkedInDmaCard />
         </CardContent>
       </Card>
+
+      {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
+      {consentDialog}
 
       {/* MCP Settings Section (Story 32.6) */}
       <MCPSettingsSection />

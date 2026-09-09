@@ -14,8 +14,8 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { PrivacyHandlerServices } from './privacy-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import { ConsentService } from '../../../services/kg/privacy/ConsentService';
-import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import { TelemetryService } from '../../../services/kg/privacy/TelemetryService';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import {
@@ -56,45 +56,28 @@ export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
   services: PrivacyHandlerServices
 ): void {
-  // Lazily create services from available services
-  let consentService: ConsentService | null = null;
-  let auditLogService: AuditLogService | null = null;
-  let telemetryService: TelemetryService | null = null;
-
   function getConsentService(): ConsentService {
-    if (!consentService && services.db && services.kgEntityService) {
-      consentService = new ConsentService(
-        services.db,
-        services.kgEntityService,
-        getAuditLogService()
-      );
-    }
-    if (!consentService) {
+    if (!services.consentService) {
       throw new Error(
-        'ConsentService not available: database or entity service not initialized'
+        'ConsentService not available: must be injected from composition root'
       );
     }
-    return consentService;
+    return services.consentService;
   }
 
   function getAuditLogService(): AuditLogService {
-    if (!auditLogService && services.db && services.kgEntityService) {
-      auditLogService = new AuditLogService(
-        services.db,
-        services.kgEntityService
-      );
-    }
-    if (!auditLogService) {
+    if (!services.auditLogService) {
       throw new Error(
-        'AuditLogService not available: database or entity service not initialized'
+        'AuditLogService not available: must be injected from composition root'
       );
     }
-    return auditLogService;
+    return services.auditLogService;
   }
 
   // Expose the getter for other handler modules
   sharedGetAuditLogService = getAuditLogService;
 
+  let telemetryService: TelemetryService | null = null;
   let telemetryInitPromise: Promise<TelemetryService> | null = null;
 
   async function getTelemetryService(): Promise<TelemetryService> {
@@ -108,7 +91,11 @@ export function registerPrivacyHandlers(
         );
       }
 
-      const secureConfig = new SecureConfigService(services.db);
+      const secureConfig =
+        services.secureConfigService ?? new SecureConfigService(services.db);
+      if (!services.secureConfigService) {
+        await secureConfig.initialize();
+      }
       const svc = new TelemetryService(
         services.db,
         services.kgEntityService,

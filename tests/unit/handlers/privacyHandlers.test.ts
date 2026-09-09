@@ -8,6 +8,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -31,24 +33,39 @@ describe('Privacy IPC Handlers', () => {
   beforeEach(() => {
     ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
 
+    const db = {
+      isConnected: vi.fn().mockReturnValue(true),
+    };
+    const kgEntityService = {
+      createEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'consent_1', type: 'Consent', properties: {} },
+      }),
+      updateEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'consent_1', type: 'Consent', properties: {} },
+      }),
+      queryEntities: vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [], total: 0, limit: 50, offset: 0 },
+      }),
+    };
+    const auditLogService = new AuditLogService(
+      db as never,
+      kgEntityService as never
+    );
+    const consentService = new ConsentService(
+      db as never,
+      kgEntityService as never,
+      auditLogService
+    );
+
     mockServices = {
-      db: {
-        isConnected: vi.fn().mockReturnValue(true),
-      },
-      kgEntityService: {
-        createEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'consent_1', type: 'Consent', properties: {} },
-        }),
-        updateEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: { id: 'consent_1', type: 'Consent', properties: {} },
-        }),
-        queryEntities: vi.fn().mockResolvedValue({
-          success: true,
-          data: { entities: [], total: 0, limit: 50, offset: 0 },
-        }),
-      },
+      db,
+      kgEntityService,
+      consentService,
+      auditLogService,
+      secureConfigService: null,
     } as any;
 
     registerPrivacyHandlers(mockFactory, mockServices);

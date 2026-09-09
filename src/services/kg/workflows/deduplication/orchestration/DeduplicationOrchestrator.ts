@@ -15,22 +15,28 @@ import { logger } from '../../../../../utils/logger';
 import type { ActivityRegistryService } from '../../../orchestration/ActivityRegistryService';
 import type {
   DeduplicationConfig,
+  DeduplicationProgressEvent,
   PipelineStage,
   PipelineStageEvent,
+  PipelineRunContext,
   DeduplicationPipelineResult,
   OrchestratorDependencies,
+  ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 import { DEFAULT_CONFIG } from './DeduplicationOrchestrator.types';
+import { computeDeduplicationProgressPercent } from '../progress/deduplicationProgress';
 import {
   performHashMatching,
   buildPipelineResult,
   validateInputEntities,
   validateFieldWeights,
+  abortIfRequested,
   type HashMatchResult,
 } from './DeduplicationOrchestratorHelpers';
 
 export type {
   DeduplicationConfig,
+  DeduplicationProgressEvent,
   PipelineStage,
   PipelineStageEvent,
   DeduplicationPipelineResult,
@@ -63,120 +69,229 @@ export class DeduplicationOrchestrator extends EventEmitter {
     entityType: EntityType,
     config: DeduplicationConfig = {}
   ): Promise<ServiceResult<DeduplicationPipelineResult>> {
-    const mergedConfig = { ...DEFAULT_CONFIG, ...config };
+    const context = this.createRunContext(entities, entityType, config);
+    try {
+      return await this.runPipeline(context);
+    } catch (error) {
+      return this.handlePipelineFailure(context, error);
+    }
+  }
+
+  private createRunContext(
+    entities: Entity[],
+    entityType: EntityType,
+    config: DeduplicationConfig
+  ): PipelineRunContext {
+    const mergedConfig: ResolvedDeduplicationConfig = {
+      ...DEFAULT_CONFIG,
+      ...config,
+    };
     const eventLog: PipelineStageEvent[] = [];
-    const startTime = Date.now();
     const activityId = this.registerDeduplicationActivity(entities.length);
 
-    const emitStageEvent = (event: PipelineStageEvent) => {
-      eventLog.push(event);
-      if (mergedConfig.emitEvents) this.emit('stage', event);
-      this.forwardStageToActivity(activityId, event);
-    };
-
-    let currentStage: PipelineStage = 'preprocessing';
-
-    try {
-      const validationError = validateInputEntities(entities, entityType);
-      if (validationError) return validationError;
-
-      // Stage 1: Preprocessing
-      currentStage = 'preprocessing';
-      const preprocessingResult = this.runPreprocessing(
-        entities,
-        entityType,
-        emitStageEvent
-      );
-      if (!preprocessingResult.success) return preprocessingResult.error!;
-      const { normalized, preprocessingTime } = preprocessingResult;
-
-      // Stage 0: Hash Matching
-      currentStage = 'hash_matching';
-      const { hashMatchResult, hashMatchingTime } = this.runHashMatching(
-        normalized as NormalizedEntityWithDedupeKeys[],
-        emitStageEvent
-      );
-
-      // Stage 2: Blocking
-      currentStage = 'blocking';
-      const blockingResult = this.runBlocking(
-        hashMatchResult.remainingEntities,
-        entities.length,
-        mergedConfig,
-        emitStageEvent
-      );
-      if (!blockingResult.success) return blockingResult.error!;
-
-      // Stage 3: Comparison
-      currentStage = 'comparison';
-      const compResult = await this.runComparison(
-        blockingResult.candidatePairs,
-        entityType,
-        emitStageEvent
-      );
-      if (!compResult.success) return compResult.error!;
-
-      // Stage 4: Matching
-      currentStage = 'matching';
-      const matchResult = this.runMatching(
-        compResult.comparisons,
-        entityType,
-        mergedConfig.threshold,
-        emitStageEvent
-      );
-      if (!matchResult.success) return matchResult.error!;
-
-      // Stage 5: Clustering
-      currentStage = 'clustering';
-      const clusterResult = this.runClustering(
-        matchResult.matches,
-        emitStageEvent
-      );
-      if (!clusterResult.success) return clusterResult.error!;
-
-      const result = buildPipelineResult({
-        entities,
-        hashMatchResult,
-        blockingResult,
-        compResult,
-        matchResult,
-        clusterResult,
-        preprocessingTime,
-        hashMatchingTime,
-        normalizedCount: normalized.length,
-        mergedConfig,
-        eventLog,
-        startTime,
-      });
-
-      this.emit('completed', result);
-      this.completeDeduplicationActivity(activityId, result);
-
-      return {
-        success: true,
-        data: result,
-        message: `Deduplication completed: ${result.clusters.length} clusters found (${hashMatchResult.exactMatchClusters.length} exact, ${clusterResult.clusters.length} similarity) from ${entities.length} entities`,
-      };
-    } catch (error) {
-      const errorEvent: PipelineStageEvent = {
-        stage: currentStage,
-        status: 'failed',
-        timestamp: new Date(),
-        error: error instanceof Error ? error.message : String(error),
-      };
-      emitStageEvent(errorEvent);
-      this.emit('error', error);
-      if (this.activityRegistryService && activityId) {
-        this.activityRegistryService.failActivity(
-          activityId,
-          error instanceof Error ? error.message : 'Pipeline execution failed'
+    return {
+      entities,
+      entityType,
+      config: mergedConfig,
+      activityId,
+      eventLog,
+      startTime: Date.now(),
+      stage: 'preprocessing',
+      emitStageEvent: (event: PipelineStageEvent) => {
+        eventLog.push(event);
+        if (mergedConfig.emitEvents) this.emit('stage', event);
+        this.forwardStageToActivity(activityId, event);
+        if (event.status === 'started') {
+          // The registry update above already carries the stage-boundary
+          // percentage; this only fans the same value out to in-process
+          // 'progress' subscribers.
+          this.emitProgressEvent(mergedConfig, event.stage, 0, 0);
+        }
+      },
+      reportProgress: (stage, completed, total) => {
+        const percent = computeDeduplicationProgressPercent(
+          stage,
+          completed,
+          total
         );
-      }
-      return {
-        success: false,
-        error: `Pipeline execution failed: ${error instanceof Error ? error.message : String(error)}`,
-        code: 500,
-      };
+        if (this.activityRegistryService && activityId) {
+          // Only `progress_percent` moves here: `items_total` counts entities
+          // for the whole run, while sub-stage counters are pairs. Writing
+          // pairs into an entity-denominated counter would make the activity
+          // centre read "4000 of 200".
+          this.activityRegistryService.updateActivity(activityId, {
+            progress_percent: percent,
+          });
+        }
+        this.emitProgressEvent(mergedConfig, stage, completed, total);
+      },
+    };
+  }
+
+  /** Fan a determinate progress tick out to in-process subscribers. */
+  private emitProgressEvent(
+    config: ResolvedDeduplicationConfig,
+    stage: PipelineStage,
+    completed: number,
+    total: number
+  ): void {
+    if (!config.emitEvents) return;
+    const event: DeduplicationProgressEvent = {
+      stage,
+      percent: computeDeduplicationProgressPercent(stage, completed, total),
+      completed,
+      total,
+    };
+    this.emit('progress', event);
+  }
+
+  /**
+   * Advance the pipeline to `stage`. Returns a CANCELLED result instead when
+   * the caller's AbortSignal fired since the previous stage, so a long scan
+   * stops between stages rather than running to completion (PERF-02).
+   */
+  private beginStage(
+    ctx: PipelineRunContext,
+    stage: PipelineStage
+  ): ServiceResult<DeduplicationPipelineResult> | null {
+    const aborted = abortIfRequested(ctx.config.signal);
+    if (aborted) {
+      this.failActivityCancelled(ctx.activityId);
+      return aborted;
+    }
+    ctx.stage = stage;
+    return null;
+  }
+
+  private async runPipeline(
+    ctx: PipelineRunContext
+  ): Promise<ServiceResult<DeduplicationPipelineResult>> {
+    // Stage 1: Preprocessing
+    const beforePreprocessing = this.beginStage(ctx, 'preprocessing');
+    if (beforePreprocessing) return beforePreprocessing;
+
+    const validationError = validateInputEntities(ctx.entities, ctx.entityType);
+    if (validationError) return validationError;
+
+    const preprocessingResult = this.runPreprocessing(
+      ctx.entities,
+      ctx.entityType,
+      ctx.emitStageEvent
+    );
+    if (!preprocessingResult.success) return preprocessingResult.error!;
+    const { normalized, preprocessingTime } = preprocessingResult;
+
+    // Stage 0: Hash Matching
+    const beforeHashMatching = this.beginStage(ctx, 'hash_matching');
+    if (beforeHashMatching) return beforeHashMatching;
+
+    const { hashMatchResult, hashMatchingTime } = this.runHashMatching(
+      normalized as NormalizedEntityWithDedupeKeys[],
+      ctx.emitStageEvent
+    );
+
+    // Stage 2: Blocking
+    const beforeBlocking = this.beginStage(ctx, 'blocking');
+    if (beforeBlocking) return beforeBlocking;
+
+    const blockingResult = this.runBlocking(
+      hashMatchResult.remainingEntities,
+      ctx.entities.length,
+      ctx.config,
+      ctx.emitStageEvent
+    );
+    if (!blockingResult.success) return blockingResult.error!;
+
+    // Stage 3: Comparison
+    const beforeComparison = this.beginStage(ctx, 'comparison');
+    if (beforeComparison) return beforeComparison;
+
+    const compResult = await this.runComparison(
+      blockingResult.candidatePairs,
+      ctx.entityType,
+      ctx.emitStageEvent,
+      (compared, total) => ctx.reportProgress('comparison', compared, total)
+    );
+    if (!compResult.success) return compResult.error!;
+
+    // Stage 4: Matching
+    const beforeMatching = this.beginStage(ctx, 'matching');
+    if (beforeMatching) return beforeMatching;
+
+    const matchResult = this.runMatching(
+      compResult.comparisons,
+      ctx.entityType,
+      ctx.config.threshold,
+      ctx.emitStageEvent
+    );
+    if (!matchResult.success) return matchResult.error!;
+
+    // Stage 5: Clustering
+    const beforeClustering = this.beginStage(ctx, 'clustering');
+    if (beforeClustering) return beforeClustering;
+
+    const clusterResult = this.runClustering(
+      matchResult.matches,
+      ctx.emitStageEvent
+    );
+    if (!clusterResult.success) return clusterResult.error!;
+
+    const result = buildPipelineResult({
+      entities: ctx.entities,
+      hashMatchResult,
+      blockingResult,
+      compResult,
+      matchResult,
+      clusterResult,
+      preprocessingTime,
+      hashMatchingTime,
+      normalizedCount: normalized.length,
+      mergedConfig: ctx.config,
+      eventLog: ctx.eventLog,
+      startTime: ctx.startTime,
+    });
+
+    this.emit('completed', result);
+    this.completeDeduplicationActivity(ctx.activityId, result);
+
+    return {
+      success: true,
+      data: result,
+      message: `Deduplication completed: ${result.clusters.length} clusters found (${hashMatchResult.exactMatchClusters.length} exact, ${clusterResult.clusters.length} similarity) from ${ctx.entities.length} entities`,
+    };
+  }
+
+  private handlePipelineFailure(
+    ctx: PipelineRunContext,
+    error: unknown
+  ): ServiceResult<DeduplicationPipelineResult> {
+    const message = error instanceof Error ? error.message : String(error);
+    ctx.emitStageEvent({
+      stage: ctx.stage,
+      status: 'failed',
+      timestamp: new Date(),
+      error: message,
+    });
+    this.emit('error', error);
+    if (this.activityRegistryService && ctx.activityId) {
+      this.activityRegistryService.failActivity(
+        ctx.activityId,
+        error instanceof Error ? error.message : 'Pipeline execution failed'
+      );
+    }
+    return {
+      success: false,
+      error: `Pipeline execution failed: ${message}`,
+      code: 500,
+    };
+  }
+
+  private failActivityCancelled(activityId: string | null): void {
+    if (this.activityRegistryService && activityId) {
+      this.activityRegistryService.failActivity(
+        activityId,
+        'Deduplication cancelled'
+      );
     }
   }
 
@@ -223,6 +338,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
       this.activityRegistryService.updateActivity(activityId, {
         current_stage: display.name,
         completed_stages: display.completed,
+        progress_percent: computeDeduplicationProgressPercent(event.stage),
       });
     }
   }
@@ -235,6 +351,9 @@ export class DeduplicationOrchestrator extends EventEmitter {
     this.activityRegistryService.updateActivity(activityId, {
       current_stage: 'Group',
       completed_stages: 3,
+      // Fill the bar before completion so the last tick isn't the clustering
+      // band start — a bar that stalls at 92% reads as a hang.
+      progress_percent: 100,
       context: {
         clusters: result.clusters.length,
         duplicates_found: result.duplicatesFound,
@@ -345,7 +464,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
   private runBlocking(
     entitiesForBlocking: NormalizedEntityWithDedupeKeys[],
     totalEntityCount: number,
-    mergedConfig: Required<DeduplicationConfig>,
+    mergedConfig: ResolvedDeduplicationConfig,
     emitStageEvent: (e: PipelineStageEvent) => void
   ):
     | {
@@ -476,7 +595,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
   private async runComparison(
     candidatePairs: Array<[any, any]>,
     entityType: EntityType,
-    emitStageEvent: (e: PipelineStageEvent) => void
+    emitStageEvent: (e: PipelineStageEvent) => void,
+    onProgress: (compared: number, total: number) => void
   ): Promise<
     | { success: true; comparisons: any[]; comparisonTime: number }
     | { success: false; error: ServiceResult<DeduplicationPipelineResult> }
@@ -489,7 +609,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const comparisonStart = Date.now();
     const comparisonResult = await this.comparisonService.batchCompare(
       candidatePairs,
-      entityType
+      entityType,
+      onProgress
     );
     if (!comparisonResult.success || !comparisonResult.data) {
       emitStageEvent({

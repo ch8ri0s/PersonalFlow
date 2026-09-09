@@ -7,6 +7,10 @@ import {
   companyClient,
 } from '../../ipc/clients';
 import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
+import {
+  runCompanyDuplicateScan,
+  requestCompanyDuplicateScanCancel,
+} from './useCompanyIntelligence.duplicateScan';
 
 interface Company {
   id: string;
@@ -376,42 +380,22 @@ export const useCompanyIntelligence = () => {
   }, [monitorJobProgress]);
 
   const scanForCompanyDuplicates = useCallback(async () => {
+    setIsDuplicateLoading(true);
+    setDuplicateError(null);
     try {
-      setIsDuplicateLoading(true);
-      setDuplicateError(null);
-
-      const response: any = await duplicateDirectClient.findAll({
-        entityType: 'Company',
-      });
-
-      if (response.success && response.data) {
-        // After detection, refresh groups from DB to show all persisted groups
-        const groupsResponse: any = await duplicateDirectClient.getGroups({
-          filters: {
-            entity_type: 'Company',
-            status: 'pending',
-          },
-          pagination: { limit: 50, offset: 0 },
-          include_members: true,
-        });
-
-        if (groupsResponse.success && groupsResponse.data) {
-          setDuplicates(groupsResponse.data.groups || []);
-        } else {
-          setDuplicates(response.data.duplicate_groups || []);
-        }
-      } else {
-        setDuplicateError(response.error || 'Failed to scan for duplicates');
-      }
-    } catch (error) {
-      logger.error('Error scanning for company duplicates:', { error });
-      setDuplicateError(
-        error instanceof Error ? error.message : 'Failed to scan for duplicates'
-      );
+      const outcome = await runCompanyDuplicateScan();
+      if (outcome.status === 'ok') setDuplicates(outcome.groups);
+      else if (outcome.status === 'error') setDuplicateError(outcome.error);
     } finally {
       setIsDuplicateLoading(false);
     }
   }, []);
+
+  /** PERF-02 — abort the in-flight company scan. */
+  const cancelDuplicateScan = useCallback(
+    () => requestCompanyDuplicateScanCancel(),
+    []
+  );
 
   const markDuplicateReviewed = useCallback(
     async (groupId: string, decision: 'merge' | 'skip' | 'not_duplicate') => {
@@ -493,6 +477,7 @@ export const useCompanyIntelligence = () => {
     triggerDeduplicationScan,
     extractCompaniesFromContacts,
     scanForCompanyDuplicates,
+    cancelDuplicateScan,
     markDuplicateReviewed,
     dismissDuplicate,
   };

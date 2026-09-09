@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useMemo } from 'react';
-import { useCompanyIntelligence } from '../../../hooks';
+import {
+  useCompanyIntelligence,
+  useDuplicateScanProgress,
+} from '../../../hooks';
 import CompanyIntelligencePanelHeader from '../../Company/CompanyIntelligencePanelHeader';
 import CompanyActionButtons from '../../Company/CompanyActionButtons';
 import CompanyFilters from '../../Company/CompanyFilters';
@@ -87,9 +90,13 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
     loadCompanies,
     loadDuplicates,
     scanForCompanyDuplicates,
+    cancelDuplicateScan,
     markDuplicateReviewed,
     dismissDuplicate,
   } = useCompanyIntelligence();
+  // PERF-02: the find-all scan is one main-process job, so the shared feed
+  // reports on it regardless of which surface started it.
+  const duplicateScanProgress = useDuplicateScanProgress();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIndustry, setSelectedIndustry] = useState<string>('all');
@@ -113,8 +120,7 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
         !searchTerm ||
         (company.name &&
           company.name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (company.domain &&
-          company.domain.toLowerCase().includes(searchTerm.toLowerCase()));
+        company.domain?.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesIndustry =
         selectedIndustry === 'all' || company.industry === selectedIndustry;
@@ -199,7 +205,9 @@ const CompanyIntelligencePanel: React.FC<CompanyIntelligencePanelProps> = ({
           isLoading={isDuplicateLoading}
           isScanning={isAnalyzing}
           error={duplicateError}
+          scanProgress={duplicateScanProgress}
           onScan={scanForCompanyDuplicates}
+          onCancelScan={cancelDuplicateScan}
           onMarkReviewed={markDuplicateReviewed}
           onDismiss={dismissDuplicate}
         />

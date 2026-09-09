@@ -27,6 +27,7 @@ import {
   useContactEnhancement,
   useGmailSuggestions,
   useDuplicateDetection,
+  useDuplicateScanProgress,
   useContactModalState,
   useContactIntelligenceAnalytics,
   useContactNameParsing,
@@ -46,6 +47,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
   const contactEnhancement = useContactEnhancement();
   const gmailSuggestions = useGmailSuggestions();
   const duplicateDetection = useDuplicateDetection();
+  const duplicateScanProgress = useDuplicateScanProgress();
   const modalState = useContactModalState();
   const analytics = useContactIntelligenceAnalytics();
   const nameParser = useContactNameParsing();
@@ -211,8 +213,10 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             isScanning={duplicateDetection.loading}
             mergeInProgress={null}
             scannedContactsCount={null}
+            scanProgress={duplicateScanProgress}
             error={duplicateDetection.error}
             onLoadDuplicates={duplicateDetection.scanForDuplicates}
+            onCancelScan={duplicateDetection.cancelScan}
             onPreviewMerge={(duplicate: any) =>
               modalState.openDuplicatePreviewModal(duplicate)
             }

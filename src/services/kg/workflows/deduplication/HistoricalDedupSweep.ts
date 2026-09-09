@@ -90,6 +90,13 @@ export interface HistoricalDedupSweepOptions {
    * maxClusterSize. (Story 52.7 review, Task 3.2)
    */
   maxCandidatesPerContact?: number;
+  /**
+   * PERF-02: cooperative cancellation. Checked at every batch boundary (both
+   * the blocking-key backfill and the sweep proper), so the in-flight batch
+   * always completes and persisted state stays consistent. The sweep is
+   * idempotent, so a cancelled run simply resumes on the next invocation.
+   */
+  signal?: AbortSignal;
 }
 
 export interface HistoricalDedupSweepResult {
@@ -99,6 +106,8 @@ export interface HistoricalDedupSweepResult {
   skippedKeepSeparate: number;
   /** Candidates dropped because a contact exceeded maxCandidatesPerContact. */
   truncatedCandidates: number;
+  /** PERF-02: true when the run stopped early because `signal` was aborted. */
+  cancelled: boolean;
 }
 
 interface ContactRow {
@@ -184,8 +193,7 @@ export class HistoricalDedupSweep {
     const autoMerge = options.autoMerge !== false;
     const maxCandidates =
       options.maxCandidatesPerContact ?? DEFAULT_MAX_CANDIDATES_PER_CONTACT;
-
-    await this.backfillBlockingKeys(batchSize);
+    const signal = options.signal;
 
     const result: HistoricalDedupSweepResult = {
       scanned: 0,
@@ -193,7 +201,14 @@ export class HistoricalDedupSweep {
       autoMerged: 0,
       skippedKeepSeparate: 0,
       truncatedCandidates: 0,
+      cancelled: false,
     };
+
+    await this.backfillBlockingKeys(batchSize, signal);
+    if (signal?.aborted) {
+      result.cancelled = true;
+      return result;
+    }
     // Entities soft-deleted by an auto-merge earlier in THIS run — the
     // outer `is_current = 1` fetch already excludes them from later pages,
     // but a candidate id can still surface via a stale blocking-key row, so
@@ -202,6 +217,10 @@ export class HistoricalDedupSweep {
 
     let afterId = '';
     for (;;) {
+      if (signal?.aborted) {
+        result.cancelled = true;
+        break;
+      }
       const batch = await this.fetchContactBatch(afterId, batchSize);
       if (batch.length === 0) break;
       afterId = batch.at(-1)!.id;
@@ -222,9 +241,13 @@ export class HistoricalDedupSweep {
    * that contact as a candidate. Idempotent (skips entities that already
    * have a row) and keyset-paginated so it's safe to interrupt/resume.
    */
-  private async backfillBlockingKeys(batchSize: number): Promise<void> {
+  private async backfillBlockingKeys(
+    batchSize: number,
+    signal?: AbortSignal
+  ): Promise<void> {
     let afterId = '';
     for (;;) {
+      if (signal?.aborted) return;
       const rows = await this.deps.db.all<{
         id: string;
         properties: string | null;

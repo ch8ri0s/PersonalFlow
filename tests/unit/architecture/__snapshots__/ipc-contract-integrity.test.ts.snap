@@ -107,6 +107,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "contact:updateDeduplicationPrompt",
   "contact:updateEmployment",
   "contact:updateTags",
+  "duplicate:cancel-scan",
   "duplicate:create-batch",
   "duplicate:create-manual-group",
   "duplicate:dismiss",

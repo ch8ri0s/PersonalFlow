@@ -9,6 +9,8 @@
 
 import React from 'react';
 import type { DuplicateStatus } from '../../../../../contracts/dedup/duplicate-detection.contract';
+import type { DuplicateScanProgress } from '../../../hooks/domain/useDuplicateScanProgress';
+import { Progress } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 
 interface DuplicateListFiltersProps {
@@ -17,10 +19,14 @@ interface DuplicateListFiltersProps {
   confidenceMin: number;
   isLoading: boolean;
   totalCount: number;
+  /** PERF-02: determinate progress for an in-flight scan; null until the first tick. */
+  scanProgress?: DuplicateScanProgress | null;
   onStatusFilterChange: (value: DuplicateStatus | 'all') => void;
   onEntityTypeFilterChange: (value: 'Contact' | 'Company' | 'all') => void;
   onConfidenceChange: (value: number) => void;
   onScan: () => void;
+  /** PERF-02: abort the in-flight scan; omitted where cancellation isn't wired. */
+  onCancelScan?: () => void;
 }
 // Note: Batch review functionality removed per US3 (005-merge-ui-cleanup)
 
@@ -33,12 +39,14 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
   confidenceMin,
   isLoading,
   totalCount,
+  scanProgress = null,
   onStatusFilterChange,
   onEntityTypeFilterChange,
   onConfidenceChange,
   onScan,
+  onCancelScan,
 }) => {
-  const { tDuplicates, tAccessibility } = useTranslation();
+  const { tDuplicates, tAccessibility, tCommon } = useTranslation();
   const confidencePercentage = Math.round(confidenceMin * 100);
   const statusLabelId = 'duplicates-status-filter-label';
   const entityTypeLabelId = 'duplicates-entity-type-filter-label';
@@ -134,9 +142,9 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
           />
         </div>
 
-        {/* Refresh Button */}
+        {/* Refresh / Cancel Buttons */}
         <div
-          className="flex items-end"
+          className="flex items-end gap-2"
           role="group"
           aria-label={tAccessibility('duplicateActions')}
         >
@@ -147,8 +155,8 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
             className="w-full rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
             aria-label={
               isLoading
-                ? 'Refreshing duplicate groups...'
-                : 'Refresh duplicate detection'
+                ? tDuplicates('actions.scanningAria')
+                : tDuplicates('actions.refreshAria')
             }
             aria-busy={isLoading}
             aria-disabled={isLoading}
@@ -158,8 +166,44 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
               ? tDuplicates('actions.scanning')
               : tDuplicates('actions.refresh')}
           </button>
+          {isLoading && onCancelScan && (
+            <button
+              type="button"
+              onClick={onCancelScan}
+              className="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+              aria-label={tCommon('cancelScan')}
+              data-testid="duplicates-list-cancel-button"
+            >
+              {tCommon('cancel')}
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Scan progress (PERF-02) */}
+      {isLoading && scanProgress && (
+        <div className="mt-4" data-testid="duplicates-list-scan-progress">
+          <Progress
+            value={scanProgress.percent}
+            aria-label={tDuplicates('scanProgressLabel')}
+          />
+          <p
+            className="mt-1 text-xs text-muted-foreground"
+            role="status"
+            aria-live="polite"
+            data-testid="duplicates-list-scan-progress-status"
+          >
+            {scanProgress.stage
+              ? tDuplicates('scanProgressStatusWithStage', {
+                  percent: scanProgress.percent,
+                  stage: scanProgress.stage,
+                })
+              : tDuplicates('scanProgressStatus', {
+                  percent: scanProgress.percent,
+                })}
+          </p>
+        </div>
+      )}
 
       {/* Results Count */}
       {totalCount > 0 && (

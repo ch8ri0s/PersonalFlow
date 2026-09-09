@@ -6,9 +6,9 @@ import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { EntityCluster } from './ClusteringService';
 import type { NormalizedEntityWithDedupeKeys } from '../interfaces';
 import type {
-  DeduplicationConfig,
   DeduplicationPipelineResult,
   PipelineStageEvent,
+  ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 
 export interface HashMatchResult {
@@ -97,7 +97,7 @@ export function buildPipelineResult(opts: {
   preprocessingTime: number;
   hashMatchingTime: number;
   normalizedCount: number;
-  mergedConfig: Required<DeduplicationConfig>;
+  mergedConfig: ResolvedDeduplicationConfig;
   eventLog: PipelineStageEvent[];
   startTime: number;
 }): DeduplicationPipelineResult {
@@ -231,4 +231,26 @@ export function validateFieldWeights(
     }
   }
   return errors;
+}
+
+/** ServiceResult returned when an AbortSignal cancels the pipeline (PERF-02). */
+export function cancelledPipelineResult<T = never>(): ServiceResult<T> {
+  return {
+    success: false,
+    error: 'Deduplication cancelled',
+    code: 'CANCELLED',
+  };
+}
+
+/**
+ * Returns a cancelled result when `signal` is aborted; otherwise null.
+ * Call between pipeline stages so long scans can stop without finishing.
+ */
+export function abortIfRequested(
+  signal: AbortSignal | undefined
+): ServiceResult<never> | null {
+  if (signal?.aborted) {
+    return cancelledPipelineResult();
+  }
+  return null;
 }

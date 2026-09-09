@@ -247,6 +247,13 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
+          actions: {
+            refreshAria: 'Refresh duplicate detection',
+            scanningAria: 'Refreshing duplicate groups...',
+          },
           historicalSweep: {
             description:
               'Scan your whole existing contact list for duplicates created before deduplication was enabled.',

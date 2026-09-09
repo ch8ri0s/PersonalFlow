@@ -2220,6 +2220,9 @@
   },
   "duplicates": {
     "title": "Duplicates",
+    "scanProgressLabel": "Duplicate scan progress",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "pageTitle": "Duplicate Management",
     "pageDescription": "Review and merge potential duplicate contacts and companies",
     "merged": "Merged",
@@ -2261,6 +2264,8 @@
       "reviewAndMerge": "Review & Merge",
       "merging": "Merging...",
       "refresh": "Refresh",
+      "refreshAria": "Refresh duplicate detection",
+      "scanningAria": "Refreshing duplicate groups...",
       "loading": "Loading..."
     },
     "card": {

@@ -48,6 +48,8 @@ export { useEntityNotes } from './useEntityNotes';
 
 // Duplicate Detection Domain
 export { useDuplicateDetection } from './useDuplicateDetection';
+export { useDuplicateScanProgress } from './useDuplicateScanProgress';
+export type { DuplicateScanProgress } from './useDuplicateScanProgress';
 
 export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 

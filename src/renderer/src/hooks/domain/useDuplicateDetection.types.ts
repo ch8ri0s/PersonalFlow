@@ -41,6 +41,8 @@ export interface UseDuplicateDetectionReturn {
 
   // Actions
   findAllDuplicates: (params?: FindAllParams) => Promise<void>;
+  /** PERF-02: abort the in-flight find-all scan in the main process. */
+  cancelScan: () => Promise<void>;
   findForEntity: (
     entityId: string,
     params?: FindForEntityParams

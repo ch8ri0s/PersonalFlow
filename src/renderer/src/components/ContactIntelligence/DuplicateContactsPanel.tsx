@@ -26,7 +26,7 @@ import {
   Progress,
 } from '../../ui';
 import type { DuplicateContact } from './types';
-import type { DuplicateScanProgress } from './hooks/useDuplicateScanProgress';
+import type { DuplicateScanProgress } from '../../hooks/domain/useDuplicateScanProgress';
 import { useTranslation } from '../../hooks';
 
 interface DuplicateContactsPanelProps {

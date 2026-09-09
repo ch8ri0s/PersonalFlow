@@ -2215,6 +2215,9 @@
   },
   "duplicates": {
     "title": "Doublons",
+    "scanProgressLabel": "Progression de l'analyse des doublons",
+    "scanProgressStatus": "{{percent}} % terminé",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}} % terminé",
     "pageTitle": "Gestion des Doublons",
     "pageDescription": "Examinez et fusionnez les contacts et entreprises en double potentiels",
     "merged": "Fusionnés",
@@ -2256,6 +2259,8 @@
       "reviewAndMerge": "Examiner et Fusionner",
       "merging": "Fusion en cours...",
       "refresh": "Actualiser",
+      "refreshAria": "Actualiser la détection des doublons",
+      "scanningAria": "Actualisation des groupes de doublons...",
       "loading": "Chargement..."
     },
     "card": {

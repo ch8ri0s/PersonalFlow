@@ -10,7 +10,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useDuplicateScanProgress } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useDuplicateScanProgress';
+import { useDuplicateScanProgress } from '../../../src/renderer/src/hooks/domain/useDuplicateScanProgress';
 
 type ProgressListener = (event: Record<string, unknown>) => void;
 

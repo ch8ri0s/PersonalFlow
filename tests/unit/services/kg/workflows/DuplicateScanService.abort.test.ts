@@ -4,37 +4,10 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { DuplicateScanService } from '../../../../../src/services/kg/workflows/DuplicateScanService';
-
-interface RawContactRow {
-  id: string;
-  type: string;
-  properties: string;
-  is_current: number;
-  created_at: string;
-  updated_at: string;
-}
-
-function row(id: string, props: Record<string, unknown>): RawContactRow {
-  return {
-    id,
-    type: 'Contact',
-    properties: JSON.stringify(props),
-    is_current: 1,
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-  };
-}
-
-function buildMockDb(contactRows: RawContactRow[]) {
-  const runMock = vi.fn().mockReturnValue({ changes: 1 });
-  const prepare = vi.fn((sql: string) => {
-    if (sql.includes('SELECT * FROM entities')) {
-      return { all: () => contactRows, get: vi.fn(), run: vi.fn() };
-    }
-    return { all: () => [], get: vi.fn(() => null), run: runMock };
-  });
-  return { db: { prepare }, runMock };
-}
+import {
+  buildDuplicateScanDb as buildMockDb,
+  contactRow as row,
+} from '../../../../helpers/duplicateScanDbMock';
 
 describe('DuplicateScanService AbortSignal (PERF-02)', () => {
   afterEach(() => {

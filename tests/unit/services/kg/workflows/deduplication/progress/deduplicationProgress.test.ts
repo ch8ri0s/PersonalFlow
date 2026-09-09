@@ -4,14 +4,18 @@
  *
  * The pipeline's six stages are mapped onto a single 0–100 scale so the
  * renderer can show one determinate progress bar instead of a spinner.
+ *
+ * Pure-leaf carve-out under ADR-009 (numbers in, number out) — imports only
+ * the progress module, never orchestration internals.
  */
 
 import { describe, it, expect } from 'vitest';
 import {
   STAGE_PROGRESS_BOUNDS,
   computeDeduplicationProgressPercent,
-} from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/deduplicationProgress';
-import type { PipelineStage } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.types';
+} from '../../../../../../../src/services/kg/workflows/deduplication/progress/deduplicationProgress';
+
+type PipelineStage = keyof typeof STAGE_PROGRESS_BOUNDS;
 
 const STAGE_ORDER: PipelineStage[] = [
   'preprocessing',

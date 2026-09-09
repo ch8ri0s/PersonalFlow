@@ -7,9 +7,12 @@
  * wait through. Each stage instead owns a band of the 0–100 scale sized
  * roughly by its share of a large scan, and the comparison band is filled in
  * from the pairs-compared count reported by `ComparisonService`.
+ *
+ * Pure leaf (numbers in, number out) kept outside `orchestration/` so it can
+ * be unit-tested directly under ADR-009's pure-leaf carve-out.
  */
 
-import type { PipelineStage } from './DeduplicationOrchestrator.types';
+import type { PipelineStage } from '../orchestration/DeduplicationOrchestrator.types';
 
 /** Inclusive percentage band each pipeline stage occupies on the 0–100 scale. */
 export const STAGE_PROGRESS_BOUNDS: Record<

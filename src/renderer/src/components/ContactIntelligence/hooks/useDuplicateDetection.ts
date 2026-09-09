@@ -24,6 +24,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     duplicates: [],
     loading: false,
     error: null,
+    cancelled: false,
     mergeInProgress: new Set(),
   });
 
@@ -52,6 +53,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       ...prev,
       loading: true,
       error: null,
+      cancelled: false,
       duplicates: [],
     }));
 
@@ -84,10 +86,13 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           source: 'contact_intelligence_panel',
         });
       } else if (result.code === 'CANCELLED') {
+        // A stopped scan is an outcome of its own — the panel must not read
+        // the cleared list as "no duplicates found".
         setState((prev) => ({
           ...prev,
           loading: false,
           error: null,
+          cancelled: true,
         }));
         safeTrackEvent('duplicate_detection_cancelled', {
           source: 'contact_intelligence_panel',
@@ -272,6 +277,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       duplicates: [],
       loading: false,
       error: null,
+      cancelled: false,
       mergeInProgress: new Set(),
     });
   }, []);
@@ -344,6 +350,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     duplicates: state.duplicates,
     loading: state.loading,
     error: state.error,
+    cancelled: state.cancelled,
     mergeInProgress: state.mergeInProgress,
     scanForDuplicates,
     cancelScan,

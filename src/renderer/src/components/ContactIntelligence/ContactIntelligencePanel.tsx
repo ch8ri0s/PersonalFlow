@@ -214,6 +214,7 @@ const ContactIntelligencePanel: React.FC<ContactIntelligencePanelProps> = ({
             mergeInProgress={null}
             scannedContactsCount={null}
             scanProgress={duplicateScanProgress}
+            isCancelled={duplicateDetection.cancelled}
             error={duplicateDetection.error}
             onLoadDuplicates={duplicateDetection.scanForDuplicates}
             onCancelScan={duplicateDetection.cancelScan}

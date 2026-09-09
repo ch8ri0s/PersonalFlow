@@ -179,6 +179,47 @@ describe('useDuplicateDetection', () => {
       });
     });
 
+    it('reports a cancelled scan as cancelled, not as an empty result (PERF-02)', async () => {
+      mockFindAll.mockResolvedValue({
+        success: false,
+        code: 'CANCELLED',
+        error: 'Deduplication cancelled',
+      });
+
+      const { result } = renderHook(() => useDuplicateDetection());
+
+      await act(async () => {
+        await result.current.scanForDuplicates();
+      });
+
+      expect(result.current.cancelled).toBe(true);
+      expect(result.current.error).toBeNull();
+      expect(result.current.loading).toBe(false);
+    });
+
+    it('clears the cancelled flag when a new scan starts', async () => {
+      mockFindAll.mockResolvedValueOnce({
+        success: false,
+        code: 'CANCELLED',
+        error: 'Deduplication cancelled',
+      });
+      mockFindAll.mockResolvedValueOnce(createDuplicateApiResponse());
+
+      const { result } = renderHook(() => useDuplicateDetection());
+
+      await act(async () => {
+        await result.current.scanForDuplicates();
+      });
+      expect(result.current.cancelled).toBe(true);
+
+      await act(async () => {
+        await result.current.scanForDuplicates();
+      });
+
+      expect(result.current.cancelled).toBe(false);
+      expect(result.current.duplicates).toHaveLength(1);
+    });
+
     it('should handle service errors gracefully', async () => {
       mockFindAll.mockRejectedValue(new Error('Service unavailable'));
 

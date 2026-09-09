@@ -2117,6 +2117,7 @@
     "scanningDuplicates": "Analyse en cours...",
     "contactsAnalyzedCount": "{{count}} contacts analysés",
     "noDuplicateContactsFound": "Aucun contact en double trouvé",
+    "scanCancelled": "Analyse annulée — relancez-la pour rechercher les doublons",
     "foundDuplicates": "{{count}} doublon(s) potentiel(s) trouvé(s)",
     "matchPercentage": "{{confidence}}% de correspondance",
     "conflictsLabel": "Conflits :",

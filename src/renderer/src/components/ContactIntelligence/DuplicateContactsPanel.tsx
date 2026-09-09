@@ -37,6 +37,8 @@ interface DuplicateContactsPanelProps {
   scannedContactsCount: number | null;
   /** PERF-02: determinate progress for an in-flight scan; null until the first tick. */
   scanProgress?: DuplicateScanProgress | null;
+  /** PERF-02: the last scan was stopped by the user, so an empty list is not "none found". */
+  isCancelled?: boolean;
   error: string | null;
   onLoadDuplicates: () => Promise<void>;
   onCancelScan?: () => Promise<void>;
@@ -51,6 +53,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   mergeInProgress,
   scannedContactsCount,
   scanProgress = null,
+  isCancelled = false,
   error,
   onLoadDuplicates,
   onCancelScan,
@@ -207,17 +210,32 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
           </div>
         )}
 
-        {!isLoading && !isScanning && duplicates.length === 0 && (
+        {!isLoading && !isScanning && isCancelled && (
           <div
             className="text-center py-8"
-            data-testid="intelligence-duplicates-panel-empty"
+            data-testid="intelligence-duplicates-panel-cancelled"
           >
-            <CheckCircle className="h-8 w-8 text-success-600 mx-auto mb-2" />
+            <XCircle className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
             <p className="text-sm text-muted-foreground">
-              {tIntelligence('noDuplicateContactsFound')}
+              {tIntelligence('scanCancelled')}
             </p>
           </div>
         )}
+
+        {!isLoading &&
+          !isScanning &&
+          !isCancelled &&
+          duplicates.length === 0 && (
+            <div
+              className="text-center py-8"
+              data-testid="intelligence-duplicates-panel-empty"
+            >
+              <CheckCircle className="h-8 w-8 text-success-600 mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">
+                {tIntelligence('noDuplicateContactsFound')}
+              </p>
+            </div>
+          )}
 
         {!isLoading && !isScanning && duplicates.length > 0 && (
           <div

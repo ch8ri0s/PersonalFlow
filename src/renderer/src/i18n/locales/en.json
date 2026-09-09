@@ -2122,6 +2122,7 @@
     "scanningDuplicates": "Scanning...",
     "contactsAnalyzedCount": "{{count}} contacts analyzed",
     "noDuplicateContactsFound": "No duplicate contacts found",
+    "scanCancelled": "Scan cancelled — run it again to check for duplicates",
     "foundDuplicates": "Found {{count}} potential duplicate{{s}}",
     "matchPercentage": "{{confidence}}% match",
     "conflictsLabel": "Conflicts:",

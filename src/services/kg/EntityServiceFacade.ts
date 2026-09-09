@@ -381,6 +381,12 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     return this.entityQuery.buildEntityQuery(filters, options);
   }
 
+  /**
+   * Search entities — convenience wrapper around queryEntities that returns
+   * the entity array. Uses the default list projection (embedding BLOB
+   * omitted). Callers that score on `entity.embedding` (review-time
+   * DetectionPipeline) must pass `{ include_embedding: true }`.
+   */
   async searchEntities(
     filters: EntityQueryFilter,
     options?: EntityQueryOptions
@@ -496,9 +502,10 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    // Full entities, embedding included: the dedup candidate pool
-    // (EntityMergeService, DuplicationIntelligenceService) scores on
-    // `entity.embedding`. List/paging callers use queryEntities, which
+    // Full entities, embedding included: the merge/intelligence candidate
+    // pool (EntityMergeService, DuplicationIntelligenceService) scores on
+    // `entity.embedding`. Review-time DetectionPipeline uses searchEntities
+    // with the same opt-in. List/paging callers use queryEntities, which
     // projects the BLOB away by default.
     const result = await this.queryEntities(
       { type },

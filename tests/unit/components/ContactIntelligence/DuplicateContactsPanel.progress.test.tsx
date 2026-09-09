@@ -109,3 +109,27 @@ describe('DuplicateContactsPanel — scan progress', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('DuplicateContactsPanel — cancelled scan', () => {
+  it('shows a cancelled state instead of "no duplicates found"', () => {
+    renderPanel({ isCancelled: true });
+
+    expect(
+      screen.getByTestId('intelligence-duplicates-panel-cancelled')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('intelligence-duplicates-panel-empty')
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the idle empty state when the scan simply found nothing', () => {
+    renderPanel({ isCancelled: false });
+
+    expect(
+      screen.getByTestId('intelligence-duplicates-panel-empty')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('intelligence-duplicates-panel-cancelled')
+    ).not.toBeInTheDocument();
+  });
+});

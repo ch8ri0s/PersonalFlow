@@ -53,10 +53,12 @@ vi.mock('../../src/renderer/src/components/ContactIntelligence/hooks', () => ({
     },
     refresh: vi.fn(),
   }),
+  useDuplicateScanProgress: () => null,
   useDuplicateDetection: () => ({
     duplicates: [],
     loading: false,
     error: null,
+    cancelled: false,
     mergeInProgress: new Set(),
     scanForDuplicates: mockScanForDuplicates,
     mergeDuplicate: vi.fn(),

@@ -143,11 +143,10 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
         </div>
 
         {/* Refresh / Cancel Buttons */}
-        <div
-          className="flex items-end gap-2"
-          role="group"
-          aria-label={tAccessibility('duplicateActions')}
-        >
+        <fieldset className="m-0 flex min-w-0 items-end gap-2 border-0 p-0">
+          <legend className="sr-only">
+            {tAccessibility('duplicateActions')}
+          </legend>
           <button
             type="button"
             onClick={onScan}
@@ -177,7 +176,7 @@ export const DuplicateListFilters: React.FC<DuplicateListFiltersProps> = ({
               {tCommon('cancel')}
             </button>
           )}
-        </div>
+        </fieldset>
       </div>
 
       {/* Scan progress (PERF-02) */}
@@ -267,11 +266,10 @@ export const DuplicateListPagination: React.FC<
           total: totalCount,
         })}
       </div>
-      <div
-        className="flex gap-2"
-        role="group"
-        aria-label={tAccessibility('paginationControls')}
-      >
+      <fieldset className="m-0 flex gap-2 border-0 p-0">
+        <legend className="sr-only">
+          {tAccessibility('paginationControls')}
+        </legend>
         <button
           type="button"
           onClick={onPrevious}
@@ -294,7 +292,7 @@ export const DuplicateListPagination: React.FC<
         >
           {tCommon('next')}
         </button>
-      </div>
+      </fieldset>
     </nav>
   );
 };

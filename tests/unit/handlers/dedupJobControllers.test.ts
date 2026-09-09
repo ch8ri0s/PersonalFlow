@@ -41,6 +41,15 @@ describe('dedupJobControllers', () => {
     expect(findAll.signal.aborted).toBe(false);
   });
 
+  it('aborts a still-running job of the same kind when a new one starts', () => {
+    const stale = beginDedupJob('find_all');
+
+    const fresh = beginDedupJob('find_all');
+
+    expect(stale.signal.aborted).toBe(true);
+    expect(fresh.signal.aborted).toBe(false);
+  });
+
   it('does not let a superseded run clear the newer registration', () => {
     const stale = beginDedupJob('find_all');
     const fresh = beginDedupJob('find_all');
@@ -49,6 +58,13 @@ describe('dedupJobControllers', () => {
 
     expect(cancelDedupJobs()).toEqual(['find_all']);
     expect(fresh.signal.aborted).toBe(true);
-    expect(stale.signal.aborted).toBe(false);
+  });
+
+  it('leaves the other kind alone when a job is superseded', () => {
+    const sweep = beginDedupJob('historical_sweep');
+    beginDedupJob('find_all');
+    beginDedupJob('find_all');
+
+    expect(sweep.signal.aborted).toBe(false);
   });
 });

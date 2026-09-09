@@ -13,11 +13,15 @@ export type DedupJobKind = 'find_all' | 'historical_sweep';
 const inflight = new Map<DedupJobKind, AbortController>();
 
 /**
- * Register a fresh controller for `kind` and return it. Call `endDedupJob`
- * with the same controller in the job's `finally` so a slow, superseded run
- * never clears a newer one's registration.
+ * Register a fresh controller for `kind` and return it. A job of the same
+ * kind that is still running is aborted first: otherwise it would keep
+ * writing groups with no cancel handle left pointing at it (a re-triggered
+ * find-all from the confidence slider, or a second surface starting its own
+ * scan). Call `endDedupJob` with the same controller in the job's `finally`
+ * so the superseded run never clears the newer one's registration.
  */
 export function beginDedupJob(kind: DedupJobKind): AbortController {
+  inflight.get(kind)?.abort();
   const controller = new AbortController();
   inflight.set(kind, controller);
   return controller;

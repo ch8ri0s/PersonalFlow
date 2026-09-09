@@ -17,38 +17,10 @@ import { DuplicateScanService } from '../../../../../src/services/kg/workflows/D
 import { UnifiedDedupMatcher } from '../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../../src/services/kg/workflows/deduplication/config';
 import type { AggregationRuleService } from '../../../../../src/services/kg/workflows/deduplication/AggregationRuleService';
-
-interface RawContactRow {
-  id: string;
-  type: string;
-  properties: string;
-  is_current: number;
-  created_at: string;
-  updated_at: string;
-}
-
-function row(id: string, props: Record<string, unknown>): RawContactRow {
-  return {
-    id,
-    type: 'Contact',
-    properties: JSON.stringify(props),
-    is_current: 1,
-    created_at: '2024-01-01',
-    updated_at: '2024-01-01',
-  };
-}
-
-function buildMockDb(contactRows: RawContactRow[]) {
-  const runMock = vi.fn().mockReturnValue({ changes: 1 });
-  const prepare = vi.fn((sql: string) => {
-    if (sql.includes('SELECT * FROM entities')) {
-      return { all: () => contactRows, get: vi.fn(), run: vi.fn() };
-    }
-    // duplicate_suggestions INSERT and any other statement
-    return { all: () => [], get: vi.fn(() => null), run: runMock };
-  });
-  return { db: { prepare }, runMock };
-}
+import {
+  buildDuplicateScanDb as buildMockDb,
+  contactRow as row,
+} from '../../../../helpers/duplicateScanDbMock';
 
 describe('DuplicateScanService - UnifiedDedupMatcher routing (Story 52.4 Phase 3)', () => {
   afterEach(() => {

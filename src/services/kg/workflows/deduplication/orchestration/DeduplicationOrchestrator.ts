@@ -156,7 +156,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
   ): ServiceResult<DeduplicationPipelineResult> | null {
     const aborted = abortIfRequested(ctx.config.signal);
     if (aborted) {
-      this.failActivityCancelled(ctx.activityId);
+      this.cancelActivity(ctx.activityId);
       return aborted;
     }
     ctx.stage = stage;
@@ -286,12 +286,13 @@ export class DeduplicationOrchestrator extends EventEmitter {
     };
   }
 
-  private failActivityCancelled(activityId: string | null): void {
+  /**
+   * A user abort is a `cancelled` outcome, not a `failed` one: failActivity
+   * would escalate the toast to a persistent error and offer a retry.
+   */
+  private cancelActivity(activityId: string | null): void {
     if (this.activityRegistryService && activityId) {
-      this.activityRegistryService.failActivity(
-        activityId,
-        'Deduplication cancelled'
-      );
+      this.activityRegistryService.cancelActivity(activityId);
     }
   }
 

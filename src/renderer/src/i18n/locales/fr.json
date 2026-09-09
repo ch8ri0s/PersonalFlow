@@ -2232,6 +2232,8 @@
       "run": "Analyser les contacts existants",
       "running": "Analyse en cours…",
       "complete": "Analyse historique terminée",
+      "cancelled": "Analyse historique annulée",
+      "cancel": "Annuler l'analyse",
       "summary": "{{scanned}} contacts analysés — {{autoMerged}} fusionnés automatiquement, {{queued}} en attente de révision.",
       "failed": "L'analyse historique n'a pas pu être terminée. Veuillez réessayer."
     },

@@ -590,10 +590,13 @@ describe('Duplicate IPC Handlers', () => {
       const result = await handler.handler({}, null, { userId: 'user-123' });
 
       expect(result).toEqual(mockResult);
-      // No auto_merge passed → undefined options (service default applies).
-      expect(
-        mockServices.duplicatesFacade!.detect.runHistoricalSweep
-      ).toHaveBeenCalledWith(undefined);
+      // No auto_merge passed → key omitted (service default applies); only
+      // the PERF-02 cancel signal rides along.
+      const options =
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep.mock
+          .calls[0][0];
+      expect(options).not.toHaveProperty('autoMerge');
+      expect(options.signal).toBeInstanceOf(AbortSignal);
     });
 
     it('forwards auto_merge=false as { autoMerge: false }', async () => {
@@ -606,7 +609,58 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(
         mockServices.duplicatesFacade!.detect.runHistoricalSweep
-      ).toHaveBeenCalledWith({ autoMerge: false });
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          autoMerge: false,
+          signal: expect.any(AbortSignal),
+        })
+      );
+    });
+
+    it('cancel-scan aborts an in-flight historical sweep (PERF-02)', async () => {
+      let resolveSweep: ((value: unknown) => void) | undefined;
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              resolveSweep = resolve;
+            })
+        );
+
+      const sweep = registeredHandlers.get('duplicate:run-historical-sweep');
+      const sweepPromise = sweep.handler({}, null, { userId: 'u' });
+      await Promise.resolve();
+
+      const cancel = registeredHandlers.get('duplicate:cancel-scan');
+      const cancelResult = await cancel.handler({});
+      expect(cancelResult).toEqual({
+        success: true,
+        data: { cancelled: true },
+      });
+
+      const options =
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep.mock
+          .calls[0][0];
+      expect(options.signal.aborted).toBe(true);
+
+      resolveSweep?.({
+        success: true,
+        data: {
+          scanned: 500,
+          queued: 3,
+          autoMerged: 1,
+          skippedKeepSeparate: 0,
+          truncatedCandidates: 0,
+          cancelled: true,
+        },
+      });
+      const sweepResult = await sweepPromise;
+      expect(sweepResult.data.cancelled).toBe(true);
+
+      // Once the sweep settles, there is nothing left to cancel.
+      const idle = await cancel.handler({});
+      expect(idle).toEqual({ success: true, data: { cancelled: false } });
     });
   });
 

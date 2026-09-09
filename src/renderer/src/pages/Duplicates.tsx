@@ -21,9 +21,9 @@ import {
   useTranslation,
 } from '../hooks';
 import { logger } from '../utils/logger';
-import { duplicateDirectClient } from '../ipc/clients';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
+import { useHistoricalSweep } from './duplicates/useHistoricalSweep';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { Users, History } from 'lucide-react';
 
@@ -151,39 +151,13 @@ const Duplicates: React.FC = () => {
     }
   }, [selectedGroup, dismiss, notifications]);
 
-  // Story 52.7: user-invoked historical dedup sweep over the existing corpus.
-  const [isSweeping, setIsSweeping] = useState(false);
-  const handleRunSweep = useCallback(async () => {
-    setIsSweeping(true);
-    const loadingId = notifications.showMergeLoading(
-      tDuplicates('historicalSweep.running')
-    );
-    try {
-      const result = await duplicateDirectClient.runHistoricalSweep();
-      notifications.dismissNotification(loadingId as string);
-      if (result.success && result.data) {
-        notifications.showMergeInfo(
-          tDuplicates('historicalSweep.complete'),
-          tDuplicates('historicalSweep.summary', {
-            autoMerged: result.data.autoMerged,
-            queued: result.data.queued,
-            scanned: result.data.scanned,
-          })
-        );
-        setRefreshKey((prev) => prev + 1);
-      } else {
-        notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
-      }
-    } catch (err) {
-      notifications.dismissNotification(loadingId as string);
-      logger.error('Historical sweep failed:', {
-        error: err instanceof Error ? err.message : 'Unknown error',
-      });
-      notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
-    } finally {
-      setIsSweeping(false);
-    }
-  }, [notifications, tDuplicates]);
+  // Story 52.7 / PERF-02: user-invoked (and cancellable) historical sweep.
+  const refreshList = useCallback(() => setRefreshKey((prev) => prev + 1), []);
+  const {
+    isSweeping,
+    runSweep: handleRunSweep,
+    cancelSweep: handleCancelSweep,
+  } = useHistoricalSweep({ notifications, tDuplicates, onSwept: refreshList });
 
   const handleMerge = useCallback(
     async (
@@ -401,6 +375,16 @@ const Duplicates: React.FC = () => {
                 ? tDuplicates('historicalSweep.running')
                 : tDuplicates('historicalSweep.run')}
             </button>
+            {isSweeping && (
+              <button
+                type="button"
+                onClick={handleCancelSweep}
+                className="inline-flex shrink-0 items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                data-testid="cancel-historical-sweep-button"
+              >
+                {tDuplicates('historicalSweep.cancel')}
+              </button>
+            )}
           </div>
           <DuplicateListView
             key={refreshKey}

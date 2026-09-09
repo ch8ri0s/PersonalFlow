@@ -250,16 +250,14 @@ i18n.use(initReactI18next).init({
           scanProgressLabel: 'Duplicate scan progress',
           scanProgressStatus: '{{percent}}% complete',
           scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
-          actions: {
-            refreshAria: 'Refresh duplicate detection',
-            scanningAria: 'Refreshing duplicate groups...',
-          },
           historicalSweep: {
             description:
               'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
             run: 'Scan existing contacts',
             running: 'Scanning…',
             complete: 'Historical scan complete',
+            cancelled: 'Historical scan cancelled',
+            cancel: 'Cancel scan',
             summary:
               'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
             failed:
@@ -391,6 +389,8 @@ i18n.use(initReactI18next).init({
           },
           actions: {
             merging: 'Merging...',
+            refreshAria: 'Refresh duplicate detection',
+            scanningAria: 'Refreshing duplicate groups...',
           },
           undo: {
             dialogTitle: 'Confirm Undo Merge',

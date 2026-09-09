@@ -6,7 +6,7 @@ status: 'done'
 review_loop_iteration: 0
 followup_review_recommended: true
 baseline_revision: '21a40abede40974c9e1a681a102bb9d891078766'
-final_revision: ''
+final_revision: 'd2b3f31fe0fcc56f202c00af4e3d5e1a893c3975'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/62-3-gmail-data-access-requires-consent.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-62-context.md'

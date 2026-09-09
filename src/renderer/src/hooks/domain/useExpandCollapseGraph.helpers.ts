@@ -409,30 +409,31 @@ export function applyMinConnectionsFilter(
 // ── Layout helpers ─────────────────────────────────────────────────────────────
 
 /**
- * Spread nodes horizontally within their Y-band using simple O(n²) repulsion.
- * Each pair of nodes in the same band pushes apart on X until MIN_X_GAP apart.
+ * Spread nodes horizontally within their Y-band so consecutive X positions
+ * keep at least MIN_X_GAP.
+ *
+ * PERF-01: previously all-pairs O(n²) × up to 20 passes. Now sort + one
+ * left-to-right enforce pass — O(n log n) — which is enough for 1D gaps.
  */
 export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
   const MIN_X_GAP = 50;
-  const MAX_PASSES = 20;
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
-    let moved = false;
-    for (let i = 0; i < nodeIds.length; i++) {
-      for (let j = i + 1; j < nodeIds.length; j++) {
-        const xi = graph.getNodeAttribute(nodeIds[i], 'x') as number;
-        const xj = graph.getNodeAttribute(nodeIds[j], 'x') as number;
-        const dx = xj - xi;
-        const dist = Math.abs(dx);
-        if (dist < MIN_X_GAP) {
-          const push = (MIN_X_GAP - dist) / 2 + 0.01;
-          const dir = dx >= 0 ? 1 : -1;
-          graph.setNodeAttribute(nodeIds[i], 'x', xi - dir * push);
-          graph.setNodeAttribute(nodeIds[j], 'x', xj + dir * push);
-          moved = true;
-        }
-      }
+  if (nodeIds.length < 2) return;
+
+  const ordered = [...nodeIds].sort((a, b) => {
+    const xa = graph.getNodeAttribute(a, 'x') as number;
+    const xb = graph.getNodeAttribute(b, 'x') as number;
+    return xa - xb;
+  });
+
+  for (let i = 1; i < ordered.length; i++) {
+    const prevId = ordered[i - 1]!;
+    const id = ordered[i]!;
+    const prevX = graph.getNodeAttribute(prevId, 'x') as number;
+    const x = graph.getNodeAttribute(id, 'x') as number;
+    const minX = prevX + MIN_X_GAP;
+    if (x < minX) {
+      graph.setNodeAttribute(id, 'x', minX);
     }
-    if (!moved) break;
   }
 }
 
@@ -590,9 +591,19 @@ export function runForceLayoutOnVisibleNodes(
     settings: buildForceAtlas2Settings(sub.order, mode),
   });
 
-  sub.forEachNode((id, attrs) => {
-    graph.setNodeAttribute(id, 'x', attrs.x);
-    graph.setNodeAttribute(id, 'y', attrs.y);
+  copyPositions(sub, graph);
+}
+
+/**
+ * Copy `x`/`y` from the layout subgraph back onto the rendered graph.
+ *
+ * PERF-01: one `mergeNodeAttributes` per node, not a `setNodeAttribute` per
+ * coordinate. Sigma re-runs the node reducer on every `nodeAttributesUpdated`
+ * event, so the two-write form doubled reducer work on every layout frame.
+ */
+function copyPositions(from: MultiGraph, to: MultiGraph): void {
+  from.forEachNode((id, attrs) => {
+    to.mergeNodeAttributes(id, { x: attrs.x, y: attrs.y });
   });
 }
 
@@ -637,12 +648,7 @@ export function runForceLayoutOnVisibleNodesChunked(
   let cancelled = false;
   let rafId: number | null = null;
 
-  const copyPositionsBack = () => {
-    sub.forEachNode((id, attrs) => {
-      graph.setNodeAttribute(id, 'x', attrs.x);
-      graph.setNodeAttribute(id, 'y', attrs.y);
-    });
-  };
+  const copyPositionsBack = () => copyPositions(sub, graph);
 
   const step = () => {
     if (cancelled) return;

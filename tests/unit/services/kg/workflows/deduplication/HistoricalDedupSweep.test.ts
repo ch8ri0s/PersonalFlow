@@ -39,9 +39,7 @@ function fakeDb(initialRows: FakeRow[]): {
   const backfilled = new Set<string>();
 
   const sortedAfter = (afterId: string) =>
-    rows
-      .filter((r) => r.id > afterId)
-      .sort((a, b) => a.id.localeCompare(b.id));
+    rows.filter((r) => r.id > afterId).sort((a, b) => a.id.localeCompare(b.id));
 
   const db = {
     all: vi.fn(async (sql: string, params: unknown[] = []) => {
@@ -372,5 +370,80 @@ describe('HistoricalDedupSweep', () => {
     const result = await buildSweep(db).run({ batchSize: 10 });
 
     expect(result.scanned).toBe(2);
+  });
+
+  describe('cancellation (PERF-02)', () => {
+    const noMatch = {
+      ...baseScore,
+      band: 'no_match',
+      sameSource: false,
+      keepSeparate: false,
+    };
+
+    it('reports cancelled:false on an uninterrupted run', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      matcher.scorePair.mockReturnValue(noMatch);
+
+      const result = await buildSweep(db).run({
+        batchSize: 10,
+        signal: new AbortController().signal,
+      });
+
+      expect(result.cancelled).toBe(false);
+      expect(result.scanned).toBe(2);
+    });
+
+    it('returns before touching the database when already aborted', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2')]);
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = await buildSweep(db).run({
+        batchSize: 10,
+        signal: controller.signal,
+      });
+
+      expect(result.cancelled).toBe(true);
+      expect(result.scanned).toBe(0);
+      expect(db.all).not.toHaveBeenCalled();
+      expect(blockingKeyService.upsertForEntity).not.toHaveBeenCalled();
+    });
+
+    it('stops at the next batch boundary once aborted mid-run', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2'), contact('a3')]);
+      const controller = new AbortController();
+      matcher.scorePair.mockReturnValue(noMatch);
+      // Abort while the first contact is being swept — the current batch
+      // finishes (persisted work stays consistent) and the next is skipped.
+      blockingKeyService.getCandidates.mockImplementation(() => {
+        controller.abort();
+        return [];
+      });
+
+      const result = await buildSweep(db).run({
+        batchSize: 1,
+        signal: controller.signal,
+      });
+
+      expect(result.cancelled).toBe(true);
+      expect(result.scanned).toBe(1);
+    });
+
+    it('stops the blocking-key backfill once aborted', async () => {
+      const { db } = fakeDb([contact('a1'), contact('a2'), contact('a3')]);
+      const controller = new AbortController();
+      blockingKeyService.upsertForEntity.mockImplementation(() => {
+        controller.abort();
+      });
+
+      const result = await buildSweep(db).run({
+        batchSize: 1,
+        signal: controller.signal,
+      });
+
+      expect(result.cancelled).toBe(true);
+      expect(result.scanned).toBe(0);
+      expect(blockingKeyService.upsertForEntity).toHaveBeenCalledTimes(1);
+    });
   });
 });

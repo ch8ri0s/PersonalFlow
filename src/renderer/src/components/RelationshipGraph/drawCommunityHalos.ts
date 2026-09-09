@@ -5,6 +5,9 @@
  * amber bridge highlights are drawn as SVG above it, redrawn from the Sigma
  * `afterRender` hook. Extracted from SigmaGraphCanvas (mirrors drawDashedEdges)
  * to keep that component within size limits.
+ *
+ * PERF-01: reuse SVG ellipse/circle elements across frames instead of
+ * destroy+recreate on every afterRender (camera pan / FA2 ticks).
  */
 
 import type Sigma from 'sigma';
@@ -29,25 +32,167 @@ export const COMMUNITY_COLORS = [
 ];
 
 const PADDING = 20;
+const HALO_ATTR = 'data-community-id';
+const BRIDGE_ATTR = 'data-bridge-node';
 
 function clearSvg(svg: SVGSVGElement): void {
   while (svg.firstChild) svg.removeChild(svg.firstChild);
+}
+
+function indexSvgChildren(
+  svg: SVGSVGElement,
+  attr: string
+): Map<string, SVGElement> {
+  const map = new Map<string, SVGElement>();
+  for (const child of Array.from(svg.children)) {
+    const key = child.getAttribute(attr);
+    if (key != null) map.set(key, child as SVGElement);
+  }
+  return map;
+}
+
+function syncEllipse(options: {
+  svg: SVGSVGElement;
+  existing: Map<string, SVGElement>;
+  seen: Set<string>;
+  cid: number;
+  geometry: { cx: number; cy: number; rx: number; ry: number };
+  color: string;
+}): void {
+  const { svg, existing, seen, cid, geometry, color } = options;
+  const key = String(cid);
+  seen.add(key);
+  let ellipse = existing.get(key) as SVGEllipseElement | undefined;
+  if (!ellipse) {
+    ellipse = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+    ellipse.setAttribute(HALO_ATTR, key);
+    ellipse.setAttribute('fill-opacity', '0.08');
+    ellipse.setAttribute('stroke-opacity', '0.20');
+    ellipse.setAttribute('stroke-width', '1.5');
+    ellipse.setAttribute('stroke-dasharray', '5,3');
+    svg.appendChild(ellipse);
+  }
+  ellipse.setAttribute('cx', String(geometry.cx));
+  ellipse.setAttribute('cy', String(geometry.cy));
+  ellipse.setAttribute('rx', String(geometry.rx));
+  ellipse.setAttribute('ry', String(geometry.ry));
+  ellipse.setAttribute('fill', color);
+  ellipse.setAttribute('stroke', color);
+}
+
+function syncBridgeCircle(options: {
+  svg: SVGSVGElement;
+  existing: Map<string, SVGElement>;
+  seen: Set<string>;
+  nodeId: string;
+  vp: { x: number; y: number };
+  glowR: number;
+}): void {
+  const { svg, existing, seen, nodeId, vp, glowR } = options;
+  seen.add(nodeId);
+  let circle = existing.get(nodeId) as SVGCircleElement | undefined;
+  if (!circle) {
+    circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute(BRIDGE_ATTR, nodeId);
+    circle.setAttribute('fill', '#f59e0b');
+    circle.setAttribute('fill-opacity', '0.25');
+    circle.setAttribute('stroke', '#f59e0b');
+    circle.setAttribute('stroke-opacity', '0.50');
+    circle.setAttribute('stroke-width', '1');
+    svg.appendChild(circle);
+  }
+  circle.setAttribute('cx', String(vp.x));
+  circle.setAttribute('cy', String(vp.y));
+  circle.setAttribute('r', String(Math.max(glowR, 6)));
+}
+
+function removeUnseen(
+  existing: Map<string, SVGElement>,
+  seen: Set<string>
+): void {
+  for (const [key, el] of existing) {
+    if (!seen.has(key)) el.remove();
+  }
+}
+
+/** Visible nodes grouped by community, plus the visible bridge nodes. */
+export interface HaloGroups {
+  communityNodes: Map<number, string[]>;
+  bridgeNodes: string[];
+}
+
+/**
+ * Group visible nodes by `communityId` and collect visible bridges in one
+ * pass. PERF-01: this is the only O(N) walk in the halo redraw, and its
+ * inputs (visibility, community, bridge flags) do not change on a camera pan
+ * or a layout tick — callers cache the result and rebuild it only when a
+ * non-position node attribute changes (see `isPositionOnlyNodeUpdate`).
+ */
+export function collectHaloGroups(graph: MultiGraph): HaloGroups {
+  const communityNodes = new Map<number, string[]>();
+  const bridgeNodes: string[] = [];
+  graph.forEachNode((id, attrs) => {
+    if (
+      isHiddenUnderIsolate(
+        attrs.isolateState as IsolateState,
+        attrs.hidden === true
+      )
+    )
+      return;
+    const cid = attrs.communityId as number | undefined;
+    if (cid !== undefined && cid !== -1) {
+      if (!communityNodes.has(cid)) communityNodes.set(cid, []);
+      communityNodes.get(cid)!.push(id);
+    }
+    if (attrs.isBridge === true) bridgeNodes.push(id);
+  });
+  return { communityNodes, bridgeNodes };
+}
+
+const POSITION_ATTRS = new Set(['x', 'y']);
+
+/** Structural subset of graphology's `AttributeUpdatePayload` we inspect. */
+export interface NodeUpdatePayload {
+  type: string;
+  name?: PropertyKey;
+  data?: Record<string, unknown>;
+}
+
+/**
+ * True when a graphology `nodeAttributesUpdated` payload only moved the node
+ * (`x`/`y`) — such updates cannot change `HaloGroups`. `replace`/`update`/
+ * `remove` payloads are treated as grouping changes (conservative).
+ */
+export function isPositionOnlyNodeUpdate(payload: NodeUpdatePayload): boolean {
+  if (payload.type === 'set') {
+    return typeof payload.name === 'string' && POSITION_ATTRS.has(payload.name);
+  }
+  if (payload.type === 'merge' && payload.data) {
+    return Object.keys(payload.data).every((k) => POSITION_ATTRS.has(k));
+  }
+  return false;
 }
 
 /**
  * Draw community halos + bridge glow rings into `svg`. `sizeCache` is a caller-
  * owned mutable `{ w, h }` so the SVG dimensions are only re-set when the
  * container actually resizes (avoids a forced layout every frame).
+ *
+ * `dimensions` come from `renderer.getDimensions()` — Sigma's cached container
+ * size — never from `offsetWidth`, which would force a synchronous layout on
+ * every frame right after the previous frame dirtied the SVG.
  */
 export function drawCommunityHalos(options: {
   svg: SVGSVGElement | null;
-  container: HTMLElement | null;
+  dimensions: { width: number; height: number };
   graph: MultiGraph;
   renderer: Sigma;
   filterByRelationType?: string[];
   sizeCache: { w: number; h: number };
+  /** Cached grouping (PERF-01); computed on the fly when absent. */
+  groups?: HaloGroups;
 }): void {
-  const { svg, container, graph, renderer, filterByRelationType, sizeCache } =
+  const { svg, dimensions, graph, renderer, filterByRelationType, sizeCache } =
     options;
   if (!svg) return;
 
@@ -58,40 +203,24 @@ export function drawCommunityHalos(options: {
   }
 
   // Sync SVG dimensions to the Sigma container (only when changed)
-  if (container) {
-    const w = container.offsetWidth;
-    const h = container.offsetHeight;
-    if (w !== sizeCache.w || h !== sizeCache.h) {
-      sizeCache.w = w;
-      sizeCache.h = h;
-      svg.setAttribute('width', String(w));
-      svg.setAttribute('height', String(h));
-    }
+  const { width: w, height: h } = dimensions;
+  if (w !== sizeCache.w || h !== sizeCache.h) {
+    sizeCache.w = w;
+    sizeCache.h = h;
+    svg.setAttribute('width', String(w));
+    svg.setAttribute('height', String(h));
   }
 
-  // Group visible nodes by communityId — a node is hidden here when either
-  // declutter or the isolate overlay (`isolateState: 'out'`) says so; isolate
-  // never writes the declutter-owned `hidden` flag, so the raw flag alone
-  // would leak isolated-out nodes into a halo.
-  const communityNodes = new Map<number, string[]>();
-  graph.forEachNode((id, attrs) => {
-    if (
-      isHiddenUnderIsolate(
-        attrs.isolateState as IsolateState,
-        attrs.hidden === true
-      )
-    )
-      return;
-    const cid = attrs.communityId as number | undefined;
-    if (cid === undefined || cid === -1) return;
-    if (!communityNodes.has(cid)) communityNodes.set(cid, []);
-    communityNodes.get(cid)!.push(id);
-  });
+  const { communityNodes, bridgeNodes } =
+    options.groups ?? collectHaloGroups(graph);
 
-  clearSvg(svg);
+  const existingEllipses = indexSvgChildren(svg, HALO_ATTR);
+  const existingCircles = indexSvgChildren(svg, BRIDGE_ATTR);
+  const seenEllipses = new Set<string>();
+  const seenCircles = new Set<string>();
 
   communityNodes.forEach((nodeIds, cid) => {
-    if (nodeIds.length < 2) return; // skip singletons
+    if (nodeIds.length < 2) return;
 
     let minX = Infinity,
       minY = Infinity,
@@ -108,62 +237,48 @@ export function drawCommunityHalos(options: {
       if (vp.y > maxY) maxY = vp.y;
     }
 
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const rx = Math.max((maxX - minX) / 2 + PADDING, PADDING);
-    const ry = Math.max((maxY - minY) / 2 + PADDING, PADDING);
-    const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
-
-    const ellipse = document.createElementNS(
-      'http://www.w3.org/2000/svg',
-      'ellipse'
-    );
-    ellipse.setAttribute('cx', String(cx));
-    ellipse.setAttribute('cy', String(cy));
-    ellipse.setAttribute('rx', String(rx));
-    ellipse.setAttribute('ry', String(ry));
-    ellipse.setAttribute('fill', color);
-    ellipse.setAttribute('fill-opacity', '0.08');
-    ellipse.setAttribute('stroke', color);
-    ellipse.setAttribute('stroke-opacity', '0.20');
-    ellipse.setAttribute('stroke-width', '1.5');
-    ellipse.setAttribute('stroke-dasharray', '5,3');
-    svg.appendChild(ellipse);
+    const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length]!;
+    syncEllipse({
+      svg,
+      existing: existingEllipses,
+      seen: seenEllipses,
+      cid,
+      geometry: {
+        cx: (minX + maxX) / 2,
+        cy: (minY + maxY) / 2,
+        rx: Math.max((maxX - minX) / 2 + PADDING, PADDING),
+        ry: Math.max((maxY - minY) / 2 + PADDING, PADDING),
+      },
+      color,
+    });
   });
 
-  // Draw bridge glow rings (amber circles behind bridge nodes)
-  graph.forEachNode((_id, attrs) => {
-    if (
-      isHiddenUnderIsolate(
-        attrs.isolateState as IsolateState,
-        attrs.hidden === true
-      ) ||
-      attrs.isBridge !== true
-    )
-      return;
+  const cameraRatio = renderer.getCamera().ratio;
+  for (const id of bridgeNodes) {
+    const attrs = graph.getNodeAttributes(id);
     const gx = attrs.x as number | undefined;
     const gy = attrs.y as number | undefined;
     const nodeSize = attrs.size as number | undefined;
-    if (gx == null || gy == null || nodeSize == null) return;
-    if (!isFinite(gx) || !isFinite(gy) || !isFinite(nodeSize)) return;
+    if (gx == null || gy == null || nodeSize == null) continue;
+    if (
+      !Number.isFinite(gx) ||
+      !Number.isFinite(gy) ||
+      !Number.isFinite(nodeSize)
+    )
+      continue;
     const vp = renderer.graphToViewport({ x: gx, y: gy });
-    // Divide by ratio so the glow ring tracks node size at all zoom levels
-    const cameraRatio = renderer.getCamera().ratio;
     const glowR =
       cameraRatio > 0 ? (nodeSize * 1.8) / cameraRatio : nodeSize * 1.8;
+    syncBridgeCircle({
+      svg,
+      existing: existingCircles,
+      seen: seenCircles,
+      nodeId: id,
+      vp,
+      glowR,
+    });
+  }
 
-    const circle = document.createElementNS(
-      'http://www.w3.org/2000/svg',
-      'circle'
-    );
-    circle.setAttribute('cx', String(vp.x));
-    circle.setAttribute('cy', String(vp.y));
-    circle.setAttribute('r', String(Math.max(glowR, 6)));
-    circle.setAttribute('fill', '#f59e0b');
-    circle.setAttribute('fill-opacity', '0.25');
-    circle.setAttribute('stroke', '#f59e0b');
-    circle.setAttribute('stroke-opacity', '0.50');
-    circle.setAttribute('stroke-width', '1');
-    svg.appendChild(circle);
-  });
+  removeUnseen(existingEllipses, seenEllipses);
+  removeUnseen(existingCircles, seenCircles);
 }

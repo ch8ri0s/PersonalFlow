@@ -23,8 +23,10 @@ import {
   AvatarFallback,
   Alert,
   AlertDescription,
+  Progress,
 } from '../../ui';
 import type { DuplicateContact } from './types';
+import type { DuplicateScanProgress } from '../../hooks/domain/useDuplicateScanProgress';
 import { useTranslation } from '../../hooks';
 
 interface DuplicateContactsPanelProps {
@@ -33,8 +35,11 @@ interface DuplicateContactsPanelProps {
   isScanning: boolean;
   mergeInProgress: string | null;
   scannedContactsCount: number | null;
+  /** PERF-02: determinate progress for an in-flight scan; null until the first tick. */
+  scanProgress?: DuplicateScanProgress | null;
   error: string | null;
   onLoadDuplicates: () => Promise<void>;
+  onCancelScan?: () => Promise<void>;
   onPreviewMerge: (duplicate: DuplicateContact) => void;
   onStartMerge: (duplicate: DuplicateContact) => void;
 }
@@ -45,12 +50,14 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   isScanning,
   mergeInProgress,
   scannedContactsCount,
+  scanProgress = null,
   error,
   onLoadDuplicates,
+  onCancelScan,
   onPreviewMerge,
   onStartMerge,
 }) => {
-  const { tIntelligence } = useTranslation();
+  const { tIntelligence, tCommon } = useTranslation();
 
   const getConfidenceColor = (confidence: number) => {
     if (confidence >= 90) return 'bg-error-100 text-error-700';
@@ -96,22 +103,37 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             </Badge>
           )}
         </CardTitle>
-        <Button
-          onClick={onLoadDuplicates}
-          disabled={isLoading || isScanning}
-          size="sm"
-          variant="outline"
-          data-testid="intelligence-duplicates-panel-scan-button"
-        >
-          {isLoading || isScanning ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="h-4 w-4" />
-          )}
-          {isScanning
-            ? tIntelligence('scanningDuplicates')
-            : tIntelligence('scanForDuplicates')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {(isLoading || isScanning) && onCancelScan ? (
+            <Button
+              onClick={() => {
+                void onCancelScan();
+              }}
+              size="sm"
+              variant="ghost"
+              data-testid="intelligence-duplicates-panel-cancel-button"
+              aria-label={tCommon('cancelScan')}
+            >
+              {tCommon('cancelScan')}
+            </Button>
+          ) : null}
+          <Button
+            onClick={onLoadDuplicates}
+            disabled={isLoading || isScanning}
+            size="sm"
+            variant="outline"
+            data-testid="intelligence-duplicates-panel-scan-button"
+          >
+            {isLoading || isScanning ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="h-4 w-4" />
+            )}
+            {isScanning
+              ? tIntelligence('scanningDuplicates')
+              : tIntelligence('scanForDuplicates')}
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent data-testid="intelligence-duplicates-panel-content">
@@ -142,7 +164,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             className="flex items-center justify-center py-8"
             data-testid="intelligence-duplicates-panel-scanning"
           >
-            <div className="text-center">
+            <div className="text-center w-full max-w-sm">
               <Search className="h-8 w-8 animate-pulse mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">
                 {tIntelligence('scanningForDuplicates')}
@@ -157,6 +179,30 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                   </span>
                 )}
               </p>
+              {scanProgress && (
+                <div
+                  className="mt-3"
+                  data-testid="intelligence-duplicates-panel-scan-progress"
+                >
+                  <Progress
+                    value={scanProgress.percent}
+                    aria-label={tIntelligence('scanProgressLabel')}
+                  />
+                  <p
+                    className="mt-1 text-xs text-muted-foreground"
+                    data-testid="intelligence-duplicates-panel-scan-progress-status"
+                  >
+                    {scanProgress.stage
+                      ? tIntelligence('scanProgressStatusWithStage', {
+                          percent: scanProgress.percent,
+                          stage: scanProgress.stage,
+                        })
+                      : tIntelligence('scanProgressStatus', {
+                          percent: scanProgress.percent,
+                        })}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

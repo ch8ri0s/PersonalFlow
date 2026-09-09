@@ -1,3 +1,5 @@
+> **HISTORICAL** — early brief, not the live stack. See [`instructions/README.md`](./README.md). Prefer root [`CLAUDE.md`](../CLAUDE.md) and [`src/database/migrations/`](../src/database/migrations/).
+
 Frontend Requirements Document: PersonalFlow CRM – Attio-Style UI & Data Model Alignment
 
 Introduction

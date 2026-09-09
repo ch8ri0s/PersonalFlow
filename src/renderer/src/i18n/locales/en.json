@@ -882,6 +882,9 @@
     "panelTitle": "Duplicate Companies",
     "scanForDuplicates": "Scan for Duplicates",
     "scanning": "Scanning...",
+    "cancelScan": "Cancel",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "loadingDuplicates": "Loading duplicate companies...",
     "scanningDescription": "Analyzing companies for potential duplicates...",
     "noDuplicatesFound": "No duplicate companies found",
@@ -904,6 +907,8 @@
     "aria": {
       "duplicatePanel": "Company duplicate detection panel",
       "scanButton": "Scan for duplicate companies",
+      "cancelScanButton": "Cancel the duplicate company scan",
+      "scanProgress": "Duplicate company scan progress",
       "groupCard": "Duplicate company group with {{count}} members, {{confidence}}% confidence",
       "mergeButton": "Merge duplicate companies in this group",
       "skipButton": "Skip this duplicate group for now",
@@ -2001,6 +2006,9 @@
     "scan": "Scan",
     "scanning": "Scanning...",
     "scanningForDuplicates": "Scanning for duplicates...",
+    "scanProgressLabel": "Duplicate scan progress",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "contactsAnalyzed": "contacts analyzed",
     "noDuplicatesFound": "No duplicate contacts found",
     "foundPotentialDuplicate": "Found {{count}} potential duplicate",
@@ -2217,6 +2225,9 @@
   },
   "duplicates": {
     "title": "Duplicates",
+    "scanProgressLabel": "Duplicate scan progress",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "pageTitle": "Duplicate Management",
     "pageDescription": "Review and merge potential duplicate contacts and companies",
     "merged": "Merged",
@@ -2231,6 +2242,8 @@
       "run": "Scan existing contacts",
       "running": "Scanning…",
       "complete": "Historical scan complete",
+      "cancelled": "Historical scan cancelled",
+      "cancel": "Cancel scan",
       "summary": "Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.",
       "failed": "The historical scan could not be completed. Please try again."
     },
@@ -2258,6 +2271,8 @@
       "reviewAndMerge": "Review & Merge",
       "merging": "Merging...",
       "refresh": "Refresh",
+      "refreshAria": "Refresh duplicate detection",
+      "scanningAria": "Refreshing duplicate groups...",
       "loading": "Loading..."
     },
     "card": {

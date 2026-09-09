@@ -15,6 +15,40 @@ import type {
 export type { BatchSession } from './useDuplicateDetection.types';
 
 // ============================================================================
+// Helpers (module-level so the hook body stays under the size ratchet)
+// ============================================================================
+
+/**
+ * PERF-02 — abort the in-flight find-all scan.
+ *
+ * The main process holds a single AbortController for find-all, so this
+ * cancels whichever surface started the scan. Transport failures are logged
+ * rather than surfaced: a failed cancel leaves the scan running, which the
+ * progress indicator already communicates.
+ */
+async function requestScanCancel(): Promise<void> {
+  try {
+    await duplicateDirectClient.cancelScan();
+  } catch (err) {
+    logger.warn('Failed to cancel duplicate scan:', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** snake_case wire payload → camelCase result for `findForEntity`. */
+function toFindForEntityResult(data: any): FindForEntityResult {
+  return {
+    hasDuplicates: data.has_duplicates,
+    potentialDuplicates: data.potential_duplicates.map((item: any) => ({
+      entity: item.entity,
+      confidenceScore: item.confidence_score,
+      fieldScores: item.field_scores,
+    })),
+  };
+}
+
+// ============================================================================
 // Hook
 // ============================================================================
 
@@ -78,6 +112,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           setGroups(response.data.duplicate_groups || []);
           setTotalCount(response.data.total_groups || 0);
         }
+      } else if (response.code === 'CANCELLED') {
+        // PERF-02: the user asked for this, so it is an outcome, not a fault.
+        logger.info('Duplicate scan cancelled by user');
       } else {
         const errorMsg = response.error || 'Failed to find duplicates';
         setError(errorMsg);
@@ -92,6 +129,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setIsLoading(false);
     }
   }, []);
+
+  /** PERF-02 — abort the in-flight find-all scan (see `requestScanCancel`). */
+  const cancelScan = useCallback(() => requestScanCancel(), []);
 
   /**
    * Find duplicates for a specific entity (used during contact creation)
@@ -119,16 +159,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
             count: response.data.potential_duplicates?.length || 0,
           });
 
-          return {
-            hasDuplicates: response.data.has_duplicates,
-            potentialDuplicates: response.data.potential_duplicates.map(
-              (item: any) => ({
-                entity: item.entity,
-                confidenceScore: item.confidence_score,
-                fieldScores: item.field_scores,
-              })
-            ),
-          };
+          return toFindForEntityResult(response.data);
         } else {
           const errorMsg =
             response.error || 'Failed to find duplicates for entity';
@@ -553,6 +584,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
     // Actions
     findAllDuplicates,
+    cancelScan,
     findForEntity,
     getGroups,
     getGroup,

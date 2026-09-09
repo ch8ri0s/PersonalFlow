@@ -9,7 +9,7 @@
  * @module sync/syncDecisionTable
  */
 
-import type { IdentState } from './SyncEngine';
+import type { IdentState } from './syncEngineState';
 
 /** The action the decision table picks for one ident. */
 export type Decision =

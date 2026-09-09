@@ -61,6 +61,7 @@ When code and prose disagree, trust the code path named here — not a count, a 
 - **Dedup thresholds & merge semantics** → canonical files and the provenance-vs-stored-values split are documented in `src/services/kg/CLAUDE.md`; the short version: `DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65`) and `MergeOperationsService.ts` win over any other value or doc in the tree.
 - **Service layout** → facades + factory handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, `src/repositories/`. Do not implement the old "7 services / 3 tables" model.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
+- **`instructions/`** → **HISTORICAL** early brief (REST / LangChain). See `instructions/README.md`. Live guidance is this file + nested `src/**/CLAUDE.md`.
 
 ## Architecture
 
@@ -87,9 +88,9 @@ Pattern detail lives in the nested guide for the layer it applies to — modal s
 
 ### Commands
 
-Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs, `SKIP_REBUILD=true`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs only a related, observe-only subset — run it locally).
+Enumerate `package.json` scripts — they are the truth. Non-obvious ones: `test:dev` (fast local runs, `SKIP_REBUILD=true`), `lint:prune` (prunes stale eslint suppressions — two suppression files exist), `test:integration` (PR CI runs a related, **blocking** subset — still run the full suite locally when unsure).
 
-**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); Stryker `mutation:diff` (observe-only for now). Details: `tests/CLAUDE.md`.
+**CI gates a PR must clear** (beyond typecheck/lint): diff coverage ≥80% on changed lines (ADR-014, enforcing — `scripts/diff-coverage.cjs`); `check:repo-coverage` (every repository class needs a test); `check:components` (component size limits); `check:circular` (madge); related integration (`Integration (related)`, enforcing); Stryker `mutation:diff` with `MUTATION_ENFORCE=1` (enforcing on allowlisted hot paths). Details: `tests/CLAUDE.md`.
 
 ### Git Flow
 

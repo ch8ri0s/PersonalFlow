@@ -496,7 +496,14 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    const result = await this.queryEntities({ type }, { limit });
+    // Full entities, embedding included: the dedup candidate pool
+    // (EntityMergeService, DuplicationIntelligenceService) scores on
+    // `entity.embedding`. List/paging callers use queryEntities, which
+    // projects the BLOB away by default.
+    const result = await this.queryEntities(
+      { type },
+      { limit, include_embedding: true }
+    );
     if (!result.success) {
       return result as unknown as ServiceResult<Entity[]>;
     }

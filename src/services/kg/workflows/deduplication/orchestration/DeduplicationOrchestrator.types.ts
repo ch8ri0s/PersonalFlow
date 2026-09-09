@@ -20,6 +20,11 @@ export interface DeduplicationConfig {
   fieldWeights?: FieldWeights;
   maxCandidates?: number;
   emitEvents?: boolean;
+  /**
+   * Optional abort signal — checked between pipeline stages so a long scan
+   * can be cancelled without waiting for the full run (PERF-02).
+   */
+  signal?: AbortSignal;
 }
 
 export type PipelineStage =
@@ -36,6 +41,19 @@ export interface PipelineStageEvent {
   timestamp: Date;
   metrics?: Record<string, any>;
   error?: string;
+}
+
+/**
+ * Determinate progress tick for a running scan (PERF-02). `percent` is the
+ * whole-pipeline 0–100 value; `completed`/`total` describe the sub-stage work
+ * that produced it (pairs compared, for the comparison stage) and are 0 for
+ * stage-boundary ticks that carry no sub-stage counter.
+ */
+export interface DeduplicationProgressEvent {
+  stage: PipelineStage;
+  percent: number;
+  completed: number;
+  total: number;
 }
 
 export interface DeduplicationPipelineResult {
@@ -151,7 +169,9 @@ export interface BlockingServiceLike {
 export interface ComparisonServiceLike {
   batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
-    type: EntityType
+    type: EntityType,
+    /** PERF-02: sub-stage progress ticks — (pairs compared, pairs total). */
+    onProgress?: (compared: number, total: number) => void
   ): Promise<ServiceResult<ComparisonResult[]>>;
 }
 
@@ -175,7 +195,7 @@ export interface OrchestratorDependencies {
   clusteringService: ClusteringServiceLike;
 }
 
-export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {
+export const DEFAULT_CONFIG: Required<Omit<DeduplicationConfig, 'signal'>> = {
   // Story 52.4 Phase 2 (AC2): single source of truth — traces to
   // `DeduplicationConfig.thresholds.reviewThreshold`, never a hardcoded
   // literal duplicated here.
@@ -185,3 +205,33 @@ export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {
   maxCandidates: Infinity,
   emitEvents: true,
 };
+
+/** Defaults filled in; `signal` remains optional (caller-only). */
+export type ResolvedDeduplicationConfig = typeof DEFAULT_CONFIG &
+  Pick<DeduplicationConfig, 'signal'>;
+
+/**
+ * State threaded through a single `deduplicate()` run. `stage` is mutated as
+ * the pipeline advances so a throw from any stage can be attributed to the
+ * stage that was executing.
+ */
+export interface PipelineRunContext {
+  entities: Entity[];
+  entityType: EntityType;
+  config: ResolvedDeduplicationConfig;
+  /** Activity registry id for progress reporting; null when no registry is wired. */
+  activityId: string | null;
+  eventLog: PipelineStageEvent[];
+  startTime: number;
+  stage: PipelineStage;
+  emitStageEvent: (event: PipelineStageEvent) => void;
+  /**
+   * Publish a determinate progress tick (PERF-02). Called on stage
+   * boundaries and, inside the comparison stage, per chunk of pairs scored.
+   */
+  reportProgress: (
+    stage: PipelineStage,
+    completed: number,
+    total: number
+  ) => void;
+}

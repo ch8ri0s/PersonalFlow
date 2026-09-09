@@ -8,7 +8,7 @@
  * declutter-owned `hidden` attribute.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MultiGraph } from 'graphology';
 import type Sigma from 'sigma';
 import { drawCommunityHalos } from '../../../../src/renderer/src/components/RelationshipGraph/drawCommunityHalos';
@@ -20,23 +20,46 @@ function makeFakeRenderer(): Sigma {
   } as unknown as Sigma;
 }
 
-function makeSvgAndContainer() {
-  const svg = document.createElementNS(
+const DIMS = { width: 400, height: 300 };
+
+function makeSvg(): SVGSVGElement {
+  return document.createElementNS(
     'http://www.w3.org/2000/svg',
     'svg'
   ) as SVGSVGElement;
-  const container = document.createElement('div');
-  Object.defineProperty(container, 'offsetWidth', { value: 400 });
-  Object.defineProperty(container, 'offsetHeight', { value: 300 });
-  return { svg, container };
 }
 
 describe('drawCommunityHalos', () => {
   let svg: SVGSVGElement;
-  let container: HTMLDivElement;
 
   beforeEach(() => {
-    ({ svg, container } = makeSvgAndContainer());
+    svg = makeSvg();
+  });
+
+  it('sets the SVG size from the given dimensions and only re-sets it on change', () => {
+    const graph = new MultiGraph();
+    const sizeCache = { w: 0, h: 0 };
+    const setAttribute = vi.spyOn(svg, 'setAttribute');
+
+    drawCommunityHalos({
+      svg,
+      dimensions: DIMS,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache,
+    });
+    expect(svg.getAttribute('width')).toBe('400');
+    expect(svg.getAttribute('height')).toBe('300');
+
+    setAttribute.mockClear();
+    drawCommunityHalos({
+      svg,
+      dimensions: DIMS,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache,
+    });
+    expect(setAttribute).not.toHaveBeenCalled();
   });
 
   it('draws a halo ellipse for a visible 2+ node community', () => {
@@ -46,7 +69,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -74,7 +97,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -103,7 +126,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -124,7 +147,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -146,7 +169,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -168,7 +191,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -177,13 +200,65 @@ describe('drawCommunityHalos', () => {
     expect(svg.querySelectorAll('circle')).toHaveLength(1);
   });
 
+  it('reuses the same SVG ellipse DOM node across consecutive redraws (PERF-01)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+    graph.addNode('b', { x: 20, y: 20, hidden: false, communityId: 0 });
+    const sizeCache = { w: 0, h: 0 };
+    const renderer = makeFakeRenderer();
+
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    const first = svg.querySelector('ellipse');
+    expect(first).not.toBeNull();
+    const firstCx = first!.getAttribute('cx');
+
+    // Simulate a camera pan: viewport projection shifts.
+    (
+      renderer as unknown as {
+        graphToViewport: (p: { x: number; y: number }) => {
+          x: number;
+          y: number;
+        };
+      }
+    ).graphToViewport = ({ x, y }: { x: number; y: number }) => ({
+      x: x + 5,
+      y: y + 5,
+    });
+
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    const second = svg.querySelector('ellipse');
+    expect(second).toBe(first);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
+    expect(second!.getAttribute('cx')).not.toBe(firstCx);
+  });
+
+  it('reuses the same SVG circle DOM node for bridge glow across redraws (PERF-01)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      isBridge: true,
+      size: 10,
+    });
+    const sizeCache = { w: 0, h: 0 };
+    const renderer = makeFakeRenderer();
+
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    const first = svg.querySelector('circle');
+    expect(first).not.toBeNull();
+
+    drawCommunityHalos({ svg, dimensions: DIMS, graph, renderer, sizeCache });
+    expect(svg.querySelector('circle')).toBe(first);
+  });
+
   it('skips singleton communities', () => {
     const graph = new MultiGraph();
     graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       sizeCache: { w: 0, h: 0 },
@@ -199,7 +274,7 @@ describe('drawCommunityHalos', () => {
 
     drawCommunityHalos({
       svg,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       filterByRelationType: ['tagged_with'],
@@ -216,7 +291,7 @@ describe('drawCommunityHalos', () => {
     expect(() =>
       drawCommunityHalos({
         svg: null,
-        container,
+        dimensions: DIMS,
         graph,
         renderer: makeFakeRenderer(),
         sizeCache: { w: 0, h: 0 },

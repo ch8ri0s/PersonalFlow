@@ -941,6 +941,23 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.success).toBe(true);
       expect(result.data?.length).toBe(1);
     });
+
+    it('getEntitiesByType hydrates the embedding (dedup candidate pool) while queryEntities projects it away', async () => {
+      const querySpy = vi.spyOn(facade, 'queryEntities');
+
+      await facade.getEntitiesByType('Contact');
+      expect(querySpy).toHaveBeenLastCalledWith(
+        { type: 'Contact' },
+        expect.objectContaining({ include_embedding: true })
+      );
+
+      const listed = await facade.queryEntities({ type: 'Contact' });
+      expect(listed.success).toBe(true);
+      for (const entity of listed.data!.entities) {
+        expect('embedding' in entity).toBe(false);
+      }
+      querySpy.mockRestore();
+    });
   });
 
   // ==================== BATCH OPERATIONS ====================

@@ -503,23 +503,23 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     );
 
     // ── Overlays (community halos + dashed edges), redrawn each frame ──
-    const redrawOverlays = createOverlayRedraw({
+    const overlayHandle = createOverlayRedraw({
       graph,
       renderer,
       halosRef,
       dashCanvasRef,
-      containerRef,
       filterOptionsRef,
     });
 
-    renderer.on('afterRender', redrawOverlays);
+    renderer.on('afterRender', overlayHandle.redraw);
 
     logger.info('SigmaGraphCanvas: Sigma WebGL renderer created');
 
     return () => {
       detachInferredContextMenu();
       detachGestureCancellation();
-      renderer.off('afterRender', redrawOverlays);
+      renderer.off('afterRender', overlayHandle.redraw);
+      overlayHandle.dispose();
       renderer.kill();
       sigmaRef.current = null;
       focusOpsRef.current = null;

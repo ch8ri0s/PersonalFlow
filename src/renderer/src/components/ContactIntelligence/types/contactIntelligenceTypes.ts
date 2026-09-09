@@ -169,6 +169,7 @@ export interface UseDuplicateDetectionReturn {
   error: string | null;
   mergeInProgress: Set<string>;
   scanForDuplicates: () => Promise<void>;
+  cancelScan: () => Promise<void>;
   mergeDuplicate: (duplicateId: string) => Promise<void>;
   previewMerge: (duplicateId: string) => void;
   reset: () => void;

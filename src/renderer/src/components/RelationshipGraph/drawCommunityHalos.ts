@@ -215,7 +215,12 @@ export function drawCommunityHalos(options: {
     const gy = attrs.y as number | undefined;
     const nodeSize = attrs.size as number | undefined;
     if (gx == null || gy == null || nodeSize == null) continue;
-    if (!isFinite(gx) || !isFinite(gy) || !isFinite(nodeSize)) continue;
+    if (
+      !Number.isFinite(gx) ||
+      !Number.isFinite(gy) ||
+      !Number.isFinite(nodeSize)
+    )
+      continue;
     const vp = renderer.graphToViewport({ x: gx, y: gy });
     const glowR =
       cameraRatio > 0 ? (nodeSize * 1.8) / cameraRatio : nodeSize * 1.8;

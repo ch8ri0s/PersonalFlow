@@ -72,3 +72,37 @@ export function averageDuplicateConfidence(
     duplicates.reduce((sum, d) => sum + d.confidence, 0) / duplicates.length
   );
 }
+
+export interface DuplicateDetectionStats {
+  total: number;
+  averageConfidence: number;
+  highConfidence: number;
+  mediumConfidence: number;
+  lowConfidence: number;
+}
+
+/** Confidence bands: high ≥ 0.8, medium 0.6–0.8, low < 0.6. */
+export function computeDuplicateStats(
+  duplicates: DuplicateContact[]
+): DuplicateDetectionStats {
+  if (duplicates.length === 0) {
+    return {
+      total: 0,
+      averageConfidence: 0,
+      highConfidence: 0,
+      mediumConfidence: 0,
+      lowConfidence: 0,
+    };
+  }
+
+  return {
+    total: duplicates.length,
+    averageConfidence:
+      Math.round(averageDuplicateConfidence(duplicates) * 100) / 100,
+    highConfidence: duplicates.filter((d) => d.confidence >= 0.8).length,
+    mediumConfidence: duplicates.filter(
+      (d) => d.confidence >= 0.6 && d.confidence < 0.8
+    ).length,
+    lowConfidence: duplicates.filter((d) => d.confidence < 0.6).length,
+  };
+}

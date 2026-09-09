@@ -13,6 +13,7 @@ import type {
 import {
   mapDuplicateGroupsToContacts,
   averageDuplicateConfidence,
+  computeDuplicateStats,
 } from './useDuplicateDetection.helpers';
 
 /**
@@ -305,36 +306,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   /**
    * Get duplicate detection statistics
    */
-  const getStats = useCallback(() => {
-    const { duplicates } = state;
-
-    if (duplicates.length === 0) {
-      return {
-        total: 0,
-        averageConfidence: 0,
-        highConfidence: 0,
-        mediumConfidence: 0,
-        lowConfidence: 0,
-      };
-    }
-
-    const highConfidence = duplicates.filter((d) => d.confidence >= 0.8).length;
-    const mediumConfidence = duplicates.filter(
-      (d) => d.confidence >= 0.6 && d.confidence < 0.8
-    ).length;
-    const lowConfidence = duplicates.filter((d) => d.confidence < 0.6).length;
-    const averageConfidence =
-      duplicates.reduce((sum, d) => sum + d.confidence, 0) / duplicates.length;
-
-    return {
-      total: duplicates.length,
-      averageConfidence: Math.round(averageConfidence * 100) / 100,
-      highConfidence,
-      mediumConfidence,
-      lowConfidence,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.duplicates]);
+  const getStats = useCallback(
+    () => computeDuplicateStats(state.duplicates),
+    [state.duplicates]
+  );
 
   /**
    * Filter duplicates by confidence threshold

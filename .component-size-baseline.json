@@ -125,7 +125,7 @@
     "src/renderer/src/hooks/app/useConnectors.ts": [
       {
         "name": "useConnectors",
-        "lines": 298
+        "lines": 299
       }
     ],
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [

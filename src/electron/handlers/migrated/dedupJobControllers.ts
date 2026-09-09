@@ -3,27 +3,43 @@
  * PERF-02 — in-flight AbortControllers for the long-running dedup jobs.
  *
  * `duplicate:find-all` (aborts between pipeline stages) and
- * `duplicate:run-historical-sweep` (aborts between batches) each run at most
- * once at a time. `duplicate:cancel-scan` aborts whichever are in flight, so
- * every surface that can start a job shares one escape hatch.
+ * `duplicate:run-historical-sweep` (aborts between batches) are globally
+ * serialized because both mutate the pending duplicate-group set.
+ * `duplicate:cancel-scan` aborts whichever are active or queued, so every
+ * surface that can start a job shares one escape hatch.
  */
 
 export type DedupJobKind = 'find_all' | 'historical_sweep';
 
-const inflight = new Map<DedupJobKind, AbortController>();
+const latestByKind = new Map<DedupJobKind, AbortController>();
+const releaseByController = new WeakMap<AbortController, () => void>();
+let jobTail: Promise<void> = Promise.resolve();
 
 /**
- * Register a fresh controller for `kind` and return it. A job of the same
- * kind that is still running is aborted first: otherwise it would keep
- * writing groups with no cancel handle left pointing at it (a re-triggered
- * find-all from the confidence slider, or a second surface starting its own
- * scan). Call `endDedupJob` with the same controller in the job's `finally`
- * so the superseded run never clears the newer one's registration.
+ * Queue a fresh controller and return it when the preceding dedup job has
+ * fully finished, including group persistence. A newer job of the same kind
+ * aborts the previous active or queued controller immediately. The global
+ * handoff prevents two clean-slate group replacements from interleaving.
+ *
+ * Call `endDedupJob` with the same controller in the job's `finally`; that
+ * releases the next queued job even when this controller was superseded.
  */
-export function beginDedupJob(kind: DedupJobKind): AbortController {
-  inflight.get(kind)?.abort();
+export async function beginDedupJob(
+  kind: DedupJobKind
+): Promise<AbortController> {
+  latestByKind.get(kind)?.abort();
   const controller = new AbortController();
-  inflight.set(kind, controller);
+  latestByKind.set(kind, controller);
+
+  const previous = jobTail;
+  let release!: () => void;
+  const completion = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  releaseByController.set(controller, release);
+  jobTail = previous.catch(() => undefined).then(() => completion);
+
+  await previous.catch(() => undefined);
   return controller;
 }
 
@@ -31,15 +47,17 @@ export function endDedupJob(
   kind: DedupJobKind,
   controller: AbortController
 ): void {
-  if (inflight.get(kind) === controller) {
-    inflight.delete(kind);
+  if (latestByKind.get(kind) === controller) {
+    latestByKind.delete(kind);
   }
+  releaseByController.get(controller)?.();
+  releaseByController.delete(controller);
 }
 
-/** Abort every in-flight job; returns the kinds that were actually aborted. */
+/** Abort every active or queued latest job; returns the affected kinds. */
 export function cancelDedupJobs(): DedupJobKind[] {
   const aborted: DedupJobKind[] = [];
-  for (const [kind, controller] of inflight) {
+  for (const [kind, controller] of latestByKind) {
     controller.abort();
     aborted.push(kind);
   }

@@ -10,6 +10,7 @@ const { mockEntityDirectClient, mockDuplicateApi, mockCompanyClient } =
     },
     mockDuplicateApi: {
       findAll: vi.fn(),
+      cancelScan: vi.fn(),
       getGroups: vi.fn(),
       markReviewed: vi.fn(),
       dismiss: vi.fn(),
@@ -505,6 +506,83 @@ describe('useCompanyIntelligence', () => {
       });
 
       expect(result.current.duplicateError).toBe('Scan failed');
+    });
+
+    it('treats a cancelled scan as a non-error outcome (PERF-02)', async () => {
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockDuplicateApi.findAll.mockResolvedValue({
+        success: false,
+        code: 'CANCELLED',
+        error: 'Deduplication cancelled',
+      });
+
+      const { result } = renderHook(() => useCompanyIntelligence());
+      await waitFor(() => {
+        expect(result.current.isDuplicateLoading).toBe(false);
+      });
+
+      await act(async () => {
+        await result.current.scanForCompanyDuplicates();
+      });
+
+      expect(result.current.duplicateError).toBeNull();
+      expect(result.current.isDuplicateLoading).toBe(false);
+    });
+
+    it('surfaces a non-cancel scan failure from the response', async () => {
+      mockEntityDirectClient.getByType.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockDuplicateApi.findAll.mockResolvedValue({
+        success: false,
+        error: 'Pipeline execution failed',
+      });
+
+      const { result } = renderHook(() => useCompanyIntelligence());
+      await waitFor(() => {
+        expect(result.current.isDuplicateLoading).toBe(false);
+      });
+
+      await act(async () => {
+        await result.current.scanForCompanyDuplicates();
+      });
+
+      expect(result.current.duplicateError).toBe('Pipeline execution failed');
+    });
+  });
+
+  describe('cancelDuplicateScan (PERF-02)', () => {
+    it('asks the main process to abort the in-flight scan', async () => {
+      mockDuplicateApi.cancelScan.mockResolvedValue({
+        success: true,
+        data: { cancelled: true },
+      });
+      const { result } = renderHook(() => useCompanyIntelligence());
+
+      await act(async () => {
+        await result.current.cancelDuplicateScan();
+      });
+
+      expect(mockDuplicateApi.cancelScan).toHaveBeenCalledTimes(1);
+    });
+
+    it('swallows cancel transport errors', async () => {
+      mockDuplicateApi.cancelScan.mockRejectedValue(
+        new Error('channel closed')
+      );
+      const { result } = renderHook(() => useCompanyIntelligence());
+
+      await act(async () => {
+        await expect(
+          result.current.cancelDuplicateScan()
+        ).resolves.toBeUndefined();
+      });
+
+      expect(result.current.duplicateError).toBeNull();
     });
   });
 

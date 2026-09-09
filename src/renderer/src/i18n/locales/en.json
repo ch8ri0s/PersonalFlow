@@ -882,6 +882,9 @@
     "panelTitle": "Duplicate Companies",
     "scanForDuplicates": "Scan for Duplicates",
     "scanning": "Scanning...",
+    "cancelScan": "Cancel",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "loadingDuplicates": "Loading duplicate companies...",
     "scanningDescription": "Analyzing companies for potential duplicates...",
     "noDuplicatesFound": "No duplicate companies found",
@@ -904,6 +907,8 @@
     "aria": {
       "duplicatePanel": "Company duplicate detection panel",
       "scanButton": "Scan for duplicate companies",
+      "cancelScanButton": "Cancel the duplicate company scan",
+      "scanProgress": "Duplicate company scan progress",
       "groupCard": "Duplicate company group with {{count}} members, {{confidence}}% confidence",
       "mergeButton": "Merge duplicate companies in this group",
       "skipButton": "Skip this duplicate group for now",

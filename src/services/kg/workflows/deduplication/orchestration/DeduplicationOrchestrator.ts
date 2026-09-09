@@ -24,7 +24,7 @@ import type {
   ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 import { DEFAULT_CONFIG } from './DeduplicationOrchestrator.types';
-import { computeDeduplicationProgressPercent } from './deduplicationProgress';
+import { computeDeduplicationProgressPercent } from '../progress/deduplicationProgress';
 import {
   performHashMatching,
   buildPipelineResult,
@@ -351,6 +351,9 @@ export class DeduplicationOrchestrator extends EventEmitter {
     this.activityRegistryService.updateActivity(activityId, {
       current_stage: 'Group',
       completed_stages: 3,
+      // Fill the bar before completion so the last tick isn't the clustering
+      // band start — a bar that stalls at 92% reads as a hang.
+      progress_percent: 100,
       context: {
         clusters: result.clusters.length,
         duplicates_found: result.duplicatesFound,

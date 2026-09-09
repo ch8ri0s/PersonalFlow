@@ -58,6 +58,9 @@ canonical test surface for deduplication behavior.**
    - `merge/GoldenRecordBuilder.test.ts` — different facade (merge ≠ detect).
    - `config/DeduplicationConfig.test.ts` — config validation surface.
    - `DedupeKeyService.test.ts` — separate hash-based service.
+   - `progress/deduplicationProgress.test.ts` — pure stage→percent mapping
+     (numbers in, number out); the module lives outside `orchestration/` for
+     exactly this reason.
 
 4. **Enforcement**: `tests/unit/architecture/dedup-test-surface.test.ts`
    maintains a `KNOWN_PIERCED_FILES` allowlist capturing the noncompliant

@@ -9,8 +9,9 @@
 // Core functionality hooks
 export { useContactEnhancement } from './useContactEnhancement';
 export { useDuplicateDetection } from './useDuplicateDetection';
-export { useDuplicateScanProgress } from './useDuplicateScanProgress';
-export type { DuplicateScanProgress } from './useDuplicateScanProgress';
+// Shared with the Duplicates page — a scan is global to the main process.
+export { useDuplicateScanProgress } from '../../../hooks/domain/useDuplicateScanProgress';
+export type { DuplicateScanProgress } from '../../../hooks/domain/useDuplicateScanProgress';
 export { useGmailSuggestions } from './useGmailSuggestions';
 export { useGmailStatus } from './useGmailStatus';
 export { useBulkAdd } from './useBulkAdd';

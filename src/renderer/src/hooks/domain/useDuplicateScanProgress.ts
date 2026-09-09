@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * PERF-02 — determinate progress for the Contact Intelligence duplicate scan.
+ * PERF-02 — determinate progress for an in-flight duplicate scan.
  *
  * The scan runs entirely in the main process, so the renderer learns about it
  * through the activity registry's progress feed. This hook keeps only the
  * deduplication workflow's latest tick and drops it as soon as the scan
- * reaches a terminal state, so the panel falls back to its idle layout
- * without needing a separate "scan finished" signal.
+ * reaches a terminal state, so callers fall back to their idle layout without
+ * needing a separate "scan finished" signal.
+ *
+ * Shared by every surface that can start a find-all scan (Contact
+ * Intelligence and the Duplicates page), since a single AbortController in
+ * the main process means there is only ever one scan to report on.
  */
 
 import { useEffect, useState } from 'react';
 import {
   subscribeToActivityProgress,
   type ActivityProgressEvent,
-} from '../../../ipc/activityProgressSubscription';
+} from '../../ipc/activityProgressSubscription';
 
 /** Workflow type the deduplication orchestrator registers under. */
 const DEDUPLICATION_WORKFLOW = 'deduplication';

@@ -91,6 +91,15 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(deduplicationService.findAllDuplicates).not.toHaveBeenCalled();
   });
 
+  it('loads the candidate pool with embeddings so semantic scoring has a signal', async () => {
+    await service.detectDuplicates({ entity_type: 'Company' });
+
+    expect(entityService.searchEntities).toHaveBeenCalledWith(
+      { type: 'Company', is_current: true },
+      { include_embedding: true }
+    );
+  });
+
   it('fails when entity fetch fails', async () => {
     entityService.searchEntities.mockResolvedValue({
       success: false,

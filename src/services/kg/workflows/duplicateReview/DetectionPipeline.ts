@@ -41,10 +41,12 @@ export class DetectionPipeline {
   private async fetchEntitiesForDeduplication(
     entity_type: 'Contact' | 'Company'
   ): Promise<ServiceResult<Entity[]>> {
-    const entitiesResult = await this.entityService.searchEntities({
-      type: entity_type,
-      is_current: true,
-    });
+    // The candidate pool is scored on `entity.embedding` (UnifiedDedupMatcher
+    // semantic signal), so opt back into the BLOB that list queries project away.
+    const entitiesResult = await this.entityService.searchEntities(
+      { type: entity_type, is_current: true },
+      { include_embedding: true }
+    );
     if (!entitiesResult.success || !entitiesResult.data) {
       return {
         success: false,

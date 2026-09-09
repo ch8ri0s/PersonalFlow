@@ -13,6 +13,9 @@ import type { AISuggestionRepository } from '../../repositories/AISuggestionRepo
 import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import type { PostHogService } from '../../services/kg/integrations/PostHogService';
 import type { DuplicatesFacade } from '../../services/kg/workflows/duplicates';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 
 export interface HandlerGroupServices {
   db: IDatabaseAccess | null;
@@ -24,4 +27,8 @@ export interface HandlerGroupServices {
   pluginRegistry: PluginRegistry | null;
   postHogAnalyticsService: PostHogService | null;
   duplicatesFacade: DuplicatesFacade | null;
+  /** Host privacy services — required by registerPrivacyHandlers. */
+  consentService: ConsentService | null;
+  auditLogService: AuditLogService | null;
+  secureConfigService: SecureConfigService | null;
 }

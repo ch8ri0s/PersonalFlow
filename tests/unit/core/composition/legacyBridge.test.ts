@@ -69,6 +69,9 @@ const mockActivityRegistryService = {
 } as any;
 const mockConnectorAnalytics = { __mock: 'connectorAnalytics' } as any;
 const mockSuggestionRepository = { __mock: 'suggestionRepository' } as any;
+const mockConsentService = { __mock: 'consentService' } as any;
+const mockAuditLogService = { __mock: 'auditLogService' } as any;
+const mockSecureConfigService = { __mock: 'secureConfigService' } as any;
 
 const mockElectronServices: ElectronServices = {
   infrastructure: {
@@ -124,6 +127,11 @@ const mockElectronServices: ElectronServices = {
     columnMappingService: mockColumnMappingService,
     duplicateDetectionService: mockDuplicateDetectionService,
     bulkImportService: mockBulkImportService,
+  },
+  privacy: {
+    consentService: mockConsentService,
+    auditLogService: mockAuditLogService,
+    secureConfigService: mockSecureConfigService,
   },
   noteFileService: mockNoteFileService,
   activityRegistryService: mockActivityRegistryService,
@@ -224,6 +232,18 @@ describe('toLegacyServices', () => {
 
     it('maps postHogAnalyticsService', () => {
       expect(legacy.postHogAnalyticsService).toBe(mockPostHogService);
+    });
+
+    it('maps host consentService', () => {
+      expect(legacy.consentService).toBe(mockConsentService);
+    });
+
+    it('maps host auditLogService', () => {
+      expect(legacy.auditLogService).toBe(mockAuditLogService);
+    });
+
+    it('maps host secureConfigService', () => {
+      expect(legacy.secureConfigService).toBe(mockSecureConfigService);
     });
 
     it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
@@ -374,6 +394,9 @@ describe('toLegacyServices', () => {
         'writeBackQueueService',
         'conflictDetectionService',
         'postHogAnalyticsService',
+        'consentService',
+        'auditLogService',
+        'secureConfigService',
         'gmailService',
         'gmailScanService',
         'linkedInService',

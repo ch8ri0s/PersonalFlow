@@ -108,6 +108,13 @@ vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
   },
 }));
 
+vi.mock('../../../../../src/services/kg/privacy/AuditLogService', () => ({
+  AuditLogService: class MockAuditLogService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    logEvent = vi.fn().mockResolvedValue({ success: true, data: {} });
+  },
+}));
+
 // Mock NoteFileService, ActivityRegistryService, AISuggestionRepository, logger
 vi.mock('../../../../../src/services/kg/NoteFileService', () => ({
   NoteFileService: class MockNoteFileService {
@@ -230,6 +237,11 @@ describe('ElectronAdapter', () => {
     expect(result.activityRegistryService).toBeDefined();
     expect(result.suggestionRepository).toBeDefined();
     expect(result.connectorAnalytics).toBeNull();
+
+    // Host privacy services — single ConsentService authority
+    expect(result.privacy.consentService).toBeDefined();
+    expect(result.privacy.auditLogService).toBeDefined();
+    expect(result.privacy.secureConfigService).toBeDefined();
   });
 
   it('creates extended workflows with WorkflowService', async () => {

@@ -20,14 +20,6 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-const auditLogMocks = vi.hoisted(() => ({
-  getSharedAuditLogService: vi.fn(),
-}));
-vi.mock(
-  '../../../../src/electron/handlers/migrated/privacyHandlers',
-  () => auditLogMocks
-);
-
 import { logger } from '../../../../src/utils/logger';
 import { buildConsentBackfillDeps } from '../../../../src/electron/initialization/consent-backfill-wiring';
 import {
@@ -451,46 +443,26 @@ describe('runConsentBackfill', () => {
     });
   });
 
-  // AC14 — the placement decision: the deps can only be assembled AFTER
-  // registerHandlersWithFactory, because that is what makes the shared
-  // AuditLogService reachable.
+  // AC14 — deps assemble from the host ConsentService on the Services bag
+  // (ElectronAdapter.privacy), not a second handler-local construction.
   describe('buildConsentBackfillDeps', () => {
+    const hostConsent = { id: 'host-consent' } as any;
     const services = () => ({
-      db: { isConnected: () => true },
       kgEntityService: createFakeEntityStore().entityService,
       kgSettingsService: createFakeSettings(),
+      consentService: hostConsent,
     });
 
-    it('wires the shared AuditLogService when handlers are registered', () => {
-      const auditLogService = { logEvent: vi.fn() };
-      auditLogMocks.getSharedAuditLogService.mockReturnValue(
-        () => auditLogService
-      );
-
+    it('reuses the injected host ConsentService', () => {
       const deps = buildConsentBackfillDeps(services() as any);
 
       expect(deps).not.toBeNull();
-      expect(deps!.consentService).toBeInstanceOf(ConsentService);
-      expect(auditLogMocks.getSharedAuditLogService).toHaveBeenCalled();
+      expect(deps!.consentService).toBe(hostConsent);
     });
 
-    it('warns but still builds when the audit log is unreachable', () => {
-      auditLogMocks.getSharedAuditLogService.mockImplementation(() => {
-        throw new Error('Privacy handlers must be registered first');
-      });
-
-      const deps = buildConsentBackfillDeps(services() as any);
-
-      expect(deps).not.toBeNull();
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('no AuditLogService')
-      );
-    });
-
-    it.each(['db', 'kgEntityService', 'kgSettingsService'])(
+    it.each(['kgEntityService', 'kgSettingsService', 'consentService'])(
       'returns null when %s is missing',
       (missing) => {
-        auditLogMocks.getSharedAuditLogService.mockReturnValue(() => ({}));
         const bag: Record<string, unknown> = services();
         bag[missing] = null;
 

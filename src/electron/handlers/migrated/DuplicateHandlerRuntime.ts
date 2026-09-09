@@ -122,8 +122,12 @@ export class DuplicateHandlerRuntime {
   }
 }
 
-export function handlerFailure(error: unknown, fallback: string) {
-  logger.error(fallback, error as Error);
+export function handlerFailure(
+  error: unknown,
+  fallback: string,
+  logMessage: string = fallback
+) {
+  logger.error(logMessage, error as Error);
   return {
     success: false as const,
     error: error instanceof Error ? error.message : fallback,

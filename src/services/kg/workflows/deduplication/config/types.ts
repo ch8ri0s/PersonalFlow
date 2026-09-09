@@ -5,6 +5,14 @@
  * Split from the former monolith for Phase 3 maintainability.
  * @module deduplication/config/types
  */
+
+/**
+ * Match classification thresholds
+ *
+ * Used to classify duplicate matches into categories based on confidence scores.
+ * These thresholds determine whether a match is auto-merged, flagged for review,
+ * or considered not a match.
+ */
 export interface ThresholdConfig {
   /**
    * Confidence score at or above which matches are auto-merged without review.
@@ -573,10 +581,3 @@ export interface DeduplicationConfig {
   /** Per-field survivorship engine configuration (Story 52.5, Phase A) */
   survivorship?: SurvivorshipConfig;
 }
-
-/**
- * Default deduplication configuration
- *
- * These defaults are carefully chosen based on best practices for CRM deduplication.
- * Each value is documented with its rationale.
- */

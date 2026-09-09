@@ -14,11 +14,11 @@ import type { ConsentBackfillDependencies } from './consent-backfill';
 /**
  * Assemble the dependencies from the initialized service bag.
  *
- * Prefer calling after handlers are registered so the rest of bootstrap has
- * completed, but AuditLogService is no longer required here — the injected
- * ConsentService already carries the host audit instance. Returns `null`
- * when KG/privacy services are unavailable so the caller skips rather than
- * crashing bootstrap.
+ * Ordering is independent of IPC handler registration: the only requirement
+ * is that the service bag already carries the KG and privacy services, since
+ * the injected ConsentService brings the host audit instance with it. Returns
+ * `null` when KG/privacy services are unavailable so the caller skips rather
+ * than crashing bootstrap.
  */
 export function buildConsentBackfillDeps(services: {
   kgEntityService?: unknown;

@@ -14,7 +14,7 @@ import type {
   CreateManualGroupRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 import {
-  DuplicateHandlerRuntime,
+  type DuplicateHandlerRuntime,
   handlerFailure,
 } from './DuplicateHandlerRuntime';
 
@@ -52,7 +52,11 @@ export async function handleGetDuplicateGroups(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to get duplicate groups');
+    return handlerFailure(
+      error,
+      'Failed to get duplicate groups',
+      'Error getting duplicate groups:'
+    );
   }
 }
 
@@ -77,7 +81,11 @@ export async function handleGetDuplicateGroup(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to get group details');
+    return handlerFailure(
+      error,
+      'Failed to get group details',
+      'Error getting group details:'
+    );
   }
 }
 
@@ -106,7 +114,11 @@ export async function handleCreateManualGroup(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to create manual duplicate group');
+    return handlerFailure(
+      error,
+      'Failed to create manual duplicate group',
+      'Error creating manual duplicate group:'
+    );
   }
 }
 
@@ -180,7 +192,11 @@ export async function handleGetBatchQueue(
       data: sortedGroups,
     };
   } catch (error) {
-    return handlerFailure(error, 'Failed to get batch queue');
+    return handlerFailure(
+      error,
+      'Failed to get batch queue',
+      'Error getting batch queue:'
+    );
   }
 }
 
@@ -213,7 +229,11 @@ export async function handleMarkReviewed(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to mark group as reviewed');
+    return handlerFailure(
+      error,
+      'Failed to mark group as reviewed',
+      'Error marking group as reviewed:'
+    );
   }
 }
 
@@ -245,6 +265,10 @@ export async function handleDismissGroup(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to dismiss group');
+    return handlerFailure(
+      error,
+      'Failed to dismiss group',
+      'Error dismissing group:'
+    );
   }
 }

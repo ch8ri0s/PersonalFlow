@@ -15,7 +15,7 @@ import {
   type FindDuplicatesForEntityRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 import {
-  DuplicateHandlerRuntime,
+  type DuplicateHandlerRuntime,
   handlerFailure,
 } from './DuplicateHandlerRuntime';
 
@@ -45,7 +45,6 @@ export async function handleFindAllDuplicates(
       threshold: params.options?.threshold,
       // detection_method is hardcoded — DuplicateReviewService runs the
       // rules-based pipeline regardless. The value only tags the row.
-      // Vector detection is on a separate IPC (duplicate:run-scan).
       detection_method: 'fuzzy',
       create_groups: params.options?.create_groups ?? true,
       signal: abortController.signal,
@@ -70,7 +69,11 @@ export async function handleFindAllDuplicates(
 
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to find duplicates');
+    return handlerFailure(
+      error,
+      'Failed to find duplicates',
+      'Error finding duplicates:'
+    );
   } finally {
     endDedupJob('find_all', abortController);
   }
@@ -158,7 +161,11 @@ export async function handleFindDuplicatesForEntity(
       },
     };
   } catch (error) {
-    return handlerFailure(error, 'Failed to find duplicates for entity');
+    return handlerFailure(
+      error,
+      'Failed to find duplicates for entity',
+      'Error finding duplicates for entity:'
+    );
   }
 }
 
@@ -186,7 +193,11 @@ export async function handleHistoricalSweep(
     });
     return result;
   } catch (error) {
-    return handlerFailure(error, 'Failed to run historical sweep');
+    return handlerFailure(
+      error,
+      'Failed to run historical sweep',
+      'Error running historical dedup sweep:'
+    );
   } finally {
     endDedupJob('historical_sweep', abortController);
   }

@@ -348,6 +348,8 @@ export const RunHistoricalSweepResponseSchema = z.object({
       autoMerged: z.number(),
       skippedKeepSeparate: z.number(),
       truncatedCandidates: z.number(),
+      /** PERF-02: the run stopped early at a batch boundary via cancel-scan. */
+      cancelled: z.boolean().optional(),
     })
     .optional(),
   error: z.string().optional(),
@@ -357,7 +359,8 @@ export const RunHistoricalSweepResponseSchema = z.object({
 /**
  * duplicate:cancel-scan (PERF-02)
  *
- * Abort an in-flight duplicate:find-all. No request body.
+ * Abort whichever long-running dedup jobs are in flight — duplicate:find-all
+ * and/or duplicate:run-historical-sweep. No request body.
  */
 export const CancelDuplicateScanRequestSchema = z.object({});
 

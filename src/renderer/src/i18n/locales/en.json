@@ -2237,6 +2237,8 @@
       "run": "Scan existing contacts",
       "running": "Scanning…",
       "complete": "Historical scan complete",
+      "cancelled": "Historical scan cancelled",
+      "cancel": "Cancel scan",
       "summary": "Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.",
       "failed": "The historical scan could not be completed. Please try again."
     },

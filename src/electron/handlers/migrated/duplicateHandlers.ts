@@ -5,6 +5,11 @@ import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { FieldPinRepository } from '../../../repositories/FieldPinRepository';
 import {
+  beginDedupJob,
+  endDedupJob,
+  cancelDedupJobs,
+} from './dedupJobControllers';
+import {
   FindAllDuplicatesRequestSchema,
   FindAllDuplicatesResponseSchema,
   FindDuplicatesForEntityRequestSchema,
@@ -31,12 +36,6 @@ import {
   type PinFieldRequest,
   type UnpinFieldRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
-
-/**
- * PERF-02 — in-flight find-all AbortController. Only one full scan runs at a
- * time; cancel-scan aborts it between dedup pipeline stages.
- */
-let inflightFindAll: AbortController | null = null;
 
 export function registerDuplicateHandlers(
   factory: IPCHandlerFactory,
@@ -70,8 +69,8 @@ export function registerDuplicateHandlers(
         };
       }
 
-      const abortController = new AbortController();
-      inflightFindAll = abortController;
+      // PERF-02: cancel-scan aborts this between pipeline stages.
+      const abortController = beginDedupJob('find_all');
 
       try {
         const result = await services.duplicatesFacade?.review.detectDuplicates(
@@ -118,9 +117,7 @@ export function registerDuplicateHandlers(
               : 'Failed to find duplicates',
         };
       } finally {
-        if (inflightFindAll === abortController) {
-          inflightFindAll = null;
-        }
+        endDedupJob('find_all', abortController);
       }
     },
   });
@@ -666,15 +663,21 @@ export function registerDuplicateHandlers(
         };
       }
 
+      // PERF-02: cancel-scan aborts this between batches; the idempotent
+      // sweep resumes on its next run.
+      const abortController = beginDedupJob('historical_sweep');
+
       try {
         const result =
-          await services.duplicatesFacade.detect.runHistoricalSweep(
-            params.auto_merge === undefined
-              ? undefined
-              : { autoMerge: params.auto_merge }
-          );
+          await services.duplicatesFacade.detect.runHistoricalSweep({
+            ...(params.auto_merge === undefined
+              ? {}
+              : { autoMerge: params.auto_merge }),
+            signal: abortController.signal,
+          });
         logger.info('Historical dedup sweep completed', {
           success: result.success,
+          cancelled: result.data?.cancelled ?? false,
         });
         return result;
       } catch (error) {
@@ -686,24 +689,21 @@ export function registerDuplicateHandlers(
               ? error.message
               : 'Failed to run historical sweep',
         };
+      } finally {
+        endDedupJob('historical_sweep', abortController);
       }
     },
   });
 
-  // PERF-02: cancel in-flight find-all (AbortSignal between pipeline stages)
+  // PERF-02: cancel in-flight long dedup jobs (see dedupJobControllers).
   factory.register({
     channel: 'duplicate:cancel-scan',
     schema: CancelDuplicateScanRequestSchema,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async () => {
-      const controller = inflightFindAll;
-      if (!controller) {
-        logger.info('[duplicate:cancel-scan] No in-flight find-all to cancel');
-        return { success: true, data: { cancelled: false } };
-      }
-      controller.abort();
-      logger.info('[duplicate:cancel-scan] Aborted in-flight find-all');
-      return { success: true, data: { cancelled: true } };
+      const aborted = cancelDedupJobs();
+      logger.info('[duplicate:cancel-scan]', { aborted });
+      return { success: true, data: { cancelled: aborted.length > 0 } };
     },
   });
 

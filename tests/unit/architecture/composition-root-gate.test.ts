@@ -99,6 +99,30 @@ describe('Composition Root Gate', () => {
     });
   }
 
+  /**
+   * Story 62.3 AC10 (ADR-011) — the Gmail consent gate receives
+   * `PluginContext.consentService`; neither it nor its wiring may construct
+   * one. Scoped to `src/plugins/gmail/**` deliberately rather than added to
+   * GUARDED_CONSTRUCTORS' global sweep, which would go red on arrival against
+   * the pre-existing `AppleContactsSyncService.ts` violation this story does
+   * not own.
+   */
+  it('no ConsentService construction anywhere under src/plugins/gmail', () => {
+    const gmailDir = join(SRC_DIR, 'plugins/gmail');
+    const gmailFiles = findSourceFiles(gmailDir);
+
+    // Guard against a vacuous pass if the plugin is ever moved or renamed.
+    expect(gmailFiles.length).toBeGreaterThan(0);
+
+    const violations = gmailFiles
+      .filter((file) =>
+        readFileSync(file, 'utf-8').includes('new ConsentService(')
+      )
+      .map((file) => relative(PROJECT_ROOT, file));
+
+    expect(violations).toEqual([]);
+  });
+
   it('no direct MainDatabaseService construction in handlers', () => {
     const handlerDir = join(SRC_DIR, 'electron/handlers');
     let handlerFiles: string[] = [];

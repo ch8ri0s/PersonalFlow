@@ -20,6 +20,7 @@ import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../core/types';
 import { GmailOAuthService } from './oauth/GmailOAuthService';
 import type { OAuthTokens } from './oauth/gmailOAuthTypes';
+import type { GmailConsentGate } from './gmailConsentGate';
 
 // Re-export OAuth types from the canonical source so existing importers of
 // these symbols from `GmailService` continue to resolve. The actual
@@ -51,11 +52,21 @@ export interface GmailDisconnectSuggestionRepoLike {
 export class GmailService {
   private readonly entityService: EntityService;
   private readonly oauth: GmailOAuthService;
+  private readonly consentGate: GmailConsentGate | null;
 
+  /**
+   * @param consentGate Story 62.3 — the `gmail` consent gate consulted before
+   *   any token is handed out. OPTIONAL only so the pre-62.3 test sites that
+   *   construct a bare service keep compiling; absent gate = pre-62.3
+   *   behaviour. Production wiring (`GmailPlugin.onLoad`) always passes one —
+   *   `PluginContext.consentService` is non-nullable, so there is no legitimate
+   *   path to an ungated service.
+   */
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
-    secureStorage: SecureStorage
+    secureStorage: SecureStorage,
+    consentGate?: GmailConsentGate | null
   ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailService');
@@ -63,6 +74,7 @@ export class GmailService {
       throw new Error('SettingsService is required for GmailService');
 
     this.entityService = entityService;
+    this.consentGate = consentGate ?? null;
     this.oauth = new GmailOAuthService(
       entityService,
       settingsService,
@@ -121,7 +133,30 @@ export class GmailService {
     return this.oauth.hasStoredCredentials(integration_id);
   }
 
-  getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
+  /**
+   * Story 62.3 — the consent gate runs BEFORE delegating, so a refusal costs
+   * neither a keychain read nor the refresh POST inside
+   * `GmailOAuthService.getValidAccessToken`.
+   *
+   * Known interaction, benign: that delegate also runs
+   * `reconcileMissingCredentials` when the keychain blob is gone while the
+   * Integration entity still reads `connected`. A consent-refused integration
+   * whose credentials also vanished therefore will not self-reconcile until
+   * consent is restored — the user is blocked either way, and `gmail:getStatus`
+   * stays truthful through its own `hasStoredCredentials` check.
+   */
+  async getValidAccessToken(
+    integration_id: string
+  ): Promise<ServiceResult<string>> {
+    const refusal = await this.consentGate?.();
+    if (refusal) {
+      logger.warn('Gmail access token refused by the consent gate', {
+        code: refusal.code,
+        integration_id,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.getValidAccessToken(integration_id);
   }
 
@@ -139,8 +174,10 @@ export class GmailService {
     query?: string
   ): Promise<ServiceResult<any[]>> {
     try {
-      // Get valid access token
-      const tokenResult = await this.oauth.getValidAccessToken(integration_id);
+      // Story 62.3 AC7 — the GATED public method, not `this.oauth` directly:
+      // `connector:sync` -> GmailConnector.fetchData -> getMessages was an
+      // ungated path to the Gmail API reachable from a registered IPC channel.
+      const tokenResult = await this.getValidAccessToken(integration_id);
       if (!tokenResult.success || !tokenResult.data) {
         throw new Error('Failed to get access token');
       }
@@ -181,8 +218,8 @@ export class GmailService {
    */
   async getContacts(integration_id: string): Promise<ServiceResult<any[]>> {
     try {
-      // Get valid access token
-      const tokenResult = await this.oauth.getValidAccessToken(integration_id);
+      // Story 62.3 AC7 — gated public method, same reasoning as getMessages.
+      const tokenResult = await this.getValidAccessToken(integration_id);
       if (!tokenResult.success || !tokenResult.data) {
         throw new Error('Failed to get access token');
       }

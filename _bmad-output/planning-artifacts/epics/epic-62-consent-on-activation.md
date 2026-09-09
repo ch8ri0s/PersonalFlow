@@ -60,7 +60,8 @@ Electron application.
 
 **Main-process enforcement**
 
-- FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses.
+- FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses. _Amended by Story 62.3:_ enforcement for Gmail has **three** points, not one. Besides the public token method, (a) the two in-class bypasses `getMessages` / `getContacts` were rewired onto it — they called `this.oauth.getValidAccessToken` directly and are reachable over `connector:sync` → `GmailConnector.fetchData`; and (b) the `gmail:startOAuth` IPC handler consults the same interlock before `startOAuthFlow` is reached (see FR6b).
+- FR6b _(added by Story 62.3)_: `gmail:startOAuth` is gated in the MAIN process and returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the interlock refuses, without calling `startOAuthFlow`. Neither this epic's original Story 62.3 AC list nor the design spec's Enforcement section named `startOAuth` as an enforcement point; it is required because 62.2 gates the renderer per call site, and once the token gate is strict, anyone connecting through an ungated site becomes **connected-but-blocked** with no path to recovery (the backfill has already sealed, so nothing can grandfather them). Gating the channel covers all five `kg.invoke('gmail:startOAuth')` sites in `src/renderer` and every future one, which also **moots 62.2's AC13 option** to "adopt the gate or file one issue" for `useGmailStatus.ts` and `GmailSyncPanel.tsx` — no issue needs filing. No refuse/reauth loop results: an already-consented integration passes the gate, and `handleGmailReauth` only fires on an `OAUTH_REAUTH_REQUIRED` substring match, which a consent refusal never produces.
 - FR7: Apple **read-direction** operations — engine sync run and import from Apple — consult `appleConsentGate` at call time against the `mac_contacts` consent. _Amended by Story 62.4:_ the gate's evaluation returns a three-state result — `'allow' | 'CONSENT_REQUIRED' | 'CONSENT_UNAVAILABLE'` — so Apple refusals carry the same codes as Gmail's (FR6). One entrypoint structurally cannot return a code: `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult`, so there the decision is **logged** with its code and the return stays `{ success: false }`; 62.6 must not expect to surface a consent code originating from the engine pass.
 - FR8: Gate decisions are evaluated on every call and never cached, so a revocation takes effect on the very next operation.
 - FR9: An explicit revocation (`granted === false` with a stamped `revoked_at`) refuses in both gates regardless of seal state.
@@ -517,6 +518,12 @@ So that my consent is a condition on access rather than a record of a click.
 **Then** `getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }`
 **And** no remote Gmail request is made — including via the two internal bypasses (`getMessages`/`getContacts` call `this.oauth.getValidAccessToken` directly and are reachable over `connector:sync`), which this story gates alongside the public method
 **And** _(scope correction 2026-08-25)_ Calendar is **excluded**: it never routes through `GmailService` — its own `OAuthTokenProvider` reads the same keychain blob — and cannot be gated here. Recorded in the known-open-items list rather than silently claimed
+
+**Given** the seal is present and no Consent entity exists for `gmail` (FR6b — ⚠️ epic amendment, added by Story 62.3)
+**When** the renderer invokes `gmail:startOAuth`
+**Then** the handler returns `{ success: false, code: 'CONSENT_REQUIRED' }`
+**And** `startOAuthFlow` is never called — the refusal happens in the MAIN process, so all five renderer call sites and every future one are covered by one gate
+**And** with consent granted the handler behaves exactly as before
 
 **Given** the seal is absent and no Consent entity exists for `gmail` (FR11, NFR3)
 **When** a token is requested

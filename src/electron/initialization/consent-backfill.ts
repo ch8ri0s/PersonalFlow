@@ -31,9 +31,16 @@ import type {
   IntegrationConsent,
   IntegrationType,
 } from '../../services/kg/privacy/ConsentService';
+import { CONSENT_BACKFILL_SEAL_KEY } from '../../services/kg/privacy/consentInterlock';
 
-/** Settings key: set to `true` once the backfill has completed in full. */
-export const CONSENT_BACKFILL_SEAL_KEY = 'privacy.consentBackfill.v1';
+/**
+ * Settings key: set to `true` once the backfill has completed in full.
+ *
+ * Story 62.3 moved the declaration into `consentInterlock.ts` so the Gmail and
+ * Apple gates can read the seal without a core module importing
+ * `src/electron/**`. Re-exported here for the existing importers.
+ */
+export { CONSENT_BACKFILL_SEAL_KEY };
 
 /** Settings key: consecutive failed runs, reset to 0 on success. */
 export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =

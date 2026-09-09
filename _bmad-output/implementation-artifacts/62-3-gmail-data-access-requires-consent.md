@@ -4,7 +4,7 @@ baseline_commit: e797ada786af6a1ef88d8339c649ceeec86f3801
 
 # Story 62.3: Gmail data access requires consent
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -14,7 +14,7 @@ As a privacy-conscious user,
 I want the app itself to refuse Gmail data access when consent is missing or withdrawn,
 so that my consent is a condition on access rather than a record of a click.
 
-**Epic context:** Third story of Epic 62. Story 62.1 (merged as `801de86c9`) wrote the seal this story reads and made Consent lookups discriminate. Story 62.2 (`ready-for-dev`, **not yet implemented**) writes the `user_granted` record this story gates on. This is the story that turns consent from a record into a condition — and the first one that can lock a real user out.
+**Epic context:** Third story of Epic 62. Story 62.1 (merged as `801de86c9`) wrote the seal this story reads and made Consent lookups discriminate. Story 62.2 (`21a40abed` on this branch) writes the `user_granted` record this story gates on. This is the story that turns consent from a record into a condition — and the first one that can lock a real user out.
 
 **Audience:** Main process only. No renderer, no UI, no i18n. Refusal _surfacing_ is Story 62.6; this story only has to produce the codes honestly.
 

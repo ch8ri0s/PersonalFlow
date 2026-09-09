@@ -74,6 +74,64 @@ function normalizeConsentSource(value: unknown): ConsentSource {
   return value === 'grandfathered' ? 'grandfathered' : 'user_granted';
 }
 
+/** Parse a consent date string; null when absent or unparseable. */
+function parseConsentDate(value: unknown): string | null {
+  return typeof value === 'string' && !isNaN(Date.parse(value)) ? value : null;
+}
+
+/**
+ * FR30: a non-null revoked_at that fails Date.parse must still refuse when
+ * granted is true. Nulling it would make the interlock allow — keep a sentinel.
+ */
+function normalizeRevokedAt(value: unknown, granted: boolean): string | null {
+  if (typeof value === 'string' && value.length > 0) {
+    return parseConsentDate(value) ?? 'INVALID_REVOKED_AT';
+  }
+  if (value != null && granted) return 'INVALID_REVOKED_AT';
+  return null;
+}
+
+/**
+ * Greppable marker logged when more than one live `Consent` row matches a
+ * single `integration_type` (Story 62.3 AC12, FR31).
+ */
+export const DUPLICATE_CONSENT_MARKER = 'DUPLICATE_CONSENT_RECORDS';
+
+/** Epoch millis for a stamp, or -Infinity when absent/unparseable. */
+function stampMillis(value: unknown): number {
+  if (value instanceof Date) {
+    const t = value.getTime();
+    return Number.isNaN(t) ? Number.NEGATIVE_INFINITY : t;
+  }
+  if (typeof value !== 'string') return Number.NEGATIVE_INFINITY;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+}
+
+/**
+ * How recently a Consent row was stamped: `max(revoked_at, granted_at,
+ * created_at)`. `revokeConsent` writes no `granted_at`, so a null there on a
+ * revoked row is expected rather than a defect to go fix.
+ */
+function consentRecency(entity: Entity): number {
+  return Math.max(
+    stampMillis(entity.properties?.revoked_at),
+    stampMillis(entity.properties?.granted_at),
+    stampMillis(entity.created_at)
+  );
+}
+
+/**
+ * Newest stamp wins. Ties break on `id` STRING comparison — `localeCompare`
+ * is locale-sensitive and therefore not deterministic across machines.
+ */
+function isMoreRecentlyStamped(candidate: Entity, best: Entity): boolean {
+  const candidateStamp = consentRecency(candidate);
+  const bestStamp = consentRecency(best);
+  if (candidateStamp !== bestStamp) return candidateStamp > bestStamp;
+  return candidate.id > best.id;
+}
+
 /** Consent state for a single integration */
 export interface IntegrationConsent {
   integration_type: IntegrationType;
@@ -446,38 +504,58 @@ export class ConsentService extends BaseService {
     entity: Entity,
     integrationType: IntegrationType
   ): IntegrationConsent {
-    const grantedAt = entity.properties?.granted_at;
-    const revokedAt = entity.properties?.revoked_at;
-
+    const granted = entity.properties?.granted === true;
     return {
       integration_type: entity.properties?.integration_type || integrationType,
-      granted: entity.properties?.granted === true,
+      granted,
       scopes: entity.properties?.scopes || [],
-      granted_at:
-        typeof grantedAt === 'string' && !isNaN(Date.parse(grantedAt))
-          ? grantedAt
-          : null,
-      revoked_at:
-        typeof revokedAt === 'string' && !isNaN(Date.parse(revokedAt))
-          ? revokedAt
-          : null,
+      granted_at: parseConsentDate(entity.properties?.granted_at),
+      revoked_at: normalizeRevokedAt(entity.properties?.revoked_at, granted),
       source: normalizeConsentSource(entity.properties?.source),
     };
   }
 
   /**
-   * Find existing consent entity for an integration
+   * Find the authoritative consent entity for an integration (FR31).
+   *
+   * `{ limit: 1 }` is deliberately NOT passed: with it, a duplicate condition
+   * is invisible and cannot be logged, and the single row that comes back is
+   * the newest-CREATED one under the builder's default `ORDER BY created_at
+   * DESC` — which is not the same ordering as most recently STAMPED.
+   *
+   * Only genuinely distinct live rows can produce a count > 1:
+   * `buildWhereClause` unconditionally adds `is_current = 1` and
+   * `deleted_at IS NULL`, so superseded entity versions never surface here.
    */
   private async findConsentEntity(
     integrationType: IntegrationType
   ): Promise<Entity | null> {
-    const queryResult = await this.entityService.queryEntities(
-      { type: 'Consent', properties: { integration_type: integrationType } },
-      { limit: 1 }
-    );
+    const queryResult = await this.entityService.queryEntities({
+      type: 'Consent',
+      properties: { integration_type: integrationType },
+    });
+
+    // AC5/FR25: a failed query must NOT look like "absent" (which sealed
+    // installs map to CONSENT_REQUIRED). Propagate so safeExecute returns
+    // success:false and the gate emits CONSENT_UNAVAILABLE.
+    if (queryResult?.success !== true) {
+      throw new Error(
+        `Consent query failed for ${integrationType}: ${queryResult?.error ?? 'unknown'}`
+      );
+    }
 
     const entities = extractEntitiesFromResult(queryResult);
-    return entities.length > 0 ? entities[0] : null;
+    if (entities.length === 0) return null;
+    if (entities.length === 1) return entities[0];
+
+    logger.warn(
+      `${DUPLICATE_CONSENT_MARKER}: ${entities.length} live Consent entities for ${integrationType}; using the most recently stamped one`,
+      { integration_type: integrationType, duplicate_count: entities.length }
+    );
+
+    return entities.reduce((best, candidate) =>
+      isMoreRecentlyStamped(candidate, best) ? candidate : best
+    );
   }
 
   /**

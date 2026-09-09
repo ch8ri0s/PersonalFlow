@@ -17,6 +17,10 @@ import type {
   PluginContext,
 } from '../core/types';
 import { GmailService } from './services/GmailService';
+import {
+  createGmailConsentGate,
+  type GmailConsentGate,
+} from './services/gmailConsentGate';
 import { GmailHeaderEnvelopeStream } from './GmailHeaderEnvelopeStream';
 import { GmailScanService } from './services/GmailScanService';
 import { GmailConnector } from './GmailConnector';
@@ -40,6 +44,7 @@ export class GmailPlugin
   private _gmailService: GmailService | null = null;
   private _gmailScanService: GmailScanService | null = null;
   private _connector: GmailConnector | null = null;
+  private _consentGate: GmailConsentGate | null = null;
 
   /** Exposed for activity retry (reinvokeWorkflow). Null when plugin is unloaded. */
   get scanService(): GmailScanService | null {
@@ -79,12 +84,23 @@ export class GmailPlugin
     logger.info('Gmail plugin loading...');
 
     try {
+      // Story 62.3 — compose the consent gate from host services. The gate
+      // holds no state, so ONE instance serves both the token path (via
+      // GmailService) and the `gmail:startOAuth` handler. `ctx.consentService`
+      // is non-nullable, so there is no branch here that yields an ungated
+      // GmailService.
+      this._consentGate = createGmailConsentGate({
+        consentService: ctx.consentService,
+        settingsService: ctx.settingsService,
+      });
+
       // Build GmailService and GmailScanService using PluginContext services.
       // These use `import type` only — value imports go through context.
       this._gmailService = new GmailService(
         ctx.entityService as any,
         ctx.settingsService,
-        ctx.secureStorage
+        ctx.secureStorage,
+        this._consentGate
       );
 
       this._gmailScanService = new GmailScanService(
@@ -180,6 +196,7 @@ export class GmailPlugin
       this._gmailService = null;
       this._gmailScanService = null;
       this._connector = null;
+      this._consentGate = null;
       this.registeredChannels = [];
       this.context = null;
     }
@@ -205,6 +222,7 @@ export class GmailPlugin
     this._gmailService = null;
     this._gmailScanService = null;
     this._connector = null;
+    this._consentGate = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -247,6 +265,7 @@ export class GmailPlugin
       activityRegistryService: ctx.activityRegistryService,
       db: ctx.db,
       secureStorage: ctx.secureStorage,
+      consentGate: this._consentGate,
     };
   }
 }

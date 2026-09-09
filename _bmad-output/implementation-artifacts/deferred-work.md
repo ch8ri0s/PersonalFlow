@@ -513,3 +513,20 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: Reset-to-seed still never reframes the camera, and after the Reset fix the specific interplay is visible — clearing isolation via `resetToSeedRef` restores all nodes while the camera stays framed on the old isolated neighborhood.
   evidence: `resetToSeedView` re-lays-out without a camera reframe (pre-existing, already ledgered under the 61.6b review defers: "reset-to-seed never reframes the camera"); the 61-retro-1 wrapper deliberately does not add `scheduleResetView` there because a reframe scheduled before the async re-layout completes would frame mid-layout positions. Fixing it means reframing on the re-layout's own completion callback.
   status: open
+
+## Deferred from: review of spec-62-3-gmail-data-access-requires-consent (2026-09-09)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: Calendar still reads the shared Gmail OAuth keychain blob via its own OAuthTokenProvider, so revoked gmail consent does not stop calendar sync despite DEFAULT_SCOPES.gmail including read_calendar.
+  evidence: Story 62.3 Fact 1 / Open Question 1; GoogleCalendarConnector never routes through GmailService. File before Epic 62 release.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: gmail:completeOAuth and GmailService.refreshTokens remain ungated; after revoke, tokens can still be stored/refreshed outside the AC9 status-poll exception.
+  evidence: Adversarial review 2026-09-09; AC11 only required startOAuth. Candidate follow-up before or with 62.6.
+  status: open
+
+- source*spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: getMessages/getContacts and header-stream paths still discard CONSENT*\* codes (generic throw or null) — enumerated in AC13 for Story 62.6 FR36.
+  evidence: Explicit out-of-scope for 62.3; seven callers / four failure shapes.
+  status: open

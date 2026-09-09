@@ -3,7 +3,10 @@
  * Story 6-4: Manage Consent Per Integration
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ConsentService } from '../../../../src/services/kg/privacy/ConsentService';
+import {
+  ConsentService,
+  DUPLICATE_CONSENT_MARKER,
+} from '../../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../../src/services/kg/privacy/AuditLogService';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
@@ -908,6 +911,246 @@ describe('ConsentService', () => {
       ]);
 
       expect(store.entities).toHaveLength(2);
+    });
+  });
+
+  /**
+   * Story 62.3 AC12 (FR31) — `findConsentEntity` no longer passes
+   * `{ limit: 1 }`, so duplicates become observable, get logged, and resolve by
+   * newest stamp rather than by newest creation.
+   *
+   * The fixtures below always order `created_at` OPPOSITE to the stamps, so an
+   * implementation that drops the limit but still returns `entities[0]` fails.
+   */
+  describe('findConsentEntity — duplicate Consent rows (AC12)', () => {
+    /** Rows come back in `created_at DESC` order, as the query builder emits. */
+    function returnRows(rows: any[]): void {
+      mockEntityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: rows, total: rows.length, limit: 50, offset: 0 },
+      });
+    }
+
+    const row = (
+      id: string,
+      properties: Record<string, unknown>,
+      created_at: string
+    ) => ({ id, type: 'Consent', properties, created_at });
+
+    it('drops the limit so more than one row can be observed', async () => {
+      returnRows([]);
+
+      await consentService.getConsent('gmail');
+
+      expect(mockEntityService.queryEntities).toHaveBeenCalledWith({
+        type: 'Consent',
+        properties: { integration_type: 'gmail' },
+      });
+    });
+
+    it('picks the newest granted_at even when it is the oldest-created row', async () => {
+      returnRows([
+        row(
+          'consent_newest_created',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['oldest_stamp'],
+            granted_at: '2026-01-15T00:00:00.000Z',
+          },
+          '2026-02-01T00:00:00.000Z'
+        ),
+        row(
+          'consent_newest_stamp',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['newest_stamp'],
+            granted_at: '2026-03-01T00:00:00.000Z',
+          },
+          '2026-01-01T00:00:00.000Z'
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.data!.scopes).toEqual(['newest_stamp']);
+      expect(result.data!.granted_at).toBe('2026-03-01T00:00:00.000Z');
+    });
+
+    it('coalesces a missing granted_at on a revoked row', async () => {
+      // `revokeConsent` writes `revoked_at` with NO `granted_at`, so the
+      // recency comparison legitimately sees a null there.
+      returnRows([
+        row(
+          'consent_stale_grant',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['stale'],
+            granted_at: '2026-02-01T00:00:00.000Z',
+          },
+          '2026-03-01T00:00:00.000Z'
+        ),
+        row(
+          'consent_revoked',
+          {
+            integration_type: 'gmail',
+            granted: false,
+            scopes: [],
+            revoked_at: '2026-04-01T00:00:00.000Z',
+          },
+          '2026-01-01T00:00:00.000Z'
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.data!.granted).toBe(false);
+      expect(result.data!.revoked_at).toBe('2026-04-01T00:00:00.000Z');
+    });
+
+    it('falls back to created_at when a row carries no stamp at all', async () => {
+      returnRows([
+        row(
+          'consent_unstamped_old',
+          { integration_type: 'gmail', granted: true, scopes: ['older'] },
+          '2026-01-01T00:00:00.000Z'
+        ),
+        row(
+          'consent_unstamped_new',
+          { integration_type: 'gmail', granted: true, scopes: ['newer'] },
+          '2026-05-01T00:00:00.000Z'
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.data!.scopes).toEqual(['newer']);
+    });
+
+    it('breaks an exact tie on id STRING comparison, deterministically', async () => {
+      const stamp = '2026-03-01T00:00:00.000Z';
+      returnRows([
+        row(
+          'consent_aaa',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['a'],
+            granted_at: stamp,
+          },
+          stamp
+        ),
+        row(
+          'consent_zzz',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['z'],
+            granted_at: stamp,
+          },
+          stamp
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      // Greatest id wins; `localeCompare` is locale-sensitive and would not be
+      // reproducible across machines.
+      expect(result.data!.scopes).toEqual(['z']);
+    });
+
+    it('logs the duplicate condition once, with a greppable marker and count', async () => {
+      const { logger } = await import('../../../../src/utils/logger');
+      returnRows([
+        row(
+          'consent_a',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            granted_at: '2026-01-01T00:00:00.000Z',
+          },
+          '2026-01-01T00:00:00.000Z'
+        ),
+        row(
+          'consent_b',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            granted_at: '2026-02-01T00:00:00.000Z',
+          },
+          '2026-02-01T00:00:00.000Z'
+        ),
+      ]);
+
+      await consentService.getConsent('gmail');
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(DUPLICATE_CONSENT_MARKER),
+        { integration_type: 'gmail', duplicate_count: 2 }
+      );
+    });
+
+    it('stays silent and byte-identical for the single-record case', async () => {
+      const { logger } = await import('../../../../src/utils/logger');
+      returnRows([
+        row(
+          'consent_only',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['read_emails'],
+            granted_at: '2026-02-16T00:00:00.000Z',
+            revoked_at: null,
+          },
+          '2026-02-16T00:00:00.000Z'
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.data).toMatchObject({
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['read_emails'],
+        granted_at: '2026-02-16T00:00:00.000Z',
+        revoked_at: null,
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed Consent query (AC5 — must not look like absent)', async () => {
+      mockEntityService.queryEntities.mockResolvedValue({
+        success: false,
+        error: 'db locked',
+      });
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.success).toBe(false);
+    });
+
+    it('keeps an unparseable revoked_at when granted (FR30 fail-closed)', async () => {
+      returnRows([
+        row(
+          'consent-corrupt',
+          {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['read_emails'],
+            granted_at: '2026-02-16T00:00:00.000Z',
+            revoked_at: 'not-a-date',
+          },
+          '2026-02-16T00:00:00.000Z'
+        ),
+      ]);
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.granted).toBe(true);
+      expect(result.data?.revoked_at).not.toBeNull();
     });
   });
 });

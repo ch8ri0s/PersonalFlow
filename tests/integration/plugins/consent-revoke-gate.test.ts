@@ -58,8 +58,13 @@ import { WriteBackQueueRepository } from '../../../src/plugins/apple-contacts/re
 import { AppleSyncStateRepository } from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { SettingsService } from '../../../src/services/kg/SettingsService';
-import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
+import {
+  ConsentService,
+  DUPLICATE_CONSENT_MARKER,
+} from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { createGmailConsentGate } from '../../../src/plugins/gmail/services/gmailConsentGate';
+import { logger } from '../../../src/utils/logger';
 import { MockPlatformChecker } from '../../../src/utils/PlatformChecker';
 import type { AppleContact } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import {
@@ -632,6 +637,223 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         source: 'user_granted',
         scopes: ['read_emails'],
       });
+    });
+  });
+
+  // ==================== Story 62.3 ======================================
+  //
+  // The Gmail gate over the REAL ConsentService and the REAL SettingsService.
+  // Both halves of the interlock's input — the persisted Consent row and the
+  // backfill seal — are exercised against SQLite, which is the only place the
+  // duplicate-row condition of AC12 can exist at all.
+
+  describe('Story 62.3 — the gmail consent gate over real services', () => {
+    function makeGate() {
+      return createGmailConsentGate({
+        consentService: makeConsentService(),
+        settingsService: settingsService as any,
+      });
+    }
+
+    async function seal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: true,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    it('AC3: allows while the store is unsealed and no gmail consent exists', async () => {
+      await expect(makeGate()()).resolves.toBeNull();
+    });
+
+    it('AC2: refuses with CONSENT_REQUIRED once sealed with no gmail consent', async () => {
+      await seal();
+
+      await expect(makeGate()()).resolves.toMatchObject({
+        code: 'CONSENT_REQUIRED',
+      });
+    });
+
+    it('AC8: a grant then a revocation bind on the very next call, same gate instance', async () => {
+      await seal();
+      const gate = makeGate();
+      const consentService = makeConsentService();
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(gate()).resolves.toBeNull();
+
+      await consentService.revokeConsent('gmail');
+      await expect(gate()).resolves.toMatchObject({
+        code: 'CONSENT_REQUIRED',
+      });
+
+      // Re-granting resumes on the next call — no restart, no cache to clear.
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(gate()).resolves.toBeNull();
+    });
+
+    it('AC4: revoking mac_contacts does not refuse gmail', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      await expect(makeGate()()).resolves.toBeNull();
+    });
+  });
+
+  describe('Story 62.3 AC12 — duplicate Consent rows resolve by newest stamp', () => {
+    /**
+     * `grantConsent` updates in place and so can never mint a duplicate — the
+     * fixture has to bypass ConsentService and create both entities directly.
+     *
+     * Created order is forced OPPOSITE to stamp order: the row with the newer
+     * `granted_at` is given the OLDER `created_at`, so the builder's default
+     * `ORDER BY created_at DESC` puts the WRONG row at index 0. An
+     * implementation that merely drops `limit: 1` and still returns
+     * `entities[0]` fails here, which a same-order fixture would not catch.
+     */
+    async function seedInvertedDuplicates(): Promise<{
+      newestStampId: string;
+      newestCreatedId: string;
+    }> {
+      const newestStamp = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['newest_stamp'],
+        granted_at: '2026-03-01T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      const newestCreated = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['oldest_stamp'],
+        granted_at: '2026-01-15T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      expect(newestStamp.success).toBe(true);
+      expect(newestCreated.success).toBe(true);
+
+      // Pin created_at explicitly: two creates in the same millisecond would
+      // otherwise leave `created_at DESC` undefined and the fixture toothless.
+      // The four timestamps are all distinct so no tiebreak is exercised here —
+      // `max(revoked_at, granted_at, created_at)` alone has to pick the winner:
+      //   newestStamp:  granted_at 03-01, created_at 01-01 -> 03-01  (wins)
+      //   newestCreated: granted_at 01-15, created_at 02-01 -> 02-01
+      // while `created_at DESC` ranks newestCreated first.
+      const setCreatedAt = db.prepare(
+        `UPDATE entities SET created_at = ? WHERE id = ?`
+      );
+      setCreatedAt.run('2026-01-01T00:00:00.000Z', newestStamp.data!.id);
+      setCreatedAt.run('2026-02-01T00:00:00.000Z', newestCreated.data!.id);
+
+      return {
+        newestStampId: newestStamp.data!.id,
+        newestCreatedId: newestCreated.data!.id,
+      };
+    }
+
+    it('returns the most recently STAMPED record, not the most recently created', async () => {
+      const { newestStampId, newestCreatedId } = await seedInvertedDuplicates();
+
+      // Guard against a false-positive pass: prove created_at DESC really does
+      // rank the wrong row first, so the assertion below has something to fail.
+      const ordered = db
+        .prepare(
+          `SELECT id FROM entities WHERE type = 'Consent' AND is_current = 1
+             ORDER BY created_at DESC`
+        )
+        .all() as Array<{ id: string }>;
+      expect(ordered).toHaveLength(2);
+      expect(ordered[0].id).toBe(newestCreatedId);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.success).toBe(true);
+      // Identity of the chosen record, not merely "something came back".
+      expect(consent.data!.scopes).toEqual(['newest_stamp']);
+      expect(newestStampId).not.toBe(newestCreatedId);
+    });
+
+    it('logs the duplicate condition with a greppable marker and the count', async () => {
+      await seedInvertedDuplicates();
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await makeConsentService().getConsent('gmail');
+
+      const marked = warn.mock.calls.filter((call) =>
+        String(call[0]).includes(DUPLICATE_CONSENT_MARKER)
+      );
+      expect(marked).toHaveLength(1);
+      expect(marked[0][1]).toMatchObject({
+        integration_type: 'gmail',
+        duplicate_count: 2,
+      });
+    });
+
+    it('leaves the single-record case byte-identical to today, warning included', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      await makeConsentService().grantConsent('gmail', ['read_emails']);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.data).toMatchObject({
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['read_emails'],
+        revoked_at: null,
+      });
+      expect(
+        warn.mock.calls.filter((call) =>
+          String(call[0]).includes(DUPLICATE_CONSENT_MARKER)
+        )
+      ).toHaveLength(0);
+    });
+
+    it('picks a revoked duplicate when its revoked_at is the newest stamp', async () => {
+      // `revokeConsent` writes no `granted_at`, so the recency comparison must
+      // coalesce rather than trip over the null.
+      const revoked = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: false,
+        scopes: [],
+        revoked_at: '2026-04-01T00:00:00.000Z',
+        source: 'user_granted',
+      });
+      const stale = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['stale_grant'],
+        granted_at: '2026-02-01T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      const setCreatedAt = db.prepare(
+        `UPDATE entities SET created_at = ? WHERE id = ?`
+      );
+      // Again inverted: the stale grant is the newest-CREATED row, so
+      // `entities[0]` would pick it, while the revoked row carries the newest
+      // stamp and must win.
+      setCreatedAt.run('2026-01-01T00:00:00.000Z', revoked.data!.id);
+      setCreatedAt.run('2026-03-01T00:00:00.000Z', stale.data!.id);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.data!.granted).toBe(false);
+      expect(consent.data!.revoked_at).toBe('2026-04-01T00:00:00.000Z');
+
+      // ...and the gate refuses on that record, sealed or not.
+      await expect(
+        createGmailConsentGate({
+          consentService: makeConsentService(),
+          settingsService: settingsService as any,
+        })()
+      ).resolves.toMatchObject({ code: 'CONSENT_REQUIRED' });
     });
   });
 });

@@ -161,6 +161,7 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
       gmailScanService: null as any,
       kgRelationshipService: null as any,
       activityRegistryService: null,
+      consentGate: null,
     };
 
     registerGmailHandlers(factory, mockServices);

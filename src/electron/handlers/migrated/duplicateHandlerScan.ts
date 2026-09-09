@@ -34,7 +34,7 @@ export async function handleFindAllDuplicates(
   if (!reviewAccess.ok) return reviewAccess.response;
 
   // PERF-02: cancel-scan aborts this between pipeline stages.
-  const abortController = beginDedupJob('find_all');
+  const abortController = await beginDedupJob('find_all');
 
   try {
     const result = await reviewAccess.review.detectDuplicates({
@@ -171,7 +171,7 @@ export async function handleHistoricalSweep(
 
   // PERF-02: cancel-scan aborts this between batches; the idempotent
   // sweep resumes on its next run.
-  const abortController = beginDedupJob('historical_sweep');
+  const abortController = await beginDedupJob('historical_sweep');
 
   try {
     const result = await detectAccess.detect.runHistoricalSweep({

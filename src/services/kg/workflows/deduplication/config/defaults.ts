@@ -6,6 +6,12 @@
  */
 import type { DeduplicationConfig } from './types';
 
+/**
+ * Default deduplication configuration
+ *
+ * These defaults are carefully chosen based on best practices for CRM deduplication.
+ * Each value is documented with its rationale.
+ */
 export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
   thresholds: {
     // 0.93 minimizes false positives — best practice for CRM auto-merge

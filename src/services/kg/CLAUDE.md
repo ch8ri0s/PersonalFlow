@@ -21,7 +21,7 @@ There are no colocated `*.test.ts` files next to the production sources under `w
 
 ## Canonical files (these win over any other value in the tree)
 
-- **Dedup thresholds** → `workflows/deduplication/config/DeduplicationConfig.ts` (auto-merge `0.93` / review `0.65` / no-match `0.65`). Any other threshold anywhere is a legacy default.
+- **Dedup thresholds** → `workflows/deduplication/config/defaults.ts` (`DEFAULT_DEDUP_CONFIG`: auto-merge `0.93` / review `0.65` / no-match `0.65`). `config/DeduplicationConfig.ts` is the compatibility entry point that re-exports it. Any other threshold anywhere is a legacy default.
 - **Merge semantics** → `workflows/merge/MergeOperationsService.ts` decides the stored VALUES. `workflows/deduplication/merge/GoldenRecordBuilder.ts` is a pure computation (no DB access) whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored; MergeOperationsService wins for stored values.
 - **IPC contracts** for dedup/merge → `src/contracts/dedup/` and `specs/NNN-*/contracts/*.contract.ts`.
 

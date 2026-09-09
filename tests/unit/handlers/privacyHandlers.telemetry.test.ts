@@ -34,6 +34,8 @@ vi.mock('../../../src/services/kg/SecureConfigService', () => ({
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
 
 describe('Privacy Handlers - Telemetry (Story 6-10)', () => {
   let factory: IPCHandlerFactory;
@@ -69,11 +71,29 @@ describe('Privacy Handlers - Telemetry (Story 6-10)', () => {
       }),
     };
 
+    const mockDb = {
+      isConnected: vi.fn().mockReturnValue(true),
+    };
+    // Host privacy services are injected from the composition root — the
+    // handlers throw rather than constructing their own (fail-closed).
+    const auditLogService = new AuditLogService(
+      mockDb as never,
+      mockEntityService as never
+    );
+    const consentService = new ConsentService(
+      mockDb as never,
+      mockEntityService as never,
+      auditLogService
+    );
+
     mockServices = {
-      db: {
-        isConnected: vi.fn().mockReturnValue(true),
-      },
+      db: mockDb,
       kgEntityService: mockEntityService,
+      auditLogService,
+      consentService,
+      // Deliberately null: keeps the `?? new SecureConfigService` +
+      // initialize() fallback branch in privacyHandlers covered.
+      secureConfigService: null,
       postHogAnalyticsService: {
         start: vi.fn().mockResolvedValue({ success: true, data: true }),
         stop: vi.fn(),
@@ -181,7 +201,9 @@ describe('Privacy Handlers - Telemetry (Story 6-10)', () => {
       expect(result.success).toBe(true);
       expect(result.data.categories).toBeInstanceOf(Array);
       expect(result.data.categories.length).toBeGreaterThan(0);
-      expect(result.data.notice).toBeTruthy();
+      expect(result.data.notice).toContain(
+        'No personal contact data, names, emails, or relationship information is ever collected.'
+      );
     });
   });
 });

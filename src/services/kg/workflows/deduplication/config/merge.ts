@@ -11,6 +11,12 @@ import type {
 } from './types';
 import { DEFAULT_DEDUP_CONFIG } from './defaults';
 
+/**
+ * Merges partial config with defaults
+ *
+ * @param partial - Partial configuration to merge
+ * @returns Complete configuration with defaults
+ */
 export function mergeWithDefaults(
   partial: Partial<DeduplicationConfig>
 ): DeduplicationConfig {

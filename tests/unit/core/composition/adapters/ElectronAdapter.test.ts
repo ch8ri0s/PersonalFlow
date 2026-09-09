@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Hoisted mock return values + mock fns (accessible inside vi.mock factories)
@@ -12,6 +12,8 @@ const {
   mockInitIntegrations,
   mockInitWorkflows,
   mockInitCSV,
+  constructedConsentServices,
+  constructedAuditLogServices,
 } = vi.hoisted(() => {
   const mockIntelligenceResult = {
     kgIntelligenceService: { id: 'intelligenceService' },
@@ -63,6 +65,10 @@ const {
     mockInitIntegrations: vi.fn().mockResolvedValue(mockIntegrationResult),
     mockInitWorkflows: vi.fn().mockResolvedValue(mockWorkflowResult),
     mockInitCSV: vi.fn().mockResolvedValue(mockCSVResult),
+    // Every construction is recorded so a second `new ConsentService(...)`
+    // anywhere in bootstrap() is observable, not just silently duplicated.
+    constructedConsentServices: [] as unknown[],
+    constructedAuditLogServices: [] as unknown[],
   };
 });
 
@@ -105,6 +111,13 @@ vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
   ConsentService: class MockConsentService {
     initialize = vi.fn().mockResolvedValue(undefined);
     hasConsent = vi.fn().mockResolvedValue({ success: true, data: false });
+    constructor(
+      public db: unknown,
+      public entityService: unknown,
+      public auditLogService?: unknown
+    ) {
+      constructedConsentServices.push(this);
+    }
   },
 }));
 
@@ -112,6 +125,12 @@ vi.mock('../../../../../src/services/kg/privacy/AuditLogService', () => ({
   AuditLogService: class MockAuditLogService {
     initialize = vi.fn().mockResolvedValue(undefined);
     logEvent = vi.fn().mockResolvedValue({ success: true, data: {} });
+    constructor(
+      public db: unknown,
+      public entityService: unknown
+    ) {
+      constructedAuditLogServices.push(this);
+    }
   },
 }));
 
@@ -145,7 +164,39 @@ vi.mock('../../../../../src/utils/logger', () => ({
 // Import after mocks
 // ---------------------------------------------------------------------------
 import { ElectronAdapter } from '../../../../../src/core/composition/adapters/ElectronAdapter';
+import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../../../src/services/kg/privacy/AuditLogService';
+import { SecureConfigService } from '../../../../../src/services/kg/SecureConfigService';
 import type { SharedServices } from '../../../../../src/core/composition/types';
+
+/**
+ * Constructor args the mocked privacy services retain, so identity — not mere
+ * presence — can be asserted. `initialize` is an instance field, so each
+ * construction gets its own spy.
+ */
+interface CapturedConsentService {
+  db: unknown;
+  entityService: unknown;
+  auditLogService: unknown;
+  initialize: ReturnType<typeof vi.fn>;
+}
+interface CapturedAuditLogService {
+  db: unknown;
+  entityService: unknown;
+  initialize: ReturnType<typeof vi.fn>;
+}
+/** The `dependencies` object each phase-init module was called with. */
+interface CapturedPhaseDeps {
+  consentService: unknown;
+  auditLogService?: unknown;
+  secureConfigService?: unknown;
+}
+
+function lastDepsOf(fn: typeof mockInitIntelligence): CapturedPhaseDeps {
+  const call = fn.mock.calls.at(-1);
+  if (!call) throw new Error('phase init was never called');
+  return call[1] as CapturedPhaseDeps;
+}
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -179,6 +230,13 @@ const fakeShared: SharedServices = {
 };
 
 describe('ElectronAdapter', () => {
+  beforeEach(() => {
+    // Construction ledgers are module-scoped; clear them so each test measures
+    // only its own bootstrap() call.
+    constructedConsentServices.length = 0;
+    constructedAuditLogServices.length = 0;
+  });
+
   it('returns ElectronServices with all domains populated', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
@@ -238,10 +296,54 @@ describe('ElectronAdapter', () => {
     expect(result.suggestionRepository).toBeDefined();
     expect(result.connectorAnalytics).toBeNull();
 
-    // Host privacy services — single ConsentService authority
-    expect(result.privacy.consentService).toBeDefined();
-    expect(result.privacy.auditLogService).toBeDefined();
-    expect(result.privacy.secureConfigService).toBeDefined();
+    // Host privacy services — real instances, not just non-undefined slots
+    expect(result.privacy.consentService).toBeInstanceOf(ConsentService);
+    expect(result.privacy.auditLogService).toBeInstanceOf(AuditLogService);
+    expect(result.privacy.secureConfigService).toBeInstanceOf(
+      SecureConfigService
+    );
+  });
+
+  it('constructs exactly one ConsentService/AuditLogService and threads those same instances everywhere', async () => {
+    const adapter = new ElectronAdapter();
+    const result = await adapter.bootstrap(fakeShared, {
+      notesPath: '/mock/test-notes',
+    });
+
+    // Exactly one of each is constructed for the whole bootstrap.
+    expect(constructedConsentServices).toHaveLength(1);
+    expect(constructedAuditLogServices).toHaveLength(1);
+    expect(constructedConsentServices[0]).toBe(result.privacy.consentService);
+    expect(constructedAuditLogServices[0]).toBe(result.privacy.auditLogService);
+
+    // The exposed ConsentService was built on the exposed AuditLogService.
+    const consent = result.privacy
+      .consentService as unknown as CapturedConsentService;
+    const audit = result.privacy
+      .auditLogService as unknown as CapturedAuditLogService;
+    expect(consent.db).toBe(fakeShared.infrastructure.db);
+    expect(consent.entityService).toBe(fakeShared.kgCore.entityService);
+    expect(consent.auditLogService).toBe(result.privacy.auditLogService);
+    expect(audit.db).toBe(fakeShared.infrastructure.db);
+    expect(audit.entityService).toBe(fakeShared.kgCore.entityService);
+
+    // Each is initialized exactly once — no second construct-and-initialize.
+    expect(consent.initialize).toHaveBeenCalledTimes(1);
+    expect(audit.initialize).toHaveBeenCalledTimes(1);
+
+    // Both downstream phases receive that very instance, not a fresh one.
+    expect(lastDepsOf(mockInitIntelligence).consentService).toBe(
+      result.privacy.consentService
+    );
+    expect(lastDepsOf(mockInitIntegrations).consentService).toBe(
+      result.privacy.consentService
+    );
+
+    // Story: the host AuditLogService reaches plugins through the integrations
+    // phase — it used to be resolved (and always fail) via privacy handlers.
+    expect(lastDepsOf(mockInitIntegrations).auditLogService).toBe(
+      result.privacy.auditLogService
+    );
   });
 
   it('creates extended workflows with WorkflowService', async () => {

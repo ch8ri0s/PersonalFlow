@@ -30,13 +30,13 @@ import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
 import { CalendarPlugin } from '../../plugins/calendar/index';
 import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
-import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type {
   PluginContext,
   CaptureReconciliationAccess,
 } from '../../plugins/core/types';
+import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
 import {
@@ -82,6 +82,7 @@ export async function initializeIntegrationServices(
     transactionManager: TransactionManager;
     suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
+    auditLogService: AuditLogService;
     consentService: ConsentService;
   }
 ): Promise<{
@@ -100,6 +101,7 @@ export async function initializeIntegrationServices(
     transactionManager,
     suggestionRepository,
     activityRegistryService,
+    auditLogService,
     consentService,
   } = dependencies;
 
@@ -131,18 +133,6 @@ export async function initializeIntegrationServices(
   pluginRegistry.register(new LinkedInPlugin());
   pluginRegistry.register(new AppleContactsPlugin());
   pluginRegistry.register(new CalendarPlugin());
-
-  let auditLogService:
-    | import('../../services/kg/privacy/AuditLogService').AuditLogService
-    | null = null;
-  try {
-    const getAuditLog = getSharedAuditLogService();
-    auditLogService = getAuditLog();
-  } catch {
-    // Privacy handlers not yet registered or AuditLogService not yet initialized —
-    // plugins will receive null auditLogService. This is expected when
-    // initializeIntegrationServices runs before registerHandlersWithFactory.
-  }
 
   await pluginRegistry.loadAll((pluginName) =>
     buildElectronContext(pluginName, {
@@ -226,9 +216,7 @@ function buildElectronContext(
     transactionManager: TransactionManager;
     suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
-    auditLogService:
-      | import('../../services/kg/privacy/AuditLogService').AuditLogService
-      | null;
+    auditLogService: AuditLogService;
     consentService: ConsentService;
     db: IDatabaseAccess;
     pluginRegistry: PluginRegistry;

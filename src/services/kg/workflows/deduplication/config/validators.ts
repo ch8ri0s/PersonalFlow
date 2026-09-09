@@ -159,10 +159,3 @@ export function validateFellegiSunterEmbedding(
 
   return errors;
 }
-
-/**
- * Merges partial config with defaults
- *
- * @param partial - Partial configuration to merge
- * @returns Complete configuration with defaults
- */

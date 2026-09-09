@@ -196,37 +196,38 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const beforeBlocking = this.beginStage(ctx, 'blocking');
     if (beforeBlocking) return beforeBlocking;
 
-    const blockingResult = runBlocking(
-      this.deps,
-      hashMatchResult.remainingEntities,
-      ctx.entities.length,
-      ctx.config,
-      ctx.emitStageEvent
-    );
+    const blockingResult = runBlocking({
+      deps: this.deps,
+      entitiesForBlocking: hashMatchResult.remainingEntities,
+      totalEntityCount: ctx.entities.length,
+      mergedConfig: ctx.config,
+      emitStageEvent: ctx.emitStageEvent,
+    });
     if (!blockingResult.success) return blockingResult.error;
 
     const beforeComparison = this.beginStage(ctx, 'comparison');
     if (beforeComparison) return beforeComparison;
 
-    const compResult = await runComparison(
-      this.deps,
-      blockingResult.candidatePairs,
-      ctx.entityType,
-      ctx.emitStageEvent,
-      (compared, total) => ctx.reportProgress('comparison', compared, total)
-    );
+    const compResult = await runComparison({
+      deps: this.deps,
+      candidatePairs: blockingResult.candidatePairs,
+      entityType: ctx.entityType,
+      emitStageEvent: ctx.emitStageEvent,
+      onProgress: (compared, total) =>
+        ctx.reportProgress('comparison', compared, total),
+    });
     if (!compResult.success) return compResult.error;
 
     const beforeMatching = this.beginStage(ctx, 'matching');
     if (beforeMatching) return beforeMatching;
 
-    const matchResult = runMatching(
-      this.deps,
-      compResult.comparisons,
-      ctx.entityType,
-      ctx.config.threshold,
-      ctx.emitStageEvent
-    );
+    const matchResult = runMatching({
+      deps: this.deps,
+      comparisons: compResult.comparisons,
+      entityType: ctx.entityType,
+      threshold: ctx.config.threshold,
+      emitStageEvent: ctx.emitStageEvent,
+    });
     if (!matchResult.success) return matchResult.error;
 
     const beforeClustering = this.beginStage(ctx, 'clustering');

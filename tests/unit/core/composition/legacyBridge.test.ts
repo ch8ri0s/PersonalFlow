@@ -1,5 +1,30 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// Constructor spies: the bridge must build RelationshipInferenceService with
+// the HOST audit instance (electron.privacy.auditLogService) and must never
+// construct an AuditLogService of its own.
+const relationshipInferenceCtor = vi.hoisted(() => vi.fn());
+const auditLogServiceCtor = vi.hoisted(() => vi.fn());
+
+vi.mock(
+  '../../../../src/services/kg/relationship/RelationshipInferenceService',
+  () => ({
+    RelationshipInferenceService: class MockRelationshipInferenceService {
+      constructor(deps: unknown) {
+        relationshipInferenceCtor(deps);
+      }
+    },
+  })
+);
+
+vi.mock('../../../../src/services/kg/privacy/AuditLogService', () => ({
+  AuditLogService: class MockAuditLogService {
+    constructor(...args: unknown[]) {
+      auditLogServiceCtor(...args);
+    }
+  },
+}));
 
 import { toLegacyServices } from '../../../../src/core/composition/legacyBridge';
 import type { ElectronServices } from '../../../../src/core/composition/types';
@@ -286,6 +311,37 @@ describe('toLegacyServices', () => {
 
     it('maps suggestionRepository', () => {
       expect(legacy.suggestionRepository).toBe(mockSuggestionRepository);
+    });
+  });
+
+  describe('constructs RelationshipInferenceService with the host audit trail', () => {
+    // The global setup clears mocks before every test, so the constructor
+    // calls must be produced inside the test rather than read off the
+    // module-level `legacy` bag built at collection time.
+    it('passes the host auditLogService instance as auditService', () => {
+      toLegacyServices(mockElectronServices);
+
+      expect(relationshipInferenceCtor).toHaveBeenCalledTimes(1);
+
+      const deps = relationshipInferenceCtor.mock.calls[0][0] as {
+        relationshipService: unknown;
+        entityService: unknown;
+        suggestionRepo: unknown;
+        auditService: unknown;
+      };
+
+      // Identity, not shape: inference writes must land on the same audit
+      // instance the privacy handlers use (no freshly constructed one).
+      expect(deps.auditService).toBe(mockAuditLogService);
+      expect(deps.relationshipService).toBe(mockRelationshipService);
+      expect(deps.entityService).toBe(mockEntityService);
+      expect(deps.suggestionRepo).toBe(mockSuggestionRepository);
+    });
+
+    it('never constructs its own AuditLogService', () => {
+      toLegacyServices(mockElectronServices);
+
+      expect(auditLogServiceCtor).not.toHaveBeenCalled();
     });
   });
 

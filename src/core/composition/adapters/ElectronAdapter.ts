@@ -127,6 +127,11 @@ export class ElectronAdapter {
       transactionManager,
       suggestionRepository,
       activityRegistryService,
+      // Host AuditLogService reaches PluginContext directly. Resolving it via
+      // getSharedAuditLogService() used to throw here — privacy handlers are
+      // registered only after initializeServices() completes — so plugin audit
+      // writes silently no-op'd on a null service.
+      auditLogService,
       consentService,
     });
 

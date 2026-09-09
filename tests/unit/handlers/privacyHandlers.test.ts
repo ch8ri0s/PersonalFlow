@@ -29,6 +29,10 @@ describe('Privacy IPC Handlers', () => {
   let mockFactory: any;
   let mockServices: Services;
   let registeredHandlers: Map<string, any>;
+  // The exact instances injected on the services bag — assertions target these
+  // so a regression to a handler-local `new ConsentService(...)` fails loudly.
+  let injectedConsentService: ConsentService;
+  let injectedAuditLogService: AuditLogService;
 
   beforeEach(() => {
     ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
@@ -59,6 +63,9 @@ describe('Privacy IPC Handlers', () => {
       kgEntityService as never,
       auditLogService
     );
+
+    injectedConsentService = consentService;
+    injectedAuditLogService = auditLogService;
 
     mockServices = {
       db,
@@ -118,7 +125,8 @@ describe('Privacy IPC Handlers', () => {
       expect(result.data).toHaveLength(6);
     });
 
-    it('should call grantConsent on grantConsent handler', async () => {
+    it('should call grantConsent on the INJECTED ConsentService instance', async () => {
+      const grantSpy = vi.spyOn(injectedConsentService, 'grantConsent');
       const handler = registeredHandlers.get('kg:privacy:grantConsent');
 
       const result = await handler.handler({
@@ -128,9 +136,17 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(true);
+      // Pins the instance, not just the derived value: a handler-local
+      // `new ConsentService(...)` would leave this spy uncalled.
+      expect(grantSpy).toHaveBeenCalledWith(
+        'gmail',
+        ['read_emails'],
+        undefined
+      );
     });
 
-    it('should call revokeConsent on revokeConsent handler', async () => {
+    it('should call revokeConsent on the INJECTED ConsentService instance', async () => {
+      const revokeSpy = vi.spyOn(injectedConsentService, 'revokeConsent');
       const handler = registeredHandlers.get('kg:privacy:revokeConsent');
 
       const result = await handler.handler({
@@ -139,6 +155,7 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(false);
+      expect(revokeSpy).toHaveBeenCalledWith('gmail');
     });
 
     it('should call getConsent on getConsent handler', async () => {
@@ -172,6 +189,36 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(false);
+    });
+  });
+
+  describe('Host privacy services are required (fail-closed)', () => {
+    it('throws when consentService is not injected', async () => {
+      const { factory, registeredHandlers: handlers } = makeMockFactory();
+      registerPrivacyHandlers(factory, {
+        ...mockServices,
+        consentService: null,
+      } as any);
+
+      const handler = handlers.get('kg:privacy:getConsents');
+
+      await expect(handler!.handler({})).rejects.toThrow(
+        'ConsentService not available: must be injected from composition root'
+      );
+    });
+
+    it('throws when auditLogService is not injected', async () => {
+      const { factory, registeredHandlers: handlers } = makeMockFactory();
+      registerPrivacyHandlers(factory, {
+        ...mockServices,
+        auditLogService: null,
+      } as any);
+
+      const handler = handlers.get('kg:privacy:getAuditLog');
+
+      await expect(handler!.handler({})).rejects.toThrow(
+        'AuditLogService not available: must be injected from composition root'
+      );
     });
   });
 
@@ -242,6 +289,7 @@ describe('Privacy IPC Handlers', () => {
 
   describe('Audit Log Handlers (Story 6-6)', () => {
     it('should return audit log entries on getAuditLog handler', async () => {
+      const getAuditLogSpy = vi.spyOn(injectedAuditLogService, 'getAuditLog');
       const handler = registeredHandlers.get('kg:privacy:getAuditLog');
 
       // Mock entity service for audit log queries
@@ -260,6 +308,8 @@ describe('Privacy IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.entries).toEqual([]);
       expect(result.data.total).toBe(0);
+      // Pins the injected AuditLogService instance (no handler-local `new`).
+      expect(getAuditLogSpy).toHaveBeenCalledWith(undefined, undefined);
     });
 
     it('should pass filters to getAuditLog handler', async () => {

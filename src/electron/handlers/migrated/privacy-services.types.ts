@@ -26,18 +26,23 @@ import type { SecureConfigService } from '../../../services/kg/SecureConfigServi
 
 export interface PrivacyHandlerServices {
   /**
-   * Host ConsentService from ElectronAdapter.privacy — required.
-   * Handlers must not construct a second instance.
+   * Host ConsentService from ElectronAdapter.privacy — REQUIRED. Handlers must
+   * not construct a second instance: when this is null every consent handler
+   * throws `ConsentService not available: must be injected from composition
+   * root`. Typed `| null` only because the legacy `Services` bag allows it.
    */
   consentService: ConsentService | null;
   /**
-   * Host AuditLogService from ElectronAdapter.privacy — required for audit
-   * IPC and shared getters used by settings/export/AI provider handlers.
+   * Host AuditLogService from ElectronAdapter.privacy — REQUIRED. Backs the
+   * audit IPC handlers, the shared getters used by settings/export/AI provider
+   * handlers, and TelemetryService construction. When null, those paths throw
+   * `AuditLogService not available: must be injected from composition root`.
    */
   auditLogService: AuditLogService | null;
   /**
-   * Host SecureConfigService — preferred for TelemetryService construction.
-   * When null (unit tests), TelemetryService builds a local SecureConfigService.
+   * Host SecureConfigService — the one OPTIONAL privacy service. When null
+   * (unit tests), the handler constructs and initializes a local
+   * SecureConfigService from `db` for TelemetryService.
    */
   secureConfigService: SecureConfigService | null;
   /** Raw database access — used when lazily constructing TelemetryService. */

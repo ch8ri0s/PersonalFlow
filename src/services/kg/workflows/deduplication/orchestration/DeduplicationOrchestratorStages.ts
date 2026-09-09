@@ -141,12 +141,16 @@ export function runHashMatching(
   return { hashMatchResult, hashMatchingTime };
 }
 
+export interface RunBlockingOptions {
+  deps: OrchestratorDependencies;
+  entitiesForBlocking: NormalizedEntityWithDedupeKeys[];
+  totalEntityCount: number;
+  mergedConfig: ResolvedDeduplicationConfig;
+  emitStageEvent: (e: PipelineStageEvent) => void;
+}
+
 export function runBlocking(
-  deps: OrchestratorDependencies,
-  entitiesForBlocking: NormalizedEntityWithDedupeKeys[],
-  totalEntityCount: number,
-  mergedConfig: ResolvedDeduplicationConfig,
-  emitStageEvent: (e: PipelineStageEvent) => void
+  options: RunBlockingOptions
 ):
   | {
       success: true;
@@ -158,6 +162,13 @@ export function runBlocking(
       droppedPairs: number;
     }
   | StageError {
+  const {
+    deps,
+    entitiesForBlocking,
+    totalEntityCount,
+    mergedConfig,
+    emitStageEvent,
+  } = options;
   emitStageEvent({
     stage: 'blocking',
     status: 'started',
@@ -256,16 +267,22 @@ export function runBlocking(
   };
 }
 
+export interface RunComparisonOptions {
+  deps: OrchestratorDependencies;
+  candidatePairs: Array<[NormalizedEntity, NormalizedEntity]>;
+  entityType: EntityType;
+  emitStageEvent: (e: PipelineStageEvent) => void;
+  onProgress: (compared: number, total: number) => void;
+}
+
 export async function runComparison(
-  deps: OrchestratorDependencies,
-  candidatePairs: Array<[NormalizedEntity, NormalizedEntity]>,
-  entityType: EntityType,
-  emitStageEvent: (e: PipelineStageEvent) => void,
-  onProgress: (compared: number, total: number) => void
+  options: RunComparisonOptions
 ): Promise<
   | { success: true; comparisons: ComparisonResult[]; comparisonTime: number }
   | StageError
 > {
+  const { deps, candidatePairs, entityType, emitStageEvent, onProgress } =
+    options;
   emitStageEvent({
     stage: 'comparison',
     status: 'started',
@@ -302,12 +319,16 @@ export async function runComparison(
   };
 }
 
+export interface RunMatchingOptions {
+  deps: OrchestratorDependencies;
+  comparisons: ComparisonResult[];
+  entityType: EntityType;
+  threshold: number;
+  emitStageEvent: (e: PipelineStageEvent) => void;
+}
+
 export function runMatching(
-  deps: OrchestratorDependencies,
-  comparisons: ComparisonResult[],
-  entityType: EntityType,
-  threshold: number,
-  emitStageEvent: (e: PipelineStageEvent) => void
+  options: RunMatchingOptions
 ):
   | {
       success: true;
@@ -316,6 +337,8 @@ export function runMatching(
       matchingTime: number;
     }
   | StageError {
+  const { deps, comparisons, entityType, threshold, emitStageEvent } =
+    options;
   emitStageEvent({
     stage: 'matching',
     status: 'started',

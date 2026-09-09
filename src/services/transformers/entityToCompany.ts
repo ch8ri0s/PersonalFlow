@@ -5,6 +5,7 @@
  */
 
 import type { Entity } from '../../types/kg/entity.types';
+import { parseEntityProperties } from './parseEntityProperties';
 
 // Define minimal types needed for transformation
 interface DatabaseService {
@@ -40,25 +41,13 @@ interface Company {
  * Transform a Company entity into a frontend Company object
  * Backend uses snake_case, frontend uses camelCase
  */
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- large camelCase projection surface
 export async function transformEntityToCompany(
   entity: Entity,
   db: DatabaseService,
   preloadedContactCount?: number
 ): Promise<Company> {
-  // Parse properties if it's a JSON string (EntityService returns string, not object)
-  let properties: any = {};
-  if (typeof entity.properties === 'string') {
-    try {
-      properties = JSON.parse(entity.properties);
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to parse entity properties:', error);
-      properties = {};
-    }
-  } else {
-    properties = (entity.properties as any) || {};
-  }
+  const properties = parseEntityProperties(entity.properties);
 
   // Use preloaded count if available, otherwise fetch individually
   const contactCount =

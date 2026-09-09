@@ -9,6 +9,8 @@
 // Core functionality hooks
 export { useContactEnhancement } from './useContactEnhancement';
 export { useDuplicateDetection } from './useDuplicateDetection';
+export { useDuplicateScanProgress } from './useDuplicateScanProgress';
+export type { DuplicateScanProgress } from './useDuplicateScanProgress';
 export { useGmailSuggestions } from './useGmailSuggestions';
 export { useGmailStatus } from './useGmailStatus';
 export { useBulkAdd } from './useBulkAdd';

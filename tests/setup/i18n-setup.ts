@@ -162,6 +162,9 @@ i18n.use(initReactI18next).init({
         intelligence: {
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
         },
         linkedinTab: {
           tabLabel: 'LinkedIn',

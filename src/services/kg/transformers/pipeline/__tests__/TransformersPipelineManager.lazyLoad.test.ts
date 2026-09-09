@@ -33,6 +33,20 @@ const downIsolated: IsolatedInferenceClient = {
   warmupText: vi.fn(),
 };
 
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: unknown) => void;
+} {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 describe('TransformersPipelineManager lazy model loading', () => {
   beforeEach(async () => {
     const hf = await import('@huggingface/transformers');
@@ -88,5 +102,61 @@ describe('TransformersPipelineManager lazy model loading', () => {
       BASE_CONFIG.textModel,
       expect.objectContaining({ dtype: 'q4' })
     );
+  });
+
+  it('coalesces concurrent first use into one pipeline per model', async () => {
+    const hf = await import('@huggingface/transformers');
+    const embeddingLoad = deferred<ReturnType<typeof vi.fn>>();
+    const textLoad = deferred<ReturnType<typeof vi.fn>>();
+    const embedFn = vi.fn().mockResolvedValue({ data: new Float32Array([1]) });
+    const genFn = vi.fn().mockResolvedValue([{ generated_text: 'ok' }]);
+    (hf.pipeline as unknown as ReturnType<typeof vi.fn>).mockImplementation(
+      (task: string) =>
+        task === 'feature-extraction' ? embeddingLoad.promise : textLoad.promise
+    );
+    const manager = new TransformersPipelineManager(BASE_CONFIG, downIsolated);
+
+    const embeddingOne = manager.getEmbeddingPipeline();
+    const embeddingTwo = manager.getEmbeddingPipeline();
+    await vi.waitFor(() => expect(hf.pipeline).toHaveBeenCalledTimes(1));
+    embeddingLoad.resolve(embedFn);
+    const embeddingPipelines = await Promise.all([embeddingOne, embeddingTwo]);
+    expect(embeddingPipelines).toEqual([embedFn, embedFn]);
+
+    const textOne = manager.getTextGenerationPipeline();
+    const downloadProgress = vi.fn();
+    const textDownload = manager.downloadTextModel(downloadProgress);
+    await vi.waitFor(() => expect(hf.pipeline).toHaveBeenCalledTimes(2));
+    textLoad.resolve(genFn);
+    const [textPipeline, downloadResult] = await Promise.all([
+      textOne,
+      textDownload,
+    ]);
+
+    expect(textPipeline).toBe(genFn);
+    expect(downloadResult).toEqual({
+      success: true,
+      data: { modelId: BASE_CONFIG.textModel },
+    });
+    expect(downloadProgress).toHaveBeenCalledWith({ status: 'ready' });
+    expect(hf.pipeline).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries pipeline initialization after a shared load fails', async () => {
+    const hf = await import('@huggingface/transformers');
+    const embedFn = vi.fn().mockResolvedValue({ data: new Float32Array([1]) });
+    (hf.pipeline as unknown as ReturnType<typeof vi.fn>)
+      .mockRejectedValueOnce(new Error('model load failed'))
+      .mockResolvedValueOnce(embedFn);
+    const manager = new TransformersPipelineManager(BASE_CONFIG, downIsolated);
+
+    const first = manager.getEmbeddingPipeline();
+    const second = manager.getEmbeddingPipeline();
+    await expect(Promise.all([first, second])).rejects.toThrow(
+      'model load failed'
+    );
+
+    await expect(manager.getEmbeddingPipeline()).resolves.toBe(embedFn);
+    expect(hf.pipeline).toHaveBeenCalledTimes(2);
   });
 });

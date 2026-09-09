@@ -14,11 +14,21 @@
 
 import { describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { Database } from 'better-sqlite3';
+import { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import {
-  EntityService,
-  ContactListItem,
-  ContactListOptions,
-} from '../../src/services/kg/EntityServiceFacade';
+  EntityCRUDFacade,
+  EntityCreateService,
+  EntityReadService,
+  EntityUpdateService,
+  EntityLifecycleService,
+} from '../../src/services/kg/crud';
+import { EntityBatchService } from '../../src/services/kg/batch/EntityBatchService';
+import { EntityQueryBuilder } from '../../src/services/kg/query/EntityQueryBuilder';
+import { EntityCacheService } from '../../src/services/kg/cache/EntityCacheService';
+import { ContactListService } from '../../src/services/kg/contacts/ContactListService';
+import { EntityValidationService } from '../../src/services/kg/validation/EntityValidationService';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
+import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import { DatabaseService } from '../../src/types/services';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -146,7 +156,50 @@ beforeEach(async () => {
 
   // Initialize services
   dbService = new MockDatabaseService(db);
-  entityService = new EntityService(dbService);
+
+  const entityValidation = new EntityValidationService(dbService);
+  const entityCache = new EntityCacheService(dbService);
+  const transactionManager = new TransactionManager(dbService);
+
+  const entityCreate = new EntityCreateService(
+    dbService,
+    entityValidation,
+    entityCache
+  );
+  const entityRead = new EntityReadService(dbService, entityCache);
+  const entityUpdate = new EntityUpdateService(
+    dbService,
+    entityValidation,
+    transactionManager,
+    entityCache
+  );
+  const entityLifecycle = new EntityLifecycleService(
+    dbService,
+    transactionManager,
+    entityCache
+  );
+  const entityCRUD = new EntityCRUDFacade(
+    dbService,
+    entityCreate,
+    entityRead,
+    entityUpdate,
+    entityLifecycle
+  );
+  const entityBatch = new EntityBatchService(dbService);
+  const entityQuery = new EntityQueryBuilder(dbService);
+  const contactList = new ContactListService(dbService);
+
+  entityService = new EntityService(
+    dbService,
+    entityCRUD,
+    entityBatch,
+    entityQuery,
+    entityCache,
+    contactList,
+    entityValidation,
+    { entityRepository: new EntityRepository(dbService) }
+  );
+  await entityService.initialize();
 });
 
 afterEach(() => {

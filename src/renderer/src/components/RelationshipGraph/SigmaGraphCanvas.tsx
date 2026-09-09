@@ -508,7 +508,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderer,
       halosRef,
       dashCanvasRef,
-      containerRef,
       filterOptionsRef,
     });
 

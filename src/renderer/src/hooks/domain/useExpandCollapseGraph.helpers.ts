@@ -591,9 +591,19 @@ export function runForceLayoutOnVisibleNodes(
     settings: buildForceAtlas2Settings(sub.order, mode),
   });
 
-  sub.forEachNode((id, attrs) => {
-    graph.setNodeAttribute(id, 'x', attrs.x);
-    graph.setNodeAttribute(id, 'y', attrs.y);
+  copyPositions(sub, graph);
+}
+
+/**
+ * Copy `x`/`y` from the layout subgraph back onto the rendered graph.
+ *
+ * PERF-01: one `mergeNodeAttributes` per node, not a `setNodeAttribute` per
+ * coordinate. Sigma re-runs the node reducer on every `nodeAttributesUpdated`
+ * event, so the two-write form doubled reducer work on every layout frame.
+ */
+function copyPositions(from: MultiGraph, to: MultiGraph): void {
+  from.forEachNode((id, attrs) => {
+    to.mergeNodeAttributes(id, { x: attrs.x, y: attrs.y });
   });
 }
 
@@ -638,12 +648,7 @@ export function runForceLayoutOnVisibleNodesChunked(
   let cancelled = false;
   let rafId: number | null = null;
 
-  const copyPositionsBack = () => {
-    sub.forEachNode((id, attrs) => {
-      graph.setNodeAttribute(id, 'x', attrs.x);
-      graph.setNodeAttribute(id, 'y', attrs.y);
-    });
-  };
+  const copyPositionsBack = () => copyPositions(sub, graph);
 
   const step = () => {
     if (cancelled) return;

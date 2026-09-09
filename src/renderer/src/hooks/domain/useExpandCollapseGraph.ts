@@ -515,8 +515,8 @@ export function useExpandCollapseGraph({
         cacheable: cacheableRef.current,
         mode,
         signature: seedSignature,
-        onFrame: () => {
-          // Keep the canvas live while layout is still settling.
+        // PERF-01: once, not per frame — see `runSeedLayoutForMode`.
+        onLayoutStart: () => {
           if (!cancelled) syncMirror();
         },
         onSettled: finishSeedPopulation,

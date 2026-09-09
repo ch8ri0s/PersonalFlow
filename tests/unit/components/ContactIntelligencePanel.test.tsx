@@ -39,6 +39,7 @@ vi.mock(
     useContactEnhancement: vi.fn(),
     useGmailSuggestions: vi.fn(),
     useDuplicateDetection: vi.fn(),
+    useDuplicateScanProgress: vi.fn(() => null),
     useContactModalState: vi.fn(),
     useContactIntelligenceAnalytics: vi.fn(),
     useContactNameParsing: vi.fn(),

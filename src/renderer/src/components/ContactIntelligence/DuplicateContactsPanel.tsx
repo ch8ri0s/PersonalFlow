@@ -23,8 +23,10 @@ import {
   AvatarFallback,
   Alert,
   AlertDescription,
+  Progress,
 } from '../../ui';
 import type { DuplicateContact } from './types';
+import type { DuplicateScanProgress } from './hooks/useDuplicateScanProgress';
 import { useTranslation } from '../../hooks';
 
 interface DuplicateContactsPanelProps {
@@ -33,6 +35,8 @@ interface DuplicateContactsPanelProps {
   isScanning: boolean;
   mergeInProgress: string | null;
   scannedContactsCount: number | null;
+  /** PERF-02: determinate progress for an in-flight scan; null until the first tick. */
+  scanProgress?: DuplicateScanProgress | null;
   error: string | null;
   onLoadDuplicates: () => Promise<void>;
   onCancelScan?: () => Promise<void>;
@@ -46,6 +50,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
   isScanning,
   mergeInProgress,
   scannedContactsCount,
+  scanProgress = null,
   error,
   onLoadDuplicates,
   onCancelScan,
@@ -159,7 +164,7 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
             className="flex items-center justify-center py-8"
             data-testid="intelligence-duplicates-panel-scanning"
           >
-            <div className="text-center">
+            <div className="text-center w-full max-w-sm">
               <Search className="h-8 w-8 animate-pulse mx-auto mb-2" />
               <p className="text-sm text-muted-foreground">
                 {tIntelligence('scanningForDuplicates')}
@@ -174,6 +179,30 @@ const DuplicateContactsPanel: React.FC<DuplicateContactsPanelProps> = ({
                   </span>
                 )}
               </p>
+              {scanProgress && (
+                <div
+                  className="mt-3"
+                  data-testid="intelligence-duplicates-panel-scan-progress"
+                >
+                  <Progress
+                    value={scanProgress.percent}
+                    aria-label={tIntelligence('scanProgressLabel')}
+                  />
+                  <p
+                    className="mt-1 text-xs text-muted-foreground"
+                    data-testid="intelligence-duplicates-panel-scan-progress-status"
+                  >
+                    {scanProgress.stage
+                      ? tIntelligence('scanProgressStatusWithStage', {
+                          percent: scanProgress.percent,
+                          stage: scanProgress.stage,
+                        })
+                      : tIntelligence('scanProgressStatus', {
+                          percent: scanProgress.percent,
+                        })}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         )}

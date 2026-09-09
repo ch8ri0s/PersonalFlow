@@ -958,6 +958,32 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       }
       querySpy.mockRestore();
     });
+
+    it('searchEntities hydrates the embedding only when the caller opts in', async () => {
+      const embedding = Buffer.from(new Float32Array([0.1, 0.2, 0.3]).buffer);
+      db.prepare('UPDATE entities SET embedding = ? WHERE type = ?').run(
+        embedding,
+        'Contact'
+      );
+
+      const defaulted = await facade.searchEntities({ type: 'Contact' });
+      expect(defaulted.success).toBe(true);
+      expect(defaulted.data!.length).toBe(3);
+      for (const entity of defaulted.data!) {
+        expect('embedding' in entity).toBe(false);
+      }
+
+      const optedIn = await facade.searchEntities(
+        { type: 'Contact' },
+        { include_embedding: true }
+      );
+      expect(optedIn.success).toBe(true);
+      expect(optedIn.data!.length).toBe(3);
+      for (const entity of optedIn.data!) {
+        expect(Buffer.isBuffer(entity.embedding)).toBe(true);
+        expect((entity.embedding as Buffer).byteLength).toBe(12);
+      }
+    });
   });
 
   // ==================== BATCH OPERATIONS ====================

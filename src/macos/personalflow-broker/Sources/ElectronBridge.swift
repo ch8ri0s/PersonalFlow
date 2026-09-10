@@ -276,14 +276,14 @@ public final class OpenApplicationWakeup: ElectronWakeup {
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
-        var opened = false
-        let semaphore = DispatchSemaphore(value: 0)
         NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
-            opened = error == nil
-            semaphore.signal()
+            if error != nil {
+                BrokerLogger.shared.warning(
+                    "NSWorkspace.openApplication failed for \(bundleIdentifier): \(String(describing: error))"
+                )
+            }
         }
-        _ = semaphore.wait(timeout: .now() + 5)
-        return opened
+        return true
     }
 
     private static func launchViaOpen(bundleIdentifier: String) -> Bool {

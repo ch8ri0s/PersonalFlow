@@ -6,7 +6,7 @@ status: 'done'
 review_loop_iteration: 1
 followup_review_recommended: true
 baseline_revision: '63193fae1b8d5b5eb4cf13fcc8347f7ab1d4e34f'
-final_revision: pending-commit
+final_revision: '3da87031f255372bf081fc5dccdb67aebf011a85'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-62-context.md'

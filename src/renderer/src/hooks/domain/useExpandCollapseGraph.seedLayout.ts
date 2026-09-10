@@ -30,21 +30,36 @@ import {
  * (Tags / Contacts / Companies); with Companies out of the tag topology its
  * premise is gone, and a re-runnable layered layout contradicts both the
  * position cache and Story 61.3's frozen-position camera.
+ *
+ * `onLayoutStart` fires ONCE, on the first layout frame — not per frame
+ * (PERF-01). The hook used it to `syncMirror` every frame, which walks every
+ * node and edge, re-renders the graph host and forces a full Sigma refresh
+ * on each of the ~10–20 frames a seed layout takes. Mid-layout only positions
+ * change, and Sigma repaints those from graph attribute events on its own; the
+ * one early publish is kept so the declutter summary and counts land before
+ * the layout converges.
  */
 export function runSeedLayoutForMode(
   graph: MultiGraph,
   options: {
     mode: GraphNodeMode;
-    onFrame: () => void;
+    onLayoutStart?: () => void;
     onSettled: () => void;
   }
 ): { cancel: () => void } | null {
-  const { mode, onFrame, onSettled } = options;
+  const { mode, onLayoutStart, onSettled } = options;
 
   if (graph.size === 0) {
     onSettled();
     return null;
   }
+
+  let started = false;
+  const onFrame = () => {
+    if (started) return;
+    started = true;
+    onLayoutStart?.();
+  };
 
   // Chunked across animation frames (Story 61.1, AC7) — visible-nodes-only,
   // but spread over frames so the canvas paints seeded positions first
@@ -89,11 +104,13 @@ export function layoutOrRestoreSeedPositions(
     cacheable: boolean;
     mode: GraphNodeMode;
     signature: string;
-    onFrame: () => void;
+    /** Fires once on the first layout frame; never fires on a cache restore. */
+    onLayoutStart?: () => void;
     onSettled: () => void;
   }
 ): { cancel: () => void } | null {
-  const { cache, cacheable, mode, signature, onFrame, onSettled } = options;
+  const { cache, cacheable, mode, signature, onLayoutStart, onSettled } =
+    options;
 
   const cachedPositions = cacheable
     ? readCachedPositions(cache, mode, signature)
@@ -106,7 +123,7 @@ export function layoutOrRestoreSeedPositions(
 
   return runSeedLayoutForMode(graph, {
     mode,
-    onFrame,
+    onLayoutStart,
     onSettled: () => {
       if (cacheable) writeCachedPositions(cache, mode, signature, graph);
       onSettled();

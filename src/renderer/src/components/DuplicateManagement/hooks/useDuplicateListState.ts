@@ -11,7 +11,11 @@
  */
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { useDuplicateDetection, useDebounce } from '../../../hooks';
+import {
+  useDuplicateDetection,
+  useDuplicateScanProgress,
+  useDebounce,
+} from '../../../hooks';
 import type { DuplicateStatus } from '../../../../../contracts/dedup/duplicate-detection.contract';
 
 /** Debounce delay for filter changes (ms) */
@@ -35,8 +39,13 @@ export const useDuplicateListState = ({
     hasMore,
     getGroups,
     findAllDuplicates,
+    cancelScan,
     clearError,
   } = useDuplicateDetection();
+
+  // PERF-02: the find-all scan is a single main-process job, so the shared
+  // progress feed reports on whichever surface started it.
+  const scanProgress = useDuplicateScanProgress();
 
   // Filters (raw values)
   const [statusFilter, setStatusFilter] = useState<DuplicateStatus | 'all'>(
@@ -132,6 +141,10 @@ export const useDuplicateListState = ({
   // Keep old name as alias for backward compatibility
   const handleScanForDuplicates = handleRefresh;
 
+  const handleCancelScan = useCallback(async () => {
+    await cancelScan();
+  }, [cancelScan]);
+
   const handleStatusFilterChange = useCallback(
     (value: DuplicateStatus | 'all') => {
       setStatusFilter(value);
@@ -168,6 +181,7 @@ export const useDuplicateListState = ({
     error,
     totalCount,
     hasMore,
+    scanProgress,
     // Filters
     statusFilter,
     entityTypeFilter,
@@ -178,6 +192,7 @@ export const useDuplicateListState = ({
     // Actions
     handleRefresh,
     handleScanForDuplicates, // Alias for backward compatibility
+    handleCancelScan,
     handleStatusFilterChange,
     handleEntityTypeFilterChange,
     handleConfidenceChange,

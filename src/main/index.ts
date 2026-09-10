@@ -332,12 +332,9 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   logger.info('All IPC handlers registered successfully');
 
   // Story 62.1 — grandfather integrations that were already connected before
-  // consent-on-activation existed. Runs HERE, not inside
-  // initializeIntegrationServices: getSharedAuditLogService throws until the
-  // privacy handlers are registered, so grandfathered grants would go
-  // unaudited at the epic's originally stated hook point (Epic 62 FR12 amended
-  // accordingly). Fire-and-forget and internally isolated — a throw here would
-  // abort the bootstrap.
+  // consent-on-activation existed. Uses the host ConsentService from the
+  // Services bag (ElectronAdapter.privacy) — single consent authority.
+  // Fire-and-forget and internally isolated — a throw here would abort bootstrap.
   const consentBackfillDeps = buildConsentBackfillDeps(services);
   if (consentBackfillDeps) {
     scheduleConsentBackfill(consentBackfillDeps);

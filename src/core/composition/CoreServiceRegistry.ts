@@ -32,6 +32,7 @@ import { StructuredOutputValidator } from '../../services/kg/StructuredOutputVal
 
 // KG Core (delegated)
 import { initializeCoreKgServices } from '../../electron/initialization/core-services';
+import type { EntityRepository } from '../../repositories/EntityRepository';
 
 // User / Settings
 import { SettingsService } from '../../services/kg/SettingsService';
@@ -258,7 +259,11 @@ export class CoreServiceRegistry {
     infra: InfrastructureServices
   ): Promise<KGCoreServices> {
     const { kgEntityService, kgRelationshipService, kgSearchService } =
-      await initializeCoreKgServices(infra.db, infra.transactionManager);
+      await initializeCoreKgServices(
+        infra.db,
+        infra.transactionManager,
+        infra.repositoryManager.getEntityRepository() as EntityRepository
+      );
 
     return {
       entityService: kgEntityService,

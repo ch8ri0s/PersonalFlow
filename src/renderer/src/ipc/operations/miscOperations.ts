@@ -344,10 +344,30 @@ export interface ExportOperations {
  * These provide integration connector management and sync status.
  */
 export interface ConnectorOperations {
+  list: () => Promise<ServiceResult<unknown>>;
+  stats: () => Promise<ServiceResult<unknown>>;
+  authenticate: (params: {
+    name: string;
+    credentials: Record<string, string>;
+  }) => Promise<ServiceResult<unknown>>;
+  'is-authenticated': (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  disconnect: (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  'test-connection': (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  'get-analytics': (params: {
+    name: string;
+  }) => Promise<ServiceResult<unknown>>;
   /** Get recent sync history for a connector */
   'get-recent-syncs': (params: {
-    connectorId?: string;
-    name?: string;
+    name: string;
     limit?: number;
   }) => Promise<ServiceResult<unknown>>;
 }
@@ -365,4 +385,19 @@ export interface ConnectorOperations {
 export interface AppOperations {
   /** Get current network connectivity status */
   getNetworkStatus: () => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Renderer change-feed bookkeeping (kg:subscribe / kg:unsubscribe).
+ * Main process is a no-op acknowledgement; filtering is client-side.
+ */
+export interface KgChangeOperations {
+  subscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  unsubscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
 }

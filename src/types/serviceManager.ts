@@ -14,6 +14,10 @@ import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { IRelationshipInferenceService } from '../services/kg/relationship/RelationshipInferenceService.types';
 import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
 import type { PluginRegistry } from '../plugins/core/PluginRegistry';
+import type { RepositoryManager } from '../repositories/RepositoryManager';
+import type { ConsentService } from '../services/kg/privacy/ConsentService';
+import type { AuditLogService } from '../services/kg/privacy/AuditLogService';
+import type { SecureConfigService } from '../services/kg/SecureConfigService';
 
 /**
  * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
@@ -23,6 +27,11 @@ import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 export interface Services {
   // Core Infrastructure
   db: IDatabaseAccess | null;
+  /**
+   * Optional composition root for handler-owned repositories.
+   * Absent in tests and partial bags — callers must fall back to `new` + `db`.
+   */
+  repositoryManager?: RepositoryManager | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT
@@ -61,6 +70,15 @@ export interface Services {
   writeBackQueueService: any | null; // WriteBackQueueService - Apple Contacts write-back queue (Story 9.3)
   conflictDetectionService: any | null; // ConflictDetectionService - Apple Contacts conflict resolution (Story 9.3)
   postHogAnalyticsService: any | null; // PostHog analytics integration
+  /**
+   * Host ConsentService — single authority from ElectronAdapter.privacy.
+   * Privacy IPC handlers must use this instance (no handler-local `new`).
+   */
+  consentService: ConsentService | null;
+  /** Host AuditLogService — shared with consent + inference write paths. */
+  auditLogService: AuditLogService | null;
+  /** Host SecureConfigService — credentials + telemetry config. */
+  secureConfigService: SecureConfigService | null;
   gmailService: any | null; // Gmail integration
   gmailScanService: any | null; // GmailScanService - managed by GmailPlugin (Story 34.2)
   linkedInService: any | null; // LinkedIn - managed by LinkedInPlugin (Story 35.1)

@@ -41,16 +41,14 @@ function makeFakeRenderer(): Sigma {
   } as unknown as Sigma;
 }
 
+const DIMS = { width: 400, height: 300 };
+
 describe('drawDashedEdges', () => {
   let canvas: HTMLCanvasElement;
-  let container: HTMLDivElement;
   let ctx: FakeContext2D;
 
   beforeEach(() => {
     canvas = document.createElement('canvas');
-    container = document.createElement('div');
-    Object.defineProperty(container, 'offsetWidth', { value: 400 });
-    Object.defineProperty(container, 'offsetHeight', { value: 300 });
     ctx = makeFakeContext();
     vi.spyOn(canvas, 'getContext').mockReturnValue(
       ctx as unknown as CanvasRenderingContext2D
@@ -69,7 +67,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
     });
@@ -89,7 +87,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       hideFormerEmployment: true,
@@ -109,7 +107,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
       hideFormerEmployment: true,
@@ -132,7 +130,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
     });
@@ -152,7 +150,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
     });
@@ -180,7 +178,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
     });
@@ -199,7 +197,7 @@ describe('drawDashedEdges', () => {
 
     drawDashedEdges({
       canvas,
-      container,
+      dimensions: DIMS,
       graph,
       renderer: makeFakeRenderer(),
     });

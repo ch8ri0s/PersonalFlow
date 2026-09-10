@@ -20,18 +20,30 @@
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 import type { PostHogService } from '../../../services/kg/integrations/PostHogService';
+import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
+import type { SecureConfigService } from '../../../services/kg/SecureConfigService';
 
 export interface PrivacyHandlerServices {
-  /** Raw database access — passed to lazily-constructed ConsentService,
-   *  AuditLogService, TelemetryService, and SecureConfigService inside
-   *  registerPrivacyHandlers. Presence is checked before each construction. */
+  /**
+   * Host ConsentService from ElectronAdapter.privacy — required.
+   * Handlers must not construct a second instance.
+   */
+  consentService: ConsentService | null;
+  /**
+   * Host AuditLogService from ElectronAdapter.privacy — required for audit
+   * IPC and shared getters used by settings/export/AI provider handlers.
+   */
+  auditLogService: AuditLogService | null;
+  /**
+   * Host SecureConfigService — preferred for TelemetryService construction.
+   * When null (unit tests), TelemetryService builds a local SecureConfigService.
+   */
+  secureConfigService: SecureConfigService | null;
+  /** Raw database access — used when lazily constructing TelemetryService. */
   db: IDatabaseAccess | null;
-  /** Entity CRUD facade — passed to ConsentService, AuditLogService, and
-   *  TelemetryService constructors. Privacy services persist consent records,
-   *  audit entries, and telemetry preferences as KG entities. */
+  /** Entity CRUD facade — passed to TelemetryService. */
   kgEntityService: EntityServiceFacade | null;
-  /** PostHog analytics integration — forwarded to TelemetryService as the
-   *  optional PostHog event sink (`postHogAnalyticsService ?? undefined`). When
-   *  null, telemetry events are dropped while consent state is still tracked. */
+  /** PostHog analytics integration — forwarded to TelemetryService. */
   postHogAnalyticsService: PostHogService | null;
 }

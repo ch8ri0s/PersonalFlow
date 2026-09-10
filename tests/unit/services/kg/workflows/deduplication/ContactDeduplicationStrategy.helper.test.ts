@@ -1,20 +1,13 @@
 /**
  * Contact Deduplication Strategy - Helper Method Tests (TDD)
  *
- * Tests for normalizeField helper method to eliminate code duplication
- * These tests are written BEFORE implementation to follow TDD methodology
+ * Tests for normalizeField helper (exported from contactPropertyAccess).
  */
 
 import { describe, it, expect } from 'vitest';
-import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
+import { normalizeField } from '../../../../../../src/services/kg/workflows/deduplication/contact/contactPropertyAccess';
 
 describe('ContactDeduplicationStrategy - normalizeField helper', () => {
-  const strategy = new ContactDeduplicationStrategy();
-
-  // Access private method for testing
-  // @ts-expect-error - Accessing private method for unit testing
-  const normalizeField = strategy.normalizeField?.bind(strategy);
-
   describe('Null and undefined handling', () => {
     it('should return undefined for null value', () => {
       const result = normalizeField(null, (v: string) => v.toLowerCase());

@@ -159,6 +159,13 @@ export interface EntityQueryOptions {
   order_by?: string;
   order_direction?: 'ASC' | 'DESC';
   include_deleted?: boolean;
+  /**
+   * Hydrate `entities.embedding` (a ~3 KB float32 BLOB per row). Off by
+   * default: list paths never read it, and the graph's lightweight load ships
+   * the raw rows over IPC. Opt in only when the caller reads
+   * `entity.embedding` (dedup scoring, semantic reuse).
+   */
+  include_embedding?: boolean;
 }
 
 export interface EntityQueryResult {

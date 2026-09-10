@@ -20,6 +20,7 @@ import type { TransactionManager } from '../../services/kg/TransactionManager';
 import type { IPCHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
@@ -251,6 +252,12 @@ export interface PluginContext {
   readonly suggestionRepository: AISuggestionRepository;
   /** Audit log service — for privacy-compliant event logging. */
   readonly auditLogService: AuditLogService | null;
+  /**
+   * Host ConsentService — one instance for the process (ElectronAdapter).
+   * Plugins must not construct ConsentService; pass this into gates
+   * (`appleConsentGate` / Pick getConsent).
+   */
+  readonly consentService: ConsentService;
   /** Activity registry — for activity centre integration. */
   readonly activityRegistryService: ActivityRegistryService | null;
   /** Raw DB access — for skip-cache SQL queries. */

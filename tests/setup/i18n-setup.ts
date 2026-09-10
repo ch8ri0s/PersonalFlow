@@ -162,6 +162,9 @@ i18n.use(initReactI18next).init({
         intelligence: {
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
         },
         linkedinTab: {
           tabLabel: 'LinkedIn',
@@ -244,12 +247,17 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           historicalSweep: {
             description:
               'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
             run: 'Scan existing contacts',
             running: 'Scanning…',
             complete: 'Historical scan complete',
+            cancelled: 'Historical scan cancelled',
+            cancel: 'Cancel scan',
             summary:
               'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
             failed:
@@ -381,6 +389,8 @@ i18n.use(initReactI18next).init({
           },
           actions: {
             merging: 'Merging...',
+            refreshAria: 'Refresh duplicate detection',
+            scanningAria: 'Refreshing duplicate groups...',
           },
           undo: {
             dialogTitle: 'Confirm Undo Merge',
@@ -922,6 +932,9 @@ i18n.use(initReactI18next).init({
           panelTitle: 'Duplicate Companies',
           scanForDuplicates: 'Scan for Duplicates',
           scanning: 'Scanning...',
+          cancelScan: 'Cancel',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           loadingDuplicates: 'Loading duplicate companies...',
           scanningDescription:
             'Analyzing companies for potential duplicates...',
@@ -941,6 +954,8 @@ i18n.use(initReactI18next).init({
           aria: {
             duplicatePanel: 'Company duplicate detection panel',
             scanButton: 'Scan for duplicate companies',
+            cancelScanButton: 'Cancel the duplicate company scan',
+            scanProgress: 'Duplicate company scan progress',
             mergeButton: 'Merge duplicate companies in this group',
             skipButton: 'Skip this duplicate group for now',
             dismissButton: 'Dismiss this group as not duplicates',

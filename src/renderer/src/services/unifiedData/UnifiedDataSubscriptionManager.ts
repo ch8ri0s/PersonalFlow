@@ -27,6 +27,7 @@
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
 import { logger } from '../../utils/logger';
+import { kgChangeClient } from '../../ipc/clients';
 import type { Change, EntityType } from './UnifiedDataFacade.types';
 
 type ChangeCallback = (changes: Change[]) => void;
@@ -152,9 +153,7 @@ export class UnifiedDataSubscriptionManager {
     }
 
     try {
-      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:subscribe', {
+      await kgChangeClient.subscribe({
         entityType,
         subscriberId: this.subscriberId,
       });
@@ -182,9 +181,7 @@ export class UnifiedDataSubscriptionManager {
     }
 
     try {
-      // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('kg:unsubscribe', {
+      await kgChangeClient.unsubscribe({
         entityType,
         subscriberId: this.subscriberId,
       });

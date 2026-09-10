@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityServiceFacade - Backward Compatibility Layer
+ * EntityServiceFacade — the EntityService implementation.
  *
- * Maintains the same API as the original EntityService while delegating
- * to specialized services following SOLID principles.
- *
- * This facade allows gradual migration without breaking existing code.
+ * Delegates CRUD, batch, query, cache, contact-list, and validation to
+ * specialized services. Persistence for version history is injected
+ * (`entityRepository`); this class must not construct repositories.
+ * Add new public methods on a specialist, not here.
  */
 
 import { BaseService } from '../BaseService';
@@ -43,7 +43,19 @@ import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
 import { EntityValidationService } from './validation/EntityValidationService';
-import { EntityRepository } from '../../repositories/EntityRepository';
+
+/**
+ * Version-history persistence used by getEntityHistory.
+ * Satisfied by EntityRepository at the composition root.
+ */
+export interface EntityHistoryStore {
+  getEntityHistory(id: string): Promise<Entity[]>;
+}
+
+export interface EntityServiceFacadeOptions {
+  entityRepository: EntityHistoryStore;
+  entityEventEmitter?: EntityEventEmitter;
+}
 
 /**
  * EntityServiceFacade
@@ -58,7 +70,7 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  */
 
 export class EntityServiceFacade extends BaseService implements EntityService {
-  private readonly entityRepository: EntityRepository;
+  private readonly entityRepository: EntityHistoryStore;
   private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
@@ -70,15 +82,12 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     private readonly entityCache: EntityCacheService,
     private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
-    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter(),
-    // Injected rather than constructed in the body: the facade should not own
-    // persistence. Defaulted so the ~17 existing call sites stay unchanged;
-    // the composition root can hand in the shared repository instead.
-    entityRepository: EntityRepository = new EntityRepository(db)
+    options: EntityServiceFacadeOptions
   ) {
     super('EntityServiceFacade', db as any);
-    this.entityRepository = entityRepository;
-    this.entityEventEmitter = entityEventEmitter;
+    this.entityRepository = options.entityRepository;
+    this.entityEventEmitter =
+      options.entityEventEmitter ?? new EntityEventEmitter();
   }
 
   /**
@@ -372,6 +381,12 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     return this.entityQuery.buildEntityQuery(filters, options);
   }
 
+  /**
+   * Search entities — convenience wrapper around queryEntities that returns
+   * the entity array. Uses the default list projection (embedding BLOB
+   * omitted). Callers that score on `entity.embedding` (review-time
+   * DetectionPipeline) must pass `{ include_embedding: true }`.
+   */
   async searchEntities(
     filters: EntityQueryFilter,
     options?: EntityQueryOptions
@@ -487,7 +502,15 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    const result = await this.queryEntities({ type }, { limit });
+    // Full entities, embedding included: the merge/intelligence candidate
+    // pool (EntityMergeService, DuplicationIntelligenceService) scores on
+    // `entity.embedding`. Review-time DetectionPipeline uses searchEntities
+    // with the same opt-in. List/paging callers use queryEntities, which
+    // projects the BLOB away by default.
+    const result = await this.queryEntities(
+      { type },
+      { limit, include_embedding: true }
+    );
     if (!result.success) {
       return result as unknown as ServiceResult<Entity[]>;
     }

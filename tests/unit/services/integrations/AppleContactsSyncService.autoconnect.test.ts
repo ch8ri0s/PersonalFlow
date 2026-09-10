@@ -9,6 +9,7 @@
  * - Auto-enable failures are non-fatal
  * - requestPermission saves the connection flag on success
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -130,7 +131,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -151,7 +153,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -178,7 +181,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -207,7 +211,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -233,7 +238,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       // No setSettingsService call
 
@@ -256,7 +262,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -279,7 +286,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -314,7 +322,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -345,7 +354,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -371,7 +381,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -404,7 +415,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -442,7 +454,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
       await service.initialize();
@@ -483,7 +496,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -514,7 +528,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
       await service.initialize();
@@ -566,7 +581,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       // No setSettingsService call — status.clearConnectionFlag() and the
       // settings-clearing step inside clearSyncStateOnDisconnect() both
@@ -595,7 +611,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
       return { service, mockSettings };

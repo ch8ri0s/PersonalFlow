@@ -28,17 +28,22 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 }));
 
 // Mock merge notifications
-vi.mock('../../../src/renderer/src/components/DuplicateManagement/useMergeNotifications', () => ({
-  useMergeNotifications: () => ({
-    showMergeLoading: vi.fn(),
-    showMergeSuccess: vi.fn(),
-    showMergeError: vi.fn(),
-    showDismissSuccess: vi.fn(),
-    showDismissError: vi.fn(),
-    showUndoSuccess: vi.fn(),
-    dismissNotification: vi.fn(),
-  }),
-}));
+vi.mock(
+  '../../../src/renderer/src/components/DuplicateManagement/useMergeNotifications',
+  () => ({
+    useMergeNotifications: () => ({
+      showMergeLoading: vi.fn(),
+      showMergeSuccess: vi.fn(),
+      showMergeError: vi.fn(),
+      showDismissSuccess: vi.fn(),
+      showDismissError: vi.fn(),
+      showUndoSuccess: vi.fn(),
+      showMergeInfo: vi.fn(),
+      showMergeWarning: vi.fn(),
+      dismissNotification: vi.fn(),
+    }),
+  })
+);
 
 import Duplicates from '../../../src/renderer/src/pages/Duplicates';
 import type { DuplicateGroup } from '../../../src/contracts/dedup/duplicate-detection.contract';
@@ -90,22 +95,52 @@ describe('Duplicates Page', () => {
 
   beforeEach(() => {
     mockDuplicateApi = {
-      findAll: vi.fn().mockResolvedValue({ success: true, data: { duplicate_groups: [], total_groups: 0, total_entities_affected: 0, detection_time_ms: 50 } }),
-      findForEntity: vi.fn().mockResolvedValue({ success: true, data: { has_duplicates: false, potential_duplicates: [] } }),
-      getGroups: vi.fn().mockResolvedValue({ success: true, data: { groups: [], total_count: 0, has_more: false } }),
+      findAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          duplicate_groups: [],
+          total_groups: 0,
+          total_entities_affected: 0,
+          detection_time_ms: 50,
+        },
+      }),
+      findForEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { has_duplicates: false, potential_duplicates: [] },
+      }),
+      getGroups: vi.fn().mockResolvedValue({
+        success: true,
+        data: { groups: [], total_count: 0, has_more: false },
+      }),
       getGroup: vi.fn().mockResolvedValue({ success: true, data: null }),
-      createBatch: vi.fn().mockResolvedValue({ success: true, data: { batch_id: 'batch-1', group_count: 0 } }),
-      getBatchQueue: vi.fn().mockResolvedValue({ success: true, data: { groups: [], total_count: 0, current_index: 0 } }),
+      createBatch: vi.fn().mockResolvedValue({
+        success: true,
+        data: { batch_id: 'batch-1', group_count: 0 },
+      }),
+      getBatchQueue: vi.fn().mockResolvedValue({
+        success: true,
+        data: { groups: [], total_count: 0, current_index: 0 },
+      }),
       markReviewed: vi.fn().mockResolvedValue({ success: true }),
       dismiss: vi.fn().mockResolvedValue({ success: true }),
     };
 
     mockMergeApi = {
       preview: vi.fn().mockResolvedValue({ success: true, data: {} }),
-      execute: vi.fn().mockResolvedValue({ success: true, data: { merge_history_id: 'mh-1' } }),
-      validate: vi.fn().mockResolvedValue({ success: true, data: { is_valid: true, errors: [], warnings: [] } }),
-      undo: vi.fn().mockResolvedValue({ success: true, data: { restored_entities: [] } }),
-      getHistory: vi.fn().mockResolvedValue({ success: true, data: { items: [], total: 0 } }),
+      execute: vi.fn().mockResolvedValue({
+        success: true,
+        data: { merge_history_id: 'mh-1' },
+      }),
+      validate: vi.fn().mockResolvedValue({
+        success: true,
+        data: { is_valid: true, errors: [], warnings: [] },
+      }),
+      undo: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { restored_entities: [] } }),
+      getHistory: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { items: [], total: 0 } }),
     };
 
     (window as any).kg = {
@@ -129,7 +164,9 @@ describe('Duplicates Page', () => {
   describe('Page Rendering (AC #1)', () => {
     it('should render the page container', async () => {
       renderPage();
-      expect(screen.getByTestId('duplicates-page-container')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('duplicates-page-container')
+      ).toBeInTheDocument();
     });
 
     it('should render duplicates tab', async () => {
@@ -164,10 +201,7 @@ describe('Duplicates Page', () => {
     });
 
     it('should display groups when available', async () => {
-      const groups = [
-        createMockGroup('g1', 0.95),
-        createMockGroup('g2', 0.82),
-      ];
+      const groups = [createMockGroup('g1', 0.95), createMockGroup('g2', 0.82)];
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
         data: { groups, total_count: 2, has_more: false },
@@ -214,12 +248,64 @@ describe('Duplicates Page', () => {
 
       // Now dismiss
       await waitFor(() => {
-        const dismissButton = screen.getByTestId('duplicates-comparison-dismiss-button');
+        const dismissButton = screen.getByTestId(
+          'duplicates-comparison-dismiss-button'
+        );
         fireEvent.click(dismissButton);
       });
 
       await waitFor(() => {
         expect(mockDuplicateApi.dismiss).toHaveBeenCalledWith('g1');
+      });
+    });
+  });
+
+  describe('Historical sweep cancel (PERF-02)', () => {
+    it('offers a cancel button only while the sweep is running, and aborts it', async () => {
+      let resolveSweep: ((value: unknown) => void) | undefined;
+      mockDuplicateApi.runHistoricalSweep = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            resolveSweep = resolve;
+          })
+      );
+      mockDuplicateApi.cancelScan = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { cancelled: true } });
+
+      renderPage();
+
+      expect(
+        screen.queryByTestId('cancel-historical-sweep-button')
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('run-historical-sweep-button'));
+
+      const cancelButton = await screen.findByTestId(
+        'cancel-historical-sweep-button'
+      );
+      fireEvent.click(cancelButton);
+
+      await waitFor(() => {
+        expect(mockDuplicateApi.cancelScan).toHaveBeenCalledTimes(1);
+      });
+
+      resolveSweep?.({
+        success: true,
+        data: {
+          scanned: 40,
+          queued: 1,
+          autoMerged: 0,
+          skippedKeepSeparate: 0,
+          truncatedCandidates: 0,
+          cancelled: true,
+        },
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId('cancel-historical-sweep-button')
+        ).not.toBeInTheDocument();
       });
     });
   });

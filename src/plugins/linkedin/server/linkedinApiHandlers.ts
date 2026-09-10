@@ -15,10 +15,23 @@ import {
   normalizePhones,
   type ReconcileCaptureFn,
 } from './linkedinImportRouting';
+import type {
+  CreateContactFn,
+  SearchByLinkedinUrlFn,
+  SearchByNameFn,
+  UpdateContactFn,
+} from './linkedinCaptureDeps.types';
 import {
   diagnosticsSnapshotSchema,
   type PersistedDiagnosticsSnapshot,
 } from '../diagnostics/captureDiagnosticsContract';
+
+export type {
+  CreateContactFn,
+  SearchByLinkedinUrlFn,
+  SearchByNameFn,
+  UpdateContactFn,
+} from './linkedinCaptureDeps.types';
 
 // Zod schemas for request validation
 export const contactDataSchema = z.object({
@@ -150,15 +163,6 @@ const batchImportSchema = z.object({
   contacts: z.array(contactDataSchema).min(1).max(100),
   duplicate_handling: duplicateHandlingEnum.default('skip'),
 });
-
-// Types for service callbacks
-export type CreateContactFn = (options: any) => Promise<any>;
-export type SearchByLinkedinUrlFn = (url: string) => Promise<any>;
-export type SearchByNameFn = (
-  firstName: string,
-  lastName: string
-) => Promise<any>;
-export type UpdateContactFn = (contactId: string, options: any) => Promise<any>;
 
 /**
  * Single contact import handler

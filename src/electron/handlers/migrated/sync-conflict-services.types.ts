@@ -3,7 +3,7 @@
  * Narrow service interface for the sync-conflict IPC handler factory
  * functions (Story 53.2, Task 6).
  */
-import type { SyncConflictRepository } from '../../../services/kg/sync/SyncConflictRepository';
+import type { SyncConflictRepository } from '../../../repositories/SyncConflictRepository';
 import type { ConflictResolutionService } from '../../../services/kg/sync/ConflictResolutionService';
 
 export interface SyncConflictHandlerServices {

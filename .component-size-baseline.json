@@ -47,7 +47,7 @@
     "src/renderer/src/components/ContactIntelligence/hooks/useDuplicateDetection.ts": [
       {
         "name": "useDuplicateDetection",
-        "lines": 271
+        "lines": 248
       }
     ],
     "src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts": [
@@ -125,7 +125,7 @@
     "src/renderer/src/hooks/app/useConnectors.ts": [
       {
         "name": "useConnectors",
-        "lines": 314
+        "lines": 298
       }
     ],
     "src/renderer/src/hooks/app/useIntegrationStatus.ts": [
@@ -161,7 +161,7 @@
     "src/renderer/src/hooks/domain/useCompanyIntelligence.ts": [
       {
         "name": "useCompanyIntelligence",
-        "lines": 382
+        "lines": 365
       }
     ],
     "src/renderer/src/hooks/domain/useConnectionDegrees.ts": [
@@ -191,7 +191,7 @@
     "src/renderer/src/hooks/domain/useDuplicateDetection.ts": [
       {
         "name": "useDuplicateDetection",
-        "lines": 430
+        "lines": 425
       }
     ],
     "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": [
@@ -215,7 +215,7 @@
     "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": [
       {
         "name": "useStreamlinedWorkflow",
-        "lines": 417
+        "lines": 286
       }
     ],
     "src/renderer/src/hooks/mergeOperations/useMergePreview.ts": [

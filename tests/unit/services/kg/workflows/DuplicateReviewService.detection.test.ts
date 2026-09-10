@@ -91,6 +91,15 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(deduplicationService.findAllDuplicates).not.toHaveBeenCalled();
   });
 
+  it('loads the candidate pool with embeddings so semantic scoring has a signal', async () => {
+    await service.detectDuplicates({ entity_type: 'Company' });
+
+    expect(entityService.searchEntities).toHaveBeenCalledWith(
+      { type: 'Company', is_current: true },
+      { include_embedding: true }
+    );
+  });
+
   it('fails when entity fetch fails', async () => {
     entityService.searchEntities.mockResolvedValue({
       success: false,
@@ -117,8 +126,52 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(deduplicationService.findAllDuplicates).toHaveBeenCalledWith(
       entities,
       'Contact',
-      0.9
+      0.9,
+      undefined
     );
+  });
+
+  it('forwards AbortSignal to findAllDuplicates (PERF-02)', async () => {
+    const entities = [contactEntity('a'), contactEntity('b')];
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: entities,
+    });
+    const controller = new AbortController();
+
+    await service.detectDuplicates({
+      entity_type: 'Contact',
+      threshold: 0.85,
+      signal: controller.signal,
+    });
+
+    expect(deduplicationService.findAllDuplicates).toHaveBeenCalledWith(
+      entities,
+      'Contact',
+      0.85,
+      controller.signal
+    );
+  });
+
+  it('propagates CANCELLED when the pipeline aborts (PERF-02)', async () => {
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: [contactEntity('a'), contactEntity('b')],
+    });
+    deduplicationService.findAllDuplicates.mockResolvedValue({
+      success: false,
+      error: 'Deduplication cancelled',
+      code: 'CANCELLED',
+    });
+
+    const result = await service.detectDuplicates({
+      entity_type: 'Contact',
+      signal: new AbortController().signal,
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('CANCELLED');
+    expect(result.error).toMatch(/cancelled/i);
   });
 
   it('does not hydrate Company entities', async () => {

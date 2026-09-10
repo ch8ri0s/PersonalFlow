@@ -26,6 +26,10 @@ import {
   maybeRunDeepGmailScan,
   type DeepScanDeps,
 } from './DuplicateScanDeepGmail';
+import {
+  abortIfRequested,
+  cancelledPipelineResult,
+} from './deduplication/orchestration/DeduplicationOrchestratorHelpers';
 
 // Story 5.14: re-export so call sites can import DeepScanDeps from the
 // service without reaching into the helper module.
@@ -105,7 +109,11 @@ export class DuplicateScanService extends DatabaseServiceBase {
     // dedup runs against the now-complete contact graph (AC2-AC6, AC8).
     await maybeRunDeepGmailScan(this.deepScanDeps);
 
-    return safeExecute(
+    // PERF-02 — honour AbortSignal before entering the block walk
+    const earlyAbort = abortIfRequested(options.signal);
+    if (earlyAbort) return earlyAbort;
+
+    const result = await safeExecute(
       async () => {
         const startTime = Date.now();
         const scanId = uuidv4();
@@ -129,7 +137,8 @@ export class DuplicateScanService extends DatabaseServiceBase {
           blocks,
           similarity_threshold,
           startTime,
-          timeout_ms
+          timeout_ms,
+          options.signal
         );
 
         await this.storeDuplicateSuggestions(suggestions);
@@ -152,6 +161,13 @@ export class DuplicateScanService extends DatabaseServiceBase {
         context: 'runFullScan',
       }
     );
+
+    // safeExecute maps thrown cancel errors to a plain failure — restore
+    // the CANCELLED code so IPC/UI can distinguish abort from hard errors.
+    if (!result.success && result.error === 'Deduplication cancelled') {
+      return cancelledPipelineResult();
+    }
+    return result;
   }
 
   /**
@@ -161,12 +177,16 @@ export class DuplicateScanService extends DatabaseServiceBase {
     blocks: Map<string, Entity[]>,
     similarityThreshold: number,
     startTime: number,
-    timeoutMs: number
+    timeoutMs: number,
+    signal?: AbortSignal
   ): Promise<DuplicateSuggestion[]> {
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
 
     for (const [, blockContacts] of blocks.entries()) {
+      if (signal?.aborted) {
+        throw new Error('Deduplication cancelled');
+      }
       if (Date.now() - startTime > timeoutMs) {
         logger.warn('Full scan timeout reached, stopping early');
         break;

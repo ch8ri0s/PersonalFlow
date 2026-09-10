@@ -10,6 +10,9 @@ const Progress = React.forwardRef<
 >(({ className, value, ...props }, ref) => (
   <ProgressPrimitive.Root
     ref={ref}
+    // `value` also drives the ARIA contract (aria-valuenow / data-state), so
+    // it has to reach the Radix root and not only the indicator transform.
+    value={value}
     className={cn(
       'relative h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800',
       className

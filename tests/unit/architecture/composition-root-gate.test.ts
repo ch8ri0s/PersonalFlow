@@ -69,6 +69,7 @@ const GUARDED_CONSTRUCTORS = [
   'new CoreServiceRegistry(',
   'new ElectronAdapter(',
   'new McpAdapter(',
+  'new ConsentService(',
 ];
 
 const allSourceFiles = findSourceFiles(SRC_DIR);

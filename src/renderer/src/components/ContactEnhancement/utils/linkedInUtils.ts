@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from '../../../utils/logger';
+import { linkedinClient } from '../../../ipc/clients';
 
 export async function clearLinkedInCredentials() {
   try {
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    await window.kg.invoke('linkedin:clearCredentials');
+    await linkedinClient.clearCredentials();
     logger.info('LinkedIn credentials cleared');
   } catch (error) {
     logger.error('Failed to clear LinkedIn credentials:', { error });
@@ -13,8 +13,7 @@ export async function clearLinkedInCredentials() {
 
 export async function handleManualLogin() {
   try {
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    await window.kg.invoke('linkedin:manual-login');
+    await linkedinClient['manual-login']();
   } catch (error) {
     logger.error('Manual login failed:', { error });
   }
@@ -25,7 +24,9 @@ export async function testBrowserVisibility(
   onDebugInfo: (info: any) => void
 ) {
   try {
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+    // Handler returns a raw boolean, which the typed client would wrap
+    // as INVALID_RESPONSE. Keep invoke until that channel is ServiceResult.
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): linkedin:test-browser-visibility is not a ServiceResult
     const isVisible = await window.kg.invoke(
       'linkedin:test-browser-visibility'
     );

@@ -190,6 +190,7 @@ function createMockElectronContext(
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: {} as any,
     connectorRegistry: connectorRegistry as any,
@@ -270,6 +271,41 @@ describe('AppleContactsPlugin', () => {
 
       await expect(plugin.onLoad(ctx)).rejects.toThrow(/requires ctx\.db/i);
       expect(plugin.appleSyncService).toBeNull();
+    });
+  });
+
+  describe('Host consent injection (M3)', () => {
+    it('passes PluginContext.consentService into AppleContactsSyncService', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const consentService = { getConsent: vi.fn() };
+      let constructorArgs: unknown[] = [];
+      mocks.syncServiceImpl = (...args: unknown[]) => {
+        constructorArgs = args;
+        return {
+          setSettingsService: vi.fn(),
+          setWriteBackRepo: vi.fn(),
+          setSyncConnector: vi.fn(),
+          initialize: vi.fn().mockResolvedValue(undefined),
+          getStatus: vi.fn().mockResolvedValue({
+            success: true,
+            data: { connected: true },
+          }),
+          isPrivacyConsentRevoked: vi.fn().mockResolvedValue(false),
+        };
+      };
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext({
+        consentService: consentService as PluginContext['consentService'],
+      });
+      await plugin.onLoad(ctx);
+
+      expect(constructorArgs[6]).toBe(consentService);
     });
   });
 

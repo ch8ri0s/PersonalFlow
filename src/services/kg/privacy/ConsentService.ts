@@ -57,11 +57,12 @@ const AUDIT_ACTION_VERB: Record<ConsentAuditAction, string> = {
 
 /**
  * Serialises check-then-write per `integration_type`. MODULE level on purpose:
- * `ConsentService` is constructed in three independent places
- * (`privacyHandlers`, `ElectronAdapter`, `AppleContactsSyncService`), so an
- * instance field would serialise only one of them. `IDatabaseAccess.
- * withTransaction` takes a SYNCHRONOUS callback and these writes are async, so
- * a transaction cannot serialise this.
+ * a single host `ConsentService` is constructed in `ElectronAdapter` and
+ * injected via `PluginContext.consentService` / privacy handlers. Plugins
+ * and handlers must not `new` it. An instance field would only serialise one
+ * copy if a second construction slipped in. `IDatabaseAccess.withTransaction`
+ * takes a SYNCHRONOUS callback and these writes are async, so a transaction
+ * cannot serialise this.
  */
 const consentWriteMutex = new AsyncMutex();
 

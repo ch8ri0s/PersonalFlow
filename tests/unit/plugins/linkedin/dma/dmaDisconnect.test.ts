@@ -86,6 +86,7 @@ function createMockDmaContext(
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: { prepare: vi.fn() } as any,
     connectorRegistry: { register: vi.fn(), unregister: vi.fn() } as any,

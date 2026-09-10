@@ -13,7 +13,7 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { MacContactRecord } from '../MacContactsBridge';
+import type { MacContactRecord } from '../MacContactsBridge.types';
 
 /**
  * Single change event from the Swift helper's incremental sync path

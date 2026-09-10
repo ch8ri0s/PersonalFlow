@@ -63,6 +63,7 @@ export {
 
   // Duplicate Detection Domain
   useDuplicateDetection,
+  useDuplicateScanProgress,
   usePreSaveDuplicateCheck,
 
   // Graph Domain

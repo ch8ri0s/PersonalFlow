@@ -9,14 +9,14 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
   useTranslation: () => ({
     tCompanyDuplicates: (key: string, params?: Record<string, unknown>) => {
       const translations: Record<string, string> = {
-        'panelTitle': 'Duplicate Companies',
-        'scanForDuplicates': 'Scan for Duplicates',
-        'scanning': 'Scanning...',
-        'loadingDuplicates': 'Loading duplicate companies...',
-        'scanningDescription': 'Analyzing companies for potential duplicates...',
-        'noDuplicatesFound': 'No duplicate companies found',
-        'noDomain': 'No domain',
-        'error': 'Failed to load duplicate companies',
+        panelTitle: 'Duplicate Companies',
+        scanForDuplicates: 'Scan for Duplicates',
+        scanning: 'Scanning...',
+        loadingDuplicates: 'Loading duplicate companies...',
+        scanningDescription: 'Analyzing companies for potential duplicates...',
+        noDuplicatesFound: 'No duplicate companies found',
+        noDomain: 'No domain',
+        error: 'Failed to load duplicate companies',
         'actions.merge': 'Merge',
         'actions.skip': 'Skip',
         'actions.dismiss': 'Dismiss',
@@ -39,7 +39,9 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
   }),
 }));
 
-const createMockGroup = (overrides: Partial<DuplicateGroup> = {}): DuplicateGroup => ({
+const createMockGroup = (
+  overrides: Partial<DuplicateGroup> = {}
+): DuplicateGroup => ({
   id: 'group-1',
   entity_type: 'Company',
   confidence_score: 0.92,
@@ -56,7 +58,11 @@ const createMockGroup = (overrides: Partial<DuplicateGroup> = {}): DuplicateGrou
       field_scores: { name: 0.95, domain: 0.88 },
       is_representative: true,
       created_at: '2026-02-19T00:00:00Z',
-      entity: { id: 'entity-1', name: 'Acme Corp', properties: { domain: 'acme.com' } },
+      entity: {
+        id: 'entity-1',
+        name: 'Acme Corp',
+        properties: { domain: 'acme.com' },
+      },
     },
     {
       id: 'member-2',
@@ -65,7 +71,11 @@ const createMockGroup = (overrides: Partial<DuplicateGroup> = {}): DuplicateGrou
       field_scores: { name: 0.95, domain: 0.88 },
       is_representative: false,
       created_at: '2026-02-19T00:00:00Z',
-      entity: { id: 'entity-2', name: 'ACME Corporation', properties: { domain: 'acme.com' } },
+      entity: {
+        id: 'entity-2',
+        name: 'ACME Corporation',
+        properties: { domain: 'acme.com' },
+      },
     },
   ],
   ...overrides,
@@ -94,12 +104,16 @@ describe('CompanyDuplicatePanel', () => {
   it('shows loading state', () => {
     render(<CompanyDuplicatePanel {...defaultProps} isLoading={true} />);
     expect(screen.getByTestId('company-duplicate-loading')).toBeInTheDocument();
-    expect(screen.getByText('Loading duplicate companies...')).toBeInTheDocument();
+    expect(
+      screen.getByText('Loading duplicate companies...')
+    ).toBeInTheDocument();
   });
 
   it('shows scanning state', () => {
     render(<CompanyDuplicatePanel {...defaultProps} isScanning={true} />);
-    expect(screen.getByTestId('company-duplicate-scanning')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-duplicate-scanning')
+    ).toBeInTheDocument();
     expect(
       screen.getByText('Analyzing companies for potential duplicates...')
     ).toBeInTheDocument();
@@ -115,12 +129,12 @@ describe('CompanyDuplicatePanel', () => {
 
   it('shows duplicate groups with member details', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
     expect(screen.getByTestId('company-duplicate-list')).toBeInTheDocument();
-    expect(screen.getByTestId('company-duplicate-group-group-1')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-duplicate-group-group-1')
+    ).toBeInTheDocument();
     expect(screen.getByText('Acme Corp')).toBeInTheDocument();
     expect(screen.getByText('ACME Corporation')).toBeInTheDocument();
     expect(screen.getAllByText('acme.com')).toHaveLength(2);
@@ -128,11 +142,11 @@ describe('CompanyDuplicatePanel', () => {
 
   it('shows confidence score', () => {
     const group = createMockGroup({ confidence_score: 0.92 });
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
-    expect(screen.getByTestId('company-duplicate-group-group-1-confidence')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-duplicate-group-group-1-confidence')
+    ).toBeInTheDocument();
   });
 
   it('shows "No domain" for members without domain', () => {
@@ -164,9 +178,7 @@ describe('CompanyDuplicatePanel', () => {
 
   it('calls onScan when scan button clicked and not loading', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
     const scanButton = screen.getByTestId('company-duplicate-scan-button');
     fireEvent.click(scanButton);
     expect(defaultProps.onScan).toHaveBeenCalledTimes(1);
@@ -174,33 +186,36 @@ describe('CompanyDuplicatePanel', () => {
 
   it('calls onMarkReviewed with merge decision', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
-    const mergeButton = screen.getByTestId('company-duplicate-group-group-1-merge');
+    const mergeButton = screen.getByTestId(
+      'company-duplicate-group-group-1-merge'
+    );
     fireEvent.click(mergeButton);
-    expect(defaultProps.onMarkReviewed).toHaveBeenCalledWith('group-1', 'merge');
+    expect(defaultProps.onMarkReviewed).toHaveBeenCalledWith(
+      'group-1',
+      'merge'
+    );
   });
 
   it('calls onMarkReviewed with skip decision', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
-    const skipButton = screen.getByTestId('company-duplicate-group-group-1-skip');
+    const skipButton = screen.getByTestId(
+      'company-duplicate-group-group-1-skip'
+    );
     fireEvent.click(skipButton);
     expect(defaultProps.onMarkReviewed).toHaveBeenCalledWith('group-1', 'skip');
   });
 
   it('calls onDismiss when dismiss button clicked', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
-    const dismissButton = screen.getByTestId('company-duplicate-group-group-1-dismiss');
+    const dismissButton = screen.getByTestId(
+      'company-duplicate-group-group-1-dismiss'
+    );
     fireEvent.click(dismissButton);
     expect(defaultProps.onDismiss).toHaveBeenCalledWith('group-1');
   });
@@ -231,22 +246,28 @@ describe('CompanyDuplicatePanel', () => {
             field_scores: { name: 0.85 },
             is_representative: true,
             created_at: '2026-02-19T00:00:00Z',
-            entity: { id: 'entity-3', name: 'Tech Inc', properties: { domain: 'tech.io' } },
+            entity: {
+              id: 'entity-3',
+              name: 'Tech Inc',
+              properties: { domain: 'tech.io' },
+            },
           },
         ],
       }),
     ];
 
     render(<CompanyDuplicatePanel {...defaultProps} duplicates={groups} />);
-    expect(screen.getByTestId('company-duplicate-group-group-1')).toBeInTheDocument();
-    expect(screen.getByTestId('company-duplicate-group-group-2')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-duplicate-group-group-1')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('company-duplicate-group-group-2')
+    ).toBeInTheDocument();
   });
 
   it('has proper aria-labels for accessibility', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
     expect(screen.getByTestId('company-duplicate-panel')).toHaveAttribute(
       'aria-label',
@@ -260,9 +281,7 @@ describe('CompanyDuplicatePanel', () => {
 
   it('has proper role=list on the duplicate list', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
     const list = screen.getByTestId('company-duplicate-list');
     expect(list).toHaveAttribute('role', 'list');
@@ -270,11 +289,75 @@ describe('CompanyDuplicatePanel', () => {
 
   it('has proper role=listitem on group cards', () => {
     const group = createMockGroup();
-    render(
-      <CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />
-    );
+    render(<CompanyDuplicatePanel {...defaultProps} duplicates={[group]} />);
 
     const card = screen.getByTestId('company-duplicate-group-group-1');
     expect(card).toHaveAttribute('role', 'listitem');
+  });
+
+  describe('cancel and progress (PERF-02)', () => {
+    const CANCEL = 'company-duplicate-cancel-button';
+    const PROGRESS = 'company-duplicate-scan-progress';
+
+    it('hides the cancel button while idle', () => {
+      const group = createMockGroup();
+      render(
+        <CompanyDuplicatePanel
+          {...defaultProps}
+          duplicates={[group]}
+          onCancelScan={vi.fn()}
+        />
+      );
+      expect(screen.queryByTestId(CANCEL)).not.toBeInTheDocument();
+    });
+
+    it('offers cancel during a duplicate scan and forwards the click', () => {
+      const onCancelScan = vi.fn();
+      render(
+        <CompanyDuplicatePanel
+          {...defaultProps}
+          isLoading={true}
+          onCancelScan={onCancelScan}
+        />
+      );
+
+      const cancel = screen.getByTestId(CANCEL);
+      expect(cancel).toBeEnabled();
+      expect(cancel).toHaveAccessibleName();
+      fireEvent.click(cancel);
+      expect(onCancelScan).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders without a cancel handler wired', () => {
+      render(<CompanyDuplicatePanel {...defaultProps} isLoading={true} />);
+      expect(screen.queryByTestId(CANCEL)).not.toBeInTheDocument();
+    });
+
+    it('shows determinate progress once the first tick arrives', () => {
+      render(
+        <CompanyDuplicatePanel
+          {...defaultProps}
+          isLoading={true}
+          scanProgress={{ percent: 37, stage: 'Compare' }}
+        />
+      );
+
+      expect(screen.getByTestId(PROGRESS)).toBeInTheDocument();
+      expect(screen.getByRole('progressbar')).toHaveAttribute(
+        'aria-valuenow',
+        '37'
+      );
+    });
+
+    it('shows no progress bar before the first tick', () => {
+      render(
+        <CompanyDuplicatePanel
+          {...defaultProps}
+          isLoading={true}
+          scanProgress={null}
+        />
+      );
+      expect(screen.queryByTestId(PROGRESS)).not.toBeInTheDocument();
+    });
   });
 });

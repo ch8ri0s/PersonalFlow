@@ -22,6 +22,27 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
+/** Counts `syncMirror` runs — `countVisibleEdges` is only ever called from it. */
+const countVisibleEdgesCalls = vi.fn();
+vi.mock(
+  '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers')
+      >();
+    return {
+      ...actual,
+      countVisibleEdges: (
+        ...args: Parameters<typeof actual.countVisibleEdges>
+      ) => {
+        countVisibleEdgesCalls();
+        return actual.countVisibleEdges(...args);
+      },
+    };
+  }
+);
+
 import { runForceLayoutOnVisibleNodesChunked } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
 import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
@@ -93,6 +114,23 @@ describe('runForceLayoutOnVisibleNodesChunked', () => {
 
     // 50-iteration budget at 25/frame = 2 frames.
     expect(onFrame).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes positions back with ONE attribute event per node per frame (PERF-01)', () => {
+    // Sigma re-runs the node reducer on every `nodeAttributesUpdated`, so a
+    // separate `x` and `y` write per node doubled reducer work on every frame.
+    const g = new MultiGraph();
+    for (let i = 0; i < 4; i++) addNode(g, `n${i}`, i, 0);
+    g.addEdge('n0', 'n1', { hidden: false });
+    const onUpdated = vi.fn();
+    g.on('nodeAttributesUpdated', onUpdated);
+
+    runForceLayoutOnVisibleNodesChunked(g, { iterationsPerFrame: 50 });
+
+    // 50-iteration budget at 50/frame = 1 frame → 4 visible nodes → 4 events.
+    expect(frameCount).toBe(1);
+    expect(onUpdated).toHaveBeenCalledTimes(4);
+    expect(onUpdated.mock.calls.every(([e]) => e.type === 'merge')).toBe(true);
   });
 
   it('excludes hidden nodes from the layout subgraph', () => {
@@ -267,6 +305,41 @@ describe('useExpandCollapseGraph — mode toggle during seed population', () => 
     // {mode: 'tagLinked', hubSurvivorCount: 0} and unmounted the canvas.
     expect(declutter?.mode).toBe('workRelationships');
     expect(declutter?.hubSurvivorCount).toBe(2);
+  });
+
+  it('publishes mirror state on the FIRST layout frame and at settle — not on every frame (PERF-01)', async () => {
+    // Each `syncMirror` walks every node and edge, re-renders the graph host
+    // and forces a full Sigma refresh. Positions are the only thing changing
+    // mid-layout, and Sigma repaints those from graph events on its own.
+    mockGetGraphEdges.mockResolvedValue({ success: true, data: worksAtEdges });
+
+    const { result } = renderGraphHook('workRelationships');
+    await waitFor(() => expect(rafQueue.length).toBeGreaterThan(0));
+    countVisibleEdgesCalls.mockClear();
+
+    // 50-iteration budget at 5/frame = 10 frames; drain all but the last.
+    let framesFlushed = 0;
+    await act(async () => {
+      while (rafQueue.length > 0 && framesFlushed < 9) {
+        flushOneFrame();
+        framesFlushed++;
+      }
+    });
+    expect(framesFlushed).toBe(9);
+    expect(result.current.mirrorState.layoutSettled).toBe(false);
+    // First frame published once (declutter summary + counts land early)…
+    expect(countVisibleEdgesCalls).toHaveBeenCalledTimes(1);
+    expect(result.current.mirrorState.declutter?.mode).toBe(
+      'workRelationships'
+    );
+
+    // …and settle publishes the final state.
+    await act(async () => {
+      while (rafQueue.length > 0) flushOneFrame();
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
   });
 
   it('merges edges and declutters under the mode captured at effect start when the mode flips mid edge-fetch', async () => {

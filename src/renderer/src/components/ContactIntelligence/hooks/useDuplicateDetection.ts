@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { logger } from '../../../utils/logger';
 import {
   duplicateDirectClient,
@@ -8,21 +8,28 @@ import {
 } from '../../../ipc/clients';
 import type {
   UseDuplicateDetectionReturn,
-  DuplicateContact,
   DuplicateDetectionState,
 } from '../types/contactIntelligenceTypes';
+import {
+  mapDuplicateGroupsToContacts,
+  averageDuplicateConfidence,
+  computeDuplicateStats,
+} from './useDuplicateDetection.helpers';
 
 /**
  * Custom hook for duplicate contact detection and merging
  * Handles scanning, previewing, and merging duplicate contacts
  */
+const initialState = (): DuplicateDetectionState => ({
+  duplicates: [],
+  loading: false,
+  error: null,
+  cancelled: false,
+  mergeInProgress: new Set(),
+});
+
 export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
-  const [state, setState] = useState<DuplicateDetectionState>({
-    duplicates: [],
-    loading: false,
-    error: null,
-    mergeInProgress: new Set(),
-  });
+  const [state, setState] = useState<DuplicateDetectionState>(initialState);
 
   /**
    * Track analytics events safely
@@ -42,13 +49,24 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   );
 
   /**
+   * Monotonic id of the latest scan. Starting a new find-all aborts the
+   * previous one in the main process, so an older request can still resolve
+   * (typically CANCELLED) after a newer one — its outcome must be dropped.
+   */
+  const latestScan = useRef(0);
+
+  /**
    * Scan for duplicate contacts across the database
    */
   const scanForDuplicates = useCallback(async () => {
+    const scanId = ++latestScan.current;
+    const isCurrent = () => latestScan.current === scanId;
+
     setState((prev) => ({
       ...prev,
       loading: true,
       error: null,
+      cancelled: false,
       duplicates: [],
     }));
 
@@ -63,56 +81,36 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         similarityThreshold: 0.6,
       })) as any;
 
+      if (!isCurrent()) return;
+
       if (result.success && result.data) {
-        // Transform duplicate groups to old format for compatibility.
-        // duplicateDirectClient returns the wire payload verbatim, so keys
-        // match the snake_case contract schema.
-        const duplicates =
-          result.data.duplicate_groups?.flatMap((group: any) => {
-            if (!group.members || group.members.length < 2) return [];
-
-            // Extract the representative and other members
-            const representative = group.members.find(
-              (m: any) => m.is_representative
-            );
-            const otherMembers = group.members.filter(
-              (m: any) => !m.is_representative
-            );
-
-            // Create duplicate entries for each non-representative member
-            return otherMembers.map((member: any) => ({
-              id: member.entity_id,
-              name:
-                member.entity?.properties?.first_name &&
-                member.entity?.properties?.last_name
-                  ? `${member.entity.properties.first_name} ${member.entity.properties.last_name}`
-                  : member.entity?.properties?.name || 'Unknown',
-              email: member.entity?.properties?.email || '',
-              company: member.entity?.properties?.company || '',
-              confidence: group.confidence_score,
-              conflictFields: Object.keys(member.field_scores || {}),
-              mergePreview: {
-                primaryContact: representative?.entity,
-                duplicateContact: member.entity,
-                suggestedMerge: representative?.entity,
-              },
-            }));
-          }) || [];
+        const duplicates = mapDuplicateGroupsToContacts(
+          result.data.duplicate_groups
+        );
 
         setState((prev) => ({
           ...prev,
           loading: false,
           duplicates,
           error: null,
+          cancelled: false,
         }));
 
         safeTrackEvent('duplicate_detection_completed', {
           duplicates_found: duplicates.length,
-          average_confidence:
-            duplicates.reduce(
-              (sum: number, d: DuplicateContact) => sum + d.confidence,
-              0
-            ) / duplicates.length || 0,
+          average_confidence: averageDuplicateConfidence(duplicates),
+          source: 'contact_intelligence_panel',
+        });
+      } else if (result.code === 'CANCELLED') {
+        // A stopped scan is an outcome of its own — the panel must not read
+        // the cleared list as "no duplicates found".
+        setState((prev) => ({
+          ...prev,
+          loading: false,
+          error: null,
+          cancelled: true,
+        }));
+        safeTrackEvent('duplicate_detection_cancelled', {
           source: 'contact_intelligence_panel',
         });
       } else {
@@ -121,6 +119,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           ...prev,
           loading: false,
           error: errorMessage,
+          cancelled: false,
         }));
 
         safeTrackEvent('duplicate_detection_failed', {
@@ -129,6 +128,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         });
       }
     } catch (error) {
+      if (!isCurrent()) return;
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -138,6 +138,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         ...prev,
         loading: false,
         error: errorMessage,
+        cancelled: false,
       }));
 
       safeTrackEvent('duplicate_detection_error', {
@@ -146,6 +147,22 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       });
 
       logger.error('Duplicate detection error:', error as Record<string, any>);
+    }
+  }, [safeTrackEvent]);
+
+  /**
+   * PERF-02 — abort an in-flight find-all via main-process AbortController
+   */
+  const cancelScan = useCallback(async () => {
+    try {
+      await duplicateDirectClient.cancelScan();
+      safeTrackEvent('duplicate_detection_cancel_requested', {
+        source: 'contact_intelligence_panel',
+      });
+    } catch (error) {
+      logger.warn('Failed to cancel duplicate scan:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, [safeTrackEvent]);
 
@@ -275,12 +292,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
    * Reset duplicate detection state
    */
   const reset = useCallback(() => {
-    setState({
-      duplicates: [],
-      loading: false,
-      error: null,
-      mergeInProgress: new Set(),
-    });
+    latestScan.current += 1;
+    setState(initialState());
   }, []);
 
   /**
@@ -306,36 +319,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   /**
    * Get duplicate detection statistics
    */
-  const getStats = useCallback(() => {
-    const { duplicates } = state;
-
-    if (duplicates.length === 0) {
-      return {
-        total: 0,
-        averageConfidence: 0,
-        highConfidence: 0,
-        mediumConfidence: 0,
-        lowConfidence: 0,
-      };
-    }
-
-    const highConfidence = duplicates.filter((d) => d.confidence >= 0.8).length;
-    const mediumConfidence = duplicates.filter(
-      (d) => d.confidence >= 0.6 && d.confidence < 0.8
-    ).length;
-    const lowConfidence = duplicates.filter((d) => d.confidence < 0.6).length;
-    const averageConfidence =
-      duplicates.reduce((sum, d) => sum + d.confidence, 0) / duplicates.length;
-
-    return {
-      total: duplicates.length,
-      averageConfidence: Math.round(averageConfidence * 100) / 100,
-      highConfidence,
-      mediumConfidence,
-      lowConfidence,
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.duplicates]);
+  const getStats = useCallback(
+    () => computeDuplicateStats(state.duplicates),
+    [state.duplicates]
+  );
 
   /**
    * Filter duplicates by confidence threshold
@@ -351,8 +338,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     duplicates: state.duplicates,
     loading: state.loading,
     error: state.error,
+    cancelled: state.cancelled,
     mergeInProgress: state.mergeInProgress,
     scanForDuplicates,
+    cancelScan,
     mergeDuplicate,
     previewMerge,
     reset,

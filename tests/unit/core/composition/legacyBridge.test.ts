@@ -10,6 +10,13 @@ import type { ElectronServices } from '../../../../src/core/composition/types';
 // ---------------------------------------------------------------------------
 
 const mockDb = { __mock: 'db' } as any;
+const mockRepositoryManager = {
+  __mock: 'repositoryManager',
+  getContactSourceRecordRepository: () => ({
+    __mock: 'contactSourceRecordRepo',
+  }),
+  getFieldPinRepository: () => ({ __mock: 'fieldPinRepo' }),
+} as any;
 const mockValidationService = { __mock: 'validationService' } as any;
 
 const mockEntityService = { __mock: 'entityService' } as any;
@@ -62,13 +69,16 @@ const mockActivityRegistryService = {
 } as any;
 const mockConnectorAnalytics = { __mock: 'connectorAnalytics' } as any;
 const mockSuggestionRepository = { __mock: 'suggestionRepository' } as any;
+const mockConsentService = { __mock: 'consentService' } as any;
+const mockAuditLogService = { __mock: 'auditLogService' } as any;
+const mockSecureConfigService = { __mock: 'secureConfigService' } as any;
 
 const mockElectronServices: ElectronServices = {
   infrastructure: {
     db: mockDb,
     transactionManager: { __mock: 'transactionManager' } as any,
     validationService: mockValidationService,
-    repositoryManager: { __mock: 'repositoryManager' } as any,
+    repositoryManager: mockRepositoryManager,
     htmlParserService: { __mock: 'htmlParserService' } as any,
     structuredOutputValidator: { __mock: 'structuredOutputValidator' } as any,
   },
@@ -118,6 +128,11 @@ const mockElectronServices: ElectronServices = {
     duplicateDetectionService: mockDuplicateDetectionService,
     bulkImportService: mockBulkImportService,
   },
+  privacy: {
+    consentService: mockConsentService,
+    auditLogService: mockAuditLogService,
+    secureConfigService: mockSecureConfigService,
+  },
   noteFileService: mockNoteFileService,
   activityRegistryService: mockActivityRegistryService,
   connectorAnalytics: mockConnectorAnalytics,
@@ -132,6 +147,10 @@ describe('toLegacyServices', () => {
   describe('maps core KG services to flat bag', () => {
     it('maps db', () => {
       expect(legacy.db).toBe(mockDb);
+    });
+
+    it('maps repositoryManager', () => {
+      expect(legacy.repositoryManager).toBe(mockRepositoryManager);
     });
 
     it('maps kgEntityService', () => {
@@ -213,6 +232,18 @@ describe('toLegacyServices', () => {
 
     it('maps postHogAnalyticsService', () => {
       expect(legacy.postHogAnalyticsService).toBe(mockPostHogService);
+    });
+
+    it('maps host consentService', () => {
+      expect(legacy.consentService).toBe(mockConsentService);
+    });
+
+    it('maps host auditLogService', () => {
+      expect(legacy.auditLogService).toBe(mockAuditLogService);
+    });
+
+    it('maps host secureConfigService', () => {
+      expect(legacy.secureConfigService).toBe(mockSecureConfigService);
     });
 
     it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
@@ -335,6 +366,7 @@ describe('toLegacyServices', () => {
     it('covers all Services interface keys', () => {
       const expectedKeys: string[] = [
         'db',
+        'repositoryManager',
         'opikService',
         'llmRegistry',
         'kgEntityService',
@@ -362,6 +394,9 @@ describe('toLegacyServices', () => {
         'writeBackQueueService',
         'conflictDetectionService',
         'postHogAnalyticsService',
+        'consentService',
+        'auditLogService',
+        'secureConfigService',
         'gmailService',
         'gmailScanService',
         'linkedInService',

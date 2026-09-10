@@ -24,7 +24,9 @@ import {
   AlertDescription,
 } from '../../ui';
 import { useTranslation } from '../../hooks';
+import type { DuplicateScanProgress } from '../../hooks/domain/useDuplicateScanProgress';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { CompanyDuplicateScanProgress } from './CompanyDuplicateScanProgress';
 import type {
   DuplicateGroup,
   DuplicateGroupMember,
@@ -39,7 +41,11 @@ interface CompanyDuplicatePanelProps {
   isLoading: boolean;
   isScanning: boolean;
   error: string | null;
+  /** PERF-02: determinate progress for the in-flight scan; null until the first tick. */
+  scanProgress?: DuplicateScanProgress | null;
   onScan: () => Promise<void>;
+  /** PERF-02: abort the in-flight scan; omitted where cancellation isn't wired. */
+  onCancelScan?: () => Promise<void> | void;
   onMarkReviewed: (
     groupId: string,
     decision: 'merge' | 'skip' | 'not_duplicate'
@@ -89,13 +95,20 @@ const PanelError: React.FC<{ error: string }> = ({ error }) => (
   </Alert>
 );
 
-const PanelLoading: React.FC<{ t: TranslationFn }> = ({ t }) => (
-  <div
-    className="flex items-center justify-center py-8"
-    data-testid="company-duplicate-loading"
-  >
-    <LoadingSpinner size="sm" centered={false} />
-    <span className="text-muted-foreground ml-2">{t('loadingDuplicates')}</span>
+const PanelLoading: React.FC<{
+  t: TranslationFn;
+  scanProgress: DuplicateScanProgress | null;
+}> = ({ t, scanProgress }) => (
+  <div className="py-8" data-testid="company-duplicate-loading">
+    <div className="flex items-center justify-center">
+      <LoadingSpinner size="sm" centered={false} />
+      <span className="text-muted-foreground ml-2">
+        {t('loadingDuplicates')}
+      </span>
+    </div>
+    {scanProgress && (
+      <CompanyDuplicateScanProgress t={t} progress={scanProgress} />
+    )}
   </div>
 );
 
@@ -135,7 +148,10 @@ interface PanelHeaderProps {
   duplicateCount: number;
   isDisabled: boolean;
   isScanning: boolean;
+  /** True while the find-all scan (not the AI analysis) is in flight. */
+  isDuplicateScanRunning: boolean;
   onScan: () => Promise<void>;
+  onCancelScan?: () => Promise<void> | void;
 }
 
 const PanelHeader: React.FC<PanelHeaderProps> = ({
@@ -143,7 +159,9 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({
   duplicateCount,
   isDisabled,
   isScanning,
+  isDuplicateScanRunning,
   onScan,
+  onCancelScan,
 }) => (
   <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
     <CardTitle className="text-sm font-medium flex items-center">
@@ -159,21 +177,35 @@ const PanelHeader: React.FC<PanelHeaderProps> = ({
         </Badge>
       )}
     </CardTitle>
-    <Button
-      onClick={onScan}
-      disabled={isDisabled}
-      size="sm"
-      variant="outline"
-      data-testid="company-duplicate-scan-button"
-      aria-label={t('aria.scanButton')}
-    >
-      {isDisabled ? (
-        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-      ) : (
-        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+    <div className="flex items-center gap-2">
+      <Button
+        onClick={onScan}
+        disabled={isDisabled}
+        size="sm"
+        variant="outline"
+        data-testid="company-duplicate-scan-button"
+        aria-label={t('aria.scanButton')}
+      >
+        {isDisabled ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        )}
+        {isScanning ? t('scanning') : t('scanForDuplicates')}
+      </Button>
+      {isDuplicateScanRunning && onCancelScan && (
+        <Button
+          onClick={onCancelScan}
+          size="sm"
+          variant="ghost"
+          data-testid="company-duplicate-cancel-button"
+          aria-label={t('aria.cancelScanButton')}
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+          {t('cancelScan')}
+        </Button>
       )}
-      {isScanning ? t('scanning') : t('scanForDuplicates')}
-    </Button>
+    </div>
   </CardHeader>
 );
 
@@ -313,6 +345,7 @@ interface PanelContentProps {
   isLoading: boolean;
   isScanning: boolean;
   error: string | null;
+  scanProgress: DuplicateScanProgress | null;
   onMarkReviewed: CompanyDuplicatePanelProps['onMarkReviewed'];
   onDismiss: CompanyDuplicatePanelProps['onDismiss'];
 }
@@ -323,6 +356,7 @@ const PanelContent: React.FC<PanelContentProps> = ({
   isLoading,
   isScanning,
   error,
+  scanProgress,
   onMarkReviewed,
   onDismiss,
 }) => {
@@ -333,7 +367,9 @@ const PanelContent: React.FC<PanelContentProps> = ({
   return (
     <CardContent data-testid="company-duplicate-panel-content">
       {error && <PanelError error={error} />}
-      {isLoading && !isScanning && <PanelLoading t={t} />}
+      {isLoading && !isScanning && (
+        <PanelLoading t={t} scanProgress={scanProgress} />
+      )}
       {isScanning && <PanelScanning t={t} />}
       {showEmpty && <PanelEmpty t={t} />}
       {showList && (
@@ -366,7 +402,9 @@ const CompanyDuplicatePanel: React.FC<CompanyDuplicatePanelProps> = ({
   isLoading,
   isScanning,
   error,
+  scanProgress = null,
   onScan,
+  onCancelScan,
   onMarkReviewed,
   onDismiss,
 }) => {
@@ -386,7 +424,9 @@ const CompanyDuplicatePanel: React.FC<CompanyDuplicatePanelProps> = ({
         duplicateCount={duplicates.length}
         isDisabled={isLoading || isScanning}
         isScanning={isScanning}
+        isDuplicateScanRunning={isLoading}
         onScan={onScan}
+        onCancelScan={onCancelScan}
       />
       <PanelContent
         t={t}
@@ -394,6 +434,7 @@ const CompanyDuplicatePanel: React.FC<CompanyDuplicatePanelProps> = ({
         isLoading={isLoading}
         isScanning={isScanning}
         error={error}
+        scanProgress={scanProgress}
         onMarkReviewed={onMarkReviewed}
         onDismiss={onDismiss}
       />

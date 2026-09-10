@@ -88,4 +88,6 @@ export const duplicateAPI = {
     ipcRenderer.invoke('duplicate:run-historical-sweep', {
       auto_merge: params?.autoMerge,
     }),
+  /** PERF-02 — abort in-flight duplicate:find-all */
+  cancelScan: () => ipcRenderer.invoke('duplicate:cancel-scan', {}),
 };

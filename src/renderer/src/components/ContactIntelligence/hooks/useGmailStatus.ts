@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
+import { gmailClient } from '../../../ipc/clients';
 
 interface GmailStatus {
   isConnected: boolean;
@@ -21,8 +22,7 @@ export const useGmailStatus = () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
 
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:getStatus', {});
+      const response = await gmailClient.getStatus();
 
       if (response && response.success && response.data !== undefined) {
         const data = response.data;
@@ -56,8 +56,7 @@ export const useGmailStatus = () => {
   const handleConnectGmail = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:startOAuth', {});
+      const response = await gmailClient.startOAuth();
 
       if (response.success) {
         connectTimerRef.current = setTimeout(() => {

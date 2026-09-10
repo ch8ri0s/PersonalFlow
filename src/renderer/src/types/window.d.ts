@@ -310,6 +310,8 @@ declare global {
   interface Window {
     kg: KGApi;
     electron: ElectronPlatformAPI;
+    /** Leftover tests may assign a mock. Preload does not expose `api`. */
+    api?: unknown;
   }
 
   // Sonar prefers `globalThis` over `window` for the renderer-side

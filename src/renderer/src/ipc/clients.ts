@@ -90,6 +90,7 @@ import type {
   ExportOperations,
   ConnectorOperations,
   AppOperations,
+  KgChangeOperations,
 } from './operations/miscOperations';
 import type { AppleSyncOperations } from './operations/appleSyncOperations';
 import type {
@@ -107,6 +108,16 @@ const defaultConfig: IPCClientConfig = {
   debug: process.env.NODE_ENV === 'development',
   transformToSnakeCase: true,
   transformToCamelCase: true,
+};
+
+/**
+ * Mixed-key IPC schemas (connector:*, macContacts:*, gmail:*, linkedin:*).
+ * Auto snake/camel transform would rewrite `integrationId` and fail Zod.
+ */
+const integrationConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
 };
 
 /**
@@ -714,7 +725,7 @@ export const exportClient = createIPCClient<ExportOperations>(
  */
 export const connectorClient = createIPCClient<ConnectorOperations>(
   'connector',
-  defaultConfig
+  integrationConfig
 );
 
 /**
@@ -767,18 +778,6 @@ export function createCustomDirectClient<TOperations extends object>(
 }
 
 /**
- * Integration clients (Apple sync, Gmail, LinkedIn) use NO case transformation
- * because their backend strict-zod schemas mix snake_case and camelCase keys.
- * Auto-transforming would cause `.strict()` validation failures. Callers must
- * pass keys verbatim matching the handler schema.
- */
-const integrationConfig: IPCClientConfig = {
-  debug: process.env.NODE_ENV === 'development',
-  transformToSnakeCase: false,
-  transformToCamelCase: false,
-};
-
-/**
  * Apple Contacts Sync Client
  *
  * Provides type-safe access to Apple Contacts sync operations.
@@ -828,6 +827,25 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
   'linkedin',
   integrationConfig
 );
+
+/**
+ * kg:subscribe / kg:unsubscribe — UnifiedData change-feed bookkeeping.
+ */
+export const kgChangeClient = createIPCClient<KgChangeOperations>(
+  'kg',
+  integrationConfig
+);
+
+interface PluginDisconnectOps {
+  disconnect: () => Promise<ServiceResult<void>>;
+}
+
+/** Plugin-owned `*:disconnect` channels (gmail, linkedin, macContacts, …). */
+export function pluginDisconnectClient(
+  pluginName: string
+): PluginDisconnectOps {
+  return createIPCClient<PluginDisconnectOps>(pluginName, integrationConfig);
+}
 
 // =============================================================================
 // Event Clients (push events from main process)

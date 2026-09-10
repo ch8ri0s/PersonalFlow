@@ -46,10 +46,9 @@ import {
 import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
-import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import { isPrivacyConsentRevoked } from './appleConsentGate';
 import { getAppleSyncHealth, type AppleSyncHealth } from './appleSyncHealth';
-import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
@@ -82,10 +81,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * fake. Composed here (not via `PluginContext`, which has no hydration
    * seam) from the same `db` this service already receives. */
   private readonly contactHydrationService: ContactHydrationService;
-  /** GAP #11: Story 6-4 privacy-consent reader over the SAME db/entity stack
-   * this service already receives — the persisted Consent entity is consulted
+  /** Host-injected consent reader (`PluginContext.consentService`). Consulted
    * at CALL time by {@link isPrivacyConsentRevoked}, never cached. */
-  private readonly consentService: ConsentService;
+  private readonly consentService: Pick<ConsentService, 'getConsent'>;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
@@ -107,7 +105,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
     relationshipService: RelationshipService,
     searchService: SearchService,
     transactionManager: TransactionManager,
-    platformChecker?: IPlatformChecker // Optional for dependency injection
+    platformChecker: IPlatformChecker | undefined,
+    consentService: Pick<ConsentService, 'getConsent'>
   ) {
     super('AppleContactsSyncService', db as any);
     this.entityService = entityService;
@@ -126,14 +125,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.syncConflictRepo = new SyncConflictRepository(db);
     this.sourceRecordRepo = new ContactSourceRecordRepository(db);
     this.contactHydrationService = new ContactHydrationService(db);
-    // GAP #11: consent gate reads the persisted Story 6-4 Consent entity via
-    // the injected entity service (the ConsentService parameter type names the
-    // concrete facade; the injected EntityService is that same facade at
-    // runtime — the integration test composes it identically).
-    this.consentService = new ConsentService(
-      db,
-      entityService as unknown as EntityServiceFacade
-    );
+    this.consentService = consentService;
   }
 
   /**

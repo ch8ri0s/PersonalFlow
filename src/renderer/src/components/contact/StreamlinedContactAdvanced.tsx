@@ -17,6 +17,7 @@ import type {
   StreamlinedContactData,
   WorkflowOptions,
 } from '../../types/streamlinedContact';
+import { linkedinClient } from '../../ipc/clients';
 
 interface StreamlinedContactAdvancedProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -295,8 +296,7 @@ export const StreamlinedContactAdvanced: React.FC<
       .join(' ');
     if (!query.trim()) return;
 
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    await window.kg.invoke('linkedin:searchWithManualSelection', { query });
+    await linkedinClient.searchWithManualSelection({ query });
   }, [formData.firstName, formData.lastName, formData.companyName]);
 
   const handleTagsChange = useCallback(

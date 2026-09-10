@@ -109,6 +109,31 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // No initialization required
   }
 
+  /** Column list for list rows — every column but `embedding`; resolved once. */
+  private listColumnsSql: string | null = null;
+
+  /**
+   * PERF — list rows never carry the `embedding` BLOB (~3 KB/row) unless the
+   * caller opts in via `include_embedding`. The projection is discovered from
+   * the live schema (`PRAGMA table_xinfo`, which — unlike `table_info` — also
+   * lists generated columns) so a migration that adds a column keeps flowing
+   * through, exactly as `SELECT *` did. Falls back to `*` when the schema
+   * cannot be read.
+   */
+  private selectColumns(includeEmbedding: boolean): string {
+    if (includeEmbedding) return '*';
+    if (this.listColumnsSql === null) {
+      const names = this.executeQuery<{ name: string }>(
+        'PRAGMA table_xinfo(entities)'
+      )
+        .map((c) => c.name)
+        .filter((name) => name !== 'embedding');
+      this.listColumnsSql =
+        names.length > 0 ? names.map((n) => `"${n}"`).join(', ') : '*';
+    }
+    return this.listColumnsSql;
+  }
+
   /**
    * Build and execute entity query
    */
@@ -125,7 +150,8 @@ export class EntityQueryBuilder extends BaseServiceDB {
         const limitClause = this.buildLimitClause(options);
 
         const query = `
-          SELECT * FROM entities
+          SELECT ${this.selectColumns(options?.include_embedding === true)}
+          FROM entities
           ${whereClause}
           ${orderClause}
           ${limitClause}

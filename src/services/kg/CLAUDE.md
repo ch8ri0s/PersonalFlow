@@ -2,13 +2,22 @@
 
 Local traps for `src/services/kg/**`. General backend conventions: `../CLAUDE.md`.
 
-## ⚠️ Dedup/merge tests do NOT gate PR CI
+## Dedup/merge test gates (do not confuse unit vs integration)
 
-`workflows/deduplication/**` and `workflows/merge/**` have no colocated tests — their tests are integration tests in `tests/integration/deduplication/` (+ fixtures in `tests/fixtures/dedup/`), which the PR gate (`test:ci:unit`) **excludes**. PRs run a _related_ subset in the "Integration (related, observe)" job, but it is **observe-only (warns, never blocks)**; the full suite runs nightly. A green PR does not prove your dedup change works:
+**PR-blocking (`test:ci:unit`)** — pure scoring / config / golden-record unit suites under `tests/unit/services/kg/workflows/deduplication/**` _do_ run on every PR. Keep these green when you touch thresholds, `ContactDeduplicationStrategy`, or `GoldenRecordBuilder`:
+
+- `config/DeduplicationConfig.test.ts` (+ Fellegi-Sunter / survivorship siblings)
+- `ContactDeduplicationStrategy.test.ts` (+ helper)
+- `merge/GoldenRecordBuilder.test.ts` (+ property tests)
+- `thresholdSingleSource.test.ts`
+
+**Not covered by the unit PR job alone** — full SQLite pipeline tests under `tests/integration/**` (and fixtures in `tests/fixtures/dedup/`) are excluded from `test:ci:unit`. PRs run a related subset via **Integration (related)** (blocking — QA-01). Nightly runs the full suite. Related graph coverage can still miss a path, so run locally when touching this dir:
 
 ```bash
 npm run test:integration   # run locally before opening a PR that touches this dir
 ```
+
+There are no colocated `*.test.ts` files next to the production sources under `workflows/deduplication/**` / `workflows/merge/**` — the unit coverage lives under `tests/unit/...`.
 
 ## Canonical files (these win over any other value in the tree)
 

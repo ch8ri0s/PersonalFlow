@@ -39,6 +39,7 @@ import { ActivityRegistryService } from '../../../services/kg/orchestration/Acti
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
@@ -46,6 +47,7 @@ import type {
   ElectronServices,
   IntelligenceServices,
   ElectronWorkflowServices,
+  PrivacyHostServices,
 } from '../types';
 
 /** Options for ElectronAdapter.bootstrap(). */
@@ -66,13 +68,25 @@ export class ElectronAdapter {
     const { settingsService } = userSettings;
 
     // Shared security/consent services — created once, reused across phases
+    // and injected into privacy handlers (single ConsentService authority).
     const secureConfigService = new SecureConfigService(db);
     await secureConfigService.initialize();
-    const consentService = new ConsentService(
+    const auditLogService = new AuditLogService(
       db,
       entityService as unknown as EntityServiceFacade
     );
+    await auditLogService.initialize();
+    const consentService = new ConsentService(
+      db,
+      entityService as unknown as EntityServiceFacade,
+      auditLogService
+    );
     await consentService.initialize();
+    const privacy: PrivacyHostServices = {
+      consentService,
+      auditLogService,
+      secureConfigService,
+    };
 
     // Phase 5: Intelligence (AI)
     const intelligenceResult = await initializeIntelligenceServices(db, {
@@ -113,6 +127,7 @@ export class ElectronAdapter {
       transactionManager,
       suggestionRepository,
       activityRegistryService,
+      consentService,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies
@@ -198,6 +213,7 @@ export class ElectronAdapter {
       intelligence,
       integrations,
       csvImport,
+      privacy,
       noteFileService,
       activityRegistryService,
       connectorAnalytics: null,

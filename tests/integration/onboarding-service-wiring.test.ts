@@ -16,6 +16,7 @@ import { SettingsService } from '../../src/services/kg/SettingsService';
 import { ContactWorkflowService } from '../../src/services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../src/services/kg/workflows/ContactRelationService';
 import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 import {
   EntityCRUDFacade,
   EntityCreateService,
@@ -117,7 +118,8 @@ async function createTestServices(): Promise<TestServices> {
     entityQuery,
     entityCache,
     contactList,
-    entityValidation
+    entityValidation,
+    { entityRepository: new EntityRepository(dbService) }
   );
   const relationshipService = new RelationshipService(dbService);
   const searchService = new SearchService(dbService);

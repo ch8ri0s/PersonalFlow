@@ -1066,11 +1066,6 @@
       "count": 1
     }
   },
-  "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/services/kg/workflows/duplicateReview/DetectionPipeline.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 4

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
+import AppKit
 import Darwin
 import Foundation
+import ServiceManagement
 
 // MARK: - Electron envelope
 
@@ -15,12 +17,18 @@ public enum ElectronEnvelope {
     public static let method = "kg:extension-intent"
 
     public static func wrap(_ request: JSONRPCRequest) -> JSONRPCRequest {
-        JSONRPCRequest(
+        var params: [String: JSONValue] = [
+            "intent_type": .string(request.method),
+            "payload": request.params ?? .object([:]),
+        ]
+        // Extensions may put provenance on the outer params; forward it so
+        // Electron's envelope schema can record `source_app` on observations.
+        if let app = request.params?.objectValue?["source_app"] {
+            params["source_app"] = app
+        }
+        return JSONRPCRequest(
             method: method,
-            params: .object([
-                "intent_type": .string(request.method),
-                "payload": request.params ?? .object([:]),
-            ]),
+            params: .object(params),
             id: request.id
         )
     }
@@ -204,8 +212,9 @@ public final class UnixSocketElectronTransport: ElectronTransport {
     }
 }
 
-/// Launches the PersonalFLOW app so launchd/SMAppService can hand the queued
-/// intents to a live Electron main process.
+/// Launches the PersonalFLOW app so queued intents reach a live Electron main
+/// process. Prefer `SMAppService` / `NSWorkspace` over shelling to `/usr/bin/open`
+/// (Story 64.8 / FR5).
 public final class OpenApplicationWakeup: ElectronWakeup {
     private let bundleIdentifier: String
     private let minimumInterval: TimeInterval
@@ -223,7 +232,7 @@ public final class OpenApplicationWakeup: ElectronWakeup {
         self.bundleIdentifier = bundleIdentifier
         self.minimumInterval = minimumInterval
         self.logger = logger
-        self.launch = launch ?? OpenApplicationWakeup.launchViaOpen
+        self.launch = launch ?? OpenApplicationWakeup.launchViaSMAppService
     }
 
     @discardableResult
@@ -236,8 +245,45 @@ public final class OpenApplicationWakeup: ElectronWakeup {
         lastAttempt = Date()
         lock.unlock()
 
-        logger.info("Waking Electron via bundle id \(bundleIdentifier)")
+        logger.info("Waking Electron via SMAppService/NSWorkspace for \(bundleIdentifier)")
         return launch(bundleIdentifier)
+    }
+
+    /// Registers the main app login item when needed, then opens it via
+    /// `NSWorkspace` (background activation). Falls back to `/usr/bin/open -g`
+    /// only if AppKit open fails.
+    private static func launchViaSMAppService(bundleIdentifier: String) -> Bool {
+        if #available(macOS 13.0, *) {
+            let mainApp = SMAppService.mainApp
+            if mainApp.status != .enabled {
+                // Best-effort: registration may require user approval in
+                // System Settings → Login Items. Wake still proceeds via open.
+                try? mainApp.register()
+            }
+        }
+
+        if launchViaNSWorkspace(bundleIdentifier: bundleIdentifier) {
+            return true
+        }
+        return launchViaOpen(bundleIdentifier: bundleIdentifier)
+    }
+
+    private static func launchViaNSWorkspace(bundleIdentifier: String) -> Bool {
+        guard let url = NSWorkspace.shared.urlForApplication(
+            withBundleIdentifier: bundleIdentifier
+        ) else {
+            return false
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        var opened = false
+        let semaphore = DispatchSemaphore(value: 0)
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            opened = error == nil
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 5)
+        return opened
     }
 
     private static func launchViaOpen(bundleIdentifier: String) -> Bool {
@@ -329,7 +375,31 @@ public final class ElectronBridge: @unchecked Sendable {
             return .delivered(relayed)
         } catch let error as ElectronTransportError {
             switch error {
-            case .timedOut, .unreachable, .connectionLost:
+            case .timedOut, .connectionLost:
+                // Electron may still finish an in-flight write. Requeue only
+                // when the caller supplied an idempotency key for mutating
+                // methods; otherwise fail closed to avoid double-apply.
+                if Self.mayRequeueAfterInFlightFailure(request) {
+                    logger.warning("Forward failed (\(error)); queueing intent for retry (idempotent)")
+                    return enqueue(intent, reason: reasonCode(for: error))
+                }
+                logger.warning(
+                    "Forward failed (\(error)); rejecting — mutating intent lacks idempotency_key"
+                )
+                return .rejected(
+                    .failure(
+                        id: request.id,
+                        error: JSONRPCError(
+                            code: .serverError,
+                            message: "Electron did not confirm the intent; retry with idempotency_key",
+                            data: .object([
+                                "reason": .string(reasonCode(for: error)),
+                                "requires": .string("idempotency_key"),
+                            ])
+                        )
+                    )
+                )
+            case .unreachable:
                 logger.warning("Forward failed (\(error)); queueing intent for retry")
                 return enqueue(intent, reason: reasonCode(for: error))
             case .malformedResponse:
@@ -348,6 +418,24 @@ public final class ElectronBridge: @unchecked Sendable {
         } catch {
             logger.error("Unexpected forward failure: \(error)")
             return enqueue(intent, reason: "transport_error")
+        }
+    }
+
+    /// Mutating intents that may have already been applied on Electron must
+    /// carry `idempotency_key` before the broker will requeue after timeout /
+    /// connection loss. Read-only methods and never-reached Electron can queue
+    /// without one.
+    static func mayRequeueAfterInFlightFailure(_ request: JSONRPCRequest) -> Bool {
+        guard let method = request.brokerMethod else { return false }
+        switch method {
+        case .addContact, .logInteraction, .captureFromShare:
+            guard let key = request.params?.objectValue?["idempotency_key"] else {
+                return false
+            }
+            if case let .string(text) = key { return !text.isEmpty }
+            return false
+        case .searchNetwork, .getContacts, .ping:
+            return true
         }
     }
 

@@ -200,6 +200,113 @@ describe('MergeOperationsService', () => {
       expect(result.data!.transferred_count).toBe(1);
     });
 
+    it('should re-link selected meeting IDs from duplicate to representative', async () => {
+      const meetingEntityId = 'meeting-1';
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: meetingEntityId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-abc', platform: 'zoom' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [meetingEntityId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(meetingEntityId);
+      expect(result.data!.transferred_count).toBe(1);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representativeId,
+          to: meetingEntityId,
+          type: 'has_meeting_id',
+        })
+      );
+    });
+
+    it('should delete non-selected meeting IDs (sets is_current = 0)', async () => {
+      const selectedMeetingId = 'meeting-selected';
+      const nonSelectedMeetingId = 'meeting-not-selected';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: selectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-keep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-meeting-not-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: nonSelectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-drop' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [selectedMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.deleted_meeting_ids).toContain(nonSelectedMeetingId);
+      expect(result.data!.transferred_meeting_ids).toContain(selectedMeetingId);
+      expect(result.data!.deleted_count).toBe(1);
+      expect(result.data!.transferred_count).toBe(1);
+    });
+
+    it('should preserve meeting IDs already on representative', async () => {
+      const repMeetingId = 'meeting-rep';
+      const dupMeetingId = 'meeting-dup';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: repMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-rep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: dupMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-dup' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [repMeetingId, dupMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(dupMeetingId);
+      expect(result.data!.transferred_meeting_ids).not.toContain(repMeetingId);
+    });
+
     it('should delete non-selected phones (sets is_current = 0)', async () => {
       const selectedPhoneId = 'phone-selected';
       const nonSelectedPhoneId = 'phone-not-selected';

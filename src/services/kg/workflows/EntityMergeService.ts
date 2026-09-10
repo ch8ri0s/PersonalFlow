@@ -568,28 +568,27 @@ export class EntityMergeService extends BaseService {
             });
           }
 
-          // Merge relations and delete duplicates
           const relationResult =
             await this.operationsService.mergeRelationsSelectively(
               representative_entity_id,
               duplicate_entity_ids,
               field_selections.selected_email_ids,
-              field_selections.selected_phone_ids
+              field_selections.selected_phone_ids,
+              field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
           const { deleted } = await this.deleteDuplicateEntities(duplicates);
-          const deletedEntityCount = deleted.length;
 
           logger.info('Merge with field selections completed', {
             representative_entity_id,
-            deletedEntityCount,
+            deletedEntityCount: deleted.length,
             mergeHistoryId,
           });
           return {
             success: true,
             merged_entity_id: representative_entity_id,
             merge_history_id: mergeHistoryId,
-            deleted_entity_count: deletedEntityCount,
+            deleted_entity_count: deleted.length,
             deleted_relation_count: deletedRelationCount,
           };
         });

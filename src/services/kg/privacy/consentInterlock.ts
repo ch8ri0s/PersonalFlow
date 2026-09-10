@@ -71,8 +71,9 @@ export type ConsentAccessDecision = 'allow' | typeof CONSENT_REQUIRED_CODE;
  *
  * The final branch also absorbs `null` / `undefined`. That input is
  * unreachable through `getConsent` (see above); the nullable parameter exists
- * for direct callers and for parity with `appleConsentGate.isConsentRevoked`,
- * and deliberately gets no separate handling path.
+ * for direct callers and for parity with Apple/Gmail gate wrappers that pass
+ * through `getConsent`'s nullable result, and deliberately gets no separate
+ * handling path.
  */
 export function classifyConsentAccess(
   consent: ConsentInterlockRecord | null | undefined,

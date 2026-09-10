@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { neverGrantedConsent } from '../../../helpers/consent-stub';
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../../../helpers/consent-stub';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type {
@@ -142,17 +145,19 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       createMockSearchService(),
       createMockTransactionManager(),
       undefined,
-      neverGrantedConsent
+      grantedMacContactsConsent
     );
     service.setWriteBackRepo(mockWriteBackRepo);
-    // The write-back consent gate (`macContacts.writeBackEnabled`) is now
-    // re-checked inside the service (fail-closed when no settings service is
-    // injected). These Story 9.3 tests exercise the sync mechanics, so grant
-    // consent explicitly; the gate's own refusal paths are covered in
+    // Both write-back gates are re-checked inside the service: the
+    // `macContacts.writeBackEnabled` toggle and (Story 62.4) the mac_contacts
+    // consent. These Story 9.3 tests exercise the sync mechanics, so both are
+    // granted; the gates' own refusal paths are covered in
     // tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
-    service.setSettingsService({
-      getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
-    } as any);
+    // The fake switches on the KEY -- the backfill seal and the write-back
+    // toggle are independent axes and must not collapse into one boolean.
+    service.setSettingsService(
+      makeMacContactsSettingsFake({ defaultValue: true }) as any
+    );
   });
 
   describe('syncContactToApple', () => {
@@ -356,7 +361,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockSearchService(),
         createMockTransactionManager(),
         undefined,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       // NOT setting writeBackRepo
 
@@ -497,13 +502,13 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockSearchService(),
         createMockTransactionManager(),
         undefined,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       svc.setWriteBackRepo(createMockWriteBackRepo());
       // Grant the reconciled write-back consent gate (Side A guarantee) so this
       // Task 7.0 hydration-composition test reaches the emails diff.
       svc.setSettingsService({
-        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        ...makeMacContactsSettingsFake({ defaultValue: true }),
       } as any);
 
       mockSyncStateRepo.findByContactId.mockResolvedValue({
@@ -547,13 +552,13 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockSearchService(),
         createMockTransactionManager(),
         undefined,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       svc.setWriteBackRepo(createMockWriteBackRepo());
       // Grant the reconciled write-back consent gate (Side A guarantee) so this
       // Task 7.0 no-op test reaches the (empty) methods diff.
       svc.setSettingsService({
-        getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        ...makeMacContactsSettingsFake({ defaultValue: true }),
       } as any);
 
       mockSyncStateRepo.findByContactId.mockResolvedValue({
@@ -600,7 +605,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         createMockSearchService(),
         createMockTransactionManager(),
         undefined,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
 
       const result = await svc.getWriteBackQueueStats();

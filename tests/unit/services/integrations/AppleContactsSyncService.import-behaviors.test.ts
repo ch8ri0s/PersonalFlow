@@ -12,7 +12,10 @@
  * chunking is proven with a single case that crosses the real default batch
  * size (50) — larger fixtures prove nothing extra and only slow the suite.
  */
-import { neverGrantedConsent } from '../../../helpers/consent-stub';
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -292,15 +295,21 @@ function createMockServices() {
 type Mocks = ReturnType<typeof createMockServices>;
 
 function createService(mocks: Mocks) {
-  return new AppleContactsSyncService(
+  const service = new AppleContactsSyncService(
     mocks.db as any,
     mocks.entityService as any,
     mocks.relationshipService as any,
     mocks.searchService as any,
     mocks.transactionManager as any,
     mocks.platformChecker as any,
-    neverGrantedConsent
+    grantedMacContactsConsent
   );
+  // Story 62.4: syncFromApple is consent-gated. These tests exercise the
+  // IMPORT mechanics, so consent is granted and the settings fake switches on
+  // the key -- an absent settings port would be CONSENT_UNAVAILABLE, not
+  // "unsealed, therefore allowed".
+  service.setSettingsService(makeMacContactsSettingsFake() as any);
+  return service;
 }
 
 /**

@@ -428,14 +428,22 @@ export class AppleContactsPlugin implements Plugin {
     ctx: PluginContext
   ): Promise<{ success: boolean; data?: { total: number } }> {
     try {
-      // GAP #11: Story 6-4 privacy-consent gate, consulted at call time via
-      // the sync service. A revoked mac_contacts consent skips the whole
-      // engine pass (both the Apple pull and the connector upload) without
-      // crashing the scheduler; re-granting consent resumes on the next tick.
-      if (await this._appleSyncService!.isPrivacyConsentRevoked()) {
-        logger.info(
-          'Apple engine sync skipped: mac_contacts privacy consent is revoked'
-        );
+      // Story 62.4 (AC3/AC4): the mac_contacts consent gate, consulted at
+      // call time via the sync service. Anything other than 'allow' skips the
+      // whole engine pass (both the Apple pull and the connector upload)
+      // without crashing the scheduler; re-granting consent resumes on the
+      // next tick.
+      //
+      // This entrypoint returns `{ success: boolean; data?: ... }`, NOT a
+      // ServiceResult, and its only consumer is the scheduler's runner — so
+      // the refusal code cannot be RETURNED here. It is LOGGED instead, and
+      // Story 62.6 must not expect to surface a consent code originating from
+      // the engine pass (epic amendment (a)).
+      const decision = await this._appleSyncService!.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        logger.info('Apple engine sync skipped: mac_contacts consent refused', {
+          code: decision,
+        });
         return { success: false };
       }
       const composition = this._engineComposition!;

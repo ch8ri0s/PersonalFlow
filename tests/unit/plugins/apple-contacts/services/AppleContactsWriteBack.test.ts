@@ -114,7 +114,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   sourceRecordGetByEntity: ReturnType<typeof vi.fn>;
   conflictGetOpen: ReturnType<typeof vi.fn>;
   isWriteBackEnabled: ReturnType<typeof vi.fn>;
-  isPrivacyConsentRevoked: ReturnType<typeof vi.fn>;
+  checkMacContactsConsent: ReturnType<typeof vi.fn>;
   writeBackRepo: {
     dequeue: ReturnType<typeof vi.fn>;
     markCompleted: ReturnType<typeof vi.fn>;
@@ -141,8 +141,8 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   const conflictGetOpen = vi.fn().mockReturnValue(undefined);
   // Gap 2: consent granted by default.
   const isWriteBackEnabled = vi.fn().mockResolvedValue(true);
-  // GAP #11: Story 6-4 privacy consent NOT revoked by default.
-  const isPrivacyConsentRevoked = vi.fn().mockResolvedValue(false);
+  // Story 62.4: the mac_contacts consent gate ALLOWS by default.
+  const checkMacContactsConsent = vi.fn().mockResolvedValue('allow');
   const writeBackRepo = {
     dequeue: vi.fn().mockResolvedValue([]),
     markCompleted: vi.fn().mockResolvedValue(undefined),
@@ -173,7 +173,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
       getOpen: conflictGetOpen,
     } as unknown as WriteBackDeps['conflictRepo'],
     isWriteBackEnabled,
-    isPrivacyConsentRevoked,
+    checkMacContactsConsent,
     isMacOS: () => true,
     ...overrides,
   };
@@ -186,7 +186,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     sourceRecordGetByEntity,
     conflictGetOpen,
     isWriteBackEnabled,
-    isPrivacyConsentRevoked,
+    checkMacContactsConsent,
     writeBackRepo,
   };
 }
@@ -656,9 +656,9 @@ describe('syncContactToApple', () => {
     expect(mockBridge.update).toHaveBeenCalled();
   });
 
-  it('GAP #11: refuses the write when the Story 6-4 privacy consent is revoked — before any entity or bridge access', async () => {
-    const { deps, entityGetEntity, isPrivacyConsentRevoked } = makeDeps();
-    isPrivacyConsentRevoked.mockResolvedValue(true);
+  it('Story 62.4: refuses the write when the consent gate returns CONSENT_REQUIRED — before any entity or bridge access', async () => {
+    const { deps, entityGetEntity, checkMacContactsConsent } = makeDeps();
+    checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Old' })
     );
@@ -669,18 +669,33 @@ describe('syncContactToApple', () => {
     expect(result).toEqual({
       success: false,
       error: 'Privacy consent for mac_contacts has been revoked',
+      code: 'CONSENT_REQUIRED',
     });
-    expect(isPrivacyConsentRevoked).toHaveBeenCalledTimes(1);
+    expect(checkMacContactsConsent).toHaveBeenCalledTimes(1);
     expect(entityGetEntity).not.toHaveBeenCalled();
     expect(mockBridge.getById).not.toHaveBeenCalled();
     expect(mockBridge.update).not.toHaveBeenCalled();
   });
 
-  it('GAP #11: consults the privacy-consent gate at CALL time — a re-grant lets the very next call proceed', async () => {
-    const { deps, isPrivacyConsentRevoked } = makeDeps();
-    isPrivacyConsentRevoked
-      .mockResolvedValueOnce(true)
-      .mockResolvedValueOnce(false);
+  it('Story 62.4: an UNREADABLE store refuses with the distinct CONSENT_UNAVAILABLE identity', async () => {
+    const { deps, checkMacContactsConsent } = makeDeps();
+    checkMacContactsConsent.mockResolvedValue('CONSENT_UNAVAILABLE');
+
+    const result = await syncContactToApple(deps, CONTACT_ID);
+
+    expect(result).toEqual({
+      success: false,
+      error: 'Privacy consent for mac_contacts could not be read',
+      code: 'CONSENT_UNAVAILABLE',
+    });
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('Story 62.4: consults the consent gate at CALL time — a re-grant lets the very next call proceed', async () => {
+    const { deps, checkMacContactsConsent } = makeDeps();
+    checkMacContactsConsent
+      .mockResolvedValueOnce('CONSENT_REQUIRED')
+      .mockResolvedValueOnce('allow');
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Old' })
     );
@@ -693,7 +708,88 @@ describe('syncContactToApple', () => {
     const allowed = await syncContactToApple(deps, CONTACT_ID);
     expect(allowed.success).toBe(true);
     expect(mockBridge.update).toHaveBeenCalledTimes(1);
-    expect(isPrivacyConsentRevoked).toHaveBeenCalledTimes(2);
+    expect(checkMacContactsConsent).toHaveBeenCalledTimes(2);
+  });
+});
+
+/**
+ * AC6 — the four-combination write-back table, pinned by refusal IDENTITY at
+ * BOTH real write entrypoints. Row 4 is the trap: asserting only
+ * `success === false` there proves nothing about the consent gate, because
+ * the write-back flag alone already produces that result.
+ */
+describe('AC6 — consent × writeBackEnabled at both write entrypoints', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBridge.getStatus.mockResolvedValue({ authorized: true });
+  });
+
+  const WRITE_BACK_OFF = { success: false, error: 'Write-back is not enabled' };
+  const CONSENT_REFUSED = {
+    success: false,
+    error: 'Privacy consent for mac_contacts has been revoked',
+    code: 'CONSENT_REQUIRED',
+  };
+
+  it('row 1 — allow + enabled: the write is attempted and the queue is dequeued', async () => {
+    const { deps, writeBackRepo } = makeDeps();
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+    mockBridge.update.mockResolvedValue(makeAppleRecord({ first_name: 'Ada' }));
+
+    expect((await syncContactToApple(deps, CONTACT_ID)).success).toBe(true);
+    expect(mockBridge.update).toHaveBeenCalledTimes(1);
+
+    expect((await processWriteBackQueue(deps)).success).toBe(true);
+    expect(writeBackRepo.dequeue).toHaveBeenCalledTimes(1);
+  });
+
+  it('row 2 — allow + disabled: the write-back error, and NO consent code', async () => {
+    const { deps, writeBackRepo, checkMacContactsConsent, isWriteBackEnabled } =
+      makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
+
+    const single = await syncContactToApple(deps, CONTACT_ID);
+    const drain = await processWriteBackQueue(deps);
+
+    expect(single).toEqual(WRITE_BACK_OFF);
+    expect(drain).toEqual(WRITE_BACK_OFF);
+    expect(single).not.toHaveProperty('code');
+    expect(drain).not.toHaveProperty('code');
+    // Checked FIRST, so the consent gate is never even consulted.
+    expect(checkMacContactsConsent).not.toHaveBeenCalled();
+    expect(writeBackRepo.dequeue).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('row 3 — consent refuses + enabled: CONSENT_REQUIRED, and the flag alone never authorises the write', async () => {
+    const { deps, writeBackRepo, checkMacContactsConsent } = makeDeps();
+    checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+
+    expect(await syncContactToApple(deps, CONTACT_ID)).toEqual(CONSENT_REFUSED);
+    expect(await processWriteBackQueue(deps)).toEqual(CONSENT_REFUSED);
+    expect(writeBackRepo.dequeue).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('row 4 — consent refuses + disabled: the write-back error wins, because it is evaluated first', async () => {
+    const { deps, writeBackRepo, checkMacContactsConsent, isWriteBackEnabled } =
+      makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
+    checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+
+    const single = await syncContactToApple(deps, CONTACT_ID);
+    const drain = await processWriteBackQueue(deps);
+
+    // The exact refusal, not merely `success === false` — the ordering is the
+    // property under test, and both refusals are falsy.
+    expect(single).toEqual(WRITE_BACK_OFF);
+    expect(drain).toEqual(WRITE_BACK_OFF);
+    expect(single).not.toHaveProperty('code');
+    expect(drain).not.toHaveProperty('code');
+    expect(checkMacContactsConsent).not.toHaveBeenCalled();
+    expect(writeBackRepo.dequeue).not.toHaveBeenCalled();
   });
 });
 
@@ -703,9 +799,9 @@ describe('processWriteBackQueue', () => {
     mockBridge.getStatus.mockResolvedValue({ authorized: true });
   });
 
-  it('GAP #11: rejects the drain when the Story 6-4 privacy consent is revoked — before any dequeue, leaving the queue intact', async () => {
-    const { deps, writeBackRepo, isPrivacyConsentRevoked } = makeDeps();
-    isPrivacyConsentRevoked.mockResolvedValue(true);
+  it('Story 62.4: rejects the drain when the consent gate refuses — before any dequeue, leaving the queue intact', async () => {
+    const { deps, writeBackRepo, checkMacContactsConsent } = makeDeps();
+    checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
     writeBackRepo.dequeue.mockResolvedValue([
       { id: 'q1', contact_id: CONTACT_ID },
     ]);
@@ -715,6 +811,7 @@ describe('processWriteBackQueue', () => {
     expect(result).toEqual({
       success: false,
       error: 'Privacy consent for mac_contacts has been revoked',
+      code: 'CONSENT_REQUIRED',
     });
     // No dequeue, no completion/failure marking: the entry survives the
     // rejection so a consent re-grant resumes cleanly.
@@ -1243,8 +1340,8 @@ describe('syncContactToApple -- Story 53.7 AC2 integration', () => {
         getOpen: vi.fn().mockReturnValue(undefined),
       } as unknown as WriteBackDeps['conflictRepo'],
       isWriteBackEnabled: vi.fn().mockResolvedValue(true),
-      // GAP #11: privacy consent not revoked, so the write path is reachable.
-      isPrivacyConsentRevoked: vi.fn().mockResolvedValue(false),
+      // Story 62.4: consent allows, so the write path is reachable.
+      checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
       isMacOS: () => true,
       contactHydration: null,
       ...overrides,

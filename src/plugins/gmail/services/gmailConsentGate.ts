@@ -15,10 +15,8 @@
  * rather than at the next restart.
  *
  * Fail CLOSED on an unreadable consent store: `CONSENT_UNAVAILABLE`, never
- * `CONSENT_REQUIRED` and never "allow". This deliberately diverges from
- * `appleConsentGate`, which proceeds when the store cannot be read; FR25
- * mandates the opposite here, and Story 62.4 inherits the divergence when it
- * converts the Apple gate onto this interlock.
+ * `CONSENT_REQUIRED` and never "allow". Story 62.4 inverted Apple onto the
+ * same interlock, so both plugins now refuse when the store cannot be read.
  */
 
 import type { ConsentService } from '../../../services/kg/privacy/ConsentService';

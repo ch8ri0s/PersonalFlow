@@ -530,3 +530,55 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: getMessages/getContacts and header-stream paths still discard CONSENT*\* codes (generic throw or null) — enumerated in AC13 for Story 62.6 FR36.
   evidence: Explicit out-of-scope for 62.3; seven callers / four failure shapes.
   status: open
+
+## Deferred from: implementation of 62-4-apple-contacts-access-requires-consent (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: The Apple engine pass reaches AppleSyncConnector.upload/deleteRemote on READ consent alone — `macContacts.writeBackEnabled` is never consulted on that path, so FR32 is not satisfied outside the write-back queue.
+  evidence: Story 62.4 AC6 Scope / Open Question 1; `runEngineOnce` gates on consent only, `AppleSyncConnector.ts` contains zero consent and zero writeBackEnabled references, and `decideLocalOnly` returns COPY_LOCAL_TO_REMOTE unconditionally for a local-only row. Adding isWriteBackEnabled to runEngineOnce is the WRONG fix — the pass is bidirectional and it would also stop reads, violating FR33. Needs an upload-side gate inside the engine composition, as its own story. Decide before Epic 62 release.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `macContacts:getStatus` ships ungated and returns real contact data — contactCount plus the first three real contact names via bridge.list() — with no consent gate and, unlike `macContacts:viewContacts`, no dev fence.
+  evidence: Story 62.4 Fact 3 correction / epic amendment (b); macContactHandlers → getStatus → StatusOperations.buildStatus → fetchContactPreview. Arguably an FR7 hole and the one item on that list a release should not carry silently.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: Three more ungated real-Contacts surfaces: ConflictDetectionService (reads AND writes via bridge.update, contained only by having no IPC channel today), `connector:authenticate` (getStatus + requestPermission → bridge.enable), and enableBridgeWithRetry during startup auto-reconnect.
+  evidence: Story 62.4 epic amendment (b). None is in 62.4's blast radius; gating them is correct.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `AppleContactsSyncService.syncToApple` is a public method named as though it writes to Apple, gated as though it writes, that performs no Apple write at all — `AppleContactsImportSync.syncToApple` saves an apple_sync_state row and nothing else.
+  evidence: Story 62.4 AC12; recorded rather than "fixed" because adding isWriteBackEnabled would change a public method's refusal semantics for zero safety gain. Predates Epic 62.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: The write toggle is already treated as evidence of READ consent — `grandfatherMacContacts` mints a full mac_contacts consent record from `macContacts.writeBackEnabled` alone, with no disclosure, no audit entry and no Consent entity behind the toggle itself.
+  evidence: Story 62.4 AC7 / Open Question 2, promoted to epic FR32b. Either the toggle needs an audit trail and a disclosure, or the epic should stop calling it "consent per direction". Product decision, and it becomes visible the moment 62.6 surfaces consent state.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `privacyHandlers.ts` no longer constructs a ConsentService, so the story's stated blocker to a GLOBAL `new ConsentService(` guard in composition-root-gate.test.ts may be gone.
+  evidence: Story 62.4 AC14 closing line names privacyHandlers.ts:66 as the one remaining violation; it is no longer there. Whether ALLOWED_CONSTRUCTION_PATHS now permits a global GUARDED_CONSTRUCTORS entry was not investigated — out of 62.4's scope. Cheap follow-up.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: `AutoSyncWriteBackDrain` types/logs `processWriteBackQueue` as `{ success, error? }` only — AC3 consent `code` is dropped on the auto-sync drain path (looks like a generic drain failure).
+  evidence: Blind Hunter 62.4 review; surface in 62.6 with FR34/FR35.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Sealed+absent refusals reuse `PRIVACY_CONSENT_REVOKED_ERROR` ("has been revoked") for never-granted cases — honest "missing or withdrawn" wording lives on Gmail already.
+  evidence: Blind Hunter 62.4; AC3 pins this message today. Align copy in 62.6 surfacing.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Gmail `isSealed` still treats settings `success !== true` as unsealed (can allow); Apple throws into CONSENT_UNAVAILABLE — shared interlock does not cover seal I/O divergence.
+  evidence: Blind Hunter 62.4; harden Gmail seal reader to match Apple, or document FR10 as classifier-only.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Seal can flip true between isSealed and getConsent (TOCTOU allow-once); write-back batch does not re-check privacy consent mid-drain (unlike OS permission).
+  evidence: Edge Case Hunter 62.4 JSON findings; same class as Gmail seal race deferred from 62.3.
+  status: open

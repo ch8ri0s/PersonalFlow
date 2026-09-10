@@ -4,7 +4,10 @@
  * Tests for AppleContactsSyncService import pipeline (Story 9-1)
  * Tests Tasks 1-4: syncFromApple(), batch processing, duplicate detection, company creation
  */
-import { neverGrantedConsent } from '../../../helpers/consent-stub';
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -170,8 +173,13 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       mocks.searchService as any,
       mocks.transactionManager as any,
       mocks.platformChecker as any,
-      neverGrantedConsent
+      grantedMacContactsConsent
     );
+    // Story 62.4 (Task 5.5): syncFromApple is consent-gated, and the gate
+    // reads the backfill seal through the settings port -- so the port has to
+    // exist from construction, not only in the initializeService block below.
+    // An ABSENT settings service is CONSENT_UNAVAILABLE, never "unsealed".
+    service.setSettingsService(makeMacContactsSettingsFake() as any);
   });
 
   describe('Task 1: syncFromApple() import pipeline', () => {

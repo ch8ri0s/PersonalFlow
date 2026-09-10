@@ -18,6 +18,7 @@ epicNumberingStartsAt: 62
 uxDocumentIncluded: true
 revisions:
   - '2026-08-14 — findings F1, F2, F5, F9 from implementation-readiness-report-2026-08-14.md addressed; FR32–FR37 added, Story 62.6 added, UX document included after initial exclusion proved wrong'
+  - '2026-09-10 — Story 62.4 implementation amendments (a)–(e) added on top of Story 62.3''s: (a) the engine entrypoint logs rather than returns its consent code; (b) the four ungated real-Contacts surfaces the "three entrypoints" inventory also omitted, recorded not fixed; (c) the replaced writeBackEnabled side-effect AC recorded as implemented (two static sweeps plus a revoke-side behavioural assertion); (d) FR32 is NOT satisfied by 62.4 — the engine pass reaches AppleSyncConnector.upload/deleteRemote on read consent alone, and the obvious fix would break FR33 — plus FR32b, the backfill''s write-implies-read inference running the other way; (e) AC14 (ADR-011) recorded as a scope amendment, with the composition-root sweep widened from src/plugins/gmail to src/plugins/**. No Story 62.3 text was removed or rewritten.'
   - '2026-08-25 — adversarial-review consolidation: corrections recorded by story preparations 62.2–62.6 folded back into the epic (FR36 seven call sites across five modules; NFR4 scoped to activation consents; NFR8/NFR9 check:components reality; "no new IPC channel" and PluginContext-wiring claims corrected; FR31 read path; FR38 completion signal; Story 62.1 AC hook point aligned with amended FR12; Story 62.3 Calendar limitation; Story 62.4 gate inventory, engine-code limitation, vacuous AC replaced). FR coverage map now maps FR→story. FR29 diagnostics-panel surfacing reassigned to Story 62.6. #787 recorded closed via PR #807; #788 disposition recorded (not folded in, still open). Known-open-items section added.'
 ---
 
@@ -108,7 +109,8 @@ Electron application.
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this.
+- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this. **_⚠️ Amended by Story 62.4 (d) — FR32 is NOT satisfied by that story, and its green ACs are not evidence that it is._** The property holds for the **write-back path only**. The engine pass gates on read consent alone (`apple-contacts/index.ts` `runEngineOnce`) and then runs `runAppleSyncOnce`, whose `AppleSyncConnector` exposes `upload` and `deleteRemote`; `AppleSyncConnector.ts` contains **zero** `consent` and **zero** `writeBackEnabled` references, and `decideLocalOnly` returns `COPY_LOCAL_TO_REMOTE` unconditionally for a local-only row. So with read consent granted and `writeBackEnabled` false, a write to the user's real Contacts database is still reachable through the engine. Adding `isWriteBackEnabled` to `runEngineOnce` is the **wrong** fix — the pass is bidirectional, so it would also stop reads and violate FR33. The correct fix is inside the engine composition, on the upload side only; that is a materially larger change and is carried as Story 62.4 Open Question 1. **Decide before release**: accept the narrow exposure and document it, or fund an upload-side gate as its own story.
+- FR32b _(recorded by Story 62.4, running the other way)_: the write toggle is **already** treated as evidence of READ consent. `grandfatherMacContacts` (`src/electron/initialization/consent-backfill.ts`) reads `macContacts.writeBackEnabled`, and on that signal **alone** — with `macContacts.lastImportAt` absent — mints a full `mac_contacts` consent record covering reads. So the two directions are not independent today: flipping the write toggle before the backfill ever ran grants read consent. Story 62.4 does not change this (62.1 owns the backfill), but it means FR32's "granting consent never touches `writeBackEnabled`" is only half the coupling, and it promotes Story 62.4's Open Question 2 from a design worry to documented behaviour. The toggle also carries no disclosure, no audit entry and no `Consent` entity, so revoking write-back leaves nothing in the audit log while revoking read consent does — an asymmetry that becomes visible the moment 62.6 surfaces consent state. **Product decision, not an engineering one.**
 - FR33: Revoking the `mac_contacts` consent refuses write-back as well as read, since write-back requires both. Disabling `writeBackEnabled` refuses only write-back and leaves read operations running.
 
 **Surfacing consent state to the user**
@@ -265,8 +267,8 @@ caught: its two halves had silently landed in different stories.)
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: 62.4 — Write-back requires read consent **and** `writeBackEnabled`; read consent alone never grants it
-- FR33: 62.4 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back
+- FR32: 62.4 (write-back queue only) — Queue requires read consent **and** `writeBackEnabled`; read consent alone never grants write-back there. Engine `upload`/`deleteRemote` still ungated for writeBackEnabled — see Story 62.4 amendment (d)
+- FR33: 62.4 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back (queue path)
 
 **Surfacing consent state to the user**
 
@@ -623,6 +625,65 @@ So that letting PersonalFLOW read my contacts never silently grants it permissio
 **When** an Apple operation is attempted
 **Then** it is refused with `CONSENT_UNAVAILABLE`
 **And** _(limitation recorded 2026-08-25)_ at the engine entrypoint the code cannot be **returned** — `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult` — so there the refusal is logged with its code and the return stays `{ success: false }`; 62.6 derives the engine path's consent-blocked state from the consent record, not from a refused run
+
+#### Story 62.4 — amendments landed with the implementation
+
+Recorded here in the PR that implements the story, on top of Story 62.3's own
+amendments. Lettering follows the story file's Task 3.3.
+
+**(a) The engine entrypoint cannot return `CONSENT_UNAVAILABLE`** — already
+stated above and in FR7; the implementation logs
+`'Apple engine sync skipped: mac_contacts consent refused'` with a
+`{ code }` payload and returns `{ success: false }` unchanged. 62.6 must not
+expect a consent code to originate from the engine pass.
+
+**(b) The "three entrypoints" inventory is corrected to five consultations**
+(already recorded above), **and the epic also omitted four surfaces that reach
+the real Contacts database with no gate at all.** They are recorded, not fixed —
+gating them is correct and none is in this story's blast radius:
+
+1. **`macContacts:getStatus` ships ungated and returns real contact data** —
+   `macContactHandlers` → `getStatus()` → `StatusOperations.buildStatus` →
+   `fetchContactPreview` → `bridge.list()`, returning `contactCount` and the
+   first three real contact names whenever TCC is authorised and the app
+   connection flag is set. Unlike `macContacts:viewContacts` it carries **no
+   dev fence**. Under the read-direction AC above this is arguably an FR7 hole
+   and the one item on this list a release should not carry silently.
+2. **`ConflictDetectionService`** reads Contacts and **writes** them
+   (`bridge.update`) with neither gate. Constructed in the plugin's `onLoad`;
+   no IPC channel reaches it today, which is the only thing containing it.
+3. **`connector:authenticate`** → `AppleContactsConnector.authenticate` →
+   `getStatus()` (the preview chain above) and `requestPermission()` →
+   `bridge.enable()`.
+4. **`enableBridgeWithRetry`** → `bridge.enable()` during startup
+   auto-reconnect, before any gate is consulted.
+
+**(c) The vacuous `writeBackEnabled` side-effect AC is replaced** (already
+recorded above). As implemented it is two checks that can fail, in
+`tests/unit/architecture/composition-root-gate.test.ts`: a **containment**
+sweep over the modules that genuinely never name
+`macContacts.writeBackEnabled` (`src/services/kg/privacy/**`,
+`privacyHandlers.ts`, and 62.2's consent dialog/hook files), and a
+**write-side-only** sweep over `consent-backfill*.ts`, which legitimately
+READS the key — no `writeSetting(` call may take it as its key. Plus a
+behavioural assertion over real SQLite: after
+`revokeConsent('mac_contacts')`, `getSetting('macContacts.writeBackEnabled')`
+returns exactly what it did before.
+
+**(d) FR32 is not satisfied by this story** — see the amendment on FR32 above.
+A green four-row write-back table pins the write-back path only; the engine
+pass still reaches `AppleSyncConnector.upload` / `deleteRemote` on read
+consent alone.
+
+**(e) AC14 (ADR-011) is recorded as a scope amendment.** The epic names the
+`AppleContactsSyncService` `new ConsentService(...)` anti-pattern in its
+cross-cutting Additional Requirements and then attaches an AC to it only
+inside the Story 62.3 block. Story 62.4 carries the fix on the same footing as
+62.3's own amendment: the plugin now passes `ctx.consentService` into the
+service constructor, and 62.3's gmail-scoped composition-root sweep is widened
+to `src/plugins/**` (all plugin trees) for `new ConsentService(`. A missing consent or
+settings port refuses with `CONSENT_UNAVAILABLE` rather than allowing — an
+unwired dependency is a wiring bug, not evidence that the store is unsealed.
 
 ### Story 62.5: Withdraw consent without disconnecting
 

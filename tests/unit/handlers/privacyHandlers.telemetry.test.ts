@@ -74,6 +74,9 @@ describe('Privacy Handlers - Telemetry (Story 6-10)', () => {
         isConnected: vi.fn().mockReturnValue(true),
       },
       kgEntityService: mockEntityService,
+      auditLogService: {
+        logEvent: vi.fn().mockResolvedValue({ success: true }),
+      },
       postHogAnalyticsService: {
         start: vi.fn().mockResolvedValue({ success: true, data: true }),
         stop: vi.fn(),

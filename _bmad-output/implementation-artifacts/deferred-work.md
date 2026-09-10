@@ -582,3 +582,25 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: Seal can flip true between isSealed and getConsent (TOCTOU allow-once); write-back batch does not re-check privacy consent mid-drain (unlike OS permission).
   evidence: Edge Case Hunter 62.4 JSON findings; same class as Gmail seal race deferred from 62.3.
   status: open
+
+## Deferred from: implementation of 62-5-withdraw-consent-without-disconnecting (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: AC10 Gmail refuse/resume uses a gate-then-oauth mirror instead of constructing GmailService (Electron OAuthRedirectHandler pulls into node-db-isolated).
+  evidence: Blind Hunter 62.5; production wiring remains covered by GmailService.consentGate.test.ts.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: AC9(c) synthesizes LinkedInService/OpikConsent property bags rather than calling private createConsentEntity methods.
+  evidence: Blind Hunter 62.5; if those writers add integration_type the sweep stays green incorrectly.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: Gmail revoke third-clause copy still says "export or delete" without a provenance-scoped bulk delete path (Open Question 1 / FR37 honesty).
+  evidence: Blind Hunter 62.5; product copy decision for 62.6 or a Gmail delete story.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: FR22 credentials-untouched still not asserted against an Integration/token row after revoke (ConsentService cannot reach them today).
+  evidence: Blind Hunter 62.5; keep insurance comment until a revoke path could touch tokens.
+  status: open

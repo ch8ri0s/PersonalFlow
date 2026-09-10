@@ -33,10 +33,14 @@ import {
 import type { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
-import { useConsent } from '../../../hooks/useConsent';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
+import IntegrationConsentRow from '../privacy/IntegrationConsentRow';
 import { connectorClient } from '../../../ipc/clients';
-import { toIntegrationType } from '../../../utils/integrationServiceMapping';
+import {
+  isConsentGatedService,
+  lookupIntegrationType,
+  toIntegrationType,
+} from '../../../utils/integrationServiceMapping';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -69,8 +73,13 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
   const integrationType = service ? toIntegrationType(service.id) : '';
+  // Epic 62 activation revoke/re-grant is Gmail + Mac Contacts only.
+  // `linkedin` maps to IntegrationType but must not get this row.
+  const consentIntegrationType =
+    service && isConsentGatedService(service.id)
+      ? lookupIntegrationType(service.id)
+      : undefined;
   const { manifest } = useIntegrationManifest(integrationType);
-  const { consents } = useConsent();
 
   const fetchSyncHistory = useCallback(async () => {
     if (!service?.id || !open) return;
@@ -92,8 +101,6 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   }, [fetchSyncHistory]);
 
   if (!service) return null;
-
-  const consent = consents.find((c) => c.integrationType === integrationType);
 
   const syncDirectionIcon =
     manifest?.syncDirection === 'read_write' ? (
@@ -181,22 +188,10 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                       : tCompanies('never')}
                 </dd>
               </div>
-
-              {consent?.grantedAt &&
-                !isNaN(new Date(consent.grantedAt).getTime()) && (
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">
-                      {tCompanies('consentGranted')}
-                    </dt>
-                    <dd
-                      className="text-foreground"
-                      data-testid="integration-detail-consent-date"
-                    >
-                      {new Date(consent.grantedAt).toLocaleDateString()}
-                    </dd>
-                  </div>
-                )}
             </dl>
+            {consentIntegrationType && (
+              <IntegrationConsentRow integrationType={consentIntegrationType} />
+            )}
           </div>
 
           {/* Sync History (AC4: sync history) */}

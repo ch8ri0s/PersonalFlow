@@ -5,11 +5,12 @@
  * Connect actions are keyed by the renderer's service id (`macContacts`),
  * while consent records and privacy manifests are keyed by the backend's
  * `integration_type` (`mac_contacts`). The two vocabularies meet here so the
- * table has exactly one definition (Story 62.2 AC1).
+ * table has exactly one definition (Story 62.2 AC1 / Story 62.5 AC1).
  */
+import type { IntegrationType } from '../hooks/useConsent';
 
 /** Service id → `integration_type` used by consent records and manifests */
-export const serviceIdToIntegrationType: Record<string, string> = {
+export const serviceIdToIntegrationType: Record<string, IntegrationType> = {
   gmail: 'gmail',
   linkedin: 'linkedin',
   macContacts: 'mac_contacts',
@@ -23,6 +24,16 @@ export const serviceIdToIntegrationType: Record<string, string> = {
 export const CONSENT_GATED_SERVICE_IDS = ['gmail', 'macContacts'] as const;
 
 export type ConsentGatedServiceId = (typeof CONSENT_GATED_SERVICE_IDS)[number];
+
+/**
+ * Resolve a service id to its `integration_type` when mapped, else `undefined`.
+ * Callers that need a string for manifest lookup can fall back to the id.
+ */
+export function lookupIntegrationType(
+  serviceId: string
+): IntegrationType | undefined {
+  return serviceIdToIntegrationType[serviceId];
+}
 
 /** Resolve a service id to its `integration_type`, falling back to the id */
 export function toIntegrationType(serviceId: string): string {

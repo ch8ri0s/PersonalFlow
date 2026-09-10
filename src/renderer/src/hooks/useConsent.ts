@@ -4,7 +4,8 @@
  * Story 6-4: Manage Consent Per Integration
  *
  * Fetches consent states from backend and provides grant/revoke functions.
- * Backend returns snake_case; this hook transforms to camelCase for frontend.
+ * `privacyClient` already camelCases IPC payloads (`transformToCamelCase: true`),
+ * so this hook consumes `IntegrationConsent` directly (Story 62.5 AC1).
  */
 import { useState, useEffect, useCallback } from 'react';
 import { privacyClient } from '../ipc/clients';
@@ -40,25 +41,6 @@ export interface UseConsentReturn {
   refresh: () => Promise<void>;
 }
 
-/** Transform snake_case backend response to camelCase frontend */
-function transformConsent(data: {
-  integration_type: IntegrationType;
-  granted: boolean;
-  scopes: string[];
-  granted_at: string | null;
-  revoked_at: string | null;
-  source?: ConsentSource;
-}): IntegrationConsent {
-  return {
-    integrationType: data.integration_type,
-    granted: data.granted,
-    scopes: data.scopes,
-    grantedAt: data.granted_at,
-    revokedAt: data.revoked_at,
-    source: data.source ?? 'user_granted',
-  };
-}
-
 export function useConsent(): UseConsentReturn {
   const [consents, setConsents] = useState<IntegrationConsent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -70,7 +52,14 @@ export function useConsent(): UseConsentReturn {
     try {
       const result = await privacyClient.getConsents();
       if (result?.success && result.data) {
-        setConsents((result.data as any[]).map(transformConsent));
+        // Default `source` when absent — same as the deleted transformConsent
+        // path — so older payloads never leave `source` undefined on the row.
+        setConsents(
+          (result.data as IntegrationConsent[]).map((row) => ({
+            ...row,
+            source: row.source ?? 'user_granted',
+          }))
+        );
       } else {
         setError(result?.error || 'Failed to load consent states');
       }

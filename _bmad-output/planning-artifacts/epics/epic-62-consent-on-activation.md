@@ -130,7 +130,7 @@ Electron application.
 - NFR1 (Privacy correctness): The consent dialog must write the same store the gate reads — `Consent` entities via `ConsentService`. A dialog writing one store while a gate reads another is the specific defect this design exists to avoid.
 - NFR2 (Audit integrity): The audit log must never attribute a grant to a user action that did not occur; grandfathered records are distinguishable from user-granted ones.
 - NFR3 (Safety): A failed or unrun backfill must never brick a working integration. Strictness is conditional on the seal.
-- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write an **activation-consent** grant, and this property is enforced by test rather than convention. _Scoped 2026-08-25 (Story 62.5):_ as originally written ("no path writes `granted: true`") this was false by a wide margin — the `Consent` entity type is two disjoint stores, and the `consent_type`-keyed feature store has at least seven legitimate writers Epic 62 does not own (LinkedIn capture/DMA, GDPR, Opik, Gmail OAuth entities). NFR4 governs the `integration_type`-keyed **activation** consents only, enforced by 62.5 AC9's three assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant.
+- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write an **activation-consent** grant, and this property is enforced by test rather than convention. _Scoped 2026-08-25 (Story 62.5):_ as originally written ("no path writes `granted: true`") this was false by a wide margin — the `Consent` entity type is two disjoint stores, and the `consent_type`-keyed feature store has **six** legitimate writers Epic 62 does not own (`gmailOAuthEntities.createConsentEntity`, `grantExtensionCaptureConsent`, `createDmaConsentEntity`, `LinkedInService.createConsentEntity`, `OpikService.createConsentEntity`, `GdprConsentService.recordConsent` via `UserServiceHelpers`). NFR4 governs the `integration_type`-keyed **activation** consents only, enforced by 62.5 AC9's three assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant.
 - NFR5 (Freshness): Gate decisions read persisted state per call with no caching layer.
 - NFR6 (i18n): All user-facing strings resolve through `useTranslation()` keys with en and fr parity; no hardcoded text.
 - NFR7 (Accessibility): The consent dialog carries `DialogDescription`, icon-only controls carry `aria-label`, and colour is never the sole indicator of consent state.
@@ -307,11 +307,17 @@ introduce; placing it earlier would give it nothing to surface. It is
 nonetheless a **prerequisite for release**, not an optional tail — until it
 ships, a refused operation reports itself as a broken connection.
 
+_Corrected 2026-09-10 (Story 62.5 Task 4.5(c)):_ **62.5 is blocked only by 62.2
+and 62.3**, not by 62.4. The disclosure dialog (62.2) and the Gmail gate (62.3)
+are hard preconditions for Review-and-allow and the Gmail half of FR22; Apple's
+explicit-revocation refusal already bound before 62.4, so the Apple gate is not
+required for 62.5 to land. Shipping 62.4 first is fine — append beside its
+blocks — but it must not be treated as a merge gate for 62.5.
+
 An earlier draft of this ordering placed the revocation UI before the gates.
-That is invalid: FR22 requires revoking to **block** operations, which the gates
-provide, so a revocation story sitting ahead of them would depend on a later
-story to satisfy its own acceptance criteria. The real constraint was only that
-the gates follow the backfill, which Story 62.1 satisfies.
+That is invalid for Gmail: FR22 requires revoking to **block** operations, which
+62.3's gate provides. The real constraint was that the Gmail gate follows the
+backfill (62.1) and the dialog (62.2), which Stories 62.1–62.3 satisfy.
 
 #### Accepted position: grandfathered users never see the disclosure
 

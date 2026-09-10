@@ -1057,4 +1057,202 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       ).resolves.toMatchObject({ code: 'CONSENT_REQUIRED' });
     });
   });
+
+  // ==================== Story 62.5 ======================================
+  //
+  // Appended beside 62.3/62.4 blocks — do not fold or reorder them.
+  // AC5 re-grant stamp, AC9(c) feature writers, AC10 revoke→refuse→resume
+  // plus retention of Contact rows across revoke.
+
+  describe('Story 62.5 — withdraw consent without disconnecting', () => {
+    async function seal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: true,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    it('AC5: grant → revoke → re-grant clears the revocation stamp via getConsent', async () => {
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.revokeConsent('gmail');
+      await consentService.grantConsent('gmail', ['read_emails']);
+
+      const after = await consentService.getConsent('gmail');
+      expect(after.success).toBe(true);
+      expect(after.data).toMatchObject({
+        granted: true,
+        revoked_at: null,
+      });
+
+      // Insurance only — ConsentService holds no token-store / OAuth reference
+      // today (constructor is db, entityService, auditLogService?), so a
+      // tokenStore.delete spy would pass by construction. Do not wire token
+      // cleanup into revokeConsent without replacing this note with a real
+      // negative assertion.
+    });
+
+    it('AC9(c): feature writers must not set activation gmail/mac_contacts granted', async () => {
+      const { createConsentEntity } =
+        await import('../../../src/plugins/gmail/services/oauth/gmailOAuthEntities');
+      const { grantExtensionCaptureConsent } =
+        await import('../../../src/plugins/linkedin/extensionCaptureConsent');
+      const { createDmaConsentEntity } =
+        await import('../../../src/plugins/linkedin/dma/dmaConsent');
+      const { GdprConsentService } =
+        await import('../../../src/services/kg/settings/gdpr/GdprConsentService');
+
+      await createConsentEntity(entityService as any, ['gmail.readonly']);
+      await grantExtensionCaptureConsent(entityService as any);
+      await createDmaConsentEntity(entityService as any, {
+        grantedScopes: ['r_dma_portability_3rd_party'],
+      });
+
+      // LinkedInService.createConsentEntity / OpikService.createConsentEntity
+      // are private — exercise the identical Consent property bags they write.
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_integration',
+        granted: true,
+        purpose: 'Access LinkedIn data for professional networking',
+        granted_scopes: ['openid'],
+        granted_at: new Date(),
+        revocable: true,
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'opik_observability',
+        granted: true,
+        purpose: 'LLM observability and performance monitoring',
+        data_categories: ['performance_metrics'],
+        granted_at: new Date(),
+        revocable: true,
+        integration_name: 'Opik',
+        auto_granted: false,
+        granted_via: 'privacy.opikEnabled',
+        notice: 'Opik observability enabled for development and debugging',
+      });
+
+      const gdpr = new GdprConsentService(dbService, {
+        entityService: entityService as any,
+      });
+      await gdpr.recordConsent({
+        consent_type: 'essential_functionality',
+        granted: true,
+        purpose: 'Enable core application functionality',
+        user_id: 'user-ac9c',
+      });
+
+      const gmail = await makeConsentService().getConsent('gmail');
+      const mac = await makeConsentService().getConsent('mac_contacts');
+      expect(gmail.data?.granted).toBe(false);
+      expect(mac.data?.granted).toBe(false);
+    });
+
+    it('AC10 Gmail: revoke refuses getValidAccessToken; re-grant resumes without OAuth', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      // Same gate GmailService.getValidAccessToken consults (wiring covered in
+      // GmailService.consentGate.test.ts). Constructing GmailService here would
+      // pull Electron's OAuthRedirectHandler into node-db-isolated.
+      const gate = createGmailConsentGate({
+        consentService,
+        settingsService: settingsService as any,
+      });
+      const oauthGetValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'access-token' });
+
+      /** Byte-mirror of GmailService.getValidAccessToken's gate-then-oauth body. */
+      async function getValidAccessToken(integration_id: string) {
+        const refusal = await gate();
+        if (refusal) {
+          return {
+            success: false as const,
+            error: refusal.error,
+            code: refusal.code,
+          };
+        }
+        return oauthGetValidAccessToken(integration_id);
+      }
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+        success: true,
+        data: 'access-token',
+      });
+
+      await consentService.revokeConsent('gmail');
+      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+        success: false,
+        code: 'CONSENT_REQUIRED',
+      });
+      // OAuth must not run while consent is refused.
+      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(1);
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+        success: true,
+        data: 'access-token',
+      });
+      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('AC10 Mac: revoke refuses syncFromApple; re-grant resumes with seal present', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+
+      bridgeMocks.list.mockClear();
+      await expect(syncService.syncFromApple({})).resolves.toMatchObject({
+        success: true,
+      });
+      expect(bridgeMocks.list).toHaveBeenCalled();
+
+      await consentService.revokeConsent('mac_contacts');
+      bridgeMocks.list.mockClear();
+      const refused = await syncService.syncFromApple({});
+      expect(refused.success).toBe(false);
+      expect(refused.code).toBe('CONSENT_REQUIRED');
+      expect(bridgeMocks.list).not.toHaveBeenCalled();
+
+      await consentService.grantConsent('mac_contacts');
+      bridgeMocks.list.mockClear();
+      await expect(syncService.syncFromApple({})).resolves.toMatchObject({
+        success: true,
+      });
+      expect(bridgeMocks.list).toHaveBeenCalled();
+    });
+
+    it('AC10 retention: Contact rows survive revoke with unchanged properties', async () => {
+      const seeded = await entityService.createEntity('Contact', {
+        first_name: 'Retain',
+        last_name: 'Me',
+        email: 'retain@example.com',
+      });
+      expect(seeded.success).toBe(true);
+      const contactId = seeded.data!.id;
+      const before = db
+        .prepare(`SELECT is_current, properties FROM entities WHERE id = ?`)
+        .get(contactId) as { is_current: number; properties: string };
+
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.revokeConsent('gmail');
+
+      const after = db
+        .prepare(`SELECT is_current, properties FROM entities WHERE id = ?`)
+        .get(contactId) as { is_current: number; properties: string };
+
+      expect(after.is_current).toBe(1);
+      expect(after.properties).toBe(before.properties);
+
+      const stillCurrent = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact' AND is_current = 1 AND id = ?`
+        )
+        .get(contactId) as { n: number };
+      expect(stillCurrent.n).toBe(1);
+    });
+  });
 });

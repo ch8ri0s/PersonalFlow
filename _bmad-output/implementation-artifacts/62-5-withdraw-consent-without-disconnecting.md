@@ -4,7 +4,7 @@ baseline_commit: b9e96e7c2fda694bc565f3b42478902c9b819526
 
 # Story 62.5: Withdraw consent without disconnecting
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

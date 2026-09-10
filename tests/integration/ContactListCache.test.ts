@@ -19,120 +19,12 @@ import {
   ContactListItem,
   ContactListOptions,
 } from '../../src/services/kg/EntityServiceFacade';
-import { DatabaseService } from '../../src/types/services';
+import { createEntityServiceFacade } from '../helpers/facade-factory';
 import { v4 as uuidv4 } from 'uuid';
 
 // Test database setup
 let db: Database;
-let dbService: DatabaseService;
 let entityService: EntityService;
-
-// Mock DatabaseService implementation for testing
-class MockDatabaseService implements DatabaseService {
-  public db: Database;
-
-  constructor(database: Database) {
-    this.db = database;
-  }
-
-  async initialize(): Promise<void> {}
-  async shutdown(): Promise<void> {}
-  isConnected(): boolean {
-    return true;
-  }
-
-  async dbGet(sql: string, params?: any[]): Promise<any> {
-    const stmt = this.db.prepare(sql);
-    return params ? stmt.get(...params) : stmt.get();
-  }
-
-  async dbAll(sql: string, params?: any[]): Promise<any[]> {
-    const stmt = this.db.prepare(sql);
-    return params ? stmt.all(...params) : stmt.all();
-  }
-
-  async dbRun(
-    sql: string,
-    params?: any[]
-  ): Promise<{ changes: number; lastID: number }> {
-    const stmt = this.db.prepare(sql);
-    const result = params ? stmt.run(...params) : stmt.run();
-    return {
-      changes: result.changes,
-      lastID: result.lastInsertRowid as number,
-    };
-  }
-
-  async dbExec(sql: string): Promise<void> {
-    this.db.exec(sql);
-  }
-
-  prepare(sql: string): any {
-    return this.db.prepare(sql);
-  }
-
-  async beginTransaction(): Promise<void> {
-    this.db.exec('BEGIN TRANSACTION');
-  }
-
-  async commitTransaction(): Promise<void> {
-    this.db.exec('COMMIT');
-  }
-
-  async rollbackTransaction(): Promise<void> {
-    this.db.exec('ROLLBACK');
-  }
-
-  async backup(targetPath: string): Promise<void> {}
-  async restore(sourcePath: string): Promise<void> {}
-  async vacuum(): Promise<void> {}
-  async getTableInfo(tableName: string): Promise<any[]> {
-    return [];
-  }
-  async getTableNames(): Promise<string[]> {
-    return [];
-  }
-  async getIndexes(tableName: string): Promise<any[]> {
-    return [];
-  }
-  async createIndex(
-    tableName: string,
-    columnName: string,
-    unique?: boolean
-  ): Promise<void> {}
-  async dropIndex(indexName: string): Promise<void> {}
-  async getVersion(): Promise<string> {
-    return '1.0.0';
-  }
-  async migrate(targetVersion?: string): Promise<void> {}
-  async runMigrations(): Promise<void> {}
-  async revertLastMigration(): Promise<void> {}
-  createMigration(name: string): string {
-    return '';
-  }
-  async getPendingMigrations(): Promise<string[]> {
-    return [];
-  }
-  async getExecutedMigrations(): Promise<string[]> {
-    return [];
-  }
-  async getDatabaseStats(): Promise<any> {
-    return {};
-  }
-  getRawDatabase(): any {
-    return this.db;
-  }
-  async getEncryptionKeyStatus(): Promise<any> {
-    return {};
-  }
-  async migrateLegacyEncryptionKey(): Promise<boolean> {
-    return true;
-  }
-  async regenerateEncryptionKey(): Promise<void> {}
-  getCurrentEncryptionKey(): Buffer | null {
-    return null;
-  }
-}
 
 beforeEach(async () => {
   // Create in-memory test database
@@ -145,8 +37,7 @@ beforeEach(async () => {
   await applyContactListCacheMigration(db);
 
   // Initialize services
-  dbService = new MockDatabaseService(db);
-  entityService = new EntityService(dbService);
+  entityService = createEntityServiceFacade(db);
 });
 
 afterEach(() => {

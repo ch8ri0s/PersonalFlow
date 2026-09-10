@@ -109,8 +109,13 @@ public final class IntentQueue: @unchecked Sendable {
         defer { lock.unlock() }
         if storage.count >= capacity {
             // The in-flight intent outranks the newest arrival: drop the tail
-            // rather than lose the intent already being retried.
-            storage.removeLast()
+            // rather than lose the intent already being retried. Surface the
+            // drop so ops can see acknowledged-but-discarded work.
+            let dropped = storage.removeLast()
+            metrics.recordOverflow()
+            BrokerLogger.shared.warning(
+                "requeueAtHead dropped queued intent \(dropped.id.displayValue) (\(dropped.method.rawValue)) to make room"
+            )
         }
         storage.insert(intent, at: 0)
     }

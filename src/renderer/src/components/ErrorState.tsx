@@ -54,7 +54,10 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
           )}
         >
           <div className="rounded-full bg-destructive/10 p-3">
-            <AlertCircle className="h-8 w-8 text-destructive" />
+            <AlertCircle
+              className="h-8 w-8 text-destructive"
+              aria-hidden="true"
+            />
           </div>
         </div>
 
@@ -134,7 +137,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
                 'error-state-back-button'
               )}
             >
-              <ArrowLeft className="h-4 w-4 mr-2" />
+              <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
               Go Back
             </Button>
           )}
@@ -148,7 +151,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
                 'error-state-retry-button'
               )}
             >
-              <RefreshCw className="h-4 w-4 mr-2" />
+              <RefreshCw className="h-4 w-4 mr-2" aria-hidden="true" />
               Try Again
             </Button>
           )}

@@ -28,7 +28,8 @@ import type { DeduplicationServiceConfig } from '../../../src/services/kg/workfl
 export type DedupInvariant =
   | 'threshold-inclusive'
   | 'name-typo-tolerance'
-  | 'phonetic-match';
+  | 'phonetic-match'
+  | 'phonetic-code-tier-bands';
 
 /**
  * A single deduplication behavioral scenario.

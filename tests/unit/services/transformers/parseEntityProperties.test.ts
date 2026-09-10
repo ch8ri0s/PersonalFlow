@@ -31,6 +31,13 @@ describe('parseEntityProperties', () => {
     expect(parseEntityProperties('42')).toEqual({});
   });
 
+  it('returns {} for the JSON "null" literal', () => {
+    // Before 08bad3b81 the inline parse assigned `null` here, and callers
+    // that did property access on the result threw a TypeError. The
+    // `parsed && typeof parsed === 'object'` guard fixed this latent crash.
+    expect(parseEntityProperties('null')).toEqual({});
+  });
+
   it('returns {} and logs on invalid JSON', () => {
     expect(parseEntityProperties('{not-json')).toEqual({});
     expect(logger.error).toHaveBeenCalled();

@@ -60,6 +60,8 @@ export interface IntegrationDetailDialogProps {
   onDisconnect: (serviceId: string) => void;
   onTriggerImport?: () => Promise<void>;
   onResetImports?: () => void;
+  /** Story 62.6 AC3 — re-poll integration statuses after consent grant/revoke. */
+  onConsentChange?: () => void;
 }
 
 const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
@@ -69,6 +71,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onRefresh,
   onDisconnect,
   onResetImports,
+  onConsentChange,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
@@ -190,7 +193,10 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
               </div>
             </dl>
             {consentIntegrationType && (
-              <IntegrationConsentRow integrationType={consentIntegrationType} />
+              <IntegrationConsentRow
+                integrationType={consentIntegrationType}
+                onConsentChange={onConsentChange}
+              />
             )}
           </div>
 

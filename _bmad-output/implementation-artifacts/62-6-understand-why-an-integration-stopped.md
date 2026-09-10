@@ -5,7 +5,7 @@ baseline_commit: 6faaba0eb
 # Story 62.6: Understand why an integration stopped
 
 **Epic:** 62 — Consent on activation
-**Status:** ready-for-dev
+**Status:** done
 **FRs:** FR34, FR35, FR36, Epic FR27, NFR6, NFR7 — **not FR38**, which is 62.2's (epic `:119` defines it as the _connect_ success confirmation, and its acceptance criterion sits in 62.2's section at `:466-470`; the epic's 62.6 section, `:655-691`, has six Given blocks and no FR38 clause). AC7 is a deliberate scope addition, justified on its own terms, not an FR38 obligation.
 
 As someone whose Gmail or Contacts sync has stopped,

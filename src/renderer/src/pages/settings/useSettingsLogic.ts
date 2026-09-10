@@ -419,16 +419,13 @@ export function useSettingsLogic(
   );
 
   const integrationActions: IntegrationActions = {
-    onConnect: async (serviceId: string) => {
-      await connectIntegration(serviceId);
-    },
-    onDisconnect: async (serviceId: string) => {
-      await disconnectIntegration(serviceId);
-    },
+    onConnect: connectIntegration,
+    onDisconnect: disconnectIntegration,
     onRefresh: async (serviceId: string) => {
       logger.info('Refreshing integration:', { serviceId });
       await refreshIntegration(serviceId);
     },
+    onConsentChange: loadAllStatuses,
   };
 
   const handleTabChange = useCallback(

@@ -12,6 +12,12 @@ export interface IntegrationStatus {
   email?: string;
   lastSync?: Date;
   error?: string;
+  /**
+   * Story 62.6 — connected but blocked by an explicit consent revocation.
+   * Derived from `useConsent()` (`granted === false` + `revokedAt`), never
+   * from `error` or `OAUTH_REAUTH_REQUIRED`. Absence alone is not blocked.
+   */
+  consentBlocked?: boolean;
   // Apple Contacts specific — populated from settings on load
   contactCount?: number;
   lastImportAt?: string;
@@ -37,6 +43,8 @@ export interface IntegrationActions {
   onConnect: (serviceId: string) => Promise<void>;
   onDisconnect: (serviceId: string) => Promise<void>;
   onRefresh: (serviceId: string) => Promise<void>;
+  /** Story 62.6 AC3 — reload statuses + consent after grant/revoke. */
+  onConsentChange?: () => Promise<void>;
 }
 
 export interface IntegrationsPanelProps {

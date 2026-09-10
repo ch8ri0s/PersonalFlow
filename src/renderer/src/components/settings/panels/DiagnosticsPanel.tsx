@@ -16,12 +16,17 @@
  * - `data` with a zero-capture window → reported, but nothing captured yet.
  */
 
-import React, { FC } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { useCaptureDiagnostics } from '../../../hooks/app/useCaptureDiagnostics';
 import type { CaptureDiagnostics } from '../../../ipc/operations/linkedinOperations';
+import { settingsClient } from '../../../ipc/clients';
+import {
+  CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
+} from '../../../../../services/kg/privacy/consentInterlock';
 import ConnectorSyncHealthList from './diagnostics/ConnectorSyncHealthList';
 import {
   computeSelectorFailureRate,
@@ -248,6 +253,35 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
 }) => {
   const { tSettings } = useTranslation();
   const { data, loading, error, refresh } = useCaptureDiagnostics();
+  const [backfillFailures, setBackfillFailures] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await settingsClient.get({
+          key: CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+        });
+        if (cancelled) return;
+        const raw = result.success ? result.data : 0;
+        const count =
+          typeof raw === 'number'
+            ? raw
+            : typeof raw === 'string'
+              ? Number.parseInt(raw, 10)
+              : 0;
+        setBackfillFailures(Number.isFinite(count) ? count : 0);
+      } catch {
+        if (!cancelled) setBackfillFailures(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
+
+  const showBackfillWarning =
+    backfillFailures >= CONSENT_BACKFILL_FAILURE_THRESHOLD;
 
   return (
     <div
@@ -290,6 +324,23 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           {tSettings('diagnostics.refresh')}
         </Button>
       </div>
+
+      {showBackfillWarning && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-warning"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.title')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.description', {
+              count: backfillFailures,
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <CaptureSnapshot
         data={data}

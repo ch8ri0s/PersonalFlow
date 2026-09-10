@@ -1263,7 +1263,12 @@
         },
         "permissionEnabledNote": "Restart the MCP server in your AI client for newly enabled permissions to take effect.",
         "permissionDisabledNote": "Revoked immediately — a running MCP server will refuse this action from now on."
-      }
+      },
+      "consentBlockedLabel": "Blocked by consent",
+      "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
+      "consentUnavailableMessage": "Consent status could not be read, so access is paused until the store is available again.",
+      "manageConsent": "Manage consent",
+      "manageConsentAria": "Manage consent for {{name}}"
     },
     "privacy": "Privacy",
     "about": "About",
@@ -1375,6 +1380,10 @@
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Calendar"
+      },
+      "consentBackfill": {
+        "title": "Consent backfill failing",
+        "description": "The startup consent backfill has failed {{count}} times in a row. Activation-consent gates fail open until a run succeeds."
       }
     },
     "profile": {

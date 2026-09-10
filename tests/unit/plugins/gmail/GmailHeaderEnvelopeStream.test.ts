@@ -82,6 +82,21 @@ describe('GmailHeaderEnvelopeStream', () => {
     expect(await collect(stream.iterate())).toEqual([]);
   });
 
+  it('throws ConsentGatedError when the token getter reports a consent refusal', async () => {
+    const stream = new GmailHeaderEnvelopeStream({
+      getAccessToken: async () => ({
+        refused: true,
+        code: 'CONSENT_REQUIRED',
+      }),
+      fetchMessageList: vi.fn(),
+      fetchBatchMetadata: vi.fn(),
+    });
+    await expect(collect(stream.iterate())).rejects.toMatchObject({
+      name: 'ConsentGatedError',
+      code: 'CONSENT_REQUIRED',
+    });
+  });
+
   it('lists ids then batch-fetches and maps to envelopes', async () => {
     const fetchMessageList = vi.fn(async () => ({
       messages: [{ id: 'a' }, { id: 'b' }],

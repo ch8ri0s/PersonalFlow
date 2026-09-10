@@ -21,6 +21,17 @@
 export const CONSENT_BACKFILL_SEAL_KEY = 'privacy.consentBackfill.v1';
 
 /**
+ * Settings key: consecutive failed backfill runs (Story 62.1 / 62.6 AC11).
+ * Lives here so the renderer Diagnostics panel can read it without importing
+ * `src/electron/**`.
+ */
+export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =
+  'privacy.consentBackfill.failureCount';
+
+/** Consecutive failures before the Diagnostics panel surfaces the condition. */
+export const CONSENT_BACKFILL_FAILURE_THRESHOLD = 3;
+
+/**
  * `ServiceResult.code` for "consent is missing or withdrawn".
  *
  * UPPERCASE on purpose (Story 62.3 AC6). The LinkedIn extension's
@@ -38,6 +49,24 @@ export const CONSENT_REQUIRED_CODE = 'CONSENT_REQUIRED';
  * store must never be reported to the user as "you declined" (FR25).
  */
 export const CONSENT_UNAVAILABLE_CODE = 'CONSENT_UNAVAILABLE';
+
+/**
+ * Thrown when a consent gate refuses access and the caller must propagate
+ * the code through a catch that would otherwise flatten to a message string
+ * (Story 62.6 Shape B — Gmail requireAccessToken / getMessages / getContacts).
+ */
+export class ConsentGatedError extends Error {
+  readonly code: typeof CONSENT_REQUIRED_CODE | typeof CONSENT_UNAVAILABLE_CODE;
+
+  constructor(
+    code: typeof CONSENT_REQUIRED_CODE | typeof CONSENT_UNAVAILABLE_CODE,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ConsentGatedError';
+    this.code = code;
+  }
+}
 
 /** The `Consent` entity shape the interlock reads (subset). */
 export interface ConsentInterlockRecord {

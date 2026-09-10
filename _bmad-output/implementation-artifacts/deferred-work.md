@@ -604,3 +604,30 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: FR22 credentials-untouched still not asserted against an Integration/token row after revoke (ConsentService cannot reach them today).
   evidence: Blind Hunter 62.5; keep insurance comment until a revoke path could touch tokens.
   status: open
+
+## Deferred from: implementation of 62-6-understand-why-an-integration-stopped (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: Sealed+absent consent still does not set consentBlocked on the Integrations card (AC5 Apple rule keeps absence unblocked; Gmail after seal can refuse while card looks healthy).
+  evidence: Blind Hunter 62.6; needs seal-aware renderer read or post-operation code surfacing.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: CONSENT_UNAVAILABLE card copy unused — card always shows REQUIRED message when consentBlocked.
+  evidence: Blind Hunter 62.6; wire when an operation returns UNAVAILABLE onto status.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: AC6 seven-site test still mostly names sites + helpers rather than invoking ScanService/Adapter/handlers directly.
+  evidence: Blind Hunter 62.6; deepen when those modules are easier to unit-construct.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: Manage-consent affordance opens detail dialog but does not focus/scroll to IntegrationConsentRow.
+  evidence: Blind Hunter 62.6; UX polish.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: GmailScanService background catch may still drop ConsentGatedError.code from scan progress payload.
+  evidence: Blind Hunter 62.6.
+  status: open

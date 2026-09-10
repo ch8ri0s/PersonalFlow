@@ -113,7 +113,11 @@ export function registerGmailDataHandlers(
       );
 
       if (!tokenResult.success || !tokenResult.data) {
-        return { success: false, error: 'Failed to get access token' };
+        return {
+          success: false,
+          error: tokenResult.error ?? 'Failed to get access token',
+          ...(tokenResult.code ? { code: tokenResult.code } : {}),
+        };
       }
 
       try {
@@ -158,7 +162,11 @@ export function registerGmailDataHandlers(
       );
 
       if (!tokenResult.success || !tokenResult.data) {
-        return { success: false, error: 'Failed to get access token' };
+        return {
+          success: false,
+          error: tokenResult.error ?? 'Failed to get access token',
+          ...(tokenResult.code ? { code: tokenResult.code } : {}),
+        };
       }
 
       try {

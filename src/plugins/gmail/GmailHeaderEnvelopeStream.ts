@@ -19,6 +19,11 @@ import {
 } from './services/gmailApiClient';
 import { parseEmailHeader } from './services/emailParser';
 import type { GmailMessageMetadata } from './services/GmailScanService.types';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+} from '../../services/kg/privacy/consentInterlock';
 
 /** Default cap on messages scanned per run when no explicit limit is given. */
 const DEFAULT_LIMIT = 200;
@@ -56,11 +61,40 @@ export function gmailMetadataToEnvelope(
 }
 
 export interface GmailHeaderStreamDeps {
-  /** Returns a valid Gmail access token, or null when not connected. */
-  getAccessToken: () => Promise<string | null>;
+  /**
+   * Returns a valid Gmail access token, `null` when not connected, or a
+   * `{ refused, code }` object when the consent gate refuses (Story 62.6 AC6).
+   * Widened locally so `plugins/core/types.ts` stays untouched.
+   */
+  getAccessToken: () => Promise<GmailAccessTokenOrRefusal>;
   /** Injected for testability — defaults to the real API client. */
   fetchMessageList?: typeof fetchMessageList;
   fetchBatchMetadata?: typeof fetchBatchMetadata;
+}
+
+/** Token, not-connected, or consent refusal (Story 62.6 Shape A). */
+export type GmailAccessTokenOrRefusal =
+  | string
+  | null
+  | { refused: true; code: string };
+
+/**
+ * Resolve Shape A token result: null → skip; refusal → throw ConsentGatedError;
+ * string → token.
+ */
+function requireStreamAccessToken(
+  tokenOrRefusal: GmailAccessTokenOrRefusal
+): string | null {
+  if (tokenOrRefusal === null) return null;
+  if (typeof tokenOrRefusal === 'string') return tokenOrRefusal;
+  throw new ConsentGatedError(
+    tokenOrRefusal.code === CONSENT_UNAVAILABLE_CODE
+      ? CONSENT_UNAVAILABLE_CODE
+      : CONSENT_REQUIRED_CODE,
+    tokenOrRefusal.code === CONSENT_UNAVAILABLE_CODE
+      ? 'Gmail consent store unavailable'
+      : 'Gmail consent required'
+  );
 }
 
 /**
@@ -69,7 +103,7 @@ export interface GmailHeaderStreamDeps {
  * Gmail OAuth + API client — no new scope, no body access.
  */
 export class GmailHeaderEnvelopeStream {
-  private readonly getAccessToken: () => Promise<string | null>;
+  private readonly getAccessToken: () => Promise<GmailAccessTokenOrRefusal>;
   private readonly listMessages: typeof fetchMessageList;
   private readonly fetchBatch: typeof fetchBatchMetadata;
 
@@ -82,8 +116,8 @@ export class GmailHeaderEnvelopeStream {
   async *iterate(
     options?: EmitHeadersOptions
   ): AsyncIterable<EmailHeaderEnvelope> {
-    const token = await this.getAccessToken();
-    if (!token) return; // not connected — yield nothing, raise nothing
+    const token = requireStreamAccessToken(await this.getAccessToken());
+    if (token === null) return; // not connected — yield nothing, raise nothing
 
     const limit = options?.limit ?? DEFAULT_LIMIT;
     const since = options?.sinceInternalDate ?? null;

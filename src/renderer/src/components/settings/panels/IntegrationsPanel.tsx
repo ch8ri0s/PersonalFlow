@@ -254,6 +254,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         service={detailService}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnectRequest}
+        onConsentChange={() => {
+          void actions.onConsentChange?.();
+        }}
         onTriggerImport={
           detailService?.id === 'macContacts'
             ? handleMacContactsImport

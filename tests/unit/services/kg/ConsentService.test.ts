@@ -391,6 +391,10 @@ describe('ConsentService', () => {
   });
 
   describe('getConsentHistory', () => {
+    // Story 62.6 AC7 — this suite mocks queryEntities and asserts the rows it
+    // was handed back, so it cannot go red against a dropped allowlist filter.
+    // The real property (event_type + integration filtering + filtered total)
+    // is proved in tests/integration/privacy/audit-log-filter-allowlist.test.ts.
     it('should return audit log entries for an integration', async () => {
       mockEntityService.queryEntities.mockResolvedValueOnce({
         success: true,
@@ -679,10 +683,9 @@ describe('ConsentService', () => {
   // ==================== Story 62.2 — audit-only decline =================
 
   describe('recordDecline (Story 62.2 AC7)', () => {
-    // Asserted against the rows the store actually holds, NOT through
-    // getConsentHistory: that reader drops its `event_type` / `integration`
-    // filters (they are absent from ALLOWED_JSON_PATHS) and defaults a missing
-    // action to 'grant', so it passes for the wrong reason. Fact 3 of the story.
+    // Asserted against the rows the store actually holds. getConsentHistory
+    // filters are allowlisted as of Story 62.6 AC7; the node-db proof lives in
+    // tests/integration/privacy/audit-log-filter-allowlist.test.ts.
     it('writes one decline AuditLog row and no Consent entity', async () => {
       const store = createFakeEntityStore();
       const auditLogService = new AuditLogService(

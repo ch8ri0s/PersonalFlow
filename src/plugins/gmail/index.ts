@@ -22,6 +22,10 @@ import {
   type GmailConsentGate,
 } from './services/gmailConsentGate';
 import { GmailHeaderEnvelopeStream } from './GmailHeaderEnvelopeStream';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../services/kg/privacy/consentInterlock';
 import { GmailScanService } from './services/GmailScanService';
 import { GmailConnector } from './GmailConnector';
 import { GmailScanAdapter } from './scanning/GmailScanAdapter';
@@ -69,9 +73,19 @@ export class GmailPlugin
         if (!integrationId) return null;
         const tokenResult =
           await gmailService.getValidAccessToken(integrationId);
-        return tokenResult.success && tokenResult.data
-          ? tokenResult.data
-          : null;
+        if (tokenResult.success && tokenResult.data) {
+          return tokenResult.data;
+        }
+        // Story 62.6 AC6 / Fact 3 — do not collapse consent refusal to null
+        // (that yielded a silent empty stream). Leave types.ts untouched;
+        // GmailHeaderEnvelopeStream throws ConsentGatedError on refused.
+        if (
+          tokenResult.code === CONSENT_REQUIRED_CODE ||
+          tokenResult.code === CONSENT_UNAVAILABLE_CODE
+        ) {
+          return { refused: true as const, code: String(tokenResult.code) };
+        }
+        return null;
       },
     });
 

@@ -107,6 +107,7 @@ const ConnectedIntegrationButton: FC<{
 }> = ({ service, statusLine, lastSyncLine, consentLine, onViewDetails }) => {
   const { t, tCompanies, tSettings } = useTranslation();
   const { id, name, description, icon: Icon, status } = service;
+  const consentBlocked = status.consentBlocked === true;
 
   const macContactsIsPreImport =
     id === 'macContacts' && !status.lastImportAt && !status.lastSync;
@@ -130,18 +131,38 @@ const ConnectedIntegrationButton: FC<{
       type="button"
       className="flex items-center justify-between w-full p-3 border rounded-lg cursor-pointer bg-transparent text-left transition-colors hover:bg-accent/50 hover:border-accent-foreground/20 group"
       onClick={() => onViewDetails(service)}
-      aria-label={tCompanies('viewDetails') + ': ' + name}
+      aria-label={
+        consentBlocked
+          ? `${tCompanies('viewDetails')}: ${name}. ${tSettings('integrations.consentBlockedLabel')}`
+          : tCompanies('viewDetails') + ': ' + name
+      }
       data-testid={`${id}-view-details-trigger`}
     >
       <div className="flex items-center gap-3">
         <Icon className="h-8 w-8 text-foreground shrink-0" aria-hidden="true" />
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h4 className="text-foreground font-medium">{name}</h4>
             <Badge className="btn-action" data-testid={`${id}-status-badge`}>
               {tSettings('connected')}
             </Badge>
+            {consentBlocked && (
+              <Badge
+                variant="secondary"
+                data-testid={`${id}-consent-blocked-badge`}
+              >
+                {tSettings('integrations.consentBlockedLabel')}
+              </Badge>
+            )}
           </div>
+          {consentBlocked && (
+            <p
+              className="text-sm text-muted-foreground mt-1"
+              data-testid={`${id}-consent-blocked-message`}
+            >
+              {tSettings('integrations.consentRequiredMessage')}
+            </p>
+          )}
           {macContactsStatusLine ? (
             <>
               <p className="text-sm text-muted-foreground mt-1">
@@ -235,14 +256,31 @@ const IntegrationCard: FC<{
       : null;
 
   if (status.connected) {
+    // Story 62.6 AC3/AC9 — affordance is a SIBLING of ConnectedIntegrationButton,
+    // never nested inside its root <button>.
     return (
-      <ConnectedIntegrationButton
-        service={service}
-        statusLine={statusLine}
-        lastSyncLine={lastSyncLine}
-        consentLine={consentLine}
-        onViewDetails={onViewDetails}
-      />
+      <div className="space-y-2" data-testid={`${id}-integration-card`}>
+        <ConnectedIntegrationButton
+          service={service}
+          statusLine={statusLine}
+          lastSyncLine={lastSyncLine}
+          consentLine={consentLine}
+          onViewDetails={onViewDetails}
+        />
+        {status.consentBlocked && (
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="px-3"
+            onClick={() => onViewDetails(service)}
+            aria-label={tSettings('integrations.manageConsentAria', { name })}
+            data-testid={`${id}-manage-consent`}
+          >
+            {tSettings('integrations.manageConsent')}
+          </Button>
+        )}
+      </div>
     );
   }
 

@@ -12,6 +12,7 @@
  * AI suggestions for review in the Suggestions Inbox.
  */
 
+import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { logger } from '../../../utils/logger';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
@@ -98,8 +99,18 @@ async function runGmail(
   const entry = services.pluginRegistry?.getPlugin('gmail');
   if (entry?.status !== 'loaded') return zeroStats();
   if (!isEmailHeaderEmitter(entry.plugin)) return zeroStats();
-  const envelopes = entry.plugin.emitHeaders(limit ? { limit } : undefined);
-  return runner.run(envelopes);
+  try {
+    const envelopes = entry.plugin.emitHeaders(limit ? { limit } : undefined);
+    return await runner.run(envelopes);
+  } catch (err) {
+    // Story 62.6: header-stream consent refuse must not become INTERNAL_ERROR
+    // or abort the calendar half that previously still ran on silent-empty Gmail.
+    if (err instanceof ConsentGatedError) {
+      logger.warn('Gmail header emit refused by consent', { code: err.code });
+      return zeroStats();
+    }
+    throw err;
+  }
 }
 
 export function registerEmailTagWorkflowHandlers(

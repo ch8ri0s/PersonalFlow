@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
@@ -7,6 +7,9 @@ import type { IntegrationStatus } from '../../components/settings/types';
 import { appleSyncClient, settingsClient } from '../../ipc/clients';
 import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
 import { useGmailOAuthCompleted } from './useGmailOAuthCompleted';
+import { useConsent } from '../useConsent';
+import { isExplicitConsentRevocation } from '../../utils/consentBlocked';
+import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -69,6 +72,24 @@ async function loadMacContactsImportStats(): Promise<{
  * Handles OAuth connections, disconnections, and status management for integrations
  */
 
+/** Story 62.6 — stamp consentBlocked from the consent list (module-level to
+ * keep useIntegrationStatus under its function-size baseline). */
+function applyConsentBlocked(
+  status: IntegrationStatus | null,
+  serviceId: string,
+  consents: ReturnType<typeof useConsent>['consents']
+): IntegrationStatus | null {
+  if (!status) return status;
+  const integrationType = lookupIntegrationType(serviceId);
+  const record = integrationType
+    ? consents.find((c) => c.integrationType === integrationType)
+    : undefined;
+  return {
+    ...status,
+    consentBlocked: isExplicitConsentRevocation(record),
+  };
+}
+
 export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const [gmailStatus, setGmailStatus] = useState<IntegrationStatus | null>(
     null
@@ -82,9 +103,11 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const toast = useToast();
   const { t } = useTranslation();
-
   // Story 62.2 AC8 — silent unless THIS flow wrote the grant (see the hook).
   const confirmConsentRecorded = useConsentRecordedToast();
+  // Story 62.6 AC4/AC5 — consentBlocked comes from the consent record, never
+  // from OAUTH_REAUTH_REQUIRED or IntegrationStatus.error.
+  const { consents, refresh: refreshConsents } = useConsent();
 
   const loadGmailStatus = useCallback(async () => {
     try {
@@ -192,12 +215,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadLinkedinStatus(),
       loadMacContactsStatus(),
       loadCalendarStatus(),
+      refreshConsents(),
     ]);
   }, [
     loadGmailStatus,
     loadLinkedinStatus,
     loadMacContactsStatus,
     loadCalendarStatus,
+    refreshConsents,
   ]);
 
   // ---- Per-service dispatch helpers (extracted to keep cognitive complexity
@@ -440,10 +465,19 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   useGmailOAuthCompleted({ loadGmailStatus, confirmConsentRecorded });
 
+  const gmailStatusWithConsent = useMemo(
+    () => applyConsentBlocked(gmailStatus, 'gmail', consents),
+    [gmailStatus, consents]
+  );
+  const macContactsStatusWithConsent = useMemo(
+    () => applyConsentBlocked(macContactsStatus, 'macContacts', consents),
+    [macContactsStatus, consents]
+  );
+
   return {
-    gmailStatus,
+    gmailStatus: gmailStatusWithConsent,
     linkedinStatus,
-    macContactsStatus,
+    macContactsStatus: macContactsStatusWithConsent,
     calendarStatus,
     connectIntegration,
     disconnectIntegration,

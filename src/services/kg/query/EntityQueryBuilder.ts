@@ -71,6 +71,11 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'integration_type',
     'consent_type',
     'granted',
+    // Story 62.6 AC7 — AuditLog filters used by ConsentService.getConsentHistory
+    // and AuditLogService.getAuditLog / countEntities. Absent here, both were
+    // silently dropped and every AuditLog row was returned (filters decorative).
+    'event_type',
+    'integration',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([

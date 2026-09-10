@@ -580,12 +580,9 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       // AC14 — the audit entry says grandfather, not grant.
       //
-      // Asserted against the persisted AuditLog rows, NOT through
-      // getConsentHistory: that method filters on `event_type` + `integration`,
-      // neither of which is allowlisted in ALLOWED_JSON_PATHS (Story 62.1 adds
-      // only the three Consent discriminators), so it still returns every
-      // AuditLog row regardless of integration. Pre-existing, out of scope, and
-      // exactly the verification trap the story warned about.
+      // getConsentHistory filters on event_type + integration are allowlisted
+      // as of Story 62.6 AC7 (see audit-log-filter-allowlist.test.ts). This
+      // assertion still reads raw rows to pin grandfather provenance directly.
       const auditRows = db
         .prepare(
           `SELECT properties FROM entities WHERE type = 'AuditLog' AND is_current = 1`
@@ -1253,6 +1250,28 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         )
         .get(contactId) as { n: number };
       expect(stillCurrent.n).toBe(1);
+    });
+  });
+
+  // ==================== Story 62.6 AC5 ==================================
+  // Preferred form (i): real ConsentService revoke → getConsent derivation
+  // input, paired with renderer mapping in consentBlocked.test.ts.
+
+  describe('Story 62.6 AC5 — Apple consentBlocked derivation input', () => {
+    it('revoked mac_contacts yields granted:false with revoked_at stamped', async () => {
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      const after = await makeConsentService().getConsent('mac_contacts');
+      expect(after.success).toBe(true);
+      expect(after.data!.granted).toBe(false);
+      expect(after.data!.revoked_at).toBeTruthy();
+
+      // Absence (never granted) must NOT look like an explicit revocation.
+      const absent = await makeConsentService().getConsent('gmail');
+      expect(absent.data!.granted).toBe(false);
+      expect(absent.data!.revoked_at).toBeNull();
     });
   });
 });

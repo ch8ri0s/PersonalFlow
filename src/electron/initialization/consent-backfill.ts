@@ -31,7 +31,11 @@ import type {
   IntegrationConsent,
   IntegrationType,
 } from '../../services/kg/privacy/ConsentService';
-import { CONSENT_BACKFILL_SEAL_KEY } from '../../services/kg/privacy/consentInterlock';
+import {
+  CONSENT_BACKFILL_SEAL_KEY,
+  CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
+} from '../../services/kg/privacy/consentInterlock';
 
 /**
  * Settings key: set to `true` once the backfill has completed in full.
@@ -43,15 +47,14 @@ import { CONSENT_BACKFILL_SEAL_KEY } from '../../services/kg/privacy/consentInte
 export { CONSENT_BACKFILL_SEAL_KEY };
 
 /** Settings key: consecutive failed runs, reset to 0 on success. */
-export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =
-  'privacy.consentBackfill.failureCount';
+export { CONSENT_BACKFILL_FAILURE_COUNT_KEY };
 
 /** Greppable marker logged once the failure count reaches the threshold. */
 export const CONSENT_BACKFILL_FAILURE_MARKER =
   'CONSENT_BACKFILL_REPEATED_FAILURE';
 
 /** Consecutive failures tolerated quietly before the condition is surfaced. */
-export const CONSENT_BACKFILL_FAILURE_THRESHOLD = 3;
+export { CONSENT_BACKFILL_FAILURE_THRESHOLD };
 
 const MAC_LAST_IMPORT_SETTING = 'macContacts.lastImportAt';
 const MAC_WRITE_BACK_SETTING = 'macContacts.writeBackEnabled';

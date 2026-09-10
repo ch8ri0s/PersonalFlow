@@ -22,6 +22,11 @@ let hookState: {
   error: string | null;
 };
 
+const { mockGetSyncHealth, mockSettingsGet } = vi.hoisted(() => ({
+  mockGetSyncHealth: vi.fn(),
+  mockSettingsGet: vi.fn(),
+}));
+
 vi.mock(
   '../../../../../src/renderer/src/hooks/app/useCaptureDiagnostics',
   () => ({
@@ -29,11 +34,12 @@ vi.mock(
   })
 );
 
-const mockGetSyncHealth = vi.fn();
-
 vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
   appleSyncClient: {
     getSyncHealth: (...args: unknown[]) => mockGetSyncHealth(...args),
+  },
+  settingsClient: {
+    get: (...args: unknown[]) => mockSettingsGet(...args),
   },
 }));
 
@@ -67,6 +73,7 @@ beforeEach(() => {
       quarantinedCount: 1,
     },
   });
+  mockSettingsGet.mockResolvedValue({ success: true, data: 0 });
 });
 
 describe('DiagnosticsPanel — capture health', () => {
@@ -288,5 +295,28 @@ describe('DiagnosticsPanel — accessibility & read-only', () => {
     expect(
       screen.getByRole('region', { name: 'Connector sync health' })
     ).toBeTruthy();
+  });
+});
+
+describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () => {
+  it('shows an entry when the persisted failure count is ≥ 3', async () => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: 3 });
+    render(<DiagnosticsPanel />);
+
+    const entry = await screen.findByTestId(
+      'diagnostics-consent-backfill-warning'
+    );
+    expect(entry.textContent).toMatch(/Consent backfill failing/i);
+    expect(entry.textContent).toMatch(/3/);
+  });
+
+  it('hides the entry when the persisted failure count is 0', async () => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+
+    await screen.findByTestId('diagnostics-capture-health');
+    expect(
+      screen.queryByTestId('diagnostics-consent-backfill-warning')
+    ).toBeNull();
   });
 });

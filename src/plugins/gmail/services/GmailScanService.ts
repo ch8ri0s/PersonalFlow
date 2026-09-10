@@ -36,6 +36,7 @@ import {
 } from './GmailScanLlmFallback';
 import { processAllMessages } from './gmailScan/messageProcessor';
 import type { MessageProcessorContext } from './gmailScan/messageProcessor';
+import { resolveGmailAccessTokenOrThrow } from './resolveGmailAccessToken';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
@@ -430,10 +431,7 @@ export class GmailScanService {
   private async requireAccessToken(integrationId: string): Promise<string> {
     const tokenResult =
       await this.gmailService.getValidAccessToken(integrationId);
-    if (!tokenResult.success || !tokenResult.data) {
-      throw new Error('Failed to get access token for Gmail API');
-    }
-    return tokenResult.data;
+    return resolveGmailAccessTokenOrThrow(tokenResult);
   }
 
   private async initializeScanProgress(

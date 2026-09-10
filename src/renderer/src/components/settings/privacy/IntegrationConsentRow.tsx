@@ -37,6 +37,8 @@ import IntegrationConsentDialog from './IntegrationConsentDialog';
 
 export interface IntegrationConsentRowProps {
   integrationType: IntegrationType;
+  /** Story 62.6 AC3 — parent re-polls statuses via loadAllStatuses after grant/revoke. */
+  onConsentChange?: () => void;
 }
 
 type ConsentUiState = 'granted' | 'revoked' | 'absent';
@@ -235,6 +237,7 @@ const ConsentActionButton: FC<ConsentActionButtonProps> = ({
 
 const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
   integrationType,
+  onConsentChange,
 }) => {
   const { tSettings } = useTranslation();
   const {
@@ -269,6 +272,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     try {
       await revokeConsent(integrationType);
       setRevokeOpen(false);
+      onConsentChange?.();
     } catch (err) {
       logger.error('Failed to revoke integration consent', {
         integrationType,
@@ -278,7 +282,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     } finally {
       setBusy(false);
     }
-  }, [integrationType, revokeConsent, tSettings]);
+  }, [integrationType, onConsentChange, revokeConsent, tSettings]);
 
   const handleAllow = useCallback(async () => {
     setBusy(true);
@@ -286,6 +290,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     try {
       await grantConsent(integrationType);
       setReviewOpen(false);
+      onConsentChange?.();
     } catch (err) {
       logger.error('Failed to grant integration consent', {
         integrationType,
@@ -295,7 +300,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     } finally {
       setBusy(false);
     }
-  }, [grantConsent, integrationType, tSettings]);
+  }, [grantConsent, integrationType, onConsentChange, tSettings]);
 
   const handleCancelReview = useCallback(() => {
     setReviewOpen(false);

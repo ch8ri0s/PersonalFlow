@@ -956,7 +956,12 @@
         },
         "permissionEnabledNote": "Redémarrez le serveur MCP dans votre client IA pour que les nouvelles autorisations prennent effet.",
         "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
-      }
+      },
+      "consentBlockedLabel": "Bloqué par le consentement",
+      "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
+      "consentUnavailableMessage": "L'état du consentement n'a pas pu être lu ; l'accès est suspendu jusqu'à ce que le magasin soit de nouveau disponible.",
+      "manageConsent": "Gérer le consentement",
+      "manageConsentAria": "Gérer le consentement pour {{name}}"
     },
     "privacy": "Confidentialité",
     "about": "À propos",
@@ -1068,6 +1073,10 @@
         "gmail": "Gmail",
         "linkedin": "LinkedIn",
         "calendar": "Agenda"
+      },
+      "consentBackfill": {
+        "title": "Échec répété du rattrapage de consentement",
+        "description": "Le rattrapage de consentement au démarrage a échoué {{count}} fois de suite. Les portes d'activation restent ouvertes jusqu'à une exécution réussie."
       }
     },
     "profile": {

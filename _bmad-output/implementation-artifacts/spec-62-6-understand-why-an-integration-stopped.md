@@ -6,7 +6,7 @@ status: 'done'
 review_loop_iteration: 1
 followup_review_recommended: true
 baseline_revision: '9576f5bc56f48f5e0f4d1e06b0691b315dd56e0a'
-final_revision: pending-commit
+final_revision: 'ff25d5be9a6817959e42d4c85a2ae3bed663fbd1'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/62-6-understand-why-an-integration-stopped.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-62-context.md'

@@ -6,7 +6,7 @@ status: 'done'
 review_loop_iteration: 1
 followup_review_recommended: true
 baseline_revision: 'bfe6be1e96634f7420ce3c4aec38936f44c87e6e'
-final_revision: pending-commit
+final_revision: '650afb3d2b18532a92dd89c762336f92203e2f22'
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/62-5-withdraw-consent-without-disconnecting.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-62-context.md'

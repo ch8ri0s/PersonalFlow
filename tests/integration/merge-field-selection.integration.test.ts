@@ -502,5 +502,56 @@ describe('Merge Field Selection Integration', () => {
       // phone3 should be deleted
       expect(result.data!.deleted_relation_count).toBeGreaterThanOrEqual(1);
     });
+
+    it('transfers notes that field selection does not list', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+      });
+
+      const noteResult = await ctx.entityService.createEntity({
+        type: 'Note',
+        name: 'Met at a talk',
+        data: { content: 'Discussed analytical engines' },
+      });
+      expect(noteResult.data).toBeDefined();
+      await ctx.relationshipService.createRelation({
+        from: duplicate.id,
+        to: noteResult.data!.id,
+        type: 'has_note',
+      });
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-notes',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const remaining = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'outgoing'
+      );
+      expect(remaining.success).toBe(true);
+      expect(
+        remaining.data?.some(
+          (rel) =>
+            rel.relation_type === 'has_note' &&
+            rel.to_entity_id === noteResult.data!.id
+        )
+      ).toBe(true);
+    });
   });
 });

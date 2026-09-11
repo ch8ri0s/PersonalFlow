@@ -1136,4 +1136,98 @@ describe('EntityMergeService', () => {
       );
     });
   });
+
+  describe('mergeWithFieldSelections - remaining relations', () => {
+    it('transfers notes and employment before the duplicate is cascade-deleted', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const remainingRelations = [
+        {
+          id: 'rel-note',
+          from_entity_id: duplicate.id,
+          to_entity_id: 'note-1',
+          relation_type: 'has_note',
+          properties: {},
+        },
+        {
+          id: 'rel-job',
+          from_entity_id: duplicate.id,
+          to_entity_id: 'company-acme',
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+        },
+      ];
+
+      mockRelationshipService.getEntityRelations.mockImplementation(
+        async (entityId: string) => {
+          if (entityId === duplicate.id) {
+            return { success: true, data: remainingRelations };
+          }
+          return { success: true, data: [] };
+        }
+      );
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-1',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representative.id,
+          to: 'note-1',
+          type: 'has_note',
+        })
+      );
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representative.id,
+          to: 'company-acme',
+          type: 'works_at',
+        })
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-note'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-job'
+      );
+      expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(duplicate.id);
+    });
+  });
 });

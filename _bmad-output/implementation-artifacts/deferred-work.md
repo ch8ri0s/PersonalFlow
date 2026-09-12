@@ -513,3 +513,10 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: Reset-to-seed still never reframes the camera, and after the Reset fix the specific interplay is visible — clearing isolation via `resetToSeedRef` restores all nodes while the camera stays framed on the old isolated neighborhood.
   evidence: `resetToSeedView` re-lays-out without a camera reframe (pre-existing, already ledgered under the 61.6b review defers: "reset-to-seed never reframes the camera"); the 61-retro-1 wrapper deliberately does not add `scheduleResetView` there because a reframe scheduled before the async re-layout completes would frame mid-layout positions. Fixing it means reframing on the re-layout's own completion callback.
   status: open
+
+## Deferred from: coverage review of macOS broker hardening (2026-09-11)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-broker-hardening-regression-tests.md`
+  summary: FrameBuffer rejects a read chunk whose aggregate bytes exceed the limit even when that chunk contains only complete, individually valid JSON-RPC frames.
+  evidence: `FrameBuffer.append` checks total buffered bytes before `SocketServer.serve` drains complete frames. A pipelined client whose operating-system read coalesces enough valid frames can therefore receive "Request frame too large" and lose later requests based solely on socket chunking.
+  status: open

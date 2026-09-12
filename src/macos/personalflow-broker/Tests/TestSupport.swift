@@ -167,6 +167,27 @@ final class TestSocketClient {
         throw TestClientError.readTimedOut
     }
 
+    /// Waits for the server to close its side of an otherwise idle connection.
+    ///
+    /// Unlike `receive`, a read timeout is not treated as a close. This lets
+    /// connection-policy tests distinguish an actively refused client from a
+    /// connected client that simply has not received a response.
+    func waitForPeerClose(timeout: TimeInterval = 2) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        var byte: UInt8 = 0
+        while Date() < deadline {
+            let read = Darwin.recv(descriptor, &byte, 1, 0)
+            if read == 0 { return true }
+            if read > 0 { return false }
+            let code = errno
+            if code != EAGAIN, code != EWOULDBLOCK, code != EINTR {
+                return false
+            }
+            usleep(10_000)
+        }
+        return false
+    }
+
     /// Half-close: signals EOF to the server while still reading the answer.
     func shutdownWrite() {
         if descriptor >= 0 {

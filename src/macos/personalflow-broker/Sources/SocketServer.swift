@@ -51,6 +51,7 @@ public final class SocketServer: @unchecked Sendable {
     /// listen(2) backlog. Kept at 1 so the kernel does not park a queue of
     /// waiting clients while we enforce single-connection semantics.
     private let backlog: Int32
+    private let maxFrameBytes: Int
     private let acceptQueue = DispatchQueue(label: "com.personalflow.broker.accept")
     private let stateLock = NSLock()
 
@@ -63,11 +64,13 @@ public final class SocketServer: @unchecked Sendable {
         socketPath: String,
         router: IntentRouting,
         backlog: Int32 = 1,
+        maxFrameBytes: Int = 1 << 20,
         logger: BrokerLogger = .shared
     ) {
         self.socketPath = socketPath
         self.router = router
         self.backlog = backlog
+        self.maxFrameBytes = maxFrameBytes
         self.logger = logger
     }
 
@@ -267,7 +270,7 @@ public final class SocketServer: @unchecked Sendable {
         var slice = timeval(tv_sec: 1, tv_usec: 0)
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &slice, socklen_t(MemoryLayout<timeval>.size))
 
-        var buffer = FrameBuffer()
+        var buffer = FrameBuffer(maxFrameBytes: maxFrameBytes)
         var chunk = [UInt8](repeating: 0, count: 4096)
         var idleSlices = 0
 

@@ -24,10 +24,15 @@ final class SocketServerTests: @unchecked Sendable {
 
     private func startServer(
         router: IntentRouting,
-        path: String? = nil
+        path: String? = nil,
+        maxFrameBytes: Int = 1 << 20
     ) throws -> (SocketServer, String) {
         let socketPath = path ?? temporary.socketPath()
-        let server = SocketServer(socketPath: socketPath, router: router)
+        let server = SocketServer(
+            socketPath: socketPath,
+            router: router,
+            maxFrameBytes: maxFrameBytes
+        )
         try server.start()
         self.server = server
         return (server, socketPath)
@@ -274,47 +279,92 @@ final class SocketServerTests: @unchecked Sendable {
         #expect(try client.receive().id == .number(77))
     }
 
+    // MARK: Frame limits
+
+    @Test("frame buffering stops at one byte beyond the configured limit")
+    func oversizedFrameDoesNotGrowTheBufferWithoutBound() throws {
+        var buffer = FrameBuffer(maxFrameBytes: 8)
+
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 4)))
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "y"), count: 1_000)) == false)
+        #expect(buffer.isOverflowed)
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "z"), count: 1_000)) == false)
+
+        let bufferedCount = buffer.flush()?.count ?? 0
+        #expect(bufferedCount <= 9, "overflow detection may retain at most one marker byte")
+    }
+
+    @Test("the production frame limit is one mebibyte")
+    func defaultFrameLimitRemainsBounded() {
+        var buffer = FrameBuffer()
+
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 1 << 20)))
+        #expect(buffer.append(Data([UInt8(ascii: "y")])) == false)
+        #expect((buffer.flush()?.count ?? 0) <= (1 << 20) + 1)
+    }
+
+    @Test("complete frames remain drainable when a later frame overflows")
+    func completeFrameIsPreservedBeforeOverflow() throws {
+        var buffer = FrameBuffer(maxFrameBytes: 16)
+        let validFrame = Data("ping\n".utf8)
+        var batch = validFrame
+        batch.append(Data(repeating: UInt8(ascii: "x"), count: 100))
+
+        #expect(buffer.append(batch) == false)
+        #expect(try #require(buffer.nextFrame()) == Data("ping".utf8))
+        #expect((buffer.flush()?.count ?? 0) <= 16)
+    }
+
+    @Test("an oversized socket frame returns invalidRequest and closes the connection")
+    func oversizedSocketFrameIsRejectedAndDisconnected() throws {
+        let router = RecordingRouter()
+        let (_, path) = try startServer(router: router, maxFrameBytes: 64)
+        let client = try TestSocketClient.connect(to: path)
+        defer { client.close() }
+
+        try client.sendRaw(String(repeating: "x", count: 65))
+        let response = try client.receive()
+
+        #expect(response.error?.code == JSONRPCErrorCode.invalidRequest.rawValue)
+        #expect(response.error?.message == "Request frame too large")
+        #expect(response.id == nil)
+        #expect(router.handled.isEmpty)
+        #expect(client.waitForPeerClose(), "oversized clients must be disconnected after the error")
+    }
+
     // MARK: Concurrency
 
-    /// I/O matrix: "Concurrent requests — both handled on same socket,
-    /// responses routed by JSON-RPC id; no cross-talk".
-    @Test("concurrent clients each receive only their own response")
-    func concurrentClientsNeverCrossTalk() throws {
-        // The router echoes the caller's id inside the result, so a swapped
-        // response is detectable even if the envelope id looked right.
-        let router = RecordingRouter { request in
-            usleep(UInt32.random(in: 5_000...25_000))
-            return .success(
-                id: request.id,
-                result: .object(["seen_id": .string(request.id?.displayValue ?? "none")])
-            )
+    /// Story 64.3: the broker accepts one connection at a time.
+    @Test("a second client is refused while the active connection remains usable")
+    func secondConcurrentClientIsRefused() throws {
+        let router = RecordingRouter()
+        let (server, path) = try startServer(router: router)
+
+        let activeClient = try TestSocketClient.connect(to: path)
+        try activeClient.send(makeRequest(.ping, id: .string("active-1")))
+        #expect(try activeClient.receive().id == .string("active-1"))
+
+        let refusedClient = try TestSocketClient.connect(to: path)
+        defer { refusedClient.close() }
+        #expect(refusedClient.waitForPeerClose(), "the second connection must be closed, not left idle")
+
+        #expect(router.handled.compactMap(\.id) == [.string("active-1")])
+
+        try activeClient.send(makeRequest(.ping, id: .string("active-2")))
+        #expect(try activeClient.receive().id == .string("active-2"))
+        #expect(router.handled.compactMap(\.id) == [.string("active-1"), .string("active-2")])
+
+        activeClient.close()
+        let releaseDeadline = Date().addingTimeInterval(2)
+        while server.activeConnectionCount != 0, Date() < releaseDeadline {
+            usleep(10_000)
         }
-        let (_, path) = try startServer(router: router)
+        #expect(server.activeConnectionCount == 0)
 
-        let clientCount = 8
-        let problems = ThreadSafeLog()
-
-        DispatchQueue.concurrentPerform(iterations: clientCount) { index in
-            do {
-                let client = try TestSocketClient.connect(to: path)
-                defer { client.close() }
-                let id = JSONRPCID.string("client-\(index)")
-                try client.send(
-                    JSONRPCRequest(method: BrokerMethod.ping.rawValue, params: .object([:]), id: id)
-                )
-                let response = try client.receive(timeout: 15)
-                if response.id != id
-                    || response.resultObject?["seen_id"] != .string("client-\(index)")
-                {
-                    problems.record("client \(index) got \(String(describing: response.id))")
-                }
-            } catch {
-                problems.record("client \(index) failed: \(error)")
-            }
-        }
-
-        #expect(problems.entries.isEmpty, "cross-talk or failure: \(problems.entries)")
-        #expect(router.handled.count == clientCount)
+        let replacementClient = try TestSocketClient.connect(to: path)
+        defer { replacementClient.close() }
+        try replacementClient.send(makeRequest(.ping, id: .string("replacement")))
+        #expect(try replacementClient.receive().id == .string("replacement"))
     }
 
     @Test("many sequential requests on one connection are all answered")

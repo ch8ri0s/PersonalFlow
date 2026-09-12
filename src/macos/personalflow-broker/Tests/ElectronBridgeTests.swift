@@ -133,15 +133,51 @@ struct ElectronBridgeTests {
         #expect(queue.count == 1)
     }
 
-    @Test("a connection lost mid-exchange queues the intent")
-    func connectionLossQueuesTheIntent() {
+    @Test("mutating intents without idempotency keys are rejected after connection loss")
+    func connectionLossRejectsNonIdempotentMutations() {
+        for (index, method) in [
+            BrokerMethod.addContact,
+            .logInteraction,
+            .captureFromShare,
+        ].enumerated() {
+            let transport = StubElectronTransport(responder: { _ in
+                throw ElectronTransportError.connectionLost(reason: "closed before responding")
+            })
+            let queue = IntentQueue()
+            let bridge = makeBridge(transport: transport, queue: queue)
+
+            let outcome = bridge.forward(
+                makeRequest(method, id: .number(index + 1), params: ["source": .string("vcard")])
+            )
+
+            guard case .rejected = outcome else {
+                Issue.record("expected \(method.rawValue) to be rejected, got \(outcome)")
+                continue
+            }
+            #expect(outcome.response.error?.code == JSONRPCErrorCode.serverError.rawValue)
+            #expect(outcome.response.error?.data?["reason"] == .string("electron_crashed"))
+            #expect(outcome.response.error?.data?["requires"] == .string("idempotency_key"))
+            #expect(queue.isEmpty, "an ambiguous mutation must not be replayed and double-applied")
+        }
+    }
+
+    @Test("an idempotency key makes a mutating intent safe to queue after connection loss")
+    func connectionLossQueuesIdempotentMutation() {
         let transport = StubElectronTransport(responder: { _ in
             throw ElectronTransportError.connectionLost(reason: "closed before responding")
         })
-        let bridge = makeBridge(transport: transport)
+        let queue = IntentQueue()
+        let bridge = makeBridge(transport: transport, queue: queue)
 
         let outcome = bridge.forward(
-            makeRequest(.addContact, id: .number(5), params: ["source": .string("vcard")])
+            makeRequest(
+                .addContact,
+                id: .number(5),
+                params: [
+                    "source": .string("vcard"),
+                    "idempotency_key": .string("share-extension-5"),
+                ]
+            )
         )
 
         guard case .queued = outcome else {
@@ -149,6 +185,7 @@ struct ElectronBridgeTests {
             return
         }
         #expect(outcome.response.resultObject?["reason"] == .string("electron_crashed"))
+        #expect(queue.snapshot().map(\.id) == [.number(5)])
     }
 
     @Test("a malformed Electron response is an internal error, not a retry")

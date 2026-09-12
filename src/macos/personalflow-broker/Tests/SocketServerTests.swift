@@ -274,47 +274,51 @@ final class SocketServerTests: @unchecked Sendable {
         #expect(try client.receive().id == .number(77))
     }
 
+    @Test("frame buffering stops at the configured byte limit")
+    func frameBufferRejectsUnboundedGrowth() throws {
+        var buffer = FrameBuffer(maxFrameBytes: 8)
+
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "a"), count: 8)))
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "b"), count: 1)) == false)
+        #expect(buffer.isOverflowed)
+
+        let retained = try #require(buffer.flush())
+        #expect(retained.count == 9, "overflow retains at most one sentinel byte beyond the limit")
+    }
+
+    @Test("complete frames remain available when a later frame overflows")
+    func frameBufferPreservesCompleteFramesBeforeOverflow() throws {
+        var buffer = FrameBuffer(maxFrameBytes: 8)
+
+        #expect(buffer.append(Data("ok\n0123456789".utf8)) == false)
+        #expect(String(decoding: try #require(buffer.nextFrame()), as: UTF8.self) == "ok")
+        #expect(
+            String(decoding: try #require(buffer.flush()), as: UTF8.self) == "012345",
+            "the buffer must retain only the bounded prefix of the oversized tail"
+        )
+    }
+
     // MARK: Concurrency
 
-    /// I/O matrix: "Concurrent requests — both handled on same socket,
-    /// responses routed by JSON-RPC id; no cross-talk".
-    @Test("concurrent clients each receive only their own response")
-    func concurrentClientsNeverCrossTalk() throws {
-        // The router echoes the caller's id inside the result, so a swapped
-        // response is detectable even if the envelope id looked right.
-        let router = RecordingRouter { request in
-            usleep(UInt32.random(in: 5_000...25_000))
-            return .success(
-                id: request.id,
-                result: .object(["seen_id": .string(request.id?.displayValue ?? "none")])
-            )
-        }
+    @Test("a second client is refused while the first connection remains active")
+    func secondConcurrentClientIsRefused() throws {
+        let router = RecordingRouter()
         let (_, path) = try startServer(router: router)
 
-        let clientCount = 8
-        let problems = ThreadSafeLog()
+        let first = try TestSocketClient.connect(to: path)
+        defer { first.close() }
+        try first.send(makeRequest(.ping, id: .string("first")))
+        #expect(try first.receive().id == .string("first"))
 
-        DispatchQueue.concurrentPerform(iterations: clientCount) { index in
-            do {
-                let client = try TestSocketClient.connect(to: path)
-                defer { client.close() }
-                let id = JSONRPCID.string("client-\(index)")
-                try client.send(
-                    JSONRPCRequest(method: BrokerMethod.ping.rawValue, params: .object([:]), id: id)
-                )
-                let response = try client.receive(timeout: 15)
-                if response.id != id
-                    || response.resultObject?["seen_id"] != .string("client-\(index)")
-                {
-                    problems.record("client \(index) got \(String(describing: response.id))")
-                }
-            } catch {
-                problems.record("client \(index) failed: \(error)")
-            }
+        let second = try TestSocketClient.connect(to: path)
+        defer { second.close() }
+        #expect(throws: TestClientError.self) {
+            _ = try second.receive(timeout: 1)
         }
 
-        #expect(problems.entries.isEmpty, "cross-talk or failure: \(problems.entries)")
-        #expect(router.handled.count == clientCount)
+        try first.send(makeRequest(.ping, id: .string("still-first")))
+        #expect(try first.receive().id == .string("still-first"))
+        #expect(router.handled.map(\.id) == [.string("first"), .string("still-first")])
     }
 
     @Test("many sequential requests on one connection are all answered")

@@ -30,6 +30,8 @@ import {
 } from '../../../../utils/modernErrorHandling';
 import { extractEntities } from '../helpers/extractEntities';
 import { MCP_CONSENT_DEFAULT_SETTINGS } from './mcpConsentDefaults';
+import { UI_DEFAULT_SETTINGS } from './uiDefaults';
+import { PRIVACY_DEFAULT_SETTINGS } from './privacyDefaults';
 import type {
   AppSettingsServiceServices,
   SettingEntity,
@@ -398,8 +400,8 @@ export class AppSettingsService extends BaseService {
 
   private get defaultSettingsConfig() {
     return [
-      ...this.defaultUiSettings,
-      ...this.defaultPrivacySettings,
+      ...UI_DEFAULT_SETTINGS,
+      ...PRIVACY_DEFAULT_SETTINGS,
       {
         key: 'contacts.auto_deduplicate',
         value: true,
@@ -497,92 +499,6 @@ export class AppSettingsService extends BaseService {
         category: 'ui',
         description: 'Enable automatic update downloads',
         is_user_configurable: true,
-      },
-    ];
-  }
-
-  private get defaultUiSettings() {
-    return [
-      {
-        key: 'app.theme',
-        value: 'light',
-        category: 'ui',
-        description: 'Application theme (light/dark)',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.language',
-        value: 'en',
-        category: 'ui',
-        description: 'Application language',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.contactsPerPage',
-        value: 20,
-        category: 'ui',
-        description: 'Number of contacts per page',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.companiesPerPage',
-        value: 20,
-        category: 'ui',
-        description: 'Number of companies per page',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.displayDensity',
-        value: 'comfortable',
-        category: 'ui',
-        description: 'Display density (comfortable/compact)',
-        is_user_configurable: true,
-      },
-      {
-        key: 'app.showColumnStats',
-        value: true,
-        category: 'ui',
-        description: 'Show column statistics in tables',
-        is_user_configurable: true,
-      },
-    ];
-  }
-
-  private get defaultPrivacySettings() {
-    return [
-      {
-        key: 'privacy.analytics_enabled',
-        value: false,
-        category: 'privacy',
-        description: 'Enable analytics tracking',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.crash_reporting_enabled',
-        // Off by default like every other outbound path (Story 6-10). No crash
-        // reporter is wired up today; if one is added it must stay opt-in.
-        value: false,
-        category: 'privacy',
-        description: 'Enable crash reporting',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.debugTraces',
-        value: false,
-        category: 'privacy',
-        description: 'Enable debug traces',
-        is_user_configurable: true,
-        is_sensitive: true,
-      },
-      {
-        key: 'privacy.opikEnabled',
-        value: false,
-        category: 'privacy',
-        description: 'Enable Opik tracing',
-        is_user_configurable: true,
-        is_sensitive: true,
       },
     ];
   }

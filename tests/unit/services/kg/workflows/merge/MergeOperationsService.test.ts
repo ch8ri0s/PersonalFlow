@@ -676,6 +676,27 @@ describe('MergeOperationsService.mergeProperties', () => {
       // the primary non-deterministically.
       expect(merged.email).toBe('a@x.com');
     });
+
+    it('does not fill empty primary fields when both sides default to confidence 1.0', () => {
+      // Historical sweep used to call this strategy. EntityCRUD defaults
+      // confidence to 1.0, so the strict `>` guard never copies
+      // duplicate-only scalars and they vanish with the soft-deleted loser.
+      const primary = entity('primary', { first_name: 'Ada' }, 1);
+      const duplicate = entity(
+        'dup',
+        { first_name: 'Ada', linkedin_url: 'https://linkedin.com/in/ada' },
+        1
+      );
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      expect(merged.first_name).toBe('Ada');
+      expect(merged.linkedin_url).toBeUndefined();
+    });
   });
 
   describe('customProperties (FieldSelections map)', () => {

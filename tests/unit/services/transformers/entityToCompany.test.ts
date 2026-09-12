@@ -5,7 +5,12 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { transformEntityToCompany } from '../../../../src/services/transformers/entityToCompany';
+import { logger } from '../../../../src/utils/logger';
 import type { Entity } from '../../../../src/types/kg/entity.types';
+
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
+}));
 
 const companyEntity = (
   overrides: Partial<Entity> = {},
@@ -80,13 +85,18 @@ describe('transformEntityToCompany', () => {
   });
 
   it('returns contactCount 0 when the count query fails', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const db = {
       all: vi.fn().mockRejectedValue(new Error('Database error')),
     };
     const company = await transformEntityToCompany(companyEntity(), db);
 
     expect(company.contactCount).toBe(0);
-    errorSpy.mockRestore();
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to fetch company contact count',
+      expect.objectContaining({
+        companyId: 'company-1',
+        error: 'Database error',
+      })
+    );
   });
 });

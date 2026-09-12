@@ -25,7 +25,6 @@ To validate that all required input documents exist and extract all requirements
 ### Step-Specific Rules:
 
 - 🎯 Focus ONLY on extracting and organizing requirements
-- 🚫 NEVER write to the bare `{planning_artifacts}/epics.md` — resolve `{epics_output}` per Section 0 first
 - 🚫 FORBIDDEN to start creating epics or stories in this step
 - 💬 Extract requirements from ALL available documents
 - 🚪 POPULATE the template sections exactly as needed
@@ -33,34 +32,11 @@ To validate that all required input documents exist and extract all requirements
 ## EXECUTION PROTOCOLS:
 
 - 🎯 Extract requirements systematically from all documents
-- 💾 Populate {epics_output} with extracted requirements
+- 💾 Populate {planning_artifacts}/epics.md with extracted requirements
 - 📖 Update frontmatter with extraction progress
 - 🚫 FORBIDDEN to load next step until user selects 'C' and requirements are extracted
 
 ## REQUIREMENTS EXTRACTION PROCESS:
-
-### 0. Resolve the Output Document — BEFORE ANY WRITE
-
-🛑 **Never create, copy a template over, or otherwise write to the bare path
-`{planning_artifacts}/epics.md`.** That filename is shared by every program, so
-each run overwrites the last. On 2026-08-14 commit `51b5b81d1` did exactly that
-and destroyed the Epics 50-59 Architecture-Review Remediation program document
-(10 epics, 48 stories); it was the only copy, and the loss went unnoticed for
-19 days.
-
-1. Ask the user for a short **program slug** naming this run's scope
-   (e.g. `macos-extensions`, `consent-on-activation`).
-2. Set **`{epics_output}` = `{planning_artifacts}/epics-<slug>.md`**. Every
-   later reference in this workflow — and in steps 02, 03 and 04 — means this
-   path.
-3. If a file already exists at `{epics_output}` and is non-empty, **STOP** and
-   ask whether to resume it or pick a different slug. Never truncate it.
-4. Establish the **epic number ceiling** before proposing any number: read
-   `{planning_artifacts}/epics/index.md`, `{implementation_artifacts}/sprint-status.yaml`,
-   and `git log --all --oneline --grep=epic-`. These disagree in practice — in
-   2026-09 the index stopped at 62 while epic files existed through 68. Start
-   strictly above the highest number found in **any** of them, and report the
-   ceiling and its source to the user.
 
 ### 1. Welcome and Overview
 
@@ -101,7 +77,7 @@ For each matching bmad-ux run folder, treat `DESIGN.md` and `EXPERIENCE.md` as o
 - If only one spine exists, report the incomplete pair and ask whether the user wants to include the partial UX handoff.
 - If multiple run folders match, show each run folder with the spine frontmatter `status` and `updated` values when available, then ask the user which UX design contract to include.
 
-Before proceeding, Ask the user if there are any other documents to include for analysis, and if anything found should be excluded. Wait for user confirmation. Once confirmed, create the {epics_output} from the ../templates/epics-template.md and in the front matter list the files in the array of `inputDocuments: []`.
+Before proceeding, Ask the user if there are any other documents to include for analysis, and if anything found should be excluded. Wait for user confirmation. Once confirmed, create the {planning_artifacts}/epics.md from the ../templates/epics-template.md and in the front matter list the files in the array of `inputDocuments: []`.
 
 ### 3. Extract Functional Requirements (FRs)
 
@@ -192,9 +168,9 @@ UX-DR2: [Actionable UX design requirement with clear implementation scope]
 
 ### 7. Load and Initialize Template
 
-Load ../templates/epics-template.md and initialize {epics_output}:
+Load ../templates/epics-template.md and initialize {planning_artifacts}/epics.md:
 
-1. Copy the entire template to {epics_output}
+1. Copy the entire template to {planning_artifacts}/epics.md
 2. Replace {{project_name}} with the actual project name
 3. Replace placeholder sections with extracted requirements:
    - {{fr_list}} → extracted FRs
@@ -238,7 +214,7 @@ Update the requirements based on user feedback until confirmation is received.
 
 ## CONTENT TO SAVE TO DOCUMENT:
 
-After extraction and confirmation, update {epics_output} with:
+After extraction and confirmation, update {planning_artifacts}/epics.md with:
 
 - Complete FR list in {{fr_list}} section
 - Complete NFR list in {{nfr_list}} section
@@ -257,7 +233,7 @@ Display: `**Confirm the Requirements are complete and correct to [C] continue:**
 
 #### Menu Handling Logic:
 
-- IF C: Save all to {epics_output}, update frontmatter, then read fully and follow: ./step-02-design-epics.md
+- IF C: Save all to {planning_artifacts}/epics.md, update frontmatter, then read fully and follow: ./step-02-design-epics.md
 - IF Any other comments or queries: help user respond then [Redisplay Menu Options](#10-present-menu-options)
 
 ## CRITICAL STEP COMPLETION NOTE

@@ -39,16 +39,19 @@ public enum SocketServerError: Error, Equatable, CustomStringConvertible {
 
 /// Unix domain socket listener speaking newline-delimited JSON-RPC 2.0.
 ///
-/// One socket serves every extension; concurrent requests are distinguished by
-/// JSON-RPC id, not by a socket per intent. Each accepted connection is served
-/// on its own dispatch queue and its responses are written back on that same
-/// connection, so two extensions can never see each other's results.
+/// One socket serves every extension. Story 64.3 requires **one connection at a
+/// time**: additional accepts are closed immediately while a client is served.
+/// Multiple requests on that single connection are still multiplexed by
+/// JSON-RPC id.
 public final class SocketServer: @unchecked Sendable {
     public let socketPath: String
 
     private let router: IntentRouting
     private let logger: BrokerLogger
+    /// listen(2) backlog. Kept at 1 so the kernel does not park a queue of
+    /// waiting clients while we enforce single-connection semantics.
     private let backlog: Int32
+    private let maxFrameBytes: Int
     private let acceptQueue = DispatchQueue(label: "com.personalflow.broker.accept")
     private let stateLock = NSLock()
 
@@ -60,12 +63,14 @@ public final class SocketServer: @unchecked Sendable {
     public init(
         socketPath: String,
         router: IntentRouting,
-        backlog: Int32 = 32,
+        backlog: Int32 = 1,
+        maxFrameBytes: Int = 1 << 20,
         logger: BrokerLogger = .shared
     ) {
         self.socketPath = socketPath
         self.router = router
         self.backlog = backlog
+        self.maxFrameBytes = maxFrameBytes
         self.logger = logger
     }
 
@@ -139,12 +144,13 @@ public final class SocketServer: @unchecked Sendable {
         }
 
         // Owner-only: the App Group container is per-user, and nothing outside
-        // this user's extensions has any business sending intents.
+        // this user's extensions has any business sending intents. A failed
+        // chmod must not leave a world-readable socket listening.
         if chmod(socketPath, 0o600) != 0 {
             let code = errno
-            logger.warning(
-                "Failed to set socket permissions to 0o600: \(String(cString: strerror(code)))"
-            )
+            Darwin.close(descriptor)
+            unlink(socketPath)
+            throw SocketServerError.bindFailed(path: socketPath, errno: code)
         }
 
         let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: acceptQueue)
@@ -225,8 +231,19 @@ public final class SocketServer: @unchecked Sendable {
             }
 
             stateLock.lock()
-            openConnections.insert(descriptor)
+            let busy = !openConnections.isEmpty
+            if !busy {
+                openConnections.insert(descriptor)
+            }
             stateLock.unlock()
+
+            // Story 64.3: one connection at a time. Refuse extras so two
+            // extensions cannot interleave on the listener.
+            if busy {
+                logger.info("Rejecting additional connection; broker is single-connection")
+                Darwin.close(descriptor)
+                continue
+            }
 
             // A dedicated thread per connection, not a dispatch queue: reads
             // here block, and blocking a libdispatch worker starves the pool
@@ -253,7 +270,7 @@ public final class SocketServer: @unchecked Sendable {
         var slice = timeval(tv_sec: 1, tv_usec: 0)
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &slice, socklen_t(MemoryLayout<timeval>.size))
 
-        var buffer = FrameBuffer()
+        var buffer = FrameBuffer(maxFrameBytes: maxFrameBytes)
         var chunk = [UInt8](repeating: 0, count: 4096)
         var idleSlices = 0
 
@@ -264,8 +281,13 @@ public final class SocketServer: @unchecked Sendable {
 
             if read > 0 {
                 idleSlices = 0
-                buffer.append(Data(chunk[0..<read]))
-                if buffer.isOverflowed {
+                let accepted = buffer.append(Data(chunk[0..<read]))
+                // Drain any complete frames that arrived before the overflow
+                // so a valid prior request is not discarded with the tail.
+                while let frame = buffer.nextFrame() {
+                    dispatch(frame: frame, on: descriptor)
+                }
+                if !accepted || buffer.isOverflowed {
                     respond(
                         on: descriptor,
                         with: .failure(
@@ -277,9 +299,6 @@ public final class SocketServer: @unchecked Sendable {
                         )
                     )
                     return
-                }
-                while let frame = buffer.nextFrame() {
-                    dispatch(frame: frame, on: descriptor)
                 }
                 continue
             }

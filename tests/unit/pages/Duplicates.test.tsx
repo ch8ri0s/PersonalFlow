@@ -95,60 +95,46 @@ describe('Duplicates Page', () => {
 
   beforeEach(() => {
     mockDuplicateApi = {
-      findAll: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            duplicate_groups: [],
-            total_groups: 0,
-            total_entities_affected: 0,
-            detection_time_ms: 50,
-          },
-        }),
-      findForEntity: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { has_duplicates: false, potential_duplicates: [] },
-        }),
-      getGroups: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { groups: [], total_count: 0, has_more: false },
-        }),
+      findAll: vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          duplicate_groups: [],
+          total_groups: 0,
+          total_entities_affected: 0,
+          detection_time_ms: 50,
+        },
+      }),
+      findForEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { has_duplicates: false, potential_duplicates: [] },
+      }),
+      getGroups: vi.fn().mockResolvedValue({
+        success: true,
+        data: { groups: [], total_count: 0, has_more: false },
+      }),
       getGroup: vi.fn().mockResolvedValue({ success: true, data: null }),
-      createBatch: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { batch_id: 'batch-1', group_count: 0 },
-        }),
-      getBatchQueue: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { groups: [], total_count: 0, current_index: 0 },
-        }),
+      createBatch: vi.fn().mockResolvedValue({
+        success: true,
+        data: { batch_id: 'batch-1', group_count: 0 },
+      }),
+      getBatchQueue: vi.fn().mockResolvedValue({
+        success: true,
+        data: { groups: [], total_count: 0, current_index: 0 },
+      }),
       markReviewed: vi.fn().mockResolvedValue({ success: true }),
       dismiss: vi.fn().mockResolvedValue({ success: true }),
     };
 
     mockMergeApi = {
       preview: vi.fn().mockResolvedValue({ success: true, data: {} }),
-      execute: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { merge_history_id: 'mh-1' },
-        }),
-      validate: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { is_valid: true, errors: [], warnings: [] },
-        }),
+      execute: vi.fn().mockResolvedValue({
+        success: true,
+        data: { merge_history_id: 'mh-1' },
+      }),
+      validate: vi.fn().mockResolvedValue({
+        success: true,
+        data: { is_valid: true, errors: [], warnings: [] },
+      }),
       undo: vi
         .fn()
         .mockResolvedValue({ success: true, data: { restored_entities: [] } }),

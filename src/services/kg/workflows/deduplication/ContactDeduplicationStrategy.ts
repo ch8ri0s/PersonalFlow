@@ -52,8 +52,6 @@ import {
 } from './contact/contactPropertyAccess';
 import { scoreContactComposite } from './scoring/contactCompositeScore';
 
-export { normalizeField } from './contact/contactPropertyAccess';
-
 /**
  * Contact deduplication strategy implementation
  */

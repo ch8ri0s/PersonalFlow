@@ -18,12 +18,21 @@ interface RelationToProcess {
   properties: Record<string, unknown>;
 }
 
+type SelectiveRelationKind = 'email' | 'phone' | 'meeting';
+
+const SELECTIVE_RELATION_KIND: Record<string, SelectiveRelationKind> = {
+  has_email: 'email',
+  has_phone: 'phone',
+  has_meeting_id: 'meeting',
+};
+
 /**
  * Tracks existing relations on the representative entity
  */
 interface ExistingRelationSets {
-  emailIds: Set<string>;
-  phoneIds: Set<string>;
+  email: Set<string>;
+  phone: Set<string>;
+  meeting: Set<string>;
 }
 
 /**
@@ -32,8 +41,7 @@ interface ExistingRelationSets {
 interface ProcessDuplicateOptions {
   duplicateId: string;
   representativeId: string;
-  selectedEmailIds: string[];
-  selectedPhoneIds: string[];
+  selectedIds: Record<SelectiveRelationKind, string[]>;
   existingSets: ExistingRelationSets;
   result: RelationMergeResult;
 }
@@ -44,14 +52,31 @@ interface ProcessDuplicateOptions {
 interface ProcessRelationOptions {
   relation: RelationToProcess;
   representativeId: string;
-  selectedEmailIds: string[];
-  selectedPhoneIds: string[];
+  selectedIds: Record<SelectiveRelationKind, string[]>;
   existingSets: ExistingRelationSets;
   result: RelationMergeResult;
 }
 
+function transferredIdsFor(
+  result: RelationMergeResult,
+  kind: SelectiveRelationKind
+): string[] {
+  if (kind === 'email') return result.transferred_email_ids;
+  if (kind === 'phone') return result.transferred_phone_ids;
+  return result.transferred_meeting_ids;
+}
+
+function deletedIdsFor(
+  result: RelationMergeResult,
+  kind: SelectiveRelationKind
+): string[] {
+  if (kind === 'email') return result.deleted_email_ids;
+  if (kind === 'phone') return result.deleted_phone_ids;
+  return result.deleted_meeting_ids;
+}
+
 export class MergeOperationsService {
-  constructor(private relationshipService: any) {}
+  constructor(private readonly relationshipService: any) {}
 
   /**
    * Merge properties from multiple entities based on strategy
@@ -149,12 +174,15 @@ export class MergeOperationsService {
   }
 
   /**
-   * Transfer all relations from source entity to target entity
+   * Transfer relations from source entity to target entity.
+   * `skipTypes` leaves already-handled selective types (email/phone/meeting)
+   * on the source so a later cascade-delete is not a second transfer.
    */
   async transferEntityRelations(
     sourceEntityId: string,
     targetEntityId: string,
-    userId?: string
+    userId?: string,
+    skipTypes: ReadonlySet<string> = new Set()
   ): Promise<number> {
     let transferCount = 0;
 
@@ -177,6 +205,7 @@ export class MergeOperationsService {
 
     // Transfer relations
     for (const relation of relations) {
+      if (skipTypes.has(relation.relation_type)) continue;
       // Determine if this is an outgoing or incoming relation
       const isOutgoing = relation.from_entity_id === sourceEntityId;
       const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
@@ -191,14 +220,15 @@ export class MergeOperationsService {
 
       if (!existsResult.data) {
         // Create new relation with target entity
-        const newRelationResult =
-          await this.relationshipService.createRelation({
+        const newRelationResult = await this.relationshipService.createRelation(
+          {
             from: newFromId,
             to: newToId,
             type: relation.relation_type,
             properties: relation.properties,
             userId,
-          });
+          }
+        );
 
         if (!newRelationResult.success || !newRelationResult.data) {
           throw new Error(
@@ -226,20 +256,24 @@ export class MergeOperationsService {
   /**
    * Selectively merge relations from duplicate contacts to representative.
    *
-   * Transfers selected email/phone relations to the representative contact,
-   * and deletes non-selected relations.
+   * Transfers selected email/phone/meeting-id relations to the representative
+   * contact, deletes non-selected relations of those types, then moves every
+   * remaining relation (notes, employment, interactions, incoming edges)
+   * so they are not cascade-deleted with the duplicate.
    *
    * @param representativeId - Contact ID to receive transferred relations
    * @param duplicateIds - Contact IDs whose relations will be processed
    * @param selectedEmailIds - Email entity IDs to transfer to representative
    * @param selectedPhoneIds - Phone entity IDs to transfer to representative
+   * @param selectedMeetingIds - MeetingID entity IDs to transfer to representative
    * @returns Result with counts of transferred and deleted relations
    */
   async mergeRelationsSelectively(
     representativeId: string,
     duplicateIds: string[],
     selectedEmailIds: string[],
-    selectedPhoneIds: string[]
+    selectedPhoneIds: string[],
+    selectedMeetingIds: string[] = []
   ): Promise<ServiceResult<RelationMergeResult>> {
     const result: RelationMergeResult = {
       transferred_count: 0,
@@ -256,30 +290,43 @@ export class MergeOperationsService {
     // back — converting them to a failure result here let the caller (which
     // only reads `.data`) commit a partial merge silently.
     const existingSets = await this.getExistingRepRelations(representativeId);
+    const selectedIds = {
+      email: selectedEmailIds,
+      phone: selectedPhoneIds,
+      meeting: selectedMeetingIds,
+    };
 
     for (const duplicateId of duplicateIds) {
       await this.processDuplicateRelations({
         duplicateId,
         representativeId,
-        selectedEmailIds,
-        selectedPhoneIds,
+        selectedIds,
         existingSets,
         result,
       });
+      // Email/phone/meeting were already transferred or deleted. Everything
+      // else still hangs off the duplicate and would vanish on cascade delete.
+      await this.transferEntityRelations(
+        duplicateId,
+        representativeId,
+        undefined,
+        new Set(Object.keys(SELECTIVE_RELATION_KIND))
+      );
     }
 
     return { success: true, data: result };
   }
 
   /**
-   * Get existing email/phone relations on the representative entity
+   * Get existing email/phone/meeting-id relations on the representative entity
    */
   private async getExistingRepRelations(
     representativeId: string
   ): Promise<ExistingRelationSets> {
     const result: ExistingRelationSets = {
-      emailIds: new Set<string>(),
-      phoneIds: new Set<string>(),
+      email: new Set<string>(),
+      phone: new Set<string>(),
+      meeting: new Set<string>(),
     };
 
     const repRelationsResult =
@@ -293,10 +340,9 @@ export class MergeOperationsService {
     }
 
     for (const rel of repRelationsResult.data) {
-      if (rel.relation_type === 'has_email') {
-        result.emailIds.add(rel.to_entity_id);
-      } else if (rel.relation_type === 'has_phone') {
-        result.phoneIds.add(rel.to_entity_id);
+      const kind = SELECTIVE_RELATION_KIND[rel.relation_type];
+      if (kind) {
+        result[kind].add(rel.to_entity_id);
       }
     }
 
@@ -331,38 +377,26 @@ export class MergeOperationsService {
   private async processSingleRelation(
     options: ProcessRelationOptions
   ): Promise<void> {
-    const {
-      relation,
-      representativeId,
-      selectedEmailIds,
-      selectedPhoneIds,
-      existingSets,
-      result,
-    } = options;
+    const { relation, representativeId, selectedIds, existingSets, result } =
+      options;
 
-    const { to_entity_id: toEntityId, relation_type: relationType } = relation;
-    const isEmail = relationType === 'has_email';
-    const isPhone = relationType === 'has_phone';
-
-    // Only process email and phone relations
-    if (!isEmail && !isPhone) {
+    const kind = SELECTIVE_RELATION_KIND[relation.relation_type];
+    if (!kind) {
       return;
     }
 
-    const selectedIds = isEmail ? selectedEmailIds : selectedPhoneIds;
-    const isSelected = selectedIds.includes(toEntityId);
-
-    if (isSelected) {
+    if (selectedIds[kind].includes(relation.to_entity_id)) {
       await this.transferRelation(
         relation,
         representativeId,
-        isEmail,
+        kind,
         existingSets,
         result
       );
-    } else {
-      await this.deleteUnselectedRelation(relation, isEmail, result);
+      return;
     }
+
+    await this.deleteUnselectedRelation(relation, kind, result);
   }
 
   /**
@@ -371,7 +405,7 @@ export class MergeOperationsService {
   private async transferRelation(
     relation: RelationToProcess,
     representativeId: string,
-    isEmail: boolean,
+    kind: SelectiveRelationKind,
     existingSets: ExistingRelationSets,
     result: RelationMergeResult
   ): Promise<void> {
@@ -381,7 +415,7 @@ export class MergeOperationsService {
       relation_type,
       properties,
     } = relation;
-    const existingSet = isEmail ? existingSets.emailIds : existingSets.phoneIds;
+    const existingSet = existingSets[kind];
     const alreadyExists = existingSet.has(toEntityId);
 
     if (!alreadyExists) {
@@ -400,12 +434,7 @@ export class MergeOperationsService {
 
       result.transferred_count++;
       existingSet.add(toEntityId); // Prevent duplicates within same merge
-
-      if (isEmail) {
-        result.transferred_email_ids.push(toEntityId);
-      } else {
-        result.transferred_phone_ids.push(toEntityId);
-      }
+      transferredIdsFor(result, kind).push(toEntityId);
     }
 
     // Delete the original only once the representative side is guaranteed
@@ -422,7 +451,7 @@ export class MergeOperationsService {
    */
   private async deleteUnselectedRelation(
     relation: RelationToProcess,
-    isEmail: boolean,
+    kind: SelectiveRelationKind,
     result: RelationMergeResult
   ): Promise<void> {
     const deleteResult = await this.relationshipService.deleteRelation(
@@ -434,11 +463,6 @@ export class MergeOperationsService {
       );
     }
     result.deleted_count++;
-
-    if (isEmail) {
-      result.deleted_email_ids.push(relation.to_entity_id);
-    } else {
-      result.deleted_phone_ids.push(relation.to_entity_id);
-    }
+    deletedIdsFor(result, kind).push(relation.to_entity_id);
   }
 }

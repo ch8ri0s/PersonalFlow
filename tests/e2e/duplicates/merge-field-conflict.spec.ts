@@ -26,8 +26,9 @@
  *  4. Company selection: the survivor's companyId equals the selected
  *     company entity ID. NOTE: executeWithSelections conveys the company
  *     via the company_id PROPERTY on the survivor (buildFieldUpdateData in
- *     EntityMergeService); mergeRelationsSelectively only transfers
- *     has_email/has_phone relations — no works_at row is re-created.
+ *     EntityMergeService); mergeRelationsSelectively transfers
+ *     has_email/has_phone/has_meeting_id relations — no works_at row
+ *     is re-created.
  *  5. The loser is soft-deleted: kg.entity.get(duplicateId) returns no
  *     data (deleted_at is set by the merge's soft delete).
  *

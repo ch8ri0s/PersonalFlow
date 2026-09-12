@@ -650,3 +650,10 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
 ## Deferred from: code review of spec-62-3-gmail-data-access-requires-consent (2026-09-11, third pass)
 
 - Gate both OAuth callback completion and direct token refresh after consent withdrawal (`src/plugins/gmail/services/GmailService.ts:112`, `:139`). These are the already-open `gmail:completeOAuth` / `refreshTokens` enforcement gaps; the third pass independently reproduced both.
+
+## Deferred from: coverage review of macOS broker hardening (2026-09-11)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-broker-hardening-regression-tests.md`
+  summary: FrameBuffer rejects a read chunk whose aggregate bytes exceed the limit even when that chunk contains only complete, individually valid JSON-RPC frames.
+  evidence: `FrameBuffer.append` checks total buffered bytes before `SocketServer.serve` drains complete frames. A pipelined client whose operating-system read coalesces enough valid frames can therefore receive "Request frame too large" and lose later requests based solely on socket chunking.
+  status: open

@@ -200,6 +200,113 @@ describe('MergeOperationsService', () => {
       expect(result.data!.transferred_count).toBe(1);
     });
 
+    it('should re-link selected meeting IDs from duplicate to representative', async () => {
+      const meetingEntityId = 'meeting-1';
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: meetingEntityId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-abc', platform: 'zoom' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [meetingEntityId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(meetingEntityId);
+      expect(result.data!.transferred_count).toBe(1);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: representativeId,
+          to: meetingEntityId,
+          type: 'has_meeting_id',
+        })
+      );
+    });
+
+    it('should delete non-selected meeting IDs (sets is_current = 0)', async () => {
+      const selectedMeetingId = 'meeting-selected';
+      const nonSelectedMeetingId = 'meeting-not-selected';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-meeting-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: selectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-keep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-meeting-not-selected',
+          from_entity_id: duplicateId1,
+          to_entity_id: nonSelectedMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-drop' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [selectedMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.deleted_meeting_ids).toContain(nonSelectedMeetingId);
+      expect(result.data!.transferred_meeting_ids).toContain(selectedMeetingId);
+      expect(result.data!.deleted_count).toBe(1);
+      expect(result.data!.transferred_count).toBe(1);
+    });
+
+    it('should preserve meeting IDs already on representative', async () => {
+      const repMeetingId = 'meeting-rep';
+      const dupMeetingId = 'meeting-dup';
+
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-meeting',
+          from_entity_id: representativeId,
+          to_entity_id: repMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-rep' },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-meeting',
+          from_entity_id: duplicateId1,
+          to_entity_id: dupMeetingId,
+          relation_type: 'has_meeting_id',
+          properties: { value: 'zoom-dup' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        representativeId,
+        [duplicateId1],
+        [],
+        [],
+        [repMeetingId, dupMeetingId]
+      );
+
+      expect(result.data).toBeDefined();
+      expect(result.data!.transferred_meeting_ids).toContain(dupMeetingId);
+      expect(result.data!.transferred_meeting_ids).not.toContain(repMeetingId);
+    });
+
     it('should delete non-selected phones (sets is_current = 0)', async () => {
       const selectedPhoneId = 'phone-selected';
       const nonSelectedPhoneId = 'phone-not-selected';
@@ -477,6 +584,71 @@ describe('MergeOperationsService', () => {
       ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
     });
   });
+
+  describe('mergeRelationsSelectively remaining relations', () => {
+    it('transfers notes and employment that field selection does not list', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-note',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'note-1',
+          relation_type: 'has_note',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-job',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'company-acme',
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+          is_current: true,
+        },
+        {
+          id: 'rel-email',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'email-1',
+          relation_type: 'has_email',
+          properties: { value: 'ada@example.com' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        'contact-rep',
+        ['contact-dup'],
+        ['email-1'],
+        []
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'note-1',
+          type: 'has_note',
+        })
+      );
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'company-acme',
+          type: 'works_at',
+        })
+      );
+      const emailCreates =
+        mockRelationshipService.createRelation.mock.calls.filter(
+          (call: [{ type?: string }]) => call[0]?.type === 'has_email'
+        );
+      expect(emailCreates).toHaveLength(1);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-note'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-job'
+      );
+    });
+  });
 });
 
 /**
@@ -568,6 +740,27 @@ describe('MergeOperationsService.mergeProperties', () => {
       // A `>`→`>=` regression would let equal-confidence duplicates clobber
       // the primary non-deterministically.
       expect(merged.email).toBe('a@x.com');
+    });
+
+    it('does not fill empty primary fields when both sides default to confidence 1.0', () => {
+      // Historical sweep used to call this strategy. EntityCRUD defaults
+      // confidence to 1.0, so the strict `>` guard never copies
+      // duplicate-only scalars and they vanish with the soft-deleted loser.
+      const primary = entity('primary', { first_name: 'Ada' }, 1);
+      const duplicate = entity(
+        'dup',
+        { first_name: 'Ada', linkedin_url: 'https://linkedin.com/in/ada' },
+        1
+      );
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      expect(merged.first_name).toBe('Ada');
+      expect(merged.linkedin_url).toBeUndefined();
     });
   });
 

@@ -455,10 +455,15 @@ export class HistoricalDedupSweep {
     duplicateId: string
   ): Promise<boolean> {
     try {
+      // Fills-only (`properties`), not `confidence`. Entities default to
+      // confidence=1.0, so a strict `>` comparison never copies
+      // duplicate-only scalars (linkedin_url, title, company, …) before
+      // the duplicate is soft-deleted. `properties` keeps the survivor's
+      // populated fields and fills holes from the duplicate.
       const mergeResult = await this.deps.entityMergeService.mergeEntities({
         primary_entity_id: primaryId,
         duplicate_entity_ids: [duplicateId],
-        merge_strategy: 'confidence',
+        merge_strategy: 'properties',
       });
       return mergeResult.success;
     } catch (error) {

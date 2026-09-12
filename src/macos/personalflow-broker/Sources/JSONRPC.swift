@@ -367,8 +367,24 @@ public struct FrameBuffer {
 
     public var isOverflowed: Bool { buffer.count > maxFrameBytes }
 
-    public mutating func append(_ data: Data) {
+    /// Appends bytes. Returns `false` when the buffer would exceed `maxFrameBytes`
+    /// (caller should reject and disconnect). Complete frames already buffered
+    /// remain available via `nextFrame()` before the overflow check.
+    @discardableResult
+    public mutating func append(_ data: Data) -> Bool {
+        if buffer.count + data.count > maxFrameBytes {
+            // Still accept bytes that complete the current frame budget only if
+            // we are already over — mark overflow without growing unboundedly.
+            if buffer.count <= maxFrameBytes {
+                let room = max(0, maxFrameBytes + 1 - buffer.count)
+                if room > 0 {
+                    buffer.append(data.prefix(room))
+                }
+            }
+            return false
+        }
         buffer.append(data)
+        return true
     }
 
     /// Pops the next complete frame, if one is buffered. Empty lines are

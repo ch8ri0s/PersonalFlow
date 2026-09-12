@@ -83,11 +83,11 @@ function parseConsentDate(value: unknown): string | null {
  * FR30: a non-null revoked_at that fails Date.parse must still refuse when
  * granted is true. Nulling it would make the interlock allow — keep a sentinel.
  */
-function normalizeRevokedAt(value: unknown, granted: boolean): string | null {
+function normalizeRevokedAt(value: unknown): string | null {
   if (typeof value === 'string' && value.length > 0) {
     return parseConsentDate(value) ?? 'INVALID_REVOKED_AT';
   }
-  if (value != null && granted) return 'INVALID_REVOKED_AT';
+  if (value != null) return 'INVALID_REVOKED_AT';
   return null;
 }
 
@@ -232,7 +232,15 @@ export class ConsentService extends BaseService {
     // a genuine user grant as a machine inference. This is also what makes the
     // backfill idempotent (AC9) without a caller-side pre-check.
     if (existing && source === 'grandfathered') {
-      return this.toIntegrationConsent(existing, integrationType);
+      const consent = this.toIntegrationConsent(existing, integrationType);
+      if (consent.source === 'grandfathered') {
+        await this.ensureAuditEntry(
+          integrationType,
+          'grandfather',
+          consent.scopes
+        );
+      }
+      return consent;
     }
 
     const properties = {
@@ -286,56 +294,103 @@ export class ConsentService extends BaseService {
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
       async () => {
-        const now = new Date().toISOString();
-        const existing = await this.findConsentEntity(integrationType);
-
-        if (!existing) {
-          // No consent to revoke, return default state
-          return {
-            integration_type: integrationType,
-            granted: false,
-            scopes: [],
-            granted_at: null,
-            revoked_at: null,
-            source: 'user_granted' as ConsentSource,
-          };
-        }
-
-        const previousScopes = existing.properties?.scopes || [];
-
-        // Update consent entity
-        const updateResult = await this.entityService.updateEntity(
-          existing.id,
-          {
-            properties: {
-              integration_type: integrationType,
-              granted: false,
-              scopes: [],
-              revoked_at: now,
-            },
-          }
+        const release = await consentWriteMutex.acquire(
+          `consent:${integrationType}`
         );
-        if (!updateResult.success) {
-          throw new Error(updateResult.error || 'Failed to revoke consent');
+        try {
+          return await this.writeRevoke(integrationType);
+        } finally {
+          release();
         }
-
-        // Create audit log entry
-        await this.createAuditEntry(integrationType, 'revoke', previousScopes);
-
-        return {
-          integration_type: integrationType,
-          granted: false,
-          scopes: [],
-          granted_at: existing.properties?.granted_at || null,
-          revoked_at: now,
-          source: normalizeConsentSource(existing.properties?.source),
-        };
       },
       {
         service: this.serviceName,
         operation: 'revokeConsent',
       }
     );
+  }
+
+  /** Revoke body. Callers MUST hold the per-integration consent write lock. */
+  private async writeRevoke(
+    integrationType: IntegrationType
+  ): Promise<IntegrationConsent> {
+    const now = new Date().toISOString();
+    const existing = await this.findConsentEntity(integrationType);
+
+    if (!existing) {
+      return {
+        integration_type: integrationType,
+        granted: false,
+        scopes: [],
+        granted_at: null,
+        revoked_at: null,
+        source: 'user_granted',
+      };
+    }
+
+    const previousScopes = existing.properties?.scopes || [];
+    const updateResult = await this.entityService.updateEntity(existing.id, {
+      properties: {
+        integration_type: integrationType,
+        granted: false,
+        scopes: [],
+        revoked_at: now,
+      },
+    });
+    if (!updateResult.success) {
+      throw new Error(updateResult.error || 'Failed to revoke consent');
+    }
+
+    await this.createAuditEntry(integrationType, 'revoke', previousScopes);
+
+    return {
+      integration_type: integrationType,
+      granted: false,
+      scopes: [],
+      granted_at: existing.properties?.granted_at || null,
+      revoked_at: now,
+      source: normalizeConsentSource(existing.properties?.source),
+    };
+  }
+
+  /**
+   * Repair a grandfathered consent whose original audit write failed.
+   * The backfill retries while unsealed, so this check makes that retry
+   * idempotent without duplicating an audit that already persisted.
+   */
+  private async ensureAuditEntry(
+    integrationType: IntegrationType,
+    action: ConsentAuditAction,
+    scopes: string[]
+  ): Promise<void> {
+    const queryResult = await this.entityService.queryEntities({
+      type: 'AuditLog',
+      properties: {
+        event_type: 'consent_change',
+        integration: integrationType,
+      },
+    });
+    if (queryResult?.success !== true) {
+      throw new Error(
+        `Consent audit query failed for ${integrationType}: ${queryResult?.error ?? 'unknown'}`
+      );
+    }
+
+    const alreadyRecorded = extractEntitiesFromResult(queryResult).some(
+      (entity) => {
+        try {
+          const metadata = JSON.parse(
+            String(entity.properties?.metadata_json ?? '')
+          );
+          return metadata.action === action;
+        } catch {
+          return false;
+        }
+      }
+    );
+    if (!alreadyRecorded) {
+      await this.createAuditEntry(integrationType, action, scopes);
+    }
   }
 
   /**
@@ -346,9 +401,8 @@ export class ConsentService extends BaseService {
    * from "the user answered Allow" for the activation gates 62.3/62.4 build
    * on, and would give the user a stored decision they never asked to keep.
    *
-   * The audit write is best-effort, exactly as it is for grant and revoke:
-   * `createAuditEntry` logs and swallows an AuditLogService failure rather
-   * than failing the caller.
+   * Audit persistence is authoritative: a failed write fails this operation.
+   * The renderer may still close the dialog, but it receives/logs the failure.
    */
   async recordDecline(
     integrationType: IntegrationType,
@@ -510,7 +564,7 @@ export class ConsentService extends BaseService {
       granted,
       scopes: entity.properties?.scopes || [],
       granted_at: parseConsentDate(entity.properties?.granted_at),
-      revoked_at: normalizeRevokedAt(entity.properties?.revoked_at, granted),
+      revoked_at: normalizeRevokedAt(entity.properties?.revoked_at),
       source: normalizeConsentSource(entity.properties?.source),
     };
   }
@@ -567,29 +621,25 @@ export class ConsentService extends BaseService {
     scopes: string[]
   ): Promise<void> {
     if (!this.auditLogService) {
-      return;
+      throw new Error('AuditLogService is unavailable');
     }
 
-    try {
-      await this.auditLogService.logEvent(
-        'consent_change',
-        `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType}`,
-        {
-          integration: integrationType,
-          processed_locally: true,
-          metadata_json: JSON.stringify({
-            action,
-            scopes,
-          }),
-        }
+    const result = await this.auditLogService.logEvent(
+      'consent_change',
+      `Consent ${AUDIT_ACTION_VERB[action]} for ${integrationType}`,
+      {
+        integration: integrationType,
+        processed_locally: true,
+        metadata_json: JSON.stringify({
+          action,
+          scopes,
+        }),
+      }
+    );
+    if (result?.success !== true) {
+      throw new Error(
+        `Failed to create consent audit entry: ${result?.error ?? 'unknown'}`
       );
-    } catch (error) {
-      // Log but don't fail the main operation if audit logging fails
-      logger.warn('Failed to create consent audit entry', {
-        integration_type: integrationType,
-        action,
-        error: (error as Error).message,
-      });
     }
   }
 }

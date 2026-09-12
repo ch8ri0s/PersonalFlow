@@ -802,9 +802,48 @@ broadly than it is true. Each item is documented in the story preparations
 4. **The backfill infers read consent from the write toggle** — accepted as an
    evidence-of-prior-use heuristic (see FR14's clarification), but it remains
    an inference, not a recorded user decision.
-5. **`source: 'grandfathered'` is accepted over IPC** — renderer code could
-   mint a grandfathered grant, which sits uneasily beside NFR2 (62.6).
-6. **`ConflictDetectionService` is ungated** (62.6).
-7. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
+5. **`ConflictDetectionService` is ungated** (62.6).
+6. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
    `deleteUserData` still deletes every Consent row, including this epic's
    `grandfathered` records (see the Adjacent defects disposition).
+
+## Review Findings — Consent Foundation (2026-09-10)
+
+- [x] [Review][Patch] Make audit failure fail the consent operation and repair missing grandfather audits before sealing [src/services/kg/privacy/ConsentService.ts:564] — decision: audit persistence is mandatory; failed or unavailable audit writes now return failure, and a retry repairs a missing grandfather audit before succeeding.
+- [x] [Review][Patch] Serialize revoke with grant for the same integration [src/services/kg/privacy/ConsentService.ts:284]
+- [x] [Review][Patch] Prevent renderer IPC from claiming `source: 'grandfathered'` [src/electron/validation/featureSchemas.ts:84]
+- [x] [Review][Patch] Preserve malformed non-null revocation markers so consent fails closed [src/services/kg/privacy/ConsentService.ts:86]
+- [x] [Review][Patch] Strengthen the activation-consent single-writer test beyond receiver-name and literal-boolean heuristics [tests/unit/architecture/consent-single-writer.test.ts:75]
+- [x] [Review][Defer] Unknown JSON property filters still widen queries by being silently dropped [src/services/kg/query/EntityQueryBuilder.ts:274] — deferred, pre-existing
+- [x] [Review][Defer] Consent-history query failures still become successful empty histories [src/services/kg/privacy/ConsentService.ts:439] — deferred, pre-existing
+- [x] [Review][Defer] Bulk consent reads still return partial success when one integration read fails [src/services/kg/privacy/ConsentService.ts:409] — deferred, pre-existing
+- [x] [Review][Defer] Malformed audit metadata still defaults to a fabricated `grant` action [src/services/kg/privacy/ConsentService.ts:449] — deferred, pre-existing
+
+## Review Findings — Startup Backfill and Diagnostics (2026-09-10)
+
+- [x] [Review][Patch] Refuse to seal when Gmail or Mac Contacts activation signals cannot be read; propagate failed settings/entity queries instead of treating them as absence [src/electron/initialization/consent-backfill.ts:148]
+- [x] [Review][Patch] Propagate nested setting create/update failures so a failed seal or counter write cannot masquerade as success [src/services/kg/settings/appSettings/AppSettingsService.ts:125]
+- [x] [Review][Patch] Make the successful failure-count reset authoritative before sealing [src/electron/initialization/consent-backfill.ts:95]
+- [x] [Review][Patch] Preserve the FR29 failure streak when its counter is unreadable and reject malformed non-safe-integer counter values [src/electron/initialization/consent-backfill.ts:238]
+- [x] [Review][Patch] Keep diagnostics truthful across failed and out-of-order counter reads instead of clearing or resurrecting the warning [src/renderer/src/components/settings/panels/DiagnosticsPanel.tsx:258]
+
+## Review Findings — Core Activation Consent Flow (2026-09-10)
+
+- [x] [Review][Patch] Move Gmail OAuth completion to one application-level subscriber keyed by OAuth attempt identity, so route changes and concurrent or abandoned flows cannot lose or misattribute confirmation [src/renderer/src/hooks/app/useGmailOAuthCompleted.ts:24] — decision: application-level ownership with attempt-level correlation.
+- [x] [Review][Patch] Consume the typed IPC client's camelCase manifest payload instead of transforming it as snake_case and crashing disclosure rendering [src/renderer/src/hooks/privacy/useIntegrationManifest.ts:31]
+- [x] [Review][Patch] Disable Allow until a validated manifest for the current integration is displayed, and ignore stale manifest responses [src/renderer/src/components/settings/privacy/IntegrationConsentDialog.tsx:104]
+- [x] [Review][Patch] Serialize Allow, Cancel, and unmount so an invalidated in-flight grant cannot connect or leave an orphaned marker [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:139]
+- [x] [Review][Patch] Sequence concurrent consent checks so double-clicks and out-of-order integration requests cannot execute twice or disclose the wrong target [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:104]
+- [x] [Review][Patch] Make every gated connect action reject an unsuccessful OAuth start so failed attempts cannot retain success-confirmation state [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:121]
+- [x] [Review][Patch] Consume a confirmed OAuth completion independently of status refresh and remove the premature reauthentication success toast [src/renderer/src/hooks/app/useGmailOAuthCompleted.ts:38]
+- [x] [Review][Patch] Use per-integration retention copy so Gmail is not promised a deletion capability it does not have [src/renderer/src/components/settings/privacy/IntegrationConsentDialog.tsx:31]
+- [x] [Review][Patch] Correct newly exposed manifest copy to the PersonalFLOW product name in both locales [src/renderer/src/i18n/locales/en.json:1636]
+
+## Review Findings — Connect Surfaces and Status Adoption (2026-09-10)
+
+- [x] [Review][Patch] Return and rethrow the Settings Connect adapter outcome so Gmail keeps its OAuth attempt identity and failed Mac activation cannot emit consent success [src/renderer/src/components/settings/panels/IntegrationsPanel.tsx:90]
+- [x] [Review][Patch] Refresh consent after activation and derive the open detail dialog from the current service list instead of a stale selected-service snapshot [src/renderer/src/components/settings/panels/IntegrationsPanel.tsx:41]
+- [x] [Review][Patch] Refresh Gmail assistant and contact-intelligence status from the app-level OAuth completion store instead of one fixed-delay check [src/renderer/src/components/AIAssistant/GmailSyncPanel.tsx:143]
+- [x] [Review][Patch] Correlate onboarding completion to its active OAuth attempt, prevent overlapping status polls, and preserve actionable start/status errors [src/renderer/src/pages/onboarding/GmailOnboarding.tsx:102]
+- [x] [Review][Patch] Sequence Gmail status loads and make completion-triggered refresh failure observable instead of swallowing it [src/renderer/src/hooks/app/useIntegrationStatus.ts:142]
+- [x] [Review][Patch] Reject missing or blank OAuth attempt identities and preserve translated actionable connection errors at every gated caller [src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus.ts:60]

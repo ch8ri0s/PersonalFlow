@@ -36,6 +36,7 @@ import {
   storeLastScanTimestamp,
 } from '../services/GmailScanHelpers';
 import { resolveGmailAccessTokenOrThrow } from '../services/resolveGmailAccessToken';
+import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 
 export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetadata> {
   readonly source_id = 'gmail';
@@ -213,6 +214,9 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   }
 
   classifyError(error: unknown): ScanErrorCategory {
+    if (error instanceof ConsentGatedError) {
+      return error.code;
+    }
     if (isAuthError(error)) {
       return 'auth_expired';
     }

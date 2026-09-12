@@ -270,6 +270,10 @@ export class GmailPlugin
    * field the handlers consume is now type-checked at compile time.
    */
   private buildServicesAdapter(ctx: PluginContext): GmailHandlerServices {
+    if (!this._consentGate) {
+      throw new Error('Gmail consent gate is not initialized');
+    }
+
     return {
       gmailService: this._gmailService,
       gmailScanService: this._gmailScanService,

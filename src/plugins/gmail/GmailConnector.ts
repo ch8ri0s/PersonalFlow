@@ -21,7 +21,7 @@ import type {
  * GmailConnector wraps GmailService with the connector interface
  */
 export class GmailConnector extends BaseDataConnector {
-  private gmailService: GmailService;
+  private readonly gmailService: GmailService;
 
   readonly metadata: ConnectorMetadata = {
     name: 'gmail',
@@ -72,6 +72,7 @@ export class GmailConnector extends BaseDataConnector {
         return {
           success: false,
           error: result.error || 'OAuth flow failed',
+          ...(result.code ? { code: result.code } : {}),
         };
       }
 

@@ -15,16 +15,25 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
-import { consumePendingConsentGrant } from './pendingConsentGrant';
+import { consumePendingOAuthConsentGrant } from './pendingConsentGrant';
 
 /** Fires at most once per grant, for the integration that was granted. */
-export function useConsentRecordedToast(): (integrationType: string) => void {
+export function useConsentRecordedToast(): (
+  integrationType: string,
+  oauthAttemptId?: string
+) => void {
   const toast = useToast();
   const { t } = useTranslation();
 
   return useCallback(
-    (integrationType: string) => {
-      if (!consumePendingConsentGrant(integrationType)) return;
+    (integrationType: string, oauthAttemptId?: string) => {
+      if (
+        integrationType === 'gmail' &&
+        (!oauthAttemptId ||
+          !consumePendingOAuthConsentGrant(integrationType, oauthAttemptId))
+      ) {
+        return;
+      }
       toast.success(t('settings.consentDialog.consentRecordedTitle'), {
         description: t('settings.consentDialog.consentRecordedDescription', {
           path: t('settings.consentDialog.auditLogPath'),

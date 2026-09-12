@@ -10,7 +10,7 @@
  * Purely presentational — `useConsentGatedConnect` owns the open state, the
  * grant write and the error string, so this component never touches IPC.
  */
-import { FC } from 'react';
+import { FC, useCallback, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import {
   Button,
@@ -28,16 +28,22 @@ import IntegrationDataAccess from './IntegrationDataAccess';
  * The three "You can" statements FR37 requires — all three, or AC3 fails.
  * Stable ids keep the React keys off array indices.
  */
-const YOU_CAN_ITEMS = [
+const ALWAYS_AVAILABLE_ITEMS = [
   { id: 'revoke', key: 'consentDialog.youCanRevoke' },
   { id: 'auditLog', key: 'consentDialog.youCanViewAuditLog' },
-  { id: 'exportOrDelete', key: 'consentDialog.youCanExportOrDelete' },
 ] as const;
 
 /** "You can" block — lifted out to keep the dialog's JSX depth in budget. */
-const YouCanSection: FC = () => {
+const YouCanSection: FC<{ integrationType: string }> = ({
+  integrationType,
+}) => {
   const { tSettings } = useTranslation();
   const auditLogPath = tSettings('consentDialog.auditLogPath');
+  const retentionItem =
+    integrationType === 'gmail'
+      ? { id: 'export', key: 'consentDialog.youCanExport' }
+      : { id: 'exportOrDelete', key: 'consentDialog.youCanExportOrDelete' };
+  const items = [...ALWAYS_AVAILABLE_ITEMS, retentionItem];
 
   return (
     <section
@@ -48,7 +54,7 @@ const YouCanSection: FC = () => {
         {tSettings('consentDialog.youCanTitle')}
       </h4>
       <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-        {YOU_CAN_ITEMS.map((item) => (
+        {items.map((item) => (
           <li
             key={item.id}
             data-testid={`integration-consent-you-can-${item.id}`}
@@ -82,12 +88,22 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
   onCancel,
 }) => {
   const { tSettings } = useTranslation();
+  const [manifestReadyFor, setManifestReadyFor] = useState<string | null>(null);
+  const handleManifestReadyChange = useCallback(
+    (type: string, ready: boolean) => {
+      setManifestReadyFor((current) =>
+        ready ? type : current === type ? null : current
+      );
+    },
+    []
+  );
+  const canAllow = !isGranting && manifestReadyFor === integrationType;
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next: boolean) => {
-        if (!next) onCancel();
+        if (!next && !isGranting) onCancel();
       }}
     >
       <DialogContent
@@ -103,10 +119,11 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
 
         <IntegrationDataAccess
           integrationType={integrationType}
+          onReadyChange={handleManifestReadyChange}
           data-testid="integration-consent-data-access"
         />
 
-        <YouCanSection />
+        <YouCanSection integrationType={integrationType} />
 
         {error && (
           <p
@@ -122,12 +139,13 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
           <Button
             variant="outline"
             onClick={onCancel}
+            disabled={isGranting}
             data-testid="integration-consent-cancel"
           >
             {tSettings('consentDialog.cancel')}
           </Button>
           <Button
-            disabled={isGranting}
+            disabled={!canAllow}
             onClick={onAllow}
             data-testid="integration-consent-allow"
           >

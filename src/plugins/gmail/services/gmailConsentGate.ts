@@ -35,9 +35,8 @@ const CONSENT_UNAVAILABLE_MESSAGE = 'Could not verify consent for Gmail';
 
 /**
  * The narrow settings surface the gate needs. Deliberately structural rather
- * than `Pick<SettingsService, 'getSetting'>`: the guard below treats ANY
- * non-`true` payload as "not sealed", so the gate does not depend on
- * `getSetting`'s exact generic.
+ * than `Pick<SettingsService, 'getSetting'>` so runtime payload validation is
+ * explicit at this authorization boundary.
  */
 export interface ConsentSealReader {
   getSetting(
@@ -63,14 +62,18 @@ export interface GmailConsentGateDependencies {
 }
 
 /**
- * Read the seal exactly as `runConsentBackfill` does: `getSetting` resolves a
- * ServiceResult whose `data` is `null` when the setting is absent, and it is
- * NOT a discriminated union, so both halves are checked explicitly. Anything
- * other than a successful `true` means "not sealed".
+ * Read the seal as a three-state value. A successful `null`/`false` payload is
+ * genuinely unsealed; a failed or malformed read is unavailable and must not
+ * activate the compatibility allow branch.
  */
-async function isSealed(settingsService: ConsentSealReader): Promise<boolean> {
+async function readSeal(
+  settingsService: ConsentSealReader
+): Promise<'sealed' | 'unsealed' | 'unavailable'> {
   const result = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
-  return result?.success === true && result.data === true;
+  if (result?.success !== true) return 'unavailable';
+  if (result.data === true) return 'sealed';
+  if (result.data === null || result.data === false) return 'unsealed';
+  return 'unavailable';
 }
 
 /**
@@ -82,20 +85,47 @@ export function createGmailConsentGate(
 ): GmailConsentGate {
   return async () => {
     try {
-      const sealPresent = await isSealed(deps.settingsService);
-
-      const result = await deps.consentService.getConsent('gmail');
-      if (result?.success !== true) {
+      const seal = await readSeal(deps.settingsService);
+      if (seal === 'unavailable') {
         return {
           code: CONSENT_UNAVAILABLE_CODE,
           error: CONSENT_UNAVAILABLE_MESSAGE,
         };
       }
 
-      const decision = classifyConsentAccess(
-        result.data as ConsentInterlockRecord | undefined,
-        sealPresent
-      );
+      const result = await deps.consentService.getConsent('gmail');
+      if (
+        result?.success !== true ||
+        result.data == null ||
+        typeof result.data !== 'object'
+      ) {
+        return {
+          code: CONSENT_UNAVAILABLE_CODE,
+          error: CONSENT_UNAVAILABLE_MESSAGE,
+        };
+      }
+
+      const record = result.data as ConsentInterlockRecord;
+      let decision = classifyConsentAccess(record, seal === 'sealed');
+
+      // The only policy branch softened by an unsealed store is an absent or
+      // unstamped refusal. Re-read immediately before allowing it so a
+      // concurrently completing startup backfill binds to this acquisition.
+      if (
+        decision === 'allow' &&
+        seal === 'unsealed' &&
+        record.granted !== true
+      ) {
+        const latestSeal = await readSeal(deps.settingsService);
+        if (latestSeal === 'unavailable') {
+          return {
+            code: CONSENT_UNAVAILABLE_CODE,
+            error: CONSENT_UNAVAILABLE_MESSAGE,
+          };
+        }
+        decision = classifyConsentAccess(record, latestSeal === 'sealed');
+      }
+
       return decision === 'allow'
         ? null
         : { code: CONSENT_REQUIRED_CODE, error: CONSENT_REQUIRED_MESSAGE };

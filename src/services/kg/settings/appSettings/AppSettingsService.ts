@@ -24,7 +24,10 @@ import { BaseService } from '../../../BaseService';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
-import { safeExecute } from '../../../../utils/modernErrorHandling';
+import {
+  safeExecute,
+  unwrapResult,
+} from '../../../../utils/modernErrorHandling';
 import { extractEntities } from '../helpers/extractEntities';
 import { MCP_CONSENT_DEFAULT_SETTINGS } from './mcpConsentDefaults';
 import type {
@@ -68,6 +71,7 @@ export class AppSettingsService extends BaseService {
           limit: 1,
         });
 
+        unwrapResult(searchResult);
         const entities = extractEntities(searchResult);
         if (entities.length > 0) {
           const setting = entities[0] as SettingEntity;
@@ -82,6 +86,7 @@ export class AppSettingsService extends BaseService {
             limit: 1,
           });
 
+          unwrapResult(globalSearchResult);
           const globalEntities = extractEntities(globalSearchResult);
           if (globalEntities.length > 0) {
             const setting = globalEntities[0] as SettingEntity;
@@ -133,6 +138,7 @@ export class AppSettingsService extends BaseService {
             operation: 'setSetting',
           }
         );
+        unwrapResult(existingResult);
 
         // Extract entities from EntityQueryResult structure
         const entities =
@@ -159,7 +165,11 @@ export class AppSettingsService extends BaseService {
               }
             );
             // Delete corrupted entity and create fresh
-            await this.entityService.deleteEntity(existing.id, user_id);
+            const deleteResult = await this.entityService.deleteEntity(
+              existing.id,
+              user_id
+            );
+            unwrapResult(deleteResult);
             const createResult = await this.entityService.createEntity({
               type: 'Setting',
               name: key,
@@ -175,7 +185,7 @@ export class AppSettingsService extends BaseService {
               },
               userId: user_id,
             });
-            return createResult.data as SettingEntity;
+            return unwrapResult(createResult) as SettingEntity;
           }
 
           const updateResult = await this.entityService.updateEntity({
@@ -189,7 +199,7 @@ export class AppSettingsService extends BaseService {
             userId: user_id,
           });
 
-          return updateResult.data as SettingEntity;
+          return unwrapResult(updateResult) as SettingEntity;
         } else {
           // Create new setting
           const createResult = await this.entityService.createEntity({
@@ -208,7 +218,7 @@ export class AppSettingsService extends BaseService {
             userId: user_id,
           });
 
-          return createResult.data as SettingEntity;
+          return unwrapResult(createResult) as SettingEntity;
         }
       },
       { context: 'SettingsService.setSetting' }

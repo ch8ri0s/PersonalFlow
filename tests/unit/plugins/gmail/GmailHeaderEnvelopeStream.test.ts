@@ -6,6 +6,7 @@ import {
 } from '../../../../src/plugins/gmail/GmailHeaderEnvelopeStream';
 import type { GmailMessageMetadata } from '../../../../src/plugins/gmail/services/GmailScanService.types';
 import type { EmailHeaderEnvelope } from '../../../../src/plugins/core/types';
+import { CONSENT_REQUIRED_CODE } from '../../../../src/services/kg/privacy/consentInterlock';
 
 function meta(
   headers: Array<[string, string]>,
@@ -86,14 +87,14 @@ describe('GmailHeaderEnvelopeStream', () => {
     const stream = new GmailHeaderEnvelopeStream({
       getAccessToken: async () => ({
         refused: true,
-        code: 'CONSENT_REQUIRED',
+        code: CONSENT_REQUIRED_CODE,
       }),
       fetchMessageList: vi.fn(),
       fetchBatchMetadata: vi.fn(),
     });
     await expect(collect(stream.iterate())).rejects.toMatchObject({
       name: 'ConsentGatedError',
-      code: 'CONSENT_REQUIRED',
+      code: CONSENT_REQUIRED_CODE,
     });
   });
 

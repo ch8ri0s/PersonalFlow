@@ -144,7 +144,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
     gmailService = new GmailService(
       mockEntityService,
       mockSettingsService,
-      mockSecureStorage
+      mockSecureStorage,
+      async () => null
     );
   });
 

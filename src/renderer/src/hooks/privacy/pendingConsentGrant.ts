@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Pending-grant markers correlating a success confirmation to *this* flow's
- * consent write (Story 62.2 AC8/AC9).
+ * Pending-grant markers correlating a success confirmation to one exact OAuth
+ * attempt (Story 62.2 AC8/AC9).
  *
  * `gmail:oauth:completed` fires for every Gmail OAuth completion — including
  * `handleGmailReauth`, which the disclosure gate deliberately exempts, and a
@@ -9,18 +9,35 @@
  * those flows would claim a write that never happened, so the confirmation is
  * gated on a marker set only when `grantConsent` actually resolved.
  *
- * Module-scoped on purpose: the gate (`useConsentGatedConnect`, mounted with
- * the connect button) and the completion handler (`useIntegrationStatus`) are
- * separate hook instances and cannot share a ref. Kept in its own module so
- * `useIntegrationStatus` does not have to import the gate — that would close
- * a cycle through the `hooks` barrel.
+ * Module-scoped on purpose: route-level gates may unmount while OAuth continues
+ * in the system browser. The marker expires with the main process OAuth state.
  */
 
-const pendingGrants = new Set<string>();
+const OAUTH_ATTEMPT_TTL_MS = 10 * 60 * 1000;
 
-/** Record that this flow wrote a consent grant for `integrationType`. */
-export function markPendingConsentGrant(integrationType: string): void {
-  pendingGrants.add(integrationType);
+interface PendingGrant {
+  integrationType: string;
+  expiresAt: number;
+}
+
+const pendingGrants = new Map<string, PendingGrant>();
+
+function removeExpiredGrants(now = Date.now()): void {
+  for (const [attemptId, grant] of pendingGrants) {
+    if (grant.expiresAt <= now) pendingGrants.delete(attemptId);
+  }
+}
+
+/** Record the OAuth attempt started immediately after a successful grant. */
+export function markPendingConsentGrant(
+  integrationType: string,
+  attemptId: string
+): void {
+  removeExpiredGrants();
+  pendingGrants.set(attemptId, {
+    integrationType,
+    expiresAt: Date.now() + OAUTH_ATTEMPT_TTL_MS,
+  });
 }
 
 /**
@@ -28,12 +45,26 @@ export function markPendingConsentGrant(integrationType: string): void {
  * fires for the connect that followed the grant and never again.
  */
 export function consumePendingConsentGrant(integrationType: string): boolean {
-  return pendingGrants.delete(integrationType);
+  removeExpiredGrants();
+  for (const [attemptId, grant] of pendingGrants) {
+    if (grant.integrationType === integrationType) {
+      pendingGrants.delete(attemptId);
+      return true;
+    }
+  }
+  return false;
 }
 
-/** Drop a marker without firing anything (gate unmount, AC9). */
-export function clearPendingConsentGrant(integrationType: string): void {
-  pendingGrants.delete(integrationType);
+/** Consume only the grant associated with this exact OAuth attempt. */
+export function consumePendingOAuthConsentGrant(
+  integrationType: string,
+  attemptId: string
+): boolean {
+  removeExpiredGrants();
+  const grant = pendingGrants.get(attemptId);
+  if (grant?.integrationType !== integrationType) return false;
+  pendingGrants.delete(attemptId);
+  return true;
 }
 
 /** Test-only reset so markers never leak between cases. */

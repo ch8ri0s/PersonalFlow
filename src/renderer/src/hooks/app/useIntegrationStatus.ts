@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
 import { appleSyncClient, settingsClient } from '../../ipc/clients';
-import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
-import { useGmailOAuthCompleted } from './useGmailOAuthCompleted';
 import { useConsent } from '../useConsent';
-import { isExplicitConsentRevocation } from '../../utils/consentBlocked';
+import { deriveConsentBlockReason } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
+import { CONSENT_BACKFILL_SEAL_KEY } from '../../../../services/kg/privacy/consentInterlock';
+import { subscribeToGmailOAuthCompletion } from './gmailOAuthCompletionStore';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
   linkedinStatus: IntegrationStatus | null;
   macContactsStatus: IntegrationStatus | null;
   calendarStatus: IntegrationStatus | null;
-  connectIntegration: (serviceId: string) => Promise<void>;
+  connectIntegration: (
+    serviceId: string
+  ) => Promise<void | { oauthAttemptId: string }>;
   disconnectIntegration: (serviceId: string) => Promise<void>;
   refreshIntegration: (serviceId: string) => Promise<void>;
   loadAllStatuses: () => Promise<void>;
@@ -77,16 +79,24 @@ async function loadMacContactsImportStats(): Promise<{
 function applyConsentBlocked(
   status: IntegrationStatus | null,
   serviceId: string,
-  consents: ReturnType<typeof useConsent>['consents']
+  consents: ReturnType<typeof useConsent>['consents'],
+  sealPresent: boolean,
+  readFailed: boolean
 ): IntegrationStatus | null {
   if (!status) return status;
   const integrationType = lookupIntegrationType(serviceId);
   const record = integrationType
     ? consents.find((c) => c.integrationType === integrationType)
     : undefined;
+  const consentBlockReason = deriveConsentBlockReason({
+    consent: record,
+    sealPresent,
+    readFailed,
+  });
   return {
     ...status,
-    consentBlocked: isExplicitConsentRevocation(record),
+    consentBlocked: consentBlockReason !== undefined,
+    consentBlockReason,
   };
 }
 
@@ -103,19 +113,41 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const toast = useToast();
   const { t } = useTranslation();
-  // Story 62.2 AC8 — silent unless THIS flow wrote the grant (see the hook).
-  const confirmConsentRecorded = useConsentRecordedToast();
   // Story 62.6 AC4/AC5 — consentBlocked comes from the consent record, never
   // from OAUTH_REAUTH_REQUIRED or IntegrationStatus.error.
-  const { consents, refresh: refreshConsents } = useConsent();
+  const {
+    consents,
+    error: consentReadError,
+    refresh: refreshConsents,
+  } = useConsent();
+  const [consentSealPresent, setConsentSealPresent] = useState(false);
+  const [consentSealReadFailed, setConsentSealReadFailed] = useState(false);
+  const gmailLoadIdRef = useRef(0);
+
+  const loadConsentSeal = useCallback(async () => {
+    try {
+      const result = await settingsClient.get({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+      });
+      if (!result.success) {
+        setConsentSealReadFailed(true);
+        return;
+      }
+      setConsentSealPresent(result.data === true);
+      setConsentSealReadFailed(false);
+    } catch {
+      setConsentSealReadFailed(true);
+    }
+  }, []);
 
   const loadGmailStatus = useCallback(async () => {
+    const loadId = ++gmailLoadIdRef.current;
     try {
       logger.debug('Loading Gmail status');
 
       const result = await globalThis.kg.invoke('gmail:getStatus', {});
 
-      if (result.success) {
+      if (result.success && result.data) {
         const data = result.data;
         const status: IntegrationStatus = {
           connected: data.connected,
@@ -124,6 +156,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           lastSync: data.lastSync ? new Date(data.lastSync) : undefined,
         };
         logger.debug('Gmail status:', status);
+        if (loadId !== gmailLoadIdRef.current) return true;
         setGmailStatus(status);
 
         if (data.connected && data.authenticated === false) {
@@ -131,13 +164,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             description: t('companies.gmailSessionExpiredDescription'),
           });
         }
+        return true;
       } else {
         logger.warn('Gmail status check failed:', result);
+        return false;
       }
     } catch (error) {
       logger.error('Gmail status not available:', {
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
   }, [toast, t]);
 
@@ -216,6 +252,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadMacContactsStatus(),
       loadCalendarStatus(),
       refreshConsents(),
+      loadConsentSeal(),
     ]);
   }, [
     loadGmailStatus,
@@ -223,6 +260,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     loadMacContactsStatus,
     loadCalendarStatus,
     refreshConsents,
+    loadConsentSeal,
   ]);
 
   // ---- Per-service dispatch helpers (extracted to keep cognitive complexity
@@ -262,7 +300,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const reloadStatusFor = useCallback(
     async (serviceId: string): Promise<void> => {
-      if (serviceId === 'gmail') return loadGmailStatus();
+      if (serviceId === 'gmail') {
+        await loadGmailStatus();
+        return;
+      }
       if (serviceId === 'linkedin') return loadLinkedinStatus();
       if (serviceId === 'macContacts') return loadMacContactsStatus();
       if (serviceId === 'calendar') return loadCalendarStatus();
@@ -340,9 +381,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       );
     }
     await loadGmailStatus();
-    toast.success(t('companies.integrationConnected', { service: 'Gmail' }), {
-      description: t('companies.integrationSetupSuccess'),
-    });
   }, [toast, t, loadGmailStatus]);
 
   // ---- Main callbacks — kept thin via the helpers above. ----
@@ -360,11 +398,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
         await reloadStatusFor(serviceId);
-        // Mac Contacts' invoke resolves with the real TCC outcome, so the
-        // connect action genuinely completed here (unlike Gmail — Fact 1).
-        if (serviceId === 'macContacts') {
-          confirmConsentRecorded('mac_contacts');
-        }
         // Gmail authorizes asynchronously via the RFC 8252 loopback flow: at
         // this point the browser has only just opened and the account is still
         // "pending", so a success toast here would be premature and misleading.
@@ -375,6 +408,18 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             t('companies.integrationConnected', { service: serviceId }),
             { description: t('companies.integrationSetupSuccess') }
           );
+        }
+        if (serviceId === 'gmail') {
+          const oauthAttemptId = (
+            result.data as { state?: unknown } | undefined
+          )?.state;
+          if (
+            typeof oauthAttemptId !== 'string' ||
+            oauthAttemptId.trim().length === 0
+          ) {
+            throw new Error('Gmail OAuth start returned no attempt identity');
+          }
+          return { oauthAttemptId };
         }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, {
@@ -389,7 +434,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [invokeConnectChannel, reloadStatusFor, confirmConsentRecorded, toast, t]
+    [invokeConnectChannel, reloadStatusFor, toast, t]
   );
 
   const disconnectIntegration = useCallback(
@@ -463,15 +508,51 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     [invokeRefreshChannel, reloadStatusFor, handleGmailReauth, toast, t]
   );
 
-  useGmailOAuthCompleted({ loadGmailStatus, confirmConsentRecorded });
+  useEffect(
+    () =>
+      subscribeToGmailOAuthCompletion(() => {
+        void loadGmailStatus().then((success) => {
+          if (!success) {
+            logger.error('Failed to refresh Gmail status after OAuth');
+          }
+        });
+      }),
+    [loadGmailStatus]
+  );
 
   const gmailStatusWithConsent = useMemo(
-    () => applyConsentBlocked(gmailStatus, 'gmail', consents),
-    [gmailStatus, consents]
+    () =>
+      applyConsentBlocked(
+        gmailStatus,
+        'gmail',
+        consents,
+        consentSealPresent,
+        consentReadError !== null || consentSealReadFailed
+      ),
+    [
+      gmailStatus,
+      consents,
+      consentSealPresent,
+      consentReadError,
+      consentSealReadFailed,
+    ]
   );
   const macContactsStatusWithConsent = useMemo(
-    () => applyConsentBlocked(macContactsStatus, 'macContacts', consents),
-    [macContactsStatus, consents]
+    () =>
+      applyConsentBlocked(
+        macContactsStatus,
+        'macContacts',
+        consents,
+        consentSealPresent,
+        consentReadError !== null || consentSealReadFailed
+      ),
+    [
+      macContactsStatus,
+      consents,
+      consentSealPresent,
+      consentReadError,
+      consentSealReadFailed,
+    ]
   );
 
   return {

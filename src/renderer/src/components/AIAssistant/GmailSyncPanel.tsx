@@ -7,6 +7,7 @@ import { Button, Badge } from '../../ui';
 import { logger } from '../../utils/logger';
 import { gmailClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
+import { subscribeToGmailOAuthCompletion } from '../../hooks/app/gmailOAuthCompletionStore';
 import RecentEmailsCard from './RecentEmailsCard';
 import UpcomingEventsCard from './UpcomingEventsCard';
 import type { EmailSnippet } from './RecentEmailsCard';
@@ -35,19 +36,8 @@ const GmailSyncPanel: React.FC = () => {
   const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const connectTimerRef =
-    React.useRef<ReturnType<typeof setTimeout>>(undefined);
   // Story 62.2 AC13: disclose before OAuth from this panel too
   const { requestConnect, consentDialog } = useConsentGatedConnect();
-
-  // Clean up connect timer on unmount
-  React.useEffect(() => {
-    return () => {
-      if (connectTimerRef.current) {
-        clearTimeout(connectTimerRef.current);
-      }
-    };
-  }, []);
 
   const checkConnectionStatus = React.useCallback(async () => {
     try {
@@ -74,6 +64,14 @@ const GmailSyncPanel: React.FC = () => {
       setIsLoading(false);
     }
   }, []);
+
+  React.useEffect(
+    () =>
+      subscribeToGmailOAuthCompletion(() => {
+        void checkConnectionStatus();
+      }),
+    [checkConnectionStatus]
+  );
 
   const loadRecentEmails = React.useCallback(async () => {
     setEmailsLoading(true);
@@ -144,23 +142,22 @@ const GmailSyncPanel: React.FC = () => {
     try {
       setIsConnecting(true);
       const response = await gmailClient.startOAuth();
-      if (response.success) {
-        connectTimerRef.current = setTimeout(
-          () => checkConnectionStatus(),
-          3000
-        );
-      } else {
-        setConnectionStatus((prev) => ({
-          ...prev,
-          error: response.error || 'Failed to start Gmail OAuth',
-        }));
+      if (response.success && response.data) {
+        const oauthAttemptId = response.data.state;
+        if (!oauthAttemptId.trim()) {
+          throw new Error(t('common.unexpectedError'));
+        }
+        return { oauthAttemptId };
       }
+      throw new Error(response.error || t('common.unexpectedError'));
     } catch (error) {
       logger.error('Error connecting to Gmail:', { error: String(error) });
       setConnectionStatus((prev) => ({
         ...prev,
-        error: 'Failed to connect to Gmail',
+        error:
+          error instanceof Error ? error.message : t('common.unexpectedError'),
       }));
+      throw error;
     } finally {
       setIsConnecting(false);
     }

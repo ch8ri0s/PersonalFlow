@@ -766,6 +766,7 @@ describe('GmailOAuthService', () => {
       expect(listener).toHaveBeenCalledWith({
         integration_id: INTEGRATION_ID,
         email: 'oschaer@gmail.com',
+        oauth_state: expect.any(String),
       });
     });
 

@@ -9,7 +9,13 @@
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import DiagnosticsPanel from '../../../../../src/renderer/src/components/settings/panels/DiagnosticsPanel';
 import type { CaptureDiagnostics } from '../../../../../src/renderer/src/ipc/operations/linkedinOperations';
 
@@ -308,6 +314,7 @@ describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () 
     );
     expect(entry.textContent).toMatch(/Consent backfill failing/i);
     expect(entry.textContent).toMatch(/3/);
+    expect(entry).not.toHaveTextContent(/fail open/i);
   });
 
   it('hides the entry when the persisted failure count is 0', async () => {
@@ -315,6 +322,94 @@ describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () 
     render(<DiagnosticsPanel />);
 
     await screen.findByTestId('diagnostics-capture-health');
+    expect(
+      screen.queryByTestId('diagnostics-consent-backfill-warning')
+    ).toBeNull();
+  });
+
+  it('refreshes the backfill count even when capture diagnostics are unchanged', async () => {
+    mockSettingsGet
+      .mockResolvedValueOnce({ success: true, data: 3 })
+      .mockResolvedValue({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+    await screen.findByTestId('diagnostics-consent-backfill-warning');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull()
+    );
+    expect(mockSettingsGet).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an unavailable entry when the failure count cannot be read', async () => {
+    mockSettingsGet.mockResolvedValue({
+      success: false,
+      error: 'settings unavailable',
+    });
+    render(<DiagnosticsPanel />);
+
+    expect(
+      await screen.findByTestId('diagnostics-consent-backfill-unavailable')
+    ).toHaveTextContent('Consent backfill status unavailable');
+  });
+
+  it('preserves a known warning when a refresh fails', async () => {
+    mockSettingsGet
+      .mockResolvedValueOnce({ success: true, data: 3 })
+      .mockResolvedValueOnce({
+        success: false,
+        error: 'settings unavailable',
+      });
+    render(<DiagnosticsPanel />);
+    await screen.findByTestId('diagnostics-consent-backfill-warning');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+
+    await screen.findByTestId('diagnostics-consent-backfill-unavailable');
+    expect(
+      screen.getByTestId('diagnostics-consent-backfill-warning')
+    ).toBeTruthy();
+  });
+
+  it('ignores an older failure-count response that resolves last', async () => {
+    let resolveFirst!: (value: { success: true; data: number }) => void;
+    const firstResponse = new Promise<{ success: true; data: number }>(
+      (resolve) => {
+        resolveFirst = resolve;
+      }
+    );
+    mockSettingsGet
+      .mockReturnValueOnce(firstResponse)
+      .mockResolvedValueOnce({ success: true, data: 0 });
+    render(<DiagnosticsPanel />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh diagnostics' })
+    );
+    await waitFor(() => expect(mockSettingsGet).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveFirst({ success: true, data: 3 });
+      await firstResponse;
+    });
+
+    expect(
+      screen.queryByTestId('diagnostics-consent-backfill-warning')
+    ).toBeNull();
+  });
+
+  it('ignores malformed failure counts with numeric prefixes', async () => {
+    mockSettingsGet.mockResolvedValue({ success: true, data: '3broken' });
+    render(<DiagnosticsPanel />);
+
+    await screen.findByTestId('diagnostics-consent-backfill-unavailable');
     expect(
       screen.queryByTestId('diagnostics-consent-backfill-warning')
     ).toBeNull();

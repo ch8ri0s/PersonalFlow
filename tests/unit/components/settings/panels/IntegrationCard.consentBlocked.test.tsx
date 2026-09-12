@@ -9,6 +9,10 @@ import IntegrationCard from '../../../../../src/renderer/src/components/settings
 import type { IntegrationService } from '../../../../../src/renderer/src/components/settings/types';
 import en from '../../../../../src/renderer/src/i18n/locales/en.json';
 import { Mail } from 'lucide-react';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../../../src/services/kg/privacy/consentInterlock';
 
 function gmailService(
   status: IntegrationService['status']
@@ -31,6 +35,7 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
           connected: true,
           email: 'user@example.com',
           consentBlocked: true,
+          consentBlockReason: CONSENT_REQUIRED_CODE,
         })}
         onConnect={vi.fn()}
         onViewDetails={onViewDetails}
@@ -57,8 +62,28 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
 
     fireEvent.click(affordance);
     expect(onViewDetails).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'gmail' })
+      expect.objectContaining({ id: 'gmail' }),
+      'consent'
     );
+  });
+
+  it('AC2 — consent store failure uses the unavailable explanation', () => {
+    render(
+      <IntegrationCard
+        service={gmailService({
+          connected: true,
+          email: 'user@example.com',
+          consentBlocked: true,
+          consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+        })}
+        onConnect={vi.fn()}
+        onViewDetails={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.getByTestId('gmail-consent-blocked-message')
+    ).toHaveTextContent(en.settings.integrations.consentUnavailableMessage);
   });
 
   it('AC4 negative — connected without consentBlocked shows no consent copy or affordance', () => {

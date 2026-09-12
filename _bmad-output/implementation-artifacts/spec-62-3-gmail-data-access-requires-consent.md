@@ -109,6 +109,64 @@ warnings: ['oversized']
 - Given revoked consent, when gmail:getStatus invoked, then connected remains true
 - Given duplicate Consent rows with inverted created vs stamp order, when getConsent, then newest stamp identity wins and warning logged
 
+### Review Findings
+
+- [x] [Review][Patch] Gate `GmailService.startOAuthFlow` so the registered generic connector cannot bypass the consent-aware Gmail IPC channel. [`src/plugins/gmail/services/GmailService.ts:91`]
+- [x] [Review][Patch] Make the Gmail consent gate mandatory at both service construction and handler registration instead of silently continuing when it is absent. [`src/plugins/gmail/services/GmailService.ts:59`]
+- [x] [Review][Patch] Treat failed or malformed backfill-seal reads as `CONSENT_UNAVAILABLE` rather than interpreting them as an unsealed store. [`src/plugins/gmail/services/gmailConsentGate.ts:71`]
+- [x] [Review][Patch] Treat a successful consent read with missing data as `CONSENT_UNAVAILABLE` instead of allowing it through the unsealed branch. [`src/plugins/gmail/services/gmailConsentGate.ts:87`]
+- [x] [Review][Patch] Close the false-to-true seal race before allowing absent consent during startup backfill. [`src/plugins/gmail/services/gmailConsentGate.ts:85`]
+- [x] [Review][Patch] Exercise the real GmailService gate in the revoke-and-regrant integration test instead of mirroring its implementation. [`tests/integration/plugins/consent-revoke-gate.test.ts:1149`]
+- [x] [Review][Patch] Make the named seven-site preservation audit execute every production caller as required by Story 62.6 AC6. [`tests/unit/plugins/gmail/gmail-consent-code-preservation.test.ts:24`]
+
+#### Re-review — 2026-09-11
+
+- [x] [Review][Patch] Preserve service-level consent refusal codes through both the Gmail OAuth IPC handler and the generic Gmail connector. [`src/plugins/gmail/handlers/gmailHandlers.ts:238`]
+- [x] [Review][Patch] Make the AC12 single-record regression assert the complete consent result instead of a partial match. [`tests/integration/plugins/consent-revoke-gate.test.ts:998`]
+- [x] [Review][Defer] Re-check consent before an OAuth callback exchanges and stores tokens after consent was withdrawn. [`src/plugins/gmail/services/GmailService.ts:112`] — deferred: pre-existing `completeOAuth` gap already tracked in `deferred-work.md`
+
+##### Rejected
+
+- `false` — Malformed consent records do not reach the Gmail gate: `ConsentService.toIntegrationConsent` normalizes `granted` to a boolean and always returns an object.
+- `false` — The handler and service gates protect distinct public entry points; a second refusal binds newer consent state rather than creating an authorization defect.
+- `false` — OAuth completion state is emitted by `GmailOAuthService` and covered by producer, forwarding, matching, reauthentication, and deduplication tests.
+- `false` — `tokenResult.code` is narrowed by literal equality checks before `String(...)`; unsupported values cannot enter the refusal branch.
+- `false` — Status refresh after revocation is explicitly required by Story 62.3 AC9 to report connection truth and is documented as not being a Gmail data read.
+- `false` — Treating every activation payload with `integration_type` plus `granted` conservatively is intentional; activation denials outside the single writer are not permitted.
+- `false` — No current activation grant is assembled through mutation, spread, factory, or `Object.assign`; the proposed bypass is hypothetical.
+- `false` — No unrelated or indirect `grantConsent` call is currently misclassified by the caller sweep.
+- `false` — No current source is shown to be misparsed by comment stripping; the reviewer identified only a possible future parser limitation.
+- `false` — No plugin currently evades the `ConsentService` construction sweep through spacing, aliases, or computed construction.
+- `false` — No backfill write currently bypasses the write-setting guard through aliases, direct settings calls, or computed keys.
+- `false` — The manually represented private feature writers are supplemented by the activation-literal sweep, so changing either writer to emit an activation grant is still detected.
+- `false` — Prototype-based tests intentionally isolate production method boundaries; supported constructors and plugin composition are covered separately.
+- `false` — Re-reading only the seal does not violate revocation latency: the current acquisition already evaluated consent, and the contract binds revocation on the next acquisition.
+- `false` — Gmail data-method code preservation is required by Story 62.6 AC6; it is not an accidental violation of the earlier 62.3 boundary.
+- `false` — Header-stream refusal throwing is required by Story 62.6 AC6 so consent refusal is distinguishable from a disconnected silent stream.
+
+#### Re-review — 2026-09-11 (third pass)
+
+- [x] [Review][Patch] Exercise the real `GmailService.startOAuthFlow` path with `CONSENT_UNAVAILABLE`, not only downstream mocks. [`tests/unit/plugins/gmail/services/GmailService.consentGate.test.ts:186`]
+- [x] [Review][Patch] Correct the stale `getMessages` test comment that says the consent code is discarded immediately before asserting it is preserved. [`tests/unit/plugins/gmail/services/GmailService.consentGate.test.ts:288`]
+- [x] [Review][Defer] Gate OAuth callback completion and direct token refresh after consent withdrawal. [`src/plugins/gmail/services/GmailService.ts:112`] — deferred: pre-existing `completeOAuth` / `refreshTokens` gap already tracked in `deferred-work.md`
+
+##### Rejected
+
+- `false` — `gmail:getStatus` refreshing connection state after revocation is explicitly permitted by Story 62.3 AC9 and is not a Gmail data read.
+- `false` — Runtime consent records come from `ConsentService.toIntegrationConsent`, which normalizes `granted` to a boolean and always returns an object.
+- `false` — The `gmail` discriminator is enforced by the entity query; absent or mismatched records synthesize the requested integration type.
+- `false` — The header refusal branch narrows `tokenResult.code` to the two consent constants before converting it to a string.
+- `false` — The seven-site test enumerates the contractual caller set and executes every named production boundary; no eighth caller was demonstrated.
+- `false` — No current activation grant uses a destructured or bound `grantConsent` call.
+- `false` — No current activation grant is assembled through object spread or post-creation mutation.
+- `false` — No current backfill path writes `macContacts.writeBackEnabled` through a direct settings call or alias.
+- `false` — Handwritten private feature-writer fixtures are backed by the source-wide activation-literal sweep, which detects a production writer switching to activation keys.
+- `low` — The gate intentionally returns a stable non-sensitive error while underlying services own operational logging; adding diagnostic plumbing has no demonstrated user impact.
+- `false` — The repeated malformed-record claim remains unreachable through the normalized `ConsentService` result.
+- `false` — No plugin currently constructs `ConsentService` through an alias, namespace, or whitespace variant.
+- `false` — The repeated alias-call claim identifies no unauthorized writer in the current tree.
+- `false` — The repeated spread/mutation claim identifies no activation grant in the current tree.
+
 ## Spec Change Log
 
 ## Review Triage Log

@@ -29,6 +29,7 @@ import {
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_MARKER,
 } from '../../../../src/electron/initialization/consent-backfill';
+import { AuditLogService } from '../../../../src/services/kg/privacy/AuditLogService';
 import { ConsentService } from '../../../../src/services/kg/privacy/ConsentService';
 import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
 
@@ -132,6 +133,26 @@ describe('runConsentBackfill', () => {
     expect(consentService.grantConsent).not.toHaveBeenCalled();
   });
 
+  it('does not seal when the Gmail activation query fails', async () => {
+    const settings = createFakeSettings();
+    const consentService = createConsentSpy();
+
+    await runConsentBackfill({
+      entityService: {
+        queryEntities: vi.fn(async () => ({
+          success: false,
+          error: 'database unavailable',
+        })),
+      } as any,
+      settingsService: settings as any,
+      consentService: consentService as any,
+    });
+
+    expect(consentService.grantConsent).not.toHaveBeenCalled();
+    expect(settings.store.has(CONSENT_BACKFILL_SEAL_KEY)).toBe(false);
+    expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1);
+  });
+
   // AC6 — Mac Contacts is grandfathered on EITHER signal.
   it.each([
     ['lastImportAt', { [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z' }],
@@ -169,6 +190,57 @@ describe('runConsentBackfill', () => {
     });
 
     expect(consentService.grantConsent).not.toHaveBeenCalled();
+  });
+
+  it('does not seal when an inconclusive Mac Contacts signal read fails', async () => {
+    const settings = createFakeSettings();
+    settings.getSetting.mockImplementation(async (key: string) => {
+      if (key === MAC_LAST_IMPORT_KEY) {
+        return { success: false, error: 'database unavailable' } as any;
+      }
+      return {
+        success: true,
+        data: settings.store.has(key) ? settings.store.get(key) : null,
+      };
+    });
+
+    await runConsentBackfill({
+      entityService: createFakeIntegrations([]).entityService as any,
+      settingsService: settings as any,
+      consentService: createConsentSpy() as any,
+    });
+
+    expect(settings.store.has(CONSENT_BACKFILL_SEAL_KEY)).toBe(false);
+    expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1);
+  });
+
+  it('uses one positive Mac Contacts signal even if the other read fails', async () => {
+    const settings = createFakeSettings({
+      [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z',
+    });
+    settings.getSetting.mockImplementation(async (key: string) => {
+      if (key === MAC_WRITE_BACK_KEY) {
+        return { success: false, error: 'database unavailable' } as any;
+      }
+      return {
+        success: true,
+        data: settings.store.has(key) ? settings.store.get(key) : null,
+      };
+    });
+    const consentService = createConsentSpy();
+
+    await runConsentBackfill({
+      entityService: createFakeIntegrations([]).entityService as any,
+      settingsService: settings as any,
+      consentService: consentService as any,
+    });
+
+    expect(consentService.grantConsent).toHaveBeenCalledWith(
+      'mac_contacts',
+      undefined,
+      'grandfathered'
+    );
+    expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
   });
 
   // AC7 — NFR-S10 "silent until activated": a fresh install earns nothing but
@@ -324,6 +396,77 @@ describe('runConsentBackfill', () => {
 
       expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(0);
     });
+
+    it('does not seal when the successful-run counter reset fails', async () => {
+      const settings = createFakeSettings({
+        [CONSENT_BACKFILL_FAILURE_COUNT_KEY]: 2,
+      });
+      settings.setSetting.mockImplementation(
+        async (options: { key: string; value: unknown }) => {
+          if (
+            options.key === CONSENT_BACKFILL_FAILURE_COUNT_KEY &&
+            options.value === 0
+          ) {
+            return { success: false, error: 'reset failed' } as any;
+          }
+          settings.store.set(options.key, options.value);
+          return { success: true, data: { key: options.key } };
+        }
+      );
+
+      await runConsentBackfill({
+        entityService: createFakeIntegrations([]).entityService as any,
+        settingsService: settings as any,
+        consentService: createConsentSpy() as any,
+      });
+
+      expect(settings.store.has(CONSENT_BACKFILL_SEAL_KEY)).toBe(false);
+      expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(3);
+    });
+
+    it('preserves a malformed counter instead of replacing the streak', async () => {
+      const settings = createFakeSettings({
+        [CONSENT_BACKFILL_FAILURE_COUNT_KEY]: -1,
+      });
+      const store = createFakeIntegrations(['gmail']);
+
+      await runConsentBackfill({
+        entityService: store.entityService as any,
+        settingsService: settings as any,
+        consentService: failingConsent() as any,
+      });
+
+      expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(-1);
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+        expect.anything()
+      );
+    });
+
+    it('does not overwrite the counter when its read fails', async () => {
+      const settings = createFakeSettings();
+      settings.getSetting.mockImplementation(async (key: string) => {
+        if (key === CONSENT_BACKFILL_FAILURE_COUNT_KEY) {
+          return { success: false, error: 'counter unreadable' } as any;
+        }
+        return {
+          success: true,
+          data: settings.store.has(key) ? settings.store.get(key) : null,
+        };
+      });
+
+      await runConsentBackfill({
+        entityService: createFakeIntegrations(['gmail']).entityService as any,
+        settingsService: settings as any,
+        consentService: failingConsent() as any,
+      });
+
+      expect(settings.setSetting).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+        expect.anything()
+      );
+    });
   });
 
   // AC9 + AC14 — end-to-end against the REAL ConsentService and a store that
@@ -337,7 +480,11 @@ describe('runConsentBackfill', () => {
           properties: { provider: 'gmail', status: 'connected' },
         },
       ]);
-      const auditLogService = { logEvent: vi.fn(async () => ({})) };
+      const auditLogService = new AuditLogService(
+        { isConnected: () => true } as any,
+        store.entityService as any
+      );
+      const logEventSpy = vi.spyOn(auditLogService, 'logEvent');
       const consentService = new ConsentService(
         { isConnected: () => true } as any,
         store.entityService as any,
@@ -364,8 +511,8 @@ describe('runConsentBackfill', () => {
         granted: true,
         source: 'grandfathered',
       });
-      // Exactly one audit entry — the second run wrote nothing at all.
-      expect(auditLogService.logEvent).toHaveBeenCalledTimes(1);
+      // Exactly one audit entry — the second run verifies it and writes none.
+      expect(logEventSpy).toHaveBeenCalledTimes(1);
     });
 
     it('audits the grandfathered grant distinguishably from a user grant', async () => {
@@ -376,7 +523,9 @@ describe('runConsentBackfill', () => {
           properties: { provider: 'gmail', status: 'connected' },
         },
       ]);
-      const auditLogService = { logEvent: vi.fn(async () => ({})) };
+      const auditLogService = {
+        logEvent: vi.fn(async () => ({ success: true })),
+      };
       const consentService = new ConsentService(
         { isConnected: () => true } as any,
         store.entityService as any,

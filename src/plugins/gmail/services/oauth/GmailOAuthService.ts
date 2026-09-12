@@ -70,7 +70,11 @@ export class GmailOAuthService {
    * `gmail:oauth:completed` event.
    */
   private readonly oauthCompletedListeners = new Set<
-    (data: { integration_id: string; email: string }) => void
+    (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
   >();
 
   constructor(
@@ -99,7 +103,11 @@ export class GmailOAuthService {
    * succeeds and the Integration entity is marked `connected`.
    */
   onOAuthCompleted(
-    listener: (data: { integration_id: string; email: string }) => void
+    listener: (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
   ): () => void {
     this.oauthCompletedListeners.add(listener);
     return () => {
@@ -111,6 +119,7 @@ export class GmailOAuthService {
   private emitOAuthCompleted(data: {
     integration_id: string;
     email: string;
+    oauth_state: string;
   }): void {
     for (const listener of this.oauthCompletedListeners) {
       try {
@@ -204,6 +213,7 @@ export class GmailOAuthService {
           this.emitOAuthCompleted({
             integration_id: result.data.integration_id,
             email: result.data.email,
+            oauth_state: state,
           });
         }
       });

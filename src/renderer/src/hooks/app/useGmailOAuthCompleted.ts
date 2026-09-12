@@ -7,53 +7,63 @@
  * seconds later with no return value the renderer can await. Without this
  * bridge the UI stays stuck on the stale "not connected" snapshot.
  *
- * `confirmConsentRecorded` runs after the refresh so a connect that followed a
- * fresh grant can confirm its audit entry (Story 62.2 AC8); it is silent for
- * reauth and grandfathered reconnects.
+ * Mounted once at the application root so route changes cannot miss the
+ * completion. Consent confirmation is correlated by OAuth `state`; route-level
+ * status hooks subscribe to the normalized completion store below this bridge.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
+import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
+import { publishGmailOAuthCompletion } from './gmailOAuthCompletionStore';
 
-interface GmailOAuthCompletedOptions {
-  loadGmailStatus: () => Promise<void>;
-  confirmConsentRecorded: (integrationType: string) => void;
-}
-
-export function useGmailOAuthCompleted({
-  loadGmailStatus,
-  confirmConsentRecorded,
-}: GmailOAuthCompletedOptions): void {
+export function useGmailOAuthCompleted(): void {
   const toast = useToast();
   const { t } = useTranslation();
+  const confirmConsentRecorded = useConsentRecordedToast();
+  const handledAttemptsRef = useRef(new Set<string>());
 
   useEffect(() => {
     const unsubscribe = globalThis.kg?.on?.(
       'gmail:oauth:completed',
-      (data?: { integration_id?: string; email?: string }) => {
-        logger.info('Gmail OAuth completed (loopback) — refreshing status', {
+      (data?: {
+        integration_id?: string;
+        email?: string;
+        oauth_state?: string;
+      }) => {
+        logger.info('Gmail OAuth completed (loopback)', {
           hasEmail: Boolean(data?.email),
         });
-        loadGmailStatus()
-          .then(() => {
-            toast.success(
-              t('companies.integrationConnected', { service: 'Gmail' }),
-              { description: t('companies.integrationSetupSuccess') }
-            );
-            confirmConsentRecorded('gmail');
-          })
-          .catch((error) => {
-            logger.error('Failed to refresh Gmail status after OAuth:', {
-              error: error instanceof Error ? error.message : String(error),
-            });
-          });
+        if (
+          !data?.integration_id ||
+          !data.email ||
+          !data.oauth_state ||
+          handledAttemptsRef.current.has(data.oauth_state)
+        ) {
+          if (!data?.oauth_state) {
+            logger.error('Gmail OAuth completion missing attempt identity');
+          }
+          return;
+        }
+
+        handledAttemptsRef.current.add(data.oauth_state);
+        toast.success(
+          t('companies.integrationConnected', { service: 'Gmail' }),
+          { description: t('companies.integrationSetupSuccess') }
+        );
+        confirmConsentRecorded('gmail', data.oauth_state);
+        publishGmailOAuthCompletion({
+          integrationId: data.integration_id,
+          email: data.email,
+          oauthAttemptId: data.oauth_state,
+        });
       }
     );
     return () => {
       unsubscribe?.();
     };
-  }, [loadGmailStatus, confirmConsentRecorded, toast, t]);
+  }, [confirmConsentRecorded, toast, t]);
 }
 
 export default useGmailOAuthCompleted;

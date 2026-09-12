@@ -183,8 +183,19 @@ describe('IntegrationConsentDialog', () => {
       screen.getByTestId('integration-consent-you-can-auditLog')
     ).toBeInTheDocument();
     expect(
+      screen.getByTestId('integration-consent-you-can-export')
+    ).toBeInTheDocument();
+  });
+
+  it('keeps deletion copy only for mac_contacts', () => {
+    renderDialog({ integrationType: 'mac_contacts' });
+
+    expect(
       screen.getByTestId('integration-consent-you-can-exportOrDelete')
     ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('integration-consent-you-can-export')
+    ).toBeNull();
   });
 
   it('AC4: names the audit log path in the "You can" copy', () => {
@@ -242,14 +253,29 @@ describe('IntegrationConsentDialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a busy Allow button while the grant is in flight, Cancel still available', () => {
+  it('locks both decisions while the grant is in flight', () => {
     renderDialog({ isGranting: true });
 
     const allow = screen.getByTestId('integration-consent-allow');
     expect(allow).toBeDisabled();
     expect(allow).toHaveTextContent('consentDialog.granting');
     expect(screen.getByTestId('loader-icon')).toBeInTheDocument();
-    expect(screen.getByTestId('integration-consent-cancel')).not.toBeDisabled();
+    expect(screen.getByTestId('integration-consent-cancel')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('dialog-dismiss'));
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  it('disables Allow until the manifest has loaded successfully', () => {
+    mockUseIntegrationManifest.mockReturnValue({
+      manifest: null,
+      isLoading: true,
+      error: null,
+    });
+    renderDialog();
+
+    expect(screen.getByTestId('integration-consent-allow')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('integration-consent-allow'));
+    expect(onAllow).not.toHaveBeenCalled();
   });
 
   it('treats dismissing the dialog as a cancel, never as an allow', () => {

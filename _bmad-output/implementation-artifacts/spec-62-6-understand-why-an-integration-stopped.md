@@ -109,6 +109,19 @@ warnings: ['oversized', 'multiple-goals']
 - Given audit seed with distractors, when filtered, then history + getAuditLog + total match filtered set
 - Given diagnostics count 3 vs 0, when panel mounts, then entry present vs absent
 
+### Review Findings
+
+- [x] [Review][Patch] Derive the renderer’s consent-block reason from persisted consent records plus the backfill seal and consent-read errors — selected decision: represent sealed+absent as `CONSENT_REQUIRED` and failed consent reads as `CONSENT_UNAVAILABLE`, without waiting for an operation refusal. [`src/renderer/src/hooks/app/useIntegrationStatus.ts:77`]
+- [x] [Review][Patch] Replace the name-only/mirrored seven-site test with assertions that exercise each production caller and fail if any caller drops the code. [`tests/unit/plugins/gmail/gmail-consent-code-preservation.test.ts:24`]
+- [x] [Review][Patch] Preserve `ConsentGatedError.code` in Gmail scan progress instead of reducing the asynchronous failure to `error_message`. [`src/plugins/gmail/services/GmailScanService.ts:210`]
+- [x] [Review][Patch] Teach `GmailScanAdapter.classifyError` and its orchestration boundary to distinguish consent refusal from generic fatal errors. [`src/plugins/gmail/scanning/GmailScanAdapter.ts:215`]
+- [x] [Review][Patch] Make Diagnostics refresh reread the backfill count independently of the LinkedIn diagnostics snapshot, and reject malformed numeric-prefix values such as `3broken`. [`src/renderer/src/components/settings/panels/DiagnosticsPanel.tsx:258`]
+- [x] [Review][Patch] Make “Manage consent” target/focus the selected integration’s `IntegrationConsentRow`, rather than only opening the generic detail dialog. [`src/renderer/src/components/settings/panels/IntegrationCard.tsx:270`]
+- [x] [Review][Patch] Correct the diagnostic copy: a failed backfill does not make all activation gates fail open; explicit revocations and successfully backfilled records remain enforced. [`src/renderer/src/i18n/locales/en.json:1386`]
+- [x] [Review][Patch] Add an integration-level test proving grant refresh clears the card’s blocked state without remounting. [`src/renderer/src/hooks/app/useIntegrationStatus.ts:212`]
+- [x] [Review][Patch] Import `CONSENT_REQUIRED_CODE` in the header-stream test instead of duplicating the forbidden string literal. [`tests/unit/plugins/gmail/GmailHeaderEnvelopeStream.test.ts:85`]
+- [x] [Review][Defer] Make seal creation and failure-count reset recover atomically; a reset failure after sealing leaves a permanent warning because future launches return early — deferred, pre-existing. [`src/electron/initialization/consent-backfill.ts:95`]
+
 ## Spec Change Log
 
 - 2026-09-10 — Review patch: revokedAt-any blocks card (interlock parity); ConnectedIntegrationButton aria-label includes blocked; runGmail absorbs ConsentGatedError so calendar continues.

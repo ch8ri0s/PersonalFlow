@@ -330,7 +330,9 @@ export interface UseSettingsLogicReturn {
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   updateSettings: (changes: Partial<Settings>) => void;
-  connectIntegration: (service: string) => Promise<void>;
+  connectIntegration: (
+    service: string
+  ) => Promise<void | { oauthAttemptId: string }>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 

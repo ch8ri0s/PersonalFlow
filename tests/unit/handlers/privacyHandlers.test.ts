@@ -10,6 +10,7 @@ import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated
 import type { Services } from '../../../src/types/serviceManager';
 import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { schemas } from '../../../src/electron/validation/schemas';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -129,6 +130,25 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(true);
+    });
+
+    it('derives user_granted provenance instead of trusting renderer input', async () => {
+      const parsed = schemas.privacy.grantConsent.parse({
+        integration_type: 'gmail',
+        source: 'grandfathered',
+      });
+      expect(parsed).not.toHaveProperty('source');
+
+      const consentService = mockServices.consentService as ConsentService;
+      const grantSpy = vi.spyOn(consentService, 'grantConsent');
+      const handler = registeredHandlers.get('kg:privacy:grantConsent');
+
+      await handler.handler({
+        integration_type: 'gmail',
+        source: 'grandfathered',
+      });
+
+      expect(grantSpy).toHaveBeenCalledWith('gmail', undefined, 'user_granted');
     });
 
     it('should call revokeConsent on revokeConsent handler', async () => {

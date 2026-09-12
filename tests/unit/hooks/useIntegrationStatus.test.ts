@@ -10,6 +10,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
+import {
+  CONSENT_BACKFILL_SEAL_KEY,
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../src/services/kg/privacy/consentInterlock';
 
 const mockToastApi = {
   success: vi.fn(),
@@ -38,26 +43,36 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
+const { mockGetConsents, mockSettingsGet } = vi.hoisted(() => ({
+  mockGetConsents: vi.fn(),
+  mockSettingsGet: vi.fn(),
+}));
+
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   appleSyncClient: { disconnect: vi.fn() },
+  privacyClient: {
+    getConsents: (...args: unknown[]) => mockGetConsents(...args),
+  },
   settingsClient: {
     // `data` is the raw stored value itself (or `null` when unset) --
     // never `{ value }` -- see settings-get-value-shape.test.ts.
-    get: vi.fn(async () => ({ success: true, data: null })),
+    get: (...args: unknown[]) => mockSettingsGet(...args),
   },
 }));
 
 import { useIntegrationStatus } from '../../../src/renderer/src/hooks/app/useIntegrationStatus';
 import {
-  markPendingConsentGrant,
-  resetPendingConsentGrants,
-} from '../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+  publishGmailOAuthCompletion,
+  resetGmailOAuthCompletionStore,
+} from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
 
 describe('useIntegrationStatus — calendar channels', () => {
   let mockInvoke: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValue({ success: true, data: null });
     mockInvoke = vi.fn(async (channel: string) => {
       if (channel === 'calendar:getStatus') {
         return {
@@ -107,6 +122,29 @@ describe('useIntegrationStatus — calendar channels', () => {
     expect(mockInvoke).toHaveBeenCalledWith('calendar:connect', {});
   });
 
+  it('returns the Gmail OAuth attempt identity after a successful start', async () => {
+    mockInvoke.mockImplementation(async (channel: string) => {
+      if (channel === 'gmail:startOAuth') {
+        return { success: true, data: { state: 'oauth-state-1' } };
+      }
+      if (channel === 'gmail:getStatus') {
+        return {
+          success: true,
+          data: { connected: false, authenticated: false },
+        };
+      }
+      return { success: true, data: {} };
+    });
+    const { result } = renderHook(() => useIntegrationStatus());
+    let outcome: void | { oauthAttemptId: string };
+
+    await act(async () => {
+      outcome = await result.current.connectIntegration('gmail');
+    });
+
+    expect(outcome!).toEqual({ oauthAttemptId: 'oauth-state-1' });
+  });
+
   it('disconnectIntegration("calendar") invokes calendar:disconnect with an empty payload', async () => {
     const { result } = renderHook(() => useIntegrationStatus());
 
@@ -118,125 +156,177 @@ describe('useIntegrationStatus — calendar channels', () => {
   });
 });
 
-/**
- * Story 62.2 AC8/AC9 — "your consent was recorded" must describe a write that
- * actually happened. The marker set by the consent gate is the only evidence
- * of that, so every path here asserts on the marker, not on the connect.
- */
-describe('useIntegrationStatus — guarded consent confirmation', () => {
-  let mockInvoke: ReturnType<typeof vi.fn>;
-  let oauthCompletedHandlers: ((data?: unknown) => void)[];
-  let unsubscribe: ReturnType<typeof vi.fn>;
-
-  const consentToast = () =>
-    mockToastApi.success.mock.calls.filter(
-      ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
-    );
-
+describe('useIntegrationStatus — persisted consent block reason', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resetPendingConsentGrants();
-    oauthCompletedHandlers = [];
-    unsubscribe = vi.fn();
-    mockInvoke = vi.fn(async (channel: string) => {
-      if (channel === 'macContacts:getStatus') {
-        return { success: true, data: { connected: true, contactCount: 3 } };
-      }
-      return { success: true, data: {} };
-    });
+    mockSettingsGet.mockImplementation(async ({ key }: { key: string }) => ({
+      success: true,
+      data: key === CONSENT_BACKFILL_SEAL_KEY ? true : null,
+    }));
     Object.defineProperty(globalThis, 'kg', {
       value: {
-        invoke: mockInvoke,
-        on: vi.fn((channel: string, handler: (data?: unknown) => void) => {
-          if (channel === 'gmail:oauth:completed') {
-            oauthCompletedHandlers.push(handler);
+        invoke: vi.fn(async (channel: string) => {
+          if (channel === 'gmail:getStatus') {
+            return {
+              success: true,
+              data: { connected: true, authenticated: true },
+            };
           }
-          return unsubscribe;
+          return { success: true, data: {} };
         }),
+        on: vi.fn(() => () => {}),
       },
       writable: true,
       configurable: true,
     });
   });
 
-  it('confirms the audit entry after a macContacts connect that granted consent', async () => {
-    markPendingConsentGrant('mac_contacts');
+  it('clears the blocked reason after a consent grant refresh without remounting', async () => {
+    mockGetConsents.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          integrationType: 'gmail',
+          granted: false,
+          scopes: [],
+          grantedAt: null,
+          revokedAt: '2026-09-10T12:00:00.000Z',
+          source: 'user_granted',
+        },
+      ],
+    });
     const { result } = renderHook(() => useIntegrationStatus());
 
     await act(async () => {
-      await result.current.connectIntegration('macContacts');
+      await result.current.loadAllStatuses();
+    });
+    expect(result.current.gmailStatus?.consentBlockReason).toBe(
+      CONSENT_REQUIRED_CODE
+    );
+
+    mockGetConsents.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          integrationType: 'gmail',
+          granted: true,
+          scopes: [],
+          grantedAt: '2026-09-10T12:01:00.000Z',
+          revokedAt: null,
+          source: 'user_granted',
+        },
+      ],
+    });
+    await act(async () => {
+      await result.current.loadAllStatuses();
     });
 
-    expect(consentToast()).toHaveLength(1);
-    expect(consentToast()[0][1]).toMatchObject({
-      description: 'settings.consentDialog.consentRecordedDescription',
-    });
+    expect(result.current.gmailStatus?.consentBlockReason).toBeUndefined();
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
   });
 
-  it('stays silent for a macContacts connect with no grant behind it', async () => {
+  it('marks sealed absent consent as required', async () => {
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
     const { result } = renderHook(() => useIntegrationStatus());
 
     await act(async () => {
-      await result.current.connectIntegration('macContacts');
+      await result.current.loadAllStatuses();
     });
 
-    expect(consentToast()).toHaveLength(0);
-    // The ordinary "connected" toast still fires — only the consent claim is
-    // withheld.
-    expect(mockToastApi.success).toHaveBeenCalledWith(
-      'companies.integrationConnected',
-      expect.anything()
+    expect(result.current.gmailStatus?.consentBlockReason).toBe(
+      CONSENT_REQUIRED_CODE
     );
   });
 
-  it('confirms on gmail:oauth:completed when this flow wrote the grant', async () => {
-    markPendingConsentGrant('gmail');
-    renderHook(() => useIntegrationStatus());
+  it('marks a failed consent read as unavailable and ignores stale rows', async () => {
+    mockGetConsents.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          integrationType: 'gmail',
+          granted: true,
+          scopes: [],
+          grantedAt: '2026-09-10T12:01:00.000Z',
+          revokedAt: null,
+          source: 'user_granted',
+        },
+      ],
+    });
+    const { result } = renderHook(() => useIntegrationStatus());
 
     await act(async () => {
-      oauthCompletedHandlers[0]?.({ email: 'user@example.com' });
-      await Promise.resolve();
+      await result.current.loadAllStatuses();
     });
-
-    expect(consentToast()).toHaveLength(1);
-  });
-
-  it('AC9: says nothing on a reauth completion that wrote no grant', async () => {
-    renderHook(() => useIntegrationStatus());
-
+    mockGetConsents.mockResolvedValue({
+      success: false,
+      error: 'Consent database unavailable',
+    });
     await act(async () => {
-      oauthCompletedHandlers[0]?.({ email: 'user@example.com' });
-      await Promise.resolve();
+      await result.current.loadAllStatuses();
     });
 
-    expect(consentToast()).toHaveLength(0);
-    expect(mockToastApi.success).toHaveBeenCalledWith(
-      'companies.integrationConnected',
-      expect.anything()
+    expect(result.current.gmailStatus?.consentBlockReason).toBe(
+      CONSENT_UNAVAILABLE_CODE
     );
   });
+});
 
-  it('confirms once per grant, not on every later completion', async () => {
-    markPendingConsentGrant('gmail');
-    renderHook(() => useIntegrationStatus());
+describe('useIntegrationStatus — app-level Gmail completion', () => {
+  let mockInvoke: ReturnType<typeof vi.fn>;
 
-    await act(async () => {
-      oauthCompletedHandlers[0]?.({});
-      await Promise.resolve();
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetGmailOAuthCompletionStore();
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValue({ success: true, data: null });
+    mockInvoke = vi.fn(async (channel: string) => {
+      if (channel === 'gmail:getStatus') {
+        return {
+          success: true,
+          data: { connected: true, authenticated: true },
+        };
+      }
+      return { success: true, data: {} };
     });
-    await act(async () => {
-      oauthCompletedHandlers[0]?.({});
-      await Promise.resolve();
+    Object.defineProperty(globalThis, 'kg', {
+      value: {
+        invoke: mockInvoke,
+        on: vi.fn(() => () => {}),
+      },
+      writable: true,
+      configurable: true,
     });
-
-    expect(consentToast()).toHaveLength(1);
   });
 
-  it('unsubscribes from the completion bridge on unmount', () => {
+  it('refreshes Gmail status from the application completion store', async () => {
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      publishGmailOAuthCompletion({
+        integrationId: 'gmail-1',
+        email: 'user@example.com',
+        oauthAttemptId: 'state-1',
+      });
+      await Promise.resolve();
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('gmail:getStatus', {});
+    expect(result.current.gmailStatus).toMatchObject({ connected: true });
+  });
+
+  it('unsubscribes from the application completion store on unmount', async () => {
     const { unmount } = renderHook(() => useIntegrationStatus());
-
     unmount();
 
-    expect(unsubscribe).toHaveBeenCalled();
+    await act(async () => {
+      publishGmailOAuthCompletion({
+        integrationId: 'gmail-1',
+        email: 'user@example.com',
+        oauthAttemptId: 'state-1',
+      });
+      await Promise.resolve();
+    });
+
+    expect(mockInvoke).not.toHaveBeenCalledWith('gmail:getStatus', {});
   });
 });

@@ -202,7 +202,7 @@ export function registerGmailHandlers(
       // ungated path leaves the user connected-but-blocked: the token gate
       // refuses, and the backfill is already sealed so nothing can grandfather
       // them.
-      const refusal = await services.consentGate?.();
+      const refusal = await services.consentGate();
       if (refusal) {
         logger.warn('Gmail OAuth start refused by the consent gate', {
           code: refusal.code,
@@ -238,6 +238,7 @@ export function registerGmailHandlers(
       return {
         success: false,
         error: oauthResult.error || 'Failed to start OAuth flow',
+        ...(oauthResult.code ? { code: oauthResult.code } : {}),
       };
     },
   });
@@ -599,7 +600,11 @@ export function registerGmailHandlers(
   const gmailService = services.gmailService;
   if (gmailService && typeof gmailService.onOAuthCompleted === 'function') {
     gmailService.onOAuthCompleted(
-      (data: { integration_id: string; email: string }) => {
+      (data: {
+        integration_id: string;
+        email: string;
+        oauth_state: string;
+      }) => {
         const mainWindow = getMainWindow();
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('gmail:oauth:completed', data);

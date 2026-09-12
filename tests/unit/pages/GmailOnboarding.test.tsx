@@ -463,6 +463,7 @@ describe('GmailOnboarding', () => {
       });
 
       expect(screen.getByText('Connection Failed')).toBeInTheDocument();
+      expect(screen.getByText('OAuth denied')).toBeInTheDocument();
     });
 
     it('shows error state when OAuth throws', async () => {

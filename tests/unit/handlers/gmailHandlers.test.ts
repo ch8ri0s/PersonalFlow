@@ -9,6 +9,10 @@ import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/h
 import { logger } from '../../../src/utils/logger';
 import { getMainWindow } from '../../../src/electron/windowManager';
 import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../src/services/kg/privacy/consentInterlock';
+import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
@@ -95,9 +99,9 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       kgRelationshipService: null as any,
       activityRegistryService: null,
       db: null,
-      // Story 62.3 — most cases run ungated (pre-62.3 behaviour); the
-      // gmail:startOAuth block below installs a gate explicitly.
-      consentGate: null,
+      // Story 62.3 — the handler contract always has a gate. Focused refusal
+      // cases below replace this allowing default.
+      consentGate: vi.fn().mockResolvedValue(null),
     };
   });
 
@@ -613,6 +617,27 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('OAuth configuration missing');
     });
+
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'preserves a service-level %s refusal after the handler gate allows',
+      async (code) => {
+        mockServices.consentGate = vi.fn().mockResolvedValue(null);
+        mockServices.gmailService!.startOAuthFlow = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Consent changed while OAuth was starting',
+          code,
+        });
+
+        registerGmailHandlers(factory, mockServices);
+        const handler = registeredHandlers.get('gmail:startOAuth').handler;
+
+        await expect(handler({})).resolves.toMatchObject({
+          success: false,
+          error: 'Consent changed while OAuth was starting',
+          code,
+        });
+      }
+    );
 
     // Story 62.3 AC11 — the third enforcement point. Gating the CHANNEL, not
     // each renderer call site, is what stops an ungated connect leaving the

@@ -26,6 +26,7 @@ import IntegrationCard from './IntegrationCard';
 import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
+import { logger } from '../../../utils/logger';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,
@@ -41,7 +42,10 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const [detailService, setDetailService] = useState<IntegrationService | null>(
     null
   );
+  const currentDetailService =
+    services.find((service) => service.id === detailService?.id) ?? null;
   const [detailOpen, setDetailOpen] = useState(false);
+  const [focusConsent, setFocusConsent] = useState(false);
 
   // Disconnect confirmation state
   const [disconnectService, setDisconnectService] =
@@ -88,7 +92,12 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   // failures (AC6).
   const performConnect = async (serviceId: string) => {
     try {
-      await actions.onConnect(serviceId);
+      const outcome = await actions.onConnect(serviceId);
+      try {
+        await actions.onConsentChange?.();
+      } catch (error) {
+        logger.error('Failed to refresh consent after connection', { error });
+      }
 
       // After macContacts connect, check if welcome modal should show
       if (serviceId === 'macContacts') {
@@ -121,12 +130,14 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
           // Best-effort — modal is supplemental
         }
       }
-    } catch {
+      return outcome;
+    } catch (error) {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
         tCompanies('failedToConnect', { service: service?.name || 'service' })
       );
+      throw error;
     }
   };
 
@@ -179,8 +190,12 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
-  const handleViewDetails = (service: IntegrationService) => {
+  const handleViewDetails = (
+    service: IntegrationService,
+    target: 'details' | 'consent' = 'details'
+  ) => {
     setDetailService(service);
+    setFocusConsent(target === 'consent');
     setDetailOpen(true);
   };
 
@@ -250,20 +265,24 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       {/* Integration Detail Dialog (AC4) */}
       <IntegrationDetailDialog
         open={detailOpen}
-        onOpenChange={setDetailOpen}
-        service={detailService}
+        onOpenChange={(open) => {
+          setDetailOpen(open);
+          if (!open) setFocusConsent(false);
+        }}
+        service={currentDetailService}
+        focusConsent={focusConsent}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnectRequest}
         onConsentChange={() => {
           void actions.onConsentChange?.();
         }}
         onTriggerImport={
-          detailService?.id === 'macContacts'
+          currentDetailService?.id === 'macContacts'
             ? handleMacContactsImport
             : undefined
         }
         onResetImports={
-          detailService?.id === 'macContacts'
+          currentDetailService?.id === 'macContacts'
             ? () => setResetOpen(true)
             : undefined
         }

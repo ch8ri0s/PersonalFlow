@@ -52,8 +52,8 @@ export interface GmailHandlerServices {
    *
    * The SAME instance `GmailService` holds: the gate memoises nothing, so
    * sharing it costs nothing and keeps one interlock for both enforcement
-   * points. `null` only where no gate was composed (test harnesses) — the
-   * plugin's `onLoad` always supplies one.
+   * points. Required here as well as by `GmailService` so incomplete handler
+   * composition fails during construction instead of authorizing OAuth.
    */
-  consentGate: GmailConsentGate | null;
+  consentGate: GmailConsentGate;
 }

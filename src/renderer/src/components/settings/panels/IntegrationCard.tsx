@@ -14,6 +14,7 @@ import { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
 import LinkedInExtensionCard from './LinkedInExtensionCard';
+import { CONSENT_UNAVAILABLE_CODE } from '../../../../../services/kg/privacy/consentInterlock';
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
@@ -103,7 +104,10 @@ const ConnectedIntegrationButton: FC<{
   statusLine: string;
   lastSyncLine: string | null;
   consentLine: string | null;
-  onViewDetails: (service: IntegrationService) => void;
+  onViewDetails: (
+    service: IntegrationService,
+    target?: 'details' | 'consent'
+  ) => void;
 }> = ({ service, statusLine, lastSyncLine, consentLine, onViewDetails }) => {
   const { t, tCompanies, tSettings } = useTranslation();
   const { id, name, description, icon: Icon, status } = service;
@@ -160,7 +164,11 @@ const ConnectedIntegrationButton: FC<{
               className="text-sm text-muted-foreground mt-1"
               data-testid={`${id}-consent-blocked-message`}
             >
-              {tSettings('integrations.consentRequiredMessage')}
+              {tSettings(
+                status.consentBlockReason === CONSENT_UNAVAILABLE_CODE
+                  ? 'integrations.consentUnavailableMessage'
+                  : 'integrations.consentRequiredMessage'
+              )}
             </p>
           )}
           {macContactsStatusLine ? (
@@ -216,7 +224,10 @@ const ConnectedIntegrationButton: FC<{
 const IntegrationCard: FC<{
   service: IntegrationService;
   onConnect: (serviceId: string) => void;
-  onViewDetails: (service: IntegrationService) => void;
+  onViewDetails: (
+    service: IntegrationService,
+    target?: 'details' | 'consent'
+  ) => void;
 }> = ({ service, onConnect, onViewDetails }) => {
   const { t, tCompanies, tSettings } = useTranslation();
   const {
@@ -273,7 +284,7 @@ const IntegrationCard: FC<{
             variant="link"
             size="sm"
             className="px-3"
-            onClick={() => onViewDetails(service)}
+            onClick={() => onViewDetails(service, 'consent')}
             aria-label={tSettings('integrations.manageConsentAria', { name })}
             data-testid={`${id}-manage-consent`}
           >

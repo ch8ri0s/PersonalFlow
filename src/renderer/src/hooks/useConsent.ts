@@ -61,9 +61,11 @@ export function useConsent(): UseConsentReturn {
           }))
         );
       } else {
+        setConsents([]);
         setError(result?.error || 'Failed to load consent states');
       }
     } catch (err) {
+      setConsents([]);
       setError(
         err instanceof Error ? err.message : 'Failed to load consent states'
       );

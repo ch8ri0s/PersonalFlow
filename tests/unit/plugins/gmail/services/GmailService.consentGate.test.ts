@@ -17,6 +17,10 @@ import { GmailConnector } from '../../../../../src/plugins/gmail/GmailConnector'
 import type { EntityService } from '../../../../../src/services/kg/EntityService.types';
 import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../../../src/plugins/core/types';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../../../src/services/kg/privacy/consentInterlock';
 
 vi.mock('electron', () => ({
   shell: { openExternal: vi.fn().mockResolvedValue(undefined) },
@@ -166,26 +170,75 @@ describe('GmailService.getValidAccessToken — consent gate', () => {
     expect(oauthDelegate).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps pre-62.3 behaviour when no gate is injected (test-site construction)', async () => {
-    // The fourth argument is optional purely so the three pre-62.3 test sites
-    // keep compiling. Production wiring always supplies a gate.
-    const ungated = new GmailService(
-      { queryEntities: vi.fn() } as unknown as EntityService,
-      {
-        getSetting: vi.fn(),
-        setSetting: vi.fn(),
-      } as unknown as SettingsService,
-      {} as SecureStorage
-    );
-    const oauthDelegate = vi
-      .fn()
-      .mockResolvedValue({ success: true, data: 'live-access-token' });
-    (ungated as any).oauth.getValidAccessToken = oauthDelegate;
+  it('refuses construction when the gate is absent', () => {
+    expect(
+      () =>
+        new GmailService(
+          { queryEntities: vi.fn() } as unknown as EntityService,
+          {
+            getSetting: vi.fn(),
+            setSetting: vi.fn(),
+          } as unknown as SettingsService,
+          {} as SecureStorage,
+          undefined as never
+        )
+    ).toThrow('GmailConsentGate is required');
+  });
+});
 
-    await expect(ungated.getValidAccessToken(INTEGRATION_ID)).resolves.toEqual({
-      success: true,
-      data: 'live-access-token',
+describe('GmailService.startOAuthFlow — consent gate', () => {
+  it('refuses the generic connector path before OAuth starts', async () => {
+    const { service } = buildService({
+      getConsent: consentIs(ABSENT),
+      getSetting: sealed(),
     });
+    const oauthStart = vi.fn();
+    (service as any).oauth.startOAuthFlow = oauthStart;
+
+    await expect(service.startOAuthFlow()).resolves.toMatchObject({
+      success: false,
+      code: CONSENT_REQUIRED_CODE,
+    });
+    expect(oauthStart).not.toHaveBeenCalled();
+  });
+
+  it('preserves CONSENT_UNAVAILABLE when the consent store cannot be read', async () => {
+    const { service } = buildService({
+      getConsent: vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Consent store unavailable',
+      }),
+      getSetting: sealed(),
+    });
+    const oauthStart = vi.fn();
+    (service as any).oauth.startOAuthFlow = oauthStart;
+
+    await expect(service.startOAuthFlow()).resolves.toMatchObject({
+      success: false,
+      code: CONSENT_UNAVAILABLE_CODE,
+    });
+    expect(oauthStart).not.toHaveBeenCalled();
+  });
+
+  it('starts OAuth when consent is granted', async () => {
+    const { service } = buildService({
+      getConsent: consentIs(GRANTED),
+      getSetting: sealed(),
+    });
+    const oauthStart = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        auth_url: 'https://accounts.google.test',
+        state: 'state-1',
+        integration_id: INTEGRATION_ID,
+      },
+    });
+    (service as any).oauth.startOAuthFlow = oauthStart;
+
+    await expect(service.startOAuthFlow()).resolves.toMatchObject({
+      success: true,
+    });
+    expect(oauthStart).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -221,6 +274,7 @@ describe('GmailService — AC8: neither input is cached', () => {
     const getSetting = vi
       .fn()
       .mockResolvedValueOnce({ success: true, data: null })
+      .mockResolvedValueOnce({ success: true, data: null })
       .mockResolvedValueOnce({ success: true, data: true });
     const { service, oauthDelegate } = buildService({
       getConsent: consentIs(ABSENT),
@@ -234,7 +288,7 @@ describe('GmailService — AC8: neither input is cached', () => {
 
     expect(second.code).toBe('CONSENT_REQUIRED');
     expect(oauthDelegate).toHaveBeenCalledTimes(1);
-    expect(getSetting).toHaveBeenCalledTimes(2);
+    expect(getSetting).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -252,10 +306,10 @@ describe('AC7 — the in-class bypasses are closed', () => {
 
     const result = await service.getMessages(INTEGRATION_ID);
 
-    // The code is discarded here by the pre-existing `throw new Error(...)` —
-    // re-plumbing that is FR36 / Story 62.6. What matters now is that the
-    // refusal happened and no request left the process.
+    // Story 62.6 preserves the refusal code through the method's catch/result
+    // conversion while still proving that no request left the process.
     expect(result.success).toBe(false);
+    expect(result.code).toBe(CONSENT_REQUIRED_CODE);
     expect(oauthDelegate).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
   });
@@ -269,6 +323,7 @@ describe('AC7 — the in-class bypasses are closed', () => {
     const result = await service.getContacts(INTEGRATION_ID);
 
     expect(result.success).toBe(false);
+    expect(result.code).toBe(CONSENT_REQUIRED_CODE);
     expect(oauthDelegate).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
   });

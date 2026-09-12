@@ -14,12 +14,20 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from '@testing-library/react';
 import { useConsentGatedConnect } from '../../../../src/renderer/src/hooks/privacy/useConsentGatedConnect';
 import {
   consumePendingConsentGrant,
+  consumePendingOAuthConsentGrant,
   resetPendingConsentGrants,
 } from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+import { logger } from '../../../../src/renderer/src/utils/logger';
 
 const hasConsent = vi.fn();
 const declineConsent = vi.fn();
@@ -78,6 +86,7 @@ vi.mock(
 
 const connect = vi.fn(async (serviceId: string) => {
   callOrder.push(`connect:${serviceId}`);
+  return { oauthAttemptId: 'oauth-state-1' };
 });
 
 function Harness({
@@ -85,7 +94,7 @@ function Harness({
   action = connect,
 }: {
   serviceId?: string;
-  action?: (serviceId: string) => Promise<void>;
+  action?: (serviceId: string) => Promise<void | { oauthAttemptId?: string }>;
 }) {
   const { requestConnect, consentDialog, isDialogOpen } =
     useConsentGatedConnect();
@@ -140,6 +149,46 @@ describe('useConsentGatedConnect', () => {
       );
       expect(hasConsent).toHaveBeenCalledTimes(2);
       expect(connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('coalesces rapid granted Connect clicks into one action', async () => {
+      render(<Harness />);
+
+      fireEvent.click(screen.getByTestId('connect-button'));
+      fireEvent.click(screen.getByTestId('connect-button'));
+
+      await waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
+      expect(hasConsent).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the latest integration when consent reads resolve out of order', async () => {
+      let resolveFirst!: (value: { success: true; data: false }) => void;
+      hasConsent
+        .mockReturnValueOnce(
+          new Promise<{ success: true; data: false }>((resolve) => {
+            resolveFirst = resolve;
+          })
+        )
+        .mockResolvedValueOnce(consentReply(false));
+      const { rerender } = render(<Harness serviceId="gmail" />);
+
+      fireEvent.click(screen.getByTestId('connect-button'));
+      rerender(<Harness serviceId="macContacts" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+          'data-integration-type',
+          'mac_contacts'
+        )
+      );
+
+      await act(async () => {
+        resolveFirst({ success: true, data: false });
+      });
+      expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'mac_contacts'
+      );
     });
 
     it('discloses when the consent record is absent', async () => {
@@ -298,6 +347,27 @@ describe('useConsentGatedConnect', () => {
       await waitFor(() => expect(failingConnect).toHaveBeenCalled());
       expect(consumePendingConsentGrant('gmail')).toBe(false);
     });
+
+    it('does not connect after the gate unmounts during the grant', async () => {
+      let resolveGrant!: () => void;
+      grantConsent.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveGrant = resolve;
+        })
+      );
+      const { unmount } = render(<Harness />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      unmount();
+      await act(async () => resolveGrant());
+
+      expect(connect).not.toHaveBeenCalled();
+      expect(consumePendingConsentGrant('gmail')).toBe(false);
+    });
   });
 
   describe('AC7 — Decline', () => {
@@ -326,7 +396,10 @@ describe('useConsentGatedConnect', () => {
     });
 
     it('still closes the dialog when the decline write fails', async () => {
-      declineConsent.mockRejectedValue(new Error('channel missing'));
+      declineConsent.mockResolvedValue({
+        success: false,
+        error: 'audit unavailable',
+      });
       render(<Harness />);
       fireEvent.click(screen.getByTestId('connect-button'));
       await waitFor(() =>
@@ -339,6 +412,10 @@ describe('useConsentGatedConnect', () => {
         expect(screen.queryByTestId('consent-dialog')).toBeNull()
       );
       expect(connect).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to record consent decline',
+        expect.objectContaining({ error: 'audit unavailable' })
+      );
     });
   });
 
@@ -354,9 +431,13 @@ describe('useConsentGatedConnect', () => {
       fireEvent.click(screen.getByTestId('dialog-allow'));
       await waitFor(() => expect(connect).toHaveBeenCalled());
 
-      expect(consumePendingConsentGrant('gmail')).toBe(true);
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        true
+      );
       // Consumed: a later reauth on the same channel must not re-confirm.
-      expect(consumePendingConsentGrant('gmail')).toBe(false);
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        false
+      );
     });
 
     it('AC8: an already-granted connect sets no marker, so reauth stays silent', async () => {
@@ -390,7 +471,7 @@ describe('useConsentGatedConnect', () => {
       expect(grantConsent).toHaveBeenCalledTimes(1);
     });
 
-    it('AC9: the marker does not survive the gate unmounting', async () => {
+    it('AC9: the OAuth-attempt marker survives route unmounting', async () => {
       hasConsent.mockResolvedValue(consentReply(false));
       const { unmount } = render(<Harness />);
       fireEvent.click(screen.getByTestId('connect-button'));
@@ -403,7 +484,9 @@ describe('useConsentGatedConnect', () => {
 
       unmount();
 
-      expect(consumePendingConsentGrant('gmail')).toBe(false);
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        true
+      );
     });
   });
 });

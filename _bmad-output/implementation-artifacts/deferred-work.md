@@ -631,3 +631,22 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: GmailScanService background catch may still drop ConsentGatedError.code from scan progress payload.
   evidence: Blind Hunter 62.6.
   status: open
+
+## Deferred from: code review of spec-62-6-understand-why-an-integration-stopped (2026-09-10)
+
+- Seal creation and failure-count reset are not recoverably atomic: if sealing succeeds and resetting the count fails, later launches return before retrying the reset, so the Diagnostics warning can remain permanently visible. This behavior predates the reviewed Story 62.6 diff.
+
+## Deferred from: code review of epic-62-consent-on-activation (2026-09-10)
+
+- Unknown JSON property filters still widen queries by being silently dropped (`src/services/kg/query/EntityQueryBuilder.ts:274`). This is the pre-existing systemic behavior behind issue #788 and other over-broad queries.
+- Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail.
+- Bulk consent reads still return partial success when one integration read fails (`src/services/kg/privacy/ConsentService.ts:409`), so consumers cannot distinguish missing state from an unavailable store.
+- Malformed audit metadata still defaults to a fabricated `grant` action (`src/services/kg/privacy/ConsentService.ts:449`) instead of validating or marking the row as corrupt.
+
+## Deferred from: code review of spec-62-3-gmail-data-access-requires-consent (2026-09-11)
+
+- Re-check consent before an OAuth callback exchanges and stores tokens after consent was withdrawn (`src/plugins/gmail/services/GmailService.ts:112`). This is the already-open `gmail:completeOAuth` enforcement gap recorded above; the re-review independently reproduced it.
+
+## Deferred from: code review of spec-62-3-gmail-data-access-requires-consent (2026-09-11, third pass)
+
+- Gate both OAuth callback completion and direct token refresh after consent withdrawal (`src/plugins/gmail/services/GmailService.ts:112`, `:139`). These are the already-open `gmail:completeOAuth` / `refreshTokens` enforcement gaps; the third pass independently reproduced both.

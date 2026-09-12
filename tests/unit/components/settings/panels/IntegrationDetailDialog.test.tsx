@@ -358,6 +358,19 @@ describe('IntegrationDetailDialog', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('focuses the consent row when opened from Manage consent', async () => {
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={connectedGmail}
+          focusConsent
+        />
+      );
+
+      const target = screen.getByTestId('integration-consent-focus-target');
+      await waitFor(() => expect(target).toHaveFocus());
+    });
+
     it('displays Review and allow for a revoked consent fixture', () => {
       mockConsents.mockReturnValue({
         consents: [

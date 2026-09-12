@@ -271,7 +271,7 @@ Recorded honestly, since this is the epic's final story:
 2. **The Apple upload path is ungated.** `AppleSyncConnector.upload` / `deleteRemote` carry neither consent nor `writeBackEnabled` checks, so with write-back **off** a real Apple write remains reachable. FR32's promise is true of the write-back queue and false of the system.
 3. **`macContacts:getStatus` leaks contact data with no gate.** It reaches `bridge.list()` and returns `contactCount` plus the **first three real contact names**, with no consent gate and — unlike `viewContacts` — no dev fence. It ships today.
 4. **The backfill grants read consent from a write toggle.** `consent-backfill.ts:164-168` treats `writeBackEnabled === true` as evidence of `mac_contacts` read consent.
-5. **`source: 'grandfathered'` is accepted over IPC**, and `writeGrant`'s short-circuit is `if (existing && …)`, so on a fresh store a lying renderer can mint `granted: true` plus a `grandfather` audit entry. NFR2 hole.
+5. ~~**`source: 'grandfathered'` is accepted over IPC.**~~ **Resolved by the 2026-09-10 Epic 62 foundation review:** the channel schema no longer accepts `source`, and the main-process handler always derives `user_granted`; only the in-process backfill can request `grandfathered`.
 6. **`ConflictDetectionService` reads and writes Contacts with neither gate** (main-process-reachable only today).
 
 ---

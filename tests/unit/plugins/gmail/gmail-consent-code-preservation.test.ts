@@ -19,100 +19,125 @@ import {
   ConsentGatedError,
 } from '../../../../src/services/kg/privacy/consentInterlock';
 import { resolveGmailAccessTokenOrThrow } from '../../../../src/plugins/gmail/services/resolveGmailAccessToken';
-import { GmailHeaderEnvelopeStream } from '../../../../src/plugins/gmail/GmailHeaderEnvelopeStream';
-
-const SITES = [
-  'gmail/index.ts emitHeaders getAccessToken',
-  'GmailScanService.requireAccessToken',
-  'GmailScanAdapter.requireAccessToken',
-  'gmailDataHandlers getRecentEmails',
-  'gmailDataHandlers getUpcomingEvents',
-  'GmailService.getMessages',
-  'GmailService.getContacts',
-] as const;
+import { GmailPlugin } from '../../../../src/plugins/gmail';
+import { GmailScanService } from '../../../../src/plugins/gmail/services/GmailScanService';
+import { GmailScanAdapter } from '../../../../src/plugins/gmail/scanning/GmailScanAdapter';
+import { GmailService } from '../../../../src/plugins/gmail/services/GmailService';
+import { registerGmailDataHandlers } from '../../../../src/plugins/gmail/handlers/gmailDataHandlers';
 
 describe('Story 62.6 AC6 — seven-site consent code preservation', () => {
-  it('enumerates all seven call sites by name', () => {
-    expect(SITES).toHaveLength(7);
-    expect(SITES).toEqual([
-      'gmail/index.ts emitHeaders getAccessToken',
-      'GmailScanService.requireAccessToken',
-      'GmailScanAdapter.requireAccessToken',
-      'gmailDataHandlers getRecentEmails',
-      'gmailDataHandlers getUpcomingEvents',
-      'GmailService.getMessages',
-      'GmailService.getContacts',
-    ]);
-  });
+  it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+    'gmail/index.ts emitHeaders preserves %s through the production caller',
+    async (code) => {
+      const plugin = new GmailPlugin();
+      Object.assign(plugin, {
+        _gmailService: {
+          getConnectedIntegrationId: vi.fn().mockResolvedValue('gmail-1'),
+          getValidAccessToken: vi.fn().mockResolvedValue({
+            success: false,
+            error: 'refused',
+            code,
+          }),
+        },
+      });
 
-  it('Shape A — header stream refuses with ConsentGatedError, not silent null', async () => {
-    // Mirrors gmail/index.ts: return { refused, code } instead of null
-    const stream = new GmailHeaderEnvelopeStream({
-      getAccessToken: async () => ({
-        refused: true,
-        code: CONSENT_REQUIRED_CODE,
-      }),
-      fetchMessageList: vi.fn(),
-      fetchBatchMetadata: vi.fn(),
-    });
-    await expect(async () => {
-      for await (const _ of stream.iterate()) {
-        /* drain */
-      }
-    }).rejects.toMatchObject({
-      name: 'ConsentGatedError',
-      code: CONSENT_REQUIRED_CODE,
-    });
+      await expect(async () => {
+        for await (const _ of plugin.emitHeaders()) {
+          /* drain */
+        }
+      }).rejects.toMatchObject({
+        name: 'ConsentGatedError',
+        code,
+      });
+    }
+  );
 
-    const unavailable = new GmailHeaderEnvelopeStream({
-      getAccessToken: async () => ({
-        refused: true,
-        code: CONSENT_UNAVAILABLE_CODE,
-      }),
-      fetchMessageList: vi.fn(),
-      fetchBatchMetadata: vi.fn(),
-    });
-    await expect(async () => {
-      for await (const _ of unavailable.iterate()) {
-        /* drain */
-      }
-    }).rejects.toMatchObject({
-      code: CONSENT_UNAVAILABLE_CODE,
-    });
-
-    // Generic not-connected remains silent empty
-    const disconnected = new GmailHeaderEnvelopeStream({
-      getAccessToken: async () => null,
-      fetchMessageList: vi.fn(),
-      fetchBatchMetadata: vi.fn(),
+  it('gmail/index.ts emitHeaders keeps generic disconnection silent', async () => {
+    const plugin = new GmailPlugin();
+    Object.assign(plugin, {
+      _gmailService: {
+        getConnectedIntegrationId: vi.fn().mockResolvedValue(null),
+      },
     });
     const out: unknown[] = [];
-    for await (const x of disconnected.iterate()) out.push(x);
+    for await (const item of plugin.emitHeaders()) out.push(item);
     expect(out).toEqual([]);
   });
 
-  it('Shape B — requireAccessToken / getMessages/getContacts throw ConsentGatedError with code', () => {
-    // Shared by GmailScanService, GmailScanAdapter, GmailService getMessages/getContacts
-    for (const code of [CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE]) {
-      expect(() =>
-        resolveGmailAccessTokenOrThrow({
-          success: false,
-          error: 'refused',
-          code,
-        })
-      ).toThrow(ConsentGatedError);
-      try {
-        resolveGmailAccessTokenOrThrow({
-          success: false,
-          error: 'refused',
-          code,
-        });
-      } catch (err) {
-        expect(err).toBeInstanceOf(ConsentGatedError);
-        expect((err as ConsentGatedError).code).toBe(code);
-      }
-    }
+  it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+    'the other six production callers preserve %s',
+    async (code) => {
+      const tokenRefusal = {
+        success: false as const,
+        error: 'refused',
+        code,
+      };
+      const gmailService = {
+        getValidAccessToken: vi.fn().mockResolvedValue(tokenRefusal),
+      };
 
+      // Sites 2 and 3: each production requireAccessToken boundary throws the
+      // coded error consumed by its scan/orchestration layer.
+      const scanService = Object.create(GmailScanService.prototype);
+      Object.assign(scanService, { gmailService });
+      await expect(
+        (scanService as any).requireAccessToken('gmail-1')
+      ).rejects.toMatchObject({ name: 'ConsentGatedError', code });
+
+      const scanAdapter = Object.create(GmailScanAdapter.prototype);
+      Object.assign(scanAdapter, {
+        gmailService,
+        integrationId: 'gmail-1',
+      });
+      await expect(
+        (scanAdapter as any).requireAccessToken()
+      ).rejects.toMatchObject({ name: 'ConsentGatedError', code });
+
+      // Sites 4 and 5: execute both registered production handlers.
+      const handlers = new Map<string, any>();
+      registerGmailDataHandlers(
+        {
+          register: (config: { channel: string }) => {
+            handlers.set(config.channel, config);
+          },
+        } as any,
+        {
+          gmailService,
+          kgEntityService: {
+            queryEntities: vi.fn().mockResolvedValue({
+              success: true,
+              data: { entities: [{ id: 'gmail-1' }] },
+            }),
+          },
+        } as any
+      );
+      for (const channel of [
+        'gmail:getRecentEmails',
+        'gmail:getUpcomingEvents',
+      ]) {
+        await expect(
+          handlers.get(channel).handler({ limit: 5 })
+        ).resolves.toMatchObject({ success: false, code });
+      }
+
+      // Sites 6 and 7: execute both GmailService data methods through their
+      // production catch/ServiceResult conversion.
+      const service = Object.create(GmailService.prototype);
+      Object.assign(service, {
+        getValidAccessToken: vi.fn().mockResolvedValue(tokenRefusal),
+      });
+      await expect(service.getMessages('gmail-1')).resolves.toMatchObject({
+        success: false,
+        code,
+      });
+      await expect(service.getContacts('gmail-1')).resolves.toMatchObject({
+        success: false,
+        code,
+      });
+    }
+  );
+
+  it('keeps generic token failures distinct from consent refusals', () => {
     expect(() =>
       resolveGmailAccessTokenOrThrow({
         success: false,
@@ -125,47 +150,5 @@ describe('Story 62.6 AC6 — seven-site consent code preservation', () => {
         error: 'Failed to get access token for Gmail API',
       })
     ).not.toThrow(ConsentGatedError);
-  });
-
-  it('Shape C — gmailDataHandlers pass tokenResult.code onto ServiceResult', () => {
-    // Mirrors the two handlers' failure branches
-    const passThrough = (tokenResult: {
-      success: false;
-      error?: string;
-      code?: string;
-    }) => ({
-      success: false as const,
-      error: tokenResult.error ?? 'Failed to get access token',
-      ...(tokenResult.code ? { code: tokenResult.code } : {}),
-    });
-
-    expect(
-      passThrough({
-        success: false,
-        error: 'refused',
-        code: CONSENT_REQUIRED_CODE,
-      })
-    ).toEqual({
-      success: false,
-      error: 'refused',
-      code: CONSENT_REQUIRED_CODE,
-    });
-    expect(
-      passThrough({
-        success: false,
-        error: 'refused',
-        code: CONSENT_UNAVAILABLE_CODE,
-      })
-    ).toEqual({
-      success: false,
-      error: 'refused',
-      code: CONSENT_UNAVAILABLE_CODE,
-    });
-    expect(
-      passThrough({ success: false, error: 'Failed to get access token' })
-    ).toEqual({
-      success: false,
-      error: 'Failed to get access token',
-    });
   });
 });

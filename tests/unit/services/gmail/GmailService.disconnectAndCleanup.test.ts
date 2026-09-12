@@ -58,7 +58,8 @@ function buildGmailService() {
     service: new GmailService(
       mockEntityService,
       mockSettingsService,
-      mockSecureStorage
+      mockSecureStorage,
+      async () => null
     ),
     mockEntityService,
     mockSecureStorage,

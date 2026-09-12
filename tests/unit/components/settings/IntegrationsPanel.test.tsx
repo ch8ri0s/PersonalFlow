@@ -7,6 +7,10 @@ import {
   IntegrationActions,
 } from '../../../../src/renderer/src/components/settings/types';
 import { Mail } from 'lucide-react';
+import {
+  consumePendingOAuthConsentGrant,
+  resetPendingConsentGrants,
+} from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
 
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
@@ -79,9 +83,19 @@ vi.mock('../../../../src/renderer/src/utils/dateFormatters', () => ({
 vi.mock(
   '../../../../src/renderer/src/components/settings/panels/IntegrationDetailDialog',
   () => ({
-    default: ({ open, onOpenChange, service, onRefresh, onDisconnect }: any) =>
+    default: ({
+      open,
+      onOpenChange,
+      service,
+      onRefresh,
+      onDisconnect,
+      focusConsent,
+    }: any) =>
       open && service ? (
-        <div data-testid="integration-detail-dialog">
+        <div
+          data-testid="integration-detail-dialog"
+          data-focus-consent={String(focusConsent === true)}
+        >
           <div data-testid="detail-service-name">{service.name}</div>
           <button
             data-testid="integration-detail-refresh-button"
@@ -317,6 +331,7 @@ describe('IntegrationsPanel', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPendingConsentGrants();
     stubConsent(true);
   });
 
@@ -503,6 +518,30 @@ describe('IntegrationsPanel', () => {
       expect(
         screen.getByTestId('integration-detail-dialog')
       ).toBeInTheDocument();
+    });
+
+    it('targets the consent row when Manage consent is clicked', () => {
+      const blockedService: IntegrationService = {
+        ...connectedGmailService,
+        status: {
+          ...connectedGmailService.status,
+          consentBlocked: true,
+        },
+      };
+      render(
+        <IntegrationsPanel
+          services={[blockedService]}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('gmail-manage-consent'));
+
+      expect(screen.getByTestId('integration-detail-dialog')).toHaveAttribute(
+        'data-focus-consent',
+        'true'
+      );
     });
 
     it('should call onDisconnect via detail dialog disconnect button', async () => {
@@ -1028,6 +1067,9 @@ describe('IntegrationsPanel', () => {
     });
 
     it('connects after the grant is recorded on Allow', async () => {
+      mockActions.onConnect.mockResolvedValue({
+        oauthAttemptId: 'settings-oauth-state',
+      });
       (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
         (channel: string) => {
           if (channel === 'kg:privacy:hasConsent') {
@@ -1063,6 +1105,9 @@ describe('IntegrationsPanel', () => {
         'kg:privacy:grantConsent',
         expect.objectContaining({ integration_type: 'gmail' })
       );
+      expect(
+        consumePendingOAuthConsentGrant('gmail', 'settings-oauth-state')
+      ).toBe(true);
     });
 
     it('records a decline and connects nothing on Cancel', async () => {

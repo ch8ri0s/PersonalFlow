@@ -56,29 +56,28 @@ export interface GmailDisconnectSuggestionRepoLike {
 export class GmailService {
   private readonly entityService: EntityService;
   private readonly oauth: GmailOAuthService;
-  private readonly consentGate: GmailConsentGate | null;
+  private readonly consentGate: GmailConsentGate;
 
   /**
    * @param consentGate Story 62.3 — the `gmail` consent gate consulted before
-   *   any token is handed out. OPTIONAL only so the pre-62.3 test sites that
-   *   construct a bare service keep compiling; absent gate = pre-62.3
-   *   behaviour. Production wiring (`GmailPlugin.onLoad`) always passes one —
-   *   `PluginContext.consentService` is non-nullable, so there is no legitimate
-   *   path to an ungated service.
+   *   OAuth starts and before any token is handed out. Required so alternate
+   *   composition roots cannot silently construct an ungated service.
    */
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
     secureStorage: SecureStorage,
-    consentGate?: GmailConsentGate | null
+    consentGate: GmailConsentGate
   ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailService');
     if (!settingsService)
       throw new Error('SettingsService is required for GmailService');
+    if (!consentGate)
+      throw new Error('GmailConsentGate is required for GmailService');
 
     this.entityService = entityService;
-    this.consentGate = consentGate ?? null;
+    this.consentGate = consentGate;
     this.oauth = new GmailOAuthService(
       entityService,
       settingsService,
@@ -88,7 +87,7 @@ export class GmailService {
 
   // ---- OAuth surface (delegated to GmailOAuthService) ----
 
-  startOAuthFlow(credentials?: {
+  async startOAuthFlow(credentials?: {
     client_id?: string;
     client_secret?: string;
     redirect_uri?: string;
@@ -99,6 +98,14 @@ export class GmailService {
       integration_id: string;
     }>
   > {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail OAuth start refused by the consent gate', {
+        code: refusal.code,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.startOAuthFlow(credentials);
   }
 
@@ -120,7 +127,11 @@ export class GmailService {
    * refresh its status once the main-process token exchange finishes.
    */
   onOAuthCompleted(
-    listener: (data: { integration_id: string; email: string }) => void
+    listener: (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
   ): () => void {
     return this.oauth.onOAuthCompleted(listener);
   }
@@ -152,7 +163,7 @@ export class GmailService {
   async getValidAccessToken(
     integration_id: string
   ): Promise<ServiceResult<string>> {
-    const refusal = await this.consentGate?.();
+    const refusal = await this.consentGate();
     if (refusal) {
       logger.warn('Gmail access token refused by the consent gate', {
         code: refusal.code,

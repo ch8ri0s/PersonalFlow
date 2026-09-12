@@ -19,6 +19,11 @@ import type {
 } from '../GmailScanService.types';
 import type { DiscoveredContact } from './types';
 import type { ActivityRegistryService } from '../../orchestration/ActivityRegistryService';
+import {
+  ConsentGatedError,
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../privacy/consentInterlock';
 
 /** Minimal skip-cache interface the orchestrator depends on.
  *  Dependencies are injected via the cache's constructor — build() takes no args. */
@@ -49,18 +54,18 @@ const DEFAULT_MULTIPLIER = 2;
 const DEFAULT_MAX_BACKOFF_MS = 60000;
 
 export class DataSourceScanOrchestrator {
-  private adapter: DataSourceScanAdapter;
+  private readonly adapter: DataSourceScanAdapter;
   private scanProgress: ScanProgress | null = null;
   private cancelled = false;
   private scanLock = false;
-  private discoveredContacts = new Map<string, DiscoveredContact>();
+  private readonly discoveredContacts = new Map<string, DiscoveredContact>();
   private progressCallback: ScanProgressCallback | null = null;
   private userEmail: string | null = null;
-  private skipCache: IScanSkipCache | null;
-  private maxRetries: number;
-  private initialBackoffMs: number;
-  private backoffMultiplier: number;
-  private maxBackoffMs: number;
+  private readonly skipCache: IScanSkipCache | null;
+  private readonly maxRetries: number;
+  private readonly initialBackoffMs: number;
+  private readonly backoffMultiplier: number;
+  private readonly maxBackoffMs: number;
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
 
@@ -140,7 +145,7 @@ export class DataSourceScanOrchestrator {
   }
 
   async cancelScan(): Promise<ServiceResult<void>> {
-    if (!this.scanProgress || this.scanProgress.status !== 'scanning') {
+    if (this.scanProgress?.status !== 'scanning') {
       return { success: false, error: 'No scan is currently in progress' };
     }
 
@@ -358,6 +363,8 @@ export class DataSourceScanOrchestrator {
       }
 
       case 'fatal':
+      case CONSENT_REQUIRED_CODE:
+      case CONSENT_UNAVAILABLE_CODE:
       default:
         return false;
     }
@@ -399,6 +406,8 @@ export class DataSourceScanOrchestrator {
       this.scanProgress.status = 'error';
       this.scanProgress.error_message =
         error instanceof Error ? error.message : 'Scan failed';
+      this.scanProgress.error_code =
+        error instanceof ConsentGatedError ? error.code : undefined;
       this.emitProgress();
     }
 

@@ -64,6 +64,7 @@ import {
   DUPLICATE_CONSENT_MARKER,
 } from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
 import { createGmailConsentGate } from '../../../src/plugins/gmail/services/gmailConsentGate';
 import { logger } from '../../../src/utils/logger';
 import { MockPlatformChecker } from '../../../src/utils/PlatformChecker';
@@ -1000,11 +1001,13 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       const consent = await makeConsentService().getConsent('gmail');
 
-      expect(consent.data).toMatchObject({
+      expect(consent.data).toEqual({
         integration_type: 'gmail',
         granted: true,
         scopes: ['read_emails'],
+        granted_at: expect.any(String),
         revoked_at: null,
+        source: 'user_granted',
       });
       expect(
         warn.mock.calls.filter((call) =>
@@ -1149,9 +1152,6 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     it('AC10 Gmail: revoke refuses getValidAccessToken; re-grant resumes without OAuth', async () => {
       await seal();
       const consentService = makeConsentService();
-      // Same gate GmailService.getValidAccessToken consults (wiring covered in
-      // GmailService.consentGate.test.ts). Constructing GmailService here would
-      // pull Electron's OAuthRedirectHandler into node-db-isolated.
       const gate = createGmailConsentGate({
         consentService,
         settingsService: settingsService as any,
@@ -1159,28 +1159,28 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       const oauthGetValidAccessToken = vi
         .fn()
         .mockResolvedValue({ success: true, data: 'access-token' });
-
-      /** Byte-mirror of GmailService.getValidAccessToken's gate-then-oauth body. */
-      async function getValidAccessToken(integration_id: string) {
-        const refusal = await gate();
-        if (refusal) {
-          return {
-            success: false as const,
-            error: refusal.error,
-            code: refusal.code,
-          };
-        }
-        return oauthGetValidAccessToken(integration_id);
-      }
+      // Exercise the real service method without constructing its Electron
+      // OAuth redirect infrastructure in the node-db-isolated environment.
+      const gmailService = Object.create(
+        GmailService.prototype
+      ) as GmailService;
+      Object.assign(gmailService, {
+        consentGate: gate,
+        oauth: { getValidAccessToken: oauthGetValidAccessToken },
+      });
 
       await consentService.grantConsent('gmail', ['read_emails']);
-      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
         success: true,
         data: 'access-token',
       });
 
       await consentService.revokeConsent('gmail');
-      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
         success: false,
         code: 'CONSENT_REQUIRED',
       });
@@ -1188,7 +1188,9 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(1);
 
       await consentService.grantConsent('gmail', ['read_emails']);
-      await expect(getValidAccessToken('int-1')).resolves.toMatchObject({
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
         success: true,
         data: 'access-token',
       });

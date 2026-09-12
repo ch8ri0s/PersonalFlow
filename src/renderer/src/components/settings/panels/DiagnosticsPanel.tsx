@@ -16,7 +16,7 @@
  * - `data` with a zero-capture window → reported, but nothing captured yet.
  */
 
-import React, { FC, useEffect, useState } from 'react';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
@@ -254,31 +254,45 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
   const { tSettings } = useTranslation();
   const { data, loading, error, refresh } = useCaptureDiagnostics();
   const [backfillFailures, setBackfillFailures] = useState(0);
+  const [backfillReadError, setBackfillReadError] = useState(false);
+  const backfillRequestRef = useRef(0);
+
+  const loadBackfillFailures = useCallback(async () => {
+    const requestId = ++backfillRequestRef.current;
+    try {
+      const result = await settingsClient.get({
+        key: CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+      });
+      if (requestId !== backfillRequestRef.current) return;
+      if (!result.success) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      const raw = result.data;
+      const count =
+        typeof raw === 'number' && Number.isInteger(raw) && raw >= 0
+          ? raw
+          : typeof raw === 'string' && /^\d+$/.test(raw)
+            ? Number(raw)
+            : null;
+      if (count === null || !Number.isSafeInteger(count)) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      setBackfillFailures(count);
+      setBackfillReadError(false);
+    } catch {
+      if (requestId === backfillRequestRef.current) {
+        setBackfillReadError(true);
+      }
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const result = await settingsClient.get({
-          key: CONSENT_BACKFILL_FAILURE_COUNT_KEY,
-        });
-        if (cancelled) return;
-        const raw = result.success ? result.data : 0;
-        const count =
-          typeof raw === 'number'
-            ? raw
-            : typeof raw === 'string'
-              ? Number.parseInt(raw, 10)
-              : 0;
-        setBackfillFailures(Number.isFinite(count) ? count : 0);
-      } catch {
-        if (!cancelled) setBackfillFailures(0);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [data]);
+    void loadBackfillFailures();
+  }, [loadBackfillFailures]);
 
   const showBackfillWarning =
     backfillFailures >= CONSENT_BACKFILL_FAILURE_THRESHOLD;
@@ -314,7 +328,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           variant="outline"
           size="sm"
           onClick={() => {
-            void refresh();
+            void Promise.all([refresh(), loadBackfillFailures()]);
           }}
           disabled={loading}
           aria-label={tSettings('diagnostics.refresh')}
@@ -338,6 +352,21 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
             {tSettings('diagnostics.consentBackfill.description', {
               count: backfillFailures,
             })}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {backfillReadError && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-unavailable"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.unavailableTitle')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.unavailableDescription')}
           </AlertDescription>
         </Alert>
       )}

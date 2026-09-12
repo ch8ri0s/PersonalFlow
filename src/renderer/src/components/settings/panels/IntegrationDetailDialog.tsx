@@ -10,7 +10,7 @@
  * - Apple Contacts import & sync panel (Story 9-1)
  */
 
-import React, { FC, useState, useEffect, useCallback } from 'react';
+import React, { FC, useState, useEffect, useCallback, useRef } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -62,6 +62,8 @@ export interface IntegrationDetailDialogProps {
   onResetImports?: () => void;
   /** Story 62.6 AC3 — re-poll integration statuses after consent grant/revoke. */
   onConsentChange?: () => void;
+  /** Focus the governing consent control when opened from its card affordance. */
+  focusConsent?: boolean;
 }
 
 const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
@@ -72,6 +74,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   onDisconnect,
   onResetImports,
   onConsentChange,
+  focusConsent = false,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
@@ -83,6 +86,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
       ? lookupIntegrationType(service.id)
       : undefined;
   const { manifest } = useIntegrationManifest(integrationType);
+  const consentFocusRef = useRef<HTMLDivElement>(null);
 
   const fetchSyncHistory = useCallback(async () => {
     if (!service?.id || !open) return;
@@ -102,6 +106,12 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   useEffect(() => {
     fetchSyncHistory();
   }, [fetchSyncHistory]);
+
+  useEffect(() => {
+    if (open && focusConsent && consentIntegrationType) {
+      consentFocusRef.current?.focus();
+    }
+  }, [open, focusConsent, consentIntegrationType]);
 
   if (!service) return null;
 
@@ -193,10 +203,16 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
               </div>
             </dl>
             {consentIntegrationType && (
-              <IntegrationConsentRow
-                integrationType={consentIntegrationType}
-                onConsentChange={onConsentChange}
-              />
+              <div
+                ref={consentFocusRef}
+                tabIndex={-1}
+                data-testid="integration-consent-focus-target"
+              >
+                <IntegrationConsentRow
+                  integrationType={consentIntegrationType}
+                  onConsentChange={onConsentChange}
+                />
+              </div>
             )}
           </div>
 

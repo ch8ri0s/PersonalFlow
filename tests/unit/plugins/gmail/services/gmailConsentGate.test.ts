@@ -83,14 +83,10 @@ describe('createGmailConsentGate — allow / refuse routing', () => {
     expect(getSetting).toHaveBeenCalledWith(CONSENT_BACKFILL_SEAL_KEY);
   });
 
-  it('treats a non-true seal payload as unsealed, exactly as the backfill does', async () => {
-    // `getSetting` is NOT a discriminated union — a failed read, a null, or a
-    // truthy-but-not-`true` value all mean "not sealed".
+  it('allows only successful null/false seal payloads to mean unsealed', async () => {
     for (const payload of [
-      { success: false, data: true },
       { success: true, data: null },
-      { success: true, data: 'true' },
-      null,
+      { success: true, data: false },
     ]) {
       const gate = makeGate({
         getConsent: consentReader(ABSENT),
@@ -147,6 +143,38 @@ describe('createGmailConsentGate — unreadable store fails CLOSED (AC5)', () =>
     const refusal = await gate();
     expect(refusal?.code).toBe('CONSENT_UNAVAILABLE');
   });
+
+  it.each([
+    { success: false, data: true },
+    { success: true, data: 'true' },
+    null,
+  ])(
+    'maps a failed or malformed seal read to CONSENT_UNAVAILABLE',
+    async (payload) => {
+      const gate = makeGate({
+        getConsent: consentReader(ABSENT),
+        getSetting: vi.fn().mockResolvedValue(payload),
+      });
+
+      await expect(gate()).resolves.toMatchObject({
+        code: 'CONSENT_UNAVAILABLE',
+      });
+    }
+  );
+
+  it.each([undefined, null, 'not-a-consent-record'])(
+    'maps a successful malformed consent payload to CONSENT_UNAVAILABLE',
+    async (data) => {
+      const gate = makeGate({
+        getConsent: vi.fn().mockResolvedValue({ success: true, data }),
+        getSetting: sealReader(false),
+      });
+
+      await expect(gate()).resolves.toMatchObject({
+        code: 'CONSENT_UNAVAILABLE',
+      });
+    }
+  );
 });
 
 describe('createGmailConsentGate — never caches (AC8)', () => {
@@ -169,11 +197,25 @@ describe('createGmailConsentGate — never caches (AC8)', () => {
     const getSetting = vi
       .fn()
       .mockResolvedValueOnce({ success: true, data: null })
+      .mockResolvedValueOnce({ success: true, data: null })
       .mockResolvedValueOnce({ success: true, data: true });
     const gate = makeGate({ getConsent: consentReader(ABSENT), getSetting });
 
     await expect(gate()).resolves.toBeNull();
     expect((await gate())?.code).toBe('CONSENT_REQUIRED');
+    expect(getSetting).toHaveBeenCalledTimes(3);
+  });
+
+  it('re-checks an unsealed absence before allowing it', async () => {
+    const getSetting = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, data: null })
+      .mockResolvedValueOnce({ success: true, data: true });
+    const gate = makeGate({ getConsent: consentReader(ABSENT), getSetting });
+
+    await expect(gate()).resolves.toMatchObject({
+      code: 'CONSENT_REQUIRED',
+    });
     expect(getSetting).toHaveBeenCalledTimes(2);
   });
 });

@@ -26,6 +26,47 @@ interface DiscoveryResults {
   companiesFound: number;
 }
 
+interface OAuthPollOptions {
+  attemptId: string;
+  activeAttemptRef: { current: string | null };
+  inFlightRef: { current: boolean };
+  failureCountRef: { current: number };
+  onConnected: () => void;
+  onFailure: (message: string) => void;
+  fallbackError: string;
+}
+
+async function pollOAuthStatus(options: OAuthPollOptions): Promise<void> {
+  if (options.inFlightRef.current) return;
+  options.inFlightRef.current = true;
+  try {
+    const result = await gmailClient.getStatus();
+    if (
+      options.activeAttemptRef.current === options.attemptId &&
+      result.success &&
+      result.data?.connected
+    ) {
+      options.onConnected();
+      return;
+    }
+    if (!result.success) {
+      options.failureCountRef.current += 1;
+      if (options.failureCountRef.current >= 3) {
+        options.onFailure(result.error || options.fallbackError);
+      }
+    }
+  } catch (error) {
+    options.failureCountRef.current += 1;
+    if (options.failureCountRef.current >= 3) {
+      options.onFailure(
+        error instanceof Error ? error.message : options.fallbackError
+      );
+    }
+  } finally {
+    options.inFlightRef.current = false;
+  }
+}
+
 /**
  * Story 5.12: Minimal subset of GmailScanProgress (defined in
  * src/renderer/src/types/window.d.ts) used by the discovery step JSX
@@ -74,12 +115,16 @@ export const GmailOnboarding: React.FC = () => {
   const unsubscribeRef = useRef<(() => void) | null>(null);
   // Ref to track the OAuth polling interval
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollInFlightRef = useRef(false);
+  const activeOAuthAttemptRef = useRef<string | null>(null);
+  const pollFailuresRef = useRef(0);
 
   useEffect(() => {
     // Mark onboarding step 1 (Gmail flow entered)
     updateStep(1);
     return () => {
       mountedRef.current = false;
+      activeOAuthAttemptRef.current = null;
       // Clean up any progress listener on unmount
       if (unsubscribeRef.current) {
         unsubscribeRef.current();
@@ -106,48 +151,67 @@ export const GmailOnboarding: React.FC = () => {
     try {
       const authResult = await gmailClient.startOAuth();
 
-      if (!mountedRef.current) return;
-
-      if (!authResult?.success) {
-        setError(
+      if (!authResult?.success || !authResult.data) {
+        const message =
           typeof authResult?.error === 'string'
             ? authResult.error
-            : t('onboarding.gmail.error.message')
-        );
-        return;
+            : t('onboarding.gmail.error.message');
+        if (mountedRef.current) setError(message);
+        throw new Error(message);
       }
+      const oauthAttemptId = authResult.data.state;
+      if (!oauthAttemptId.trim()) {
+        throw new Error(t('onboarding.gmail.error.message'));
+      }
+      activeOAuthAttemptRef.current = oauthAttemptId;
+      pollFailuresRef.current = 0;
 
       // OAuth URL opened in system browser — poll until user completes consent
-      pollIntervalRef.current = setInterval(async () => {
-        if (!mountedRef.current) {
-          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
-          return;
-        }
-
-        try {
-          const statusResult = await gmailClient.getStatus();
-          if (statusResult?.success && statusResult.data?.connected) {
-            // OAuth completed — stop polling and start discovery
-            if (pollIntervalRef.current) {
-              clearInterval(pollIntervalRef.current);
-              pollIntervalRef.current = null;
-            }
-            if (mountedRef.current) {
+      if (mountedRef.current) {
+        pollIntervalRef.current = setInterval(() => {
+          if (!mountedRef.current) {
+            if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+            return;
+          }
+          void pollOAuthStatus({
+            attemptId: oauthAttemptId,
+            activeAttemptRef: activeOAuthAttemptRef,
+            inFlightRef: pollInFlightRef,
+            failureCountRef: pollFailuresRef,
+            fallbackError: t('onboarding.gmail.error.message'),
+            onConnected: () => {
+              activeOAuthAttemptRef.current = null;
+              if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+              }
+              if (!mountedRef.current) return;
               setStep('discovery');
               startDiscovery().catch(() => {
                 if (mountedRef.current) {
                   setError(t('onboarding.gmail.error.message'));
                 }
               });
-            }
-          }
-        } catch {
-          // Ignore polling errors — keep trying
-        }
-      }, 2000);
-    } catch {
+            },
+            onFailure: (message) => {
+              if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+              }
+              if (mountedRef.current) setError(message);
+            },
+          });
+        }, 2000);
+      }
+      return { oauthAttemptId };
+    } catch (error) {
       if (!mountedRef.current) return;
-      setError(t('onboarding.gmail.error.message'));
+      setError(
+        error instanceof Error
+          ? error.message
+          : t('onboarding.gmail.error.message')
+      );
+      throw error;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);

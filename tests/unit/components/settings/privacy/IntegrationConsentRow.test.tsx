@@ -309,7 +309,7 @@ describe('IntegrationConsentRow', () => {
     );
     expect(consumePendingConsentGrant('gmail')).toBe(false);
     // Prove the helper still works if something had marked it.
-    markPendingConsentGrant('gmail');
+    markPendingConsentGrant('gmail', 'test-oauth-state');
     expect(consumePendingConsentGrant('gmail')).toBe(true);
   });
 

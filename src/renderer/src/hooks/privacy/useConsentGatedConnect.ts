@@ -23,13 +23,18 @@ import {
 import { useConsent, type IntegrationType } from '../useConsent';
 import { useTranslation } from '../app/useTranslation';
 import IntegrationConsentDialog from '../../components/settings/privacy/IntegrationConsentDialog';
-import {
-  clearPendingConsentGrant,
-  markPendingConsentGrant,
-} from './pendingConsentGrant';
+import { markPendingConsentGrant } from './pendingConsentGrant';
+import { useConsentRecordedToast } from './useConsentRecordedToast';
 
 /** The caller's own connect path — it keeps ownership of connect failures. */
-export type ConsentGatedConnectAction = (serviceId: string) => Promise<void>;
+export interface ConsentGatedConnectResult {
+  /** Gmail's OAuth `state`, used to correlate the completion event. */
+  oauthAttemptId?: string;
+}
+
+export type ConsentGatedConnectAction = (
+  serviceId: string
+) => Promise<void | ConsentGatedConnectResult>;
 
 interface PendingConnect {
   serviceId: string;
@@ -71,7 +76,10 @@ async function readFreshConsent(integrationType: string): Promise<boolean> {
  */
 async function recordDecline(integrationType: string): Promise<void> {
   try {
-    await privacyClient.declineConsent({ integrationType });
+    const result = await privacyClient.declineConsent({ integrationType });
+    if (result?.success !== true) {
+      throw new Error(result?.error || 'Failed to record consent decline');
+    }
   } catch (error) {
     logger.warn('Failed to record consent decline', {
       integrationType,
@@ -83,18 +91,23 @@ async function recordDecline(integrationType: string): Promise<void> {
 export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
   const { tSettings } = useTranslation();
   const { grantConsent } = useConsent();
+  const confirmConsentRecorded = useConsentRecordedToast();
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const [isGranting, setIsGranting] = useState(false);
   const [grantError, setGrantError] = useState<string | null>(null);
-  // Markers this instance set, so unmount drops them (AC9) without clearing
-  // markers another gate is still waiting on.
-  const ownedMarkersRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+  const decisionIdRef = useRef(0);
+  const allowInFlightRef = useRef(false);
+  const connectInFlightRef = useRef(new Set<string>());
 
   useEffect(() => {
-    const owned = ownedMarkersRef.current;
+    const connectInFlight = connectInFlightRef.current;
     return () => {
-      owned.forEach(clearPendingConsentGrant);
-      owned.clear();
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      decisionIdRef.current += 1;
+      connectInFlight.clear();
     };
   }, []);
 
@@ -104,9 +117,25 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
         await action(serviceId);
         return;
       }
+      if (connectInFlightRef.current.has(serviceId)) return;
+      connectInFlightRef.current.add(serviceId);
+      const requestId = ++requestIdRef.current;
       const integrationType = toIntegrationType(serviceId);
-      if (await readFreshConsent(integrationType)) {
-        await action(serviceId);
+      const hasConsent = await readFreshConsent(integrationType);
+      if (!mountedRef.current || requestId !== requestIdRef.current) {
+        connectInFlightRef.current.delete(serviceId);
+        return;
+      }
+      if (hasConsent) {
+        try {
+          await action(serviceId);
+        } catch (error) {
+          logger.error(`Connect failed for ${serviceId}`, {
+            error: error instanceof Error ? error.message : String(error),
+          });
+        } finally {
+          connectInFlightRef.current.delete(serviceId);
+        }
         return;
       }
       setGrantError(null);
@@ -115,54 +144,75 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
     []
   );
 
-  const runGrantedConnect = useCallback(async (target: PendingConnect) => {
-    try {
-      await target.action(target.serviceId);
-    } catch (error) {
-      // Connect failures belong to the call site, which surfaces them in its
-      // own banner/toast. The marker must not outlive a connect that never
-      // started, or a later reauth would claim this grant.
-      clearPendingConsentGrant(target.integrationType);
-      ownedMarkersRef.current.delete(target.integrationType);
-      logger.error(
-        `Consent granted but connect failed for ${target.serviceId}`,
-        {
-          error: error instanceof Error ? error.message : String(error),
+  const runGrantedConnect = useCallback(
+    async (target: PendingConnect) => {
+      try {
+        const result = await target.action(target.serviceId);
+        if (target.integrationType === 'gmail') {
+          if (result?.oauthAttemptId) {
+            markPendingConsentGrant(
+              target.integrationType,
+              result.oauthAttemptId
+            );
+          } else {
+            logger.error(
+              'Consent granted and Gmail OAuth started without an attempt id'
+            );
+          }
+          return;
         }
-      );
-    }
-  }, []);
+        confirmConsentRecorded(target.integrationType);
+      } catch (error) {
+        logger.error(
+          `Consent granted but connect failed for ${target.serviceId}`,
+          {
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      } finally {
+        connectInFlightRef.current.delete(target.serviceId);
+      }
+    },
+    [confirmConsentRecorded]
+  );
 
   const handleAllow = useCallback(async () => {
-    if (!pending || isGranting) return;
+    if (!pending || allowInFlightRef.current) return;
+    const target = pending;
+    const decisionId = ++decisionIdRef.current;
+    allowInFlightRef.current = true;
     setIsGranting(true);
     setGrantError(null);
     try {
-      await grantConsent(pending.integrationType as IntegrationType);
+      await grantConsent(target.integrationType as IntegrationType);
     } catch (error) {
       // AC6: stay open, never invoke connect, never bubble to the call site's
       // "failed to connect <service>" surface — this was a consent write.
       logger.error('Consent grant failed; connect aborted', {
-        integrationType: pending.integrationType,
+        integrationType: target.integrationType,
         error: error instanceof Error ? error.message : String(error),
       });
-      setGrantError(tSettings('consentDialog.grantFailed'));
-      setIsGranting(false);
+      if (mountedRef.current && decisionId === decisionIdRef.current) {
+        setGrantError(tSettings('consentDialog.grantFailed'));
+        setIsGranting(false);
+      }
+      allowInFlightRef.current = false;
       return;
     }
-    markPendingConsentGrant(pending.integrationType);
-    ownedMarkersRef.current.add(pending.integrationType);
+    allowInFlightRef.current = false;
+    if (!mountedRef.current || decisionId !== decisionIdRef.current) return;
     setIsGranting(false);
     setPending(null);
-    await runGrantedConnect(pending);
-  }, [pending, isGranting, grantConsent, tSettings, runGrantedConnect]);
+    await runGrantedConnect(target);
+  }, [pending, grantConsent, tSettings, runGrantedConnect]);
 
   const handleCancel = useCallback(() => {
-    if (!pending) return;
+    if (!pending || allowInFlightRef.current) return;
     const { integrationType } = pending;
+    decisionIdRef.current += 1;
+    connectInFlightRef.current.delete(pending.serviceId);
     setPending(null);
     setGrantError(null);
-    setIsGranting(false);
     void recordDecline(integrationType);
   }, [pending]);
 

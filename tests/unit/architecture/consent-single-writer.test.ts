@@ -30,25 +30,88 @@ function stripComments(source: string): string {
 }
 
 /**
- * True when an object literal has both `integration_type` and `granted: true`
- * property assignments (activation grant shape).
+ * True when an object literal has both an activation discriminator and a
+ * `granted` property. This is deliberately conservative: shorthand,
+ * computed names and non-literal values can all carry `true` at runtime.
  */
 function objectLiteralIsActivationGrant(
   node: ts.ObjectLiteralExpression
 ): boolean {
   let hasIntegrationType = false;
-  let hasGrantedTrue = false;
+  let hasGranted = false;
   for (const prop of node.properties) {
-    if (!ts.isPropertyAssignment(prop)) continue;
-    const name = prop.name.getText();
+    if (
+      !ts.isPropertyAssignment(prop) &&
+      !ts.isShorthandPropertyAssignment(prop)
+    ) {
+      continue;
+    }
+    const propertyName = prop.name;
+    const name =
+      ts.isComputedPropertyName(propertyName) &&
+      ts.isStringLiteral(propertyName.expression)
+        ? propertyName.expression.text
+        : ts.isIdentifier(propertyName) || ts.isStringLiteral(propertyName)
+          ? propertyName.text
+          : propertyName.getText();
     if (name === 'integration_type' || name === 'integrationType') {
       hasIntegrationType = true;
     }
-    if (name === 'granted' && prop.initializer.getText() === 'true') {
-      hasGrantedTrue = true;
+    if (name === 'granted') {
+      hasGranted = true;
     }
   }
-  return hasIntegrationType && hasGrantedTrue;
+  return hasIntegrationType && hasGranted;
+}
+
+function sourceContainsGrantConsentCall(source: string): boolean {
+  const sourceFile = ts.createSourceFile(
+    'grant-call.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  );
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      if (
+        (ts.isPropertyAccessExpression(callee) &&
+          callee.name.text === 'grantConsent') ||
+        (ts.isElementAccessExpression(callee) &&
+          ts.isStringLiteral(callee.argumentExpression) &&
+          callee.argumentExpression.text === 'grantConsent')
+      ) {
+        found = true;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+function sourceContainsActivationGrant(source: string): boolean {
+  const sourceFile = ts.createSourceFile(
+    'fixture.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  );
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isObjectLiteralExpression(node) &&
+      objectLiteralIsActivationGrant(node)
+    ) {
+      found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
 }
 
 describe('consent grant single-writer property (NFR4)', () => {
@@ -59,6 +122,30 @@ describe('consent grant single-writer property (NFR4)', () => {
 
   it('finds renderer sources to sweep', () => {
     expect(rendererFiles.length).toBeGreaterThan(100);
+  });
+
+  it('recognizes grantConsent calls through an aliased receiver', () => {
+    expect(
+      sourceContainsGrantConsentCall(
+        'const authority = consentService; authority.grantConsent("gmail");'
+      )
+    ).toBe(true);
+  });
+
+  it('recognizes activation grants built with shorthand properties', () => {
+    expect(
+      sourceContainsActivationGrant(
+        "const integration_type = 'gmail'; const granted = true; const payload = { integration_type, granted };"
+      )
+    ).toBe(true);
+  });
+
+  it('recognizes activation grants built with computed property names', () => {
+    expect(
+      sourceContainsActivationGrant(
+        "const payload = { ['integration_type']: 'gmail', ['granted']: true };"
+      )
+    ).toBe(true);
   });
 
   it('only useConsent reaches privacyClient.grantConsent', () => {
@@ -77,11 +164,7 @@ describe('consent grant single-writer property (NFR4)', () => {
       .filter((file) => {
         if (file.includes(`${join('src', 'renderer')}`)) return false;
         const text = readFileUtf8(file);
-        // Match `.grantConsent(` on a consentService / getConsentService() receiver.
-        return (
-          /\bconsentService\.grantConsent\s*\(/.test(text) ||
-          /getConsentService\(\)\.grantConsent\s*\(/.test(text)
-        );
+        return sourceContainsGrantConsentCall(text);
       })
       .map(relPath)
       .sort();
@@ -119,7 +202,7 @@ describe('consent grant single-writer property (NFR4)', () => {
     ]);
   });
 
-  it('AC9(a): no object literal outside ConsentService carries integration_type + granted: true', () => {
+  it('AC9(a): no object literal outside ConsentService carries integration_type + granted', () => {
     const offenders: string[] = [];
     for (const file of srcFiles) {
       if (file.endsWith(join('privacy', 'ConsentService.ts'))) continue;

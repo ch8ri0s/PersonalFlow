@@ -3,7 +3,8 @@
  *
  * Verifies the sweep's decision logic in isolation (all deps are fakes/
  * mocks — no real database): keepSeparate pairs are skipped, the safe auto
- * band (disjoint sources) auto-merges, a same-source auto-band pair is
+ * band (disjoint sources) auto-merges with the fills-only `properties`
+ * strategy, a same-source auto-band pair is
  * queued for review instead of merged (AC3), review-band pairs are queued,
  * re-runs are idempotent (guarded by `findPendingGroupByEntityIds`), and
  * the blocking-key backfill step runs before the sweep proper.
@@ -159,7 +160,7 @@ describe('HistoricalDedupSweep', () => {
     expect(entityMergeService.mergeEntities).toHaveBeenCalledWith({
       primary_entity_id: 'a1',
       duplicate_entity_ids: ['a2'],
-      merge_strategy: 'confidence',
+      merge_strategy: 'properties',
     });
     expect(duplicateGroupRepo.create).not.toHaveBeenCalled();
     expect(result.autoMerged).toBe(1);

@@ -174,12 +174,15 @@ export class MergeOperationsService {
   }
 
   /**
-   * Transfer all relations from source entity to target entity
+   * Transfer relations from source entity to target entity.
+   * `skipTypes` leaves already-handled selective types (email/phone/meeting)
+   * on the source so a later cascade-delete is not a second transfer.
    */
   async transferEntityRelations(
     sourceEntityId: string,
     targetEntityId: string,
-    userId?: string
+    userId?: string,
+    skipTypes: ReadonlySet<string> = new Set()
   ): Promise<number> {
     let transferCount = 0;
 
@@ -202,6 +205,7 @@ export class MergeOperationsService {
 
     // Transfer relations
     for (const relation of relations) {
+      if (skipTypes.has(relation.relation_type)) continue;
       // Determine if this is an outgoing or incoming relation
       const isOutgoing = relation.from_entity_id === sourceEntityId;
       const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
@@ -253,7 +257,9 @@ export class MergeOperationsService {
    * Selectively merge relations from duplicate contacts to representative.
    *
    * Transfers selected email/phone/meeting-id relations to the representative
-   * contact, and deletes non-selected relations of those types.
+   * contact, deletes non-selected relations of those types, then moves every
+   * remaining relation (notes, employment, interactions, incoming edges)
+   * so they are not cascade-deleted with the duplicate.
    *
    * @param representativeId - Contact ID to receive transferred relations
    * @param duplicateIds - Contact IDs whose relations will be processed
@@ -298,6 +304,14 @@ export class MergeOperationsService {
         existingSets,
         result,
       });
+      // Email/phone/meeting were already transferred or deleted. Everything
+      // else still hangs off the duplicate and would vanish on cascade delete.
+      await this.transferEntityRelations(
+        duplicateId,
+        representativeId,
+        undefined,
+        new Set(Object.keys(SELECTIVE_RELATION_KIND))
+      );
     }
 
     return { success: true, data: result };

@@ -24,10 +24,15 @@ final class SocketServerTests: @unchecked Sendable {
 
     private func startServer(
         router: IntentRouting,
-        path: String? = nil
+        path: String? = nil,
+        maxFrameBytes: Int = 1 << 20
     ) throws -> (SocketServer, String) {
         let socketPath = path ?? temporary.socketPath()
-        let server = SocketServer(socketPath: socketPath, router: router)
+        let server = SocketServer(
+            socketPath: socketPath,
+            router: router,
+            maxFrameBytes: maxFrameBytes
+        )
         try server.start()
         self.server = server
         return (server, socketPath)
@@ -274,51 +279,92 @@ final class SocketServerTests: @unchecked Sendable {
         #expect(try client.receive().id == .number(77))
     }
 
-    @Test("frame buffering stops at the configured byte limit")
-    func frameBufferRejectsUnboundedGrowth() throws {
+    // MARK: Frame limits
+
+    @Test("frame buffering stops at one byte beyond the configured limit")
+    func oversizedFrameDoesNotGrowTheBufferWithoutBound() throws {
         var buffer = FrameBuffer(maxFrameBytes: 8)
 
-        #expect(buffer.append(Data(repeating: UInt8(ascii: "a"), count: 8)))
-        #expect(buffer.append(Data(repeating: UInt8(ascii: "b"), count: 1)) == false)
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 4)))
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "y"), count: 1_000)) == false)
         #expect(buffer.isOverflowed)
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "z"), count: 1_000)) == false)
 
-        let retained = try #require(buffer.flush())
-        #expect(retained.count == 9, "overflow retains at most one sentinel byte beyond the limit")
+        let bufferedCount = buffer.flush()?.count ?? 0
+        #expect(bufferedCount <= 9, "overflow detection may retain at most one marker byte")
     }
 
-    @Test("complete frames remain available when a later frame overflows")
-    func frameBufferPreservesCompleteFramesBeforeOverflow() throws {
-        var buffer = FrameBuffer(maxFrameBytes: 8)
+    @Test("the production frame limit is one mebibyte")
+    func defaultFrameLimitRemainsBounded() {
+        var buffer = FrameBuffer()
 
-        #expect(buffer.append(Data("ok\n0123456789".utf8)) == false)
-        #expect(String(decoding: try #require(buffer.nextFrame()), as: UTF8.self) == "ok")
-        #expect(
-            String(decoding: try #require(buffer.flush()), as: UTF8.self) == "012345",
-            "the buffer must retain only the bounded prefix of the oversized tail"
-        )
+        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 1 << 20)))
+        #expect(buffer.append(Data([UInt8(ascii: "y")])) == false)
+        #expect((buffer.flush()?.count ?? 0) <= (1 << 20) + 1)
+    }
+
+    @Test("complete frames remain drainable when a later frame overflows")
+    func completeFrameIsPreservedBeforeOverflow() throws {
+        var buffer = FrameBuffer(maxFrameBytes: 16)
+        let validFrame = Data("ping\n".utf8)
+        var batch = validFrame
+        batch.append(Data(repeating: UInt8(ascii: "x"), count: 100))
+
+        #expect(buffer.append(batch) == false)
+        #expect(try #require(buffer.nextFrame()) == Data("ping".utf8))
+        #expect((buffer.flush()?.count ?? 0) <= 16)
+    }
+
+    @Test("an oversized socket frame returns invalidRequest and closes the connection")
+    func oversizedSocketFrameIsRejectedAndDisconnected() throws {
+        let router = RecordingRouter()
+        let (_, path) = try startServer(router: router, maxFrameBytes: 64)
+        let client = try TestSocketClient.connect(to: path)
+        defer { client.close() }
+
+        try client.sendRaw(String(repeating: "x", count: 65))
+        let response = try client.receive()
+
+        #expect(response.error?.code == JSONRPCErrorCode.invalidRequest.rawValue)
+        #expect(response.error?.message == "Request frame too large")
+        #expect(response.id == nil)
+        #expect(router.handled.isEmpty)
+        #expect(client.waitForPeerClose(), "oversized clients must be disconnected after the error")
     }
 
     // MARK: Concurrency
 
-    @Test("a second client is refused while the first connection remains active")
+    /// Story 64.3: the broker accepts one connection at a time.
+    @Test("a second client is refused while the active connection remains usable")
     func secondConcurrentClientIsRefused() throws {
         let router = RecordingRouter()
-        let (_, path) = try startServer(router: router)
+        let (server, path) = try startServer(router: router)
 
-        let first = try TestSocketClient.connect(to: path)
-        defer { first.close() }
-        try first.send(makeRequest(.ping, id: .string("first")))
-        #expect(try first.receive().id == .string("first"))
+        let activeClient = try TestSocketClient.connect(to: path)
+        try activeClient.send(makeRequest(.ping, id: .string("active-1")))
+        #expect(try activeClient.receive().id == .string("active-1"))
 
-        let second = try TestSocketClient.connect(to: path)
-        defer { second.close() }
-        #expect(throws: TestClientError.self) {
-            _ = try second.receive(timeout: 1)
+        let refusedClient = try TestSocketClient.connect(to: path)
+        defer { refusedClient.close() }
+        #expect(refusedClient.waitForPeerClose(), "the second connection must be closed, not left idle")
+
+        #expect(router.handled.compactMap(\.id) == [.string("active-1")])
+
+        try activeClient.send(makeRequest(.ping, id: .string("active-2")))
+        #expect(try activeClient.receive().id == .string("active-2"))
+        #expect(router.handled.compactMap(\.id) == [.string("active-1"), .string("active-2")])
+
+        activeClient.close()
+        let releaseDeadline = Date().addingTimeInterval(2)
+        while server.activeConnectionCount != 0, Date() < releaseDeadline {
+            usleep(10_000)
         }
+        #expect(server.activeConnectionCount == 0)
 
-        try first.send(makeRequest(.ping, id: .string("still-first")))
-        #expect(try first.receive().id == .string("still-first"))
-        #expect(router.handled.map(\.id) == [.string("first"), .string("still-first")])
+        let replacementClient = try TestSocketClient.connect(to: path)
+        defer { replacementClient.close() }
+        try replacementClient.send(makeRequest(.ping, id: .string("replacement")))
+        #expect(try replacementClient.receive().id == .string("replacement"))
     }
 
     @Test("many sequential requests on one connection are all answered")

@@ -5,6 +5,7 @@
  */
 
 import type { Entity } from '../../types/kg/entity.types';
+import { logger } from '../../utils/logger';
 import { parseEntityProperties } from './parseEntityProperties';
 
 // Define minimal types needed for transformation
@@ -112,8 +113,10 @@ async function getCompanyContactCount(
     ]);
     return result[0]?.count || 0;
   } catch (error) {
-    // eslint-disable-next-line no-console
-    console.error('Failed to fetch company contact count:', error);
+    logger.error('Failed to fetch company contact count', {
+      companyId,
+      error: (error as Error).message,
+    });
     return 0;
   }
 }

@@ -584,6 +584,70 @@ describe('MergeOperationsService', () => {
       ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
     });
   });
+
+  describe('mergeRelationsSelectively remaining relations', () => {
+    it('transfers notes and employment that field selection does not list', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-note',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'note-1',
+          relation_type: 'has_note',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-job',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'company-acme',
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+          is_current: true,
+        },
+        {
+          id: 'rel-email',
+          from_entity_id: 'contact-dup',
+          to_entity_id: 'email-1',
+          relation_type: 'has_email',
+          properties: { value: 'ada@example.com' },
+          is_current: true,
+        },
+      ]);
+
+      const result = await service.mergeRelationsSelectively(
+        'contact-rep',
+        ['contact-dup'],
+        ['email-1'],
+        []
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'note-1',
+          type: 'has_note',
+        })
+      );
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-rep',
+          to: 'company-acme',
+          type: 'works_at',
+        })
+      );
+      const emailCreates = mockRelationshipService.createRelation.mock.calls.filter(
+        (call: [{ type?: string }]) => call[0]?.type === 'has_email'
+      );
+      expect(emailCreates).toHaveLength(1);
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-note'
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-job'
+      );
+    });
+  });
 });
 
 /**

@@ -61,6 +61,17 @@ canonical test surface for deduplication behavior.**
    - `progress/deduplicationProgress.test.ts` — pure stage→percent mapping
      (numbers in, number out); the module lives outside `orchestration/` for
      exactly this reason.
+   - `scoring/phoneticMatching.test.ts` — `phoneticSimilarity(a, b)` is
+     `(string, string) => number` over `natural.DoubleMetaphone`; no pipeline
+     dependency, no state. Unlike the carve-outs above, its module lives
+     *inside* a forbidden directory, so the gate exempts it by name via
+     `PURE_LEAF_CARVE_OUTS` rather than by location. Added after commit
+     `08bad3b81` swapped the encoder under an unchanged similarity ladder and
+     moved ~35 of 350 realistic contact pairs across the `0.93`/`0.65` bands
+     with no test noticing: facade-level cluster assertions cannot observe a
+     `1.0` → `0.8` code-tier change, only the leaf can. `PURE_LEAF_CARVE_OUTS`
+     is **not** an extension of `KNOWN_PIERCED_FILES` and must never be used to
+     park a strategy or orchestration test.
 
 4. **Enforcement**: `tests/unit/architecture/dedup-test-surface.test.ts`
    maintains a `KNOWN_PIERCED_FILES` allowlist capturing the noncompliant

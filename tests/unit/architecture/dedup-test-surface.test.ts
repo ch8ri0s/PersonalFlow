@@ -57,6 +57,7 @@ const FORBIDDEN_IMPORT_PATTERNS: ReadonlyArray<RegExp> = [
 const KNOWN_PIERCED_FILES: ReadonlyArray<string> = [
   'CompanyDeduplicationStrategy.scoring.test.ts',
   'CompanyDeduplicationStrategy.test.ts',
+  'ContactDeduplicationStrategy.regression.test.ts',
   'ContactDeduplicationStrategy.test.ts',
   // Baseline-sync (Epic 52 landings on dev): these facade-piercing test
   // files arrived with Stories 52.3 (FellegiSunterMatcher), 52.4

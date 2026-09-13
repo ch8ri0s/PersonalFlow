@@ -32,6 +32,10 @@ import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
+import {
+  buildFieldUpdateData,
+  overlayFieldSelections,
+} from './merge/mergeFieldSelectionProperties';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -524,18 +528,25 @@ export class EntityMergeService extends BaseService {
             field_selections,
           } = request;
 
-          // Validate representative and fetch duplicates
-          const { representative, duplicates } = await this.fetchMergeEntities(
-            representative_entity_id,
-            duplicate_entity_ids,
-            request.duplicate_group_id
-          );
+          const { primary: representative, duplicates } =
+            await this.validationService.fetchAndValidateEntities(
+              representative_entity_id,
+              duplicate_entity_ids
+            );
 
           const mergeHistoryId = randomUUID();
 
-          // Build update data first so we can record the field selections
-          // in the merge_history record below.
-          const updateData = this.buildFieldUpdateData(field_selections);
+          // History stores explicit picks; the entity also gets filled
+          // duplicate-only scalars the N-way UI cannot select.
+          const fieldUpdateData = buildFieldUpdateData(field_selections);
+          const updateData = overlayFieldSelections(
+            this.operationsService.mergeProperties(
+              representative,
+              duplicates,
+              'properties'
+            ),
+            fieldUpdateData
+          );
 
           // Create merge history record FIRST so the FK target
           // (merge_history.id) exists before snapshot rows reference it.
@@ -546,7 +557,7 @@ export class EntityMergeService extends BaseService {
             primary: representative,
             primary_entity_id: representative_entity_id,
             duplicate_entity_ids,
-            custom_properties: updateData,
+            custom_properties: fieldUpdateData,
             merge_relations: true,
             merge_strategy: 'manual',
           });
@@ -557,7 +568,6 @@ export class EntityMergeService extends BaseService {
             mergeHistoryId
           );
 
-          // Apply field selections to representative
           const updateResult = await this.entityService.updateEntity({
             id: representative_entity_id,
             data: updateData,
@@ -600,36 +610,5 @@ export class EntityMergeService extends BaseService {
     if (result.success) tapMergeWithFieldSelections(this.db, request);
 
     return result;
-  }
-
-  private async fetchMergeEntities(
-    repId: string,
-    dupIds: string[],
-    groupId: string
-  ) {
-    const repResult = await this.entityService.getEntity(repId);
-    if (!repResult.data)
-      throw new ValidationError(`Representative entity ${repId} not found`);
-    const duplicates: Entity[] = [];
-    for (const dupId of dupIds) {
-      const dupResult = await this.entityService.getEntity(dupId);
-      if (dupResult.data) duplicates.push(dupResult.data);
-      else
-        logger.warn(`Duplicate ${dupId} not found, skipping`, {
-          duplicate_group_id: groupId,
-        });
-    }
-    return { representative: repResult.data, duplicates };
-  }
-
-  private buildFieldUpdateData(
-    selections: MergeWithFieldSelectionsRequest['field_selections']
-  ) {
-    const data: Record<string, unknown> = {};
-    if (selections.first_name) data.first_name = selections.first_name;
-    if (selections.last_name) data.last_name = selections.last_name;
-    if (selections.company_id !== undefined)
-      data.company_id = selections.company_id;
-    return data;
   }
 }

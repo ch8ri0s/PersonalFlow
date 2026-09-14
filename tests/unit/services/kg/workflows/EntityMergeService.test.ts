@@ -1229,5 +1229,124 @@ describe('EntityMergeService', () => {
       );
       expect(mockEntityService.deleteEntity).toHaveBeenCalledWith(duplicate.id);
     });
+
+    it('copies duplicate-only scalars the N-way UI cannot select', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: {
+          first_name: 'Ada',
+          last_name: 'King',
+          linkedin_url: 'https://linkedin.com/in/ada',
+          job_title: 'Analyst',
+          headline: 'Analytical Engine',
+        },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-scalars',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: representative.id,
+          data: expect.objectContaining({
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            company_id: null,
+            linkedin_url: 'https://linkedin.com/in/ada',
+            job_title: 'Analyst',
+            headline: 'Analytical Engine',
+          }),
+        })
+      );
+    });
+
+    it('keeps explicit field selections over duplicate values', async () => {
+      const representative = createTestEntity('Contact', {
+        id: 'contact-rep',
+        properties: { first_name: 'Ann', last_name: 'Lovelace' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-dup',
+        properties: {
+          first_name: 'Ada',
+          last_name: 'King',
+          job_title: 'Engineer',
+          company_id: 'co-acme',
+        },
+      });
+
+      mockEntityService.getEntity.mockImplementation(async (id: string) => {
+        if (id === representative.id) {
+          return { success: true, data: representative };
+        }
+        if (id === duplicate.id) {
+          return { success: true, data: duplicate };
+        }
+        return { success: false, data: null };
+      });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: representative,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({
+        success: true,
+        data: { deleted: true, entityId: duplicate.id },
+      });
+
+      const result = await mergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'group-override',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ann',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      const updatePayload = mockEntityService.updateEntity.mock.calls[0][0];
+      expect(updatePayload.data.first_name).toBe('Ann');
+      expect(updatePayload.data.last_name).toBe('Lovelace');
+      expect(updatePayload.data.company_id).toBeNull();
+      expect(updatePayload.data.job_title).toBe('Engineer');
+    });
   });
 });

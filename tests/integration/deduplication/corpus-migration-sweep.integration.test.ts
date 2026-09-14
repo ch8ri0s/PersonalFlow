@@ -71,6 +71,7 @@ import {
 } from '../../../src/database/migrations/20260711000000-backfill-source-records';
 
 const FILLER_COUNT = 5000;
+const LOSER_ONLY_LINKEDIN_URL = 'https://linkedin.com/in/mark-jones';
 
 interface PlantedPair {
   aId: string;
@@ -253,6 +254,9 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
         properties: {
           ...(pair.aSource ? { source: pair.aSource } : {}),
           ...pair.fields,
+          ...(pair === DISJOINT_SOURCE && pair.aId > pair.bId
+            ? { linkedin_url: LOSER_ONLY_LINKEDIN_URL }
+            : {}),
         },
       },
       {
@@ -262,6 +266,9 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
         properties: {
           ...(pair.bSource ? { source: pair.bSource } : {}),
           ...pair.fields,
+          ...(pair === DISJOINT_SOURCE && pair.bId > pair.aId
+            ? { linkedin_url: LOSER_ONLY_LINKEDIN_URL }
+            : {}),
         },
       },
     ]);
@@ -358,6 +365,14 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
         : [DISJOINT_SOURCE.bId, DISJOINT_SOURCE.aId];
     expect(isCurrent(survivorId)).toBe(true);
     expect(isCurrent(loserId)).toBe(false);
+
+    const survivorRow = db
+      .prepare(`SELECT properties FROM entities WHERE id = ?`)
+      .get(survivorId) as { properties: string } | undefined;
+    const survivorProperties = JSON.parse(
+      survivorRow?.properties ?? '{}'
+    ) as Record<string, unknown>;
+    expect(survivorProperties.linkedin_url).toBe(LOSER_ONLY_LINKEDIN_URL);
 
     const keepTogetherRule = aggregationRuleRepo.getRule(
       DISJOINT_SOURCE.aId,

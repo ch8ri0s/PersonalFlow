@@ -91,6 +91,9 @@ async function createTestContact(
     first_name: string;
     last_name: string;
     company_id?: string;
+    linkedin_url?: string;
+    job_title?: string;
+    headline?: string;
   }
 ): Promise<Entity> {
   const result = await entityService.createEntity({
@@ -100,6 +103,9 @@ async function createTestContact(
       first_name: data.first_name,
       last_name: data.last_name,
       company_id: data.company_id || null,
+      ...(data.linkedin_url ? { linkedin_url: data.linkedin_url } : {}),
+      ...(data.job_title ? { job_title: data.job_title } : {}),
+      ...(data.headline ? { headline: data.headline } : {}),
     },
   });
   if (!result.data) {
@@ -552,6 +558,44 @@ describe('Merge Field Selection Integration', () => {
             rel.to_entity_id === noteResult.data!.id
         )
       ).toBe(true);
+    });
+
+    it('keeps duplicate-only profile fields the N-way UI cannot select', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+        linkedin_url: 'https://linkedin.com/in/ada',
+        job_title: 'Analyst',
+        headline: 'Analytical Engine',
+      });
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-scalars',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const merged = await ctx.entityService.getEntity(representative.id);
+      expect(merged.data?.properties?.first_name).toBe('Ada');
+      expect(merged.data?.properties?.last_name).toBe('Lovelace');
+      expect(merged.data?.properties?.linkedin_url).toBe(
+        'https://linkedin.com/in/ada'
+      );
+      expect(merged.data?.properties?.job_title).toBe('Analyst');
+      expect(merged.data?.properties?.headline).toBe('Analytical Engine');
     });
   });
 });

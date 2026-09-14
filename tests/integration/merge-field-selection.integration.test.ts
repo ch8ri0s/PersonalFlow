@@ -176,6 +176,35 @@ async function createTestPhone(
   return phoneResult.data.id;
 }
 
+/**
+ * Create a test meeting ID entity and link to contact
+ */
+async function createTestMeetingId(
+  entityService: EntityServiceFacade,
+  relationshipService: RelationshipServiceFacade,
+  contactId: string,
+  meetingId: string,
+  platform: string
+): Promise<string> {
+  const meetingResult = await entityService.createEntity({
+    type: 'MeetingID',
+    name: meetingId,
+    data: { meeting_id: meetingId, platform },
+  });
+  if (!meetingResult.data) {
+    throw new Error(`Failed to create meeting ID: ${meetingResult.error}`);
+  }
+
+  await relationshipService.createRelation({
+    from: contactId,
+    to: meetingResult.data.id,
+    type: 'has_meeting_id',
+    properties: { value: meetingId, platform, is_primary: false },
+  });
+
+  return meetingResult.data.id;
+}
+
 describe('Merge Field Selection Integration', () => {
   let ctx: TestContext;
   let dbService: DatabaseService;
@@ -507,6 +536,72 @@ describe('Merge Field Selection Integration', () => {
       expect(result.data!.deleted_entity_count).toBe(2);
       // phone3 should be deleted
       expect(result.data!.deleted_relation_count).toBeGreaterThanOrEqual(1);
+    });
+
+    it('transfers only selected meeting IDs through the merge workflow', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Grace',
+        last_name: 'Hopper',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Grace',
+        last_name: 'Murray Hopper',
+      });
+      const selectedMeetingId = await createTestMeetingId(
+        ctx.entityService,
+        ctx.relationshipService,
+        duplicate.id,
+        'zoom-selected',
+        'zoom'
+      );
+      const discardedMeetingId = await createTestMeetingId(
+        ctx.entityService,
+        ctx.relationshipService,
+        duplicate.id,
+        'teams-discarded',
+        'teams'
+      );
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-meeting-ids',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Grace',
+          last_name: 'Hopper',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [selectedMeetingId],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const remaining = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'outgoing'
+      );
+      expect(remaining.success).toBe(true);
+      const meetingRelations =
+        remaining.data?.filter(
+          (relation) => relation.relation_type === 'has_meeting_id'
+        ) ?? [];
+      expect(meetingRelations).toEqual([
+        expect.objectContaining({
+          from_entity_id: representative.id,
+          to_entity_id: selectedMeetingId,
+          properties: expect.objectContaining({
+            value: 'zoom-selected',
+            platform: 'zoom',
+          }),
+        }),
+      ]);
+      expect(
+        meetingRelations.some(
+          (relation) => relation.to_entity_id === discardedMeetingId
+        )
+      ).toBe(false);
     });
 
     it('transfers notes that field selection does not list', async () => {

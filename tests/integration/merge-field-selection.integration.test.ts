@@ -560,6 +560,62 @@ describe('Merge Field Selection Integration', () => {
       ).toBe(true);
     });
 
+    it('preserves incoming contact relations when the duplicate is deleted', async () => {
+      const representative = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      const duplicate = await createTestContact(ctx.entityService, {
+        first_name: 'Ada',
+        last_name: 'King',
+      });
+      const referrer = await createTestContact(ctx.entityService, {
+        first_name: 'Charles',
+        last_name: 'Babbage',
+      });
+
+      const relationResult = await ctx.relationshipService.createRelation({
+        from: referrer.id,
+        to: duplicate.id,
+        type: 'knows',
+        properties: { context: 'Analytical Engine collaboration' },
+      });
+      expect(relationResult.data).toBeDefined();
+
+      const result = await ctx.entityMergeService.mergeWithFieldSelections({
+        duplicate_group_id: 'test-group-incoming-relation',
+        representative_entity_id: representative.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+
+      const incoming = await ctx.relationshipService.getEntityRelations(
+        representative.id,
+        'incoming'
+      );
+      expect(incoming.success).toBe(true);
+      expect(incoming.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            from_entity_id: referrer.id,
+            to_entity_id: representative.id,
+            relation_type: 'knows',
+            properties: expect.objectContaining({
+              context: 'Analytical Engine collaboration',
+            }),
+          }),
+        ])
+      );
+    });
+
     it('keeps duplicate-only profile fields the N-way UI cannot select', async () => {
       const representative = await createTestContact(ctx.entityService, {
         first_name: 'Ada',

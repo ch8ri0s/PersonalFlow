@@ -76,7 +76,9 @@ function normalizeConsentSource(value: unknown): ConsentSource {
 
 /** Parse a consent date string; null when absent or unparseable. */
 function parseConsentDate(value: unknown): string | null {
-  return typeof value === 'string' && !isNaN(Date.parse(value)) ? value : null;
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
 }
 
 /**
@@ -607,8 +609,10 @@ export class ConsentService extends BaseService {
       { integration_type: integrationType, duplicate_count: entities.length }
     );
 
-    return entities.reduce((best, candidate) =>
-      isMoreRecentlyStamped(candidate, best) ? candidate : best
+    return entities.reduce(
+      (best, candidate) =>
+        isMoreRecentlyStamped(candidate, best) ? candidate : best,
+      entities[0]
     );
   }
 

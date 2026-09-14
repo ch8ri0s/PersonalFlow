@@ -91,9 +91,11 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
   const [manifestReadyFor, setManifestReadyFor] = useState<string | null>(null);
   const handleManifestReadyChange = useCallback(
     (type: string, ready: boolean) => {
-      setManifestReadyFor((current) =>
-        ready ? type : current === type ? null : current
-      );
+      setManifestReadyFor((current) => {
+        if (ready) return type;
+        if (current === type) return null;
+        return current;
+      });
     },
     []
   );

@@ -42,6 +42,16 @@ const toPercent = (ratio: number): number => Math.round(ratio * 100);
 const formatTime = (epochMs: number | null): string =>
   epochMs === null ? '' : new Date(epochMs).toLocaleString();
 
+const parseBackfillFailureCount = (raw: unknown): number | null => {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) {
+    return raw;
+  }
+  if (typeof raw === 'string' && /^\d+$/.test(raw)) {
+    return Number(raw);
+  }
+  return null;
+};
+
 // --- Capture health -------------------------------------------------------
 
 const SOURCE_ROWS = [
@@ -270,12 +280,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
       }
 
       const raw = result.data;
-      const count =
-        typeof raw === 'number' && Number.isInteger(raw) && raw >= 0
-          ? raw
-          : typeof raw === 'string' && /^\d+$/.test(raw)
-            ? Number(raw)
-            : null;
+      const count = parseBackfillFailureCount(raw);
       if (count === null || !Number.isSafeInteger(count)) {
         setBackfillReadError(true);
         return;

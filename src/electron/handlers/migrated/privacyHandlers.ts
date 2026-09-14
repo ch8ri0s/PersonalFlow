@@ -141,10 +141,28 @@ export function registerPrivacyHandlers(
       const result = await getConsentService().grantConsent(
         params.integration_type,
         params.scopes,
-        params.source
+        'user_granted'
       );
       if (!result.success) {
         throw new Error(result.error || 'Failed to grant consent');
+      }
+      return result;
+    },
+  });
+
+  // Record a declined consent disclosure — audit only, no Consent entity
+  // (Story 62.2, FR20)
+  factory.register({
+    channel: 'kg:privacy:declineConsent',
+    schema: schemas.privacy.declineConsent,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      const result = await getConsentService().recordDecline(
+        params.integration_type,
+        params.scopes
+      );
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to record consent decline');
       }
       return result;
     },

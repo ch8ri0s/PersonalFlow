@@ -25,6 +25,8 @@ import MCPSettingsSection from './MCPSettingsSection';
 import IntegrationCard from './IntegrationCard';
 import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
+import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
+import { logger } from '../../../utils/logger';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,
@@ -33,11 +35,17 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 }) => {
   const { t, tCompanies, tCommon } = useTranslation();
 
+  // Consent disclosure gate (Story 62.2 AC1) — owns its own dialog state
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
+
   // Detail dialog state
   const [detailService, setDetailService] = useState<IntegrationService | null>(
     null
   );
+  const currentDetailService =
+    services.find((service) => service.id === detailService?.id) ?? null;
   const [detailOpen, setDetailOpen] = useState(false);
+  const [focusConsent, setFocusConsent] = useState(false);
 
   // Disconnect confirmation state
   const [disconnectService, setDisconnectService] =
@@ -78,9 +86,18 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     setShowWelcomeModal(true);
   }, [services]);
 
-  const handleConnect = async (serviceId: string) => {
+  // Story 62.2: the actual connect path. Gmail and Mac Contacts only reach it
+  // once the disclosure dialog has recorded a grant (AC1); a failed grant
+  // never gets here, so the banner below stays reserved for real connect
+  // failures (AC6).
+  const performConnect = async (serviceId: string) => {
     try {
-      await actions.onConnect(serviceId);
+      const outcome = await actions.onConnect(serviceId);
+      try {
+        await actions.onConsentChange?.();
+      } catch (error) {
+        logger.error('Failed to refresh consent after connection', { error });
+      }
 
       // After macContacts connect, check if welcome modal should show
       if (serviceId === 'macContacts') {
@@ -113,14 +130,19 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
           // Best-effort — modal is supplemental
         }
       }
-    } catch {
+      return outcome;
+    } catch (error) {
       const service = services.find((s) => s.id === serviceId);
       onShowMessage(
         'error',
         tCompanies('failedToConnect', { service: service?.name || 'service' })
       );
+      throw error;
     }
   };
+
+  const handleConnect = (serviceId: string) =>
+    requestConnect(serviceId, performConnect);
 
   const handleDisconnectRequest = (serviceId: string) => {
     const service = services.find((s) => s.id === serviceId);
@@ -168,8 +190,12 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
     }
   };
 
-  const handleViewDetails = (service: IntegrationService) => {
+  const handleViewDetails = (
+    service: IntegrationService,
+    target: 'details' | 'consent' = 'details'
+  ) => {
     setDetailService(service);
+    setFocusConsent(target === 'consent');
     setDetailOpen(true);
   };
 
@@ -230,23 +256,33 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
         </CardContent>
       </Card>
 
+      {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
+      {consentDialog}
+
       {/* MCP Settings Section (Story 32.6) */}
       <MCPSettingsSection />
 
       {/* Integration Detail Dialog (AC4) */}
       <IntegrationDetailDialog
         open={detailOpen}
-        onOpenChange={setDetailOpen}
-        service={detailService}
+        onOpenChange={(open) => {
+          setDetailOpen(open);
+          if (!open) setFocusConsent(false);
+        }}
+        service={currentDetailService}
+        focusConsent={focusConsent}
         onRefresh={handleRefresh}
         onDisconnect={handleDisconnectRequest}
+        onConsentChange={() => {
+          void actions.onConsentChange?.();
+        }}
         onTriggerImport={
-          detailService?.id === 'macContacts'
+          currentDetailService?.id === 'macContacts'
             ? handleMacContactsImport
             : undefined
         }
         onResetImports={
-          detailService?.id === 'macContacts'
+          currentDetailService?.id === 'macContacts'
             ? () => setResetOpen(true)
             : undefined
         }

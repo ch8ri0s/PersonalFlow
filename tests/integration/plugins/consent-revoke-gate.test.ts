@@ -38,6 +38,7 @@ const bridgeMocks = vi.hoisted(() => ({
   getStatus: vi.fn(),
   getById: vi.fn(),
   update: vi.fn(),
+  list: vi.fn(),
 }));
 vi.mock('../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
@@ -58,8 +59,14 @@ import { WriteBackQueueRepository } from '../../../src/plugins/apple-contacts/re
 import { AppleSyncStateRepository } from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 import { SettingsService } from '../../../src/services/kg/SettingsService';
-import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
+import {
+  ConsentService,
+  DUPLICATE_CONSENT_MARKER,
+} from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
+import { createGmailConsentGate } from '../../../src/plugins/gmail/services/gmailConsentGate';
+import { logger } from '../../../src/utils/logger';
 import { MockPlatformChecker } from '../../../src/utils/PlatformChecker';
 import type { AppleContact } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import {
@@ -97,7 +104,11 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     bridgeMocks.getStatus.mockReset();
     bridgeMocks.getById.mockReset();
     bridgeMocks.update.mockReset();
+    bridgeMocks.list.mockReset();
     bridgeMocks.getStatus.mockResolvedValue({ authorized: true });
+    // Story 62.4 reads the READ direction too; an empty Apple store keeps the
+    // allowed path cheap while still proving the gate let it through.
+    bridgeMocks.list.mockResolvedValue([]);
     // Order-proofing under isolate:false — see the comment at the vi.mock.
     vi.spyOn(MacContactsBridge, 'getInstance').mockReturnValue(
       bridgeMocks as unknown as ReturnType<typeof MacContactsBridge.getInstance>
@@ -362,8 +373,8 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   });
 
   /* FIXED (GAP #11): the Story 6-4 privacy-consent revocation is now enforced
-   * in the main process — `AppleContactsSyncService.isPrivacyConsentRevoked()`
-   * consults the persisted Consent entity at CALL time and gates the
+   * in the main process — `checkMacContactsConsent()` / `evaluateMacContactsConsent`
+   * consult the persisted Consent entity + seal at CALL time and gate the
    * write-back queue drain, single-contact write-back, and the import/sync +
    * engine-run entrypoints. */
   it('revoking the Story 6-4 privacy consent for mac_contacts rejects the main-process write-back operation', async () => {
@@ -397,6 +408,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     expect(drain).toEqual({
       success: false,
       error: 'Privacy consent for mac_contacts has been revoked',
+      code: 'CONSENT_REQUIRED',
     });
 
     // Single-contact write-back and the import/sync entrypoints are gated by
@@ -405,11 +417,13 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     expect(single).toEqual({
       success: false,
       error: 'Privacy consent for mac_contacts has been revoked',
+      code: 'CONSENT_REQUIRED',
     });
     const importRun = await syncService.syncFromApple({});
     expect(importRun).toEqual({
       success: false,
       error: 'Privacy consent for mac_contacts has been revoked',
+      code: 'CONSENT_REQUIRED',
     });
 
     // ...and the native bridge must never be touched.
@@ -567,12 +581,9 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       // AC14 — the audit entry says grandfather, not grant.
       //
-      // Asserted against the persisted AuditLog rows, NOT through
-      // getConsentHistory: that method filters on `event_type` + `integration`,
-      // neither of which is allowlisted in ALLOWED_JSON_PATHS (Story 62.1 adds
-      // only the three Consent discriminators), so it still returns every
-      // AuditLog row regardless of integration. Pre-existing, out of scope, and
-      // exactly the verification trap the story warned about.
+      // getConsentHistory filters on event_type + integration are allowlisted
+      // as of Story 62.6 AC7 (see audit-log-filter-allowlist.test.ts). This
+      // assertion still reads raw rows to pin grandfather provenance directly.
       const auditRows = db
         .prepare(
           `SELECT properties FROM entities WHERE type = 'AuditLog' AND is_current = 1`
@@ -632,6 +643,637 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         source: 'user_granted',
         scopes: ['read_emails'],
       });
+    });
+  });
+
+  // ==================== Story 62.3 ======================================
+  //
+  // The Gmail gate over the REAL ConsentService and the REAL SettingsService.
+  // Both halves of the interlock's input — the persisted Consent row and the
+  // backfill seal — are exercised against SQLite, which is the only place the
+  // duplicate-row condition of AC12 can exist at all.
+
+  describe('Story 62.3 — the gmail consent gate over real services', () => {
+    function makeGate() {
+      return createGmailConsentGate({
+        consentService: makeConsentService(),
+        settingsService: settingsService as any,
+      });
+    }
+
+    async function seal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: true,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    it('AC3: allows while the store is unsealed and no gmail consent exists', async () => {
+      await expect(makeGate()()).resolves.toBeNull();
+    });
+
+    it('AC2: refuses with CONSENT_REQUIRED once sealed with no gmail consent', async () => {
+      await seal();
+
+      await expect(makeGate()()).resolves.toMatchObject({
+        code: 'CONSENT_REQUIRED',
+      });
+    });
+
+    it('AC8: a grant then a revocation bind on the very next call, same gate instance', async () => {
+      await seal();
+      const gate = makeGate();
+      const consentService = makeConsentService();
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(gate()).resolves.toBeNull();
+
+      await consentService.revokeConsent('gmail');
+      await expect(gate()).resolves.toMatchObject({
+        code: 'CONSENT_REQUIRED',
+      });
+
+      // Re-granting resumes on the next call — no restart, no cache to clear.
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(gate()).resolves.toBeNull();
+    });
+
+    it('AC4: revoking mac_contacts does not refuse gmail', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      await expect(makeGate()()).resolves.toBeNull();
+    });
+  });
+
+  // ==================== Story 62.4 ======================================
+  //
+  // The Apple gate over the REAL ConsentService and the REAL SettingsService.
+  // The seal is a genuine `Setting` row here, so the sealed/unsealed branches
+  // are exercised through the same read path production uses — the one place
+  // a "sealed" fixture cannot accidentally coincide with the write-back flag.
+
+  describe('Story 62.4 — the mac_contacts consent gate over real services', () => {
+    const REVOKED_ERROR = 'Privacy consent for mac_contacts has been revoked';
+
+    async function seal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: true,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    async function unseal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: false,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    it('AC4: a SEALED store with no mac_contacts record refuses syncFromApple with CONSENT_REQUIRED', async () => {
+      await seal();
+
+      expect(await syncService.syncFromApple({})).toEqual({
+        success: false,
+        error: REVOKED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      // Not a single Apple read got through.
+      expect(bridgeMocks.list).not.toHaveBeenCalled();
+    });
+
+    it('AC4: an UNSEALED store with no mac_contacts record still allows syncFromApple', async () => {
+      // The backfill is fire-and-forget and runs AFTER handler registration,
+      // so the first tick of a session can legitimately see an unset seal.
+      await unseal();
+
+      const result = await syncService.syncFromApple({});
+
+      expect(result.success).toBe(true);
+      expect(result.code).toBeUndefined();
+      expect(bridgeMocks.list).toHaveBeenCalled();
+    });
+
+    it('AC8: the SEAL is re-read per call — flipping it mid-session refuses the very next call, same instance', async () => {
+      await unseal();
+      expect((await syncService.syncFromApple({})).success).toBe(true);
+
+      await seal();
+      expect(await syncService.syncFromApple({})).toEqual({
+        success: false,
+        error: REVOKED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+    });
+
+    it('AC5: an explicit revocation refuses on BOTH seal branches', async () => {
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      await seal();
+      expect((await syncService.syncFromApple({})).code).toBe(
+        'CONSENT_REQUIRED'
+      );
+
+      await unseal();
+      expect((await syncService.syncFromApple({})).code).toBe(
+        'CONSENT_REQUIRED'
+      );
+    });
+
+    describe('AC6 — the four-combination write-back table, end to end', () => {
+      const WRITE_BACK_OFF = {
+        success: false,
+        error: 'Write-back is not enabled',
+      };
+
+      async function seedQueuedEdit(identifier: string): Promise<string> {
+        const contactId = await importAndEnqueueEdit({
+          identifier,
+          newJobTitle: 'Directrice',
+        });
+        bridgeMocks.getById.mockResolvedValue({
+          id: identifier,
+          first_name: 'Marie',
+          last_name: 'Dupont',
+          job_title: 'Researcher',
+        });
+        bridgeMocks.update.mockResolvedValue({ id: identifier });
+        return contactId;
+      }
+
+      it('row 1 — granted + writeBackEnabled true: the drain proceeds', async () => {
+        await seal();
+        await seedQueuedEdit('ac6-row1');
+        await makeConsentService().grantConsent('mac_contacts');
+        await setWriteBackEnabled(true);
+
+        expect(await syncService.processWriteBackQueue()).toEqual({
+          success: true,
+          data: { processed: 1, succeeded: 1, failed: 0 },
+        });
+        expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
+      });
+
+      it('row 2 — granted + writeBackEnabled false: the write-back error, no consent code', async () => {
+        await seal();
+        const contactId = await seedQueuedEdit('ac6-row2');
+        await makeConsentService().grantConsent('mac_contacts');
+        await setWriteBackEnabled(false);
+
+        const drain = await syncService.processWriteBackQueue();
+        expect(drain).toEqual(WRITE_BACK_OFF);
+        expect(drain).not.toHaveProperty('code');
+        expect(await syncService.syncContactToApple(contactId)).toEqual(
+          WRITE_BACK_OFF
+        );
+
+        // FR33: disabling write-back must not disable IMPORT.
+        const read = await syncService.syncFromApple({});
+        expect(read.success).toBe(true);
+        expect(bridgeMocks.update).not.toHaveBeenCalled();
+      });
+
+      it('row 3 — sealed + absent consent + writeBackEnabled true: CONSENT_REQUIRED', async () => {
+        await seal();
+        const contactId = await seedQueuedEdit('ac6-row3');
+        await setWriteBackEnabled(true);
+
+        const expected = {
+          success: false,
+          error: REVOKED_ERROR,
+          code: 'CONSENT_REQUIRED',
+        };
+        expect(await syncService.processWriteBackQueue()).toEqual(expected);
+        expect(await syncService.syncContactToApple(contactId)).toEqual(
+          expected
+        );
+        expect(bridgeMocks.update).not.toHaveBeenCalled();
+
+        // The queue entry survives the refusal — a re-grant resumes cleanly.
+        const row = db
+          .prepare(
+            `SELECT status, retry_count FROM write_back_queue WHERE contact_id = ?`
+          )
+          .get(contactId) as { status: string; retry_count: number };
+        expect(row.status).toBe('pending');
+        expect(row.retry_count).toBe(0);
+      });
+
+      it('row 4 — sealed + absent consent + writeBackEnabled false: the write-back error wins', async () => {
+        // The trap row: `success === false` alone proves nothing here, because
+        // the write-back flag on its own already produces it. The refusal
+        // IDENTITY is what pins `isWriteBackEnabled`-first ordering.
+        await seal();
+        const contactId = await seedQueuedEdit('ac6-row4');
+        await setWriteBackEnabled(false);
+
+        const drain = await syncService.processWriteBackQueue();
+        expect(drain).toEqual(WRITE_BACK_OFF);
+        expect(drain).not.toHaveProperty('code');
+        expect(await syncService.syncContactToApple(contactId)).toEqual(
+          WRITE_BACK_OFF
+        );
+      });
+    });
+
+    it('AC7: revoking mac_contacts consent leaves macContacts.writeBackEnabled exactly as it was', async () => {
+      // Revocation must not permanently disable write-back behind the user's
+      // back — the failure 62.5's revoke flow would otherwise inherit.
+      await setWriteBackEnabled(true);
+      const before = await settingsService.getSetting(WRITE_BACK_SETTING_KEY);
+      expect(before.data).toBe(true);
+
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      const after = await settingsService.getSetting(WRITE_BACK_SETTING_KEY);
+      expect(after.success).toBe(before.success);
+      expect(after.data).toBe(before.data);
+    });
+  });
+
+  describe('Story 62.3 AC12 — duplicate Consent rows resolve by newest stamp', () => {
+    /**
+     * `grantConsent` updates in place and so can never mint a duplicate — the
+     * fixture has to bypass ConsentService and create both entities directly.
+     *
+     * Created order is forced OPPOSITE to stamp order: the row with the newer
+     * `granted_at` is given the OLDER `created_at`, so the builder's default
+     * `ORDER BY created_at DESC` puts the WRONG row at index 0. An
+     * implementation that merely drops `limit: 1` and still returns
+     * `entities[0]` fails here, which a same-order fixture would not catch.
+     */
+    async function seedInvertedDuplicates(): Promise<{
+      newestStampId: string;
+      newestCreatedId: string;
+    }> {
+      const newestStamp = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['newest_stamp'],
+        granted_at: '2026-03-01T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      const newestCreated = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['oldest_stamp'],
+        granted_at: '2026-01-15T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      expect(newestStamp.success).toBe(true);
+      expect(newestCreated.success).toBe(true);
+
+      // Pin created_at explicitly: two creates in the same millisecond would
+      // otherwise leave `created_at DESC` undefined and the fixture toothless.
+      // The four timestamps are all distinct so no tiebreak is exercised here —
+      // `max(revoked_at, granted_at, created_at)` alone has to pick the winner:
+      //   newestStamp:  granted_at 03-01, created_at 01-01 -> 03-01  (wins)
+      //   newestCreated: granted_at 01-15, created_at 02-01 -> 02-01
+      // while `created_at DESC` ranks newestCreated first.
+      const setCreatedAt = db.prepare(
+        `UPDATE entities SET created_at = ? WHERE id = ?`
+      );
+      setCreatedAt.run('2026-01-01T00:00:00.000Z', newestStamp.data!.id);
+      setCreatedAt.run('2026-02-01T00:00:00.000Z', newestCreated.data!.id);
+
+      return {
+        newestStampId: newestStamp.data!.id,
+        newestCreatedId: newestCreated.data!.id,
+      };
+    }
+
+    it('returns the most recently STAMPED record, not the most recently created', async () => {
+      const { newestStampId, newestCreatedId } = await seedInvertedDuplicates();
+
+      // Guard against a false-positive pass: prove created_at DESC really does
+      // rank the wrong row first, so the assertion below has something to fail.
+      const ordered = db
+        .prepare(
+          `SELECT id FROM entities WHERE type = 'Consent' AND is_current = 1
+             ORDER BY created_at DESC`
+        )
+        .all() as Array<{ id: string }>;
+      expect(ordered).toHaveLength(2);
+      expect(ordered[0].id).toBe(newestCreatedId);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.success).toBe(true);
+      // Identity of the chosen record, not merely "something came back".
+      expect(consent.data!.scopes).toEqual(['newest_stamp']);
+      expect(newestStampId).not.toBe(newestCreatedId);
+    });
+
+    it('logs the duplicate condition with a greppable marker and the count', async () => {
+      await seedInvertedDuplicates();
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await makeConsentService().getConsent('gmail');
+
+      const marked = warn.mock.calls.filter((call) =>
+        String(call[0]).includes(DUPLICATE_CONSENT_MARKER)
+      );
+      expect(marked).toHaveLength(1);
+      expect(marked[0][1]).toMatchObject({
+        integration_type: 'gmail',
+        duplicate_count: 2,
+      });
+    });
+
+    it('leaves the single-record case byte-identical to today, warning included', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      await makeConsentService().grantConsent('gmail', ['read_emails']);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.data).toEqual({
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['read_emails'],
+        granted_at: expect.any(String),
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      expect(
+        warn.mock.calls.filter((call) =>
+          String(call[0]).includes(DUPLICATE_CONSENT_MARKER)
+        )
+      ).toHaveLength(0);
+    });
+
+    it('picks a revoked duplicate when its revoked_at is the newest stamp', async () => {
+      // `revokeConsent` writes no `granted_at`, so the recency comparison must
+      // coalesce rather than trip over the null.
+      const revoked = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: false,
+        scopes: [],
+        revoked_at: '2026-04-01T00:00:00.000Z',
+        source: 'user_granted',
+      });
+      const stale = await entityService.createEntity('Consent', {
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['stale_grant'],
+        granted_at: '2026-02-01T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      const setCreatedAt = db.prepare(
+        `UPDATE entities SET created_at = ? WHERE id = ?`
+      );
+      // Again inverted: the stale grant is the newest-CREATED row, so
+      // `entities[0]` would pick it, while the revoked row carries the newest
+      // stamp and must win.
+      setCreatedAt.run('2026-01-01T00:00:00.000Z', revoked.data!.id);
+      setCreatedAt.run('2026-03-01T00:00:00.000Z', stale.data!.id);
+
+      const consent = await makeConsentService().getConsent('gmail');
+
+      expect(consent.data!.granted).toBe(false);
+      expect(consent.data!.revoked_at).toBe('2026-04-01T00:00:00.000Z');
+
+      // ...and the gate refuses on that record, sealed or not.
+      await expect(
+        createGmailConsentGate({
+          consentService: makeConsentService(),
+          settingsService: settingsService as any,
+        })()
+      ).resolves.toMatchObject({ code: 'CONSENT_REQUIRED' });
+    });
+  });
+
+  // ==================== Story 62.5 ======================================
+  //
+  // Appended beside 62.3/62.4 blocks — do not fold or reorder them.
+  // AC5 re-grant stamp, AC9(c) feature writers, AC10 revoke→refuse→resume
+  // plus retention of Contact rows across revoke.
+
+  describe('Story 62.5 — withdraw consent without disconnecting', () => {
+    async function seal(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: CONSENT_BACKFILL_SEAL_KEY,
+        value: true,
+        category: 'privacy',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    it('AC5: grant → revoke → re-grant clears the revocation stamp via getConsent', async () => {
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.revokeConsent('gmail');
+      await consentService.grantConsent('gmail', ['read_emails']);
+
+      const after = await consentService.getConsent('gmail');
+      expect(after.success).toBe(true);
+      expect(after.data).toMatchObject({
+        granted: true,
+        revoked_at: null,
+      });
+
+      // Insurance only — ConsentService holds no token-store / OAuth reference
+      // today (constructor is db, entityService, auditLogService?), so a
+      // tokenStore.delete spy would pass by construction. Do not wire token
+      // cleanup into revokeConsent without replacing this note with a real
+      // negative assertion.
+    });
+
+    it('AC9(c): feature writers must not set activation gmail/mac_contacts granted', async () => {
+      const { createConsentEntity } =
+        await import('../../../src/plugins/gmail/services/oauth/gmailOAuthEntities');
+      const { grantExtensionCaptureConsent } =
+        await import('../../../src/plugins/linkedin/extensionCaptureConsent');
+      const { createDmaConsentEntity } =
+        await import('../../../src/plugins/linkedin/dma/dmaConsent');
+      const { GdprConsentService } =
+        await import('../../../src/services/kg/settings/gdpr/GdprConsentService');
+
+      await createConsentEntity(entityService as any, ['gmail.readonly']);
+      await grantExtensionCaptureConsent(entityService as any);
+      await createDmaConsentEntity(entityService as any, {
+        grantedScopes: ['r_dma_portability_3rd_party'],
+      });
+
+      // LinkedInService.createConsentEntity / OpikService.createConsentEntity
+      // are private — exercise the identical Consent property bags they write.
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_integration',
+        granted: true,
+        purpose: 'Access LinkedIn data for professional networking',
+        granted_scopes: ['openid'],
+        granted_at: new Date(),
+        revocable: true,
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'opik_observability',
+        granted: true,
+        purpose: 'LLM observability and performance monitoring',
+        data_categories: ['performance_metrics'],
+        granted_at: new Date(),
+        revocable: true,
+        integration_name: 'Opik',
+        auto_granted: false,
+        granted_via: 'privacy.opikEnabled',
+        notice: 'Opik observability enabled for development and debugging',
+      });
+
+      const gdpr = new GdprConsentService(dbService, {
+        entityService: entityService as any,
+      });
+      await gdpr.recordConsent({
+        consent_type: 'essential_functionality',
+        granted: true,
+        purpose: 'Enable core application functionality',
+        user_id: 'user-ac9c',
+      });
+
+      const gmail = await makeConsentService().getConsent('gmail');
+      const mac = await makeConsentService().getConsent('mac_contacts');
+      expect(gmail.data?.granted).toBe(false);
+      expect(mac.data?.granted).toBe(false);
+    });
+
+    it('AC10 Gmail: revoke refuses getValidAccessToken; re-grant resumes without OAuth', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      const gate = createGmailConsentGate({
+        consentService,
+        settingsService: settingsService as any,
+      });
+      const oauthGetValidAccessToken = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: 'access-token' });
+      // Exercise the real service method without constructing its Electron
+      // OAuth redirect infrastructure in the node-db-isolated environment.
+      const gmailService = Object.create(
+        GmailService.prototype
+      ) as GmailService;
+      Object.assign(gmailService, {
+        consentGate: gate,
+        oauth: { getValidAccessToken: oauthGetValidAccessToken },
+      });
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
+        success: true,
+        data: 'access-token',
+      });
+
+      await consentService.revokeConsent('gmail');
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
+        success: false,
+        code: 'CONSENT_REQUIRED',
+      });
+      // OAuth must not run while consent is refused.
+      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(1);
+
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await expect(
+        gmailService.getValidAccessToken('int-1')
+      ).resolves.toMatchObject({
+        success: true,
+        data: 'access-token',
+      });
+      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('AC10 Mac: revoke refuses syncFromApple; re-grant resumes with seal present', async () => {
+      await seal();
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+
+      bridgeMocks.list.mockClear();
+      await expect(syncService.syncFromApple({})).resolves.toMatchObject({
+        success: true,
+      });
+      expect(bridgeMocks.list).toHaveBeenCalled();
+
+      await consentService.revokeConsent('mac_contacts');
+      bridgeMocks.list.mockClear();
+      const refused = await syncService.syncFromApple({});
+      expect(refused.success).toBe(false);
+      expect(refused.code).toBe('CONSENT_REQUIRED');
+      expect(bridgeMocks.list).not.toHaveBeenCalled();
+
+      await consentService.grantConsent('mac_contacts');
+      bridgeMocks.list.mockClear();
+      await expect(syncService.syncFromApple({})).resolves.toMatchObject({
+        success: true,
+      });
+      expect(bridgeMocks.list).toHaveBeenCalled();
+    });
+
+    it('AC10 retention: Contact rows survive revoke with unchanged properties', async () => {
+      const seeded = await entityService.createEntity('Contact', {
+        first_name: 'Retain',
+        last_name: 'Me',
+        email: 'retain@example.com',
+      });
+      expect(seeded.success).toBe(true);
+      const contactId = seeded.data!.id;
+      const before = db
+        .prepare(`SELECT is_current, properties FROM entities WHERE id = ?`)
+        .get(contactId) as { is_current: number; properties: string };
+
+      const consentService = makeConsentService();
+      await consentService.grantConsent('gmail', ['read_emails']);
+      await consentService.revokeConsent('gmail');
+
+      const after = db
+        .prepare(`SELECT is_current, properties FROM entities WHERE id = ?`)
+        .get(contactId) as { is_current: number; properties: string };
+
+      expect(after.is_current).toBe(1);
+      expect(after.properties).toBe(before.properties);
+
+      const stillCurrent = db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM entities WHERE type = 'Contact' AND is_current = 1 AND id = ?`
+        )
+        .get(contactId) as { n: number };
+      expect(stillCurrent.n).toBe(1);
+    });
+  });
+
+  // ==================== Story 62.6 AC5 ==================================
+  // Preferred form (i): real ConsentService revoke → getConsent derivation
+  // input, paired with renderer mapping in consentBlocked.test.ts.
+
+  describe('Story 62.6 AC5 — Apple consentBlocked derivation input', () => {
+    it('revoked mac_contacts yields granted:false with revoked_at stamped', async () => {
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+      await consentService.revokeConsent('mac_contacts');
+
+      const after = await makeConsentService().getConsent('mac_contacts');
+      expect(after.success).toBe(true);
+      expect(after.data!.granted).toBe(false);
+      expect(after.data!.revoked_at).toBeTruthy();
+
+      // Absence (never granted) must NOT look like an explicit revocation.
+      const absent = await makeConsentService().getConsent('gmail');
+      expect(absent.data!.granted).toBe(false);
+      expect(absent.data!.revoked_at).toBeNull();
     });
   });
 });

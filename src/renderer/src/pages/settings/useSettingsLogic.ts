@@ -330,7 +330,9 @@ export interface UseSettingsLogicReturn {
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   updateSettings: (changes: Partial<Settings>) => void;
-  connectIntegration: (service: string) => Promise<void>;
+  connectIntegration: (
+    service: string
+  ) => Promise<void | { oauthAttemptId: string }>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -419,16 +421,13 @@ export function useSettingsLogic(
   );
 
   const integrationActions: IntegrationActions = {
-    onConnect: async (serviceId: string) => {
-      await connectIntegration(serviceId);
-    },
-    onDisconnect: async (serviceId: string) => {
-      await disconnectIntegration(serviceId);
-    },
+    onConnect: connectIntegration,
+    onDisconnect: disconnectIntegration,
     onRefresh: async (serviceId: string) => {
       logger.info('Refreshing integration:', { serviceId });
       await refreshIntegration(serviceId);
     },
+    onConsentChange: loadAllStatuses,
   };
 
   const handleTabChange = useCallback(

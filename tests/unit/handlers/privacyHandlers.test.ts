@@ -10,6 +10,7 @@ import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated
 import type { Services } from '../../../src/types/serviceManager';
 import { ConsentService } from '../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
+import { schemas } from '../../../src/electron/validation/schemas';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -77,6 +78,7 @@ describe('Privacy IPC Handlers', () => {
         'kg:privacy:getConsents',
         'kg:privacy:grantConsent',
         'kg:privacy:revokeConsent',
+        'kg:privacy:declineConsent',
         'kg:privacy:getConsent',
         'kg:privacy:getConsentHistory',
         'kg:privacy:hasConsent',
@@ -130,6 +132,25 @@ describe('Privacy IPC Handlers', () => {
       expect(result.data.granted).toBe(true);
     });
 
+    it('derives user_granted provenance instead of trusting renderer input', async () => {
+      const parsed = schemas.privacy.grantConsent.parse({
+        integration_type: 'gmail',
+        source: 'grandfathered',
+      });
+      expect(parsed).not.toHaveProperty('source');
+
+      const consentService = mockServices.consentService as ConsentService;
+      const grantSpy = vi.spyOn(consentService, 'grantConsent');
+      const handler = registeredHandlers.get('kg:privacy:grantConsent');
+
+      await handler.handler({
+        integration_type: 'gmail',
+        source: 'grandfathered',
+      });
+
+      expect(grantSpy).toHaveBeenCalledWith('gmail', undefined, 'user_granted');
+    });
+
     it('should call revokeConsent on revokeConsent handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:revokeConsent');
 
@@ -139,6 +160,29 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(false);
+    });
+
+    // Story 62.2 (FR20) — a decline is audit-only. The handler must not
+    // produce a Consent entity, so nothing can later read it as a decision.
+    it('should record a decline without writing a Consent entity', async () => {
+      const handler = registeredHandlers.get('kg:privacy:declineConsent');
+      const mockEntity = mockServices.kgEntityService as any;
+
+      const result = await handler.handler({
+        integration_type: 'gmail',
+        scopes: ['read_emails'],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('gmail');
+      expect(result.data.scopes).toEqual(['read_emails']);
+
+      const createdTypes = mockEntity.createEntity.mock.calls.map(
+        ([type]: [string]) => type
+      );
+      expect(createdTypes).not.toContain('Consent');
+      expect(createdTypes).toContain('AuditLog');
+      expect(mockEntity.updateEntity).not.toHaveBeenCalled();
     });
 
     it('should call getConsent on getConsent handler', async () => {

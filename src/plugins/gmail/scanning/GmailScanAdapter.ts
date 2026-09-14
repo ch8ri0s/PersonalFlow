@@ -35,6 +35,8 @@ import {
   getLastScanTimestamp,
   storeLastScanTimestamp,
 } from '../services/GmailScanHelpers';
+import { resolveGmailAccessTokenOrThrow } from '../services/resolveGmailAccessToken';
+import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 
 export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetadata> {
   readonly source_id = 'gmail';
@@ -212,6 +214,9 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
   }
 
   classifyError(error: unknown): ScanErrorCategory {
+    if (error instanceof ConsentGatedError) {
+      return error.code;
+    }
     if (isAuthError(error)) {
       return 'auth_expired';
     }
@@ -246,9 +251,6 @@ export class GmailScanAdapter implements DataSourceScanAdapter<GmailMessageMetad
     const tokenResult = await this.gmailService.getValidAccessToken(
       this.integrationId
     );
-    if (!tokenResult.success || !tokenResult.data) {
-      throw new Error('Failed to get access token for Gmail API');
-    }
-    return tokenResult.data;
+    return resolveGmailAccessTokenOrThrow(tokenResult);
   }
 }

@@ -125,7 +125,14 @@ describe('AuditLogService', () => {
     });
 
     it('should support all event types', async () => {
-      const eventTypes = ['import', 'export', 'sync', 'ai_processing', 'consent_change', 'data_access'] as const;
+      const eventTypes = [
+        'import',
+        'export',
+        'sync',
+        'ai_processing',
+        'consent_change',
+        'data_access',
+      ] as const;
 
       for (const eventType of eventTypes) {
         vi.clearAllMocks();
@@ -143,7 +150,10 @@ describe('AuditLogService', () => {
           },
         });
 
-        const result = await auditLogService.logEvent(eventType, `Test ${eventType}`);
+        const result = await auditLogService.logEvent(
+          eventType,
+          `Test ${eventType}`
+        );
         expect(result.success).toBe(true);
         expect(result.data!.event_type).toBe(eventType);
       }
@@ -244,6 +254,10 @@ describe('AuditLogService', () => {
       expect(timestamps[2]).toBe('2026-02-16T09:00:00.000Z');
     });
 
+    // Story 62.6 AC7 — these cases assert only the filter object passed into
+    // the mock, never the query result. They stay green against a builder that
+    // silently drops `event_type` / `integration`. Real filtering + total are
+    // proved in tests/integration/privacy/audit-log-filter-allowlist.test.ts.
     it('should filter by event_type', async () => {
       mockEntityService.queryEntities.mockResolvedValueOnce({
         success: true,
@@ -259,7 +273,9 @@ describe('AuditLogService', () => {
         data: 1,
       });
 
-      const result = await auditLogService.getAuditLog({ event_type: 'import' });
+      const result = await auditLogService.getAuditLog({
+        event_type: 'import',
+      });
 
       expect(result.success).toBe(true);
       expect(mockEntityService.queryEntities).toHaveBeenCalledWith(
@@ -286,7 +302,9 @@ describe('AuditLogService', () => {
         data: 1,
       });
 
-      const result = await auditLogService.getAuditLog({ integration: 'gmail' });
+      const result = await auditLogService.getAuditLog({
+        integration: 'gmail',
+      });
 
       expect(result.success).toBe(true);
       expect(mockEntityService.queryEntities).toHaveBeenCalledWith(
@@ -396,7 +414,9 @@ describe('AuditLogService', () => {
 
       expect(result.success).toBe(true);
       const lines = result.data!.split('\n');
-      expect(lines[0]).toBe('id,event_type,description,integration,processed_locally,timestamp,metadata_json');
+      expect(lines[0]).toBe(
+        'id,event_type,description,integration,processed_locally,timestamp,metadata_json'
+      );
       expect(lines).toHaveLength(2); // header + 1 entry
       expect(lines[1]).toContain('import');
       expect(lines[1]).toContain('Imported 50 contacts');
@@ -439,7 +459,12 @@ describe('AuditLogService', () => {
 
       mockEntityService.queryEntities.mockResolvedValueOnce({
         success: true,
-        data: { entities: entitiesWithComma, total: 1, limit: 10001, offset: 0 },
+        data: {
+          entities: entitiesWithComma,
+          total: 1,
+          limit: 10001,
+          offset: 0,
+        },
       });
       mockEntityService.countEntities.mockResolvedValueOnce({
         success: true,
@@ -498,7 +523,9 @@ describe('AuditLogService', () => {
       expect(result.success).toBe(true);
       expect(result.data).toBe(1); // Only the old entry should be deleted
       expect(mockEntityService.deleteEntity).toHaveBeenCalledWith('old_audit');
-      expect(mockEntityService.deleteEntity).not.toHaveBeenCalledWith('recent_audit');
+      expect(mockEntityService.deleteEntity).not.toHaveBeenCalledWith(
+        'recent_audit'
+      );
     });
 
     it('should return 0 when no old entries exist', async () => {

@@ -152,19 +152,24 @@ export interface PrivacyOperations {
   /** Get all current consent records */
   getConsents: () => Promise<ServiceResult<unknown>>;
 
-  /** Grant consent for an integration scope with optional expiry.
-   * `source` records provenance (Story 62.1); omit it — the backend defaults
-   * to `user_granted`, which is what a click on this path always is. */
+  /** Grant consent for an integration scope. Provenance is derived by main. */
   grantConsent: (params: {
     integrationType: string;
     scopes?: string[];
     expires?: string;
-    source?: 'user_granted' | 'grandfathered';
   }) => Promise<ServiceResult<unknown>>;
 
   /** Revoke consent for an integration scope */
   revokeConsent: (params: {
     integrationType: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Record that the user declined a consent disclosure (Story 62.2).
+   * Audit-only: writes a `decline` audit entry and no Consent record, so a
+   * decline never becomes a stored decision the activation gates can read. */
+  declineConsent: (params: {
+    integrationType: string;
+    scopes?: string[];
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get the privacy audit log with optional filters */

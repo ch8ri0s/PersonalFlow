@@ -60,16 +60,22 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'externalId',
     'calendarAccountId',
     // Story 62.1 — Consent discriminators. `Consent` is two stores wearing one
-    // entity type: ConsentService keys on `integration_type`, five other
+    // entity type: ConsentService keys on `integration_type`, six other
     // production paths (gmailOAuthEntities, extensionCaptureConsent,
-    // dmaConsent, LinkedInService, OpikService) key on `consent_type`. Absent
-    // here, every Consent lookup read across ALL Consent rows of ALL purposes
-    // and took the newest — so `getExtensionCaptureConsent`, the sole
+    // dmaConsent, LinkedInService, OpikService, and GdprConsentService via
+    // UserServiceHelpers.recordConsent) key on `consent_type`. Absent here,
+    // every Consent lookup read across ALL Consent rows of ALL purposes and
+    // took the newest — so `getExtensionCaptureConsent`, the sole
     // authorisation for the LinkedIn extension's local HTTP capture routes,
     // returned its hardcoded `granted: true` for any Consent row at all.
     'integration_type',
     'consent_type',
     'granted',
+    // Story 62.6 AC7 — AuditLog filters used by ConsentService.getConsentHistory
+    // and AuditLogService.getAuditLog / countEntities. Absent here, both were
+    // silently dropped and every AuditLog row was returned (filters decorative).
+    'event_type',
+    'integration',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([

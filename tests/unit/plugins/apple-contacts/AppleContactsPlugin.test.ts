@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => {
     schedulerImpl: null as any,
     registerHandlersImpl: null as any,
     composeEngineImpl: null as any,
+    writeBackTapDeps: null as any,
   };
 });
 
@@ -47,8 +48,8 @@ vi.mock(
             success: true,
             data: { connected: true },
           }),
-          // GAP #11: the engine-run gate consults this before every pass.
-          isPrivacyConsentRevoked: vi.fn().mockResolvedValue(false),
+          // Story 62.4: the engine-run gate consults this before every pass.
+          checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
         };
       }
     },
@@ -159,10 +160,24 @@ vi.mock(
 vi.mock('../../../../src/utils/PlatformChecker', () => ({
   PlatformChecker: class {},
 }));
+// AC10: capture the tap's injected deps so the tap -> runner -> gated-engine
+// chain can be exercised without a real KG edit.
+vi.mock(
+  '../../../../src/plugins/apple-contacts/sync/AppleWriteBackTap',
+  () => ({
+    AppleWriteBackTap: class {
+      onEntityChange = vi.fn();
+      constructor(deps: unknown) {
+        mocks.writeBackTapDeps = deps;
+      }
+    },
+  })
+);
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
 import { runAppleSyncOnce } from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
 import { createAppleChangeHistoryBridge } from '../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge';
+import { logger } from '../../../../src/utils/logger';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
@@ -213,6 +228,7 @@ describe('AppleContactsPlugin', () => {
     mocks.schedulerImpl = null;
     mocks.registerHandlersImpl = null;
     mocks.composeEngineImpl = null;
+    mocks.writeBackTapDeps = null;
   });
 
   afterEach(() => {
@@ -295,7 +311,7 @@ describe('AppleContactsPlugin', () => {
             success: true,
             data: { connected: true },
           }),
-          isPrivacyConsentRevoked: vi.fn().mockResolvedValue(false),
+          checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
         };
       };
 
@@ -577,33 +593,95 @@ describe('AppleContactsPlugin', () => {
       expect(sendToRenderer).not.toHaveBeenCalled();
     });
 
-    // GAP #11: a revoked Story 6-4 privacy consent for mac_contacts must gate
-    // the ENGINE run too — no pull, no upload, no broadcast — while returning
-    // a clean result so the scheduler keeps ticking (re-grant resumes).
-    it('skips the engine pass entirely when mac_contacts privacy consent is revoked', async () => {
-      setupDarwin();
-      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
-      const isPrivacyConsentRevoked = vi.fn().mockResolvedValue(true);
-      mocks.syncServiceImpl = () => ({
-        setSettingsService: vi.fn(),
-        setWriteBackRepo: vi.fn(),
-        setSyncConnector: vi.fn(),
-        initialize: vi.fn().mockResolvedValue(undefined),
-        getStatus: vi
-          .fn()
-          .mockResolvedValue({ success: true, data: { connected: true } }),
-        isPrivacyConsentRevoked,
+    // Story 62.4 (AC4, AC9): a refusing mac_contacts consent must gate the
+    // ENGINE run too — no pull, no upload, no broadcast — while returning a
+    // clean result so the scheduler keeps ticking (re-grant resumes).
+    //
+    // AC3: this entrypoint returns `{ success: boolean }`, NOT a
+    // ServiceResult, so the refusal code cannot be returned. It is logged.
+    describe.each([
+      [
+        'an explicit revocation / a SEALED store with no record',
+        'CONSENT_REQUIRED',
+      ],
+      ['an unreadable consent store or seal', 'CONSENT_UNAVAILABLE'],
+    ])('engine gate — %s', (_label, decision) => {
+      it(`skips the engine pass entirely and logs code ${decision}`, async () => {
+        setupDarwin();
+        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const checkMacContactsConsent = vi.fn().mockResolvedValue(decision);
+        mocks.syncServiceImpl = () => ({
+          setSettingsService: vi.fn(),
+          setWriteBackRepo: vi.fn(),
+          setSyncConnector: vi.fn(),
+          initialize: vi.fn().mockResolvedValue(undefined),
+          getStatus: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { connected: true } }),
+          checkMacContactsConsent,
+        });
+        const info = vi
+          .spyOn(logger, 'info')
+          .mockImplementation(() => undefined);
+        const { detectChanges } =
+          await loadPluginCapturingScheduler(sendToRenderer);
+        vi.mocked(runAppleSyncOnce).mockClear();
+
+        const result = await detectChanges();
+
+        expect(result).toEqual({ success: false });
+        expect(checkMacContactsConsent).toHaveBeenCalledTimes(1);
+        expect(runAppleSyncOnce).not.toHaveBeenCalled();
+        expect(sendToRenderer).not.toHaveBeenCalled();
+        // The code is LOGGED because it cannot be returned here.
+        const refusalLogs = info.mock.calls.filter((call) =>
+          String(call[0]).includes('mac_contacts consent refused')
+        );
+        expect(refusalLogs).toHaveLength(1);
+        expect(refusalLogs[0][1]).toEqual({ code: decision });
       });
-      const { detectChanges } =
+    });
+
+    // AC10 — AppleWriteBackTap stays UNGATED on consent (it writes only to
+    // `contact_source_records`, a PersonalFLOW table), and the chain that
+    // makes that safe is pinned here: the tap's `triggerSync` is the runner's
+    // notify, and the runner's callback is `runEngineOnce`, which refuses.
+    // If a future refactor ever has the tap upload directly, this goes red.
+    it('AC10: a tap-triggered sync still routes through the consent-gated engine run', async () => {
+      setupDarwin();
+      vi.useFakeTimers();
+      try {
+        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const checkMacContactsConsent = vi
+          .fn()
+          .mockResolvedValue('CONSENT_REQUIRED');
+        mocks.syncServiceImpl = () => ({
+          setSettingsService: vi.fn(),
+          setWriteBackRepo: vi.fn(),
+          setSyncConnector: vi.fn(),
+          initialize: vi.fn().mockResolvedValue(undefined),
+          getStatus: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { connected: true } }),
+          checkMacContactsConsent,
+        });
         await loadPluginCapturingScheduler(sendToRenderer);
-      vi.mocked(runAppleSyncOnce).mockClear();
+        vi.mocked(runAppleSyncOnce).mockClear();
 
-      const result = await detectChanges();
+        // The tap receives a `triggerSync` dep, not an upload port — proof it
+        // cannot reach Apple except through the gated engine.
+        expect(mocks.writeBackTapDeps).toBeTruthy();
+        expect(typeof mocks.writeBackTapDeps.triggerSync).toBe('function');
+        expect(mocks.writeBackTapDeps).not.toHaveProperty('connector');
 
-      expect(result).toEqual({ success: false });
-      expect(isPrivacyConsentRevoked).toHaveBeenCalledTimes(1);
-      expect(runAppleSyncOnce).not.toHaveBeenCalled();
-      expect(sendToRenderer).not.toHaveBeenCalled();
+        mocks.writeBackTapDeps.triggerSync();
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(checkMacContactsConsent).toHaveBeenCalled();
+        expect(runAppleSyncOnce).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

@@ -84,19 +84,18 @@ export const privacyGetConsentsSchema = z.object({}).optional();
 export const privacyGrantConsentSchema = z.object({
   integration_type: integrationTypeSchema,
   scopes: z.array(z.string()).optional(),
-  // Story 62.1 (FR18) — provenance of the grant. Defaults to `user_granted`
-  // because every caller of this CHANNEL is a human clicking Allow; the
-  // startup backfill passes `grandfathered` in-process, never over IPC. A
-  // renderer that lies and sends `grandfathered` can only ever be a no-op
-  // against an existing record — ConsentService refuses to downgrade.
-  source: z
-    .enum(['user_granted', 'grandfathered'])
-    .optional()
-    .default('user_granted'),
 });
 
 export const privacyRevokeConsentSchema = z.object({
   integration_type: integrationTypeSchema,
+});
+
+// Story 62.2 (FR20) — audit-only decline. Mirrors revokeConsent's shape and
+// carries the disclosed scopes so the audit row records WHAT was declined.
+// There is no `source`: a decline writes no Consent entity to stamp.
+export const privacyDeclineConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+  scopes: z.array(z.string()).optional(),
 });
 
 export const privacyGetConsentSchema = z.object({
@@ -294,6 +293,7 @@ export const privacySchemas = {
   getConsents: privacyGetConsentsSchema,
   grantConsent: privacyGrantConsentSchema,
   revokeConsent: privacyRevokeConsentSchema,
+  declineConsent: privacyDeclineConsentSchema,
   getConsent: privacyGetConsentSchema,
   getConsentHistory: privacyGetConsentHistorySchema,
   hasConsent: privacyHasConsentSchema,

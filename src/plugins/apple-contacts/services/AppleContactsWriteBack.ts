@@ -31,6 +31,14 @@ import {
   isAppleSourceRecordTombstoned,
 } from '../sync/AppleLocalStore';
 import { logger } from '../../../utils/logger';
+import {
+  PRIVACY_CONSENT_UNAVAILABLE_ERROR,
+  type ConsentDecision,
+} from './appleConsentGate';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../services/kg/privacy/consentInterlock';
 
 /** KG snake_case field → Apple contact field mapping (scalar 1:1 fields
  * only -- emails/phones/addresses are multi-valued and diffed separately by
@@ -265,12 +273,38 @@ export interface OpenConflictLookupPort {
   getOpen(source: string, ident: string): { status: string } | undefined;
 }
 
-/** Rejection shape for the Story 6-4 privacy-consent gate (GAP #11): a
- * persisted `ConsentService.revokeConsent('mac_contacts')` must reject every
- * main-process Apple-touching operation with this clean ServiceResult error —
- * never a throw that would crash sync scheduling. */
+/** Rejection message for `CONSENT_REQUIRED`: a missing or withdrawn
+ * `mac_contacts` consent must reject every main-process Apple-touching
+ * operation with this clean ServiceResult error — never a throw that would
+ * crash sync scheduling. */
 export const PRIVACY_CONSENT_REVOKED_ERROR =
   'Privacy consent for mac_contacts has been revoked';
+
+/**
+ * Turn a refusing {@link ConsentDecision} into the `ServiceResult` every gated
+ * entrypoint returns (Story 62.4 AC3). The two codes carry DIFFERENT messages
+ * on purpose: an unreadable consent store must never be reported to the user
+ * as a decision they made (FR25). Shared by the write-back path and by
+ * `AppleContactsSyncService`'s import/sync entrypoints so the refusal identity
+ * has exactly one definition.
+ */
+export function consentRefusal(decision: Exclude<ConsentDecision, 'allow'>): {
+  success: false;
+  error: string;
+  code: string;
+} {
+  return decision === CONSENT_REQUIRED_CODE
+    ? {
+        success: false,
+        error: PRIVACY_CONSENT_REVOKED_ERROR,
+        code: CONSENT_REQUIRED_CODE,
+      }
+    : {
+        success: false,
+        error: PRIVACY_CONSENT_UNAVAILABLE_ERROR,
+        code: CONSENT_UNAVAILABLE_CODE,
+      };
+}
 
 /** Dependencies required by write-back operations */
 export interface WriteBackDeps {
@@ -293,13 +327,13 @@ export interface WriteBackDeps {
    * in the service itself, not only the IPC handler. A false result refuses
    * the write before any native macOS access. */
   isWriteBackEnabled: () => Promise<boolean>;
-  /** GAP #11: Story 6-4 privacy-consent gate, consulted at CALL time (never
-   * cached at construction). True only when a persisted Consent entity for
-   * `mac_contacts` is explicitly revoked — a queue drain or single write must
-   * then be rejected with {@link PRIVACY_CONSENT_REVOKED_ERROR} before any
-   * dequeue or native access, leaving the queue intact so re-granting consent
-   * resumes cleanly. */
-  isPrivacyConsentRevoked: () => Promise<boolean>;
+  /** Story 62.4: the `mac_contacts` consent gate, consulted at CALL time
+   * (never cached at construction). Anything other than `'allow'` — a missing
+   * grant on a SEALED store, an explicit revocation, or an unreadable consent
+   * or seal — rejects a queue drain or single write before any dequeue or
+   * native access, leaving the queue intact so re-granting consent resumes
+   * cleanly. {@link consentRefusal} maps the verdict to its refusal. */
+  checkMacContactsConsent: () => Promise<ConsentDecision>;
   isMacOS: () => boolean;
   /** Story 53.7 AC2: optional hydration port supplying a contact's
    * `has_email`/`has_phone` KG relations so write-back can diff and push
@@ -496,19 +530,23 @@ export async function syncContactToApple(
     | 'connector'
     | 'conflictRepo'
     | 'isWriteBackEnabled'
-    | 'isPrivacyConsentRevoked'
+    | 'checkMacContactsConsent'
     | 'isMacOS'
     | 'contactHydration'
   >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
+  // AC6 row 4: `writeBackEnabled` is evaluated FIRST, so a disabled toggle
+  // refuses with its own error and no consent code even when consent would
+  // also refuse. Keep this ordering — the four-row table pins it.
   if (!(await deps.isWriteBackEnabled())) {
     return { success: false, error: 'Write-back is not enabled' };
   }
-  // GAP #11: a revoked Story 6-4 privacy consent rejects the write regardless
+  // Story 62.4: a refusing mac_contacts consent rejects the write regardless
   // of the (possibly stale) writeBackEnabled toggle — before any native access.
-  if (await deps.isPrivacyConsentRevoked()) {
-    return { success: false, error: PRIVACY_CONSENT_REVOKED_ERROR };
+  const decision = await deps.checkMacContactsConsent();
+  if (decision !== 'allow') {
+    return consentRefusal(decision);
   }
 
   return (await attemptSyncToApple(deps, contactId)).result;
@@ -658,13 +696,16 @@ export async function processWriteBackQueue(
 > {
   // Gap 2 (consent gate): enforce `macContacts.writeBackEnabled` in the
   // main-process service, first thing, before dequeuing or touching macOS.
+  // AC6 row 4 pins this ordering — a disabled toggle refuses with its own
+  // error and no consent code even when consent would also refuse.
   if (!(await deps.isWriteBackEnabled())) {
     return { success: false, error: 'Write-back is not enabled' };
   }
-  // GAP #11: Story 6-4 privacy-consent revocation rejects the drain BEFORE any
+  // Story 62.4: a refusing mac_contacts consent rejects the drain BEFORE any
   // dequeue — entries stay pending so re-granting consent resumes cleanly.
-  if (await deps.isPrivacyConsentRevoked()) {
-    return { success: false, error: PRIVACY_CONSENT_REVOKED_ERROR };
+  const decision = await deps.checkMacContactsConsent();
+  if (decision !== 'allow') {
+    return consentRefusal(decision);
   }
 
   const batchSize = options?.batch_size || 10;

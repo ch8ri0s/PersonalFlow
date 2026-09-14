@@ -16,12 +16,17 @@
  * - `data` with a zero-capture window → reported, but nothing captured yet.
  */
 
-import React, { FC } from 'react';
+import React, { FC, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle, Button } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { useCaptureDiagnostics } from '../../../hooks/app/useCaptureDiagnostics';
 import type { CaptureDiagnostics } from '../../../ipc/operations/linkedinOperations';
+import { settingsClient } from '../../../ipc/clients';
+import {
+  CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
+} from '../../../../../services/kg/privacy/consentInterlock';
 import ConnectorSyncHealthList from './diagnostics/ConnectorSyncHealthList';
 import {
   computeSelectorFailureRate,
@@ -36,6 +41,16 @@ const toPercent = (ratio: number): number => Math.round(ratio * 100);
 
 const formatTime = (epochMs: number | null): string =>
   epochMs === null ? '' : new Date(epochMs).toLocaleString();
+
+const parseBackfillFailureCount = (raw: unknown): number | null => {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) {
+    return raw;
+  }
+  if (typeof raw === 'string' && /^\d+$/.test(raw)) {
+    return Number(raw);
+  }
+  return null;
+};
 
 // --- Capture health -------------------------------------------------------
 
@@ -248,6 +263,44 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
 }) => {
   const { tSettings } = useTranslation();
   const { data, loading, error, refresh } = useCaptureDiagnostics();
+  const [backfillFailures, setBackfillFailures] = useState(0);
+  const [backfillReadError, setBackfillReadError] = useState(false);
+  const backfillRequestRef = useRef(0);
+
+  const loadBackfillFailures = useCallback(async () => {
+    const requestId = ++backfillRequestRef.current;
+    try {
+      const result = await settingsClient.get({
+        key: CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+      });
+      if (requestId !== backfillRequestRef.current) return;
+      if (!result.success) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      const raw = result.data;
+      const count = parseBackfillFailureCount(raw);
+      if (count === null || !Number.isSafeInteger(count)) {
+        setBackfillReadError(true);
+        return;
+      }
+
+      setBackfillFailures(count);
+      setBackfillReadError(false);
+    } catch {
+      if (requestId === backfillRequestRef.current) {
+        setBackfillReadError(true);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBackfillFailures();
+  }, [loadBackfillFailures]);
+
+  const showBackfillWarning =
+    backfillFailures >= CONSENT_BACKFILL_FAILURE_THRESHOLD;
 
   return (
     <div
@@ -280,7 +333,7 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           variant="outline"
           size="sm"
           onClick={() => {
-            void refresh();
+            void Promise.all([refresh(), loadBackfillFailures()]);
           }}
           disabled={loading}
           aria-label={tSettings('diagnostics.refresh')}
@@ -290,6 +343,38 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
           {tSettings('diagnostics.refresh')}
         </Button>
       </div>
+
+      {showBackfillWarning && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-warning"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.title')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.description', {
+              count: backfillFailures,
+            })}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {backfillReadError && (
+        <Alert
+          variant="warning"
+          data-testid="diagnostics-consent-backfill-unavailable"
+        >
+          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+          <AlertTitle>
+            {tSettings('diagnostics.consentBackfill.unavailableTitle')}
+          </AlertTitle>
+          <AlertDescription>
+            {tSettings('diagnostics.consentBackfill.unavailableDescription')}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <CaptureSnapshot
         data={data}

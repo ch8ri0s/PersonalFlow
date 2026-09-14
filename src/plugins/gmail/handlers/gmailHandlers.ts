@@ -196,6 +196,24 @@ export function registerGmailHandlers(
         };
       }
 
+      // Story 62.3 AC11 — third enforcement point. Gating the CHANNEL rather
+      // than each renderer call site covers every `kg.invoke('gmail:startOAuth')`
+      // in src/renderer and every future one. Without it, a connect through an
+      // ungated path leaves the user connected-but-blocked: the token gate
+      // refuses, and the backfill is already sealed so nothing can grandfather
+      // them.
+      const refusal = await services.consentGate();
+      if (refusal) {
+        logger.warn('Gmail OAuth start refused by the consent gate', {
+          code: refusal.code,
+        });
+        return {
+          success: false,
+          code: refusal.code,
+          error: refusal.error,
+        };
+      }
+
       // Start OAuth flow through Gmail service
       // OAuthRedirectHandler starts its own loopback server on a dynamic port.
       // The shared oauthCallbackServer (port 8080, for LinkedIn extension) is
@@ -220,6 +238,7 @@ export function registerGmailHandlers(
       return {
         success: false,
         error: oauthResult.error || 'Failed to start OAuth flow',
+        ...(oauthResult.code ? { code: oauthResult.code } : {}),
       };
     },
   });
@@ -581,7 +600,11 @@ export function registerGmailHandlers(
   const gmailService = services.gmailService;
   if (gmailService && typeof gmailService.onOAuthCompleted === 'function') {
     gmailService.onOAuthCompleted(
-      (data: { integration_id: string; email: string }) => {
+      (data: {
+        integration_id: string;
+        email: string;
+        oauth_state: string;
+      }) => {
         const mainWindow = getMainWindow();
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('gmail:oauth:completed', data);

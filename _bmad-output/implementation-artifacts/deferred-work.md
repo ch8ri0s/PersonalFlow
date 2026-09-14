@@ -514,6 +514,143 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   evidence: `resetToSeedView` re-lays-out without a camera reframe (pre-existing, already ledgered under the 61.6b review defers: "reset-to-seed never reframes the camera"); the 61-retro-1 wrapper deliberately does not add `scheduleResetView` there because a reframe scheduled before the async re-layout completes would frame mid-layout positions. Fixing it means reframing on the re-layout's own completion callback.
   status: open
 
+## Deferred from: review of spec-62-3-gmail-data-access-requires-consent (2026-09-09)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: Calendar still reads the shared Gmail OAuth keychain blob via its own OAuthTokenProvider, so revoked gmail consent does not stop calendar sync despite DEFAULT_SCOPES.gmail including read_calendar.
+  evidence: Story 62.3 Fact 1 / Open Question 1; GoogleCalendarConnector never routes through GmailService. File before Epic 62 release.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: gmail:completeOAuth and GmailService.refreshTokens remain ungated; after revoke, tokens can still be stored/refreshed outside the AC9 status-poll exception.
+  evidence: Adversarial review 2026-09-09; AC11 only required startOAuth. Candidate follow-up before or with 62.6.
+  status: open
+
+- source*spec: `_bmad-output/implementation-artifacts/spec-62-3-gmail-data-access-requires-consent.md`
+  summary: getMessages/getContacts and header-stream paths still discard CONSENT*\* codes (generic throw or null) — enumerated in AC13 for Story 62.6 FR36.
+  evidence: Explicit out-of-scope for 62.3; seven callers / four failure shapes.
+  status: open
+
+## Deferred from: implementation of 62-4-apple-contacts-access-requires-consent (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: The Apple engine pass reaches AppleSyncConnector.upload/deleteRemote on READ consent alone — `macContacts.writeBackEnabled` is never consulted on that path, so FR32 is not satisfied outside the write-back queue.
+  evidence: Story 62.4 AC6 Scope / Open Question 1; `runEngineOnce` gates on consent only, `AppleSyncConnector.ts` contains zero consent and zero writeBackEnabled references, and `decideLocalOnly` returns COPY_LOCAL_TO_REMOTE unconditionally for a local-only row. Adding isWriteBackEnabled to runEngineOnce is the WRONG fix — the pass is bidirectional and it would also stop reads, violating FR33. Needs an upload-side gate inside the engine composition, as its own story. Decide before Epic 62 release.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `macContacts:getStatus` ships ungated and returns real contact data — contactCount plus the first three real contact names via bridge.list() — with no consent gate and, unlike `macContacts:viewContacts`, no dev fence.
+  evidence: Story 62.4 Fact 3 correction / epic amendment (b); macContactHandlers → getStatus → StatusOperations.buildStatus → fetchContactPreview. Arguably an FR7 hole and the one item on that list a release should not carry silently.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: Three more ungated real-Contacts surfaces: ConflictDetectionService (reads AND writes via bridge.update, contained only by having no IPC channel today), `connector:authenticate` (getStatus + requestPermission → bridge.enable), and enableBridgeWithRetry during startup auto-reconnect.
+  evidence: Story 62.4 epic amendment (b). None is in 62.4's blast radius; gating them is correct.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `AppleContactsSyncService.syncToApple` is a public method named as though it writes to Apple, gated as though it writes, that performs no Apple write at all — `AppleContactsImportSync.syncToApple` saves an apple_sync_state row and nothing else.
+  evidence: Story 62.4 AC12; recorded rather than "fixed" because adding isWriteBackEnabled would change a public method's refusal semantics for zero safety gain. Predates Epic 62.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: The write toggle is already treated as evidence of READ consent — `grandfatherMacContacts` mints a full mac_contacts consent record from `macContacts.writeBackEnabled` alone, with no disclosure, no audit entry and no Consent entity behind the toggle itself.
+  evidence: Story 62.4 AC7 / Open Question 2, promoted to epic FR32b. Either the toggle needs an audit trail and a disclosure, or the epic should stop calling it "consent per direction". Product decision, and it becomes visible the moment 62.6 surfaces consent state.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
+  summary: `privacyHandlers.ts` no longer constructs a ConsentService, so the story's stated blocker to a GLOBAL `new ConsentService(` guard in composition-root-gate.test.ts may be gone.
+  evidence: Story 62.4 AC14 closing line names privacyHandlers.ts:66 as the one remaining violation; it is no longer there. Whether ALLOWED_CONSTRUCTION_PATHS now permits a global GUARDED_CONSTRUCTORS entry was not investigated — out of 62.4's scope. Cheap follow-up.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: `AutoSyncWriteBackDrain` types/logs `processWriteBackQueue` as `{ success, error? }` only — AC3 consent `code` is dropped on the auto-sync drain path (looks like a generic drain failure).
+  evidence: Blind Hunter 62.4 review; surface in 62.6 with FR34/FR35.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Sealed+absent refusals reuse `PRIVACY_CONSENT_REVOKED_ERROR` ("has been revoked") for never-granted cases — honest "missing or withdrawn" wording lives on Gmail already.
+  evidence: Blind Hunter 62.4; AC3 pins this message today. Align copy in 62.6 surfacing.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Gmail `isSealed` still treats settings `success !== true` as unsealed (can allow); Apple throws into CONSENT_UNAVAILABLE — shared interlock does not cover seal I/O divergence.
+  evidence: Blind Hunter 62.4; harden Gmail seal reader to match Apple, or document FR10 as classifier-only.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
+  summary: Seal can flip true between isSealed and getConsent (TOCTOU allow-once); write-back batch does not re-check privacy consent mid-drain (unlike OS permission).
+  evidence: Edge Case Hunter 62.4 JSON findings; same class as Gmail seal race deferred from 62.3.
+  status: open
+
+## Deferred from: implementation of 62-5-withdraw-consent-without-disconnecting (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: AC10 Gmail refuse/resume uses a gate-then-oauth mirror instead of constructing GmailService (Electron OAuthRedirectHandler pulls into node-db-isolated).
+  evidence: Blind Hunter 62.5; production wiring remains covered by GmailService.consentGate.test.ts.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: AC9(c) synthesizes LinkedInService/OpikConsent property bags rather than calling private createConsentEntity methods.
+  evidence: Blind Hunter 62.5; if those writers add integration_type the sweep stays green incorrectly.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: Gmail revoke third-clause copy still says "export or delete" without a provenance-scoped bulk delete path (Open Question 1 / FR37 honesty).
+  evidence: Blind Hunter 62.5; product copy decision for 62.6 or a Gmail delete story.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
+  summary: FR22 credentials-untouched still not asserted against an Integration/token row after revoke (ConsentService cannot reach them today).
+  evidence: Blind Hunter 62.5; keep insurance comment until a revoke path could touch tokens.
+  status: open
+
+## Deferred from: implementation of 62-6-understand-why-an-integration-stopped (2026-09-10)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: Sealed+absent consent still does not set consentBlocked on the Integrations card (AC5 Apple rule keeps absence unblocked; Gmail after seal can refuse while card looks healthy).
+  evidence: Blind Hunter 62.6; needs seal-aware renderer read or post-operation code surfacing.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: CONSENT_UNAVAILABLE card copy unused — card always shows REQUIRED message when consentBlocked.
+  evidence: Blind Hunter 62.6; wire when an operation returns UNAVAILABLE onto status.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: AC6 seven-site test still mostly names sites + helpers rather than invoking ScanService/Adapter/handlers directly.
+  evidence: Blind Hunter 62.6; deepen when those modules are easier to unit-construct.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: Manage-consent affordance opens detail dialog but does not focus/scroll to IntegrationConsentRow.
+  evidence: Blind Hunter 62.6; UX polish.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-6-understand-why-an-integration-stopped.md`
+  summary: GmailScanService background catch may still drop ConsentGatedError.code from scan progress payload.
+  evidence: Blind Hunter 62.6.
+  status: open
+
+## Deferred from: code review of spec-62-6-understand-why-an-integration-stopped (2026-09-10)
+
+- Seal creation and failure-count reset are not recoverably atomic: if sealing succeeds and resetting the count fails, later launches return before retrying the reset, so the Diagnostics warning can remain permanently visible. This behavior predates the reviewed Story 62.6 diff.
+
+## Deferred from: code review of epic-62-consent-on-activation (2026-09-10)
+
+- Unknown JSON property filters still widen queries by being silently dropped (`src/services/kg/query/EntityQueryBuilder.ts:274`). This is the pre-existing systemic behavior behind issue #788 and other over-broad queries.
+- Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail.
+- Bulk consent reads still return partial success when one integration read fails (`src/services/kg/privacy/ConsentService.ts:409`), so consumers cannot distinguish missing state from an unavailable store.
+- Malformed audit metadata still defaults to a fabricated `grant` action (`src/services/kg/privacy/ConsentService.ts:449`) instead of validating or marking the row as corrupt.
+
+## Deferred from: code review of spec-62-3-gmail-data-access-requires-consent (2026-09-11)
+
+- Re-check consent before an OAuth callback exchanges and stores tokens after consent was withdrawn (`src/plugins/gmail/services/GmailService.ts:112`). This is the already-open `gmail:completeOAuth` enforcement gap recorded above; the re-review independently reproduced it.
+
+## Deferred from: code review of spec-62-3-gmail-data-access-requires-consent (2026-09-11, third pass)
+
+- Gate both OAuth callback completion and direct token refresh after consent withdrawal (`src/plugins/gmail/services/GmailService.ts:112`, `:139`). These are the already-open `gmail:completeOAuth` / `refreshTokens` enforcement gaps; the third pass independently reproduced both.
+
 ## Deferred from: coverage review of macOS broker hardening (2026-09-11)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-broker-hardening-regression-tests.md`

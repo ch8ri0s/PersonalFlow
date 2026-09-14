@@ -636,9 +636,10 @@ describe('MergeOperationsService', () => {
           type: 'works_at',
         })
       );
-      const emailCreates = mockRelationshipService.createRelation.mock.calls.filter(
-        (call: [{ type?: string }]) => call[0]?.type === 'has_email'
-      );
+      const emailCreates =
+        mockRelationshipService.createRelation.mock.calls.filter(
+          (call: [{ type?: string }]) => call[0]?.type === 'has_email'
+        );
       expect(emailCreates).toHaveLength(1);
       expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
         'rel-note'

@@ -98,7 +98,8 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     gmailService = new GmailService(
       mockEntityService,
       mockSettingsService,
-      mockSecureStorage
+      mockSecureStorage,
+      async () => null
     );
   });
 

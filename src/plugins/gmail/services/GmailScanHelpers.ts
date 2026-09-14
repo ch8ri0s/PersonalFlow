@@ -16,6 +16,7 @@ import {
 } from './gmailApiClient';
 import { RATE_LIMIT_CONFIG } from './GmailScanService.types';
 import type { DiscoveredContact, ScanProgress } from './GmailScanService.types';
+import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
 
 /** Build a company summary from discovered contacts, grouped by domain (Story 5.3). */
 export function buildCompanySummary(
@@ -296,6 +297,8 @@ export function applyGmailScanError(opts: {
     scanProgress.status = 'error';
     scanProgress.error_message =
       error instanceof Error ? error.message : 'Scan failed';
+    scanProgress.error_code =
+      error instanceof ConsentGatedError ? error.code : undefined;
     emitProgress();
   }
   if (activityRegistryService && activityId) {

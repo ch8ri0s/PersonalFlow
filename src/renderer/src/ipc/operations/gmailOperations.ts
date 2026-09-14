@@ -95,7 +95,13 @@ export interface GmailUpcomingEvent {
  */
 export interface GmailOperations {
   getStatus: () => Promise<ServiceResult<GmailStatus>>;
-  startOAuth: () => Promise<ServiceResult<{ url?: string }>>;
+  startOAuth: () => Promise<
+    ServiceResult<{
+      auth_url: string;
+      state: string;
+      integration_id: string;
+    }>
+  >;
   completeOAuth: (params: {
     code: string;
     state?: string;

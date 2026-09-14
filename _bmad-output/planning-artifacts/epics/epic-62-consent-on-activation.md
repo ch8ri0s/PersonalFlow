@@ -18,6 +18,7 @@ epicNumberingStartsAt: 62
 uxDocumentIncluded: true
 revisions:
   - '2026-08-14 — findings F1, F2, F5, F9 from implementation-readiness-report-2026-08-14.md addressed; FR32–FR37 added, Story 62.6 added, UX document included after initial exclusion proved wrong'
+  - '2026-09-10 — Story 62.4 implementation amendments (a)–(e) added on top of Story 62.3''s: (a) the engine entrypoint logs rather than returns its consent code; (b) the four ungated real-Contacts surfaces the "three entrypoints" inventory also omitted, recorded not fixed; (c) the replaced writeBackEnabled side-effect AC recorded as implemented (two static sweeps plus a revoke-side behavioural assertion); (d) FR32 is NOT satisfied by 62.4 — the engine pass reaches AppleSyncConnector.upload/deleteRemote on read consent alone, and the obvious fix would break FR33 — plus FR32b, the backfill''s write-implies-read inference running the other way; (e) AC14 (ADR-011) recorded as a scope amendment, with the composition-root sweep widened from src/plugins/gmail to src/plugins/**. No Story 62.3 text was removed or rewritten.'
   - '2026-08-25 — adversarial-review consolidation: corrections recorded by story preparations 62.2–62.6 folded back into the epic (FR36 seven call sites across five modules; NFR4 scoped to activation consents; NFR8/NFR9 check:components reality; "no new IPC channel" and PluginContext-wiring claims corrected; FR31 read path; FR38 completion signal; Story 62.1 AC hook point aligned with amended FR12; Story 62.3 Calendar limitation; Story 62.4 gate inventory, engine-code limitation, vacuous AC replaced). FR coverage map now maps FR→story. FR29 diagnostics-panel surfacing reassigned to Story 62.6. #787 recorded closed via PR #807; #788 disposition recorded (not folded in, still open). Known-open-items section added.'
 ---
 
@@ -60,7 +61,8 @@ Electron application.
 
 **Main-process enforcement**
 
-- FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses.
+- FR6: `GmailService.getValidAccessToken` returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the Gmail gate refuses. _Amended by Story 62.3:_ enforcement for Gmail has **three** points, not one. Besides the public token method, (a) the two in-class bypasses `getMessages` / `getContacts` were rewired onto it — they called `this.oauth.getValidAccessToken` directly and are reachable over `connector:sync` → `GmailConnector.fetchData`; and (b) the `gmail:startOAuth` IPC handler consults the same interlock before `startOAuthFlow` is reached (see FR6b).
+- FR6b _(added by Story 62.3)_: `gmail:startOAuth` is gated in the MAIN process and returns `{ success: false, code: 'CONSENT_REQUIRED' }` when the interlock refuses, without calling `startOAuthFlow`. Neither this epic's original Story 62.3 AC list nor the design spec's Enforcement section named `startOAuth` as an enforcement point; it is required because 62.2 gates the renderer per call site, and once the token gate is strict, anyone connecting through an ungated site becomes **connected-but-blocked** with no path to recovery (the backfill has already sealed, so nothing can grandfather them). Gating the channel covers all five `kg.invoke('gmail:startOAuth')` sites in `src/renderer` and every future one, which also **moots 62.2's AC13 option** to "adopt the gate or file one issue" for `useGmailStatus.ts` and `GmailSyncPanel.tsx` — no issue needs filing. No refuse/reauth loop results: an already-consented integration passes the gate, and `handleGmailReauth` only fires on an `OAUTH_REAUTH_REQUIRED` substring match, which a consent refusal never produces.
 - FR7: Apple **read-direction** operations — engine sync run and import from Apple — consult `appleConsentGate` at call time against the `mac_contacts` consent. _Amended by Story 62.4:_ the gate's evaluation returns a three-state result — `'allow' | 'CONSENT_REQUIRED' | 'CONSENT_UNAVAILABLE'` — so Apple refusals carry the same codes as Gmail's (FR6). One entrypoint structurally cannot return a code: `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult`, so there the decision is **logged** with its code and the return stays `{ success: false }`; 62.6 must not expect to surface a consent code originating from the engine pass.
 - FR8: Gate decisions are evaluated on every call and never cached, so a revocation takes effect on the very next operation.
 - FR9: An explicit revocation (`granted === false` with a stamped `revoked_at`) refuses in both gates regardless of seal state.
@@ -107,7 +109,8 @@ Electron application.
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this.
+- FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this. **_⚠️ Amended by Story 62.4 (d) — FR32 is NOT satisfied by that story, and its green ACs are not evidence that it is._** The property holds for the **write-back path only**. The engine pass gates on read consent alone (`apple-contacts/index.ts` `runEngineOnce`) and then runs `runAppleSyncOnce`, whose `AppleSyncConnector` exposes `upload` and `deleteRemote`; `AppleSyncConnector.ts` contains **zero** `consent` and **zero** `writeBackEnabled` references, and `decideLocalOnly` returns `COPY_LOCAL_TO_REMOTE` unconditionally for a local-only row. So with read consent granted and `writeBackEnabled` false, a write to the user's real Contacts database is still reachable through the engine. Adding `isWriteBackEnabled` to `runEngineOnce` is the **wrong** fix — the pass is bidirectional, so it would also stop reads and violate FR33. The correct fix is inside the engine composition, on the upload side only; that is a materially larger change and is carried as Story 62.4 Open Question 1. **Decide before release**: accept the narrow exposure and document it, or fund an upload-side gate as its own story.
+- FR32b _(recorded by Story 62.4, running the other way)_: the write toggle is **already** treated as evidence of READ consent. `grandfatherMacContacts` (`src/electron/initialization/consent-backfill.ts`) reads `macContacts.writeBackEnabled`, and on that signal **alone** — with `macContacts.lastImportAt` absent — mints a full `mac_contacts` consent record covering reads. So the two directions are not independent today: flipping the write toggle before the backfill ever ran grants read consent. Story 62.4 does not change this (62.1 owns the backfill), but it means FR32's "granting consent never touches `writeBackEnabled`" is only half the coupling, and it promotes Story 62.4's Open Question 2 from a design worry to documented behaviour. The toggle also carries no disclosure, no audit entry and no `Consent` entity, so revoking write-back leaves nothing in the audit log while revoking read consent does — an asymmetry that becomes visible the moment 62.6 surfaces consent state. **Product decision, not an engineering one.**
 - FR33: Revoking the `mac_contacts` consent refuses write-back as well as read, since write-back requires both. Disabling `writeBackEnabled` refuses only write-back and leaves read operations running.
 
 **Surfacing consent state to the user**
@@ -127,7 +130,7 @@ Electron application.
 - NFR1 (Privacy correctness): The consent dialog must write the same store the gate reads — `Consent` entities via `ConsentService`. A dialog writing one store while a gate reads another is the specific defect this design exists to avoid.
 - NFR2 (Audit integrity): The audit log must never attribute a grant to a user action that did not occur; grandfathered records are distinguishable from user-granted ones.
 - NFR3 (Safety): A failed or unrun backfill must never brick a working integration. Strictness is conditional on the seal.
-- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write an **activation-consent** grant, and this property is enforced by test rather than convention. _Scoped 2026-08-25 (Story 62.5):_ as originally written ("no path writes `granted: true`") this was false by a wide margin — the `Consent` entity type is two disjoint stores, and the `consent_type`-keyed feature store has at least seven legitimate writers Epic 62 does not own (LinkedIn capture/DMA, GDPR, Opik, Gmail OAuth entities). NFR4 governs the `integration_type`-keyed **activation** consents only, enforced by 62.5 AC9's three assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant.
+- NFR4 (Single writer): No code path other than the consent dialog and the backfill may write an **activation-consent** grant, and this property is enforced by test rather than convention. _Scoped 2026-08-25 (Story 62.5):_ as originally written ("no path writes `granted: true`") this was false by a wide margin — the `Consent` entity type is two disjoint stores, and the `consent_type`-keyed feature store has **six** legitimate writers Epic 62 does not own (`gmailOAuthEntities.createConsentEntity`, `grantExtensionCaptureConsent`, `createDmaConsentEntity`, `LinkedInService.createConsentEntity`, `OpikService.createConsentEntity`, `GdprConsentService.recordConsent` via `UserServiceHelpers`). NFR4 governs the `integration_type`-keyed **activation** consents only, enforced by 62.5 AC9's three assertions: an activation-scoped static sweep, literal caller sets at both layers, and a node-db cross-namespace test that no feature writer can produce an activation grant.
 - NFR5 (Freshness): Gate decisions read persisted state per call with no caching layer.
 - NFR6 (i18n): All user-facing strings resolve through `useTranslation()` keys with en and fr parity; no hardcoded text.
 - NFR7 (Accessibility): The consent dialog carries `DialogDescription`, icon-only controls carry `aria-label`, and colour is never the sole indicator of consent state.
@@ -264,8 +267,8 @@ caught: its two halves had silently landed in different stories.)
 
 **Per-direction consent for Mac Contacts**
 
-- FR32: 62.4 — Write-back requires read consent **and** `writeBackEnabled`; read consent alone never grants it
-- FR33: 62.4 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back
+- FR32: 62.4 (write-back queue only) — Queue requires read consent **and** `writeBackEnabled`; read consent alone never grants write-back there. Engine `upload`/`deleteRemote` still ungated for writeBackEnabled — see Story 62.4 amendment (d)
+- FR33: 62.4 — Revoking `mac_contacts` refuses write-back too; disabling `writeBackEnabled` refuses only write-back (queue path)
 
 **Surfacing consent state to the user**
 
@@ -304,11 +307,17 @@ introduce; placing it earlier would give it nothing to surface. It is
 nonetheless a **prerequisite for release**, not an optional tail — until it
 ships, a refused operation reports itself as a broken connection.
 
+_Corrected 2026-09-10 (Story 62.5 Task 4.5(c)):_ **62.5 is blocked only by 62.2
+and 62.3**, not by 62.4. The disclosure dialog (62.2) and the Gmail gate (62.3)
+are hard preconditions for Review-and-allow and the Gmail half of FR22; Apple's
+explicit-revocation refusal already bound before 62.4, so the Apple gate is not
+required for 62.5 to land. Shipping 62.4 first is fine — append beside its
+blocks — but it must not be treated as a merge gate for 62.5.
+
 An earlier draft of this ordering placed the revocation UI before the gates.
-That is invalid: FR22 requires revoking to **block** operations, which the gates
-provide, so a revocation story sitting ahead of them would depend on a later
-story to satisfy its own acceptance criteria. The real constraint was only that
-the gates follow the backfill, which Story 62.1 satisfies.
+That is invalid for Gmail: FR22 requires revoking to **block** operations, which
+62.3's gate provides. The real constraint was that the Gmail gate follows the
+backfill (62.1) and the dialog (62.2), which Stories 62.1–62.3 satisfy.
 
 #### Accepted position: grandfathered users never see the disclosure
 
@@ -518,6 +527,12 @@ So that my consent is a condition on access rather than a record of a click.
 **And** no remote Gmail request is made — including via the two internal bypasses (`getMessages`/`getContacts` call `this.oauth.getValidAccessToken` directly and are reachable over `connector:sync`), which this story gates alongside the public method
 **And** _(scope correction 2026-08-25)_ Calendar is **excluded**: it never routes through `GmailService` — its own `OAuthTokenProvider` reads the same keychain blob — and cannot be gated here. Recorded in the known-open-items list rather than silently claimed
 
+**Given** the seal is present and no Consent entity exists for `gmail` (FR6b — ⚠️ epic amendment, added by Story 62.3)
+**When** the renderer invokes `gmail:startOAuth`
+**Then** the handler returns `{ success: false, code: 'CONSENT_REQUIRED' }`
+**And** `startOAuthFlow` is never called — the refusal happens in the MAIN process, so all five renderer call sites and every future one are covered by one gate
+**And** with consent granted the handler behaves exactly as before
+
 **Given** the seal is absent and no Consent entity exists for `gmail` (FR11, NFR3)
 **When** a token is requested
 **Then** the token is returned — absence is not a refusal until the backfill has run
@@ -616,6 +631,65 @@ So that letting PersonalFLOW read my contacts never silently grants it permissio
 **When** an Apple operation is attempted
 **Then** it is refused with `CONSENT_UNAVAILABLE`
 **And** _(limitation recorded 2026-08-25)_ at the engine entrypoint the code cannot be **returned** — `runEngineOnce` returns `{ success: boolean }`, not a `ServiceResult` — so there the refusal is logged with its code and the return stays `{ success: false }`; 62.6 derives the engine path's consent-blocked state from the consent record, not from a refused run
+
+#### Story 62.4 — amendments landed with the implementation
+
+Recorded here in the PR that implements the story, on top of Story 62.3's own
+amendments. Lettering follows the story file's Task 3.3.
+
+**(a) The engine entrypoint cannot return `CONSENT_UNAVAILABLE`** — already
+stated above and in FR7; the implementation logs
+`'Apple engine sync skipped: mac_contacts consent refused'` with a
+`{ code }` payload and returns `{ success: false }` unchanged. 62.6 must not
+expect a consent code to originate from the engine pass.
+
+**(b) The "three entrypoints" inventory is corrected to five consultations**
+(already recorded above), **and the epic also omitted four surfaces that reach
+the real Contacts database with no gate at all.** They are recorded, not fixed —
+gating them is correct and none is in this story's blast radius:
+
+1. **`macContacts:getStatus` ships ungated and returns real contact data** —
+   `macContactHandlers` → `getStatus()` → `StatusOperations.buildStatus` →
+   `fetchContactPreview` → `bridge.list()`, returning `contactCount` and the
+   first three real contact names whenever TCC is authorised and the app
+   connection flag is set. Unlike `macContacts:viewContacts` it carries **no
+   dev fence**. Under the read-direction AC above this is arguably an FR7 hole
+   and the one item on this list a release should not carry silently.
+2. **`ConflictDetectionService`** reads Contacts and **writes** them
+   (`bridge.update`) with neither gate. Constructed in the plugin's `onLoad`;
+   no IPC channel reaches it today, which is the only thing containing it.
+3. **`connector:authenticate`** → `AppleContactsConnector.authenticate` →
+   `getStatus()` (the preview chain above) and `requestPermission()` →
+   `bridge.enable()`.
+4. **`enableBridgeWithRetry`** → `bridge.enable()` during startup
+   auto-reconnect, before any gate is consulted.
+
+**(c) The vacuous `writeBackEnabled` side-effect AC is replaced** (already
+recorded above). As implemented it is two checks that can fail, in
+`tests/unit/architecture/composition-root-gate.test.ts`: a **containment**
+sweep over the modules that genuinely never name
+`macContacts.writeBackEnabled` (`src/services/kg/privacy/**`,
+`privacyHandlers.ts`, and 62.2's consent dialog/hook files), and a
+**write-side-only** sweep over `consent-backfill*.ts`, which legitimately
+READS the key — no `writeSetting(` call may take it as its key. Plus a
+behavioural assertion over real SQLite: after
+`revokeConsent('mac_contacts')`, `getSetting('macContacts.writeBackEnabled')`
+returns exactly what it did before.
+
+**(d) FR32 is not satisfied by this story** — see the amendment on FR32 above.
+A green four-row write-back table pins the write-back path only; the engine
+pass still reaches `AppleSyncConnector.upload` / `deleteRemote` on read
+consent alone.
+
+**(e) AC14 (ADR-011) is recorded as a scope amendment.** The epic names the
+`AppleContactsSyncService` `new ConsentService(...)` anti-pattern in its
+cross-cutting Additional Requirements and then attaches an AC to it only
+inside the Story 62.3 block. Story 62.4 carries the fix on the same footing as
+62.3's own amendment: the plugin now passes `ctx.consentService` into the
+service constructor, and 62.3's gmail-scoped composition-root sweep is widened
+to `src/plugins/**` (all plugin trees) for `new ConsentService(`. A missing consent or
+settings port refuses with `CONSENT_UNAVAILABLE` rather than allowing — an
+unwired dependency is a wiring bug, not evidence that the store is unsealed.
 
 ### Story 62.5: Withdraw consent without disconnecting
 
@@ -728,9 +802,48 @@ broadly than it is true. Each item is documented in the story preparations
 4. **The backfill infers read consent from the write toggle** — accepted as an
    evidence-of-prior-use heuristic (see FR14's clarification), but it remains
    an inference, not a recorded user decision.
-5. **`source: 'grandfathered'` is accepted over IPC** — renderer code could
-   mint a grandfathered grant, which sits uneasily beside NFR2 (62.6).
-6. **`ConflictDetectionService` is ungated** (62.6).
-7. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
+5. **`ConflictDetectionService` is ungated** (62.6).
+6. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
    `deleteUserData` still deletes every Consent row, including this epic's
    `grandfathered` records (see the Adjacent defects disposition).
+
+## Review Findings — Consent Foundation (2026-09-10)
+
+- [x] [Review][Patch] Make audit failure fail the consent operation and repair missing grandfather audits before sealing [src/services/kg/privacy/ConsentService.ts:564] — decision: audit persistence is mandatory; failed or unavailable audit writes now return failure, and a retry repairs a missing grandfather audit before succeeding.
+- [x] [Review][Patch] Serialize revoke with grant for the same integration [src/services/kg/privacy/ConsentService.ts:284]
+- [x] [Review][Patch] Prevent renderer IPC from claiming `source: 'grandfathered'` [src/electron/validation/featureSchemas.ts:84]
+- [x] [Review][Patch] Preserve malformed non-null revocation markers so consent fails closed [src/services/kg/privacy/ConsentService.ts:86]
+- [x] [Review][Patch] Strengthen the activation-consent single-writer test beyond receiver-name and literal-boolean heuristics [tests/unit/architecture/consent-single-writer.test.ts:75]
+- [x] [Review][Defer] Unknown JSON property filters still widen queries by being silently dropped [src/services/kg/query/EntityQueryBuilder.ts:274] — deferred, pre-existing
+- [x] [Review][Defer] Consent-history query failures still become successful empty histories [src/services/kg/privacy/ConsentService.ts:439] — deferred, pre-existing
+- [x] [Review][Defer] Bulk consent reads still return partial success when one integration read fails [src/services/kg/privacy/ConsentService.ts:409] — deferred, pre-existing
+- [x] [Review][Defer] Malformed audit metadata still defaults to a fabricated `grant` action [src/services/kg/privacy/ConsentService.ts:449] — deferred, pre-existing
+
+## Review Findings — Startup Backfill and Diagnostics (2026-09-10)
+
+- [x] [Review][Patch] Refuse to seal when Gmail or Mac Contacts activation signals cannot be read; propagate failed settings/entity queries instead of treating them as absence [src/electron/initialization/consent-backfill.ts:148]
+- [x] [Review][Patch] Propagate nested setting create/update failures so a failed seal or counter write cannot masquerade as success [src/services/kg/settings/appSettings/AppSettingsService.ts:125]
+- [x] [Review][Patch] Make the successful failure-count reset authoritative before sealing [src/electron/initialization/consent-backfill.ts:95]
+- [x] [Review][Patch] Preserve the FR29 failure streak when its counter is unreadable and reject malformed non-safe-integer counter values [src/electron/initialization/consent-backfill.ts:238]
+- [x] [Review][Patch] Keep diagnostics truthful across failed and out-of-order counter reads instead of clearing or resurrecting the warning [src/renderer/src/components/settings/panels/DiagnosticsPanel.tsx:258]
+
+## Review Findings — Core Activation Consent Flow (2026-09-10)
+
+- [x] [Review][Patch] Move Gmail OAuth completion to one application-level subscriber keyed by OAuth attempt identity, so route changes and concurrent or abandoned flows cannot lose or misattribute confirmation [src/renderer/src/hooks/app/useGmailOAuthCompleted.ts:24] — decision: application-level ownership with attempt-level correlation.
+- [x] [Review][Patch] Consume the typed IPC client's camelCase manifest payload instead of transforming it as snake_case and crashing disclosure rendering [src/renderer/src/hooks/privacy/useIntegrationManifest.ts:31]
+- [x] [Review][Patch] Disable Allow until a validated manifest for the current integration is displayed, and ignore stale manifest responses [src/renderer/src/components/settings/privacy/IntegrationConsentDialog.tsx:104]
+- [x] [Review][Patch] Serialize Allow, Cancel, and unmount so an invalidated in-flight grant cannot connect or leave an orphaned marker [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:139]
+- [x] [Review][Patch] Sequence concurrent consent checks so double-clicks and out-of-order integration requests cannot execute twice or disclose the wrong target [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:104]
+- [x] [Review][Patch] Make every gated connect action reject an unsuccessful OAuth start so failed attempts cannot retain success-confirmation state [src/renderer/src/hooks/privacy/useConsentGatedConnect.ts:121]
+- [x] [Review][Patch] Consume a confirmed OAuth completion independently of status refresh and remove the premature reauthentication success toast [src/renderer/src/hooks/app/useGmailOAuthCompleted.ts:38]
+- [x] [Review][Patch] Use per-integration retention copy so Gmail is not promised a deletion capability it does not have [src/renderer/src/components/settings/privacy/IntegrationConsentDialog.tsx:31]
+- [x] [Review][Patch] Correct newly exposed manifest copy to the PersonalFLOW product name in both locales [src/renderer/src/i18n/locales/en.json:1636]
+
+## Review Findings — Connect Surfaces and Status Adoption (2026-09-10)
+
+- [x] [Review][Patch] Return and rethrow the Settings Connect adapter outcome so Gmail keeps its OAuth attempt identity and failed Mac activation cannot emit consent success [src/renderer/src/components/settings/panels/IntegrationsPanel.tsx:90]
+- [x] [Review][Patch] Refresh consent after activation and derive the open detail dialog from the current service list instead of a stale selected-service snapshot [src/renderer/src/components/settings/panels/IntegrationsPanel.tsx:41]
+- [x] [Review][Patch] Refresh Gmail assistant and contact-intelligence status from the app-level OAuth completion store instead of one fixed-delay check [src/renderer/src/components/AIAssistant/GmailSyncPanel.tsx:143]
+- [x] [Review][Patch] Correlate onboarding completion to its active OAuth attempt, prevent overlapping status polls, and preserve actionable start/status errors [src/renderer/src/pages/onboarding/GmailOnboarding.tsx:102]
+- [x] [Review][Patch] Sequence Gmail status loads and make completion-triggered refresh failure observable instead of swallowing it [src/renderer/src/hooks/app/useIntegrationStatus.ts:142]
+- [x] [Review][Patch] Reject missing or blank OAuth attempt identities and preserve translated actionable connection errors at every gated caller [src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus.ts:60]

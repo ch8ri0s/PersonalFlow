@@ -47,7 +47,12 @@ import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
 import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
-import { isPrivacyConsentRevoked } from './appleConsentGate';
+import {
+  evaluateMacContactsConsent,
+  readConsentSeal,
+  type ConsentDecision,
+} from './appleConsentGate';
+import { CONSENT_UNAVAILABLE_CODE } from '../../../services/kg/privacy/consentInterlock';
 import { getAppleSyncHealth, type AppleSyncHealth } from './appleSyncHealth';
 import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
@@ -82,7 +87,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * seam) from the same `db` this service already receives. */
   private readonly contactHydrationService: ContactHydrationService;
   /** Host-injected consent reader (`PluginContext.consentService`). Consulted
-   * at CALL time by {@link isPrivacyConsentRevoked}, never cached. */
+   * at CALL time by {@link checkMacContactsConsent}, never cached. */
   private readonly consentService: Pick<ConsentService, 'getConsent'>;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
@@ -367,24 +372,28 @@ export class AppleContactsSyncService extends BaseServiceDB {
   async syncFromApple(
     options: SyncOptions = {}
   ): Promise<ServiceResult<SyncResult>> {
-    // GAP #11: revoked Story 6-4 privacy consent gates EVERY Apple-touching
-    // entrypoint (importContacts/syncContacts funnel through here).
-    if (await this.isPrivacyConsentRevoked()) {
-      return {
-        success: false,
-        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
-      };
+    // Story 62.4 (AC4): the mac_contacts consent gate covers EVERY
+    // Apple-touching entrypoint (importContacts/syncContacts and
+    // AppleContactsConnector.fetchData all funnel through here).
+    const decision = await this.checkMacContactsConsent();
+    if (decision !== 'allow') {
+      return writeBack.consentRefusal(decision);
     }
     return importSync.syncFromApple(this.importSyncDeps, options);
   }
 
+  /**
+   * Story 62.4 (AC12): gated on consent but deliberately NOT on
+   * `macContacts.writeBackEnabled` — `importSync.syncToApple` performs no
+   * Apple write at all (it reads the contact, logs it and saves an
+   * `apple_sync_state` row), so this is not the FR32 violation it reads like.
+   * Adding the write flag here would change a public method's refusal
+   * semantics for zero safety gain.
+   */
   async syncToApple(contactId: string): Promise<ServiceResult<SyncState>> {
-    // GAP #11: same main-process privacy-consent gate as syncFromApple.
-    if (await this.isPrivacyConsentRevoked()) {
-      return {
-        success: false,
-        error: writeBack.PRIVACY_CONSENT_REVOKED_ERROR,
-      };
+    const decision = await this.checkMacContactsConsent();
+    if (decision !== 'allow') {
+      return writeBack.consentRefusal(decision);
     }
     return importSync.syncToApple(this.importSyncDeps, contactId);
   }
@@ -566,8 +575,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
       conflictRepo: this.syncConflictRepo,
       // Gap 2: main-process consent re-check, mirroring the IPC handler gate.
       isWriteBackEnabled: () => this.isWriteBackEnabled(),
-      // GAP #11: Story 6-4 privacy-consent revocation gate, call-time.
-      isPrivacyConsentRevoked: () => this.isPrivacyConsentRevoked(),
+      // Story 62.4: the mac_contacts consent gate, consulted at call time.
+      checkMacContactsConsent: () => this.checkMacContactsConsent(),
       isMacOS: () => this.isMacOS(),
       // Story 53.7 Task 7.0: the real hydration port -- the composition site
       // for WriteBackDeps -- so computeContactMethodsDiff (AC2) actually
@@ -590,17 +599,39 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
-   * GAP #11: Story 6-4 privacy-consent gate for the `mac_contacts` connector,
-   * enforced in the MAIN process at CALL time (never cached), so a
-   * revocation via `kg:privacy:revokeConsent` takes effect on the very next
-   * Apple-touching operation. Policy + read live in `appleConsentGate.ts`
-   * (absent/unreadable consent is NOT a revocation — see that module).
+   * Story 62.4: the `mac_contacts` consent gate, enforced in the MAIN process
+   * at CALL time (never cached), so a revocation via
+   * `kg:privacy:revokeConsent` — or the Story 62.1 backfill sealing an
+   * already-running session — takes effect on the very next Apple-touching
+   * operation. Policy and the two reads live in `appleConsentGate.ts`: an
+   * ABSENT record now refuses when the store is sealed, and an UNREADABLE
+   * store refuses with a distinct `CONSENT_UNAVAILABLE`.
+   *
+   * An unwired port is a WIRING bug, not evidence that the store is unsealed:
+   * mapping it to "allow" would be the very fail-open this gate closes, so
+   * both missing ports resolve to `CONSENT_UNAVAILABLE` here — before the
+   * gate is consulted, which keeps `evaluateMacContactsConsent`'s parameters
+   * non-optional for every caller.
    *
    * Public so the plugin composition root (engine sync runs) can consult the
    * same gate as the write-back and import paths.
    */
-  async isPrivacyConsentRevoked(): Promise<boolean> {
-    return isPrivacyConsentRevoked(this.consentService);
+  async checkMacContactsConsent(): Promise<ConsentDecision> {
+    const consentService = this.consentService;
+    const settingsService = this.settingsService;
+    if (!consentService || !settingsService) {
+      logger.warn(
+        'mac_contacts consent gate refused: consent/settings port not wired',
+        {
+          has_consent_service: Boolean(consentService),
+          has_settings_service: Boolean(settingsService),
+        }
+      );
+      return CONSENT_UNAVAILABLE_CODE;
+    }
+    return evaluateMacContactsConsent(consentService, () =>
+      readConsentSeal(settingsService)
+    );
   }
 
   async syncContactToApple(

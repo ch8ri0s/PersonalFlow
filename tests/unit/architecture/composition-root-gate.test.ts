@@ -99,6 +99,110 @@ describe('Composition Root Gate', () => {
     });
   }
 
+  /**
+   * Story 62.3 AC10 / Story 62.4 AC14 (ADR-011) — every plugin consent gate
+   * receives `PluginContext.consentService`; neither a gate nor its wiring may
+   * construct one. 62.3 scoped this to `src/plugins/gmail/**` because
+   * `AppleContactsSyncService` still built its own; 62.4 widens it to all of
+   * `src/plugins/**`, which is the set that must stay empty.
+   */
+  it('no ConsentService construction anywhere under src/plugins', () => {
+    const pluginsDir = join(SRC_DIR, 'plugins');
+    const pluginFiles = findSourceFiles(pluginsDir);
+
+    // Guard against a vacuous pass if the tree is ever moved or renamed.
+    expect(pluginFiles.length).toBeGreaterThan(0);
+    expect(pluginFiles.some((file) => file.includes('plugins/gmail'))).toBe(
+      true
+    );
+    expect(
+      pluginFiles.some((file) => file.includes('plugins/apple-contacts'))
+    ).toBe(true);
+
+    const violations = pluginFiles
+      .filter((file) =>
+        readFileSync(file, 'utf-8').includes('new ConsentService(')
+      )
+      .map((file) => relative(PROJECT_ROOT, file));
+
+    expect(violations).toEqual([]);
+  });
+
+  /**
+   * Story 62.4 AC7 (FR32) — granting or revoking consent never touches
+   * `macContacts.writeBackEnabled`.
+   *
+   * The epic's own wording ("the grant is written / the key is not modified")
+   * cannot fail: `ConsentService`'s constructor is `(db, entityService,
+   * auditLogService?)` — it holds no settings port at all, so no consent write
+   * CAN reach that key. Asserting it against a settings mock nothing writes is
+   * a tautology. These two checks can fail instead.
+   *
+   * They are deliberately split, because the naive single sweep ("no
+   * consent-writing module contains the string") is red on arrival:
+   * `consent-backfill.ts` legitimately READS the key to decide whether to
+   * grandfather. It may consult the toggle; it may never set it.
+   */
+  describe('Story 62.4 AC7 — consent writes never touch macContacts.writeBackEnabled', () => {
+    const WRITE_BACK_KEY = 'macContacts.writeBackEnabled';
+
+    it('(a) containment: the consent-writing modules never name the key', () => {
+      const consentWriters = [
+        ...findSourceFiles(join(SRC_DIR, 'services/kg/privacy')),
+        join(SRC_DIR, 'electron/handlers/migrated/privacyHandlers.ts'),
+        join(SRC_DIR, 'renderer/src/hooks/useConsent.ts'),
+        join(SRC_DIR, 'renderer/src/hooks/privacy/useConsentGatedConnect.ts'),
+        join(SRC_DIR, 'renderer/src/hooks/privacy/pendingConsentGrant.ts'),
+        join(
+          SRC_DIR,
+          'renderer/src/components/settings/privacy/IntegrationConsentDialog.tsx'
+        ),
+      ];
+
+      // Guard against a vacuous pass if any of these is renamed away.
+      expect(consentWriters.length).toBeGreaterThan(5);
+
+      const violations = consentWriters
+        .filter((file) => readFileSync(file, 'utf-8').includes(WRITE_BACK_KEY))
+        .map((file) => relative(PROJECT_ROOT, file));
+
+      expect(violations).toEqual([]);
+    });
+
+    it('(b) write-side only: the backfill reads the toggle but never writes it', () => {
+      const backfillFiles = findSourceFiles(
+        join(SRC_DIR, 'electron/initialization')
+      ).filter((file) => /consent-backfill.*\.ts$/.test(file));
+
+      expect(backfillFiles.length).toBeGreaterThan(0);
+
+      const violations: string[] = [];
+      for (const file of backfillFiles) {
+        const content = readFileSync(file, 'utf-8');
+        // Every `writeSetting(` call's key argument — the backfill's own
+        // helper is `writeSetting(deps, KEY, value)`.
+        for (const match of content.matchAll(/writeSetting\(([^)]*)\)/g)) {
+          const args = match[1];
+          if (
+            args.includes('MAC_WRITE_BACK_SETTING') ||
+            args.includes(WRITE_BACK_KEY)
+          ) {
+            violations.push(`${relative(PROJECT_ROOT, file)}: ${match[0]}`);
+          }
+        }
+      }
+
+      expect(violations).toEqual([]);
+      // ...and the read the backfill legitimately performs is still there, so
+      // this assertion is not passing for lack of a subject.
+      const backfill = readFileSync(
+        join(SRC_DIR, 'electron/initialization/consent-backfill.ts'),
+        'utf-8'
+      );
+      expect(backfill).toContain(WRITE_BACK_KEY);
+    });
+  });
+
   it('no direct MainDatabaseService construction in handlers', () => {
     const handlerDir = join(SRC_DIR, 'electron/handlers');
     let handlerFiles: string[] = [];

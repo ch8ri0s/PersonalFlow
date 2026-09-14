@@ -31,20 +31,30 @@ import type {
   IntegrationConsent,
   IntegrationType,
 } from '../../services/kg/privacy/ConsentService';
+import {
+  CONSENT_BACKFILL_SEAL_KEY,
+  CONSENT_BACKFILL_FAILURE_COUNT_KEY,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
+} from '../../services/kg/privacy/consentInterlock';
 
-/** Settings key: set to `true` once the backfill has completed in full. */
-export const CONSENT_BACKFILL_SEAL_KEY = 'privacy.consentBackfill.v1';
+/**
+ * Settings key: set to `true` once the backfill has completed in full.
+ *
+ * Story 62.3 moved the declaration into `consentInterlock.ts` so the Gmail and
+ * Apple gates can read the seal without a core module importing
+ * `src/electron/**`. Re-exported here for the existing importers.
+ */
+export { CONSENT_BACKFILL_SEAL_KEY };
 
 /** Settings key: consecutive failed runs, reset to 0 on success. */
-export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =
-  'privacy.consentBackfill.failureCount';
+export { CONSENT_BACKFILL_FAILURE_COUNT_KEY };
 
 /** Greppable marker logged once the failure count reaches the threshold. */
 export const CONSENT_BACKFILL_FAILURE_MARKER =
   'CONSENT_BACKFILL_REPEATED_FAILURE';
 
 /** Consecutive failures tolerated quietly before the condition is surfaced. */
-export const CONSENT_BACKFILL_FAILURE_THRESHOLD = 3;
+export { CONSENT_BACKFILL_FAILURE_THRESHOLD };
 
 const MAC_LAST_IMPORT_SETTING = 'macContacts.lastImportAt';
 const MAC_WRITE_BACK_SETTING = 'macContacts.writeBackEnabled';
@@ -89,10 +99,10 @@ export async function runConsentBackfill(
     await grandfatherGmail(deps);
     await grandfatherMacContacts(deps);
 
-    // Seal LAST — anything above throwing leaves it unset so the next startup
-    // retries (AC10).
+    // Reset is part of successful completion, not best effort. Seal LAST so
+    // any failed grant OR reset leaves it unset and retries next startup.
+    await writeSetting(deps, CONSENT_BACKFILL_FAILURE_COUNT_KEY, 0);
     await writeSetting(deps, CONSENT_BACKFILL_SEAL_KEY, true);
-    await recordOutcome(deps, 0);
     logger.info('Consent backfill complete (sealed)');
   } catch (error) {
     await handleFailure(deps, error);
@@ -140,8 +150,13 @@ async function grandfatherGmail(
     properties: { provider: 'gmail', status: 'connected' },
   });
 
-  const connected =
-    result?.success === true && (result.data?.entities?.length ?? 0) > 0;
+  if (result?.success !== true) {
+    throw new Error(
+      `Failed to read Gmail activation state: ${result?.error ?? 'unknown error'}`
+    );
+  }
+
+  const connected = (result.data?.entities?.length ?? 0) > 0;
   if (!connected) return;
 
   await grandfather(deps, 'gmail');
@@ -163,9 +178,14 @@ async function grandfatherMacContacts(
     lastImport?.success === true && typeof lastImport.data === 'string';
   const writesBack = writeBack?.success === true && writeBack.data === true;
 
-  if (!imported && !writesBack) return;
+  if (imported || writesBack) {
+    await grandfather(deps, 'mac_contacts');
+    return;
+  }
 
-  await grandfather(deps, 'mac_contacts');
+  if (lastImport?.success !== true || writeBack?.success !== true) {
+    throw new Error('Failed to read Mac Contacts activation state');
+  }
 }
 
 /**
@@ -227,16 +247,24 @@ async function recordOutcome(
 
 async function readFailureCount(
   deps: ConsentBackfillDependencies
-): Promise<number> {
+): Promise<number | null> {
   try {
     const result = await deps.settingsService.getSetting(
       CONSENT_BACKFILL_FAILURE_COUNT_KEY
     );
-    return result?.success === true && typeof result.data === 'number'
+    if (result?.success !== true) {
+      return null;
+    }
+    if (result.data === null || result.data === undefined) {
+      return 0;
+    }
+    return typeof result.data === 'number' &&
+      Number.isSafeInteger(result.data) &&
+      result.data >= 0
       ? result.data
-      : 0;
+      : null;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -245,7 +273,16 @@ async function handleFailure(
   error: unknown
 ): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);
-  const failures = (await readFailureCount(deps)) + 1;
+  const previousFailures = await readFailureCount(deps);
+  if (previousFailures === null) {
+    logger.error(
+      `${CONSENT_BACKFILL_FAILURE_MARKER}: consent backfill failed and its failure count is unreadable`,
+      { error: message }
+    );
+    return;
+  }
+
+  const failures = previousFailures + 1;
   await recordOutcome(deps, failures);
 
   if (failures >= CONSENT_BACKFILL_FAILURE_THRESHOLD) {

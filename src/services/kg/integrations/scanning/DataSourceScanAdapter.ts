@@ -10,6 +10,10 @@
  * All backend types use snake_case per PersonalFlow conventions.
  */
 import type { DiscoveredContact } from './types';
+import type {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../privacy/consentInterlock';
 
 // ── Error Classification ────────────────────────────────────────────────
 
@@ -18,7 +22,9 @@ export type ScanErrorCategory =
   | 'retriable'
   | 'fatal'
   | 'auth_expired'
-  | 'rate_limited';
+  | 'rate_limited'
+  | typeof CONSENT_REQUIRED_CODE
+  | typeof CONSENT_UNAVAILABLE_CODE;
 
 // ── Paginated Results ───────────────────────────────────────────────────
 

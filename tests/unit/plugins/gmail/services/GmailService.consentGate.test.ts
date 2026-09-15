@@ -89,8 +89,16 @@ function buildService(readers: {
     .fn()
     .mockResolvedValue({ success: true, data: 'live-access-token' });
   (service as any).oauth.getValidAccessToken = oauthDelegate;
+  const oauthRefresh = vi.fn().mockResolvedValue({
+    success: true,
+    data: {
+      access_token: 'refreshed-access-token',
+      expires_at: Date.now() + 3600_000,
+    },
+  });
+  (service as any).oauth.refreshTokens = oauthRefresh;
 
-  return { service, oauthDelegate };
+  return { service, oauthDelegate, oauthRefresh };
 }
 
 const sealed = () => vi.fn().mockResolvedValue({ success: true, data: true });
@@ -183,6 +191,52 @@ describe('GmailService.getValidAccessToken — consent gate', () => {
           undefined as never
         )
     ).toThrow('GmailConsentGate is required');
+  });
+});
+
+describe('GmailService.refreshTokens — consent gate', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  it('refuses a sealed+revoked refresh BEFORE the OAuth delegate talks to Google', async () => {
+    const { service, oauthRefresh } = buildService({
+      getConsent: consentIs(REVOKED),
+      getSetting: sealed(),
+    });
+
+    const result = await service.refreshTokens(INTEGRATION_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+    expect(oauthRefresh).not.toHaveBeenCalled();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unreadable consent store with CONSENT_UNAVAILABLE', async () => {
+    const { service, oauthRefresh } = buildService({
+      getConsent: vi.fn().mockRejectedValue(new Error('store gone')),
+      getSetting: sealed(),
+    });
+
+    const result = await service.refreshTokens(INTEGRATION_ID);
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe(CONSENT_UNAVAILABLE_CODE);
+    expect(oauthRefresh).not.toHaveBeenCalled();
+  });
+
+  it('refreshes when consent is granted', async () => {
+    const { service, oauthRefresh } = buildService({
+      getConsent: consentIs(GRANTED),
+      getSetting: sealed(),
+    });
+
+    const result = await service.refreshTokens(INTEGRATION_ID);
+
+    expect(result.success).toBe(true);
+    expect(oauthRefresh).toHaveBeenCalledWith(INTEGRATION_ID);
   });
 });
 

@@ -41,6 +41,14 @@ export interface StatusOperationsDeps {
    * or (on a fresh post-cutover install) permanently-empty value.
    */
   getLastSyncCompletedAt: () => Promise<string | null>;
+  /**
+   * Story 62.4: whether the `mac_contacts` consent interlock currently
+   * allows reading the live address book. Consulted at call time — never
+   * cached here. When omitted (snapshot-shape unit tests), treated as
+   * allow so existing lastSync tests still exercise the preview path.
+   * Production always wires this to `checkMacContactsConsent() === 'allow'`.
+   */
+  mayReadAddressBook?: () => Promise<boolean>;
 }
 
 /** Persist that the user has connected Apple Contacts */
@@ -119,6 +127,22 @@ async function fetchLastSync(
 }
 
 /**
+ * Decide whether `bridge.list()` may run. Fail closed: a thrown or
+ * non-true verdict must not dump the address book after withdrawal
+ * (Story 62.4 FR7 — Apple reads refuse once consent is withdrawn).
+ */
+async function canReadAddressBook(
+  deps: StatusOperationsDeps
+): Promise<boolean> {
+  if (!deps.mayReadAddressBook) return true;
+  try {
+    return (await deps.mayReadAddressBook()) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Build the Apple Contacts integration status snapshot.
  * Returns the snapshot data (without caching); the caller owns the cache.
  */
@@ -146,7 +170,11 @@ export async function buildStatus(
     const hasConnectionFlag = await getConnectionFlag(deps);
     const isConnected = isAuthorized && hasConnectionFlag;
 
-    const { contactCount, sampleNames } = isConnected
+    // 62.5 leaves TCC + the connection flag in place on withdraw, so
+    // `isConnected` stays true and the 62.6 blocked card can still paint.
+    // The live address-book dump is a separate Apple *read* and must stop.
+    const mayRead = isConnected && (await canReadAddressBook(deps));
+    const { contactCount, sampleNames } = mayRead
       ? await fetchContactPreview(bridge)
       : {};
     const lastSync = isConnected ? await fetchLastSync(deps) : undefined;

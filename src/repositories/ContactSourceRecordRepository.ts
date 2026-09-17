@@ -187,6 +187,29 @@ export class ContactSourceRecordRepository {
   }
 
   /**
+   * Move every raw record from one entity onto another (merge survivorship).
+   *
+   * `upsert()` refuses cross-entity reassignment of a `(connector, remote_id)`
+   * key so a sync loop cannot steal another contact's Apple/LinkedIn row.
+   * Merge is the explicit exception: the loser is about to be soft-deleted,
+   * and the representative must keep the live connector link. Without this,
+   * Apple write-back still sees the loser's `apple` row on `deleted` and the
+   * engine `DELETE_REMOTE`s the user's address-book card.
+   */
+  reassignEntityId(fromEntityId: string, toEntityId: string): number {
+    if (fromEntityId === toEntityId) return 0;
+    const stmt = this.db.prepare(
+      `UPDATE contact_source_records
+       SET entity_id = ?, updated_at = ?
+       WHERE entity_id = ?`
+    );
+    const result = stmt.run(toEntityId, Date.now(), fromEntityId) as {
+      changes?: number;
+    };
+    return result.changes ?? 0;
+  }
+
+  /**
    * Bulk-delete every raw record owned by a single connector, across every
    * entity (Story 53.6 Patch F/AC6). Reset/disconnect must clear ALL
    * connector-owned engine state, not just the legacy `apple_sync_state`

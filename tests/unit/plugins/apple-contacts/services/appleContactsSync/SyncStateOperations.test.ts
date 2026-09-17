@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   getSyncStates,
+  resetAllImports,
   type SyncStateOperationsDeps,
 } from '../../../../../../src/plugins/apple-contacts/services/appleContactsSync/SyncStateOperations';
 
@@ -265,5 +266,48 @@ describe('SyncStateOperations.getSyncStates (Story 53.7 Task 7.1)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual([]);
+  });
+});
+
+describe('SyncStateOperations.resetAllImports', () => {
+  it('clears apple source records before soft-deleting contacts', async () => {
+    const deleteBySourceConnector = vi.fn();
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+    const deleteAll = vi.fn().mockResolvedValue(['contact-1']);
+    const callOrder: string[] = [];
+
+    deleteBySourceConnector.mockImplementation(() => {
+      callOrder.push('source-records');
+    });
+    deleteEntity.mockImplementation(async () => {
+      callOrder.push('delete-entity');
+      return { success: true };
+    });
+
+    const result = await resetAllImports(
+      baseDeps({
+        sourceRecordRepo: { deleteBySourceConnector } as any,
+        syncStateRepo: { deleteAll } as any,
+        entityService: {
+          getEntitiesByIds: vi.fn(),
+          deleteEntity,
+        } as any,
+        relationshipService: {
+          findToEntityIdsByFromIds: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: [] }),
+        } as any,
+        transactionManager: {
+          withTransaction: async (fn: () => Promise<unknown>) => fn(),
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(deleteBySourceConnector).toHaveBeenCalledWith('apple');
+    expect(deleteEntity).toHaveBeenCalledWith('contact-1');
+    expect(callOrder.indexOf('source-records')).toBeLessThan(
+      callOrder.indexOf('delete-entity')
+    );
   });
 });

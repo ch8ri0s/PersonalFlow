@@ -277,6 +277,13 @@ export async function resetAllImports(deps: SyncStateOperationsDeps): Promise<
           ? await collectLinkedCompanyIds(deps, contactIds)
           : new Set<string>();
 
+      // Drop apple source records BEFORE soft-deleting contacts. The
+      // write-back tap tombstones any remaining `apple` row on `deleted`
+      // and the engine then `DELETE_REMOTE`s the live Apple card. Reset
+      // must only remove PersonalFLOW copies, not the user's address book.
+      // Collect reset IDs from source records (if you do) before this call.
+      deps.sourceRecordRepo?.deleteBySourceConnector('apple');
+
       // Soft-delete contact entities (cascades relations)
       let deleted_contacts = 0;
       for (const id of contactIds) {

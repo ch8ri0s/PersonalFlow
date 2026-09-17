@@ -173,6 +173,9 @@ export class AppleWriteBackTap {
     if (!record?.remoteId) return; // unlinked contact — never fabricate a record
 
     if (change.operation === 'deleted') {
+      // User delete of an Apple-linked contact. Merge/reset MUST re-home or
+      // drop the apple source record first — otherwise this tombstone makes
+      // the engine DELETE_REMOTE the live address-book card.
       await this.deps.localStore.tombstone(record.remoteId);
       this.deps.triggerSync();
       return;

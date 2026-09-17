@@ -173,6 +173,33 @@ describe('ContactSourceRecordRepository', () => {
       repo.deleteByEntity('e1');
       expect(repo.getByEntity('e1')).toHaveLength(0);
     });
+
+    it('reassignEntityId moves every row onto the survivor and is a no-op for the same id', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'linkedin', remoteId: 'l1' }),
+        'linkedin'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'gmail', remoteId: 'g1' }),
+        'gmail'
+      );
+
+      expect(repo.reassignEntityId('e1', 'e1')).toBe(0);
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(2);
+
+      expect(repo.getByEntity('e1')).toHaveLength(0);
+      const survivor = repo.getByEntity('e2');
+      expect(survivor).toHaveLength(3);
+      expect(survivor.map((r) => r.connector).sort()).toEqual([
+        'apple',
+        'gmail',
+        'linkedin',
+      ]);
+    });
   });
 
   describe('getBySourceConnector (Story 53.5 Task 2)', () => {

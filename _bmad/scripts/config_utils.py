@@ -14,18 +14,6 @@ class ConfigError(ValueError):
 _KEYED_MERGE_FIELDS = ("code", "id")
 
 
-def _validate_keyed_merge_field(items: list[Any], candidate: str) -> None:
-    for item in items:
-        value = item[candidate]
-        if not isinstance(value, str):
-            raise ConfigError(
-                f"keyed array identifier `{candidate}` must be a string, "
-                f"got {type(value).__name__}"
-            )
-        if not value:
-            raise ConfigError(f"keyed array identifier `{candidate}` must not be empty")
-
-
 def load_toml(path: Path, *, required: bool = False) -> dict[str, Any]:
     """Load a TOML table, allowing absence only for optional layers."""
     if not path.exists():
@@ -51,7 +39,17 @@ def _detect_keyed_merge_field(items: list[Any]) -> str | None:
         return None
     for candidate in _KEYED_MERGE_FIELDS:
         if all(candidate in item for item in items):
-            _validate_keyed_merge_field(items, candidate)
+            for item in items:
+                value = item[candidate]
+                if not isinstance(value, str):
+                    raise ConfigError(
+                        f"keyed array identifier `{candidate}` must be a string, "
+                        f"got {type(value).__name__}"
+                    )
+                if not value:
+                    raise ConfigError(
+                        f"keyed array identifier `{candidate}` must not be empty"
+                    )
             return candidate
     return None
 

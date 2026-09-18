@@ -314,3 +314,9 @@ tests/e2e-extension/.build/
 _bmad/config.user.yaml
 _bmad/render/
 *.cer
+
+# Installer/editor backups. The BMAD installer writes <script>.py.bak next to
+# the file it replaces; nothing ignored them, so a blanket `git add -A` swept
+# them into a commit. The pre-upgrade content is already in git history, so the
+# .bak copy is never the only record.
+*.bak

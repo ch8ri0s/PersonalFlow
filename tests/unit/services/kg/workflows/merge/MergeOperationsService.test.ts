@@ -649,6 +649,147 @@ describe('MergeOperationsService', () => {
       );
     });
   });
+
+  describe('transferEntityRelations same-edge property fill', () => {
+    const representativeId = 'contact-rep';
+    const duplicateId = 'contact-dup';
+    const companyId = 'company-acme';
+
+    beforeEach(() => {
+      mockRelationshipService.relationExists.mockImplementation(
+        async (from: string, to: string, type: string) => ({
+          success: true,
+          data:
+            from === representativeId &&
+            to === companyId &&
+            type === 'works_at',
+        })
+      );
+    });
+
+    it('fills empty works_at title and is_current onto the surviving edge', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      const transferred = await service.transferEntityRelations(
+        duplicateId,
+        representativeId
+      );
+
+      expect(transferred).toBe(0);
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+      expect(mockRelationshipService.updateRelation).toHaveBeenCalledWith(
+        'rel-rep-job',
+        { properties: { title: 'Senior Engineer', is_current: true } }
+      );
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-dup-job'
+      );
+    });
+
+    it('promotes is_current without overwriting a surviving title', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Engineer' },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await service.transferEntityRelations(duplicateId, representativeId);
+
+      expect(mockRelationshipService.updateRelation).toHaveBeenCalledWith(
+        'rel-rep-job',
+        { properties: { title: 'Engineer', is_current: true } }
+      );
+    });
+
+    it('does not overwrite a non-empty surviving title when is_current is already set', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Engineer', is_current: true },
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await service.transferEntityRelations(duplicateId, representativeId);
+
+      expect(mockRelationshipService.updateRelation).not.toHaveBeenCalled();
+      expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
+        'rel-dup-job'
+      );
+    });
+
+    it('does not delete the duplicate edge when filling the survivor fails', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-rep-job',
+          from_entity_id: representativeId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: {},
+          is_current: true,
+        },
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+      mockRelationshipService.updateRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'update failed',
+      });
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to merge properties onto existing relation/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+  });
 });
 
 /**

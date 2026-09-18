@@ -9,6 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   getSyncStates,
+  resetAllImports,
   type SyncStateOperationsDeps,
 } from '../../../../../../src/plugins/apple-contacts/services/appleContactsSync/SyncStateOperations';
 
@@ -265,5 +266,115 @@ describe('SyncStateOperations.getSyncStates (Story 53.7 Task 7.1)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual([]);
+  });
+});
+
+describe('SyncStateOperations.resetAllImports (Story 53.6 cutover)', () => {
+  function resetDeps(
+    overrides: Partial<SyncStateOperationsDeps> = {}
+  ): SyncStateOperationsDeps {
+    return baseDeps({
+      transactionManager: {
+        withTransaction: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+      } as any,
+      syncStateRepo: {
+        deleteAll: vi.fn().mockResolvedValue([]),
+      } as any,
+      entityService: {
+        getEntitiesByIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+      } as any,
+      relationshipService: {
+        findToEntityIdsByFromIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        findOrphanedEntityIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+      } as any,
+      sourceRecordRepo: {
+        getBySourceConnector: vi.fn().mockReturnValue([]),
+        deleteBySourceConnector: vi.fn(),
+      } as any,
+      ...overrides,
+    });
+  }
+
+  it('soft-deletes engine-imported contacts when apple_sync_state is empty', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+    const sourceRecordRepo = {
+      getBySourceConnector: vi.fn().mockReturnValue([
+        { entityId: 'engine-contact-1', remoteId: 'APPLE-1' },
+        { entityId: 'engine-contact-2', remoteId: 'APPLE-2' },
+        { entityId: 'engine-contact-1', remoteId: 'APPLE-1-work' },
+      ]),
+      deleteBySourceConnector: vi.fn(),
+    };
+    const syncStateRepo = {
+      deleteAll: vi.fn().mockResolvedValue([]),
+    };
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        sourceRecordRepo: sourceRecordRepo as any,
+        syncStateRepo: syncStateRepo as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(2);
+    expect(result.data?.deleted_sync_states).toBe(2);
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact-1');
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact-2');
+    expect(sourceRecordRepo.deleteBySourceConnector).toHaveBeenCalledWith(
+      'apple'
+    );
+  });
+
+  it('unions legacy apple_sync_state IDs with engine source-record IDs', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['legacy-contact', 'shared']),
+        } as any,
+        sourceRecordRepo: {
+          getBySourceConnector: vi.fn().mockReturnValue([
+            { entityId: 'engine-contact' },
+            { entityId: 'shared' },
+          ]),
+          deleteBySourceConnector: vi.fn(),
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(3);
+    expect(deleteEntity).toHaveBeenCalledWith('legacy-contact');
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact');
+    expect(deleteEntity).toHaveBeenCalledWith('shared');
+  });
+
+  it('falls back to legacy IDs when the engine source-record repo is not wired', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        sourceRecordRepo: undefined,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['legacy-only']),
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(1);
+    expect(deleteEntity).toHaveBeenCalledWith('legacy-only');
   });
 });

@@ -372,9 +372,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
   async syncFromApple(
     options: SyncOptions = {}
   ): Promise<ServiceResult<SyncResult>> {
-    // Story 62.4 (AC4): the mac_contacts consent gate covers EVERY
-    // Apple-touching entrypoint (importContacts/syncContacts and
-    // AppleContactsConnector.fetchData all funnel through here).
+    // Story 62.4 (AC4): the mac_contacts consent gate covers Apple-touching
+    // write/sync entrypoints (importContacts/syncContacts and
+    // AppleContactsConnector.fetchData all funnel through here). Status
+    // snapshot metadata stays reachable so 62.6 can paint "connected +
+    // blocked"; the live `bridge.list()` preview is gated in buildStatus.
     const decision = await this.checkMacContactsConsent();
     if (decision !== 'allow') {
       return writeBack.consentRefusal(decision);
@@ -494,6 +496,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
         new AppleSyncTokenStore(
           this.settingsAsTokenPort()
         ).loadLastSyncCompletedAt(),
+      // Story 62.4 FR7: snapshot stays reachable; live list() must not.
+      mayReadAddressBook: async () => (await this.checkMacContactsConsent()) === 'allow',
     };
   }
 

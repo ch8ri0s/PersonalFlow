@@ -1030,6 +1030,36 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Refresh token expired');
     });
+
+    it('propagates CONSENT_REQUIRED when refresh is refused after withdrawal', async () => {
+      const mockIntegration = {
+        id: 'integration-consent',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
+
+      mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Consent for Gmail is missing or has been withdrawn',
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:refreshToken').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+      expect(result.error).toBe(
+        'Consent for Gmail is missing or has been withdrawn'
+      );
+    });
   });
 
   describe('gmail:forceReloadCredentials handler', () => {

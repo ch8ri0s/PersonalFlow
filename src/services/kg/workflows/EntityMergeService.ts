@@ -23,8 +23,7 @@ import {
   tapMergeEntities,
   tapMergeWithFieldSelections,
 } from './merge/mergeAggregationRuleTap';
-import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
-import { pinChangedMergeFields } from './merge/mergeSurvivorshipTap';
+import { persistMergedSurvivorship } from './merge/mergeSurvivorshipTap';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -230,29 +229,14 @@ export class EntityMergeService extends BaseService {
             );
           }
 
-          // Pin merge-decided values BEFORE provenance so the read overlay
-          // cannot resurrect the survivor's pre-merge source-record payload.
-          pinChangedMergeFields(
-            this.db as IDatabaseAccess,
-            primary_entity_id,
-            primary.properties ?? {},
-            updateResult.data.properties ?? mergedProperties
-          );
-
-          // Persist field provenance in same transaction (throws → rolls back).
-          // Story 52.5 Phase B: passing `db` lets the helper delegate to the
-          // survivorship engine when the primary entity has raw source
-          // records; otherwise it keeps the pre-52.5 GoldenRecordBuilder path
-          // unchanged (see mergeProvenanceHelpers.ts).
-          writeProvenanceFromMerge(
-            this.fieldProvenanceRepo,
-            primary_entity_id,
-            [primary, ...duplicates],
-            {
-              db: this.db as IDatabaseAccess,
-              existingProperties: updateResult.data.properties ?? {},
-            }
-          );
+          persistMergedSurvivorship({
+            db: this.db as IDatabaseAccess,
+            fieldProvenanceRepo: this.fieldProvenanceRepo,
+            entityId: primary_entity_id,
+            originalProperties: primary.properties ?? {},
+            mergedProperties: updateResult.data.properties ?? mergedProperties,
+            entities: [primary, ...duplicates],
+          });
 
           const result: EntityMergeResult = {
             merged_entity: updateResult.data,
@@ -588,21 +572,14 @@ export class EntityMergeService extends BaseService {
             });
           }
 
-          pinChangedMergeFields(
-            this.db as IDatabaseAccess,
-            representative_entity_id,
-            representative.properties ?? {},
-            updateResult.data.properties ?? updateData
-          );
-          writeProvenanceFromMerge(
-            this.fieldProvenanceRepo,
-            representative_entity_id,
-            [representative, ...duplicates],
-            {
-              db: this.db as IDatabaseAccess,
-              existingProperties: updateResult.data.properties ?? updateData,
-            }
-          );
+          persistMergedSurvivorship({
+            db: this.db as IDatabaseAccess,
+            fieldProvenanceRepo: this.fieldProvenanceRepo,
+            entityId: representative_entity_id,
+            originalProperties: representative.properties ?? {},
+            mergedProperties: updateResult.data.properties ?? updateData,
+            entities: [representative, ...duplicates],
+          });
 
           const relationResult =
             await this.operationsService.mergeRelationsSelectively(

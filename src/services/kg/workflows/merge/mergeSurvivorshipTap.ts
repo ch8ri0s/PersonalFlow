@@ -14,7 +14,10 @@
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { DatabaseService } from '../../../../types/services';
+import type { Entity } from '../../EntityService.types';
+import type { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
+import { writeProvenanceFromMerge } from './mergeProvenanceHelpers';
 
 type Db = IDatabaseAccess | DatabaseService | undefined;
 
@@ -65,4 +68,29 @@ export function pinChangedMergeFields(
   for (const [field, value] of Object.entries(changed)) {
     pinRepo.pin(entityId, field, value);
   }
+}
+
+export function persistMergedSurvivorship(opts: {
+  db: Db;
+  fieldProvenanceRepo: FieldProvenanceRepository;
+  entityId: string;
+  originalProperties: Record<string, unknown>;
+  mergedProperties: Record<string, unknown>;
+  entities: Entity[];
+}): void {
+  pinChangedMergeFields(
+    opts.db,
+    opts.entityId,
+    opts.originalProperties,
+    opts.mergedProperties
+  );
+  writeProvenanceFromMerge(
+    opts.fieldProvenanceRepo,
+    opts.entityId,
+    opts.entities,
+    {
+      db: opts.db as IDatabaseAccess | undefined,
+      existingProperties: opts.mergedProperties,
+    }
+  );
 }

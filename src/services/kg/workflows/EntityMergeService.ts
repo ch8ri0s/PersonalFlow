@@ -24,6 +24,7 @@ import {
   tapMergeWithFieldSelections,
 } from './merge/mergeAggregationRuleTap';
 import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
+import { pinChangedMergeFields } from './merge/mergeSurvivorshipTap';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -228,6 +229,15 @@ export class EntityMergeService extends BaseService {
               }
             );
           }
+
+          // Pin merge-decided values BEFORE provenance so the read overlay
+          // cannot resurrect the survivor's pre-merge source-record payload.
+          pinChangedMergeFields(
+            this.db as IDatabaseAccess,
+            primary_entity_id,
+            primary.properties ?? {},
+            updateResult.data.properties ?? mergedProperties
+          );
 
           // Persist field provenance in same transaction (throws → rolls back).
           // Story 52.5 Phase B: passing `db` lets the helper delegate to the
@@ -577,6 +587,22 @@ export class EntityMergeService extends BaseService {
               representative_entity_id,
             });
           }
+
+          pinChangedMergeFields(
+            this.db as IDatabaseAccess,
+            representative_entity_id,
+            representative.properties ?? {},
+            updateResult.data.properties ?? updateData
+          );
+          writeProvenanceFromMerge(
+            this.fieldProvenanceRepo,
+            representative_entity_id,
+            [representative, ...duplicates],
+            {
+              db: this.db as IDatabaseAccess,
+              existingProperties: updateResult.data.properties ?? updateData,
+            }
+          );
 
           const relationResult =
             await this.operationsService.mergeRelationsSelectively(

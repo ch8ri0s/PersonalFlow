@@ -525,5 +525,109 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       expect(companyRow).toBeDefined();
       expect(companyRow.source).toBe('manual');
     });
+
+    it('pins the N-way first_name pick so Apple survivorship cannot hide it', async () => {
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
+           VALUES ('sr-apple', 'p1', 'apple', 'apple-1', ?, '{}', 1000, 1000, 1000)`
+        )
+        .run(JSON.stringify({ first_name: 'Jon', last_name: 'Smith' }));
+
+      const dbAccess = makeDbAccess(rawDb);
+      const primary = makeEntity({
+        id: 'p1',
+        source: 'apple',
+        properties: { first_name: 'Jon', last_name: 'Smith' },
+      });
+      const dup = makeEntity({
+        id: 'd1',
+        source: 'manual',
+        properties: { first_name: 'John', last_name: 'Smith' },
+      });
+      const merged = makeEntity({
+        id: 'p1',
+        source: 'apple',
+        properties: { first_name: 'John', last_name: 'Smith' },
+      });
+
+      const entityService = {
+        getEntity: vi.fn().mockImplementation(async (id: string) => {
+          if (id === 'p1') return { success: true, data: primary };
+          if (id === 'd1') return { success: true, data: dup };
+          return { success: false };
+        }),
+        updateEntity: vi.fn().mockResolvedValue({ success: true, data: merged }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+        createEntity: vi.fn(),
+        getEntitiesByType: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        restoreSoftDeletedEntityById: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: true }),
+      };
+
+      const svc = new EntityMergeService(dbAccess, {
+        entityService: entityService as any,
+        relationshipService: {
+          getEntityRelations: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: [] }),
+          createRelation: vi.fn(),
+          deleteRelation: vi.fn(),
+          relationExists: vi.fn().mockResolvedValue({ data: false }),
+        } as any,
+        transactionManager: {
+          withTransaction: vi.fn(async (fn: any) => fn({})),
+        } as any,
+        mergeHistoryRepo: {
+          create: vi.fn().mockResolvedValue({ id: 'mh1' }),
+          findById: vi.fn(),
+        } as any,
+        snapshotRepo: {
+          create: vi.fn().mockResolvedValue({}),
+          createMany: vi.fn(),
+          findByEntity: vi.fn(),
+          findLatestForEntity: vi.fn(),
+          findByMergeHistory: vi.fn().mockResolvedValue([]),
+        } as any,
+        fieldProvenanceRepo: {
+          upsertBatch: vi.fn(),
+          getByEntity: vi.fn().mockReturnValue([]),
+          deleteByEntity: vi.fn(),
+        } as any,
+        deduplicationService: {
+          findDuplicatesFlat: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: [] }),
+        } as any,
+      });
+
+      const result = await svc.mergeWithFieldSelections({
+        duplicate_group_id: 'g1',
+        representative_entity_id: 'p1',
+        duplicate_entity_ids: ['d1'],
+        field_selections: {
+          first_name: 'John',
+          last_name: 'Smith',
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      const pin = rawDb
+        .prepare(
+          `SELECT field, value FROM contact_field_pins
+           WHERE entity_id = 'p1' AND field = 'first_name'`
+        )
+        .get() as { field: string; value: string } | undefined;
+      expect(pin).toBeDefined();
+      expect(JSON.parse(pin!.value)).toBe('John');
+    });
   });
 });

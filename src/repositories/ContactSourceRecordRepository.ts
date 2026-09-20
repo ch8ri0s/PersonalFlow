@@ -47,6 +47,13 @@ export class SourceRecordEntityConflictError extends Error {
 export interface ContactSourceRecordInput {
   entityId: string;
   connector: SourceConnector;
+  /**
+   * Sync scope — which delta stream owns this ident. Distinct from
+   * `connector`, which is provenance and feeds survivorship priority.
+   * Single-account providers use a bare name (`'apple'`); multi-account ones
+   * qualify it (`'outlook:<accountId>'`).
+   */
+  source: string;
   remoteId: string | null;
   payload: unknown;
   provenance: unknown;
@@ -57,6 +64,7 @@ export interface ContactSourceRecord {
   id: string;
   entityId: string;
   connector: SourceConnector;
+  source: string;
   remoteId: string | null;
   payload: unknown;
   provenance: unknown;
@@ -93,9 +101,9 @@ export class ContactSourceRecordRepository {
     if (record.remoteId !== null) {
       const existingOwner = this.db
         .prepare(
-          `SELECT entity_id FROM contact_source_records WHERE connector = ? AND remote_id = ?`
+          `SELECT entity_id FROM contact_source_records WHERE source = ? AND remote_id = ?`
         )
-        .get(record.connector, record.remoteId) as
+        .get(record.source, record.remoteId) as
         | { entity_id: string }
         | undefined;
       if (existingOwner && existingOwner.entity_id !== record.entityId) {
@@ -113,10 +121,11 @@ export class ContactSourceRecordRepository {
 
     const stmt = this.db.prepare(`
       INSERT INTO contact_source_records
-        (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(connector, remote_id) DO UPDATE SET
+        (id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(source, remote_id) DO UPDATE SET
         entity_id = excluded.entity_id,
+        connector = excluded.connector,
         payload = excluded.payload,
         provenance = excluded.provenance,
         observed_at = excluded.observed_at,
@@ -127,6 +136,7 @@ export class ContactSourceRecordRepository {
       id,
       record.entityId,
       record.connector,
+      record.source,
       record.remoteId,
       JSON.stringify(record.payload),
       JSON.stringify(record.provenance),
@@ -138,7 +148,7 @@ export class ContactSourceRecordRepository {
 
   getByEntity(entityId: string): ContactSourceRecord[] {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE entity_id = ?
     `);
@@ -156,7 +166,7 @@ export class ContactSourceRecordRepository {
    */
   getBySourceConnector(connector: SourceConnector): ContactSourceRecord[] {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE connector = ?
     `);
@@ -169,11 +179,43 @@ export class ContactSourceRecordRepository {
     remoteId: string
   ): ContactSourceRecord | null {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE connector = ? AND remote_id = ?
     `);
     const row = stmt.get(connector, remoteId) as
+      | ContactSourceRecordRow
+      | undefined;
+    return row ? this.toRecord(row) : null;
+  }
+
+  /**
+   * All raw records for one SYNC SOURCE (Story 54.0 AC7). This is the sync
+   * view — `LocalStore.list()` reconciles against exactly this set. Distinct
+   * from `getBySourceConnector`, which is the PROVENANCE view and deliberately
+   * spans every source belonging to a connector.
+   */
+  getBySource(source: string): ContactSourceRecord[] {
+    const stmt = this.db.prepare(`
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
+      FROM contact_source_records
+      WHERE source = ?
+    `);
+    const rows = stmt.all(source) as ContactSourceRecordRow[];
+    return rows.map((row) => this.toRecord(row));
+  }
+
+  /** One raw record by (source, remoteId) — the sync-scoped identity key. */
+  getBySourceRemoteId(
+    source: string,
+    remoteId: string
+  ): ContactSourceRecord | null {
+    const stmt = this.db.prepare(`
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
+      FROM contact_source_records
+      WHERE source = ? AND remote_id = ?
+    `);
+    const row = stmt.get(source, remoteId) as
       | ContactSourceRecordRow
       | undefined;
     return row ? this.toRecord(row) : null;
@@ -205,6 +247,7 @@ export class ContactSourceRecordRepository {
       id: row.id,
       entityId: row.entity_id,
       connector: row.connector,
+      source: row.source,
       remoteId: row.remote_id,
       payload: safeJsonParse(row.payload),
       provenance: safeJsonParse(row.provenance),

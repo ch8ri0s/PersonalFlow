@@ -13,6 +13,7 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import {
   AppleLocalStore,
@@ -77,6 +78,7 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
       );
     `);
     await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
     store = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
   });
@@ -187,6 +189,7 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
       {
         entityId,
         connector: 'linkedin',
+        source: 'linkedin',
         remoteId: 'li-1',
         payload: { linkedin_url: 'https://linkedin.com/in/x' },
         provenance: { source: 'linkedin' },

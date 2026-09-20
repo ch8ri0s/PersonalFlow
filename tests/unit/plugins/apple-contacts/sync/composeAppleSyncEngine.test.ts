@@ -31,6 +31,7 @@ import {
 import { RepositoryConflictSink } from '../../../../../src/services/kg/sync/RepositoryConflictSink';
 import { PolicyDrivenConflictSink } from '../../../../../src/services/kg/sync/PolicyDrivenConflictSink';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../../../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
 
@@ -116,6 +117,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       );
     `);
     await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     await upSyncStatus(rawDb);
     await upSyncConflicts(rawDb);
     db = makeDbAccess(rawDb);
@@ -309,7 +311,6 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
   // setting drives auto-resolution at sync time. This pin fails if a refactor
   // silently reverts to the plain repository sink (the pre-53.7 dead wiring).
   it('wires the PolicyDrivenConflictSink at the composition root (Story 53.7)', async () => {
-
     const composition = await composeAppleSyncEngine({
       db,
       bridge: new MockAppleChangeHistoryBridge(),
@@ -321,7 +322,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     // The engine keeps its sink private; bracket access pins the concrete
     // class without widening the production surface.
     const sink = (composition.engine as unknown as { sink: unknown }).sink;
-        expect(sink).toBeInstanceOf(PolicyDrivenConflictSink);
+    expect(sink).toBeInstanceOf(PolicyDrivenConflictSink);
   });
 
   // TODO(53.7): this wiring is live in onLoad, but the ping source is dead —

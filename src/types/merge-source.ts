@@ -89,6 +89,7 @@ export interface ContactSourceRecordRow {
   id: string;
   entity_id: string;
   connector: SourceConnector;
+  source: string;
   remote_id: string | null;
   payload: string;
   provenance: string;

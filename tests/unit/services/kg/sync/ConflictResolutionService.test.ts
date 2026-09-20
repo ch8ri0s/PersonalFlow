@@ -28,6 +28,7 @@ import {
 import { SyncConflictRepository } from '../../../../../src/services/kg/sync/SyncConflictRepository';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { ObservationRepository } from '../../../../../src/repositories/ObservationRepository';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
@@ -126,6 +127,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       INSERT INTO entities VALUES ('e1', 'Contact', 1);
     `);
     await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     // Review finding #7: exercise the real migration's up() for the
     // sync_conflicts table instead of hand-duplicating its DDL.
     await upSyncConflicts(rawDb);
@@ -183,6 +185,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       {
         entityId: 'e1',
         connector: 'manual',
+        source: 'manual',
         remoteId: 'e1',
         payload: { first_name: 'Dave', email: 'dave@example.com' },
         provenance: { source: 'manual' },
@@ -396,6 +399,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
         {
           entityId: 'e1',
           connector: 'apple',
+          source: 'apple',
           remoteId: APPLE_IDENT,
           payload: { first_name: 'David' },
           provenance: { source: 'apple' },

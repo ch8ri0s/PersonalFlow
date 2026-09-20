@@ -42,6 +42,7 @@ import {
 } from '../../helpers/facade-factory';
 
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
 import { up as upQuarantine } from '../../../src/database/migrations/20260719000000-add-sync-status-quarantine';
@@ -248,6 +249,7 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
     // better-sqlite3 handle is runtime-compatible (same API surface).
     const migrationDb = db as unknown as Parameters<typeof upSyncStatus>[0];
     await upContactSourceRecords(migrationDb);
+    await upSourceOnContactSourceRecords(migrationDb);
     await upSyncStatus(migrationDb);
     await upSyncConflicts(migrationDb);
     await upQuarantine(migrationDb);
@@ -431,6 +433,7 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
       {
         entityId: contactId,
         connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
         remoteId: ident,
         payload: basePayload,
         provenance: { source: 'apple', method: 'seed-converged' },
@@ -460,6 +463,7 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
       {
         entityId: contactId,
         connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
         remoteId: ident,
         payload: localEdited,
         provenance: { source: 'apple', method: 'sync-engine' },

@@ -86,6 +86,7 @@ import { getExtensionCaptureConsent } from '../../../src/plugins/linkedin/extens
 import { up as upAppleSyncState } from '../../../src/database/migrations/20251004120000-create-apple-sync-state-table';
 import { up as upWriteBackQueue } from '../../../src/database/migrations/20260309000000-create-write-back-queue-table';
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
 
@@ -124,6 +125,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     await upAppleSyncState(migrationDb);
     await upWriteBackQueue(migrationDb);
     await upContactSourceRecords(migrationDb);
+    await upSourceOnContactSourceRecords(migrationDb);
     await upSyncStatus(migrationDb);
     await upSyncConflicts(migrationDb);
 

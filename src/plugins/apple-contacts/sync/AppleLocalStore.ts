@@ -135,6 +135,7 @@ export class AppleLocalStore implements LocalStore {
     const record: ContactSourceRecordInput = {
       entityId,
       connector: APPLE_SOURCE_CONNECTOR,
+      source: APPLE_SOURCE_CONNECTOR,
       remoteId: input.ident,
       // Full replace, never `{...incoming, ...existing}` -- this row is
       // solely the `apple` connector's own last-observed payload.
@@ -175,6 +176,7 @@ export class AppleLocalStore implements LocalStore {
       {
         entityId: existing.entityId,
         connector: APPLE_SOURCE_CONNECTOR,
+        source: APPLE_SOURCE_CONNECTOR,
         remoteId: ident,
         payload: existing.payload,
         provenance: {

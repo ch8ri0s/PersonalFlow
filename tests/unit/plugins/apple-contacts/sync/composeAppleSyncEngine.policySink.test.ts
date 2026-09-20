@@ -110,6 +110,7 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
         id           TEXT PRIMARY KEY,
         entity_id    TEXT NOT NULL,
         connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
         remote_id    TEXT,
         payload      TEXT NOT NULL,
         provenance   TEXT NOT NULL,
@@ -117,7 +118,7 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
         created_at   INTEGER NOT NULL,
         updated_at   INTEGER NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE TABLE sync_status (
         source              TEXT NOT NULL,

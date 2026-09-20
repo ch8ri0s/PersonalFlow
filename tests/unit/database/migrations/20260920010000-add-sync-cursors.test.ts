@@ -41,12 +41,14 @@ function seedSetting(
   db: DatabaseInstance,
   key: string,
   value: unknown,
-  isCurrent = 1
+  isCurrent = 1,
+  id?: string
 ): void {
+  const entityId = id ?? key;
   db.prepare(
     `INSERT INTO entities (id, type, name, properties, is_current)
      VALUES (?, 'Setting', ?, ?, ?)`
-  ).run(key, key, JSON.stringify({ key, value }), isCurrent);
+  ).run(entityId, key, JSON.stringify({ key, value }), isCurrent);
 }
 
 function settingExists(db: DatabaseInstance, key: string): boolean {
@@ -116,6 +118,17 @@ describe('20260920010000-add-sync-cursors', () => {
     expect(settingExists(db, CUTOVER_FLAG_KEY)).toBe(true);
   });
 
+  it('reads only the live Setting, ignoring a soft-deleted one', async () => {
+    seedSetting(db, TOKEN_KEY, 'STALE-TOKEN', 0, TOKEN_KEY + ':stale'); // is_current = 0
+    seedSetting(db, TOKEN_KEY, 'LIVE-TOKEN'); // is_current = 1
+    await up(db);
+
+    const cursor = db
+      .prepare(`SELECT token FROM sync_cursors WHERE source='apple'`)
+      .get() as { token: string } | undefined;
+    expect(cursor?.token).toBe('LIVE-TOKEN');
+  });
+
   it('seeds no row and does not throw when there is no token', async () => {
     await expect(up(db)).resolves.not.toThrow();
     const count = db
@@ -124,7 +137,7 @@ describe('20260920010000-add-sync-cursors', () => {
     expect(count.n).toBe(0);
   });
 
-  it('ignores a null-valued or soft-deleted token setting', async () => {
+  it('ignores a null-valued token setting', async () => {
     seedSetting(db, TOKEN_KEY, null);
     await up(db);
     const count = db
@@ -152,5 +165,25 @@ describe('20260920010000-add-sync-cursors', () => {
       )
       .get(TOKEN_KEY) as { value: string } | undefined;
     expect(restored?.value).toBe('BASE64TOKEN==');
+  });
+
+  it('down() restores both the token and the last-completed timestamp', async () => {
+    seedSetting(db, TOKEN_KEY, 'BASE64TOKEN==');
+    seedSetting(db, LAST_COMPLETED_KEY, '2026-09-01T10:00:00.000Z');
+    await up(db);
+    await down(db);
+
+    const read = (key: string) =>
+      (
+        db
+          .prepare(
+            `SELECT json_extract(properties,'$.value') AS value FROM entities
+             WHERE type='Setting' AND json_extract(properties,'$.key') = ?`
+          )
+          .get(key) as { value: string } | undefined
+      )?.value;
+
+    expect(read(TOKEN_KEY)).toBe('BASE64TOKEN==');
+    expect(read(LAST_COMPLETED_KEY)).toBe('2026-09-01T10:00:00.000Z');
   });
 });

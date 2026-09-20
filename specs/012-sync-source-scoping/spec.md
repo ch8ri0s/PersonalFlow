@@ -1,7 +1,8 @@
 # Spec 012 — Scope the sync engine by source, not by connector
 
-- **Status**: approved design, not yet implemented
-- **Date**: 2026-09-19
+- **Status**: implemented 2026-09-20 on `feature/sync-source-scoping` — not merged
+- **Date**: 2026-09-19 (design) · 2026-09-20 (implementation)
+- **Plan**: [`plan.md`](./plan.md)
 - **Issue**: `PersonalFlow-bv4` (epic `PersonalFlow-9ik`, "Sync core: Outlook-ready contract")
 - **BMAD**: Story 54.0 — `_bmad-output/implementation-artifacts/54-0-shared-sync-core-source-scoping.md`, foundation story of Epic 54 (Outlook Contacts Sync)
 - **Origin**: BMad Review of the Apple Contacts sync stack, 2026-09-18 — `.scratch/bmad-review-apple-sync-outlook-foundation.md`

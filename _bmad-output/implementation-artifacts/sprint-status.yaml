@@ -508,7 +508,7 @@ development_status:
 
   # Epic 54: Outlook Contacts Sync (5 stories)
   epic-54: in-progress
-  54-0-shared-sync-core-source-scoping: ready-for-dev # foundation, ADR-E2 escalation raised 2026-09-19 before 54.2 starts; blocks 54.1-54.4. Spec: specs/012-sync-source-scoping/spec.md; issue PersonalFlow-bv4. Siblings (the rest of the core gaps Epic 54 ACs assume) under beads epic PersonalFlow-9ik
+  54-0-shared-sync-core-source-scoping: review # foundation, ADR-E2 escalation raised 2026-09-19 before 54.2 starts; blocks 54.1-54.4. Spec: specs/012-sync-source-scoping/spec.md; issue PersonalFlow-bv4. Siblings (the rest of the core gaps Epic 54 ACs assume) under beads epic PersonalFlow-9ik
   54-1-connect-a-microsoft-365-account: ready-for-dev
   54-2-per-folder-delta-sync-into-the-engine: ready-for-dev
   54-3-resync-first-hardening-and-photos: ready-for-dev

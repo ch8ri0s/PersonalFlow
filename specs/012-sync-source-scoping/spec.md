@@ -111,7 +111,9 @@ export interface LocalStore {
 }
 ```
 
-`AppleLocalStore` takes the source in its constructor and uses it for every query. `SyncEngine.run()` asserts `localStore.source === this.source` once at start and throws on mismatch — a composition bug should fail loudly on the first run rather than corrupt data quietly.
+`AppleLocalStore` takes the source in its constructor and uses it for every query. `SyncEngine.run()` asserts `localStore.source === connector.source` once at start and throws on mismatch — a composition bug should fail loudly on the first run rather than corrupt data quietly.
+
+> The engine has no `this.source`: it derives the source per run from `connector.source` (`SyncEngine.ts:118`). Corrected 2026-09-20 during plan authoring.
 
 ### `ContactSourceRecordRepository`
 

@@ -50,7 +50,7 @@ Story 54.0 closes the first of these — the scoping obstacle — and is the pre
 
 ### PR2 — Contract
 
-6. **AC6 — `LocalStore` is bound to exactly one source.** The interface gains `readonly source: string`; `read`/`write`/`tombstone` signatures are unchanged. `AppleLocalStore` takes the source in its constructor and uses it for every query. `SyncEngine.run()` asserts `localStore.source === this.source` once at run start and throws on mismatch — a composition bug must fail loudly on the first run, not corrupt data quietly. Binding at construction makes the scoping a construction-time invariant rather than a per-call discipline.
+6. **AC6 — `LocalStore` is bound to exactly one source.** The interface gains `readonly source: string`; `read`/`write`/`tombstone` signatures are unchanged. `AppleLocalStore` takes the source in its constructor and uses it for every query. `SyncEngine.run()` asserts `localStore.source === connector.source` once at run start (the engine has no `this.source` — it derives the source per run from the connector at `SyncEngine.ts:118`) and throws on mismatch — a composition bug must fail loudly on the first run, not corrupt data quietly. Binding at construction makes the scoping a construction-time invariant rather than a per-call discipline.
 
 7. **AC7 — The repository grows a second access path; it does not change the first.** `getBySource(source)` and `getBySourceRemoteId(source, remoteId)` are added for the sync path. **`getBySourceConnector(connector)` stays** for the provenance readers (`HistoricalDedupSweep`, the entity resolver). The upsert takes a `source` and its `ON CONFLICT` targets `(source, remote_id)` — which is why AC1 must land first, since `ON CONFLICT` requires a UNIQUE on precisely that column set.
 

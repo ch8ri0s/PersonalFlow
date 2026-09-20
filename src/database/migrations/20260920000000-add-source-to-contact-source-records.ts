@@ -23,48 +23,45 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 export async function up(db: Database.Database): Promise<void> {
   console.log('Adding source to contact_source_records (table rebuild)...');
 
-  // PRAGMA foreign_keys is a NO-OP inside a transaction — it must be set
-  // before BEGIN and restored after COMMIT.
-  db.pragma('foreign_keys = OFF');
-  try {
-    const rebuild = db.transaction(() => {
-      db.exec(`
-        CREATE TABLE contact_source_records_new (
-          id           TEXT PRIMARY KEY,
-          entity_id    TEXT NOT NULL,
-          connector    TEXT NOT NULL,
-          source       TEXT NOT NULL,
-          remote_id    TEXT,
-          payload      TEXT NOT NULL,
-          provenance   TEXT NOT NULL,
-          observed_at  INTEGER NOT NULL,
-          created_at   INTEGER NOT NULL,
-          updated_at   INTEGER NOT NULL,
-          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-          UNIQUE (source, remote_id)
-        );
+  // The migration runner (src/database/migrationConfig.ts:194) already wraps
+  // this call in BEGIN/COMMIT and documents that migrations must not open
+  // their own transaction, so this body is a plain exec. No foreign_keys
+  // toggle is needed either: `contact_source_records` is a leaf table — no
+  // other table references it — so dropping and renaming it cannot orphan an
+  // inbound FK. Its own outbound FK to `entities` is recreated on the new
+  // table.
+  db.exec(`
+    CREATE TABLE contact_source_records_new (
+      id           TEXT PRIMARY KEY,
+      entity_id    TEXT NOT NULL,
+      connector    TEXT NOT NULL,
+      source       TEXT NOT NULL,
+      remote_id    TEXT,
+      payload      TEXT NOT NULL,
+      provenance   TEXT NOT NULL,
+      observed_at  INTEGER NOT NULL,
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL,
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+      UNIQUE (source, remote_id)
+    );
 
-        INSERT INTO contact_source_records_new
-          (id, entity_id, connector, source, remote_id, payload, provenance,
-           observed_at, created_at, updated_at)
-        SELECT
-           id, entity_id, connector, connector, remote_id, payload, provenance,
-           observed_at, created_at, updated_at
-        FROM contact_source_records;
+    INSERT INTO contact_source_records_new
+      (id, entity_id, connector, source, remote_id, payload, provenance,
+       observed_at, created_at, updated_at)
+    SELECT
+       id, entity_id, connector, connector, remote_id, payload, provenance,
+       observed_at, created_at, updated_at
+    FROM contact_source_records;
 
-        DROP TABLE contact_source_records;
-        ALTER TABLE contact_source_records_new RENAME TO contact_source_records;
+    DROP TABLE contact_source_records;
+    ALTER TABLE contact_source_records_new RENAME TO contact_source_records;
 
-        CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
-          ON contact_source_records(entity_id);
-        CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
-          ON contact_source_records(connector, remote_id);
-      `);
-    });
-    rebuild();
-  } finally {
-    db.pragma('foreign_keys = ON');
-  }
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
+      ON contact_source_records(entity_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
+      ON contact_source_records(connector, remote_id);
+  `);
 
   console.log('contact_source_records now keyed on (source, remote_id)');
 }
@@ -78,45 +75,44 @@ export async function up(db: Database.Database): Promise<void> {
 export async function down(db: Database.Database): Promise<void> {
   console.log('Reverting contact_source_records to (connector, remote_id)...');
 
-  db.pragma('foreign_keys = OFF');
-  try {
-    const rebuild = db.transaction(() => {
-      db.exec(`
-        CREATE TABLE contact_source_records_old (
-          id           TEXT PRIMARY KEY,
-          entity_id    TEXT NOT NULL,
-          connector    TEXT NOT NULL,
-          remote_id    TEXT,
-          payload      TEXT NOT NULL,
-          provenance   TEXT NOT NULL,
-          observed_at  INTEGER NOT NULL,
-          created_at   INTEGER NOT NULL,
-          updated_at   INTEGER NOT NULL,
-          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-          UNIQUE (connector, remote_id)
-        );
+  // The migration runner (src/database/migrationConfig.ts:239) already wraps
+  // this call in BEGIN/COMMIT and documents that migrations must not open
+  // their own transaction, so this body is a plain exec. No foreign_keys
+  // toggle is needed either: `contact_source_records` is a leaf table — no
+  // other table references it — so dropping and renaming it cannot orphan an
+  // inbound FK. Its own outbound FK to `entities` is recreated on the new
+  // table.
+  db.exec(`
+    CREATE TABLE contact_source_records_old (
+      id           TEXT PRIMARY KEY,
+      entity_id    TEXT NOT NULL,
+      connector    TEXT NOT NULL,
+      remote_id    TEXT,
+      payload      TEXT NOT NULL,
+      provenance   TEXT NOT NULL,
+      observed_at  INTEGER NOT NULL,
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL,
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+      UNIQUE (connector, remote_id)
+    );
 
-        INSERT INTO contact_source_records_old
-          (id, entity_id, connector, remote_id, payload, provenance,
-           observed_at, created_at, updated_at)
-        SELECT
-           id, entity_id, connector, remote_id, payload, provenance,
-           observed_at, created_at, updated_at
-        FROM contact_source_records;
+    INSERT INTO contact_source_records_old
+      (id, entity_id, connector, remote_id, payload, provenance,
+       observed_at, created_at, updated_at)
+    SELECT
+       id, entity_id, connector, remote_id, payload, provenance,
+       observed_at, created_at, updated_at
+    FROM contact_source_records;
 
-        DROP TABLE contact_source_records;
-        ALTER TABLE contact_source_records_old RENAME TO contact_source_records;
+    DROP TABLE contact_source_records;
+    ALTER TABLE contact_source_records_old RENAME TO contact_source_records;
 
-        CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
-          ON contact_source_records(entity_id);
-        CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
-          ON contact_source_records(connector, remote_id);
-      `);
-    });
-    rebuild();
-  } finally {
-    db.pragma('foreign_keys = ON');
-  }
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
+      ON contact_source_records(entity_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
+      ON contact_source_records(connector, remote_id);
+  `);
 
   console.log('contact_source_records reverted');
 }

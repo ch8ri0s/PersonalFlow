@@ -182,7 +182,7 @@ export class ContactSourceRecordRepository {
    * more than one `source` (a multi-account provider), `.get()` here returns
    * an ARBITRARY matching row, not necessarily the one the caller means. It
    * is harmless today only because nothing yet writes `source !== connector`.
-   * Three call sites are sync-scope reads that must migrate to
+   * Four call sites are sync-scope reads that must migrate to
    * `getBySourceRemoteId` (or otherwise thread `source` through) before a
    * multi-account connector lands -- tracked as beads `PersonalFlow-b1f` and
    * `PersonalFlow-567`:
@@ -193,8 +193,21 @@ export class ContactSourceRecordRepository {
    *  - `services/kg/sync/ConflictResolutionService.ts`
    *    (`resolveTargetEntityId` -- it derives the connector from the
    *    conflict's `source` and then discards the source)
+   *  - `plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts`
+   *    (`upsertConnection`'s existing-record probe -- same shape as the
+   *    Apple entity resolver: it maps a remote id to an entity id)
    * Deliberately left unchanged here -- migrating those call sites is
    * out of scope for this fix.
+   *
+   * RELATED LOOSENING, same root cause: `upsert`'s `ON CONFLICT(source,
+   * remote_id)` now also sets `connector = excluded.connector`. While
+   * `connector` was part of the conflict key it could not change; it can
+   * now, so a re-capture may rewrite an existing row's PROVENANCE -- which
+   * feeds survivorship priority. Unreachable today: `CrossConnectorWriteError`
+   * confines every caller to its own connector, and `source` is derived from
+   * it, so no two connectors can collide on one `(source, remote_id)`. It
+   * becomes reachable the moment a provider's `source` stops being its
+   * connector name. Audit it together with the four call sites above.
    */
   getByConnectorRemoteId(
     connector: SourceConnector,

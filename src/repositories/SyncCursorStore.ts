@@ -30,12 +30,7 @@ export class SyncCursorStore {
 
   /** The persisted cursor for `source`, or null when none has been stored. */
   load(source: string): string | null {
-    const row = this.db
-      .prepare(
-        `SELECT token, last_completed_at FROM sync_cursors WHERE source = ?`
-      )
-      .get(source) as SyncCursorRow | undefined;
-    return row?.token ?? null;
+    return this.getRow(source)?.token ?? null;
   }
 
   /**
@@ -58,18 +53,34 @@ export class SyncCursorStore {
       .run(source, token, new Date(now).toISOString(), now, now);
   }
 
-  /** Clear the cursor for `source`, driving the resync-first path. */
+  /**
+   * Clear the cursor for `source`, driving the resync-first path. Nulls ONLY
+   * `token` -- `last_completed_at` (and the row itself) survive, so the
+   * health readout's "last successful run" marker stays truthful across a
+   * forced resync. The store this replaced (`AppleSyncTokenStore.clear()`)
+   * deliberately preserved `lastSyncCompletedAt` the same way; Story 53.6
+   * Patch J introduced that column precisely so this readout wouldn't regress
+   * to "never synced" every time a caller (e.g. `retryQuarantined`, the
+   * cutover forced resync) clears the cursor.
+   */
   clear(source: string): void {
-    this.db.prepare(`DELETE FROM sync_cursors WHERE source = ?`).run(source);
+    this.db
+      .prepare(
+        `UPDATE sync_cursors SET token = NULL, updated_at = ? WHERE source = ?`
+      )
+      .run(Date.now(), source);
   }
 
   /** ISO timestamp of the last fully successful run, or null if never. */
   loadLastCompletedAt(source: string): string | null {
-    const row = this.db
+    return this.getRow(source)?.last_completed_at ?? null;
+  }
+
+  private getRow(source: string): SyncCursorRow | undefined {
+    return this.db
       .prepare(
         `SELECT token, last_completed_at FROM sync_cursors WHERE source = ?`
       )
       .get(source) as SyncCursorRow | undefined;
-    return row?.last_completed_at ?? null;
   }
 }

@@ -80,12 +80,11 @@ async function clearEngineState(deps: SyncStateOperationsDeps): Promise<void> {
     }
   }
   deps.sourceRecordRepo?.deleteBySourceConnector('apple');
-  await Promise.allSettled([
-    Promise.resolve().then(() =>
-      deps.cursorStore?.clear(APPLE_SOURCE_CONNECTOR)
-    ),
-    deps.identMapStore?.clear(),
-  ]);
+  // `cursorStore.clear()` is synchronous -- calling it directly (rather than
+  // wrapping it in `Promise.allSettled`) lets a DB error propagate instead of
+  // being swallowed as a settled rejection.
+  deps.cursorStore?.clear(APPLE_SOURCE_CONNECTOR);
+  await deps.identMapStore?.clear();
 }
 
 /**

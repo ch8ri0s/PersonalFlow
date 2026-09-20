@@ -74,4 +74,19 @@ describe('SyncCursorStore', () => {
   it('clear() on an unknown source is a no-op, not an error', () => {
     expect(() => store.clear('never-synced')).not.toThrow();
   });
+
+  // Regression: clear() used to DELETE the whole row, taking
+  // last_completed_at with it -- the health readout then reported "never
+  // synced" for a connector that had, in fact, synced successfully
+  // (Story 53.6 Patch J's marker). clear() must null only the token.
+  it('clear() nulls the token but preserves the last-completed-at marker', () => {
+    store.save('apple', 'TOKEN-1');
+    const completedAt = store.loadLastCompletedAt('apple');
+    expect(completedAt).not.toBeNull();
+
+    store.clear('apple');
+
+    expect(store.load('apple')).toBeNull();
+    expect(store.loadLastCompletedAt('apple')).toBe(completedAt);
+  });
 });

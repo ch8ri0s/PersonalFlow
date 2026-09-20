@@ -49,14 +49,11 @@ import {
 } from './AppleSyncConnector';
 import {
   AppleSyncTokenStore,
-  APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
   type AppleSyncTokenSettingsPort,
 } from './AppleSyncTokenStore';
 import { AppleIdentMapStore } from './AppleIdentMapStore';
 import type { AppleChangeHistoryBridge } from '../native/AppleChangeHistoryBridge.types';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
-
-const CUTOVER_RESYNC_FLAG_CATEGORY = 'apple_sync_engine';
 
 /** The engine `source` the Apple connector reports (`AppleSyncConnector.source`)
  * — the key `PolicyDrivenConflictSink` looks the resolution policy up under. */
@@ -292,20 +289,19 @@ export function makeDefaultEntityResolver(
  *
  * Gated by a persisted flag so this fires EXACTLY ONCE across the go-live
  * boundary — never on every subsequent app restart, which would defeat
- * incremental sync forever.
+ * incremental sync forever. Routed through `AppleSyncTokenStore`'s
+ * `loadCutoverResyncDone`/`saveCutoverResyncDone` accessors (rather than
+ * reading/writing the flag inline against `settings`) so those accessors
+ * have a genuine production caller instead of sitting orphaned.
  */
 async function ensureCutoverForcesFreshResync(
-  settings: AppleSyncTokenSettingsPort,
+  tokenStore: AppleSyncTokenStore,
   cursorStore: SyncCursorStore
 ): Promise<void> {
-  const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
-  if (flag.success && flag.data === true) return; // already done -- never repeat
+  const done = await tokenStore.loadCutoverResyncDone();
+  if (done) return; // already done -- never repeat
   cursorStore.clear(APPLE_SOURCE_CONNECTOR);
-  await settings.setSetting({
-    key: APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
-    value: true,
-    category: CUTOVER_RESYNC_FLAG_CATEGORY,
-  });
+  await tokenStore.saveCutoverResyncDone();
 }
 
 /**
@@ -373,7 +369,7 @@ export async function composeAppleSyncEngine(
 
   // Patch A (HIGH): force exactly one clean resync across the cutover
   // go-live boundary before seeding the connector's starting token.
-  await ensureCutoverForcesFreshResync(deps.settings, cursorStore);
+  await ensureCutoverForcesFreshResync(tokenStore, cursorStore);
 
   const seededToken =
     initialToken ?? cursorStore.load(APPLE_SOURCE_CONNECTOR) ?? undefined;

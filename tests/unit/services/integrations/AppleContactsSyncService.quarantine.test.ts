@@ -37,10 +37,19 @@ interface SyncStatusRow {
 function createFakeSyncDb(rows: SyncStatusRow[]) {
   const state = new Map(rows.map((r) => [r.ident, { ...r }]));
   // Story 54.0 AC8: the engine cursor now lives in `sync_cursors`, keyed by
-  // `source` -- seed an 'apple' row so retryQuarantined's clear-on-success
-  // path has something real to delete.
-  const cursorRows = new Map<string, { token: string | null }>([
-    ['apple', { token: 'seed-token' }],
+  // `source` -- seed an 'apple' row, including a completion marker, so
+  // retryQuarantined's clear-on-success path has something real to act on.
+  // `clear()` must null only `token`, never the row or `last_completed_at`
+  // (that marker is what makes the health readout's "last successful run"
+  // truthful across a forced resync).
+  const cursorRows = new Map<
+    string,
+    { token: string | null; last_completed_at: string | null }
+  >([
+    [
+      'apple',
+      { token: 'seed-token', last_completed_at: '2026-07-01T00:00:00.000Z' },
+    ],
   ]);
 
   const prepare = vi.fn((sql: string) => {
@@ -85,11 +94,14 @@ function createFakeSyncDb(rows: SyncStatusRow[]) {
     if (sql.includes('FROM sync_conflicts')) {
       return { all: () => [] };
     }
-    if (sql.includes('DELETE FROM sync_cursors')) {
+    if (sql.includes('UPDATE sync_cursors')) {
       return {
-        run: (source: string) => {
-          cursorRows.delete(source);
-          return { changes: 1 };
+        // Mirrors the real UPDATE: nulls token only, leaves the row (and its
+        // last_completed_at marker) in place.
+        run: (_updatedAt: number, source: string) => {
+          const row = cursorRows.get(source);
+          if (row) row.token = null;
+          return { changes: row ? 1 : 0 };
         },
       };
     }
@@ -98,7 +110,7 @@ function createFakeSyncDb(rows: SyncStatusRow[]) {
         get: (source: string) => {
           const row = cursorRows.get(source);
           return row
-            ? { token: row.token, last_completed_at: null }
+            ? { token: row.token, last_completed_at: row.last_completed_at }
             : undefined;
         },
       };
@@ -194,17 +206,25 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
   // persisted engine cursor (Story 54.0 AC8: `sync_cursors`, not a Setting)
   // so the NEXT composition run takes the proven empty-token -> full-resync
   // path.
-  it('retryQuarantined(ident) that actually clears something also clears the persisted sync cursor', async () => {
+  it('retryQuarantined(ident) that actually clears something clears the token but preserves the row and its completion marker', async () => {
     const { svc, db } = createService([
       { ident: 'A1', quarantined_at: '2026-07-01T00:00:00Z', failure_count: 5 },
     ]);
-    expect(db.cursorRows.has('apple')).toBe(true); // seeded
+    expect(db.cursorRows.get('apple')?.token).toBe('seed-token'); // seeded
 
     const result = await svc.retryQuarantined('A1');
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 1 });
-    expect(db.cursorRows.has('apple')).toBe(false);
+    // The row survives -- only the token is nulled. A DELETE here would take
+    // last_completed_at with it, regressing the health readout to "never
+    // synced" for a connector that has, in fact, synced (the bug this fix
+    // closes).
+    expect(db.cursorRows.has('apple')).toBe(true);
+    expect(db.cursorRows.get('apple')?.token).toBeNull();
+    expect(db.cursorRows.get('apple')?.last_completed_at).toBe(
+      '2026-07-01T00:00:00.000Z'
+    );
   });
 
   it('retryQuarantined(ident) that clears nothing reports cleared: 0 and does NOT touch the cursor', async () => {
@@ -218,7 +238,7 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 0 });
-    expect(db.cursorRows.has('apple')).toBe(true);
+    expect(db.cursorRows.get('apple')?.token).toBe('seed-token');
   });
 
   it('retryQuarantined() with no quarantined idents does not touch the cursor (no-op)', async () => {
@@ -228,6 +248,6 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 0 });
-    expect(db.cursorRows.has('apple')).toBe(true);
+    expect(db.cursorRows.get('apple')?.token).toBe('seed-token');
   });
 });

@@ -24,7 +24,7 @@ export class CrossConnectorWriteError extends Error {
 
 /**
  * Thrown when a source-record upsert would repoint an existing
- * `(connector, remote_id)` row from one entity to a different entity
+ * `(source, remote_id)` row from one entity to a different entity
  * (Story 52.1 review — cross-entity reassignment). Silently overwriting
  * `entity_id` would orphan the original owner's only raw record and break the
  * epic invariant that a write from one source never overwrites what another
@@ -32,13 +32,13 @@ export class CrossConnectorWriteError extends Error {
  */
 export class SourceRecordEntityConflictError extends Error {
   constructor(
-    connector: string,
+    source: string,
     remoteId: string,
     existingEntityId: string,
     attemptedEntityId: string
   ) {
     super(
-      `Source-record conflict: (${connector}, ${remoteId}) is already owned by entity '${existingEntityId}'; refusing to repoint it to '${attemptedEntityId}'`
+      `Source-record conflict: (${source}, ${remoteId}) is already owned by entity '${existingEntityId}'; refusing to repoint it to '${attemptedEntityId}'`
     );
     this.name = 'SourceRecordEntityConflictError';
   }
@@ -108,7 +108,7 @@ export class ContactSourceRecordRepository {
         | undefined;
       if (existingOwner && existingOwner.entity_id !== record.entityId) {
         throw new SourceRecordEntityConflictError(
-          record.connector,
+          record.source,
           record.remoteId,
           existingOwner.entity_id,
           record.entityId
@@ -174,6 +174,28 @@ export class ContactSourceRecordRepository {
     return rows.map((row) => this.toRecord(row));
   }
 
+  /**
+   * One raw record by (connector, remoteId) -- NO LONGER a unique lookup.
+   * Before this branch `(connector, remote_id)` was the table's UNIQUE
+   * constraint; the schema now enforces uniqueness on `(source, remote_id)`
+   * instead (sync scope, not provenance), so once a single connector spans
+   * more than one `source` (a multi-account provider), `.get()` here returns
+   * an ARBITRARY matching row, not necessarily the one the caller means. It
+   * is harmless today only because nothing yet writes `source !== connector`.
+   * Three call sites are sync-scope reads that must migrate to
+   * `getBySourceRemoteId` (or otherwise thread `source` through) before a
+   * multi-account connector lands -- tracked as beads `PersonalFlow-b1f` and
+   * `PersonalFlow-567`:
+   *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts`
+   *    (`makeDefaultEntityResolver.resolveEntityId`)
+   *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts` (the
+   *    "already known on Apple" write-back probe)
+   *  - `services/kg/sync/ConflictResolutionService.ts`
+   *    (`resolveTargetEntityId` -- it derives the connector from the
+   *    conflict's `source` and then discards the source)
+   * Deliberately left unchanged here -- migrating those call sites is
+   * out of scope for this fix.
+   */
   getByConnectorRemoteId(
     connector: SourceConnector,
     remoteId: string

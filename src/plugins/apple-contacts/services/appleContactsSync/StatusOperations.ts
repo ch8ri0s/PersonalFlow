@@ -34,7 +34,7 @@ export interface StatusOperationsDeps {
   isMacOS: () => boolean;
   /**
    * Story 53.7 Task 7.1: the engine's own "last fully successful run"
-   * completion marker (`AppleSyncTokenStore.loadLastSyncCompletedAt()` — the
+   * completion marker (`SyncCursorStore.loadLastCompletedAt()` — the
    * same source `getSyncHealth()`'s `last_sync` uses), NOT derived from
    * `apple_sync_state` rows. That table is frozen pre-cutover (Story 53.6
    * never writes it again), so deriving `lastSync` from it reported a stale

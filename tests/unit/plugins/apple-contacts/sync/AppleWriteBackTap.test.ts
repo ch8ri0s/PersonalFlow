@@ -5,7 +5,8 @@
  *
  * Proves: apple-linked update -> per-field payload projection + engine trigger;
  * unlinked contact -> no-op (never fabricates a record); unmapped-field edit ->
- * no write (no spurious upload); delete -> tombstone. Native-module-free.
+ * no write (no spurious upload); delete -> tombstone; restore/update of a
+ * tombstoned row -> revive via write(). Native-module-free.
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
@@ -174,7 +175,7 @@ describe('AppleWriteBackTap.handleChange', () => {
     expect(triggerSync).not.toHaveBeenCalled();
   });
 
-  it('is a NO-OP when the linked apple record is tombstoned', async () => {
+  it('revives a tombstoned apple record on restore/update so undo does not DELETE_REMOTE', async () => {
     const tombstoned = appleRecord({
       provenance: {
         source: 'apple',
@@ -182,11 +183,45 @@ describe('AppleWriteBackTap.handleChange', () => {
         deleted: true,
       },
     });
-    const { tap, localStore } = makeDeps([tombstoned]);
+    const { tap, localStore, triggerSync } = makeDeps([tombstoned]);
 
     await tap.handleChange(change({}));
 
-    expect(localStore.write).not.toHaveBeenCalled();
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write).toHaveBeenCalledWith({
+      ident: 'apple-ident-1',
+      payload: expect.objectContaining({
+        ident: 'apple-ident-1',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      }),
+    });
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives a tombstone even when the restore event carries no properties', async () => {
+    const tombstoned = appleRecord({
+      provenance: {
+        source: 'apple',
+        method: 'sync-engine-tombstone',
+        deleted: true,
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([tombstoned]);
+
+    await tap.handleChange(
+      change({
+        entity: { ...entity({}), properties: undefined } as Entity,
+      })
+    );
+
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write.mock.calls[0][0].payload).toMatchObject({
+      ident: 'apple-ident-1',
+      first_name: 'Ann',
+    });
+    expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 
   it('does NOT write when no mapped field changed (unmapped-field edit)', async () => {

@@ -169,18 +169,36 @@ export class AppleWriteBackTap {
     // exactly as the queue path refuses at `syncContactToApple`. Fail-closed.
     if (!(await this.isWriteBackEnabled())) return;
 
-    const record = this.findLiveAppleRecord(change.entityId);
-    if (!record?.remoteId) return; // unlinked contact — never fabricate a record
-
     if (change.operation === 'deleted') {
-      await this.deps.localStore.tombstone(record.remoteId);
-      this.deps.triggerSync();
+      await this.tombstoneIfLinked(change.entityId);
       return;
     }
 
-    // created/updated: project the golden fields onto the Apple payload.
+    await this.projectOrRevive(change);
+  }
+
+  /** Soft-delete write-back: tombstone the live apple row so the engine can
+   * decide `DELETE_REMOTE`. A contact with no live row (unlinked, or already
+   * tombstoned) is a no-op — never fabricate a record. */
+  private async tombstoneIfLinked(entityId: string): Promise<void> {
+    const record = this.findAppleRecord(entityId, { includeTombstoned: false });
+    if (!record?.remoteId) return;
+    await this.deps.localStore.tombstone(record.remoteId);
+    this.deps.triggerSync();
+  }
+
+  /** created/updated: project mapped fields onto the stored Apple payload.
+   * If the only apple row is a delete-undo tombstone, `write()` it back so
+   * the engine sees local present again and does not `DELETE_REMOTE` the
+   * live macOS card. */
+  private async projectOrRevive(change: PluginEntityChange): Promise<void> {
+    const record = this.findAppleRecord(change.entityId, {
+      includeTombstoned: true,
+    });
+    if (!record?.remoteId) return; // unlinked contact — never fabricate a record
+
+    const tombstoned = isAppleSourceRecordTombstoned(record);
     const props = change.entity?.properties;
-    if (!props) return;
 
     // F3(b): a null/absent stored payload must NOT be projected onto -- doing
     // so builds a near-empty base that would later upload a card MISSING its
@@ -196,6 +214,20 @@ export class AppleWriteBackTap {
       return;
     }
     const existingPayload = existing as RawRecord;
+    const lastKnown: RawRecord = {
+      ...existingPayload,
+      ident: record.remoteId,
+    };
+
+    if (!props) {
+      if (!tombstoned) return;
+      await this.deps.localStore.write({
+        ident: record.remoteId,
+        payload: lastKnown,
+      });
+      this.deps.triggerSync();
+      return;
+    }
 
     // Scalar name/org/note projection (null when no mapped scalar changed).
     const scalarProjected = projectMappedFields(
@@ -208,13 +240,13 @@ export class AppleWriteBackTap {
     // `methods` (F1/F2). A null hydration result (port unwired or hydration
     // failed) leaves the methods family untouched.
     const hydrated = await this.fetchHydratedMethods(change.entity);
-    const base: RawRecord = scalarProjected ?? {
-      ...existingPayload,
-      ident: record.remoteId,
-    };
+    const base: RawRecord = scalarProjected ?? lastKnown;
     const methodsChanged = projectContactMethodsUnion(base, hydrated);
 
-    if (!scalarProjected && !methodsChanged) return; // nothing changed — no write
+    // A tombstone must be written even when no mapped field changed — that
+    // write is what clears `provenance.deleted` so the engine's local list
+    // includes the ident again.
+    if (!tombstoned && !scalarProjected && !methodsChanged) return;
 
     await this.deps.localStore.write({
       ident: record.remoteId,
@@ -261,16 +293,19 @@ export class AppleWriteBackTap {
     }
   }
 
-  private findLiveAppleRecord(
-    entityId: string
+  /** Prefer a live apple row. When `includeTombstoned` is true, fall back to
+   * a delete-undo tombstone so restore/update can revive it. */
+  private findAppleRecord(
+    entityId: string,
+    options: { includeTombstoned: boolean }
   ): ContactSourceRecord | undefined {
-    return this.deps.sourceRecordRepo
+    const appleRows = this.deps.sourceRecordRepo
       .getByEntity(entityId)
-      .find(
-        (r) =>
-          r.connector === APPLE_SOURCE_CONNECTOR &&
-          !isAppleSourceRecordTombstoned(r)
-      );
+      .filter((r) => r.connector === APPLE_SOURCE_CONNECTOR);
+    const live = appleRows.find((r) => !isAppleSourceRecordTombstoned(r));
+    if (live) return live;
+    if (!options.includeTombstoned) return undefined;
+    return appleRows.find((r) => isAppleSourceRecordTombstoned(r));
   }
 }
 

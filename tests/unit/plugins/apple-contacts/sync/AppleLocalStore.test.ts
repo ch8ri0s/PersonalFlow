@@ -216,4 +216,51 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
       linkedin_url: 'https://linkedin.com/in/x',
     });
   });
+
+  describe('source binding (Story 54.0 AC6)', () => {
+    it('exposes the source it was constructed with', () => {
+      const scoped = new AppleLocalStore(
+        repo,
+        makeFakeEntityResolver(rawDb),
+        'apple'
+      );
+      expect(scoped.source).toBe('apple');
+    });
+
+    it('defaults to the apple source when none is supplied', () => {
+      const scoped = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
+      expect(scoped.source).toBe('apple');
+    });
+
+    it('does not see records belonging to another source', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'other',
+          payload: { first_name: 'Hidden' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      expect(store.list()).toEqual([]);
+      expect(store.read('other')).toBeUndefined();
+    });
+
+    it('writes carry its own source', async () => {
+      const scoped = new AppleLocalStore(
+        repo,
+        makeFakeEntityResolver(rawDb),
+        'apple'
+      );
+      await scoped.write({ ident: 'a1', payload: { first_name: 'Ada' } });
+
+      expect(repo.getBySourceRemoteId('apple', 'a1')).not.toBeNull();
+      expect(repo.getBySourceRemoteId('apple-secondary', 'a1')).toBeNull();
+    });
+  });
 });

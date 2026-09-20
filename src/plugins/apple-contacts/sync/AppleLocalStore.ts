@@ -99,20 +99,25 @@ function toLocalRecord(record: ContactSourceRecord): LocalRecord | null {
 export class AppleLocalStore implements LocalStore {
   constructor(
     private readonly sourceRecordRepo: ContactSourceRecordRepository,
-    private readonly entityResolver: AppleEntityResolver
+    private readonly entityResolver: AppleEntityResolver,
+    /**
+     * Apple has a single address book, so the source is the bare connector
+     * name. A multi-account provider qualifies it (`outlook:<accountId>`).
+     */
+    public readonly source: string = APPLE_SOURCE_CONNECTOR
   ) {}
 
   list(): LocalRecord[] {
     return this.sourceRecordRepo
-      .getBySourceConnector(APPLE_SOURCE_CONNECTOR)
+      .getBySource(this.source)
       .filter((record) => !isAppleSourceRecordTombstoned(record))
       .map(toLocalRecord)
       .filter((record): record is LocalRecord => record !== null);
   }
 
   read(ident: string): LocalRecord | undefined {
-    const record = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const record = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       ident
     );
     if (!record || isAppleSourceRecordTombstoned(record)) return undefined;
@@ -123,8 +128,8 @@ export class AppleLocalStore implements LocalStore {
     ident: string;
     payload: RawRecord;
   }): Promise<LocalRecord> {
-    const existing = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const existing = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       input.ident
     );
     const entityId =
@@ -135,7 +140,7 @@ export class AppleLocalStore implements LocalStore {
     const record: ContactSourceRecordInput = {
       entityId,
       connector: APPLE_SOURCE_CONNECTOR,
-      source: APPLE_SOURCE_CONNECTOR,
+      source: this.source,
       remoteId: input.ident,
       // Full replace, never `{...incoming, ...existing}` -- this row is
       // solely the `apple` connector's own last-observed payload.
@@ -157,8 +162,8 @@ export class AppleLocalStore implements LocalStore {
   }
 
   async tombstone(ident: string): Promise<void> {
-    const existing = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const existing = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       ident
     );
     if (!existing) return; // nothing to tombstone -- never fabricate a row
@@ -176,7 +181,7 @@ export class AppleLocalStore implements LocalStore {
       {
         entityId: existing.entityId,
         connector: APPLE_SOURCE_CONNECTOR,
-        source: APPLE_SOURCE_CONNECTOR,
+        source: this.source,
         remoteId: ident,
         payload: existing.payload,
         provenance: {

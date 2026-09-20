@@ -11,7 +11,6 @@
 import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
-import { APPLE_SYNC_ENGINE_TOKEN_KEY } from '../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -31,11 +30,18 @@ interface SyncStatusRow {
   failure_count: number;
 }
 
-/** Minimal in-memory `sync_status`/`sync_conflicts` double driven by SQL text
- * matching, so the REAL `SyncStatusRepository`/`SyncConflictRepository`
- * (constructed by `AppleContactsSyncService`) run against it unmodified. */
+/** Minimal in-memory `sync_status`/`sync_conflicts`/`sync_cursors` double
+ * driven by SQL text matching, so the REAL `SyncStatusRepository`/
+ * `SyncConflictRepository`/`SyncCursorStore` (constructed by
+ * `AppleContactsSyncService`) run against it unmodified. */
 function createFakeSyncDb(rows: SyncStatusRow[]) {
   const state = new Map(rows.map((r) => [r.ident, { ...r }]));
+  // Story 54.0 AC8: the engine cursor now lives in `sync_cursors`, keyed by
+  // `source` -- seed an 'apple' row so retryQuarantined's clear-on-success
+  // path has something real to delete.
+  const cursorRows = new Map<string, { token: string | null }>([
+    ['apple', { token: 'seed-token' }],
+  ]);
 
   const prepare = vi.fn((sql: string) => {
     if (sql.includes('PRAGMA table_info(sync_status)')) {
@@ -79,12 +85,30 @@ function createFakeSyncDb(rows: SyncStatusRow[]) {
     if (sql.includes('FROM sync_conflicts')) {
       return { all: () => [] };
     }
+    if (sql.includes('DELETE FROM sync_cursors')) {
+      return {
+        run: (source: string) => {
+          cursorRows.delete(source);
+          return { changes: 1 };
+        },
+      };
+    }
+    if (sql.includes('FROM sync_cursors')) {
+      return {
+        get: (source: string) => {
+          const row = cursorRows.get(source);
+          return row
+            ? { token: row.token, last_completed_at: null }
+            : undefined;
+        },
+      };
+    }
     // AppleSyncStateRepository / ContactSourceRecordRepository / any other
     // repo the constructor wires but this test doesn't exercise.
     return { all: () => [], get: () => undefined, run: () => undefined };
   });
 
-  return { prepare, state };
+  return { prepare, state, cursorRows };
 }
 
 function createService(rows: SyncStatusRow[]) {
@@ -167,27 +191,24 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
   // Review P3(a)/(b): a remote-origin dropped delta cannot be recovered by
   // clearing quarantine alone -- the connector's cursor already advanced
   // past the failed remote event. Clearing quarantine must ALSO clear the
-  // persisted engine token so the NEXT composition run takes the proven
-  // empty-token -> full-resync path.
-  it('retryQuarantined(ident) that actually clears something also clears the persisted sync token', async () => {
-    const { svc, settings } = createService([
+  // persisted engine cursor (Story 54.0 AC8: `sync_cursors`, not a Setting)
+  // so the NEXT composition run takes the proven empty-token -> full-resync
+  // path.
+  it('retryQuarantined(ident) that actually clears something also clears the persisted sync cursor', async () => {
+    const { svc, db } = createService([
       { ident: 'A1', quarantined_at: '2026-07-01T00:00:00Z', failure_count: 5 },
     ]);
+    expect(db.cursorRows.has('apple')).toBe(true); // seeded
 
     const result = await svc.retryQuarantined('A1');
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 1 });
-    expect(settings.setSetting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: APPLE_SYNC_ENGINE_TOKEN_KEY,
-        value: null,
-      })
-    );
+    expect(db.cursorRows.has('apple')).toBe(false);
   });
 
-  it('retryQuarantined(ident) that clears nothing reports cleared: 0 and does NOT touch the token', async () => {
-    const { svc, settings } = createService([
+  it('retryQuarantined(ident) that clears nothing reports cleared: 0 and does NOT touch the cursor', async () => {
+    const { svc, db } = createService([
       { ident: 'A1', quarantined_at: null, failure_count: 0 },
     ]);
 
@@ -197,20 +218,16 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 0 });
-    expect(settings.setSetting).not.toHaveBeenCalledWith(
-      expect.objectContaining({ key: APPLE_SYNC_ENGINE_TOKEN_KEY })
-    );
+    expect(db.cursorRows.has('apple')).toBe(true);
   });
 
-  it('retryQuarantined() with no quarantined idents does not touch the token (no-op)', async () => {
-    const { svc, settings } = createService([]);
+  it('retryQuarantined() with no quarantined idents does not touch the cursor (no-op)', async () => {
+    const { svc, db } = createService([]);
 
     const result = await svc.retryQuarantined();
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 0 });
-    expect(settings.setSetting).not.toHaveBeenCalledWith(
-      expect.objectContaining({ key: APPLE_SYNC_ENGINE_TOKEN_KEY })
-    );
+    expect(db.cursorRows.has('apple')).toBe(true);
   });
 });

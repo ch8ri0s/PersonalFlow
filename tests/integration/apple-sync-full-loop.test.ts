@@ -44,6 +44,7 @@ import { up as upContactSourceRecords } from '../../src/database/migrations/2026
 import { up as upSourceOnContactSourceRecords } from '../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../src/database/migrations/20260713000000-sync-conflicts';
+import { up as upSyncCursors } from '../../src/database/migrations/20260920010000-add-sync-cursors';
 import { up as upQuarantine } from '../../src/database/migrations/20260719000000-add-sync-status-quarantine';
 
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
@@ -204,6 +205,7 @@ async function createTestDatabase(): Promise<DatabaseInstance> {
   await upSyncStatus(db);
   await upSyncConflicts(db);
   await upQuarantine(db); // the NEW Story 53.7 AC5 quarantine columns
+  await upSyncCursors(db);
   return db;
 }
 

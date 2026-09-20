@@ -46,6 +46,7 @@ import { up as upSourceOnContactSourceRecords } from '../../../src/database/migr
 import { up as upSyncStatus } from '../../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
 import { up as upQuarantine } from '../../../src/database/migrations/20260719000000-add-sync-status-quarantine';
+import { up as upSyncCursors } from '../../../src/database/migrations/20260920010000-add-sync-cursors';
 
 import { ContactSourceRecordRepository } from '../../../src/repositories/ContactSourceRecordRepository';
 import { SyncStatusRepository } from '../../../src/services/kg/sync/SyncStatusRepository';
@@ -253,6 +254,7 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
     await upSyncStatus(migrationDb);
     await upSyncConflicts(migrationDb);
     await upQuarantine(migrationDb);
+    await upSyncCursors(migrationDb);
     dbAccess = makeDbAccess(db);
 
     entityService = createEntityServiceFacade(db);

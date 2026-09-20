@@ -43,6 +43,7 @@ import {
   up as cutoverUp,
   down as cutoverDown,
 } from '../../src/database/migrations/20260713010000-cutover-apple-sync-state-to-sync-status';
+import { up as upSyncCursors } from '../../src/database/migrations/20260920010000-add-sync-cursors';
 
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
 import { contentHash } from '../../src/services/kg/sync/contentHash';
@@ -57,10 +58,10 @@ import {
 import { AppleSyncConnector } from '../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import { InMemoryAppleIdentMapStore } from '../../src/plugins/apple-contacts/sync/AppleIdentMapStore';
 import {
-  AppleSyncTokenStore,
   APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
   type AppleSyncTokenSettingsPort,
 } from '../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
+import { SyncCursorStore } from '../../src/repositories/SyncCursorStore';
 import {
   composeAppleSyncEngine,
   makeDefaultEntityResolver,
@@ -152,6 +153,7 @@ async function createTestDatabase(): Promise<DatabaseInstance> {
   await upDetectedChanges(db);
   await upSyncStatus(db);
   await upSyncConflicts(db);
+  await upSyncCursors(db);
   return db;
 }
 
@@ -652,14 +654,15 @@ describe('Story 53.6 — Apple sync cutover', () => {
 
   it('Patch A: clears a stale persisted engine token at the cutover go-live boundary so the first run is a full DropEverything resync', async () => {
     // Post-cutover-boundary: every migration (incl. Story 54.0's source
-    // column) has already run by the time the engine composes.
+    // column and its sync_cursors store) has already run by the time the
+    // engine composes.
     await upSourceOnContactSourceRecords(db);
-    // Simulate a 53.5 dark-launch run that persisted a real history token
-    // before cutover.
-    const settings = makeFakeSettingsPort({
-      'appleSync.engine.historyToken': 'stale-dark-launch-token',
-    });
-    const tokenStore = new AppleSyncTokenStore(settings);
+    const settings = makeFakeSettingsPort();
+    // Story 54.0 AC8: the engine's persisted cursor now lives in
+    // `sync_cursors`, not a settings key — simulate a pre-cutover dark-launch
+    // run that already carried a live cursor into that table.
+    const cursorStore = new SyncCursorStore(db as any);
+    cursorStore.save('apple', 'stale-dark-launch-token');
 
     const seenTokens: Array<string | undefined> = [];
     const bridge: AppleChangeHistoryBridge = {
@@ -685,7 +688,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
 
     // The stale token was cleared BEFORE being seeded into the connector,
     // and the one-time cutover-resync flag is now recorded.
-    expect(await tokenStore.load()).toBeUndefined();
+    expect(cursorStore.load('apple')).toBeNull();
     const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
     expect(flag.data).toBe(true);
 
@@ -698,12 +701,14 @@ describe('Story 53.6 — Apple sync cutover', () => {
 
   it('Patch A: does not repeat the forced clear on a later composition once the cutover-resync flag is set', async () => {
     // Post-cutover-boundary: every migration (incl. Story 54.0's source
-    // column) has already run by the time the engine composes.
+    // column and its sync_cursors store) has already run by the time the
+    // engine composes.
     await upSourceOnContactSourceRecords(db);
     const settings = makeFakeSettingsPort({
-      'appleSync.engine.historyToken': 'stale-dark-launch-token',
       [APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY]: true, // already cut over once
     });
+    // A genuinely persisted cursor from a completed post-cutover run.
+    new SyncCursorStore(db as any).save('apple', 'stale-dark-launch-token');
     const seenTokens: Array<string | undefined> = [];
     const bridge: AppleChangeHistoryBridge = {
       async getChanges(token?: string) {

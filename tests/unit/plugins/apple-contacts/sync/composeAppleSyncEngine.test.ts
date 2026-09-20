@@ -23,6 +23,7 @@ import { AppleChangeHistoryTokenError } from '../../../../../src/plugins/apple-c
 import { AppleContactsAutoSyncScheduler } from '../../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler';
 import type { AppleContactWritePort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import type { AppleSyncTokenSettingsPort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
+import { APPLE_SOURCE_CONNECTOR } from '../../../../../src/plugins/apple-contacts/sync/AppleLocalStore';
 import {
   composeAppleSyncEngine,
   runAppleSyncOnce,
@@ -34,6 +35,7 @@ import { up as upContactSourceRecords } from '../../../../../src/database/migrat
 import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../../../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
+import { up as upSyncCursors } from '../../../../../src/database/migrations/20260920010000-add-sync-cursors';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -76,7 +78,11 @@ function makeFakeEntityService(rawDb: Database.Database): EntityService {
     async createEntity(_type: unknown, _data: unknown) {
       counter += 1;
       const id = `entity-${counter}`;
-      rawDb.prepare("INSERT INTO entities VALUES (?, 'Contact', 1)").run(id);
+      rawDb
+        .prepare(
+          "INSERT INTO entities (id, type, is_current) VALUES (?, 'Contact', 1)"
+        )
+        .run(id);
       return { success: true, data: { id } as any };
     },
   } as unknown as EntityService;
@@ -113,13 +119,15 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
-        is_current INTEGER NOT NULL DEFAULT 1
+        is_current INTEGER NOT NULL DEFAULT 1,
+        properties TEXT
       );
     `);
     await upContactSourceRecords(rawDb);
     await upSourceOnContactSourceRecords(rawDb);
     await upSyncStatus(rawDb);
     await upSyncConflicts(rawDb);
+    await upSyncCursors(rawDb);
     db = makeDbAccess(rawDb);
   });
 
@@ -175,7 +183,9 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
 
     await runAppleSyncOnce(composition);
 
-    expect(await composition.tokenStore.load()).toBe('token-v1');
+    expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe(
+      'token-v1'
+    );
   });
 
   it('wires per-item status commits through db.withTransaction (SyncEngine AC8, hardening B5)', async () => {
@@ -211,7 +221,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       entityService: makeFakeEntityService(rawDb),
     });
     await runAppleSyncOnce(composition);
-    expect(await composition.tokenStore.load()).toBe('tok-1');
+    expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe('tok-1');
 
     bridge.expireToken('change-history-expired');
     await expect(runAppleSyncOnce(composition)).rejects.toThrow(
@@ -221,7 +231,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     // Pre-fix only the connector's in-memory cursor was cleared; the
     // persisted token survived and replayed one guaranteed-failing run
     // after a process restart.
-    expect(await composition.tokenStore.load()).toBeUndefined();
+    expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBeNull();
   });
 
   it('a null-contact fetch miss fails the item, holds the token, and never tombstones the source record (hardening B3)', async () => {
@@ -286,7 +296,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
 
     const first = await runAppleSyncOnce(composition);
     expect(first.applied).toBe(1);
-    expect(await composition.tokenStore.load()).toBe('tok-1');
+    expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe('tok-1');
 
     const second = await runAppleSyncOnce(composition);
     expect(second.failed).toBe(1);
@@ -294,7 +304,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     expect(second.failures[0]).toMatchObject({ ident: 'c1' });
     // Token NOT advanced -- the item redelivers and retries next run.
     expect(second.newToken).toBeUndefined();
-    expect(await composition.tokenStore.load()).toBe('tok-1');
+    expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe('tok-1');
     // The live source record was NOT tombstoned (pre-fix it was).
     const rows = rawDb
       .prepare(
@@ -360,5 +370,43 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     expect(triggerSpy).toHaveBeenCalledTimes(1); // unwired -- no further calls
 
     scheduler.stop();
+  });
+
+  describe('cursor store wiring (Story 54.0 AC8)', () => {
+    it('persists the cursor into sync_cursors under the apple source', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({ type: 'add', contact_id: 'c1', contact: {} });
+      bridge.finalToken('token-v1');
+
+      const composition = await composeAppleSyncEngine({
+        db,
+        bridge,
+        writePort: makeWritePort(),
+        settings: makeFakeSettings(),
+        entityService: makeFakeEntityService(rawDb),
+      });
+      await runAppleSyncOnce(composition);
+
+      const row = rawDb
+        .prepare(
+          `SELECT source, token FROM sync_cursors WHERE source = 'apple'`
+        )
+        .get() as { source: string; token: string } | undefined;
+      expect(row?.token).toBeDefined();
+    });
+
+    it('exposes a cursor store scoped to the apple source', async () => {
+      const composition = await composeAppleSyncEngine({
+        db,
+        bridge: new MockAppleChangeHistoryBridge(),
+        writePort: makeWritePort(),
+        settings: makeFakeSettings(),
+        entityService: makeFakeEntityService(rawDb),
+      });
+
+      composition.cursorStore.save('apple', 'PROBE');
+      expect(composition.cursorStore.load('apple')).toBe('PROBE');
+      expect(composition.cursorStore.load('outlook:acct-a')).toBeNull();
+    });
   });
 });

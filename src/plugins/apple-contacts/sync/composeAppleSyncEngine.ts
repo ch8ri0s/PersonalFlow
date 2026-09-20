@@ -35,8 +35,10 @@ import type {
 } from '../../../services/kg/sync/SyncConnector.types';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import { SyncCursorStore } from '../../../repositories/SyncCursorStore';
 import {
   AppleLocalStore,
+  APPLE_SOURCE_CONNECTOR,
   isAppleSourceRecordTombstoned,
   type AppleEntityResolver,
 } from './AppleLocalStore';
@@ -116,6 +118,7 @@ export interface AppleSyncEngineComposition {
   engine: SyncEngine;
   connector: AppleSyncConnector;
   tokenStore: AppleSyncTokenStore;
+  cursorStore: SyncCursorStore;
   /** Re-read the live conflict-resolution policy into the sink's config
    * (Story 53.7 AC3). Called by {@link runAppleSyncOnce} before each run so a
    * settings change takes effect on the very next sync without reconstruction. */
@@ -293,11 +296,11 @@ export function makeDefaultEntityResolver(
  */
 async function ensureCutoverForcesFreshResync(
   settings: AppleSyncTokenSettingsPort,
-  tokenStore: AppleSyncTokenStore
+  cursorStore: SyncCursorStore
 ): Promise<void> {
   const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
   if (flag.success && flag.data === true) return; // already done -- never repeat
-  await tokenStore.clear();
+  cursorStore.clear(APPLE_SOURCE_CONNECTOR);
   await settings.setSetting({
     key: APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
     value: true,
@@ -359,15 +362,21 @@ export async function composeAppleSyncEngine(
     sourceRecordRepo,
     deps.entityService
   );
-  const localStore = new AppleLocalStore(sourceRecordRepo, entityResolver);
+  const localStore = new AppleLocalStore(
+    sourceRecordRepo,
+    entityResolver,
+    APPLE_SOURCE_CONNECTOR
+  );
+  const cursorStore = new SyncCursorStore(deps.db);
   const tokenStore = new AppleSyncTokenStore(deps.settings);
   const identMapStore = new AppleIdentMapStore(deps.settings);
 
   // Patch A (HIGH): force exactly one clean resync across the cutover
   // go-live boundary before seeding the connector's starting token.
-  await ensureCutoverForcesFreshResync(deps.settings, tokenStore);
+  await ensureCutoverForcesFreshResync(deps.settings, cursorStore);
 
-  const seededToken = initialToken ?? (await tokenStore.load());
+  const seededToken =
+    initialToken ?? cursorStore.load(APPLE_SOURCE_CONNECTOR) ?? undefined;
   const connector = new AppleSyncConnector(
     deps.bridge,
     deps.writePort,
@@ -397,6 +406,7 @@ export async function composeAppleSyncEngine(
     engine,
     connector,
     tokenStore,
+    cursorStore,
     refreshConflictPolicy,
     conflictSink: sink,
   };
@@ -429,12 +439,12 @@ export async function runAppleSyncOnce(
     // reseeds the connector with the stale token and replays one
     // guaranteed-failing run before recovering.
     if (error instanceof AppleChangeHistoryTokenError) {
-      await composition.tokenStore.clear();
+      composition.cursorStore.clear(APPLE_SOURCE_CONNECTOR);
     }
     throw error;
   }
   if (summary.newToken !== undefined) {
-    await composition.tokenStore.save(summary.newToken);
+    composition.cursorStore.save(APPLE_SOURCE_CONNECTOR, summary.newToken);
     composition.connector.advanceToken(summary.newToken);
   }
   return summary;

@@ -30,6 +30,7 @@ import {
   runAppleSyncOnce,
 } from '../../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
+import { up as upSyncCursors } from '../../../../../src/database/migrations/20260920010000-add-sync-cursors';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -72,7 +73,11 @@ function makeFakeEntityService(rawDb: Database.Database): EntityService {
     async createEntity() {
       counter += 1;
       const id = `entity-${counter}`;
-      rawDb.prepare("INSERT INTO entities VALUES (?, 'Contact', 1)").run(id);
+      rawDb
+        .prepare(
+          "INSERT INTO entities (id, type, is_current) VALUES (?, 'Contact', 1)"
+        )
+        .run(id);
       return { success: true, data: { id } as any };
     },
   } as unknown as EntityService;
@@ -104,7 +109,8 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
-        is_current INTEGER NOT NULL DEFAULT 1
+        is_current INTEGER NOT NULL DEFAULT 1,
+        properties TEXT
       );
       CREATE TABLE contact_source_records (
         id           TEXT PRIMARY KEY,
@@ -146,6 +152,7 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
       );
     `);
     await upSyncConflicts(rawDb);
+    await upSyncCursors(rawDb);
     db = makeDbAccess(rawDb);
   });
 

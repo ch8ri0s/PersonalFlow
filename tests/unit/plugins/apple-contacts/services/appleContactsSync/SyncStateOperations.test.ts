@@ -344,10 +344,12 @@ describe('SyncStateOperations.resetAllImports (Story 53.6 cutover)', () => {
           deleteAll: vi.fn().mockResolvedValue(['legacy-contact', 'shared']),
         } as any,
         sourceRecordRepo: {
-          getBySourceConnector: vi.fn().mockReturnValue([
-            { entityId: 'engine-contact' },
-            { entityId: 'shared' },
-          ]),
+          getBySourceConnector: vi
+            .fn()
+            .mockReturnValue([
+              { entityId: 'engine-contact' },
+              { entityId: 'shared' },
+            ]),
           deleteBySourceConnector: vi.fn(),
         } as any,
       })

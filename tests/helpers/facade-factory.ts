@@ -96,11 +96,58 @@ export function ensureMigratedContactListCacheTable(
 }
 
 /**
+ * Test fixture for the contact_source_records table in its MIGRATED shape
+ * (migration 20260707000000-add-contact-source-records).
+ *
+ * `EntityMergeService` re-homes a merge loser's source records onto the
+ * representative before soft-deleting it — otherwise Apple write-back still
+ * sees the loser's `apple` row on the `deleted` event and the engine
+ * `DELETE_REMOTE`s the user's live macOS Contacts card. That UPDATE runs on
+ * the same handle as the merge, so every test database that exercises a
+ * merge needs this table or the merge transaction rolls back with
+ * "no such table: contact_source_records".
+ *
+ * The `entity_id` FK to `entities(id)` is intentionally omitted: some test
+ * handles enable `PRAGMA foreign_keys = ON` and seed source records for
+ * entities these fixtures never create. The real constraint is covered
+ * against the migration itself.
+ */
+export function ensureMigratedContactSourceRecordsTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_source_records (
+      id           TEXT PRIMARY KEY,
+      entity_id    TEXT NOT NULL,
+      connector    TEXT NOT NULL,
+      remote_id    TEXT,
+      payload      TEXT NOT NULL,
+      provenance   TEXT NOT NULL,
+      observed_at  INTEGER NOT NULL,
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL,
+      UNIQUE (connector, remote_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
+      ON contact_source_records(entity_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
+      ON contact_source_records(connector, remote_id);
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above: a deliberately-closed handle must surface the
+    // service's own error, not a fixture-setup failure.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
 export function createDatabaseWrapper(db: Database.Database): any {
   ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -151,6 +198,7 @@ export function createTransactionEnabledDatabaseWrapper(
   db: Database.Database
 ): any {
   ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 

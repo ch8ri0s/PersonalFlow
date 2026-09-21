@@ -14,6 +14,7 @@ import {
 import { logger } from '../../../../utils/logger';
 import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
 import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
+import { writeManualEditSourceRecord } from '../../../../services/kg/workflows/contactWorkflow/manualEditSourceRecordTap';
 import type { z } from 'zod';
 
 // Infer types from Zod schemas for type safety
@@ -126,6 +127,17 @@ export function registerContactCRUDHandlers(
       // contact id is always known here, so broadcast on success even
       // when the service result omits the full entity.
       if (result.success) {
+        // Same tap as kg:entity:update: a user edit must land in the
+        // `manual` survivorship tier so Apple/LinkedIn/Gmail payloads
+        // cannot overlay the saved value on projected reads.
+        if (sanitizedContactData) {
+          writeManualEditSourceRecord(
+            services,
+            params.contact_id,
+            sanitizedContactData,
+            'kg:workflow:updateContact'
+          );
+        }
         broadcastKgChange({
           entityType: 'Contact',
           operation: 'updated',

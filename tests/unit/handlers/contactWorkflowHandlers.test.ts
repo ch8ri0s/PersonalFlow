@@ -193,6 +193,68 @@ describe('Contact Workflow IPC Handlers', () => {
           })
         );
       });
+
+      it('writes a manual source record so survivorship cannot hide the edit', async () => {
+        const upsert = vi.fn();
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn().mockReturnValue({
+            payload: { company: 'Acme' },
+          }),
+          upsert,
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { contact: { id: 'c1' } },
+          });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const handler = registeredHandlers.get('kg:workflow:updateContact');
+        const result = await handler.handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(upsert).toHaveBeenCalledTimes(1);
+        const [record, connector] = upsert.mock.calls[0];
+        expect(connector).toBe('manual');
+        expect(record.payload).toEqual({
+          company: 'Acme',
+          first_name: 'Jane',
+        });
+      });
+
+      it('does not write a manual source record when the update fails', async () => {
+        const upsert = vi.fn();
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn(),
+          upsert,
+          getByEntity: vi.fn(),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: false, error: 'nope' });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const handler = registeredHandlers.get('kg:workflow:updateContact');
+        await handler.handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(upsert).not.toHaveBeenCalled();
+      });
     });
 
     describe('contact:streamlined:create Handler', () => {

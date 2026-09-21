@@ -28,9 +28,12 @@ import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeS
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
+import { up as upFieldProvenance } from '../../src/database/migrations/20260514000000-create-entity-field-provenance';
+import { up as upContactFieldPins } from '../../src/database/migrations/20260710000000-add-contact-field-pins';
 
 /**
  * Test context with all required services
@@ -49,7 +52,7 @@ interface TestContext {
 /**
  * Initialize test database schema with required tables
  */
-function initializeSchema(db: Database.Database): void {
+async function initializeSchema(db: Database.Database): Promise<void> {
   // Create merge_history table
   db.exec(`
     CREATE TABLE IF NOT EXISTS merge_history (
@@ -80,6 +83,12 @@ function initializeSchema(db: Database.Database): void {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
   `);
+
+  // Story 39.1 / Story 52.5 Phase B: EntityMergeService additively writes
+  // field provenance and pins on every merge — required or the merge
+  // throws when it can't record the survivorship-decided values.
+  await upFieldProvenance(db as any);
+  await upContactFieldPins(db as any);
 }
 
 /**
@@ -215,7 +224,7 @@ describe('Merge Field Selection Integration', () => {
     const rawDb = dbService.db;
 
     // Initialize merge-specific tables
-    initializeSchema(rawDb);
+    await initializeSchema(rawDb);
 
     // Create services using raw db (facade-factory expects raw Database)
     const entityService = createEntityServiceFacade(rawDb);
@@ -224,6 +233,7 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
+    const fieldProvenanceRepo = new FieldProvenanceRepository(dbService);
     const deduplicationService = new DeduplicationService(dbService);
     await deduplicationService.initialize();
 
@@ -234,6 +244,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
 

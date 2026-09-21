@@ -151,6 +151,17 @@ function initializeDeduplicationSchema(db: Database.Database): void {
       FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
+
+    -- Field pin table for EntityMergeService (Story 52.5 Phase B).
+    -- Mirrors src/database/migrations/20260710000000-add-contact-field-pins.ts.
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      value      TEXT,
+      pinned_at  INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
   `);
 }
 

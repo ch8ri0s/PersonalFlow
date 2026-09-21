@@ -86,6 +86,14 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       );
       CREATE INDEX idx_aggregation_rules_record_a ON aggregation_rules(record_a);
       CREATE INDEX idx_aggregation_rules_record_b ON aggregation_rules(record_b);
+
+      CREATE TABLE contact_field_pins (
+        entity_id  TEXT    NOT NULL,
+        field      TEXT    NOT NULL,
+        value      TEXT,
+        pinned_at  INTEGER NOT NULL,
+        PRIMARY KEY (entity_id, field)
+      );
     `);
     dbAccess = makeDbAccess(rawDb);
     ruleRepo = new AggregationRuleRepository(dbAccess);

@@ -170,6 +170,11 @@ export class AppleWriteBackTap {
     if (!(await this.isWriteBackEnabled())) return;
 
     if (change.operation === 'deleted') {
+      // User delete of an Apple-linked contact. Merge/reset MUST re-home or
+      // drop the apple source record first — otherwise this tombstone makes
+      // the engine DELETE_REMOTE the live address-book card. The "no live
+      // apple row -> no-op" guard that makes that safe lives in
+      // `tombstoneIfLinked`.
       await this.tombstoneIfLinked(change.entityId);
       return;
     }

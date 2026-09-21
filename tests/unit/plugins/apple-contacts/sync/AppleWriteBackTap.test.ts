@@ -253,6 +253,15 @@ describe('AppleWriteBackTap.handleChange', () => {
     expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 
+  it('does not tombstone a delete after the apple row was reassigned off the loser', async () => {
+    const { tap, localStore, triggerSync } = makeDeps([]);
+
+    await tap.handleChange(change({ operation: 'deleted', entity: undefined }));
+
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+
   it('onEntityChange never throws even when the local store rejects', async () => {
     const { tap, localStore } = makeDeps([appleRecord()]);
     localStore.write.mockRejectedValue(new Error('db locked'));

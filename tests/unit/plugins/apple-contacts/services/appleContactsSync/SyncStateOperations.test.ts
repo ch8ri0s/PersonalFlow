@@ -344,10 +344,12 @@ describe('SyncStateOperations.resetAllImports (Story 53.6 cutover)', () => {
           deleteAll: vi.fn().mockResolvedValue(['legacy-contact', 'shared']),
         } as any,
         sourceRecordRepo: {
-          getBySourceConnector: vi.fn().mockReturnValue([
-            { entityId: 'engine-contact' },
-            { entityId: 'shared' },
-          ]),
+          getBySourceConnector: vi
+            .fn()
+            .mockReturnValue([
+              { entityId: 'engine-contact' },
+              { entityId: 'shared' },
+            ]),
           deleteBySourceConnector: vi.fn(),
         } as any,
       })
@@ -376,5 +378,39 @@ describe('SyncStateOperations.resetAllImports (Story 53.6 cutover)', () => {
     expect(result.success).toBe(true);
     expect(result.data?.deleted_contacts).toBe(1);
     expect(deleteEntity).toHaveBeenCalledWith('legacy-only');
+  });
+
+  it('clears apple source records before soft-deleting contacts', async () => {
+    const callOrder: string[] = [];
+    const deleteBySourceConnector = vi.fn(() => {
+      callOrder.push('source-records');
+    });
+    const deleteEntity = vi.fn(async () => {
+      callOrder.push('delete-entity');
+      return { success: true };
+    });
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['contact-1']),
+        } as any,
+        sourceRecordRepo: {
+          getBySourceConnector: vi.fn().mockReturnValue([]),
+          deleteBySourceConnector,
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(deleteBySourceConnector).toHaveBeenCalledWith('apple');
+    expect(deleteEntity).toHaveBeenCalledWith('contact-1');
+    // The write-back tap tombstones any surviving `apple` source row when it
+    // sees the `deleted` event, and the engine then DELETE_REMOTEs the live
+    // macOS card — so the rows must be gone before the soft-delete runs.
+    expect(callOrder.indexOf('source-records')).toBeLessThan(
+      callOrder.indexOf('delete-entity')
+    );
   });
 });

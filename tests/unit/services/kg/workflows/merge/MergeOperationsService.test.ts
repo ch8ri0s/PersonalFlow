@@ -22,13 +22,22 @@ function createMockRelationshipService() {
       relations.push(...newRelations);
     },
 
+    // Honours `direction` the way RelationQueryRepository.getEntityRelationsByDirection
+    // does. An earlier version ignored it and returned both sides for every
+    // call, which let a caller ask for 'outgoing' and still be handed incoming
+    // edges — a divergence from production these tests could never catch.
     getEntityRelations: vi.fn(
       async (
         entityId: string,
-        _direction: 'incoming' | 'outgoing' | 'both'
+        direction: 'incoming' | 'outgoing' | 'both'
       ): Promise<ServiceResult<Relation[]>> => {
+        const matchesDirection = (r: Relation): boolean => {
+          if (direction === 'outgoing') return r.from_entity_id === entityId;
+          if (direction === 'incoming') return r.to_entity_id === entityId;
+          return r.from_entity_id === entityId || r.to_entity_id === entityId;
+        };
         const entityRelations = relations.filter(
-          (r) => r.from_entity_id === entityId || r.to_entity_id === entityId
+          (r) => r.is_current !== false && matchesDirection(r)
         );
         return { success: true, data: entityRelations };
       }
@@ -757,6 +766,67 @@ describe('MergeOperationsService', () => {
       expect(mockRelationshipService.deleteRelation).toHaveBeenCalledWith(
         'rel-dup-job'
       );
+    });
+
+    it('fails the merge when the reported surviving edge cannot be found', async () => {
+      // relationExists says rep -[works_at]-> Acme is live, but no such row is
+      // readable. Falling through would delete the duplicate's edge and lose
+      // its properties, so the merge must abort instead.
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer', is_current: true },
+          is_current: true,
+        },
+      ]);
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/reports an existing works_at/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('fails the merge when the surviving edge cannot be loaded', async () => {
+      mockRelationshipService._setRelations([
+        {
+          id: 'rel-dup-job',
+          from_entity_id: duplicateId,
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          properties: { title: 'Senior Engineer' },
+          is_current: true,
+        },
+      ]);
+      // First call loads the duplicate's relations; the second is the
+      // survivor lookup inside the fill.
+      mockRelationshipService.getEntityRelations.mockImplementationOnce(
+        async () => ({
+          success: true,
+          data: [
+            {
+              id: 'rel-dup-job',
+              from_entity_id: duplicateId,
+              to_entity_id: companyId,
+              relation_type: 'works_at',
+              properties: { title: 'Senior Engineer' },
+              is_current: true,
+            } as Relation,
+          ],
+        })
+      );
+      mockRelationshipService.getEntityRelations.mockImplementationOnce(
+        async () => ({ success: false, error: 'db unavailable' })
+      );
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to load existing works_at on merge target/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
     });
 
     it('does not delete the duplicate edge when filling the survivor fails', async () => {

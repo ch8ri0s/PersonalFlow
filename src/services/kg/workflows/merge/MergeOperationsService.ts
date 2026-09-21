@@ -80,9 +80,16 @@ function isEmptyRelationProperty(value: unknown): boolean {
 }
 
 /**
- * Fills-only survivorship for relation properties (same rule as
- * `mergeProperties` with strategy `'properties'`). Returns a new object
- * when at least one empty key was filled; otherwise null.
+ * Fills-only survivorship for relation properties: an incoming value is
+ * written only onto a key the survivor leaves empty.
+ *
+ * Deliberately STRICTER than `shouldMergeProperty` (strategy `'properties'`),
+ * which tests `!currentValue` and so treats `false` and `0` as empty. Here
+ * only `undefined | null | ''` count. That difference matters for `works_at`:
+ * a survivor carrying `is_current: false` has explicitly left the job, and the
+ * looser rule would let a stale `is_current: true` from the duplicate
+ * resurrect it. Returns a new object when at least one empty key was filled;
+ * otherwise null.
  */
 function fillEmptyRelationProperties(
   existing: Record<string, unknown> | undefined,
@@ -337,7 +344,16 @@ export class MergeOperationsService {
         candidate.to_entity_id === toId &&
         candidate.relation_type === incoming.relation_type
     );
-    if (!existing) return;
+    if (!existing) {
+      // `relationExists` and `getEntityRelationsByDirection` share the same
+      // predicate (from/to/type + is_current = 1), so reaching this branch
+      // means they disagreed. Returning quietly would fall through to the
+      // `deleteRelation` below and drop the duplicate's properties — exactly
+      // the data loss this fill exists to prevent — so fail the merge instead.
+      throw new Error(
+        `Merge target ${fromId} reports an existing ${incoming.relation_type} to ${toId} but it was not found when filling properties from relation ${incoming.id}`
+      );
+    }
 
     const filled = fillEmptyRelationProperties(
       existing.properties,

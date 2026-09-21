@@ -149,4 +149,40 @@ describe('EntityProjectionService — Story 52.5 Phase B read overlay', () => {
       expect(result.company).toBe('Safe Co');
     });
   });
+
+  describe('merge pins beat the survivor source-record payload', () => {
+    it('shows the merge-selected first_name instead of the Apple payload', async () => {
+      const entity = makeContact({
+        id: 'c1',
+        properties: { first_name: 'John', last_name: 'Smith' },
+      });
+      const records = [
+        sourceRecord({
+          connector: 'apple',
+          payload: { first_name: 'Jon', last_name: 'Smith' },
+          observedAt: 1000,
+        }),
+      ];
+      const service = new EntityProjectionService(makeDb(), null, {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: repoWithRecords(records),
+        fieldPinRepo: {
+          getByEntity: () =>
+            [
+              {
+                entityId: 'c1',
+                field: 'first_name',
+                value: 'John',
+                pinnedAt: 2000,
+              },
+            ] as FieldPin[],
+        } as any,
+      });
+
+      const result = await service.projectContact(entity);
+
+      expect(result.firstName).toBe('John');
+      expect(result.lastName).toBe('Smith');
+    });
+  });
 });

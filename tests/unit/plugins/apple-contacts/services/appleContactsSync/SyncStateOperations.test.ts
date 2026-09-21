@@ -269,36 +269,134 @@ describe('SyncStateOperations.getSyncStates (Story 53.7 Task 7.1)', () => {
   });
 });
 
-describe('SyncStateOperations.resetAllImports', () => {
-  it('clears apple source records before soft-deleting contacts', async () => {
-    const deleteBySourceConnector = vi.fn();
-    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
-    const deleteAll = vi.fn().mockResolvedValue(['contact-1']);
-    const callOrder: string[] = [];
+describe('SyncStateOperations.resetAllImports (Story 53.6 cutover)', () => {
+  function resetDeps(
+    overrides: Partial<SyncStateOperationsDeps> = {}
+  ): SyncStateOperationsDeps {
+    return baseDeps({
+      transactionManager: {
+        withTransaction: vi.fn(async (fn: () => Promise<unknown>) => fn()),
+      } as any,
+      syncStateRepo: {
+        deleteAll: vi.fn().mockResolvedValue([]),
+      } as any,
+      entityService: {
+        getEntitiesByIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+      } as any,
+      relationshipService: {
+        findToEntityIdsByFromIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        findOrphanedEntityIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+      } as any,
+      sourceRecordRepo: {
+        getBySourceConnector: vi.fn().mockReturnValue([]),
+        deleteBySourceConnector: vi.fn(),
+      } as any,
+      ...overrides,
+    });
+  }
 
-    deleteBySourceConnector.mockImplementation(() => {
+  it('soft-deletes engine-imported contacts when apple_sync_state is empty', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+    const sourceRecordRepo = {
+      getBySourceConnector: vi.fn().mockReturnValue([
+        { entityId: 'engine-contact-1', remoteId: 'APPLE-1' },
+        { entityId: 'engine-contact-2', remoteId: 'APPLE-2' },
+        { entityId: 'engine-contact-1', remoteId: 'APPLE-1-work' },
+      ]),
+      deleteBySourceConnector: vi.fn(),
+    };
+    const syncStateRepo = {
+      deleteAll: vi.fn().mockResolvedValue([]),
+    };
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        sourceRecordRepo: sourceRecordRepo as any,
+        syncStateRepo: syncStateRepo as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(2);
+    expect(result.data?.deleted_sync_states).toBe(2);
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact-1');
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact-2');
+    expect(sourceRecordRepo.deleteBySourceConnector).toHaveBeenCalledWith(
+      'apple'
+    );
+  });
+
+  it('unions legacy apple_sync_state IDs with engine source-record IDs', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['legacy-contact', 'shared']),
+        } as any,
+        sourceRecordRepo: {
+          getBySourceConnector: vi.fn().mockReturnValue([
+            { entityId: 'engine-contact' },
+            { entityId: 'shared' },
+          ]),
+          deleteBySourceConnector: vi.fn(),
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(3);
+    expect(deleteEntity).toHaveBeenCalledWith('legacy-contact');
+    expect(deleteEntity).toHaveBeenCalledWith('engine-contact');
+    expect(deleteEntity).toHaveBeenCalledWith('shared');
+  });
+
+  it('falls back to legacy IDs when the engine source-record repo is not wired', async () => {
+    const deleteEntity = vi.fn().mockResolvedValue({ success: true });
+
+    const result = await resetAllImports(
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        sourceRecordRepo: undefined,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['legacy-only']),
+        } as any,
+      })
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.data?.deleted_contacts).toBe(1);
+    expect(deleteEntity).toHaveBeenCalledWith('legacy-only');
+  });
+
+  it('clears apple source records before soft-deleting contacts', async () => {
+    const callOrder: string[] = [];
+    const deleteBySourceConnector = vi.fn(() => {
       callOrder.push('source-records');
     });
-    deleteEntity.mockImplementation(async () => {
+    const deleteEntity = vi.fn(async () => {
       callOrder.push('delete-entity');
       return { success: true };
     });
 
     const result = await resetAllImports(
-      baseDeps({
-        sourceRecordRepo: { deleteBySourceConnector } as any,
-        syncStateRepo: { deleteAll } as any,
-        entityService: {
-          getEntitiesByIds: vi.fn(),
-          deleteEntity,
+      resetDeps({
+        entityService: { deleteEntity } as any,
+        syncStateRepo: {
+          deleteAll: vi.fn().mockResolvedValue(['contact-1']),
         } as any,
-        relationshipService: {
-          findToEntityIdsByFromIds: vi
-            .fn()
-            .mockResolvedValue({ success: true, data: [] }),
-        } as any,
-        transactionManager: {
-          withTransaction: async (fn: () => Promise<unknown>) => fn(),
+        sourceRecordRepo: {
+          getBySourceConnector: vi.fn().mockReturnValue([]),
+          deleteBySourceConnector,
         } as any,
       })
     );
@@ -306,6 +404,9 @@ describe('SyncStateOperations.resetAllImports', () => {
     expect(result.success).toBe(true);
     expect(deleteBySourceConnector).toHaveBeenCalledWith('apple');
     expect(deleteEntity).toHaveBeenCalledWith('contact-1');
+    // The write-back tap tombstones any surviving `apple` source row when it
+    // sees the `deleted` event, and the engine then DELETE_REMOTEs the live
+    // macOS card — so the rows must be gone before the soft-delete runs.
     expect(callOrder.indexOf('source-records')).toBeLessThan(
       callOrder.indexOf('delete-entity')
     );

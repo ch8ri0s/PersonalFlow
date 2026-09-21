@@ -60,8 +60,9 @@ export class GmailService {
 
   /**
    * @param consentGate Story 62.3 — the `gmail` consent gate consulted before
-   *   OAuth starts and before any token is handed out. Required so alternate
-   *   composition roots cannot silently construct an ungated service.
+   *   OAuth starts, before any token is handed out, and before a refresh
+   *   talks to Google. Required so alternate composition roots cannot
+   *   silently construct an ungated service.
    */
   constructor(
     entityService: EntityService,
@@ -136,7 +137,28 @@ export class GmailService {
     return this.oauth.onOAuthCompleted(listener);
   }
 
-  refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {
+  /**
+   * Story 62.3 / 62.5 — refresh is a live Google token grant, not a local
+   * keychain read. After consent withdrawal the Integration stays connected,
+   * so `gmail:getStatus`, `gmail:refreshToken`, force-reload, and scan
+   * `refreshAuth` would otherwise keep rotating credentials.
+   *
+   * `GmailOAuthService.getValidAccessToken` still calls its own
+   * `refreshTokens` after this class has already passed the gate, so a
+   * granted caller is not double-blocked.
+   */
+  async refreshTokens(
+    integration_id: string
+  ): Promise<ServiceResult<OAuthTokens>> {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail token refresh refused by the consent gate', {
+        code: refusal.code,
+        integration_id,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.refreshTokens(integration_id);
   }
 

@@ -9,7 +9,8 @@
  * the four-branch classification lives under `src/plugins/apple-contacts/**`.
  *
  * Every Apple-touching entrypoint — engine sync run, import/sync from Apple,
- * and the write-back queue — consults this in the MAIN process at CALL time.
+ * the write-back queue, and the live address-book preview inside
+ * `macContacts:getStatus` — consults this in the MAIN process at CALL time.
  * NOTHING is memoised: both inputs, the consent record AND the seal, are
  * re-read on every call, so a `kg:privacy:revokeConsent` — or the backfill
  * sealing an already-running session — takes effect on the very next

@@ -14,6 +14,14 @@ const PRIMARY_BUTTON_SELECTOR =
   'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")';
 
 /**
+ * Upper bound on a single content read inside the poll. Short on purpose: a
+ * read that cannot complete this fast means the element is detached (or
+ * mid-remount), which the poll handles by re-checking visibility rather than
+ * by waiting. It must stay well under the poll's own timeout.
+ */
+const DETACH_PROBE_MS = 1_000;
+
+/**
  * Advance a multi-step modal to completion by repeatedly clicking its primary
  * action button. No fixed sleeps: each click is followed by a poll that
  * resolves once the modal closes or its rendered content changes (next step),
@@ -39,7 +47,19 @@ export async function submitMultiStepModal(
       .poll(
         async () => {
           if (!(await modal.isVisible().catch(() => false))) return true;
-          const now = (await modal.textContent().catch(() => before)) ?? before;
+          // The modal can unmount between the check above and this read — which
+          // is exactly what a successful final step looks like. `textContent()`
+          // auto-waits for the element to re-attach, so with no explicit
+          // timeout it swallows the whole poll budget and reports a 15s
+          // timeout for a step that actually succeeded. `.catch()` does not
+          // help: it never rejects, it waits. Bound the read and re-check
+          // visibility instead of assuming the content is unchanged.
+          const now = await modal
+            .textContent({ timeout: DETACH_PROBE_MS })
+            .catch(() => null);
+          if (now === null) {
+            return !(await modal.isVisible().catch(() => false));
+          }
           return now !== before;
         },
         { timeout, intervals: [100, 200, 400] }

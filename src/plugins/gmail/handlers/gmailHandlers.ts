@@ -492,7 +492,7 @@ export function registerGmailHandlers(
         };
       }
 
-      // Refresh token through Gmail service
+      // Refresh token through Gmail service (gated — Story 62.5)
       const refreshResult = await gmailService.refreshTokens(integration.id);
 
       if (refreshResult.success) {
@@ -507,6 +507,7 @@ export function registerGmailHandlers(
       return {
         success: false,
         error: refreshResult.error || 'Failed to refresh token',
+        ...(refreshResult.code ? { code: refreshResult.code } : {}),
       };
     },
   });
@@ -571,6 +572,7 @@ export function registerGmailHandlers(
         return {
           success: false,
           error: refreshResult.error || 'Failed to reload credentials',
+          ...(refreshResult.code ? { code: refreshResult.code } : {}),
         };
       }
     },

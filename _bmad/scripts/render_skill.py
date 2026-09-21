@@ -28,10 +28,9 @@ class RenderError(ValueError):
 
 
 _CONFIG_TOKEN = re.compile(r"\{\{config\.([A-Za-z0-9_.-]+)\}\}")
-_SHORT_CONFIG_TOKEN = re.compile(r"\{\{\.(\w+)\}\}", re.ASCII)
+_SHORT_CONFIG_TOKEN = re.compile(r"\{\{\.([A-Za-z0-9_]+)\}\}")
 _CUSTOM_TOKEN = re.compile(r"\{workflow\.([A-Za-z0-9_.-]+)\}")
 _SNAPSHOT_TOKEN = re.compile(r"\[\[bmad-snapshot:([A-Za-z0-9_./-]+\.md)\]\]")
-_MANIFEST_FILENAME = "manifest.json"
 
 
 def _hash_bytes(content: bytes) -> str:
@@ -269,14 +268,14 @@ def _render_sources(
 
 
 def _verify_existing(destination: Path, manifest: dict[str, Any]) -> None:
-    manifest_path = destination / _MANIFEST_FILENAME
+    manifest_path = destination / "manifest.json"
     try:
         existing = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise RenderError(f"corrupt existing generation {destination}: {error}") from error
     if existing != manifest:
         raise RenderError(f"generation collision or corruption at {destination}")
-    expected_files = set(manifest["outputs"]) | {_MANIFEST_FILENAME}
+    expected_files = set(manifest["outputs"]) | {"manifest.json"}
     actual_files = {
         path.relative_to(destination).as_posix()
         for path in destination.rglob("*")
@@ -304,7 +303,7 @@ def _publish(destination: Path, outputs: dict[str, bytes], manifest: dict[str, A
             path = staging / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
-        (staging / _MANIFEST_FILENAME).write_bytes(
+        (staging / "manifest.json").write_bytes(
             json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True).encode("utf-8")
             + b"\n"
         )
@@ -391,7 +390,7 @@ def main() -> int:
         reconfigure(encoding="utf-8")
     try:
         entry = render(Path(args.project_root), Path(args.skill))
-    except (OSError, ValueError) as error:
+    except (ConfigError, RenderError, OSError, UnicodeError, ValueError) as error:
         sys.stdout.write(f"HALT: {error}\n")
         return 1
     sys.stdout.write(f"read and follow {entry}\n")

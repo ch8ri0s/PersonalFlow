@@ -260,6 +260,27 @@ async function deleteOrphanCompanies(
   return count;
 }
 
+/**
+ * Contact IDs a full Apple-import reset must soft-delete.
+ *
+ * Post-cutover (Story 53.6) the engine never writes `apple_sync_state`.
+ * `getSyncStates()` already reads `contact_source_records` (Story 53.7
+ * Task 7.1); reset must use the same source or it soft-deletes nothing,
+ * reports success, then `clearEngineState` wipes the mapping and the next
+ * sync re-creates every Apple contact as a duplicate.
+ */
+function collectResetContactIds(
+  deps: SyncStateOperationsDeps,
+  legacyContactIds: string[]
+): string[] {
+  const engineIds =
+    deps.sourceRecordRepo
+      ?.getBySourceConnector('apple')
+      .map((record) => record.entityId)
+      .filter((id): id is string => Boolean(id)) ?? [];
+  return [...new Set([...legacyContactIds, ...engineIds])];
+}
+
 /** Reset all Apple Contacts imports: soft-deletes entities, orphan companies, and clears sync states. */
 export async function resetAllImports(deps: SyncStateOperationsDeps): Promise<
   ServiceResult<{
@@ -271,7 +292,8 @@ export async function resetAllImports(deps: SyncStateOperationsDeps): Promise<
 > {
   try {
     return await deps.transactionManager.withTransaction(async () => {
-      const contactIds = await deps.syncStateRepo.deleteAll();
+      const legacyContactIds = await deps.syncStateRepo.deleteAll();
+      const contactIds = collectResetContactIds(deps, legacyContactIds);
       const companyIds =
         contactIds.length > 0
           ? await collectLinkedCompanyIds(deps, contactIds)

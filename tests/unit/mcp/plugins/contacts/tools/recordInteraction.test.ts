@@ -1,37 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('zod/v4', async () => {
-  const actual = await vi.importActual('zod');
-  return { ...actual, default: actual };
-});
-
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
-  McpServer: vi.fn(),
-}));
-
 import {
   registerRecordInteraction,
   normalizeInstant,
 } from '../../../../../../src/mcp/plugins/contacts/tools/recordInteraction';
-import type {
-  ServiceContainer,
-  ToolGate,
-} from '../../../../../../src/mcp/types';
-
-const allow_gate: ToolGate = {
-  allows: () => true,
-  check: async () => true,
-};
-
-const deny_gate: ToolGate = {
-  allows: () => true,
-  check: async () => false,
-};
+import type { ToolGate } from '../../../../../../src/mcp/types';
+import { allow_gate, deny_gate, captureTool } from '../mcpToolTestHelpers';
 
 const contact_entity = {
   id: 'c-1',
   type: 'Contact',
   properties: { first_name: 'Ada', last_name: 'Lovelace' },
+};
+
+/** A well-formed call; individual tests override the field under test. */
+const VALID_ARGS = {
+  contact_id: 'c-1',
+  occurred_at: '2026-09-19T09:00:00Z',
+  source_ref: 'msg-1',
 };
 
 describe('normalizeInstant', () => {
@@ -47,28 +33,24 @@ describe('normalizeInstant', () => {
 });
 
 describe('record-interaction tool', () => {
-  let mock_server: any;
   let mock_services: any;
   let mock_repo: any;
-  let tool_handler: any;
 
-  function register(gate: ToolGate = allow_gate) {
-    registerRecordInteraction(
-      mock_server,
-      mock_services as ServiceContainer,
+  /** Register with the given gate and invoke once. */
+  function call(
+    overrides: Record<string, unknown> = {},
+    gate: ToolGate = allow_gate
+  ) {
+    const { handler } = captureTool(
+      registerRecordInteraction,
+      mock_services,
       gate
     );
+    return handler({ ...VALID_ARGS, ...overrides });
   }
 
   beforeEach(() => {
     vi.clearAllMocks();
-
-    mock_server = {
-      registerTool: vi.fn((_name: string, _config: any, handler: any) => {
-        tool_handler = handler;
-      }),
-    };
-
     mock_repo = {
       recordInteraction: vi.fn(),
       getLatestInteraction: vi.fn().mockReturnValue({
@@ -77,13 +59,11 @@ describe('record-interaction tool', () => {
         source: 'gmail',
       }),
     };
-
     mock_services = {
       entityService: {
-        getEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: contact_entity,
-        }),
+        getEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: contact_entity }),
       },
       repositoryManager: {
         getContactInteractionRepository: vi.fn().mockReturnValue(mock_repo),
@@ -92,8 +72,8 @@ describe('record-interaction tool', () => {
   });
 
   it('registers tool with name "record-interaction"', () => {
-    register();
-    expect(mock_server.registerTool).toHaveBeenCalledWith(
+    const { server } = captureTool(registerRecordInteraction, mock_services);
+    expect(server.registerTool).toHaveBeenCalledWith(
       'record-interaction',
       expect.objectContaining({
         title: 'Record Interaction',
@@ -104,9 +84,7 @@ describe('record-interaction tool', () => {
   });
 
   it('records an email with defaults and echoes the latest interaction', async () => {
-    register();
-    const result = await tool_handler({
-      contact_id: 'c-1',
+    const result = await call({
       occurred_at: '2026-09-20T10:00:00+02:00',
       source_ref: 'msg-123',
     });
@@ -131,27 +109,22 @@ describe('record-interaction tool', () => {
   });
 
   it('passes explicit source and interaction_type through', async () => {
-    register();
-    await tool_handler({
-      contact_id: 'c-1',
-      occurred_at: '2026-09-19T09:00:00Z',
+    await call({
       source_ref: 'evt-9',
       interaction_type: 'meeting',
       source: 'calendar',
     });
 
     expect(mock_repo.recordInteraction).toHaveBeenCalledWith(
-      expect.objectContaining({ source: 'calendar', interaction_type: 'meeting' })
+      expect.objectContaining({
+        source: 'calendar',
+        interaction_type: 'meeting',
+      })
     );
   });
 
   it('rejects an unparseable occurred_at before touching the repository', async () => {
-    register();
-    const result = await tool_handler({
-      contact_id: 'c-1',
-      occurred_at: 'yesterday-ish',
-      source_ref: 'msg-1',
-    });
+    const result = await call({ occurred_at: 'yesterday-ish' });
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Invalid occurred_at');
@@ -163,12 +136,7 @@ describe('record-interaction tool', () => {
       success: false,
       data: null,
     });
-    register();
-    const result = await tool_handler({
-      contact_id: 'nope',
-      occurred_at: '2026-09-19T09:00:00Z',
-      source_ref: 'msg-1',
-    });
+    const result = await call({ contact_id: 'nope' });
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('Contact not found: nope');
@@ -180,24 +148,14 @@ describe('record-interaction tool', () => {
       success: true,
       data: { id: 'co-1', type: 'Company', properties: {} },
     });
-    register();
-    const result = await tool_handler({
-      contact_id: 'co-1',
-      occurred_at: '2026-09-19T09:00:00Z',
-      source_ref: 'msg-1',
-    });
+    const result = await call({ contact_id: 'co-1' });
 
     expect(result.isError).toBe(true);
     expect(mock_repo.recordInteraction).not.toHaveBeenCalled();
   });
 
   it('honours the write gate', async () => {
-    register(deny_gate);
-    const result = await tool_handler({
-      contact_id: 'c-1',
-      occurred_at: '2026-09-19T09:00:00Z',
-      source_ref: 'msg-1',
-    });
+    const result = await call({}, deny_gate);
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('disabled');
@@ -208,12 +166,7 @@ describe('record-interaction tool', () => {
     mock_repo.recordInteraction.mockImplementation(() => {
       throw new Error('SQLITE_BUSY');
     });
-    register();
-    const result = await tool_handler({
-      contact_id: 'c-1',
-      occurred_at: '2026-09-19T09:00:00Z',
-      source_ref: 'msg-1',
-    });
+    const result = await call();
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('SQLITE_BUSY');

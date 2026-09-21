@@ -142,12 +142,44 @@ export function ensureMigratedContactSourceRecordsTable(
 }
 
 /**
+ * Test fixture for the contact_field_pins table in its MIGRATED shape
+ * (migration 20260710000000-add-contact-field-pins).
+ *
+ * A successful merge pins every field survivorship changed, so a later
+ * re-derivation cannot silently discard the merge's picks. That write shares
+ * the merge's handle, so a test database without this table fails the whole
+ * merge with "no such table: contact_field_pins".
+ *
+ * The `entity_id` FK to `entities(id)` is omitted for the same reason as
+ * contact_source_records above.
+ */
+export function ensureMigratedContactFieldPinsTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      value      TEXT,
+      pinned_at  INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    )
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
 export function createDatabaseWrapper(db: Database.Database): any {
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -199,6 +231,7 @@ export function createTransactionEnabledDatabaseWrapper(
 ): any {
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 

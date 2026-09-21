@@ -11,6 +11,7 @@ import {
   createDatabaseWrapper,
   ensureMigratedContactListCacheTable,
   ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
 } from '../../../helpers/facade-factory';
 import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
@@ -214,6 +215,7 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   // EntityCacheService/ContactListService require the migrated cache table
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
 
   // Create database service wrapper with all required methods
   const dbService = {

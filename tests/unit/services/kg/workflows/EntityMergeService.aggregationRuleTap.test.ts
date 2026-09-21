@@ -108,6 +108,18 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       );
       CREATE INDEX idx_contact_source_records_entity
         ON contact_source_records(entity_id);
+
+      -- A successful merge also pins every field survivorship changed, so
+      -- the picks cannot be silently re-derived away. That write shares this
+      -- handle too. Mirrors migrations/20260710000000-add-contact-field-pins.ts
+      -- minus the entity_id FK (no 'entities' table in this fixture).
+      CREATE TABLE contact_field_pins (
+        entity_id  TEXT    NOT NULL,
+        field      TEXT    NOT NULL,
+        value      TEXT,
+        pinned_at  INTEGER NOT NULL,
+        PRIMARY KEY (entity_id, field)
+      );
     `);
     dbAccess = makeDbAccess(rawDb);
     ruleRepo = new AggregationRuleRepository(dbAccess);

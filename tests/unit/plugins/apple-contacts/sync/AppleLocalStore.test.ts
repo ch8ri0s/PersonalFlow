@@ -173,6 +173,26 @@ describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
     expect(row?.payload).toMatchObject({ first_name: 'Ann' }); // last-known payload kept
   });
 
+  it('write() after tombstone() clears the delete marker so list()/read() see the ident again', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    await store.tombstone('c1');
+    expect(store.read('c1')).toBeUndefined();
+
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+
+    expect(isAppleSourceRecordTombstoned(repo.getByConnectorRemoteId('apple', 'c1')!)).toBe(
+      false
+    );
+    expect(store.read('c1')?.payload).toMatchObject({ first_name: 'Ann' });
+    expect(store.list().map((r) => r.ident)).toEqual(['c1']);
+  });
+
   it('tombstone() on a never-written ident is a no-op (never fabricates a row)', async () => {
     await store.tombstone('never-existed');
     expect(repo.getByConnectorRemoteId('apple', 'never-existed')).toBeNull();

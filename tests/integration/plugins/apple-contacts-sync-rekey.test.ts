@@ -40,6 +40,7 @@ import {
   createEntityServiceFacade,
   ensureMigratedContactListCacheTable,
   ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
 } from '../../helpers/facade-factory';
 
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
@@ -246,6 +247,7 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
     db.exec(KG_SCHEMA);
     ensureMigratedContactListCacheTable(db);
     ensureMigratedContactSourceRecordsTable(db);
+    ensureMigratedContactFieldPinsTable(db);
     // Migrations are typed against better-sqlite3-multiple-ciphers; the plain
     // better-sqlite3 handle is runtime-compatible (same API surface).
     const migrationDb = db as unknown as Parameters<typeof upSyncStatus>[0];

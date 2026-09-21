@@ -76,6 +76,7 @@ import {
   createDatabaseWrapper,
   ensureMigratedContactListCacheTable,
   ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
 } from '../../helpers/facade-factory';
 import { KG_SCHEMA } from '../../setup/testSchema';
 import {
@@ -120,6 +121,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     db.exec(KG_SCHEMA);
     ensureMigratedContactListCacheTable(db);
     ensureMigratedContactSourceRecordsTable(db);
+    ensureMigratedContactFieldPinsTable(db);
     // Migrations are typed against better-sqlite3-multiple-ciphers; the plain
     // better-sqlite3 handle is runtime-compatible (same API surface).
     const migrationDb = db as unknown as Parameters<typeof upSyncStatus>[0];

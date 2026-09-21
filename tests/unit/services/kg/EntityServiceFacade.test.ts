@@ -23,6 +23,7 @@ import Database from 'better-sqlite3';
 import {
   ensureMigratedContactListCacheTable,
   ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
 } from '../../../helpers/facade-factory';
 import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
 import {
@@ -145,6 +146,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     // (they require the migrated schema); provision the migrated shape here.
     ensureMigratedContactListCacheTable(db);
     ensureMigratedContactSourceRecordsTable(db);
+    ensureMigratedContactFieldPinsTable(db);
 
     // Wrap in DatabaseService
     dbService = {
@@ -846,6 +848,71 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(payload.entity.id).toBe(created.data!.id);
       expect(payload.oldEntity.id).toBe(created.data!.id);
       expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('emits "updated" after restoreEntity so write-back taps can revive tombstones', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Undo',
+        last_name: 'Me',
+      });
+      const deleted = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(deleted.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreEntity(
+        created.data!.id,
+        deleted.data!.deletedAt
+      );
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('emits "updated" after restoreSoftDeletedEntityById', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Undo',
+        last_name: 'ById',
+      });
+      const deleted = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(deleted.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreSoftDeletedEntityById(
+        created.data!.id
+      );
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0].entity.id).toBe(created.data!.id);
+    });
+
+    it('does NOT emit "updated" when restoreEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreEntity(
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
+        new Date().toISOString()
+      );
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
     });
 
     it('does NOT emit "deleted" when deleteEntity fails', async () => {

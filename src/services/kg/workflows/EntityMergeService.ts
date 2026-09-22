@@ -36,7 +36,10 @@ import {
   buildFieldUpdateData,
   overlayFieldSelections,
 } from './merge/mergeFieldSelectionProperties';
-import { reassignDuplicateSourceRecords } from './merge/reassignSourceRecords';
+import {
+  transferRelationsToPrimary,
+  deleteDuplicateEntities,
+} from './merge/mergeCleanupOperations';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -103,59 +106,6 @@ export class EntityMergeService extends BaseService {
 
   protected async initializeService(): Promise<void> {
     logger.info('EntityMergeService initialized');
-  }
-
-  /**
-   * Transfer relations from duplicates to primary entity
-   */
-  private async transferRelationsToPrimary(
-    duplicates: Entity[],
-    primary_entity_id: string,
-    user_id?: string
-  ): Promise<number> {
-    let transferred_relations = 0;
-
-    for (const duplicate of duplicates) {
-      const relationTransferCount =
-        await this.operationsService.transferEntityRelations(
-          duplicate.id,
-          primary_entity_id,
-          user_id
-        );
-      transferred_relations += relationTransferCount;
-    }
-
-    return transferred_relations;
-  }
-
-  /**
-   * Delete duplicate entities after merge
-   */
-  private async deleteDuplicateEntities(
-    duplicates: Entity[],
-    primaryId: string
-  ): Promise<{ deleted: string[]; warnings: string[] }> {
-    const deleted: string[] = [];
-    const warnings: string[] = [];
-
-    for (const duplicate of duplicates) {
-      reassignDuplicateSourceRecords(
-        this.db as IDatabaseAccess,
-        duplicate.id,
-        primaryId
-      );
-      const deleteResult = await this.entityService.deleteEntity(duplicate.id);
-      // Throw so the merge rolls back instead of committing a live "duplicate"
-      if (!deleteResult.success) {
-        throw new DatabaseError(
-          `Failed to delete duplicate ${duplicate.id} during merge`,
-          { duplicateEntityId: duplicate.id, error: deleteResult.error }
-        );
-      }
-      deleted.push(duplicate.id);
-    }
-
-    return { deleted, warnings };
   }
 
   /**
@@ -255,16 +205,18 @@ export class EntityMergeService extends BaseService {
 
           // Transfer relations from duplicates to primary
           if (merge_relations) {
-            result.transferred_relations =
-              await this.transferRelationsToPrimary(
-                duplicates,
-                primary_entity_id,
-                user_id
-              );
+            result.transferred_relations = await transferRelationsToPrimary(
+              this.operationsService,
+              duplicates,
+              primary_entity_id,
+              user_id
+            );
           }
 
           // Soft delete duplicate entities
-          const deleteResults = await this.deleteDuplicateEntities(
+          const deleteResults = await deleteDuplicateEntities(
+            this.db as IDatabaseAccess,
+            this.entityService,
             duplicates,
             primary_entity_id
           );
@@ -600,7 +552,9 @@ export class EntityMergeService extends BaseService {
               field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const { deleted } = await this.deleteDuplicateEntities(
+          const { deleted } = await deleteDuplicateEntities(
+            this.db as IDatabaseAccess,
+            this.entityService,
             duplicates,
             representative_entity_id
           );

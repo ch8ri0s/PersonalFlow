@@ -173,6 +173,38 @@ export function ensureMigratedContactFieldPinsTable(
 }
 
 /**
+ * Test fixture for the entity_field_provenance table in its MIGRATED shape
+ * (migration 20260514000000-create-entity-field-provenance).
+ *
+ * A successful merge writes provenance for every field it decided, sharing
+ * the merge's handle, so a test database without this table fails the whole
+ * merge with "no such table: entity_field_provenance".
+ *
+ * The `entity_id` FK to `entities(id)` is omitted for the same reason as
+ * contact_source_records above.
+ */
+export function ensureMigratedEntityFieldProvenanceTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    );
+    CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
@@ -180,6 +212,7 @@ export function createDatabaseWrapper(db: Database.Database): any {
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
   ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedEntityFieldProvenanceTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -232,6 +265,7 @@ export function createTransactionEnabledDatabaseWrapper(
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
   ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedEntityFieldProvenanceTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 

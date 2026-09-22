@@ -271,6 +271,7 @@ describe('EntityMergeService', () => {
       );
       expect(run).toHaveBeenCalledWith(
         'contact-1',
+        'contact-2',
         expect.any(Number),
         'contact-2'
       );

@@ -5,6 +5,9 @@ import {
   collectChangedMergeFields,
   mergedFieldChanged,
   pinChangedMergeFields,
+  revertMergedSurvivorship,
+  revertMergedSurvivorshipFromSnapshots,
+  unpinPinsThatDisagreeWithSnapshot,
 } from '../../../../../../src/services/kg/workflows/merge/mergeSurvivorshipTap';
 
 describe('mergedFieldChanged', () => {
@@ -116,5 +119,113 @@ describe('pinChangedMergeFields', () => {
         }
       )
     );
+  });
+});
+
+describe('unpinPinsThatDisagreeWithSnapshot', () => {
+  it('no-ops when db cannot prepare', () => {
+    expect(() =>
+      unpinPinsThatDisagreeWithSnapshot({} as never, 'c1', {
+        first_name: 'Jon',
+      })
+    ).not.toThrow();
+  });
+
+  it('unpins only fields whose pin hides the snapshot value', () => {
+    const pins = [
+      {
+        entity_id: 'c1',
+        field: 'first_name',
+        value: JSON.stringify('John'),
+        pinned_at: 1,
+      },
+      {
+        entity_id: 'c1',
+        field: 'last_name',
+        value: JSON.stringify('Smith'),
+        pinned_at: 1,
+      },
+    ];
+    const all = vi.fn().mockReturnValue(pins);
+    const run = vi.fn();
+    const db = {
+      prepare: vi.fn((sql: string) =>
+        sql.includes('SELECT') ? { all } : { run }
+      ),
+    };
+
+    unpinPinsThatDisagreeWithSnapshot(db as never, 'c1', {
+      first_name: 'Jon',
+      last_name: 'Smith',
+    });
+
+    expect(run).toHaveBeenCalledWith('c1', 'first_name');
+    expect(run).not.toHaveBeenCalledWith('c1', 'last_name');
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('revertMergedSurvivorship', () => {
+  it('no-ops when db cannot prepare', () => {
+    expect(() =>
+      revertMergedSurvivorship({
+        db: {} as never,
+        entityId: 'c1',
+        originalProperties: { first_name: 'Jon' },
+        duplicateIds: ['d1'],
+      })
+    ).not.toThrow();
+  });
+
+  it('restores reassigned source records even without a snapshot', () => {
+    const run = vi.fn().mockReturnValue({ changes: 1 });
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        if (sql.includes('SELECT')) return { all: () => [] };
+        return { run };
+      }),
+    };
+
+    revertMergedSurvivorship({
+      db: db as never,
+      entityId: 'c1',
+      duplicateIds: ['d1'],
+    });
+
+    expect(db.prepare).toHaveBeenCalledWith(
+      expect.stringContaining("json_extract(provenance, '$.reassigned_from')")
+    );
+    expect(run).toHaveBeenCalledWith('d1', expect.any(Number), 'c1', 'd1');
+  });
+
+  it('reads the target snapshot and unpins fields that hide it', () => {
+    const pins = [
+      {
+        entity_id: 'c1',
+        field: 'first_name',
+        value: JSON.stringify('John'),
+        pinned_at: 1,
+      },
+    ];
+    const run = vi.fn().mockReturnValue({ changes: 1 });
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        if (sql.includes('SELECT')) return { all: () => pins };
+        return { run };
+      }),
+    };
+
+    revertMergedSurvivorshipFromSnapshots({
+      db: db as never,
+      targetEntityId: 'c1',
+      sourceEntityIds: ['d1'],
+      snapshots: [
+        { entity_id: 'c1', snapshot_data: { first_name: 'Jon' } },
+        { entity_id: 'd1', snapshot_data: { first_name: 'John' } },
+      ],
+    });
+
+    expect(run).toHaveBeenCalledWith('c1', 'first_name');
+    expect(run).toHaveBeenCalledWith('d1', expect.any(Number), 'c1', 'd1');
   });
 });

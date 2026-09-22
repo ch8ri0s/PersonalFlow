@@ -199,6 +199,45 @@ describe('ContactSourceRecordRepository', () => {
         'gmail',
         'linkedin',
       ]);
+      expect(
+        survivor
+          .filter((r) => r.connector !== 'gmail')
+          .every(
+            (r) =>
+              (r.provenance as { reassigned_from?: string }).reassigned_from ===
+              'e1'
+          )
+      ).toBe(true);
+      expect(
+        (survivor.find((r) => r.connector === 'gmail')?.provenance as {
+          reassigned_from?: string;
+        }).reassigned_from
+      ).toBeUndefined();
+    });
+
+    it('restoreReassignedEntityId moves only stamped rows back to the loser', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'gmail', remoteId: 'g1' }),
+        'gmail'
+      );
+
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.getByEntity('e2')).toHaveLength(2);
+
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e2')).toBe(0);
+
+      const restored = repo.getByEntity('e1');
+      expect(restored).toHaveLength(1);
+      expect(restored[0].connector).toBe('apple');
+      expect(
+        (restored[0].provenance as { reassigned_from?: string }).reassigned_from
+      ).toBeUndefined();
+      expect(repo.getByEntity('e2').map((r) => r.connector)).toEqual(['gmail']);
     });
   });
 

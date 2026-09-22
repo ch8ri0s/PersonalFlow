@@ -18,6 +18,7 @@ import type { Entity } from '../../EntityService.types';
 import type { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
 import { writeProvenanceFromMerge } from './mergeProvenanceHelpers';
+import { restoreDuplicateSourceRecords } from './reassignSourceRecords';
 
 type Db = IDatabaseAccess | DatabaseService | undefined;
 
@@ -93,4 +94,73 @@ export function persistMergedSurvivorship(opts: {
       existingProperties: opts.mergedProperties,
     }
   );
+}
+
+/**
+ * Undo counterpart of {@link pinChangedMergeFields}. Pins whose value
+ * disagrees with the pre-merge snapshot are the ones merge wrote (or a
+ * later edit that undo must also roll back). Pins that still match the
+ * snapshot are left alone so a pre-merge user pin survives.
+ */
+export function unpinPinsThatDisagreeWithSnapshot(
+  db: Db,
+  entityId: string,
+  snapshotProperties: Record<string, unknown>
+): void {
+  if (!db || typeof db.prepare !== 'function') return;
+
+  const pinRepo = new FieldPinRepository(db as IDatabaseAccess);
+  for (const pin of pinRepo.getByEntity(entityId)) {
+    if (!mergedFieldChanged(snapshotProperties[pin.field], pin.value)) {
+      continue;
+    }
+    pinRepo.unpin(entityId, pin.field);
+  }
+}
+
+/**
+ * Roll back the survivorship side-effects of a merge: unpin fields the
+ * merge hid the snapshot behind, and move reassigned source records back
+ * onto each restored duplicate.
+ */
+export function revertMergedSurvivorship(opts: {
+  db: Db;
+  entityId: string;
+  originalProperties?: Record<string, unknown>;
+  duplicateIds: string[];
+}): void {
+  if (opts.originalProperties) {
+    unpinPinsThatDisagreeWithSnapshot(
+      opts.db,
+      opts.entityId,
+      opts.originalProperties
+    );
+  }
+  for (const duplicateId of opts.duplicateIds) {
+    restoreDuplicateSourceRecords(
+      opts.db as IDatabaseAccess | undefined,
+      opts.entityId,
+      duplicateId
+    );
+  }
+}
+
+/** Undo-path wrapper: locate the target snapshot and revert pins + records. */
+export function revertMergedSurvivorshipFromSnapshots(opts: {
+  db: Db;
+  targetEntityId: string;
+  sourceEntityIds: string[];
+  snapshots: Array<{ entity_id: string; snapshot_data?: unknown }>;
+}): void {
+  const targetSnapshot = opts.snapshots.find(
+    (snapshot) => snapshot.entity_id === opts.targetEntityId
+  );
+  revertMergedSurvivorship({
+    db: opts.db,
+    entityId: opts.targetEntityId,
+    originalProperties: targetSnapshot
+      ? ((targetSnapshot.snapshot_data as Record<string, unknown>) ?? {})
+      : undefined,
+    duplicateIds: opts.sourceEntityIds,
+  });
 }

@@ -198,12 +198,52 @@ export class ContactSourceRecordRepository {
    */
   reassignEntityId(fromEntityId: string, toEntityId: string): number {
     if (fromEntityId === toEntityId) return 0;
+    // Stamp reassigned_from so undo can move only these rows back. The
+    // UNIQUE(connector, remote_id) key does not change, so the later
+    // restore UPDATE cannot collide.
     const stmt = this.db.prepare(
       `UPDATE contact_source_records
-       SET entity_id = ?, updated_at = ?
+       SET entity_id = ?,
+           provenance = json_set(provenance, '$.reassigned_from', json_quote(?)),
+           updated_at = ?
        WHERE entity_id = ?`
     );
-    const result = stmt.run(toEntityId, Date.now(), fromEntityId) as {
+    const result = stmt.run(
+      toEntityId,
+      fromEntityId,
+      Date.now(),
+      fromEntityId
+    ) as {
+      changes?: number;
+    };
+    return result.changes ?? 0;
+  }
+
+  /**
+   * Inverse of {@link reassignEntityId}: move rows the merge stamped with
+   * `provenance.reassigned_from = originalEntityId` back onto that entity.
+   * Rows whose provenance was later overwritten (a post-merge connector
+   * upsert) are left on the survivor — undo still restores the KG entity.
+   */
+  restoreReassignedEntityId(
+    currentEntityId: string,
+    originalEntityId: string
+  ): number {
+    if (currentEntityId === originalEntityId) return 0;
+    const stmt = this.db.prepare(
+      `UPDATE contact_source_records
+       SET entity_id = ?,
+           provenance = json_remove(provenance, '$.reassigned_from'),
+           updated_at = ?
+       WHERE entity_id = ?
+         AND json_extract(provenance, '$.reassigned_from') = ?`
+    );
+    const result = stmt.run(
+      originalEntityId,
+      Date.now(),
+      currentEntityId,
+      originalEntityId
+    ) as {
       changes?: number;
     };
     return result.changes ?? 0;

@@ -20,3 +20,21 @@ export function reassignDuplicateSourceRecords(
     primaryId
   );
 }
+
+/**
+ * Inverse of {@link reassignDuplicateSourceRecords}. Called from merge
+ * undo so the restored contact gets its Apple/LinkedIn/Gmail rows back
+ * instead of leaving them on the survivor (where survivorship would keep
+ * showing the merged identity, and Apple sync would treat two cards as one).
+ */
+export function restoreDuplicateSourceRecords(
+  db: IDatabaseAccess | undefined,
+  primaryId: string,
+  duplicateId: string
+): void {
+  if (!db || typeof db.prepare !== 'function') return;
+  new ContactSourceRecordRepository(db).restoreReassignedEntityId(
+    primaryId,
+    duplicateId
+  );
+}

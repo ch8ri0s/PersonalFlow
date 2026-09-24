@@ -558,7 +558,9 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           if (id === 'd1') return { success: true, data: dup };
           return { success: false };
         }),
-        updateEntity: vi.fn().mockResolvedValue({ success: true, data: merged }),
+        updateEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: merged }),
         deleteEntity: vi.fn().mockResolvedValue({ success: true }),
         createEntity: vi.fn(),
         getEntitiesByType: vi
@@ -651,19 +653,24 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
         source: 'manual',
         properties: { first_name: 'John', last_name: 'Smith' },
       });
-      const merged = makeEntity({
-        id: 'p1',
-        source: 'apple',
-        properties: { first_name: 'John', last_name: 'Smith' },
-      });
-
+      // getEntity must reflect what updateEntity last wrote — undo reads the
+      // survivor's post-merge properties to tell a merge pin from a user pin,
+      // and a frozen pre-merge stub would hide that.
+      let livePrimary = primary;
       const entityService = {
         getEntity: vi.fn().mockImplementation(async (id: string) => {
-          if (id === 'p1') return { success: true, data: primary };
+          if (id === 'p1') return { success: true, data: livePrimary };
           if (id === 'd1') return { success: true, data: dup };
           return { success: false };
         }),
-        updateEntity: vi.fn().mockResolvedValue({ success: true, data: merged }),
+        updateEntity: vi.fn().mockImplementation(async (args: any) => {
+          // The merge path passes flat merged properties as `data`; the undo
+          // revert passes `data: { properties }`. EntityService accepts both,
+          // so the stub has to persist both into the live row.
+          const next = args?.data?.properties ?? args?.data;
+          if (next) livePrimary = { ...livePrimary, properties: next };
+          return { success: true, data: livePrimary };
+        }),
         deleteEntity: vi.fn().mockResolvedValue({ success: true }),
         createEntity: vi.fn(),
         getEntitiesByType: vi

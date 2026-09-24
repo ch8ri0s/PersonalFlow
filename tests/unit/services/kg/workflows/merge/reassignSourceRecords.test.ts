@@ -53,7 +53,9 @@ describe('restoreDuplicateSourceRecords', () => {
     restoreDuplicateSourceRecords({ prepare } as any, 'primary', 'dup');
 
     expect(prepare).toHaveBeenCalledWith(
-      expect.stringContaining('json_extract(provenance, \'$.reassigned_from\')')
+      expect.stringContaining(
+        "json_extract(provenance, '$.reassigned_from[#-1]')"
+      )
     );
     expect(run).toHaveBeenCalledWith(
       'dup',

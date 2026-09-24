@@ -12,12 +12,19 @@ import type { Entity } from '../../EntityService.types';
 import type { MergeHistoryRepository } from '../../../../repositories/MergeHistoryRepository';
 import type { MergeValidationService } from './MergeValidationService';
 import type { MergeSnapshotService } from './MergeSnapshotService';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { revertMergedSurvivorshipFromSnapshots } from './mergeSurvivorshipTap';
+
+/** Just enough of EntityService to read the survivor's live properties. */
+interface EntityReader {
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+}
 
 export async function executeUndoMerge(opts: {
   db: IDatabaseAccess;
   validationService: MergeValidationService;
   snapshotService: MergeSnapshotService;
+  entityService: EntityReader;
   mergeHistoryRepo: MergeHistoryRepository;
   mergeHistoryId: string;
   userId: string;
@@ -29,6 +36,15 @@ export async function executeUndoMerge(opts: {
   const snapshots = await opts.snapshotService.loadUndoSnapshots(
     opts.mergeHistoryId
   );
+
+  // Read the survivor's post-merge properties BEFORE reverting them. The pin
+  // rollback needs them to tell a merge-written pin (value == merged value)
+  // from a user pin that merely disagrees with the snapshot.
+  const targetBeforeRevert = await opts.entityService.getEntity(
+    mergeHistory.target_entity_id
+  );
+  const mergedProperties =
+    (targetBeforeRevert.success && targetBeforeRevert.data?.properties) || {};
 
   // Restore the source entities (soft-deleted by the merge) onto their
   // original IDs so cascade-restored relations come back with them.
@@ -54,10 +70,9 @@ export async function executeUndoMerge(opts: {
   revertMergedSurvivorshipFromSnapshots({
     db: opts.db,
     targetEntityId: mergeHistory.target_entity_id,
-    sourceEntityIds: Array.isArray(mergeHistory.source_entity_ids)
-      ? mergeHistory.source_entity_ids
-      : [],
+    sourceEntityIds: mergeHistory.source_entity_ids,
     snapshots,
+    currentProperties: mergedProperties,
   });
 
   await opts.mergeHistoryRepo.markAsUndone(

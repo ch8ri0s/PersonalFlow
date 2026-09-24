@@ -31,9 +31,9 @@ export function restoreDuplicateSourceRecords(
   db: IDatabaseAccess | undefined,
   primaryId: string,
   duplicateId: string
-): void {
-  if (!db || typeof db.prepare !== 'function') return;
-  new ContactSourceRecordRepository(db).restoreReassignedEntityId(
+): number {
+  if (!db || typeof db.prepare !== 'function') return 0;
+  return new ContactSourceRecordRepository(db).restoreReassignedEntityId(
     primaryId,
     duplicateId
   );

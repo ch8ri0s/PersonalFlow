@@ -12,6 +12,7 @@
  * Pinning only fields that actually changed keeps later connector syncs
  * free to update unpinned fields.
  */
+import { logger } from '../../../../utils/logger';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { DatabaseService } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
@@ -97,24 +98,40 @@ export function persistMergedSurvivorship(opts: {
 }
 
 /**
- * Undo counterpart of {@link pinChangedMergeFields}. Pins whose value
- * disagrees with the pre-merge snapshot are the ones merge wrote (or a
- * later edit that undo must also roll back). Pins that still match the
- * snapshot are left alone so a pre-merge user pin survives.
+ * Undo counterpart of {@link pinChangedMergeFields}: remove the pins the
+ * merge itself wrote, and only those.
+ *
+ * `pinChangedMergeFields` pins a field TO the merged value, so a merge pin is
+ * identifiable by two facts together — it disagrees with the pre-merge
+ * snapshot, AND it still equals the post-merge property value. Testing only
+ * the first would delete pre-existing user pins: `duplicate:pin-field` writes
+ * `contact_field_pins` without touching `entities.properties`, so a user pin
+ * disagrees with the snapshot by construction — that is the whole point of
+ * pinning. Requiring both facts leaves such a pin in place.
+ *
+ * Erring toward keeping a pin is deliberate: a stale pin is visible and
+ * re-editable, a deleted one is silent data loss.
  */
-export function unpinPinsThatDisagreeWithSnapshot(
-  db: Db,
-  entityId: string,
-  snapshotProperties: Record<string, unknown>
-): void {
-  if (!db || typeof db.prepare !== 'function') return;
+export function unpinMergeCreatedPins(opts: {
+  db: Db;
+  entityId: string;
+  snapshotProperties: Record<string, unknown>;
+  currentProperties: Record<string, unknown>;
+}): void {
+  if (!opts.db || typeof opts.db.prepare !== 'function') return;
 
-  const pinRepo = new FieldPinRepository(db as IDatabaseAccess);
-  for (const pin of pinRepo.getByEntity(entityId)) {
-    if (!mergedFieldChanged(snapshotProperties[pin.field], pin.value)) {
-      continue;
-    }
-    pinRepo.unpin(entityId, pin.field);
+  const pinRepo = new FieldPinRepository(opts.db as IDatabaseAccess);
+  for (const pin of pinRepo.getByEntity(opts.entityId)) {
+    const hidesSnapshot = mergedFieldChanged(
+      opts.snapshotProperties[pin.field],
+      pin.value
+    );
+    const matchesMergedValue = !mergedFieldChanged(
+      opts.currentProperties[pin.field],
+      pin.value
+    );
+    if (!hidesSnapshot || !matchesMergedValue) continue;
+    pinRepo.unpin(opts.entityId, pin.field);
   }
 }
 
@@ -127,21 +144,35 @@ export function revertMergedSurvivorship(opts: {
   db: Db;
   entityId: string;
   originalProperties?: Record<string, unknown>;
+  /** The survivor's live properties, read BEFORE the snapshot revert. */
+  currentProperties?: Record<string, unknown>;
   duplicateIds: string[];
 }): void {
   if (opts.originalProperties) {
-    unpinPinsThatDisagreeWithSnapshot(
-      opts.db,
-      opts.entityId,
-      opts.originalProperties
-    );
+    unpinMergeCreatedPins({
+      db: opts.db,
+      entityId: opts.entityId,
+      snapshotProperties: opts.originalProperties,
+      currentProperties: opts.currentProperties ?? {},
+    });
   }
   for (const duplicateId of opts.duplicateIds) {
-    restoreDuplicateSourceRecords(
+    const moved = restoreDuplicateSourceRecords(
       opts.db as IDatabaseAccess | undefined,
       opts.entityId,
       duplicateId
     );
+    // A zero here is the shared signature of every way the stamp can go
+    // missing (overwritten by a post-merge connector upsert, non-object
+    // provenance). Indistinguishable from "this duplicate had no source
+    // records" unless it is logged.
+    if (moved === 0) {
+      logger.debug('Merge undo restored no source records for duplicate', {
+        entityId: opts.entityId,
+        duplicateId,
+        operation: 'undoMerge',
+      });
+    }
   }
 }
 
@@ -151,6 +182,8 @@ export function revertMergedSurvivorshipFromSnapshots(opts: {
   targetEntityId: string;
   sourceEntityIds: string[];
   snapshots: Array<{ entity_id: string; snapshot_data?: unknown }>;
+  /** The survivor's live properties, read BEFORE the snapshot revert. */
+  currentProperties?: Record<string, unknown>;
 }): void {
   const targetSnapshot = opts.snapshots.find(
     (snapshot) => snapshot.entity_id === opts.targetEntityId
@@ -161,6 +194,7 @@ export function revertMergedSurvivorshipFromSnapshots(opts: {
     originalProperties: targetSnapshot
       ? ((targetSnapshot.snapshot_data as Record<string, unknown>) ?? {})
       : undefined,
+    currentProperties: opts.currentProperties,
     duplicateIds: opts.sourceEntityIds,
   });
 }

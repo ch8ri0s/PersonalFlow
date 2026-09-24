@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   registerProposeContact,
   toDiscoveredContact,
+  corporateDomainFor,
   AGENT_PROPOSAL_SOURCE,
 } from '../../../../../../src/mcp/plugins/contacts/tools/proposeContact';
 import type { ToolGate } from '../../../../../../src/mcp/types';
@@ -28,21 +29,47 @@ function pipelineResult(
   };
 }
 
-/** A search hit whose Contact carries the given addresses. */
-function contactHit(id: string, ...addresses: string[]) {
-  return {
+/**
+ * Wire the canonical email-ownership chain the tool resolves through:
+ * findByEmail → Email entity → reverse has_email → Contact.
+ * `contactProperties` is the *stored* property bag of the owning Contact.
+ */
+function ownsEmail(
+  services: any,
+  contactId: string,
+  contactProperties: Record<string, unknown>
+) {
+  services.searchService.findByEmail.mockResolvedValue({
+    success: true,
+    data: [{ id: 'email-1', type: 'Email', properties: { address: 'x' } }],
+  });
+  services.relationshipService.queryRelations.mockResolvedValue({
     success: true,
     data: [
       {
-        entity: {
-          id,
-          type: 'Contact',
-          properties: { emails: addresses.map((address) => ({ address })) },
-        },
+        id: 'r-1',
+        from_entity_id: contactId,
+        to_entity_id: 'email-1',
+        relation_type: 'has_email',
       },
     ],
-  };
+  });
+  services.entityService.getEntity.mockResolvedValue({
+    success: true,
+    data: { id: contactId, type: 'Contact', properties: contactProperties },
+  });
 }
+
+describe('corporateDomainFor', () => {
+  it('keeps a corporate domain', () => {
+    expect(corporateDomainFor('ada@example.com')).toBe('example.com');
+  });
+
+  it('drops a public-provider domain so approval cannot stamp a Company with it', () => {
+    expect(corporateDomainFor('ada@gmail.com')).toBe('');
+    expect(corporateDomainFor('ada@yahoo.com')).toBe('');
+  });
+});
 
 describe('toDiscoveredContact', () => {
   it('lowercases the email, defaults dates to now and counts to one', () => {
@@ -75,6 +102,21 @@ describe('toDiscoveredContact', () => {
     expect(d.company).toEqual({
       company_name: 'Example AG',
       domain: 'example.com',
+      confidence: 0.5,
+    });
+  });
+
+  it('keeps the stated company but not a freemail domain', () => {
+    const d = toDiscoveredContact({
+      email: 'ada@gmail.com',
+      company_name: 'Example AG',
+    });
+    // The in-app scan drops company extraction entirely for public providers;
+    // approval builds the Company from { name, domain }, so a 'gmail.com'
+    // domain would enter the graph looking corporate.
+    expect(d.company).toEqual({
+      company_name: 'Example AG',
+      domain: '',
       confidence: 0.5,
     });
   });
@@ -111,14 +153,25 @@ describe('propose-contact tool', () => {
     load_pipeline = vi.fn().mockResolvedValue(mock_pipeline);
     mock_services = {
       searchService: {
-        search: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        // Nobody owns the address unless a test says otherwise.
+        findByEmail: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
+      relationshipService: {
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      },
+      entityService: {
+        getEntity: vi.fn().mockResolvedValue({ success: false, data: null }),
       },
       aiSuggestionRepository: {
-        findWithOptions: vi
-          .fn()
-          .mockResolvedValue([
-            { id: 'sug-1', payload: { email: 'ada@example.com' } },
-          ]),
+        // The suggestion exists only once the pipeline has created it: the
+        // dedup pre-check (before) finds nothing, the id echo (after) finds
+        // the new row. Keyed on that ordering rather than on the query's
+        // shape, so a test that changes the query still discriminates.
+        findWithOptions: vi.fn(async () =>
+          mock_pipeline.processDiscoveredContacts.mock.calls.length > 0
+            ? [{ id: 'sug-1', payload: { email: 'ada@example.com' } }]
+            : []
+        ),
       },
     };
   });
@@ -160,6 +213,13 @@ describe('propose-contact tool', () => {
       mock_services.aiSuggestionRepository,
       AGENT_PROPOSAL_SOURCE
     );
+    expect(body.status).toBe('proposed');
+    expect(body.suggestion_id).toBe('sug-1');
+  });
+
+  it('looks up the freshly created suggestion newest-first, not by confidence', async () => {
+    await propose({ email: 'ada@example.com' });
+
     expect(
       mock_services.aiSuggestionRepository.findWithOptions
     ).toHaveBeenCalledWith(
@@ -167,10 +227,11 @@ describe('propose-contact tool', () => {
         status: 'pending',
         suggestionType: 'contact',
         sourceContext: AGENT_PROPOSAL_SOURCE,
+        orderBy: 'created_at',
+        orderDirection: 'DESC',
+        limit: 50,
       })
     );
-    expect(body.status).toBe('proposed');
-    expect(body.suggestion_id).toBe('sug-1');
   });
 
   it('loads the pipeline once and reuses it across calls', async () => {
@@ -185,10 +246,53 @@ describe('propose-contact tool', () => {
     expect(load_pipeline).toHaveBeenCalledTimes(1);
   });
 
-  it('returns already_contact when the email is on an existing contact', async () => {
-    mock_services.searchService.search.mockResolvedValue(
-      contactHit('c-1', 'ADA@example.com')
+  it('retries the pipeline load after a transient failure', async () => {
+    // A cached rejection would leave the tool permanently dead for the life of
+    // the server process.
+    load_pipeline = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('electron-log unavailable'))
+      .mockResolvedValue(mock_pipeline);
+    const { handler } = captureTool(
+      registerProposeContact,
+      mock_services,
+      allow_gate,
+      load_pipeline
     );
+
+    const first = await handler({ email: 'ada@example.com' });
+    expect(first.isError).toBe(true);
+    expect(first.content[0].text).toContain('electron-log unavailable');
+
+    const second = await handler({ email: 'ada@example.com' });
+    expect(second).not.toHaveProperty('isError');
+    expect(JSON.parse(second.content[0].text).status).toBe('proposed');
+    expect(load_pipeline).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns already_contact for a suggestion-derived contact (singular properties.email)', async () => {
+    // The shape a contact has after the user approves one of THIS tool's own
+    // proposals: ContactSuggestionPipeline writes payload.email, and approval
+    // passes that payload straight into createEntity. No emails[] array.
+    ownsEmail(mock_services, 'c-approved', {
+      email: 'ada@example.com',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+    });
+
+    const { body } = await propose({ email: 'ada@example.com' });
+
+    expect(body.status).toBe('already_contact');
+    expect(body.contact.id).toBe('c-approved');
+    expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+  });
+
+  it('returns already_contact for an add-contact contact (plural properties.emails)', async () => {
+    ownsEmail(mock_services, 'c-1', {
+      emails: [{ address: 'ADA@example.com' }],
+      first_name: 'Ada',
+    });
+
     const { body } = await propose({ email: 'ada@example.com' });
 
     expect(body.status).toBe('already_contact');
@@ -197,13 +301,56 @@ describe('propose-contact tool', () => {
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
   });
 
-  it('does not treat a search hit on a different address as existing', async () => {
-    mock_services.searchService.search.mockResolvedValue(
-      contactHit('c-2', 'other@example.com')
-    );
+  it('still reports already_contact when the owning contact cannot be hydrated', async () => {
+    ownsEmail(mock_services, 'c-2', {});
+    mock_services.entityService.getEntity.mockResolvedValue({
+      success: false,
+      data: null,
+    });
+
     const { body } = await propose({ email: 'ada@example.com' });
 
+    expect(body.status).toBe('already_contact');
+    expect(body.contact.id).toBe('c-2');
+    expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+  });
+
+  it('proposes when no contact owns the address', async () => {
+    const { body } = await propose({ email: 'ada@example.com' });
+
+    expect(mock_services.searchService.findByEmail).toHaveBeenCalledWith(
+      'ada@example.com'
+    );
     expect(body.status).toBe('proposed');
+  });
+
+  it('does not re-propose an address the in-app Gmail scan already queued', async () => {
+    // The pipeline's own pending dedup is scoped to sourceContext, so a
+    // gmail_scan card would not stop an mcp-agent proposal without this check.
+    mock_services.aiSuggestionRepository.findWithOptions.mockImplementation(
+      async (opts: any) =>
+        opts.sourceContext
+          ? []
+          : [{ id: 'sug-gmail', payload: { email: 'ada@example.com' } }]
+    );
+
+    const { body } = await propose({ email: 'ada@example.com' });
+
+    expect(body.status).toBe('already_pending_or_dismissed');
+    expect(body.suggestion_id).toBe('sug-gmail');
+    expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
+    expect(
+      mock_services.aiSuggestionRepository.findWithOptions
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'pending',
+        suggestionType: 'contact',
+        limit: 10000,
+      })
+    );
+    const dedupCall =
+      mock_services.aiSuggestionRepository.findWithOptions.mock.calls[0][0];
+    expect(dedupCall.sourceContext).toBeUndefined();
   });
 
   it('reports already_pending_or_dismissed when the pipeline dedups it', async () => {
@@ -213,9 +360,6 @@ describe('propose-contact tool', () => {
     const { body } = await propose({ email: 'ada@example.com' });
 
     expect(body.status).toBe('already_pending_or_dismissed');
-    expect(
-      mock_services.aiSuggestionRepository.findWithOptions
-    ).not.toHaveBeenCalled();
   });
 
   it('reports filtered_as_noise when the classifier rejects it', async () => {
@@ -225,15 +369,20 @@ describe('propose-contact tool', () => {
     const { body } = await propose({ email: 'noreply@example.com' });
 
     expect(body.status).toBe('filtered_as_noise');
+    expect(body.message).toContain('automated or bulk sender');
   });
 
-  it('reports not_proposed when nothing was created for another reason', async () => {
+  it('reports a failed write as not_proposed, never as noise', async () => {
+    // Every counter at zero = the suggestion write itself failed. Telling the
+    // agent "newsletter" here makes it drop a real person without comment.
     mock_pipeline.processDiscoveredContacts.mockResolvedValue(
       pipelineResult({})
     );
     const { body } = await propose({ email: 'ada@example.com' });
 
     expect(body.status).toBe('not_proposed');
+    expect(body.message).toContain('could not be created');
+    expect(body.message).not.toContain('bulk sender (noreply');
   });
 
   it('still reports proposed when the id lookup fails', async () => {
@@ -257,8 +406,10 @@ describe('propose-contact tool', () => {
     expect(result.content[0].text).toContain('No discovered contacts');
   });
 
-  it('tolerates a failed search and proceeds to propose', async () => {
-    mock_services.searchService.search.mockResolvedValue({ success: false });
+  it('tolerates a failed email lookup and proceeds to propose', async () => {
+    mock_services.searchService.findByEmail.mockResolvedValue({
+      success: false,
+    });
     const { body } = await propose({ email: 'ada@example.com' });
 
     expect(body.status).toBe('proposed');
@@ -268,12 +419,15 @@ describe('propose-contact tool', () => {
     const { result } = await propose({ email: 'ada@example.com' }, deny_gate);
 
     expect(result.isError).toBe(true);
-    expect(mock_services.searchService.search).not.toHaveBeenCalled();
+    expect(mock_services.searchService.findByEmail).not.toHaveBeenCalled();
+    expect(
+      mock_services.aiSuggestionRepository.findWithOptions
+    ).not.toHaveBeenCalled();
     expect(mock_pipeline.processDiscoveredContacts).not.toHaveBeenCalled();
   });
 
   it('returns error on exception', async () => {
-    mock_services.searchService.search.mockRejectedValue(
+    mock_services.searchService.findByEmail.mockRejectedValue(
       new Error('Connection lost')
     );
     const { result } = await propose({ email: 'ada@example.com' });

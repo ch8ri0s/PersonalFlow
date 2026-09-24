@@ -46,6 +46,58 @@ export interface ManualEditSourceRecordRepos {
   } | null;
 }
 
+/**
+ * Keys that must never enter the `manual` payload.
+ *
+ * These are not independently stored fields — ContactHydrationService
+ * recomputes them from relations on every projection, and
+ * EntityProjectionService.applySurvivorship runs *after* hydration. Recording
+ * one here lets a stale value win the overlay forever: edit a contact
+ * (capturing `company: 'Acme'`), later change employer via
+ * `contact:changeCompany` — which only rewrites the works_at relation, never
+ * properties or the source record — and every read then renders
+ * `company: 'Acme'` beside a company_id pointing at the new company.
+ *
+ * `emails`/`phones`/`tags` are additionally MULTI_FIELDS, whose survivorship
+ * strategy maps runners-up into an array, so a manual `tags: ['vip']` would
+ * project as `[['vip']]`.
+ */
+export const HYDRATION_OWNED_FIELDS: readonly string[] = [
+  'company',
+  'company_id',
+  'current_position',
+  'emails',
+  'phones',
+  'meeting_ids',
+  'tags',
+];
+
+/**
+ * Drop hydration/relation-owned keys from an incoming patch. Strips the patch
+ * only — keys already stored in an earlier payload are left untouched, so this
+ * never retroactively rewrites history.
+ */
+export function stripHydrationOwnedFields(
+  patch: unknown
+): Record<string, unknown> {
+  if (!patch || typeof patch !== 'object') return {};
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch as Record<string, unknown>)) {
+    if (!HYDRATION_OWNED_FIELDS.includes(key)) result[key] = value;
+  }
+  return result;
+}
+
+/**
+ * A stored payload is readable when it is absent (no prior write) or a plain
+ * object. `ContactSourceRecordRepository` parses the column with
+ * `safeJsonParse`, which returns `null` for malformed JSON — that case must
+ * abort the write rather than merge onto `{}`.
+ */
+function isReadablePayload(payload: unknown): boolean {
+  return payload === undefined || (!!payload && typeof payload === 'object');
+}
+
 /** Shallow-merge a manual-edit patch onto the existing manual payload. */
 export function mergeManualEditPayload(
   existingPayload: unknown,
@@ -76,16 +128,39 @@ export function writeManualEditSourceRecord(
   const repo = repos.contactSourceRecordRepository;
   if (!repo) return null;
 
+  // Relation-derived keys must never be recorded, and an empty effective patch
+  // must not touch the row at all: re-upserting bumps observed_at, which
+  // re-stamps set_at on every manual-owned provenance row for edits that
+  // changed no contact field (an email- or phone-only update), and for a
+  // contact with no source records it would create a junk `{}` row that
+  // permanently defeats the zero-record short-circuit in SurvivorshipService.
+  const effectivePatch = stripHydrationOwnedFields(patch);
+  if (Object.keys(effectivePatch).length === 0) return null;
+
   let mergedPayload: Record<string, unknown>;
   try {
     const existing = repo.getByConnectorRemoteId('manual', entityId);
-    mergedPayload = mergeManualEditPayload(existing?.payload, patch);
+    // "No prior record" is legitimately empty and merges fine. "A prior record
+    // exists but its payload is unreadable" must not: merging onto `{}` would
+    // silently destroy every previously accumulated manual field, which is the
+    // opposite of this tap's accumulate-never-replace contract.
+    if (existing && !isReadablePayload(existing.payload)) {
+      logger.error(`${logContext}: manual source record payload unreadable`, {
+        entityId,
+      });
+      return null;
+    }
+    mergedPayload = mergeManualEditPayload(existing?.payload, effectivePatch);
     repo.upsert(
       buildManualSourceRecordInput(entityId, mergedPayload, Date.now()),
       'manual'
     );
   } catch (error) {
-    logger.warn(`${logContext}: source record write failed`, {
+    // Not a warn: nothing reachable here is an expected condition. The
+    // connector is hardcoded 'manual' on both sides and remoteId === entityId,
+    // so the repository's guard errors are unreachable — only genuine DB
+    // faults throw, and they silently revert the user's edit on next render.
+    logger.error(`${logContext}: source record write failed`, {
       entityId,
       error: (error as Error).message,
     });

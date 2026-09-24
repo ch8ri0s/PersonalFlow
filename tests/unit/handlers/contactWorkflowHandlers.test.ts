@@ -231,6 +231,112 @@ describe('Contact Workflow IPC Handlers', () => {
         });
       });
 
+      // Proven missing: swapping params.contact_id for a literal left every
+      // test passing. A record under the wrong key looks fine until the next
+      // Apple sync, then silently loses the edit.
+      it('keys the manual source record to the edited contact', async () => {
+        const upsert = vi.fn();
+        const getByConnectorRemoteId = vi.fn().mockReturnValue(null);
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId,
+          upsert,
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { contact: {} } });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        await registeredHandlers.get('kg:workflow:updateContact').handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(getByConnectorRemoteId).toHaveBeenCalledWith(
+          'manual',
+          'contact-123'
+        );
+        expect(upsert.mock.calls[0][0]).toMatchObject({
+          entityId: 'contact-123',
+          remoteId: 'contact-123',
+        });
+      });
+
+      // post-Zod contact_data defaults to {}, so both shapes reach the handler
+      // in practice. Neither may re-stamp the manual row.
+      it.each([
+        ['an absent contact_data', undefined],
+        ['an empty contact_data', {}],
+      ])(
+        'writes no manual source record for an email-only update with %s',
+        async (_label, contactData) => {
+          const upsert = vi.fn();
+          const getByConnectorRemoteId = vi.fn().mockReturnValue({
+            payload: { first_name: 'Jane' },
+          });
+          (
+            mockServices as { contactSourceRecordRepository?: unknown }
+          ).contactSourceRecordRepository = {
+            getByConnectorRemoteId,
+            upsert,
+            getByEntity: vi.fn().mockReturnValue([]),
+          };
+          mockServices.kgContactWorkflowService!.updateContact = vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { contact: {} } });
+
+          ({ factory, registeredHandlers } = makeMockFactory());
+          registerContactWorkflowHandlers(factory, mockServices);
+
+          const result = await registeredHandlers
+            .get('kg:workflow:updateContact')
+            .handler({
+              contact_id: 'contact-123',
+              ...(contactData === undefined
+                ? {}
+                : { contact_data: contactData }),
+              add_emails: [{ address: 'jane@example.com', is_primary: true }],
+            });
+
+          expect(result.success).toBe(true);
+          expect(upsert).not.toHaveBeenCalled();
+          expect(getByConnectorRemoteId).not.toHaveBeenCalled();
+        }
+      );
+
+      // The entity write already committed inside the workflow transaction, so
+      // reporting failure would make the user retry an already-persisted write.
+      it('still reports success when the source record write throws', async () => {
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn().mockReturnValue(null),
+          upsert: vi.fn(() => {
+            throw new Error('database is locked');
+          }),
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { contact: {} } });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const result = await registeredHandlers
+          .get('kg:workflow:updateContact')
+          .handler({
+            contact_id: 'contact-123',
+            contact_data: { first_name: 'Jane' },
+          });
+
+        expect(result.success).toBe(true);
+      });
+
       it('does not write a manual source record when the update fails', async () => {
         const upsert = vi.fn();
         (

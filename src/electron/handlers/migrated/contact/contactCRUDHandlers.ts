@@ -130,7 +130,12 @@ export function registerContactCRUDHandlers(
         // Same tap as kg:entity:update: a user edit must land in the
         // `manual` survivorship tier so Apple/LinkedIn/Gmail payloads
         // cannot overlay the saved value on projected reads.
-        if (sanitizedContactData) {
+        // Non-empty check, not truthiness: workflowUpdateContactSchema declares
+        // `contact_data: z.record(...).optional().default({})` and the factory
+        // hands the handler the Zod *output*, so params.contact_data is always
+        // at least `{}` — and `{}` is truthy. A bare truthiness guard here is
+        // dead, firing the tap on email-/phone-only edits.
+        if (Object.keys(sanitizedContactData ?? {}).length > 0) {
           writeManualEditSourceRecord(
             services,
             params.contact_id,

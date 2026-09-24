@@ -32,11 +32,8 @@ import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
-import {
-  buildFieldUpdateData,
-  overlayFieldSelections,
-} from './merge/mergeFieldSelectionProperties';
 import { reassignDuplicateSourceRecords } from './merge/reassignSourceRecords';
+import { performFieldSelectionsMerge } from './merge/mergeWithFieldSelectionsOperation';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -525,99 +522,22 @@ export class EntityMergeService extends BaseService {
   ): Promise<ServiceResult<MergeWithFieldSelectionsResponse>> {
     const result = await safeExecute(
       async () => {
-        return await this.transactionManager.withTransaction(async (_tx) => {
-          const {
-            representative_entity_id,
-            duplicate_entity_ids,
-            field_selections,
-          } = request;
-
-          const { primary: representative, duplicates } =
-            await this.validationService.fetchAndValidateEntities(
-              representative_entity_id,
-              duplicate_entity_ids
-            );
-
-          const mergeHistoryId = randomUUID();
-
-          // History stores explicit picks; the entity also gets filled
-          // duplicate-only scalars the N-way UI cannot select.
-          const fieldUpdateData = buildFieldUpdateData(field_selections);
-          const updateData = overlayFieldSelections(
-            this.operationsService.mergeProperties(
-              representative,
-              duplicates,
-              'properties'
-            ),
-            fieldUpdateData
-          );
-
-          // Create merge history record FIRST so the FK target
-          // (merge_history.id) exists before snapshot rows reference it.
-          // SQLite enforces FK on INSERT, so creating snapshots first
-          // would silently fail and break undo.
-          await this.historyService.createMergeHistoryRecord({
-            mergeHistoryId,
-            primary: representative,
-            primary_entity_id: representative_entity_id,
-            duplicate_entity_ids,
-            custom_properties: fieldUpdateData,
-            merge_relations: true,
-            merge_strategy: 'manual',
-          });
-
-          await this.snapshotService.createMergeSnapshots(
-            representative,
-            duplicates,
-            mergeHistoryId
-          );
-
-          const updateResult = await this.entityService.updateEntity({
-            id: representative_entity_id,
-            data: updateData,
-          });
-          if (!updateResult.data) {
-            throw new DatabaseError('Failed to update representative entity', {
-              representative_entity_id,
-            });
-          }
-
-          persistMergedSurvivorship({
-            db: this.db as IDatabaseAccess,
-            fieldProvenanceRepo: this.fieldProvenanceRepo,
-            entityId: representative_entity_id,
-            originalProperties: representative.properties ?? {},
-            mergedProperties: updateResult.data.properties ?? updateData,
-            entities: [representative, ...duplicates],
-          });
-
-          const relationResult =
-            await this.operationsService.mergeRelationsSelectively(
-              representative_entity_id,
-              duplicate_entity_ids,
-              field_selections.selected_email_ids,
-              field_selections.selected_phone_ids,
-              field_selections.selected_meeting_ids ?? []
-            );
-          const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const { deleted } = await this.deleteDuplicateEntities(
-            duplicates,
-            representative_entity_id
-          );
-
-          logger.info('Merge with field selections completed', {
-            representative_entity_id,
-            deletedEntityCount: deleted.length,
-            mergeHistoryId,
-          });
-          return {
-            success: true,
-            merged_entity_id: representative_entity_id,
-            merge_history_id: mergeHistoryId,
-            deleted_entity_count: deleted.length,
-            deleted_relation_count: deletedRelationCount,
-          };
-        });
+        return await this.transactionManager.withTransaction(async (_tx) =>
+          performFieldSelectionsMerge(
+            {
+              db: this.db as IDatabaseAccess,
+              entityService: this.entityService,
+              fieldProvenanceRepo: this.fieldProvenanceRepo,
+              validationService: this.validationService,
+              snapshotService: this.snapshotService,
+              historyService: this.historyService,
+              operationsService: this.operationsService,
+              deleteDuplicateEntities: (duplicates, primaryId) =>
+                this.deleteDuplicateEntities(duplicates, primaryId),
+            },
+            request
+          )
+        );
       },
       { service: this.serviceName, operation: 'mergeWithFieldSelections' }
     );

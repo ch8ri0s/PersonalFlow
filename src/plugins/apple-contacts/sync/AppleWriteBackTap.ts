@@ -147,6 +147,13 @@ function normalizeFieldValue(value: unknown): string | null {
   return null;
 }
 
+/** An apple source record that actually carries a remote id, so it can be
+ * written or tombstoned. `listAppleRecords` narrows to this AT THE FILTER, so
+ * neither loop below needs an `as string` cast (unverifiable — a later filter
+ * change would silently feed `null` to the store) nor a defensive re-check
+ * that can never fire. */
+type LinkedAppleRecord = ContactSourceRecord & { remoteId: string };
+
 export class AppleWriteBackTap {
   constructor(private readonly deps: AppleWriteBackTapDeps) {}
 
@@ -193,10 +200,35 @@ export class AppleWriteBackTap {
       includeTombstoned: false,
     });
     if (records.length === 0) return;
+
+    // Each ident is isolated: a store rejection on one must NOT abort the
+    // rest, or a delete leaves some cards tombstoned and others live — the
+    // exact split-state this method exists to prevent, just reached through
+    // the error path. Idents that DID land still need the engine run.
+    const failed: string[] = [];
+    let tombstonedAny = false;
     for (const record of records) {
-      await this.deps.localStore.tombstone(record.remoteId as string);
+      try {
+        await this.deps.localStore.tombstone(record.remoteId);
+        tombstonedAny = true;
+      } catch (error) {
+        failed.push(record.remoteId);
+        logger.error(
+          'AppleWriteBackTap: tombstone failed — apple ident left live',
+          {
+            entityId,
+            ident: record.remoteId,
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
+      }
     }
-    this.deps.triggerSync();
+    if (tombstonedAny) this.deps.triggerSync();
+    if (failed.length > 0) {
+      throw new Error(
+        `AppleWriteBackTap: ${failed.length} of ${records.length} apple ident(s) not tombstoned: ${failed.join(', ')}`
+      );
+    }
   }
 
   /** created/updated: project mapped fields onto every stored Apple payload.
@@ -214,25 +246,45 @@ export class AppleWriteBackTap {
       ? await this.fetchHydratedMethods(change.entity)
       : null;
 
+    // Same isolation as the tombstone loop: one rejecting ident must not
+    // strand the revives that already landed without an engine trigger, nor
+    // skip the idents behind it (a leftover tombstone = a pending
+    // DELETE_REMOTE on a card the user just restored).
+    const failed: string[] = [];
     let wrote = false;
     for (const record of records) {
-      if (await this.writeProjectedOrRevived(change, record, hydrated)) {
-        wrote = true;
+      try {
+        if (await this.writeProjectedOrRevived(change, record, hydrated)) {
+          wrote = true;
+        }
+      } catch (error) {
+        failed.push(record.remoteId);
+        logger.error(
+          'AppleWriteBackTap: write failed — apple ident not projected/revived',
+          {
+            entityId: change.entityId,
+            ident: record.remoteId,
+            error: error instanceof Error ? error.message : String(error),
+          }
+        );
       }
     }
     if (wrote) this.deps.triggerSync();
+    if (failed.length > 0) {
+      throw new Error(
+        `AppleWriteBackTap: ${failed.length} of ${records.length} apple ident(s) not written: ${failed.join(', ')}`
+      );
+    }
   }
 
   /** Project or revive a single apple ident. Returns true when a local-store
    * write happened so the caller can trigger the engine once for the batch. */
   private async writeProjectedOrRevived(
     change: PluginEntityChange,
-    record: ContactSourceRecord,
+    record: LinkedAppleRecord,
     hydrated: TapHydratedMethods | null
   ): Promise<boolean> {
     const remoteId = record.remoteId;
-    if (!remoteId) return false;
-
     const tombstoned = isAppleSourceRecordTombstoned(record);
     const props = change.entity?.properties;
 
@@ -329,10 +381,13 @@ export class AppleWriteBackTap {
   private listAppleRecords(
     entityId: string,
     options: { includeTombstoned: boolean }
-  ): ContactSourceRecord[] {
+  ): LinkedAppleRecord[] {
     const appleRows = this.deps.sourceRecordRepo
       .getByEntity(entityId)
-      .filter((r) => r.connector === APPLE_SOURCE_CONNECTOR && r.remoteId);
+      .filter(
+        (r): r is LinkedAppleRecord =>
+          r.connector === APPLE_SOURCE_CONNECTOR && Boolean(r.remoteId)
+      );
     if (options.includeTombstoned) return appleRows;
     return appleRows.filter((r) => !isAppleSourceRecordTombstoned(r));
   }

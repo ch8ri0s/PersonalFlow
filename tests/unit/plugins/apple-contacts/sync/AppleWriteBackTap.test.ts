@@ -108,6 +108,23 @@ function hydrationReturning(
   } as unknown as AppleWriteBackTapHydration;
 }
 
+/** Every `localStore.write` keyed by the ident it targeted. `getByEntity` has
+ * no `ORDER BY`, so multi-ident assertions must bind a payload to its own
+ * ident rather than to a call index — otherwise the test pins a row order
+ * production does not guarantee. */
+function writtenPayloadsByIdent(localStore: {
+  write: ReturnType<typeof vi.fn>;
+}): Map<string, RawRecord> {
+  return new Map(
+    localStore.write.mock.calls.map(
+      (call: [{ ident: string; payload: RawRecord }]) => [
+        call[0].ident,
+        call[0].payload,
+      ]
+    )
+  );
+}
+
 /** Fake hydration port that reports failure (port wired but hydration failed). */
 function hydrationFailing(): AppleWriteBackTapHydration {
   return {
@@ -286,12 +303,16 @@ describe('AppleWriteBackTap.handleChange', () => {
       })
     );
 
-    const writtenIdents = localStore.write.mock.calls.map(
-      (call) => call[0].ident
+    // `getByEntity` has no ORDER BY, so bind each payload to its OWN ident
+    // rather than to a call index — the assertion must not encode a row
+    // order the repository does not guarantee.
+    const writesByIdent = writtenPayloadsByIdent(localStore);
+    expect([...writesByIdent.keys()]).toEqual(
+      expect.arrayContaining(['apple-ident-1', 'apple-ident-2'])
     );
-    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
-    expect(localStore.write.mock.calls[0][0].payload.first_name).toBe('Anna');
-    expect(localStore.write.mock.calls[1][0].payload.first_name).toBe('Anna');
+    expect(writesByIdent.size).toBe(2);
+    expect(writesByIdent.get('apple-ident-1')?.first_name).toBe('Anna');
+    expect(writesByIdent.get('apple-ident-2')?.first_name).toBe('Anna');
     expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 
@@ -339,10 +360,11 @@ describe('AppleWriteBackTap.handleChange', () => {
 
     await tap.handleChange(change({}));
 
-    const writtenIdents = localStore.write.mock.calls.map(
-      (call) => call[0].ident
+    const writtenIdents = [...writtenPayloadsByIdent(localStore).keys()];
+    expect(writtenIdents).toEqual(
+      expect.arrayContaining(['apple-ident-1', 'apple-ident-2'])
     );
-    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
+    expect(writtenIdents).toHaveLength(2);
     expect(localStore.tombstone).not.toHaveBeenCalled();
     expect(triggerSync).toHaveBeenCalledTimes(1);
   });
@@ -378,6 +400,55 @@ describe('AppleWriteBackTap.handleChange', () => {
       ident: 'apple-ident-2',
       payload: expect.objectContaining({ ident: 'apple-ident-2' }),
     });
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('still tombstones and syncs the remaining idents when one tombstone rejects', async () => {
+    const second = appleRecord({ id: 'sr-2', remoteId: 'apple-ident-2' });
+    const { tap, localStore, triggerSync } = makeDeps([appleRecord(), second]);
+    localStore.tombstone
+      .mockRejectedValueOnce(new Error('db locked'))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(
+      tap.handleChange(change({ operation: 'deleted', entity: undefined }))
+    ).rejects.toThrow(/1 of 2 apple ident\(s\) not tombstoned/);
+
+    // The rejection must not abort the loop — a half-tombstoned survivor is
+    // the split-state the multi-ident fix exists to prevent.
+    expect(localStore.tombstone).toHaveBeenCalledTimes(2);
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-1');
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-2');
+    // The ident that DID land still needs the engine run.
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('still revives and syncs the remaining idents when one write rejects', async () => {
+    const tombstoneProvenance = {
+      source: 'apple',
+      method: 'sync-engine-tombstone',
+      deleted: true,
+    };
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: { ident: 'apple-ident-2', first_name: 'Ann', last_name: 'Lee' },
+      provenance: tombstoneProvenance,
+    });
+    const { tap, localStore, triggerSync } = makeDeps([
+      appleRecord({ provenance: tombstoneProvenance }),
+      second,
+    ]);
+    localStore.write
+      .mockRejectedValueOnce(new Error('db locked'))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(tap.handleChange(change({}))).rejects.toThrow(
+      /1 of 2 apple ident\(s\) not written/
+    );
+
+    expect(localStore.write).toHaveBeenCalledTimes(2);
+    // The revive that succeeded must not be stranded without an engine run.
     expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 

@@ -36,7 +36,7 @@ import {
   buildFieldUpdateData,
   overlayFieldSelections,
 } from './merge/mergeFieldSelectionProperties';
-import { reassignDuplicateSourceRecords } from './merge/reassignSourceRecords';
+import { deleteDuplicateEntities } from './merge/deleteDuplicateEntities';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
@@ -126,36 +126,6 @@ export class EntityMergeService extends BaseService {
     }
 
     return transferred_relations;
-  }
-
-  /**
-   * Delete duplicate entities after merge
-   */
-  private async deleteDuplicateEntities(
-    duplicates: Entity[],
-    primaryId: string
-  ): Promise<{ deleted: string[]; warnings: string[] }> {
-    const deleted: string[] = [];
-    const warnings: string[] = [];
-
-    for (const duplicate of duplicates) {
-      reassignDuplicateSourceRecords(
-        this.db as IDatabaseAccess,
-        duplicate.id,
-        primaryId
-      );
-      const deleteResult = await this.entityService.deleteEntity(duplicate.id);
-      // Throw so the merge rolls back instead of committing a live "duplicate"
-      if (!deleteResult.success) {
-        throw new DatabaseError(
-          `Failed to delete duplicate ${duplicate.id} during merge`,
-          { duplicateEntityId: duplicate.id, error: deleteResult.error }
-        );
-      }
-      deleted.push(duplicate.id);
-    }
-
-    return { deleted, warnings };
   }
 
   /**
@@ -264,7 +234,9 @@ export class EntityMergeService extends BaseService {
           }
 
           // Soft delete duplicate entities
-          const deleteResults = await this.deleteDuplicateEntities(
+          const deleteResults = await deleteDuplicateEntities(
+            this.entityService,
+            this.db as IDatabaseAccess,
             duplicates,
             primary_entity_id
           );
@@ -600,7 +572,9 @@ export class EntityMergeService extends BaseService {
               field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const { deleted } = await this.deleteDuplicateEntities(
+          const { deleted } = await deleteDuplicateEntities(
+            this.entityService,
+            this.db as IDatabaseAccess,
             duplicates,
             representative_entity_id
           );

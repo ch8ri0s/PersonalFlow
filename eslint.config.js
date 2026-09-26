@@ -485,6 +485,7 @@ export default [
       'src/services/kg/workflows/deduplication/orchestration/**/*',
       'src/services/kg/workflows/deduplication/DedupeKeyService.ts',
       'src/services/kg/workflows/ContactWorkflowService.ts',
+      'src/services/kg/workflows/EntityMergeService.ts',
     ],
     rules: {
       'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],

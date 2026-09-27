@@ -28,6 +28,7 @@ import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeS
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
@@ -78,6 +79,32 @@ function initializeSchema(db: Database.Database): void {
       entity_data TEXT NOT NULL, -- JSON
       relations_data TEXT, -- JSON
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Create entity_field_provenance table (see
+  // src/database/migrations/20260514000000-create-entity-field-provenance.ts)
+  // — required by EntityMergeService's post-merge survivorship persistence.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    );
+  `);
+
+  // Create contact_field_pins table (see
+  // src/database/migrations/20260710000000-add-contact-field-pins.ts)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      value      TEXT,
+      pinned_at  INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
     );
   `);
 }
@@ -224,6 +251,7 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
+    const fieldProvenanceRepo = new FieldProvenanceRepository(dbService);
     const deduplicationService = new DeduplicationService(dbService);
     await deduplicationService.initialize();
 
@@ -234,6 +262,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
 

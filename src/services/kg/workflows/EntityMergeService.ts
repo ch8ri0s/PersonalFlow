@@ -134,9 +134,8 @@ export class EntityMergeService extends BaseService {
   private async deleteDuplicateEntities(
     duplicates: Entity[],
     primaryId: string
-  ): Promise<{ deleted: string[]; warnings: string[] }> {
+  ): Promise<string[]> {
     const deleted: string[] = [];
-    const warnings: string[] = [];
 
     for (const duplicate of duplicates) {
       reassignDuplicateSourceRecords(
@@ -155,7 +154,7 @@ export class EntityMergeService extends BaseService {
       deleted.push(duplicate.id);
     }
 
-    return { deleted, warnings };
+    return deleted;
   }
 
   /**
@@ -264,12 +263,10 @@ export class EntityMergeService extends BaseService {
           }
 
           // Soft delete duplicate entities
-          const deleteResults = await this.deleteDuplicateEntities(
+          result.deleted_entities = await this.deleteDuplicateEntities(
             duplicates,
             primary_entity_id
           );
-          result.deleted_entities = deleteResults.deleted;
-          result.warnings.push(...deleteResults.warnings);
 
           // Propagate merge_history_id and warnings from the record created
           // earlier (before snapshots, see comment above).
@@ -600,7 +597,7 @@ export class EntityMergeService extends BaseService {
               field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const { deleted } = await this.deleteDuplicateEntities(
+          const deleted = await this.deleteDuplicateEntities(
             duplicates,
             representative_entity_id
           );

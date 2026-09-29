@@ -28,6 +28,8 @@ import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeS
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
@@ -50,6 +52,17 @@ interface TestContext {
  * Initialize test database schema with required tables
  */
 function initializeSchema(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id TEXT NOT NULL, field TEXT NOT NULL, source TEXT NOT NULL,
+      confidence REAL NOT NULL, set_at INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    );
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id TEXT NOT NULL, field TEXT NOT NULL, value TEXT,
+      pinned_at INTEGER NOT NULL, PRIMARY KEY (entity_id, field)
+    );
+  `);
   // Create merge_history table
   db.exec(`
     CREATE TABLE IF NOT EXISTS merge_history (
@@ -224,6 +237,9 @@ describe('Merge Field Selection Integration', () => {
     const transactionManager = new TransactionManager(dbService);
     const mergeHistoryRepo = new MergeHistoryRepository(dbService);
     const snapshotRepo = new ContactSnapshotRepository(dbService);
+    const fieldProvenanceRepo = new FieldProvenanceRepository(
+      rawDb as unknown as IDatabaseAccess
+    );
     const deduplicationService = new DeduplicationService(dbService);
     await deduplicationService.initialize();
 
@@ -234,6 +250,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
 

@@ -184,5 +184,62 @@ describe('EntityProjectionService — Story 52.5 Phase B read overlay', () => {
       expect(result.firstName).toBe('John');
       expect(result.lastName).toBe('Smith');
     });
+
+    it('without a pin, a newer reassigned Apple payload hides the merge-kept company', async () => {
+      const entity = makeContact({
+        id: 'c1',
+        properties: { first_name: 'Jon', last_name: 'Smith', company: 'Acme' },
+      });
+      const records = [
+        sourceRecord({
+          connector: 'apple',
+          payload: { first_name: 'Jon', last_name: 'Smith', company: 'Acme' },
+          observedAt: 1000,
+        }),
+        sourceRecord({
+          connector: 'apple',
+          remoteId: 'apple-loser',
+          payload: {
+            first_name: 'John',
+            last_name: 'Smith',
+            company: 'Globex',
+          },
+          observedAt: 2000,
+        }),
+      ];
+      const unpinned = new EntityProjectionService(makeDb(), null, {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: repoWithRecords(records),
+        fieldPinRepo: { getByEntity: () => [] as FieldPin[] } as any,
+      });
+      const hidden = await unpinned.projectContact(entity);
+      expect(hidden.company).toBe('Globex');
+      expect(hidden.firstName).toBe('John');
+
+      const pinned = new EntityProjectionService(makeDb(), null, {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: repoWithRecords(records),
+        fieldPinRepo: {
+          getByEntity: () =>
+            [
+              {
+                entityId: 'c1',
+                field: 'company',
+                value: 'Acme',
+                pinnedAt: 3000,
+              },
+              {
+                entityId: 'c1',
+                field: 'first_name',
+                value: 'Jon',
+                pinnedAt: 3000,
+              },
+            ] as FieldPin[],
+        } as any,
+      });
+      const kept = await pinned.projectContact(entity);
+      expect(kept.company).toBe('Acme');
+      expect(kept.firstName).toBe('Jon');
+    });
   });
 });

@@ -252,7 +252,7 @@ describe('EntityMergeService', () => {
         if (String(sql).includes('UPDATE contact_source_records')) {
           callOrder.push('reassign');
         }
-        return { run };
+        return { run, all: () => [], get: () => undefined };
       });
       mockEntityService.deleteEntity.mockImplementation(async () => {
         callOrder.push('delete');

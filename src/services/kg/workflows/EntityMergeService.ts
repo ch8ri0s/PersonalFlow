@@ -23,7 +23,10 @@ import {
   tapMergeEntities,
   tapMergeWithFieldSelections,
 } from './merge/mergeAggregationRuleTap';
-import { persistMergedSurvivorship } from './merge/mergeSurvivorshipTap';
+import {
+  persistMergedSurvivorship,
+  pinReassignedSourceConflicts,
+} from './merge/mergeSurvivorshipTap';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -267,6 +270,11 @@ export class EntityMergeService extends BaseService {
           const deleteResults = await this.deleteDuplicateEntities(
             duplicates,
             primary_entity_id
+          );
+          pinReassignedSourceConflicts(
+            this.db as IDatabaseAccess,
+            primary_entity_id,
+            updateResult.data.properties ?? mergedProperties
           );
           result.deleted_entities = deleteResults.deleted;
           result.warnings.push(...deleteResults.warnings);
@@ -603,6 +611,11 @@ export class EntityMergeService extends BaseService {
           const { deleted } = await this.deleteDuplicateEntities(
             duplicates,
             representative_entity_id
+          );
+          pinReassignedSourceConflicts(
+            this.db as IDatabaseAccess,
+            representative_entity_id,
+            updateResult.data.properties ?? updateData
           );
 
           logger.info('Merge with field selections completed', {

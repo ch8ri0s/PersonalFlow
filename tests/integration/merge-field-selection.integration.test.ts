@@ -27,6 +27,7 @@ import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFac
 import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeService';
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
@@ -50,34 +51,42 @@ interface TestContext {
  * Initialize test database schema with required tables
  */
 function initializeSchema(db: Database.Database): void {
-  // Create merge_history table
+  // Mirrors 20251117000000-add-dedup-merge-tables.ts (minus entity FKs)
   db.exec(`
     CREATE TABLE IF NOT EXISTS merge_history (
       id TEXT PRIMARY KEY,
+      source_entity_ids TEXT NOT NULL,
+      source_entity_type TEXT NOT NULL,
       target_entity_id TEXT NOT NULL,
-      source_entity_ids TEXT NOT NULL, -- JSON array
-      merge_strategy TEXT NOT NULL,
-      merged_properties TEXT, -- JSON
-      status TEXT DEFAULT 'completed',
-      performed_by TEXT,
-      performed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      field_selections JSON NOT NULL,
+      relationship_handling JSON,
+      merged_by TEXT NOT NULL,
+      merged_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      merge_strategy TEXT DEFAULT 'manual',
+      is_undone INTEGER DEFAULT 0,
       undone_at DATETIME,
       undone_by TEXT,
       undo_reason TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      duplicate_group_id TEXT
     );
-  `);
-
-  // Create contact_snapshots table
-  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    );
     CREATE TABLE IF NOT EXISTS contact_snapshots (
       id TEXT PRIMARY KEY,
       entity_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL DEFAULT 'Contact',
+      snapshot_data JSON NOT NULL,
+      snapshot_relationships JSON,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      snapshot_reason TEXT DEFAULT 'pre_merge',
       merge_history_id TEXT,
-      snapshot_type TEXT NOT NULL CHECK(snapshot_type IN ('pre_merge', 'pre_update', 'pre_delete')),
-      entity_data TEXT NOT NULL, -- JSON
-      relations_data TEXT, -- JSON
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      expires_at DATETIME
     );
   `);
 }
@@ -234,6 +243,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo: new FieldProvenanceRepository(dbService),
       deduplicationService,
     });
 

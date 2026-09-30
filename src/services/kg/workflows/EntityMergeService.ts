@@ -440,11 +440,8 @@ export class EntityMergeService extends BaseService {
           // selections from the duplicates; undo rolls those mutations
           // back so the target is exactly as it was pre-merge.
           //
-          // The target is NOT soft-deleted (the prior implementation did
-          // soft-delete it as a workaround for createEntity-based
-          // restoration producing clones with new IDs). Net effect of
-          // undo is now: pre-merge entity count restored, source IDs
-          // preserved, target identity preserved.
+          // The target is NOT soft-deleted: source IDs and target identity
+          // are preserved, and the pre-merge entity count is restored.
           await this.snapshotService.revertTargetPropertiesFromSnapshot(
             mergeHistory.target_entity_id,
             snapshots,
@@ -552,10 +549,7 @@ export class EntityMergeService extends BaseService {
             fieldUpdateData
           );
 
-          // Create merge history record FIRST so the FK target
-          // (merge_history.id) exists before snapshot rows reference it.
-          // SQLite enforces FK on INSERT, so creating snapshots first
-          // would silently fail and break undo.
+          // Create merge history record FIRST (FK target for snapshots; see above).
           await this.historyService.createMergeHistoryRecord({
             mergeHistoryId,
             primary: representative,
@@ -605,11 +599,6 @@ export class EntityMergeService extends BaseService {
             representative_entity_id
           );
 
-          logger.info('Merge with field selections completed', {
-            representative_entity_id,
-            deletedEntityCount: deleted.length,
-            mergeHistoryId,
-          });
           return {
             success: true,
             merged_entity_id: representative_entity_id,

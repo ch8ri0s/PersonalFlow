@@ -27,6 +27,8 @@ import type { SearchServiceFacade } from '../../src/services/kg/SearchServiceFac
 import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeService';
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
@@ -50,6 +52,19 @@ interface TestContext {
  * Initialize test database schema with required tables
  */
 function initializeSchema(db: Database.Database): void {
+  // Field provenance table written by EntityMergeService.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
+  `);
+
   // Create merge_history table
   db.exec(`
     CREATE TABLE IF NOT EXISTS merge_history (
@@ -234,6 +249,9 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo: new FieldProvenanceRepository(
+        dbService.db as unknown as IDatabaseAccess
+      ),
       deduplicationService,
     });
 

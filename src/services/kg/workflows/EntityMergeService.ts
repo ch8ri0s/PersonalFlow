@@ -116,13 +116,12 @@ export class EntityMergeService extends BaseService {
     let transferred_relations = 0;
 
     for (const duplicate of duplicates) {
-      const relationTransferCount =
+      transferred_relations +=
         await this.operationsService.transferEntityRelations(
           duplicate.id,
           primary_entity_id,
           user_id
         );
-      transferred_relations += relationTransferCount;
     }
 
     return transferred_relations;
@@ -134,10 +133,8 @@ export class EntityMergeService extends BaseService {
   private async deleteDuplicateEntities(
     duplicates: Entity[],
     primaryId: string
-  ): Promise<{ deleted: string[]; warnings: string[] }> {
+  ): Promise<{ deleted: string[] }> {
     const deleted: string[] = [];
-    const warnings: string[] = [];
-
     for (const duplicate of duplicates) {
       reassignDuplicateSourceRecords(
         this.db as IDatabaseAccess,
@@ -155,7 +152,7 @@ export class EntityMergeService extends BaseService {
       deleted.push(duplicate.id);
     }
 
-    return { deleted, warnings };
+    return { deleted };
   }
 
   /**
@@ -269,7 +266,6 @@ export class EntityMergeService extends BaseService {
             primary_entity_id
           );
           result.deleted_entities = deleteResults.deleted;
-          result.warnings.push(...deleteResults.warnings);
 
           // Propagate merge_history_id and warnings from the record created
           // earlier (before snapshots, see comment above).

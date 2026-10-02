@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi } from 'vitest';
 import fc from 'fast-check';
+
+vi.unmock('better-sqlite3');
+import Database from 'better-sqlite3';
 import {
   collectChangedMergeFields,
   mergedFieldChanged,
   pinChangedMergeFields,
+  revertMergedSurvivorship,
+  revertMergedSurvivorshipFromSnapshots,
+  unpinMergeCreatedPins,
 } from '../../../../../../src/services/kg/workflows/merge/mergeSurvivorshipTap';
+import { FieldPinRepository } from '../../../../../../src/repositories/FieldPinRepository';
+import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 
 describe('mergedFieldChanged', () => {
   it('treats identical scalars as unchanged', () => {
@@ -33,7 +41,12 @@ describe('collectChangedMergeFields', () => {
     expect(
       collectChangedMergeFields(
         { first_name: 'Jon', last_name: 'Smith', company: 'Acme' },
-        { first_name: 'John', last_name: 'Smith', company: 'Acme', title: 'CTO' }
+        {
+          first_name: 'John',
+          last_name: 'Smith',
+          company: 'Acme',
+          title: 'CTO',
+        }
       )
     ).toEqual({ first_name: 'John', title: 'CTO' });
   });
@@ -46,7 +59,10 @@ describe('collectChangedMergeFields', () => {
 
   it('skips undefined merged values so pin() does not unpin', () => {
     expect(
-      collectChangedMergeFields({ first_name: 'Jon' }, { first_name: undefined })
+      collectChangedMergeFields(
+        { first_name: 'Jon' },
+        { first_name: undefined }
+      )
     ).toEqual({});
   });
 });
@@ -116,5 +132,161 @@ describe('pinChangedMergeFields', () => {
         }
       )
     );
+  });
+});
+
+describe('revertMergedSurvivorship', () => {
+  it('no-ops when db cannot prepare', () => {
+    expect(() =>
+      revertMergedSurvivorship({
+        db: {} as never,
+        entityId: 'c1',
+        originalProperties: { first_name: 'Jon' },
+        duplicateIds: ['d1'],
+      })
+    ).not.toThrow();
+  });
+
+  it('restores reassigned source records even without a snapshot', () => {
+    const run = vi.fn().mockReturnValue({ changes: 1 });
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        if (sql.includes('SELECT')) return { all: () => [] };
+        return { run };
+      }),
+    };
+
+    revertMergedSurvivorship({
+      db: db as never,
+      entityId: 'c1',
+      duplicateIds: ['d1'],
+    });
+
+    expect(db.prepare).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "json_extract(provenance, '$.reassigned_from[#-1]')"
+      )
+    );
+    expect(run).toHaveBeenCalledWith('d1', expect.any(Number), 'c1', 'd1');
+  });
+
+  it('reads the target snapshot and unpins fields that hide it', () => {
+    const pins = [
+      {
+        entity_id: 'c1',
+        field: 'first_name',
+        value: JSON.stringify('John'),
+        pinned_at: 1,
+      },
+    ];
+    const run = vi.fn().mockReturnValue({ changes: 1 });
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        if (sql.includes('SELECT')) return { all: () => pins };
+        return { run };
+      }),
+    };
+
+    revertMergedSurvivorshipFromSnapshots({
+      db: db as never,
+      targetEntityId: 'c1',
+      sourceEntityIds: ['d1'],
+      snapshots: [
+        { entity_id: 'c1', snapshot_data: { first_name: 'Jon' } },
+        { entity_id: 'd1', snapshot_data: { first_name: 'John' } },
+      ],
+      // Post-merge value: the pin matches it, so the pin is the merge's.
+      currentProperties: { first_name: 'John' },
+    });
+
+    expect(run).toHaveBeenCalledWith('c1', 'first_name');
+    expect(run).toHaveBeenCalledWith('d1', expect.any(Number), 'c1', 'd1');
+  });
+});
+
+describe('unpinMergeCreatedPins — against real SQLite', () => {
+  function pinDb(): { raw: Database.Database; db: IDatabaseAccess } {
+    const raw = new Database(':memory:');
+    raw.exec(`
+      CREATE TABLE contact_field_pins (
+        entity_id TEXT NOT NULL,
+        field     TEXT NOT NULL,
+        value     TEXT,
+        pinned_at INTEGER NOT NULL,
+        PRIMARY KEY (entity_id, field)
+      );
+    `);
+    return {
+      raw,
+      db: {
+        db: raw,
+        prepare: (sql: string) => raw.prepare(sql),
+      } as IDatabaseAccess,
+    };
+  }
+
+  it('keeps a pre-merge user pin on a field the merge never changed', () => {
+    const { raw, db } = pinDb();
+    // The user pinned a nickname; entities.properties still says 'Jonathan'.
+    new FieldPinRepository(db).pin('p1', 'first_name', 'Johnny');
+
+    // A merge that left first_name alone is undone: snapshot and the
+    // post-merge value agree, so the pin is not the merge's doing.
+    unpinMergeCreatedPins({
+      db,
+      entityId: 'p1',
+      snapshotProperties: { first_name: 'Jonathan' },
+      currentProperties: { first_name: 'Jonathan' },
+    });
+
+    expect(new FieldPinRepository(db).getByEntity('p1')).toEqual([
+      expect.objectContaining({ field: 'first_name', value: 'Johnny' }),
+    ]);
+    raw.close();
+  });
+
+  it('removes the pin the merge itself wrote', () => {
+    const { raw, db } = pinDb();
+    // Merge changed first_name from 'Jon' to 'John' and pinned the winner.
+    new FieldPinRepository(db).pin('p1', 'first_name', 'John');
+
+    unpinMergeCreatedPins({
+      db,
+      entityId: 'p1',
+      snapshotProperties: { first_name: 'Jon' },
+      currentProperties: { first_name: 'John' },
+    });
+
+    expect(new FieldPinRepository(db).getByEntity('p1')).toEqual([]);
+    raw.close();
+  });
+
+  it('keeps a user pin that diverges from both the snapshot and the merged value', () => {
+    const { raw, db } = pinDb();
+    // Merge changed first_name Jon -> John; the user then pinned 'Jonny'.
+    new FieldPinRepository(db).pin('p1', 'first_name', 'Jonny');
+
+    unpinMergeCreatedPins({
+      db,
+      entityId: 'p1',
+      snapshotProperties: { first_name: 'Jon' },
+      currentProperties: { first_name: 'John' },
+    });
+
+    expect(new FieldPinRepository(db).getByEntity('p1')).toEqual([
+      expect.objectContaining({ field: 'first_name', value: 'Jonny' }),
+    ]);
+    raw.close();
+  });
+
+  it('no-ops when db cannot prepare', () => {
+    expect(() =>
+      unpinMergeCreatedPins({
+        db: {} as never,
+        entityId: 'p1',
+        snapshotProperties: { first_name: 'Jon' },
+        currentProperties: { first_name: 'John' },
+      })
+    ).not.toThrow();
   });
 });

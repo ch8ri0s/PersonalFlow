@@ -28,6 +28,7 @@ import { EntityMergeService } from '../../src/services/kg/workflows/EntityMergeS
 import { DeduplicationService } from '../../src/services/kg/workflows/deduplication/DeduplicationService';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { Entity } from '../../src/types/kg';
 import type { MergeWithFieldSelectionsRequest } from '../../src/types/merge';
@@ -78,6 +79,25 @@ function initializeSchema(db: Database.Database): void {
       entity_data TEXT NOT NULL, -- JSON
       relations_data TEXT, -- JSON
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  // Survivorship layer written by merge (provenance + field pins)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    );
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      value      TEXT,
+      pinned_at  INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
     );
   `);
 }
@@ -234,6 +254,7 @@ describe('Merge Field Selection Integration', () => {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo: new FieldProvenanceRepository(dbService),
       deduplicationService,
     });
 

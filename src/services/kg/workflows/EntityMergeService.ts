@@ -239,8 +239,6 @@ export class EntityMergeService extends BaseService {
           persistMergedSurvivorship({
             db: this.db as IDatabaseAccess,
             fieldProvenanceRepo: this.fieldProvenanceRepo,
-            entityId: primary_entity_id,
-            originalProperties: primary.properties ?? {},
             mergedProperties: updateResult.data.properties ?? mergedProperties,
             entities: [primary, ...duplicates],
           });
@@ -585,8 +583,6 @@ export class EntityMergeService extends BaseService {
           persistMergedSurvivorship({
             db: this.db as IDatabaseAccess,
             fieldProvenanceRepo: this.fieldProvenanceRepo,
-            entityId: representative_entity_id,
-            originalProperties: representative.properties ?? {},
             mergedProperties: updateResult.data.properties ?? updateData,
             entities: [representative, ...duplicates],
           });

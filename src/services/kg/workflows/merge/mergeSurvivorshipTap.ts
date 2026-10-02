@@ -70,23 +70,23 @@ export function pinChangedMergeFields(
   }
 }
 
+/** `entities[0]` is the survivor; the rest are the merged-away duplicates. */
 export function persistMergedSurvivorship(opts: {
   db: Db;
   fieldProvenanceRepo: FieldProvenanceRepository;
-  entityId: string;
-  originalProperties: Record<string, unknown>;
   mergedProperties: Record<string, unknown>;
   entities: Entity[];
 }): void {
+  const [survivor] = opts.entities;
   pinChangedMergeFields(
     opts.db,
-    opts.entityId,
-    opts.originalProperties,
+    survivor.id,
+    survivor.properties ?? {},
     opts.mergedProperties
   );
   writeProvenanceFromMerge(
     opts.fieldProvenanceRepo,
-    opts.entityId,
+    survivor.id,
     opts.entities,
     {
       db: opts.db as IDatabaseAccess | undefined,

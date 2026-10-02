@@ -3,7 +3,9 @@
  * Google Calendar connector for the calendar plugin.
  *
  * Reuses the Gmail/Google OAuth integration entity (single Google grant covers
- * both Gmail and Calendar v3 read scopes — no separate consent needed).
+ * both Gmail and Calendar v3 read scopes). Gmail consent is the consent —
+ * CalendarPlugin wraps this connector's token provider with
+ * `createGmailConsentGate` so withdrawal stops Calendar API calls too.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';

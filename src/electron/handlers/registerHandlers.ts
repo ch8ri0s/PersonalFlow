@@ -133,7 +133,14 @@ function registerCoreHandlers(
   registerAndLog(
     'Contact workflow handlers',
     factory,
-    registerContactWorkflowHandlers,
+    (f, s) =>
+      registerContactWorkflowHandlers(f, {
+        ...s,
+        contactSourceRecordRepository: sharedContactSourceRecordRepo,
+        fieldProvenanceRepository: sharedFieldProvenanceRepo,
+        survivorshipService: sharedSurvivorshipService,
+        fieldPinRepository: sharedFieldPinRepo,
+      }),
     services
   );
   registerAndLog(

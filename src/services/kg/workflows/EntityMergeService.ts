@@ -27,6 +27,7 @@ import {
   persistMergedSurvivorship,
   pinReassignedSourceConflicts,
 } from './merge/mergeSurvivorshipTap';
+import { executeUndoMerge } from './merge/executeUndoMerge';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -424,56 +425,19 @@ export class EntityMergeService extends BaseService {
     ServiceResult<{ restored_entities: Entity[]; deleted_entity_id: string }>
   > {
     return safeExecute(
-      async () => {
-        return await this.transactionManager.withTransaction(async (_tx) => {
-          const mergeHistory =
-            await this.validationService.validateMergeHistoryForUndo(
-              mergeHistoryId
-            );
-          const snapshots =
-            await this.snapshotService.loadUndoSnapshots(mergeHistoryId);
-          // Step 1: restore the source entities (the duplicates that were
-          // soft-deleted by the merge). After this they're current again
-          // with their original IDs and (cascade-restored) relations.
-          const restoredEntities =
-            await this.snapshotService.restoreEntitiesFromSnapshots(
-              mergeHistory.source_entity_ids,
-              snapshots,
-              userId,
-              mergeHistoryId
-            );
-
-          // Step 2: revert the target's properties to its pre-merge
-          // snapshot. The merge mutated the target to incorporate field
-          // selections from the duplicates; undo rolls those mutations
-          // back so the target is exactly as it was pre-merge.
-          //
-          // The target is NOT soft-deleted (the prior implementation did
-          // soft-delete it as a workaround for createEntity-based
-          // restoration producing clones with new IDs). Net effect of
-          // undo is now: pre-merge entity count restored, source IDs
-          // preserved, target identity preserved.
-          await this.snapshotService.revertTargetPropertiesFromSnapshot(
-            mergeHistory.target_entity_id,
-            snapshots,
-            userId
-          );
-
-          await this.mergeHistoryRepo.markAsUndone(
+      async () =>
+        this.transactionManager.withTransaction(() =>
+          executeUndoMerge({
+            db: this.db as IDatabaseAccess,
+            validationService: this.validationService,
+            snapshotService: this.snapshotService,
+            entityService: this.entityService,
+            mergeHistoryRepo: this.mergeHistoryRepo,
             mergeHistoryId,
             userId,
-            reason
-          );
-          return {
-            restored_entities: restoredEntities,
-            // deleted_entity_id retains the API field name for backward
-            // compatibility with callers (notification UI etc.) that key
-            // off it. Semantically it's now the "merge target" whose
-            // properties were reverted, NOT a deleted entity.
-            deleted_entity_id: mergeHistory.target_entity_id,
-          };
-        });
-      },
+            reason,
+          })
+        ),
       { service: this.serviceName, operation: 'undoMerge' }
     );
   }

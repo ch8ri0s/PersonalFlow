@@ -150,6 +150,60 @@ describe('EntityProjectionService — Story 52.5 Phase B read overlay', () => {
     });
   });
 
+  describe('workflow edits without a manual source record are overlaid', () => {
+    it('shows the Apple first_name instead of the stored user edit', async () => {
+      const entity = makeContact({
+        id: 'c1',
+        properties: { first_name: 'John', last_name: 'Smith' },
+      });
+      const records = [
+        sourceRecord({
+          connector: 'apple',
+          payload: { first_name: 'Jon', last_name: 'Smith' },
+          observedAt: 1000,
+        }),
+      ];
+      const service = new EntityProjectionService(makeDb(), null, {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: repoWithRecords(records),
+        fieldPinRepo: { getByEntity: () => [] as FieldPin[] } as any,
+      });
+
+      const result = await service.projectContact(entity);
+
+      expect(result.firstName).toBe('Jon');
+    });
+
+    it('shows the user edit once a manual source record exists', async () => {
+      const entity = makeContact({
+        id: 'c1',
+        properties: { first_name: 'John', last_name: 'Smith' },
+      });
+      const records = [
+        sourceRecord({
+          connector: 'apple',
+          payload: { first_name: 'Jon', last_name: 'Smith' },
+          observedAt: 1000,
+        }),
+        sourceRecord({
+          connector: 'manual',
+          payload: { first_name: 'John' },
+          observedAt: 2000,
+        }),
+      ];
+      const service = new EntityProjectionService(makeDb(), null, {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: repoWithRecords(records),
+        fieldPinRepo: { getByEntity: () => [] as FieldPin[] } as any,
+      });
+
+      const result = await service.projectContact(entity);
+
+      expect(result.firstName).toBe('John');
+      expect(result.lastName).toBe('Smith');
+    });
+  });
+
   describe('merge pins beat the survivor source-record payload', () => {
     it('shows the merge-selected first_name instead of the Apple payload', async () => {
       const entity = makeContact({

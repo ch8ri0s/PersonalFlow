@@ -261,6 +261,32 @@ async function deleteOrphanCompanies(
 }
 
 /**
+ * True when this contact is an Apple-only import that reset may soft-delete.
+ *
+ * After merge re-homes the loser's `apple` row onto the survivor (#887),
+ * a LinkedIn/Gmail/manual contact that absorbed an Apple card still has an
+ * apple source record. Reset must unlink that card (via
+ * `deleteBySourceConnector`) without deleting the surviving CRM contact.
+ * A missing/unwired `getByEntity` keeps the pre-#887 "delete every apple
+ * id" behaviour so incomplete test fakes stay apple-only. A read that
+ * throws fails closed (do not delete).
+ */
+function isAppleOnlyImport(
+  deps: SyncStateOperationsDeps,
+  entityId: string
+): boolean {
+  const repo = deps.sourceRecordRepo;
+  if (!repo || typeof repo.getByEntity !== 'function') return true;
+  try {
+    const records = repo.getByEntity(entityId);
+    if (records.length === 0) return true;
+    return records.every((record) => record.connector === 'apple');
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Contact IDs a full Apple-import reset must soft-delete.
  *
  * Post-cutover (Story 53.6) the engine never writes `apple_sync_state`.
@@ -268,6 +294,9 @@ async function deleteOrphanCompanies(
  * Task 7.1); reset must use the same source or it soft-deletes nothing,
  * reports success, then `clearEngineState` wipes the mapping and the next
  * sync re-creates every Apple contact as a duplicate.
+ *
+ * Mixed-source contacts (apple + any other connector) are unlinked, not
+ * deleted — they are CRM contacts that happen to carry an Apple card.
  */
 function collectResetContactIds(
   deps: SyncStateOperationsDeps,
@@ -278,7 +307,9 @@ function collectResetContactIds(
       ?.getBySourceConnector('apple')
       .map((record) => record.entityId)
       .filter((id): id is string => Boolean(id)) ?? [];
-  return [...new Set([...legacyContactIds, ...engineIds])];
+  return [...new Set([...legacyContactIds, ...engineIds])].filter((id) =>
+    isAppleOnlyImport(deps, id)
+  );
 }
 
 /** Reset all Apple Contacts imports: soft-deletes entities, orphan companies, and clears sync states. */

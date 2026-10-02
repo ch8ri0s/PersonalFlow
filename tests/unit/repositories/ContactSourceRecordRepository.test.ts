@@ -199,6 +199,108 @@ describe('ContactSourceRecordRepository', () => {
         'gmail',
         'linkedin',
       ]);
+      expect(
+        survivor
+          .filter((r) => r.connector !== 'gmail')
+          .map(
+            (r) =>
+              (r.provenance as { reassigned_from?: string[] }).reassigned_from
+          )
+      ).toEqual([['e1'], ['e1']]);
+      expect(
+        (
+          survivor.find((r) => r.connector === 'gmail')?.provenance as {
+            reassigned_from?: string[];
+          }
+        ).reassigned_from
+      ).toBeUndefined();
+    });
+
+    it('restoreReassignedEntityId moves only stamped rows back to the loser', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'gmail', remoteId: 'g1' }),
+        'gmail'
+      );
+
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.getByEntity('e2')).toHaveLength(2);
+
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e2')).toBe(0);
+
+      const restored = repo.getByEntity('e1');
+      expect(restored).toHaveLength(1);
+      expect(restored[0].connector).toBe('apple');
+      expect(
+        (restored[0].provenance as { reassigned_from?: string }).reassigned_from
+      ).toBeUndefined();
+      expect(repo.getByEntity('e2').map((r) => r.connector)).toEqual(['gmail']);
+    });
+
+    it('reassignEntityId does not abort the merge on a malformed provenance row', () => {
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('bad', 'e1', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
+        )
+        .run();
+
+      expect(() => repo.reassignEntityId('e1', 'e2')).not.toThrow();
+      expect(repo.getByEntity('e2')).toHaveLength(1);
+    });
+
+    it('restoreReassignedEntityId does not abort the undo on a malformed sibling row', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('bad', 'e2', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
+        )
+        .run();
+
+      expect(() => repo.restoreReassignedEntityId('e2', 'e1')).not.toThrow();
+      expect(repo.getByEntity('e1').map((r) => r.connector)).toEqual(['apple']);
+    });
+
+    it('stamps a row whose provenance is not a JSON object so undo can still restore it', () => {
+      rawDb
+        .prepare(
+          `INSERT INTO contact_source_records
+             VALUES ('scalar', 'e1', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
+        )
+        .run();
+
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+      expect(repo.getByEntity('e1')).toHaveLength(1);
+    });
+
+    it('returns a chained-merge row to its original owner when undos run LIFO', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e3', 'Contact', 1)").run();
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+
+      // e1 merged into e2, then e2 merged into e3.
+      expect(repo.reassignEntityId('e1', 'e2')).toBe(1);
+      expect(repo.reassignEntityId('e2', 'e3')).toBe(1);
+
+      // Undo the merges newest-first.
+      expect(repo.restoreReassignedEntityId('e3', 'e2')).toBe(1);
+      expect(repo.restoreReassignedEntityId('e2', 'e1')).toBe(1);
+
+      expect(repo.getByEntity('e1').map((r) => r.connector)).toEqual(['apple']);
+      expect(repo.getByEntity('e2')).toHaveLength(0);
+      expect(repo.getByEntity('e3')).toHaveLength(0);
     });
   });
 

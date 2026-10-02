@@ -334,6 +334,96 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
   });
 });
 
+describe('manual-edit survivorship tap production wiring (PR #892)', () => {
+  // Deleting the four injected repos at registerHandlers.ts leaves every unit
+  // test green and diff coverage at 100% — registerAndLog *executes* the arrow
+  // without anything asserting its argument — while silently reverting the
+  // survivorship fix. So the wiring is pinned here.
+  it('hands the contact-workflow handlers the real survivorship repositories', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerContactWorkflowHandlers },
+      { ContactSourceRecordRepository },
+      { FieldProvenanceRepository },
+      { FieldPinRepository },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import(
+        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
+      ),
+      import('../../../src/repositories/ContactSourceRecordRepository'),
+      import('../../../src/repositories/FieldProvenanceRepository'),
+      import('../../../src/repositories/FieldPinRepository'),
+    ]);
+
+    vi.mocked(registerContactWorkflowHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: null,
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const deps = vi.mocked(registerContactWorkflowHandlers).mock
+      .calls[0][1] as any;
+    expect(deps.contactSourceRecordRepository).toBeInstanceOf(
+      ContactSourceRecordRepository
+    );
+    expect(deps.fieldProvenanceRepository).toBeInstanceOf(
+      FieldProvenanceRepository
+    );
+    expect(deps.fieldPinRepository).toBeInstanceOf(FieldPinRepository);
+    expect(deps.survivorshipService).toBeTruthy();
+
+    await shutdownHandlers();
+  });
+
+  // Both edit paths accumulate into the SAME (manual, entityId) row. If they
+  // were handed different repository instances the shared-state promise in
+  // contact-workflow-services.types.ts would be silently broken.
+  it('shares one repository instance between the entity and contact-workflow taps', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerContactWorkflowHandlers },
+      { registerEntityHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import(
+        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
+      ),
+      import('../../../src/electron/handlers/migrated/entityHandlers'),
+    ]);
+
+    vi.mocked(registerContactWorkflowHandlers).mockClear();
+    vi.mocked(registerEntityHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      suggestionRepository: null,
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    const workflowDeps = vi.mocked(registerContactWorkflowHandlers).mock
+      .calls[0][1] as any;
+    const entityDeps = vi.mocked(registerEntityHandlers).mock
+      .calls[0][1] as any;
+
+    expect(workflowDeps.contactSourceRecordRepository).toBe(
+      entityDeps.contactSourceRecordRepository
+    );
+    expect(workflowDeps.fieldProvenanceRepository).toBe(
+      entityDeps.fieldProvenanceRepository
+    );
+    expect(workflowDeps.survivorshipService).toBe(
+      entityDeps.survivorshipService
+    );
+
+    await shutdownHandlers();
+  });
+});
+
 describe('shutdownHandlers — with active factory', () => {
   beforeEach(() => {
     mockUnregisterAll.mockClear();

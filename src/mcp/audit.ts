@@ -63,6 +63,8 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, ToolCategory> = new Map<
     'add-contact': 'write',
     'update-contact': 'write',
     'add-note': 'write',
+    'record-interaction': 'write',
+    'propose-contact': 'write',
     'delete-contact': 'delete',
     // graph.plugin.ts — the whole plugin is behind gate.allows('read')
     'search-graph': 'read',

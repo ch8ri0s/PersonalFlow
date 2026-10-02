@@ -46,9 +46,11 @@ describe('ContactsPlugin', () => {
     expect(plugin.requiredServices).toContain('searchService');
     expect(plugin.requiredServices).toContain('noteFileService');
     expect(plugin.requiredServices).toContain('contactWorkflowService');
+    expect(plugin.requiredServices).toContain('repositoryManager');
+    expect(plugin.requiredServices).toContain('aiSuggestionRepository');
   });
 
-  it('registers 6 tools and 2 prompts when all categories are allowed', async () => {
+  it('registers 8 tools and 3 prompts when all categories are allowed', async () => {
     const plugin = new ContactsPlugin();
     const mock_server = makeServer();
 
@@ -58,8 +60,8 @@ describe('ContactsPlugin', () => {
       makeGate({ read: true, write: true, delete: true })
     );
 
-    expect(mock_server.registerTool).toHaveBeenCalledTimes(6);
-    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
+    expect(mock_server.registerTool).toHaveBeenCalledTimes(8);
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(3);
 
     const tool_names = mock_server.registerTool.mock.calls.map(
       (c: any) => c[0]
@@ -69,6 +71,8 @@ describe('ContactsPlugin', () => {
     expect(tool_names).toContain('get-contact');
     expect(tool_names).toContain('update-contact');
     expect(tool_names).toContain('add-note');
+    expect(tool_names).toContain('record-interaction');
+    expect(tool_names).toContain('propose-contact');
     expect(tool_names).toContain('delete-contact');
 
     const prompt_names = mock_server.registerPrompt.mock.calls.map(
@@ -76,6 +80,7 @@ describe('ContactsPlugin', () => {
     );
     expect(prompt_names).toContain('just-met-someone');
     expect(prompt_names).toContain('who-is-this');
+    expect(prompt_names).toContain('triage-inbox');
   });
 
   it('omits delete-contact when delete is disallowed (default)', async () => {
@@ -91,7 +96,7 @@ describe('ContactsPlugin', () => {
     const tool_names = mock_server.registerTool.mock.calls.map(
       (c: any) => c[0]
     );
-    expect(tool_names).toHaveLength(5);
+    expect(tool_names).toHaveLength(7);
     expect(tool_names).not.toContain('delete-contact');
   });
 
@@ -106,7 +111,7 @@ describe('ContactsPlugin', () => {
       (c: any) => c[0]
     );
     expect(tool_names).toEqual(['find-contacts', 'get-contact']);
-    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(3);
   });
 
   it('registers no tools when every category is disallowed', async () => {
@@ -118,6 +123,6 @@ describe('ContactsPlugin', () => {
 
     expect(mock_server.registerTool).not.toHaveBeenCalled();
     // Prompts are ungated
-    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(3);
   });
 });

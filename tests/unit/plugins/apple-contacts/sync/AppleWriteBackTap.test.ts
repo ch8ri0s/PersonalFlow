@@ -262,6 +262,125 @@ describe('AppleWriteBackTap.handleChange', () => {
     expect(triggerSync).not.toHaveBeenCalled();
   });
 
+  it('projects a mapped edit onto every live apple ident after a two-card merge', async () => {
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+        organization: 'Acme',
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([appleRecord(), second]);
+
+    await tap.handleChange(
+      change({
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
+      })
+    );
+
+    const writtenIdents = localStore.write.mock.calls.map(
+      (call) => call[0].ident
+    );
+    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
+    expect(localStore.write.mock.calls[0][0].payload.first_name).toBe('Anna');
+    expect(localStore.write.mock.calls[1][0].payload.first_name).toBe('Anna');
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('tombstones every live apple ident after a two-card merge', async () => {
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([appleRecord(), second]);
+
+    await tap.handleChange(change({ operation: 'deleted', entity: undefined }));
+
+    expect(localStore.tombstone).toHaveBeenCalledTimes(2);
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-1');
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-2');
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives every tombstoned apple ident on undo so no leftover DELETE_REMOTE remains', async () => {
+    const tombstoneProvenance = {
+      source: 'apple',
+      method: 'sync-engine-tombstone',
+      deleted: true,
+    };
+    const first = appleRecord({ provenance: tombstoneProvenance });
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      },
+      provenance: tombstoneProvenance,
+    });
+    const { tap, localStore, triggerSync } = makeDeps([first, second]);
+
+    await tap.handleChange(change({}));
+
+    const writtenIdents = localStore.write.mock.calls.map(
+      (call) => call[0].ident
+    );
+    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives a leftover tombstone even when another apple ident is still live', async () => {
+    const leftover = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+        organization: 'Acme',
+      },
+      provenance: {
+        source: 'apple',
+        method: 'sync-engine-tombstone',
+        deleted: true,
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([
+      appleRecord(),
+      leftover,
+    ]);
+
+    // No mapped-field change on the live card — the leftover tombstone must
+    // still be written so undo cannot leave a DELETE_REMOTE pending.
+    await tap.handleChange(change({}));
+
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write).toHaveBeenCalledWith({
+      ident: 'apple-ident-2',
+      payload: expect.objectContaining({ ident: 'apple-ident-2' }),
+    });
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
   it('onEntityChange never throws even when the local store rejects', async () => {
     const { tap, localStore } = makeDeps([appleRecord()]);
     localStore.write.mockRejectedValue(new Error('db locked'));

@@ -16,7 +16,9 @@
  * Calendar v1 shares the Gmail Google OAuth grant — there is no separate
  * "connect calendar" flow. The Google token provider (oauth-core) reads the
  * same `personalflow-gmail-oauth` keychain blob the Gmail plugin writes and
- * refreshes on demand with single-flight dedup.
+ * refreshes on demand with single-flight dedup. Token acquisition is wrapped
+ * with the Gmail consent gate so withdrawal stops Calendar the same way it
+ * stops Gmail (Story 62.3 / 62.5).
  */
 
 import { logger } from '../../utils/logger';
@@ -48,6 +50,11 @@ import {
 } from './services/CalendarAutoSyncScheduler';
 import { registerCalendarHandlers } from './handlers/calendarHandlers';
 import type { CalendarHandlerServices } from './handlers/handler-services.types';
+import { createGmailConsentGate } from '../gmail/services/gmailConsentGate';
+import {
+  wrapWithGmailConsentGate,
+  type AccessTokenProvider,
+} from './services/gmailConsentGatedTokenProvider';
 
 export class CalendarPlugin implements Plugin {
   readonly name = 'calendar';
@@ -353,11 +360,13 @@ export class CalendarPlugin implements Plugin {
    * Reads/writes the same `personalflow-gmail-oauth` keychain blob the Gmail
    * plugin owns (Calendar v1 reuses the Google grant), refreshes on demand via
    * the Google token endpoint, and deduplicates concurrent refreshes for the
-   * same account (single-flight). Swapping providers later means swapping this
+   * same account (single-flight). Wrapped with the Gmail consent gate so a
+   * withdrawn `gmail` consent cannot keep Calendar syncing or rotating the
+   * shared refresh token. Swapping providers later means swapping this
    * construction, not the connector.
    */
-  private buildTokenProvider(ctx: PluginContext): OAuthTokenProvider {
-    return new OAuthTokenProvider({
+  private buildTokenProvider(ctx: PluginContext): AccessTokenProvider {
+    const provider = new OAuthTokenProvider({
       tokenStore: new OAuthTokenStore(
         ctx.secureStorage,
         GOOGLE_OAUTH_KEYCHAIN_SERVICE
@@ -374,5 +383,12 @@ export class CalendarPlugin implements Plugin {
         ),
       }),
     });
+    return wrapWithGmailConsentGate(
+      provider,
+      createGmailConsentGate({
+        consentService: ctx.consentService,
+        settingsService: ctx.settingsService,
+      })
+    );
   }
 }

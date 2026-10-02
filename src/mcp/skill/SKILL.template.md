@@ -91,6 +91,27 @@ future lookup and looks exactly like a fact the user recorded themselves.
 notes are durable and readable outside the app. Prefer one substantive note over
 several fragments.
 
+## Keeping the CRM current from email
+
+When you also have an email tool on this connection, you are the bridge the
+user chose instead of an in-app mailbox scan. Two tools exist for exactly that,
+and the `triage-inbox` prompt walks through them:
+
+- **`record-interaction`** — the user exchanged mail (or met, or called) with a
+  contact who is already in the graph. Pass the message date and the message
+  id as `source_ref`; the call is idempotent, so logging the same message twice
+  is harmless, and it stores no subject, body or address. This is what keeps
+  "last contacted" honest in the app.
+- **`propose-contact`** — a correspondent who is *not* in the graph. It queues
+  a suggestion the user reviews and approves in the app, after the same noise
+  filter and dedup the in-app scan applies. **Do not use `add-contact` for
+  people you discovered on your own**: the user confirms every AI-derived
+  contact before it enters the graph. Reserve `add-contact` for people the user
+  asked you to add.
+
+Work from headers. Skip newsletters, notifications and noreply aliases without
+comment, and never pass a company you inferred from a domain as fact.
+
 ## Relations end; they are rarely deleted
 
 This is the distinction most worth getting right. When someone leaves a job or a

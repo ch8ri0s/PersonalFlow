@@ -20,6 +20,7 @@ import type { ContactWorkflowService } from '../services/kg/workflows/ContactWor
 import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
+import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 
 /**
  * Container holding all initialized services available to plugins.
@@ -39,6 +40,8 @@ export interface ServiceContainer {
   contactWorkflowService: ContactWorkflowService;
   /** Records every MCP tool invocation (#744). */
   auditLogService: AuditLogService;
+  /** Review queue the propose-contact tool writes into (AD-10). */
+  aiSuggestionRepository: AISuggestionRepository;
 }
 
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */

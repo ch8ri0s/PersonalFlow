@@ -67,22 +67,30 @@ describe('flattenSnapshotRelations', () => {
 
 describe('collectTransferredRelationKeys', () => {
   it('marks a loser-only email as transferred onto the survivor', () => {
-    const keys = collectTransferredRelationKeys('p1', ['d1'], [
-      snapshot('p1', {
-        has_email: [
-          { from_entity_id: 'p1', to_entity_id: 'alice-email', relation_type: 'has_email' },
-        ],
-      }),
-      snapshot('d1', {
-        has_email: [
-          {
-            from_entity_id: 'd1',
-            to_entity_id: 'alicia-email',
-            relation_type: 'has_email',
-          },
-        ],
-      }),
-    ]);
+    const keys = collectTransferredRelationKeys(
+      'p1',
+      ['d1'],
+      [
+        snapshot('p1', {
+          has_email: [
+            {
+              from_entity_id: 'p1',
+              to_entity_id: 'alice-email',
+              relation_type: 'has_email',
+            },
+          ],
+        }),
+        snapshot('d1', {
+          has_email: [
+            {
+              from_entity_id: 'd1',
+              to_entity_id: 'alicia-email',
+              relation_type: 'has_email',
+            },
+          ],
+        }),
+      ]
+    );
 
     expect(keys).toEqual(
       new Set([relationIdentityKey('p1', 'alicia-email', 'has_email')])
@@ -90,35 +98,51 @@ describe('collectTransferredRelationKeys', () => {
   });
 
   it('does not treat a shared email as transferred', () => {
-    const keys = collectTransferredRelationKeys('p1', ['d1'], [
-      snapshot('p1', {
-        has_email: [
-          { from_entity_id: 'p1', to_entity_id: 'shared', relation_type: 'has_email' },
-        ],
-      }),
-      snapshot('d1', {
-        has_email: [
-          { from_entity_id: 'd1', to_entity_id: 'shared', relation_type: 'has_email' },
-        ],
-      }),
-    ]);
+    const keys = collectTransferredRelationKeys(
+      'p1',
+      ['d1'],
+      [
+        snapshot('p1', {
+          has_email: [
+            {
+              from_entity_id: 'p1',
+              to_entity_id: 'shared',
+              relation_type: 'has_email',
+            },
+          ],
+        }),
+        snapshot('d1', {
+          has_email: [
+            {
+              from_entity_id: 'd1',
+              to_entity_id: 'shared',
+              relation_type: 'has_email',
+            },
+          ],
+        }),
+      ]
+    );
 
     expect(keys.size).toBe(0);
   });
 
   it('includes remapped incoming edges the survivor did not have', () => {
-    const keys = collectTransferredRelationKeys('p1', ['d1'], [
-      snapshot('p1', {}),
-      snapshot('d1', {
-        mentioned_in: [
-          {
-            from_entity_id: 'note-1',
-            to_entity_id: 'd1',
-            relation_type: 'mentioned_in',
-          },
-        ],
-      }),
-    ]);
+    const keys = collectTransferredRelationKeys(
+      'p1',
+      ['d1'],
+      [
+        snapshot('p1', {}),
+        snapshot('d1', {
+          mentioned_in: [
+            {
+              from_entity_id: 'note-1',
+              to_entity_id: 'd1',
+              relation_type: 'mentioned_in',
+            },
+          ],
+        }),
+      ]
+    );
 
     expect(keys).toEqual(
       new Set([relationIdentityKey('note-1', 'p1', 'mentioned_in')])
@@ -127,10 +151,11 @@ describe('collectTransferredRelationKeys', () => {
 
   it('stays empty when loser snapshots have no relationships', () => {
     expect(
-      collectTransferredRelationKeys('p1', ['d1'], [
-        snapshot('p1', { has_email: [] }),
-        snapshot('d1', null),
-      ]).size
+      collectTransferredRelationKeys(
+        'p1',
+        ['d1'],
+        [snapshot('p1', { has_email: [] }), snapshot('d1', null)]
+      ).size
     ).toBe(0);
   });
 
@@ -156,7 +181,11 @@ describe('collectTransferredRelationKeys', () => {
         (targetEdges, loserEdges) => {
           const targetKeys = new Set(
             targetEdges.map((e) =>
-              relationIdentityKey(e.from === 'src' ? 'p1' : e.from, e.to, e.type)
+              relationIdentityKey(
+                e.from === 'src' ? 'p1' : e.from,
+                e.to,
+                e.type
+              )
             )
           );
           const expected = new Set<string>();
@@ -169,22 +198,26 @@ describe('collectTransferredRelationKeys', () => {
             if (!targetKeys.has(key)) expected.add(key);
           }
 
-          const actual = collectTransferredRelationKeys('p1', ['d1'], [
-            snapshot('p1', {
-              mixed: targetEdges.map((e) => ({
-                from_entity_id: e.from === 'src' ? 'p1' : e.from,
-                to_entity_id: e.to,
-                relation_type: e.type,
-              })),
-            }),
-            snapshot('d1', {
-              mixed: loserEdges.map((e) => ({
-                from_entity_id: e.from === 'src' ? 'd1' : e.from,
-                to_entity_id: e.to,
-                relation_type: e.type,
-              })),
-            }),
-          ]);
+          const actual = collectTransferredRelationKeys(
+            'p1',
+            ['d1'],
+            [
+              snapshot('p1', {
+                mixed: targetEdges.map((e) => ({
+                  from_entity_id: e.from === 'src' ? 'p1' : e.from,
+                  to_entity_id: e.to,
+                  relation_type: e.type,
+                })),
+              }),
+              snapshot('d1', {
+                mixed: loserEdges.map((e) => ({
+                  from_entity_id: e.from === 'src' ? 'd1' : e.from,
+                  to_entity_id: e.to,
+                  relation_type: e.type,
+                })),
+              }),
+            ]
+          );
 
           expect(actual).toEqual(expected);
         }

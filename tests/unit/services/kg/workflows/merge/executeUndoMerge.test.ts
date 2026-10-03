@@ -44,10 +44,10 @@ describe('executeUndoMerge', () => {
             },
           },
         ]),
-        restoreEntitiesFromSnapshots: vi
+        restoreEntitiesFromSnapshots: vi.fn().mockResolvedValue([{ id: 'd1' }]),
+        revertTargetPropertiesFromSnapshot: vi
           .fn()
-          .mockResolvedValue([{ id: 'd1' }]),
-        revertTargetPropertiesFromSnapshot: vi.fn().mockResolvedValue(undefined),
+          .mockResolvedValue(undefined),
       } as never,
       entityService: {
         getEntity: vi.fn().mockResolvedValue({

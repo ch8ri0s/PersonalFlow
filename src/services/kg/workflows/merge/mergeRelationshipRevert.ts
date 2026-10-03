@@ -32,10 +32,7 @@ export interface RelationshipReverter {
     entityId: string,
     direction?: 'incoming' | 'outgoing' | 'both'
   ): Promise<ServiceResult<RevertibleRelation[]>>;
-  deleteRelation(
-    id: string,
-    userId?: string
-  ): Promise<ServiceResult<unknown>>;
+  deleteRelation(id: string, userId?: string): Promise<ServiceResult<unknown>>;
 }
 
 interface SnapshotEdge {
@@ -88,7 +85,9 @@ function remapEdgeToTarget(
 ): SnapshotEdge {
   return {
     from_entity_id:
-      edge.from_entity_id === sourceEntityId ? targetEntityId : edge.from_entity_id,
+      edge.from_entity_id === sourceEntityId
+        ? targetEntityId
+        : edge.from_entity_id,
     to_entity_id:
       edge.to_entity_id === sourceEntityId ? targetEntityId : edge.to_entity_id,
     relation_type: edge.relation_type,
@@ -106,8 +105,13 @@ export function collectTransferredRelationKeys(
 ): Set<string> {
   const targetSnapshot = snapshots.find((s) => s.entity_id === targetEntityId);
   const targetKeys = new Set(
-    flattenSnapshotRelations(targetSnapshot?.snapshot_relationships).map((edge) =>
-      relationIdentityKey(edge.from_entity_id, edge.to_entity_id, edge.relation_type)
+    flattenSnapshotRelations(targetSnapshot?.snapshot_relationships).map(
+      (edge) =>
+        relationIdentityKey(
+          edge.from_entity_id,
+          edge.to_entity_id,
+          edge.relation_type
+        )
     )
   );
 
@@ -115,7 +119,9 @@ export function collectTransferredRelationKeys(
   for (const sourceId of sourceEntityIds) {
     const snapshot = snapshots.find((s) => s.entity_id === sourceId);
     if (!snapshot) continue;
-    for (const edge of flattenSnapshotRelations(snapshot.snapshot_relationships)) {
+    for (const edge of flattenSnapshotRelations(
+      snapshot.snapshot_relationships
+    )) {
       const remapped = remapEdgeToTarget(edge, sourceId, targetEntityId);
       const key = relationIdentityKey(
         remapped.from_entity_id,

@@ -216,6 +216,68 @@ describe('EntityMergeService', () => {
       expect(result.data!.merged_entity.properties.company).toBe('Acme Corp');
     });
 
+    it('reassigns the loser source records onto the representative before delete', async () => {
+      const run = vi.fn().mockReturnValue({ changes: 1 });
+      const prepare = vi.fn().mockReturnValue({ run });
+      mergeService = new EntityMergeService({ prepare } as any, {
+        entityService: mockEntityService,
+        relationshipService: mockRelationshipService,
+        transactionManager: mockTransactionManager,
+        mergeHistoryRepo: mockMergeHistoryRepo,
+        snapshotRepo: mockSnapshotRepo,
+        fieldProvenanceRepo: mockFieldProvenanceRepo,
+        deduplicationService: mockDeduplicationService,
+      });
+
+      const primary = createTestEntity('Contact', {
+        id: 'contact-1',
+        properties: { first_name: 'John', last_name: 'Doe' },
+      });
+      const duplicate = createTestEntity('Contact', {
+        id: 'contact-2',
+        properties: { first_name: 'John', last_name: 'Doe' },
+      });
+
+      mockEntityService.getEntity
+        .mockResolvedValueOnce({ success: true, data: primary })
+        .mockResolvedValueOnce({ success: true, data: duplicate });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({ success: true });
+
+      const callOrder: string[] = [];
+      prepare.mockImplementation((sql: string) => {
+        if (String(sql).includes('UPDATE contact_source_records')) {
+          callOrder.push('reassign');
+        }
+        return { run, all: () => [], get: () => undefined };
+      });
+      mockEntityService.deleteEntity.mockImplementation(async () => {
+        callOrder.push('delete');
+        return { success: true };
+      });
+
+      const result = await mergeService.mergeEntities({
+        primary_entity_id: 'contact-1',
+        duplicate_entity_ids: ['contact-2'],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(prepare).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE contact_source_records')
+      );
+      expect(run).toHaveBeenCalledWith(
+        'contact-1',
+        'contact-2',
+        expect.any(Number),
+        'contact-2'
+      );
+      expect(callOrder).toEqual(['reassign', 'delete']);
+    });
+
     it('should merge multiple entities at once', async () => {
       const primary = createTestEntity('Contact', {
         id: 'contact-1',

@@ -5,7 +5,8 @@
  * Batched, resumable one-shot sweep that runs the 52.4 `UnifiedDedupMatcher`
  * over the whole `Contact` corpus, queues likely duplicates into
  * `duplicate_groups` (Story 52.2), and auto-merges ONLY the safe band
- * (`band === 'auto' AND !sameSource`). Deliberately does NOT reuse
+ * (`band === 'auto' AND !sameSource` AND connector sets are disjoint).
+ * Deliberately does NOT reuse
  * `DuplicateScanService.runFullScan` — that path loads all contacts
  * unbounded, writes legacy `duplicate_suggestions` (not `duplicate_groups`),
  * and never auto-merges.
@@ -69,13 +70,14 @@ export interface HistoricalDedupSweepDeps {
   duplicateGroupRepo: DuplicateGroupRepository;
   entityMergeService: EntityMergeService;
   /**
-   * Optional: when provided, the sweep resolves each entity's most-recently
-   * observed connector and passes it explicitly as `aSource`/`bSource` to
-   * `scorePair` (a single, deterministic, per-entity "current source" — the
-   * same recency convention survivorship (52.5) already uses). When
-   * omitted, only `aId`/`bId` are passed and `sameSource` resolution falls
-   * back to whatever repo `matcher` itself was constructed with (its own
-   * multi-connector set-intersection logic), if any.
+   * Optional: when provided, the sweep is source-aware. Auto-merge then
+   * requires both sides to have at least one source record AND that those
+   * connector sets are disjoint. A single most-recent connector is NOT
+   * passed as `aSource`/`bSource` — that short-circuited the matcher's
+   * set-intersection and auto-merged two Apple (or Gmail) people after one
+   * side got a newer LinkedIn row. When omitted, only `aId`/`bId` are
+   * passed and `sameSource` falls back to whatever repo `matcher` itself
+   * was constructed with.
    */
   sourceRecordRepo?: ContactSourceRecordRepository;
 }
@@ -371,19 +373,24 @@ export class HistoricalDedupSweep {
       // source-record backfill. Auto-merging then would defeat AC3's
       // "same-source never auto-joins" rule, so require BOTH sides to have a
       // resolvable source before auto-merging; otherwise queue for review.
-      // When no sourceRecordRepo is injected, defer entirely to the matcher's
-      // own same-source resolution. (Story 52.7 review)
+      // Sharing ANY connector (not just the most-recent one) also blocks
+      // auto-merge: two Apple cards stay distinct even if one side later
+      // got a newer LinkedIn/Gmail row. When no sourceRecordRepo is
+      // injected, defer entirely to the matcher's own same-source
+      // resolution. (Story 52.7 review)
       const sourceAware = this.deps.sourceRecordRepo !== undefined;
       const sourceSafetyOk =
         !sourceAware ||
-        (this.resolveSource(a.id) !== undefined &&
-          this.resolveSource(b.id) !== undefined);
+        (this.hasSourceRecord(a.id) && this.hasSourceRecord(b.id));
+      const sharesConnector =
+        sourceAware && this.entitiesShareAConnector(a.id, b.id);
 
       if (
         autoMerge &&
         scored.band === 'auto' &&
         !scored.sameSource &&
-        sourceSafetyOk
+        sourceSafetyOk &&
+        !sharesConnector
       ) {
         const merged = await this.attemptAutoMerge(a.id, b.id);
         if (merged) {
@@ -408,11 +415,12 @@ export class HistoricalDedupSweep {
   }
 
   private scorePair(a: ContactRow, b: ContactRow): UnifiedMatchResult {
+    // Pass ids only. A single most-recent connector as `aSource`/`bSource`
+    // would short-circuit UnifiedDedupMatcher.resolveSameSource into a
+    // string compare and skip the connector-set intersection.
     return this.deps.matcher.scorePair(this.toFsRecord(a), this.toFsRecord(b), {
       aId: a.id,
       bId: b.id,
-      aSource: this.resolveSource(a.id),
-      bSource: this.resolveSource(b.id),
     });
   }
 
@@ -430,24 +438,25 @@ export class HistoricalDedupSweep {
     };
   }
 
+  private hasSourceRecord(entityId: string): boolean {
+    return (this.deps.sourceRecordRepo?.getByEntity(entityId).length ?? 0) > 0;
+  }
+
   /**
-   * Best-effort single connector for an entity: the most-recently-observed
-   * `contact_source_records` row. Returns `undefined` when no
-   * `sourceRecordRepo` was injected or the entity has no source records —
-   * `scorePair` then omits `aSource`/`bSource` and same-source resolution
-   * falls back to whatever the matcher's own repo (if any) resolves.
+   * AC3: two contacts that share any connector are same-source, even when
+   * their most-recent rows differ. Used as a sweep-level auto-merge guard
+   * so this does not depend on the matcher also being wired with the repo.
    */
-  private resolveSource(entityId: string): string | undefined {
-    if (!this.deps.sourceRecordRepo) return undefined;
-    const records = this.deps.sourceRecordRepo.getByEntity(entityId);
-    if (records.length === 0) return undefined;
-    // Seed with the first record (guaranteed present above) so reduce never
-    // relies on the no-initial-value form.
-    return records.reduce(
-      (latest, current) =>
-        current.observedAt >= latest.observedAt ? current : latest,
-      records[0]
-    ).connector;
+  private entitiesShareAConnector(aId: string, bId: string): boolean {
+    const repo = this.deps.sourceRecordRepo;
+    if (!repo) return false;
+    const connectorsA = new Set(
+      repo.getByEntity(aId).map((record) => record.connector)
+    );
+    if (connectorsA.size === 0) return false;
+    return repo
+      .getByEntity(bId)
+      .some((record) => connectorsA.has(record.connector));
   }
 
   private async attemptAutoMerge(

@@ -5,7 +5,8 @@
  *
  * Proves: apple-linked update -> per-field payload projection + engine trigger;
  * unlinked contact -> no-op (never fabricates a record); unmapped-field edit ->
- * no write (no spurious upload); delete -> tombstone. Native-module-free.
+ * no write (no spurious upload); delete -> tombstone; restore/update of a
+ * tombstoned row -> revive via write(). Native-module-free.
  */
 import { describe, it, expect, vi } from 'vitest';
 import {
@@ -174,7 +175,7 @@ describe('AppleWriteBackTap.handleChange', () => {
     expect(triggerSync).not.toHaveBeenCalled();
   });
 
-  it('is a NO-OP when the linked apple record is tombstoned', async () => {
+  it('revives a tombstoned apple record on restore/update so undo does not DELETE_REMOTE', async () => {
     const tombstoned = appleRecord({
       provenance: {
         source: 'apple',
@@ -182,11 +183,45 @@ describe('AppleWriteBackTap.handleChange', () => {
         deleted: true,
       },
     });
-    const { tap, localStore } = makeDeps([tombstoned]);
+    const { tap, localStore, triggerSync } = makeDeps([tombstoned]);
 
     await tap.handleChange(change({}));
 
-    expect(localStore.write).not.toHaveBeenCalled();
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write).toHaveBeenCalledWith({
+      ident: 'apple-ident-1',
+      payload: expect.objectContaining({
+        ident: 'apple-ident-1',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      }),
+    });
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives a tombstone even when the restore event carries no properties', async () => {
+    const tombstoned = appleRecord({
+      provenance: {
+        source: 'apple',
+        method: 'sync-engine-tombstone',
+        deleted: true,
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([tombstoned]);
+
+    await tap.handleChange(
+      change({
+        entity: { ...entity({}), properties: undefined } as Entity,
+      })
+    );
+
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write.mock.calls[0][0].payload).toMatchObject({
+      ident: 'apple-ident-1',
+      first_name: 'Ann',
+    });
+    expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 
   it('does NOT write when no mapped field changed (unmapped-field edit)', async () => {
@@ -215,6 +250,134 @@ describe('AppleWriteBackTap.handleChange', () => {
 
     expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-1');
     expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not tombstone a delete after the apple row was reassigned off the loser', async () => {
+    const { tap, localStore, triggerSync } = makeDeps([]);
+
+    await tap.handleChange(change({ operation: 'deleted', entity: undefined }));
+
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+
+  it('projects a mapped edit onto every live apple ident after a two-card merge', async () => {
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+        organization: 'Acme',
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([appleRecord(), second]);
+
+    await tap.handleChange(
+      change({
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
+      })
+    );
+
+    const writtenIdents = localStore.write.mock.calls.map(
+      (call) => call[0].ident
+    );
+    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
+    expect(localStore.write.mock.calls[0][0].payload.first_name).toBe('Anna');
+    expect(localStore.write.mock.calls[1][0].payload.first_name).toBe('Anna');
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('tombstones every live apple ident after a two-card merge', async () => {
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([appleRecord(), second]);
+
+    await tap.handleChange(change({ operation: 'deleted', entity: undefined }));
+
+    expect(localStore.tombstone).toHaveBeenCalledTimes(2);
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-1');
+    expect(localStore.tombstone).toHaveBeenCalledWith('apple-ident-2');
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives every tombstoned apple ident on undo so no leftover DELETE_REMOTE remains', async () => {
+    const tombstoneProvenance = {
+      source: 'apple',
+      method: 'sync-engine-tombstone',
+      deleted: true,
+    };
+    const first = appleRecord({ provenance: tombstoneProvenance });
+    const second = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+      },
+      provenance: tombstoneProvenance,
+    });
+    const { tap, localStore, triggerSync } = makeDeps([first, second]);
+
+    await tap.handleChange(change({}));
+
+    const writtenIdents = localStore.write.mock.calls.map(
+      (call) => call[0].ident
+    );
+    expect(writtenIdents).toEqual(['apple-ident-1', 'apple-ident-2']);
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('revives a leftover tombstone even when another apple ident is still live', async () => {
+    const leftover = appleRecord({
+      id: 'sr-2',
+      remoteId: 'apple-ident-2',
+      payload: {
+        ident: 'apple-ident-2',
+        container_id: 'container-2',
+        first_name: 'Ann',
+        last_name: 'Lee',
+        organization: 'Acme',
+      },
+      provenance: {
+        source: 'apple',
+        method: 'sync-engine-tombstone',
+        deleted: true,
+      },
+    });
+    const { tap, localStore, triggerSync } = makeDeps([
+      appleRecord(),
+      leftover,
+    ]);
+
+    // No mapped-field change on the live card — the leftover tombstone must
+    // still be written so undo cannot leave a DELETE_REMOTE pending.
+    await tap.handleChange(change({}));
+
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(localStore.write).toHaveBeenCalledWith({
+      ident: 'apple-ident-2',
+      payload: expect.objectContaining({ ident: 'apple-ident-2' }),
+    });
     expect(triggerSync).toHaveBeenCalledTimes(1);
   });
 

@@ -114,7 +114,12 @@ function sourceContainsActivationGrant(source: string): boolean {
   return found;
 }
 
-describe('consent grant single-writer property (NFR4)', () => {
+// Every case parses the whole src tree with the TypeScript compiler: ~1s
+// locally, 6-8s on CI under coverage with parallel workers -- past the 5s
+// vitest default (projects do not inherit the root testTimeout).
+const WHOLE_TREE_SCAN = { timeout: 30_000 };
+
+describe('consent grant single-writer property (NFR4)', WHOLE_TREE_SCAN, () => {
   const rendererFiles = walkFiles(RENDERER_ROOT, (name) =>
     /\.tsx?$/.test(name)
   );

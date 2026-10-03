@@ -352,7 +352,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     deletedAt: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restore(id, deletedAt, { userId });
+    const result = await this.entityCRUD.restore(id, deletedAt, { userId });
+    if (result.success) {
+      this.emitRestoreAsUpdate(id, userId);
+    }
+    return result;
   }
 
   /**
@@ -365,7 +369,28 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     id: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    const result = await this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    if (result.success) {
+      this.emitRestoreAsUpdate(id, userId);
+    }
+    return result;
+  }
+
+  /** Undo must reach write-back taps the same way delete does. Soft-delete
+   * emits `deleted` (Story 53.7); restore has no dedicated event kind, so
+   * reuse `updated` with the revived entity. AppleWriteBackTap treats that
+   * as a revive of a tombstoned apple source record. */
+  private emitRestoreAsUpdate(id: string, userId?: string): void {
+    void this.getEntity(id)
+      .then((after) => {
+        if (!after.success || !after.data) return;
+        void this.entityEventEmitter.emitAsync('updated', {
+          entity: after.data,
+          userId,
+          timestamp: new Date(),
+        });
+      })
+      .catch(() => undefined);
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {

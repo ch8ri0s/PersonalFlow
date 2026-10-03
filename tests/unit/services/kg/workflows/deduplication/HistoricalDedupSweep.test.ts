@@ -10,12 +10,15 @@
  * the blocking-key backfill step runs before the sweep proper.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fc from 'fast-check';
 import { HistoricalDedupSweep } from '../../../../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import type { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import type { BlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
 import type { DuplicateGroupRepository } from '../../../../../../src/repositories/DuplicateGroupRepository';
 import type { EntityMergeService } from '../../../../../../src/services/kg/workflows/EntityMergeService';
+import type { ContactSourceRecordRepository } from '../../../../../../src/repositories/ContactSourceRecordRepository';
+import type { SourceConnector } from '../../../../../../src/types/merge-source';
 
 interface FakeRow {
   id: string;
@@ -111,7 +114,10 @@ describe('HistoricalDedupSweep', () => {
     };
   });
 
-  function buildSweep(db: IDatabaseAccess): HistoricalDedupSweep {
+  function buildSweep(
+    db: IDatabaseAccess,
+    sourceRecordRepo?: ContactSourceRecordRepository
+  ): HistoricalDedupSweep {
     return new HistoricalDedupSweep({
       db,
       matcher: matcher as unknown as UnifiedDedupMatcher,
@@ -119,7 +125,16 @@ describe('HistoricalDedupSweep', () => {
       duplicateGroupRepo:
         duplicateGroupRepo as unknown as DuplicateGroupRepository,
       entityMergeService: entityMergeService as unknown as EntityMergeService,
+      sourceRecordRepo,
     });
+  }
+
+  function fakeSourceRepo(
+    byEntity: Record<string, Array<{ connector: string; observedAt: number }>>
+  ): ContactSourceRecordRepository {
+    return {
+      getByEntity: (entityId: string) => byEntity[entityId] ?? [],
+    } as unknown as ContactSourceRecordRepository;
   }
 
   it('skips a pair the matcher marks keepSeparate', async () => {
@@ -197,6 +212,172 @@ describe('HistoricalDedupSweep', () => {
     );
     expect(result.autoMerged).toBe(0);
     expect(result.queued).toBe(1);
+  });
+
+  it('does not pass a most-recent connector as aSource/bSource (set intersection must run)', async () => {
+    const { db } = fakeDb([
+      contact('a1', { email: 'a@example.com' }),
+      contact('a2', { email: 'a@example.com' }),
+    ]);
+    const sourceRecordRepo = fakeSourceRepo({
+      a1: [
+        { connector: 'apple', observedAt: 1 },
+        { connector: 'linkedin', observedAt: 99 },
+      ],
+      a2: [{ connector: 'apple', observedAt: 50 }],
+    });
+    matcher.scorePair.mockReturnValue({
+      ...baseScore,
+      band: 'auto',
+      sameSource: false,
+      keepSeparate: false,
+    });
+
+    await buildSweep(db, sourceRecordRepo).run({ batchSize: 10 });
+
+    expect(matcher.scorePair).toHaveBeenCalled();
+    for (const [, , ids] of matcher.scorePair.mock.calls) {
+      expect(ids).toEqual({ aId: expect.any(String), bId: expect.any(String) });
+      expect(ids).not.toHaveProperty('aSource');
+      expect(ids).not.toHaveProperty('bSource');
+    }
+  });
+
+  it('AC3: shared connector + newer other source is queued, never auto-merged', async () => {
+    const { db } = fakeDb([
+      contact('a1', { first_name: 'Alex', last_name: 'Kim', company: 'Acme' }),
+      contact('a2', { first_name: 'Alex', last_name: 'Kim', company: 'Acme' }),
+    ]);
+    // Most-recent connectors differ (linkedin vs apple) but both still have
+    // an apple row — the production wiring used to treat that as disjoint.
+    const sourceRecordRepo = fakeSourceRepo({
+      a1: [
+        { connector: 'apple', observedAt: 1 },
+        { connector: 'linkedin', observedAt: 99 },
+      ],
+      a2: [{ connector: 'apple', observedAt: 50 }],
+    });
+    matcher.scorePair.mockReturnValue({
+      ...baseScore,
+      band: 'auto',
+      sameSource: false,
+      keepSeparate: false,
+    });
+
+    const result = await buildSweep(db, sourceRecordRepo).run({
+      batchSize: 10,
+    });
+
+    expect(entityMergeService.mergeEntities).not.toHaveBeenCalled();
+    expect(duplicateGroupRepo.create).toHaveBeenCalledTimes(1);
+    expect(result.autoMerged).toBe(0);
+    expect(result.queued).toBe(1);
+  });
+
+  it('source-aware: missing source records on one side queues instead of auto-merging', async () => {
+    const { db } = fakeDb([
+      contact('a1', { email: 'a@example.com' }),
+      contact('a2', { email: 'a@example.com' }),
+    ]);
+    const sourceRecordRepo = fakeSourceRepo({
+      a1: [{ connector: 'linkedin', observedAt: 10 }],
+    });
+    matcher.scorePair.mockReturnValue({
+      ...baseScore,
+      band: 'auto',
+      sameSource: false,
+      keepSeparate: false,
+    });
+
+    const result = await buildSweep(db, sourceRecordRepo).run({
+      batchSize: 10,
+    });
+
+    expect(entityMergeService.mergeEntities).not.toHaveBeenCalled();
+    expect(duplicateGroupRepo.create).toHaveBeenCalledTimes(1);
+    expect(result.autoMerged).toBe(0);
+    expect(result.queued).toBe(1);
+  });
+
+  it('still auto-merges when source records exist and connectors are disjoint', async () => {
+    const { db } = fakeDb([
+      contact('a1', { email: 'a@example.com' }),
+      contact('a2', { email: 'a@example.com' }),
+    ]);
+    const sourceRecordRepo = fakeSourceRepo({
+      a1: [{ connector: 'linkedin', observedAt: 10 }],
+      a2: [{ connector: 'apple', observedAt: 10 }],
+    });
+    matcher.scorePair.mockReturnValue({
+      ...baseScore,
+      band: 'auto',
+      sameSource: false,
+      keepSeparate: false,
+    });
+
+    const result = await buildSweep(db, sourceRecordRepo).run({
+      batchSize: 10,
+    });
+
+    expect(entityMergeService.mergeEntities).toHaveBeenCalledWith({
+      primary_entity_id: 'a1',
+      duplicate_entity_ids: ['a2'],
+      merge_strategy: 'properties',
+    });
+    expect(result.autoMerged).toBe(1);
+    expect(result.queued).toBe(0);
+  });
+
+  it('property: any shared connector blocks auto-merge regardless of recency', async () => {
+    const connectors: SourceConnector[] = [
+      'apple',
+      'linkedin',
+      'gmail',
+      'manual',
+    ];
+    await fc.assert(
+      fc.asyncProperty(
+        fc.subarray(connectors, { minLength: 1 }),
+        fc.subarray(connectors, { minLength: 1 }),
+        fc.integer({ min: 1, max: 100 }),
+        fc.integer({ min: 1, max: 100 }),
+        async (aConnectors, bConnectors, aLatest, bLatest) => {
+          fc.pre(
+            aConnectors.some((connector) => bConnectors.includes(connector))
+          );
+
+          const { db } = fakeDb([
+            contact('a1', { email: 'a@example.com' }),
+            contact('a2', { email: 'a@example.com' }),
+          ]);
+          const sourceRecordRepo = fakeSourceRepo({
+            a1: aConnectors.map((connector, index) => ({
+              connector,
+              observedAt:
+                index === aConnectors.length - 1 ? aLatest + 1000 : index,
+            })),
+            a2: bConnectors.map((connector, index) => ({
+              connector,
+              observedAt: index === bConnectors.length - 1 ? bLatest : index,
+            })),
+          });
+          matcher.scorePair.mockReturnValue({
+            ...baseScore,
+            band: 'auto',
+            sameSource: false,
+            keepSeparate: false,
+          });
+          entityMergeService.mergeEntities.mockClear();
+
+          const result = await buildSweep(db, sourceRecordRepo).run({
+            batchSize: 10,
+          });
+          expect(entityMergeService.mergeEntities).not.toHaveBeenCalled();
+          expect(result.autoMerged).toBe(0);
+        }
+      ),
+      { numRuns: 20 }
+    );
   });
 
   it('queues a review-band pair', async () => {

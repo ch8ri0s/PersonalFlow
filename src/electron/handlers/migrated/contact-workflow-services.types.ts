@@ -19,8 +19,10 @@
  * same change to keep the orchestrator's pass-through assignable.
  *
  * Field names match the corresponding `Services` properties exactly so the
- * wide aggregate is structurally assignable to this narrow interface — the
- * call site in src/electron/handlers/registerHandlers.ts needs no change.
+ * wide aggregate is structurally assignable. registerHandlers.ts also
+ * injects the optional survivorship tap repos (same shared instances as
+ * entityHandlers) so `kg:workflow:updateContact` can write a manual
+ * source record after a user edit.
  *
  * Follows the per-handler narrow-interface pattern established by PR #253
  * (apple-contacts plugin handlers) and the Phase 3.1 pilots
@@ -33,6 +35,10 @@ import type { RelationshipService } from '../../../services/kg/RelationshipServi
 import type { SearchService } from '../../../services/kg/SearchService.types';
 import type { ContactRelationService } from '../../../services/kg/workflows/ContactRelationService';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import type { FieldPinRepository } from '../../../repositories/FieldPinRepository';
+import type { SurvivorshipService } from '../../../services/kg/workflows/survivorship/SurvivorshipService';
 
 export interface ContactWorkflowHandlerServices {
   /**
@@ -99,4 +105,15 @@ export interface ContactWorkflowHandlerServices {
    * links when a referenced entity is renamed.
    */
   noteFileService: NoteFileService | null;
+
+  /**
+   * Raw source-record writer used by `kg:workflow:updateContact` so a
+   * user edit lands in the `manual` survivorship tier (same tap as
+   * `kg:entity:update`). Optional: when unwired the handler skips the
+   * write and the update still succeeds.
+   */
+  contactSourceRecordRepository?: ContactSourceRecordRepository | null;
+  fieldProvenanceRepository?: FieldProvenanceRepository | null;
+  survivorshipService?: SurvivorshipService | null;
+  fieldPinRepository?: FieldPinRepository | null;
 }

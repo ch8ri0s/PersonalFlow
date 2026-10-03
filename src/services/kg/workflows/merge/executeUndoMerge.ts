@@ -3,9 +3,10 @@
  * Merge undo transaction body.
  *
  * Kept out of EntityMergeService so that file stays under the max-lines
- * gate. Restores soft-deleted losers, reverts the survivor's properties,
- * then rolls back survivorship side-effects (pins + reassigned source
- * records) that the property snapshot does not cover.
+ * gate. Restores soft-deleted losers, reverts the survivor's properties
+ * and transferred relations, then rolls back survivorship side-effects
+ * (pins + reassigned source records) that the property snapshot does
+ * not cover.
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
@@ -14,6 +15,10 @@ import type { MergeValidationService } from './MergeValidationService';
 import type { MergeSnapshotService } from './MergeSnapshotService';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { revertMergedSurvivorshipFromSnapshots } from './mergeSurvivorshipTap';
+import {
+  revertTargetRelationshipsFromSnapshot,
+  type RelationshipReverter,
+} from './mergeRelationshipRevert';
 
 /** Just enough of EntityService to read the survivor's live properties. */
 interface EntityReader {
@@ -25,6 +30,7 @@ export async function executeUndoMerge(opts: {
   validationService: MergeValidationService;
   snapshotService: MergeSnapshotService;
   entityService: EntityReader;
+  relationshipService: RelationshipReverter;
   mergeHistoryRepo: MergeHistoryRepository;
   mergeHistoryId: string;
   userId: string;
@@ -63,6 +69,17 @@ export async function executeUndoMerge(opts: {
     snapshots,
     opts.userId
   );
+
+  // Transferred emails/phones/works_at live on the survivor as new
+  // edges. Property revert cannot drop them; without this tap undo
+  // leaves two contacts sharing the loser's methods.
+  await revertTargetRelationshipsFromSnapshot({
+    relationshipService: opts.relationshipService,
+    targetEntityId: mergeHistory.target_entity_id,
+    sourceEntityIds: mergeHistory.source_entity_ids,
+    snapshots,
+    userId: opts.userId,
+  });
 
   // Pins + reassigned source records are not in the property snapshot.
   // Without this, applySurvivorship still shows the merge (pin always

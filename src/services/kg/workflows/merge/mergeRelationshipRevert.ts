@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Roll back relations the merge copied onto the survivor.
+ *
+ * Merge transfers (or selectively copies) loser edges onto the target and
+ * leaves the target itself current. Undo restores the losers and their
+ * snapshot edges, then reverts target *properties* — but until this tap
+ * the survivor kept every transferred has_email / works_at / incoming
+ * edge. Two live contacts then share an email, which re-triggers dedup
+ * and shows the loser's methods on the wrong card.
+ *
+ * Only edges that appear on a loser snapshot after remapping onto the
+ * target, and that the target snapshot did *not* already have, are
+ * removed. That keeps the survivor's own pre-merge graph even when its
+ * relationship snapshot is missing/empty.
+ */
+
+import { logger } from '../../../../utils/logger';
+import { DatabaseError } from '../../../../utils/errors';
+import type { ContactSnapshot } from '../../../../repositories/ContactSnapshotRepository';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+
+export interface RevertibleRelation {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+}
+
+export interface RelationshipReverter {
+  getEntityRelations(
+    entityId: string,
+    direction?: 'incoming' | 'outgoing' | 'both'
+  ): Promise<ServiceResult<RevertibleRelation[]>>;
+  deleteRelation(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<unknown>>;
+}
+
+interface SnapshotEdge {
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+}
+
+export function relationIdentityKey(
+  fromEntityId: string,
+  toEntityId: string,
+  relationType: string
+): string {
+  return `${fromEntityId}\0${toEntityId}\0${relationType}`;
+}
+
+function asSnapshotEdge(
+  item: unknown,
+  fallbackType: string
+): SnapshotEdge | null {
+  if (!item || typeof item !== 'object') return null;
+  const row = item as Record<string, unknown>;
+  const from = typeof row.from_entity_id === 'string' ? row.from_entity_id : '';
+  const to = typeof row.to_entity_id === 'string' ? row.to_entity_id : '';
+  const typed = typeof row.relation_type === 'string' ? row.relation_type : '';
+  const type = typed || fallbackType;
+  if (!from || !to || !type) return null;
+  return { from_entity_id: from, to_entity_id: to, relation_type: type };
+}
+
+export function flattenSnapshotRelations(
+  grouped: Record<string, unknown> | null | undefined
+): SnapshotEdge[] {
+  if (!grouped || typeof grouped !== 'object') return [];
+  const edges: SnapshotEdge[] = [];
+  for (const [fallbackType, raw] of Object.entries(grouped)) {
+    if (!Array.isArray(raw)) continue;
+    for (const item of raw) {
+      const edge = asSnapshotEdge(item, fallbackType);
+      if (edge) edges.push(edge);
+    }
+  }
+  return edges;
+}
+
+function remapEdgeToTarget(
+  edge: SnapshotEdge,
+  sourceEntityId: string,
+  targetEntityId: string
+): SnapshotEdge {
+  return {
+    from_entity_id:
+      edge.from_entity_id === sourceEntityId ? targetEntityId : edge.from_entity_id,
+    to_entity_id:
+      edge.to_entity_id === sourceEntityId ? targetEntityId : edge.to_entity_id,
+    relation_type: edge.relation_type,
+  };
+}
+
+/**
+ * Edges the merge would have created on the survivor: each loser snapshot
+ * edge remapped onto the target, minus edges the target already had.
+ */
+export function collectTransferredRelationKeys(
+  targetEntityId: string,
+  sourceEntityIds: readonly string[],
+  snapshots: readonly ContactSnapshot[]
+): Set<string> {
+  const targetSnapshot = snapshots.find((s) => s.entity_id === targetEntityId);
+  const targetKeys = new Set(
+    flattenSnapshotRelations(targetSnapshot?.snapshot_relationships).map((edge) =>
+      relationIdentityKey(edge.from_entity_id, edge.to_entity_id, edge.relation_type)
+    )
+  );
+
+  const transferred = new Set<string>();
+  for (const sourceId of sourceEntityIds) {
+    const snapshot = snapshots.find((s) => s.entity_id === sourceId);
+    if (!snapshot) continue;
+    for (const edge of flattenSnapshotRelations(snapshot.snapshot_relationships)) {
+      const remapped = remapEdgeToTarget(edge, sourceId, targetEntityId);
+      const key = relationIdentityKey(
+        remapped.from_entity_id,
+        remapped.to_entity_id,
+        remapped.relation_type
+      );
+      if (!targetKeys.has(key)) transferred.add(key);
+    }
+  }
+  return transferred;
+}
+
+export async function revertTargetRelationshipsFromSnapshot(opts: {
+  relationshipService: RelationshipReverter;
+  targetEntityId: string;
+  sourceEntityIds: readonly string[];
+  snapshots: readonly ContactSnapshot[];
+  userId: string;
+}): Promise<void> {
+  const transferred = collectTransferredRelationKeys(
+    opts.targetEntityId,
+    opts.sourceEntityIds,
+    opts.snapshots
+  );
+  if (transferred.size === 0) return;
+
+  const currentResult = await opts.relationshipService.getEntityRelations(
+    opts.targetEntityId,
+    'both'
+  );
+  if (!currentResult.success) {
+    throw new DatabaseError(
+      `Failed to load survivor relations for merge undo: ${currentResult.error ?? 'unknown error'}`,
+      {
+        targetEntityId: opts.targetEntityId,
+        operation: 'undoMerge',
+        error: currentResult.error,
+      }
+    );
+  }
+
+  for (const relation of currentResult.data ?? []) {
+    const key = relationIdentityKey(
+      relation.from_entity_id,
+      relation.to_entity_id,
+      relation.relation_type
+    );
+    if (!transferred.has(key)) continue;
+
+    const deleteResult = await opts.relationshipService.deleteRelation(
+      relation.id,
+      opts.userId
+    );
+    if (!deleteResult.success) {
+      logger.error('Failed to drop a merge-transferred relation during undo', {
+        targetEntityId: opts.targetEntityId,
+        relationId: relation.id,
+        relationType: relation.relation_type,
+        operation: 'undoMerge',
+        error: deleteResult.error,
+      });
+      throw new DatabaseError(
+        `Failed to revert transferred relation ${relation.id} on ${opts.targetEntityId}`,
+        {
+          targetEntityId: opts.targetEntityId,
+          relationId: relation.id,
+          operation: 'undoMerge',
+          error: deleteResult.error,
+        }
+      );
+    }
+  }
+}

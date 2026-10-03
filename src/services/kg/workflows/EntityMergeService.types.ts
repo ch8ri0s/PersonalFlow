@@ -63,6 +63,10 @@ export interface RelationshipServiceLike {
     properties?: Record<string, unknown>;
     userId?: string;
   }): Promise<ServiceResult<unknown>>;
+  deleteRelation(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<unknown>>;
 }
 
 /** Minimal interface for DeduplicationService dependency (avoids circular imports) */

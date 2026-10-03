@@ -240,7 +240,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('bad', 'e1', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
+             VALUES ('bad', 'e1', 'apple', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
         )
         .run();
 
@@ -257,7 +257,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('bad', 'e2', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
+             VALUES ('bad', 'e2', 'gmail', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
         )
         .run();
 
@@ -269,7 +269,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('scalar', 'e1', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
+             VALUES ('scalar', 'e1', 'apple', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
         )
         .run();
 

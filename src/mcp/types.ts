@@ -7,7 +7,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { AuditLogService } from '../services/kg/privacy/AuditLogService';
+import type { AuditLogSink } from './audit';
 import type { ToolGate } from './consent';
 import type { EntityService } from '../services/kg/EntityService.types';
 import type { RelationshipService } from '../services/kg/RelationshipService.types';
@@ -38,8 +38,11 @@ export interface ServiceContainer {
   duplicateDetectionService: DuplicateDetectionService;
   entityMergeService: EntityMergeService;
   contactWorkflowService: ContactWorkflowService;
-  /** Records every MCP tool invocation (#744). */
-  auditLogService: AuditLogService;
+  /**
+   * Records every MCP tool invocation (#744). A non-writing sink when the
+   * process is read-only under another writer (AD-2).
+   */
+  auditLogService: AuditLogSink;
   /** Review queue the propose-contact tool writes into (AD-10). */
   aiSuggestionRepository: AISuggestionRepository;
 }

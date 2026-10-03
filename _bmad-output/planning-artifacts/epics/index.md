@@ -555,10 +555,10 @@ The following requirement sets came from supplemental epic files. Their full tex
   - Epic 71: See Which Agent Did What, and Undo It — _draft_ (8 stories)
   - Epic 72: Sensitive Contacts Stay Private from Agents — _draft_ (4 stories)
   - Epic 73: Hand Off a Contact to Your AI Agent — _draft_ (3 stories)
-- **[Epics 74–76: Evidence Ledger](../epics-evidence-ledger.md)** — _draft_ (3 epics, 26 stories, FR-EL1–FR-EL30 + inherited PRD and Assistant PRD anchors, all covered by stories; epic list 2026-10-02, stories authored and validated 2026-10-03; the four product-owner items were decided the same day and are recorded at the end of the document)
+- **[Epics 74–76: Evidence Ledger](../epics-evidence-ledger.md)** — _draft_ (3 epics, 24 stories + 3 deferred, FR-EL1–FR-EL33 + inherited PRD and Assistant PRD anchors; epic list 2026-10-02, stories authored and validated 2026-10-03, revised the same day after a party review: the ledger advises survivorship, a job change is a fill, FR80 amended, vocabulary split, below-floor legacy suggestions dropped, FR-EL18/19 deferred; one open item on the DMA weight)
   - Epic 74: Every Suggested Fact Shows Its Evidence — _draft_ (12 stories)
-  - Epic 75: Sources Report What They Saw — _draft_ (10 stories; 75.7 depends on Epics 69–70)
-  - Epic 76: Fill Empty Fields for Me — _draft_ (4 stories; depends on Epic 74)
+  - Epic 75: Sources Report What They Saw — _draft_ (7 stories; 75.5, 75.6, 75.10 moved to the Deferred section; 75.7 depends on Epics 69–70)
+  - Epic 76: Verified Changes Apply Themselves — _draft_ (5 stories; depends on Epic 74; 76.5 on Epic 59)
 
 ### Appendix A: Architecture Remediation
 

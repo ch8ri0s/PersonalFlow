@@ -700,23 +700,21 @@ development_status:
   74-11-a-models-own-confidence-can-no-longer-enter-a-decision: backlog
   74-12-re-grade-stored-facts-when-the-weights-change: backlog
   epic-74-retrospective: optional
-  epic-75: backlog # Sources Report What They Saw (10 stories). Evidence Ledger program, stories authored 2026-10-03 in ../planning-artifacts/epics-evidence-ledger.md
+  epic-75: backlog # Sources Report What They Saw (7 stories). Evidence Ledger program, stories authored 2026-10-03 in ../planning-artifacts/epics-evidence-ledger.md. 2026-10-03 party review: 75-5, 75-6, 75-10 removed (FR-EL18/19 deferred to an unnumbered follow-on epic, D.1-D.3 in the program doc); numbers retired, not reused
   75-1-linkedin-captures-say-what-the-profile-showed: backlog
   75-2-email-and-calendar-suggestions-cite-the-reply-the-signature-or-the-meeting: backlog
   75-3-job-change-hints-show-both-sides-of-the-disagreement: backlog
   75-4-imported-fields-name-the-card-file-or-snapshot-they-came-from: backlog
-  75-5-duplicate-suggestions-list-the-fields-that-matched: backlog
-  75-6-people-found-in-my-mail-are-kept-for-what-the-message-shows: backlog
   75-7-agent-writes-say-which-agent-and-never-overwrite-what-i-entered: backlog # re-scoped 2026-10-03 to agent direct writes; depends on Epics 69–70
   75-8-private-categories-of-information-never-reach-a-record: backlog
   75-9-people-i-mention-in-chat-are-kept-for-what-i-said: backlog
-  75-10-no-model-graded-number-is-left-in-the-pipeline: backlog
   epic-75-retrospective: optional
-  epic-76: backlog # Fill Empty Fields for Me (depends on Epic 74) (4 stories). Evidence Ledger program, stories authored 2026-10-03 in ../planning-artifacts/epics-evidence-ledger.md
-  76-1-choose-how-empty-fields-get-filled: backlog
-  76-2-empty-fields-fill-themselves-when-the-evidence-is-strong: backlog
-  76-3-suggestions-already-waiting-catch-up-after-i-opt-in: backlog
-  76-4-undo-any-automatic-fill: backlog
+  epic-76: backlog # Verified Changes Apply Themselves (depends on Epic 74; 76-5 on Epic 59) (5 stories). Evidence Ledger program, rewritten 2026-10-03 after party review (was Fill Empty Fields for Me; old keys 76-1..76-4 replaced, all were backlog)
+  76-1-a-job-change-moves-the-contact-and-one-click-undoes-it: backlog
+  76-2-choose-how-verified-changes-apply: backlog
+  76-3-verified-changes-apply-themselves: backlog
+  76-4-proposals-already-waiting-catch-up-when-they-are-verified: backlog
+  76-5-job-changes-from-my-own-linkedin-apply-themselves: backlog # depends on Stories 59.1-59.4 leaving review; open item on the dma.snapshot-field weight
   epic-76-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done

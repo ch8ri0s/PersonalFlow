@@ -2,6 +2,7 @@
 stepsCompleted: [1, 2, 3, 4]
 program: 'ai-agent-cli'
 elicitation: '2026-09-30 — Security Audit Personas (S1–S6), Architecture Decision Records (R1–R4), Assumption Audit (U1–U6) applied to the approved epic list; structure 69–73 unchanged, FRs 27 → 32'
+amended: "2026-10-03 — (1) merge-contacts and delete-contact removed from the agent surface (Assistant PRD FR-10; decision 1 in epics-assistant-proposals.md); remove-relation keeps only its end-date branch. (2) Category consent for writes replaced by a per-command write level off | propose | direct, global in Epic 69 and per agent in Epic 71; the delete category no longer exists (decision 2; new FR-AG33). Touches FR-AG2, FR-AG6, FR-AG16, FR-AG17, FR-AG20, FR-AG26, FR-AG28, FR-AG29, UX-DR1, Stories 69.3, 69.4, 69.5, 69.6, 69.9, 71.3, 71.4, 71.7, 72.1. Catalog: 19 tools are registered on dev today (propose-contact and record-interaction reached dev on 2026-09-21 in dffda3365, after this program's baseline 4388ae492); minus merge-contacts and delete-contact, 17 catalog commands. Story count unchanged."
 review: '2026-10-02 — adversarial + edge-case lenses (36 + 70 findings) folded in; see review-epics-ai-agent-cli-2026-10-02.md. Epic 69 renumbered to 10 stories (69.1 headless guest bootstrap and 69.2 audit spool added); Epic 70 restructured (70.2 service container added, old 70.5 folded into 69.1/69.2/70.3); stories 29 → 31'
 epicNumberCeiling: 68 # verified 2026-09-25 against epics/index.md (68), sprint-status.yaml (68), git log --grep=epic- (65); 63 is an intentional gap and 68 is superseded by 67 (its file exists; the number is never reused) — first new epic is 69
 inputDocuments:
@@ -63,22 +64,23 @@ Numbering is **program-scoped** (`FR-AG*`, `NFR-AG*`) to avoid collision with PR
 **A. One access point — the CLI over a local socket (Spark §1.1, security spec §6.2/§6.4, AD-2)**
 
 - FR-AG1: When PersonalFLOW is running, `pflow` forwards every command to the Electron main process over a local transport the host owns (Unix domain socket in `userData` on macOS/Linux, named pipe on Windows) instead of opening the SQLite file itself. The main process — the AD-2 writer — executes the command through the same service facades the UI uses and returns the JSON envelope. `src/cli/lib/http-client.ts`'s stub and the `:8080/api/linkedin/health` probe in `mode-detect.ts` are retired.
-- FR-AG2: When PersonalFLOW is not running, `pflow` runs in **standalone read-only** mode: read-category commands work against the database headlessly (existing `headlessInit`), and write/delete-category commands are refused with a stable error code (`APP_REQUIRED`) whose message tells the agent to ask the user to launch PersonalFLOW. A Settings toggle "Require PersonalFLOW to be running" (default off) turns standalone mode off entirely (security spec §6.4 B1/B2). _(Amended by review 2026-10-02.)_ Headless processes run in a **read-only bootstrap mode** (no database creation, no migrations, no settings seeding) and never take the writer lock (Story 69.1); headless is chosen only when the socket file is absent or refuses the connection, and `--standalone` is refused while the app answers (Story 70.3).
+- FR-AG2: When PersonalFLOW is not running, `pflow` runs in **standalone read-only** mode: read-category commands work against the database headlessly (existing `headlessInit`), and write commands are refused with a stable error code (`APP_REQUIRED`) _(Amended 2026-10-03, decision 2.)_ — whose message tells the agent to ask the user to launch PersonalFLOW. A Settings toggle "Require PersonalFLOW to be running" (default off) turns standalone mode off entirely (security spec §6.4 B1/B2). _(Amended by review 2026-10-02.)_ Headless processes run in a **read-only bootstrap mode** (no database creation, no migrations, no settings seeding) and never take the writer lock (Story 69.1); headless is chosen only when the socket file is absent or refuses the connection, and `--standalone` is refused while the app answers (Story 70.3).
 - FR-AG3: The socket is authenticated by a per-launch token written to `${userData}/agent-token` with mode 0600 at app start and compared with `crypto.timingSafeEqual`; the socket file itself is created 0600 and removed on quit (stale-socket cleanup on start). (Security spec §6.2, `linkedinApiServer` session-token precedent.)
 - FR-AG4: The MCP server becomes a client of the same socket when PersonalFLOW is running ("bus into running app", security spec §6.4 case A), so MCP and CLI share one in-app dispatcher, one consent evaluation and one audit path. When the app is not running it keeps today's headless behaviour, now constrained to read-only by FR-AG2's rule. _Decision note:_ this supersedes implementation-plan §1's "side-process, direct SQLite" conclusion, which was scoped to a read-only v1; write tools have since shipped and AD-2 already makes Electron the sole writer.
 - FR-AG5: Toggling agent access off in Settings takes effect on the **next** command over the socket (in-flight calls complete; subsequent calls return `AGENT_ACCESS_DISABLED`), and headless MCP sessions receive `notifications/tools/list_changed` within the security spec's 5-second bound (G6). No stdio pipe is slammed shut.
-- FR-AG30 _(added by elicitation, 2026-09-28)_: Headless mode never writes the database, so it records audit entries to an append-only JSONL **spool** (0600, in `userData`) that the app ingests into `AuditLogService` on its next launch and then truncates (security spec §6.4: "audit log entries written from headless mode are visible the next time the user opens the main app"). Audit fails **closed for write and delete** — a write/delete command whose audit entry cannot be recorded is refused — and fails open-but-spooled for reads. _Why:_ today `installAuditLogging` records via `auditLog.logEvent` (a DB write) and swallows failures with `console.error` (`audit.ts:198,204`), which contradicts NFR-AG3's no-write rule for headless mode and leaves the audit fail-open. _(Amended by review 2026-10-02.)_ Now delivered by **Story 69.2**, ahead of any headless widening: spool lines are single `O_APPEND` writes, versioned (`v: 1`) with per-line ids, encrypted with a key derived from the database key (clear only when the database itself is unencrypted), capped at 5 MB, and imported via an atomic rename with id-based dedup and preserved timestamps. Write/delete audit is two-phase (intent before, outcome after) per Story 69.4.
+- FR-AG30 _(added by elicitation, 2026-09-28)_: Headless mode never writes the database, so it records audit entries to an append-only JSONL **spool** (0600, in `userData`) that the app ingests into `AuditLogService` on its next launch and then truncates (security spec §6.4: "audit log entries written from headless mode are visible the next time the user opens the main app"). Audit fails **closed for write commands** — a write command whose audit entry cannot be recorded is refused _(delete category removed 2026-10-03)_ — and fails open-but-spooled for reads. _Why:_ today `installAuditLogging` records via `auditLog.logEvent` (a DB write) and swallows failures with `console.error` (`audit.ts:198,204`), which contradicts NFR-AG3's no-write rule for headless mode and leaves the audit fail-open. _(Amended by review 2026-10-02.)_ Now delivered by **Story 69.2**, ahead of any headless widening: spool lines are single `O_APPEND` writes, versioned (`v: 1`) with per-line ids, encrypted with a key derived from the database key (clear only when the database itself is unencrypted), capped at 5 MB, and imported via an atomic rename with id-based dedup and preserved timestamps. Write/delete audit is two-phase (intent before, outcome after) per Story 69.4.
 - FR-AG31 _(added by elicitation, Architecture Decision Records, 2026-09-29)_: The in-app dispatcher executes agent commands **serially per connection** behind a **bounded global queue** that returns `AGENT_BUSY` when full, yielding to the event loop between commands. Acceptance: Electron main-process event-loop lag ≤ 50 ms p95 during a 60-command burst on a 10k-contact database. _Why:_ implementation-plan §1 rejected main-process execution because better-sqlite3 is synchronous; per call an agent command costs no more than UI IPC, but an agent can burst, and Epic 71's rate limits land later.
 - FR-AG32 _(added by elicitation, 2026-09-29)_: Every socket connection opens with a handshake `{ protocol, appVersion }`; a protocol mismatch returns `PROTOCOL_MISMATCH` with upgrade guidance. The socket is **re-probed per command** (not once per process), so a headless MCP session gains write capability as soon as the user opens the app, and returns to headless read-only if the app quits. While the app is updating or restarting, commands return `APP_RESTARTING` rather than silently falling back and reporting a confusing `APP_REQUIRED` for a write (security spec §10 Q5).
+- FR-AG33 _(added 2026-10-03, decision 2 of epics-assistant-proposals.md; Assistant PRD FR-10 / FR-12)_: Every write command has a **write level** — `off`, `propose` (ask me first) or `direct` (write directly). Levels are stored as a map of command → level holding only values the user set or the upgrade grandfathered; an absent command takes the code default (`off` from Epic 69). In Epic 69 the map is global; from Epic 71 an approved agent may hold its own overrides, and an absent override takes the global value. `propose` is honoured only by commands that have a proposal path (`propose-contact` today; others as Epic 77 and Epic 78 add them); for any other command a stored `propose` is treated as `off` (fail closed). The Settings control offers, per command, only the levels that command supports: **Off** always; **Ask me first** where the command has a proposal path; **Write directly** only once session undo exists (Epic 79; Assistant PRD §8.2 "undo per session exists before any Direct Write is grantable"). A grandfathered `direct` (Story 69.5) is kept, labelled "kept from before", and can be lowered but not newly set. The delete category no longer exists: `merge-contacts` and `delete-contact` are not agent commands and `remove-relation` only ends a relation with a date.
 
 **B. One catalog — CLI, skill and MCP generated from a single source (Spark §1.2)**
 
-- FR-AG6: A single **agent command catalog** (`name`, `title`, `description`, Zod input schema, access category `read | write | delete`, `readOnlyHint` / `destructiveHint` annotations, plugin) is the only definition of an agent-facing command. MCP tool registration, `pflow` subcommand dispatch, `pflow --help`, and the SKILL.md tool table are all derived from it; a drift test fails CI if any surface disagrees with the catalog. Today's five hand-written `src/cli/commands/*` and the 17 MCP tools converge on this catalog (the CLI gains the **13** tools it lacks). _(Amended by review 2026-10-02.)_ The existing `create-contact`, `search`, `network` and `add-note` commands remain for one release as **legacy adapters** — not aliases, because they differ from `add-contact`, `search-graph`, `get-network` and `add-note` in parameters and response shape — mapping input onto the catalog command and the result back to today's response, pinned by golden tests (NFR-AG13); invoking an alias prints a deprecation notice to **stderr, never stdout**, so scripts parsing the envelope are unaffected. _(Amended by Assumption Audit, 2026-09-30: "maps to" contradicted NFR-AG13.)_
+- FR-AG6: A single **agent command catalog** (`name`, `title`, `description`, Zod input schema, access category `read | write` (plus, for write commands, a write level, FR-AG33 _(Amended 2026-10-03, decision 2.)_), `readOnlyHint` / `destructiveHint` annotations, plugin) is the only definition of an agent-facing command. MCP tool registration, `pflow` subcommand dispatch, `pflow --help`, and the SKILL.md tool table are all derived from it; a drift test fails CI if any surface disagrees with the catalog. Today's five hand-written `src/cli/commands/*` and the 17 MCP tools converge on this catalog (the CLI gains the **13** tools it lacks). _(Amended by review 2026-10-02.)_ The existing `create-contact`, `search`, `network` and `add-note` commands remain for one release as **legacy adapters** — not aliases, because they differ from `add-contact`, `search-graph`, `get-network` and `add-note` in parameters and response shape — mapping input onto the catalog command and the result back to today's response, pinned by golden tests (NFR-AG13); invoking an alias prints a deprecation notice to **stderr, never stdout**, so scripts parsing the envelope are unaffected. _(Amended by Assumption Audit, 2026-09-30: "maps to" contradicted NFR-AG13.)_
 - FR-AG7: `pflow tools` prints the catalog as JSON `{ instructions, tools[] }` in the shape an MCP bridge needs (name, description, JSON-schema input, annotations, access category), so a third-party wrapper (an `.mcpb` for Claude Desktop, a Cursor/Codex plugin) can expose PersonalFLOW without linking against the app.
 - FR-AG8: `pflow skill` prints SKILL.md to stdout and `pflow skill --install <dir>` writes `<dir>/use-personalflow/SKILL.md` (moves the flags off the MCP server entry point; the server keeps them as aliases for one release). The skill gains a **"Keeping this skill up to date"** section: agents compare `pflow --version` with `metadata.version` only on an unknown-command/option error or an explicit user upgrade mention, then regenerate the file from `pflow skill` (Spark §1.2).
 - FR-AG9: The packaged app can install and remove the `pflow` launcher from Settings: macOS/Linux symlink `pflow` → a launcher **inside the signed app bundle** (never a user-writable script outside it) that execs the app binary with `ELECTRON_RUN_AS_NODE=1` and the CLI entry (reusing `mcpLaunchConfig`'s resolution); installing into `/usr/local/bin` requests administrator authorisation, and without it the symlink goes to `~/.local/bin` with a PATH hint shown in the panel; Windows adds the bundle directory to the user PATH; "Disconnect" reverses it. Sandboxed / MAS builds cannot install and instead show the print-and-copy fallback (Spark's MAS behaviour). The install is verified after writing (`pflow --version` round-trip).
-- FR-AG28 _(added by elicitation, Security Audit Personas, 2026-09-28)_: Every catalog command, on every surface — MCP stdio, `pflow` headless, and (from Epic 70) the socket — is dispatched through **one** enforcement wrapper applying, in order: master gate (`mcp_enabled`, fail-closed), category consent (`read | write | delete`, re-checked at call time for write/delete), audit, and the AD-2 writer-lock rule. The CLI gains the 12 commands it lacks **only** through that wrapper; a test proves no surface can dispatch a catalog command around it. _Why:_ verified 2026-09-28 — `src/cli/**` references none of `mcp_enabled`, consent, audit or the writer lock, so without this Epic 69 would put an ungated, unaudited `delete-contact` / `merge-contacts` on the user's PATH one epic before anything enforces it.
-- FR-AG29 _(added by elicitation, 2026-09-28)_: `mcp_allow_write` defaults to **off** on fresh installs, completing ADR-013's compatibility-layer exit ("existing write tools in default-on state … moved behind a per-tool consent flag (default off) within one release") that never shipped — `mcpConsentDefaults.ts:29` still seeds `true`. Installs with a stored value keep it, recorded as `source: 'grandfathered'` (Epic 62 pattern), so no working workflow breaks silently.
+- FR-AG28 _(added by elicitation, Security Audit Personas, 2026-09-28)_: Every catalog command, on every surface — MCP stdio, `pflow` headless, and (from Epic 70) the socket — is dispatched through **one** enforcement wrapper applying, in order: master gate (`mcp_enabled`, fail-closed), access — read consent for read commands, the command's write level (FR-AG33) for write commands, both re-checked at call time _(Amended 2026-10-03, decision 2.)_, audit, and the AD-2 writer-lock rule. The CLI gains the 12 commands it lacks **only** through that wrapper; a test proves no surface can dispatch a catalog command around it. _Why:_ verified 2026-09-28 — `src/cli/**` references none of `mcp_enabled`, consent, audit or the writer lock, so without this Epic 69 would put an ungated, unaudited `delete-contact` / `merge-contacts` on the user's PATH one epic before anything enforces it.
+- FR-AG29 _(added by elicitation, 2026-09-28)_: `mcp_allow_write` defaults to **off** on fresh installs, completing ADR-013's compatibility-layer exit ("existing write tools in default-on state … moved behind a per-tool consent flag (default off) within one release") that never shipped — `mcpConsentDefaults.ts:29` still seeds `true`. Installs with a stored value keep it, recorded as `source: 'grandfathered'` (Epic 62 pattern), so no working workflow breaks silently. _(Amended 2026-10-03, decision 2.)_ The switch becomes per command: every write command's level defaults to `off`; an install that had agents enabled keeps today's behaviour as level `direct` on the commands its stored `mcp_allow_write` / `mcp_allow_delete` allowed (Story 69.5).
 
 **C. Agent identity, per-agent consent and data-scope controls (Spark §1.3, security spec §2.3/§6.3, ADR-013 §4)**
 
@@ -91,14 +93,14 @@ Numbering is **program-scoped** (`FR-AG*`, `NFR-AG*`) to avoid collision with PR
 **D. Agent audit feed, undo and activity signals (Spark §1.3, security spec §3, ADR-013 §4 reversibility)**
 
 - FR-AG15: Agent audit entries record `agent_id`, `agent_display_name`, `session_id`, `command`, `access_category`, `status` (`ok | refused | error`), `duration_ms`, `target_entity_ids` (opaque ids, never content), `params_hash` (never raw params), `redactions_applied`, and `can_undo`. The existing dispatch-layer wrapper (`installAuditLogging`) and the new socket dispatcher write the same shape via `AuditLogService`, with `integration: 'agent'`.
-- FR-AG16: Settings → AI Agents → **Activity** shows agent actions as humanised sentences ("Claude Code added a note to _Jane Doe_", "Cursor read 12 contacts matching a search"), filterable by agent and by access category (read / write / delete), with click-through to the target entity and retention per the audit-log retention setting. Entries whose `can_undo` is true offer an **Undo** action; undo itself is audit-logged.
-- FR-AG17: Reversibility per write command: `add-note` → delete the note, `link-contacts` → end the relation, `update-contact` → restore a pre-change snapshot (see below), `merge-contacts` → the existing merge undo, `add-contact` → soft-delete, `remove-relation` / `delete-contact` → restore. A write command with no undo path is registered `can_undo: false` and says so in its description. _(Amended by Assumption Audit, 2026-09-30.)_ **No pre-update snapshot exists today** — `ContactSnapshotRepository` serves merge undo only. Before an agent's `update-contact` executes, the changed properties are snapshotted into `ContactSnapshotRepository` with `snapshot_reason: 'pre_update'` — already in the repository's union, unused today and unconstrained in the migration, so no schema change (corrected during Story 71.7 authoring, superseding the earlier `agent_update` proposal) — and the table's existing 90-day TTL; the audit entry stores only the `snapshot_id` (NFR-AG4 forbids contact data in audit). Undo is offered until the snapshot expires, after which the entry shows `can_undo: false` with a "snapshot expired" reason. _(Amended by review 2026-10-02.)_ `ContactSnapshotRepository` defaults `expires_at` to null and nothing calls `deleteExpired`, so the 90-day TTL does not exist today: undo records set `expires_at` explicitly and expiry is scheduled. Bindings cover every created id (company and note from `add-contact`), both `remove-relation` branches, tombstones for keys an update added, and only confirmed deletes (Story 71.7).
+- FR-AG16: Settings → AI Agents → **Activity** shows agent actions as humanised sentences ("Claude Code added a note to _Jane Doe_", "Cursor read 12 contacts matching a search"), filterable by agent and by access category (read / write _(Amended 2026-10-03, decision 2.)_), with click-through to the target entity and retention per the audit-log retention setting. Entries whose `can_undo` is true offer an **Undo** action; undo itself is audit-logged.
+- FR-AG17: Reversibility per write command: `add-note` → delete the note, `link-contacts` → end the relation, `update-contact` → restore a pre-change snapshot (see below), `add-contact` → soft-delete, `remove-relation` → restore. _(Amended 2026-10-03, Assistant Proposals program decision 1: `merge-contacts` and `delete-contact` are not agent commands.)_ Merge and delete stay in the app only, so they need no agent undo path. A write command with no undo path is registered `can_undo: false` and says so in its description. _(Amended by Assumption Audit, 2026-09-30.)_ **No pre-update snapshot exists today** — `ContactSnapshotRepository` serves merge undo only. Before an agent's `update-contact` executes, the changed properties are snapshotted into `ContactSnapshotRepository` with `snapshot_reason: 'pre_update'` — already in the repository's union, unused today and unconstrained in the migration, so no schema change (corrected during Story 71.7 authoring, superseding the earlier `agent_update` proposal) — and the table's existing 90-day TTL; the audit entry stores only the `snapshot_id` (NFR-AG4 forbids contact data in audit). Undo is offered until the snapshot expires, after which the entry shows `can_undo: false` with a "snapshot expired" reason. _(Amended by review 2026-10-02.)_ `ContactSnapshotRepository` defaults `expires_at` to null and nothing calls `deleteExpired`, so the 90-day TTL does not exist today: undo records set `expires_at` explicitly and expiry is scheduled. Bindings cover every created id (company and note from `add-contact`), both `remove-relation` branches, tombstones for keys an update added, and only confirmed deletes (Story 71.7).
 - FR-AG18: The app derives `available_agents` (distinct `agent_id` + last-seen timestamp from audit) and an **installed-agent detector** (bundle id / executable presence for Claude Code, Claude Desktop, Cursor, Codex) and combines them into an **Active / Connect** status per agent in Settings.
 - FR-AG19: Per-command rate limits and per-session ceilings (security spec §2.2: entities returned, bytes, traversal calls) return distinct error codes rather than silently throttling; ceiling hits are audit-logged, per-call successes are not double-logged.
 
 **E. Settings → AI Agents panel and per-agent connect flows (Spark §3, security spec §4.4, UX adaptive consent)**
 
-- FR-AG20: The MCP card is replaced by an **AI Agents** settings panel (never labelled "MCP server"): master switch **Enable agent access** with the plain-language sentence and security note; a **CLI** section (status, Set up / Disconnect, verified path); an **Agents** list (Claude Code, Claude Desktop / Cowork, Cursor, Codex, plus "Other" with generic instructions) each showing Active / Connect; the per-category read / write / delete toggles; the sensitive-entity and redaction settings; and an entry to the Activity feed.
+- FR-AG20: The MCP card is replaced by an **AI Agents** settings panel (never labelled "MCP server"): master switch **Enable agent access** with the plain-language sentence and security note; a **CLI** section (status, Set up / Disconnect, verified path); an **Agents** list (Claude Code, Claude Desktop / Cowork, Cursor, Codex, plus "Other" with generic instructions) each showing Active / Connect; a **Read** toggle and the **Write** level control of FR-AG33 _(Amended 2026-10-03, decision 2.)_; the sensitive-entity and redaction settings; and an entry to the Activity feed.
 - FR-AG21: Each **Connect** opens an agent-specific guided flow generated from the launch config: Claude Code → install CLI, `pflow skill --install ~/.claude/skills`, "try it" prompt; Claude Desktop / Cowork → copyable `mcp.json` (today's snippet) or the `.mcpb` when published, plus skill upload steps; Cursor / Codex → their config snippet and plugin link. Each flow ends with a "Try it: _Show me my PersonalFLOW contacts at Acme_" prompt.
 - FR-AG22: A **"What does my assistant see?"** disclosure shows a sample command and the exact JSON returned, and the enable confirmation names the audit entry just written, following the Epic 62 FR37/FR38 "You can" and success-confirmation patterns. Enabling and disabling agent access are audit-logged as consent changes.
 - FR-AG23: The panel reports the last-seen time and command count per agent and a "Require PersonalFLOW to be running" toggle (FR-AG2).
@@ -107,7 +109,7 @@ Numbering is **program-scoped** (`FR-AG*`, `NFR-AG*`) to avoid collision with PR
 
 - FR-AG24: Contact and company detail pages carry a **Hand off to an AI agent** action opening a popover with (a) the list of connected agents and (b) a recipe list. Choosing an agent builds a localized prompt that contains only the entity id — "Help me with this PersonalFLOW contact. Run `pflow get-contact <id>` to read the full record, then …" — copies it to the clipboard, and opens the agent's deep link (Claude Cowork `claude://cowork/new?q=`, Claude Code `claude://code/new?q=` or `claude-cli://open?q=`, Codex `codex://new?prompt=`, Cursor `cursor://anysphere.cursor-deeplink/prompt?text=`, others clipboard-only with a toast). _(Amended by Assumption Audit, 2026-09-30.)_ The scheme table is **data**, each entry carrying `verifiedOn: <agent version>`; the schemes were reverse-engineered from Spark 3.31.2 and only Cursor's is publicly documented, so an entry not verified against the current agent release degrades to clipboard-plus-toast. The clipboard copy always happens **before** any deep link opens, so a broken scheme never loses the prompt. The release checklist includes a manual round-trip of every verified scheme. The popover shows a "Agent access is off — turn it on in AI Agents settings" empty state when disabled, a "Set up" state when the CLI is not installed, and a "Connect an agent" state when no agent is active.
 - FR-AG25: The main process opens hand-off links only through an allowlist of agent schemes (`claude:`, `claude-cli:`, `codex:`, `cursor:`, `openclaw:`, `antigravity:`; `hermes:` dropped by review 2026-10-02 — no local Hermes app to receive it) and refuses anything else; the prompt never includes contact data.
-- FR-AG26: A **recipe catalog** (localized job + "Use PersonalFLOW to read my contacts, companies, notes and relationships." + optional scheduling hint) seeds the popover and the skill: brief me before a call, who should I reconnect with, weekly network review, prep for a meeting with X, find warm intro paths to Y, record someone I just met, clean up duplicates. The three existing MCP prompts (`just-met-someone`, `who-is-this`, `weekly-review`) are re-expressed as recipes so one list serves both surfaces.
+- FR-AG26: A **recipe catalog** (localized job + "Use PersonalFLOW to read my contacts, companies, notes and relationships." + optional scheduling hint) seeds the popover and the skill: brief me before a call, who should I reconnect with, weekly network review, prep for a meeting with X, find warm intro paths to Y, record someone I just met, clean up duplicates. The three existing MCP prompts (`just-met-someone`, `who-is-this`, `weekly-review`) are re-expressed as recipes so one list serves both surfaces. _(Amended 2026-10-03.)_ The "clean up duplicates" recipe lists candidates with `find-duplicates` and sends the user to the app to merge; no agent command merges.
 
 **G. Distribution (Spark §1.2 / §3)**
 
@@ -152,7 +154,7 @@ Numbering is **program-scoped** (`FR-AG*`, `NFR-AG*`) to avoid collision with PR
 
 Source: `ux-design-specification.md` (personas, adaptive consent, integration consent flow, audit log) and the Epic 62 dialog patterns.
 
-- UX-DR1: **Adaptive consent depth** — the Privacy-Conscious Connector gets auditable per-agent consent dialogs and a full activity stream; the Networker can choose "Approve always for {agent}" and per-category auto-approval so the agent stays out of the way (UX spec §"Adaptive AI Consent").
+- UX-DR1: **Adaptive consent depth** — the Privacy-Conscious Connector gets auditable per-agent consent dialogs and a full activity stream; the Networker can choose "Approve always for {agent}" and per-command write levels (FR-AG33) so the agent stays out of the way (UX spec §"Adaptive AI Consent").
 - UX-DR2: **Plain-language panel** — the feature is presented as "AI Agents / Connect your AI assistant", states in one sentence that PersonalFLOW sends nothing itself and that whatever an agent reads is sent to that agent's AI provider, and never uses the term "MCP" as a primary label (discovery §5 risk table, security spec §4.4). _(Amended by review 2026-10-02: the earlier "nothing leaves the device" was false for a feature whose purpose is to hand data to an agent.)_
 - UX-DR3: **Consent dialog structure** — what the agent can read, what it cannot, and a "You can" section (revoke any time, view every action in the activity log, export or delete), consistent with the Integration Consent Flow and Epic 62 FR37; per-integration truthfulness of the delete clause applies.
 - UX-DR4: **Success confirmation names the audit entry** just written when agent access or an agent is enabled (Epic 62 FR38 pattern).
@@ -199,9 +201,10 @@ FR-AG26:  Epic 73 — recipe catalog shared by the popover and the skill; three 
 FR-AG27:  Epic 73 — PersonalFLOW.mcpb bridge + use-personalflow.skill bundle published with releases
 FR-AG28:  Epic 69 — one enforcement wrapper (gate → consent → audit → writer lock) for every command on every surface
 FR-AG29:  Epic 69 — mcp_allow_write defaults off on fresh installs; stored values grandfathered
-FR-AG30:  Epic 69 — headless audit spool (69.2) ingested on next launch; two-phase audit fails closed for write/delete (69.4)
+FR-AG30:  Epic 69 — headless audit spool (69.2) ingested on next launch; two-phase audit fails closed for write commands (69.4)
 FR-AG31:  Epic 70 — serial per-connection dispatch, bounded global queue (AGENT_BUSY), event-loop lag budget
 FR-AG32:  Epic 70 — protocol handshake, per-command socket re-probe, APP_RESTARTING during updates
+FR-AG33:  Epic 69 (global write level: 69.4 wrapper, 69.5 defaults and upgrade, 69.9 control) + Epic 71 (per-agent overrides: 71.3, 71.4)
 ```
 
 **NFR ownership** (every epic also inherits NFR-AG9 frontend gates and NFR-AG10 CI gates):
@@ -337,10 +340,10 @@ So that agents, their host apps and the skill document all describe the same com
 
 **Acceptance Criteria:**
 
-**Given** the 17 tools registered by the four MCP plugins (`contacts`, `graph`, `maintenance`, `relationships`)
+**Given** the tools registered by the four MCP plugins (`contacts`, `graph`, `maintenance`, `relationships`) — 17 at this program's baseline, 19 on dev since `propose-contact` and `record-interaction` landed (dffda3365, 2026-09-21) — of which all but `merge-contacts` and `delete-contact` enter the catalog, 17 commands _(amended 2026-10-03)_
 **When** the agent command catalog is introduced (`src/mcp/catalog/`)
-**Then** each tool has one catalog entry holding `name`, `title`, `description`, Zod input schema, `category` (`read | write | delete`), MCP annotations, owning plugin and a handler binding
-**And** annotations are `readOnlyHint: true` for read, `destructiveHint: true` only for commands that change or remove existing data (`update-contact`, `merge-contacts`, `delete-contact`, `remove-relation`), and `destructiveHint: false` for additive writes (`add-contact`, `add-note`, `link-contacts`)
+**Then** each tool has one catalog entry holding `name`, `title`, `description`, Zod input schema, `category` (`read | write`), for write commands a write level key (FR-AG33), MCP annotations, owning plugin and a handler binding
+**And** annotations are `readOnlyHint: true` for read, `destructiveHint: true` only for commands that change or remove existing data (`update-contact`, `remove-relation`), and `destructiveHint: false` for additive writes (`add-contact`, `add-note`, `link-contacts`)
 
 **Given** catalog handlers
 **When** they complete
@@ -348,7 +351,16 @@ So that agents, their host apps and the skill document all describe the same com
 
 **Given** each plugin's `register()`
 **When** it registers tools
-**Then** calls derive from catalog entries, and a snapshot test over `tools/list` — taken with every category allowed and comparing **names, input schemas and descriptions only** (not annotations) — shows no change from today
+**Then** calls derive from catalog entries, and a snapshot test over `tools/list` — taken with every category allowed and comparing **names, input schemas and descriptions only** (not annotations) — shows no change from today **except** that `merge-contacts` and `delete-contact` are absent
+
+**Given** `merge-contacts` and `delete-contact` _(amended 2026-10-03, Assistant PRD FR-10)_
+**When** the catalog is built
+**Then** neither is registered on any surface (MCP, `pflow`, and from Epic 70 the socket); their MCP tool files are deleted with their tests; a call to either name is refused and audited as `refused`; and the skill document and release notes tell existing users that merge and delete are done in the app
+**And** a test asserts that no catalog entry reaches the merge or delete services, so the commands cannot return under another name
+
+**Given** `remove-relation` _(amended 2026-10-03, Assistant PRD FR-10)_
+**When** it enters the catalog
+**Then** it is a **write** command that requires `ended_on` and only ends the relation (`endRelation`); a call without `ended_on` is refused with `INVALID_INPUT` and a message that deleting a relation is done in the app; no agent surface reaches `deleteRelation` (test)
 
 **Given** `MCP_TOOL_CATEGORIES` in `src/mcp/audit.ts`
 **When** the catalog lands
@@ -374,9 +386,13 @@ So that installing the command-line tool can never become a way around the permi
 
 **Given** a catalog command dispatched from any surface
 **When** it runs
-**Then** it passes one wrapper (`src/mcp/catalog/dispatch.ts`) that checks, in order, the master gate `mcp_enabled`, category consent and the AD-2 writer-lock rule, then runs the handler
-**And** audit wraps **every** stage: a refusal at any check is audited with `status: 'refused'` and its code; for write and delete an **intent** entry is persisted before the handler runs (if that fails the command is refused with `AUDIT_UNAVAILABLE` and nothing changes), and the **outcome** is recorded after it — an outcome-write failure leaves the intent entry with `status: 'unknown'`; reads are audited once after the handler
-**And** `tests/unit/mcp/audit.test.ts` cases that pin fail-open audit (`:212`, `:227`) are inverted for write/delete in the same PR
+**Then** it passes one wrapper (`src/mcp/catalog/dispatch.ts`) that checks, in order, the master gate `mcp_enabled`, access (read consent for read commands; the command's write level for write commands, FR-AG33 _(Amended 2026-10-03, decision 2.)_) and the AD-2 writer-lock rule, then runs the handler; a write command at `off` is refused with `CONSENT_REQUIRED` naming the command
+**And** audit wraps **every** stage: a refusal at any check is audited with `status: 'refused'` and its code; for write commands an **intent** entry is persisted before the handler runs (if that fails the command is refused with `AUDIT_UNAVAILABLE` and nothing changes), and the **outcome** is recorded after it — an outcome-write failure leaves the intent entry with `status: 'unknown'`; reads are audited once after the handler
+**And** `tests/unit/mcp/audit.test.ts` cases that pin fail-open audit (`:212`, `:227`) are inverted for write commands in the same PR
+
+**Given** ADR-013's 2026-07-17 amendment (per-category consent)
+**When** this story lands
+**Then** ADR-013 records, in the same PR, that write consent is a per-command level (off / propose / direct), that the delete category is gone, and that merge and delete are not on the Agent Surface, citing the Assistant PRD FR-10 and decisions 1–2 of epics-assistant-proposals.md _(Amended 2026-10-03, decision 2.)_
 
 **Given** category consent
 **When** a command of any category is dispatched
@@ -392,7 +408,7 @@ So that installing the command-line tool can never become a way around the permi
 
 **Given** `pflow status` and `pflow --version`
 **When** they run
-**Then** they are **ungated diagnostics** outside the catalog: they report version, mode, `mcp_enabled` and per-category consent without reading contact data
+**Then** they are **ungated diagnostics** outside the catalog: they report version, mode, `mcp_enabled`, read consent and the write levels without reading contact data
 
 **Given** the five existing `pflow` commands
 **When** they run after this story
@@ -418,17 +434,18 @@ So that enabling an AI agent never lets it edit, merge or link contacts without 
 
 **Given** a fresh install
 **When** defaults are seeded
-**Then** `mcp_allow_write` is seeded `false`, and `CONSENT_DEFAULTS.write` in `src/mcp/consent.ts` is `false`
+**Then** no write level is stored, so every write command takes the code default `off` (FR-AG33) _(Amended 2026-10-03, decision 2.)_
 
 **Given** an existing install at upgrade, guarded by a one-shot seal setting `mcp.writeDefault.v1`
 **When** the app first starts on the new version
-**Then** if `mcp_enabled` is stored `true` (the user had deliberately enabled agents), `mcp_allow_write` keeps its stored value; otherwise `mcp_allow_write` is set to `false` — the seeded `true` nobody chose is not preserved
+**Then** if `mcp_enabled` is stored `true` (the user had deliberately enabled agents), each command that was write-category stores level `direct` when `mcp_allow_write` was `true`, and `remove-relation` (formerly delete-category) stores `direct` when `mcp_allow_delete` was `true`; every other command stores nothing and takes the default `off`; otherwise nothing is stored — the seeded `true` nobody chose is not preserved _(Amended 2026-10-03, decision 2.)_
+**And** `mcp_allow_write` and `mcp_allow_delete` are no longer read after the upgrade (a test pins that no consent path reads them)
 **And** the seal is written after the decision, so later launches (including a fresh install's second launch) never re-run it
 **And** the decision is recorded as one `consent_change` audit entry stating which branch applied; no `source` field is added to settings
 
 **Given** the generated SKILL.md
 **When** it is regenerated
-**Then** its access-levels table states `write` defaults to **off**
+**Then** its access-levels table states that write commands default to **off** and explains the three write levels
 
 _Covers: FR-AG29. Review: A8, E25, E26._
 
@@ -441,7 +458,7 @@ So that CLI-based agents can do everything MCP-based agents can, with the same p
 **Acceptance Criteria:**
 
 **Given** the catalog (69.3) and the wrapper (69.4)
-**When** `pflow <command>` runs for any of the 17 catalog commands (13 of them new to the CLI)
+**When** `pflow <command>` runs for any of the 17 catalog commands (13 of them new to the CLI; recounted 2026-10-03 — 19 tools on dev minus `merge-contacts` and `delete-contact`)
 **Then** arguments come from `--flag value` pairs coerced to the schema's type (numbers, booleans incl. bare `--confirm`, enums), from a positional id for single-id commands (`pflow get-contact <id>` ≡ `--id <id>`), or from `--data '{…}'`; arrays and objects require `--data`
 **And** stdin is read only when `--data -` is given, so a spawner that leaves stdin open never hangs the CLI, on any OS
 **And** invalid input returns `VALIDATION_ERROR` naming the field; nothing but the envelope reaches stdout
@@ -553,7 +570,7 @@ So that I can connect an agent confidently without knowing what MCP is.
 
 **Given** the panel
 **When** it renders
-**Then** it shows the master switch **Enable agent access** (bound to `mcp_enabled`) with the sentence "PersonalFLOW sends nothing itself. Whatever an agent reads is sent to that agent's AI provider." and the trusted-agents security note; a **CLI** section (status pill `Ready` / `Not installed` / `Print only`, **Set up** / **Disconnect**, verified path); an **Agents** list (Claude Code, Claude Desktop / Cowork, Cursor, Codex, Other) each with **Connect**; and the read / write / delete toggles with write off by default (69.5)
+**Then** it shows the master switch **Enable agent access** (bound to `mcp_enabled`) with the sentence "PersonalFLOW sends nothing itself. Whatever an agent reads is sent to that agent's AI provider." and the trusted-agents security note; a **CLI** section (status pill `Ready` / `Not installed` / `Print only`, **Set up** / **Disconnect**, verified path); an **Agents** list (Claude Code, Claude Desktop / Cowork, Cursor, Codex, Other) each with **Connect**; a **Read** toggle, and a **Write** control applying to all write commands, offering per command only the levels FR-AG33 allows — in this epic **Off**, **Ask me first** for `propose-contact`, and a grandfathered **Write directly** labelled "kept from before"; later epics add **Ask me first** for other commands (77, 78) and **Write directly** (79) — with **Adjust per command** listing each write command and its level, write **Off** by default (69.5) _(Amended 2026-10-03, decision 2.)_
 **And** status is never colour-only, and every pill has a dark-mode variant (UX-DR6, UX-DR9)
 **And** a test pins the en and fr strings of the data-flow sentence
 
@@ -937,6 +954,10 @@ So that no agent gets standing access to my network without my say.
 **When** a command arrives
 **Then** it is refused with `CONSENT_UNAVAILABLE`, distinct from `CONSENT_REQUIRED` (NFR-AG8)
 
+**Given** an approved agent _(amended 2026-10-03, decision 2)_
+**When** its write commands are evaluated
+**Then** its own level overrides (FR-AG33) apply where set and the global levels apply elsewhere; a session-only approval has no overrides; overrides are stored on the agent's `Consent` record, so revoking the agent (71.4) also stops them
+
 _Covers: FR-AG11, FR37 (per-agent), security gate G10. Review: A16, A22, A23, E14, E15, E18, E20._
 
 ### Story 71.4: Revoke a single agent without breaking the others
@@ -963,6 +984,10 @@ So that it loses access on its very next command — app open or closed — whil
 **Given** a revoked agent row
 **When** the user clicks **Allow**
 **Then** for `agent_*` rows this clears the revocation only — it does **not** grant standing consent; the next command from that agent goes through 71.3's prompt, which enforces the `process`-identity rule for "Approve always" (unlike `IntegrationConsentRow`'s direct `grantConsent` for other integrations, `IntegrationConsentRow.tsx:288-303`)
+
+**Given** an approved agent's row _(amended 2026-10-03, decision 2)_
+**When** the user opens it
+**Then** it shows the same **Write** control as 69.9 scoped to that agent, each value marked "default" or "this agent", with **Use default** to clear an override; a change applies on the agent's next command and is audited as a consent change
 
 _Covers: FR-AG12. Review: A19, A22, E17, E19._
 
@@ -1027,7 +1052,7 @@ So that a bad agent edit costs me one click, not an evening of repair.
 
 **Acceptance Criteria:**
 
-**Given** each write and delete command in the catalog
+**Given** each write command in the catalog
 **When** it executes in the app
 **Then** it records an undo record through a snapshot **service** (not the repository directly, AD-18) holding every id it created or changed:
 
@@ -1035,9 +1060,8 @@ So that a bad agent edit costs me one click, not an evening of repair.
 - `add-contact` → contact plus any company, note and relations it created; a `duplicates_found` response creates nothing and is `can_undo: false`
 - `update-contact` → prior values of changed keys and **tombstones** for keys that did not exist (`snapshot_reason: 'pre_update'`, already in the union, no migration); undo restores values and removes added keys
 - `link-contacts` → relation id; undo ends it
-- `remove-relation` → which branch ran (`endRelation` or `deleteRelation`) and the relation's full prior state; undo re-opens or re-creates it
-- `merge-contacts` → existing merge snapshot; undo uses the existing merge undo
-- `delete-contact` with `confirm: true` → `deleted_at` and the ids of cascade-ended relations; undo restores the entity and re-opens those relations; a preview (`confirm` absent/false) is `can_undo: false`
+- `remove-relation` → the relation's prior state; the agent can only end a relation (69.3), so undo re-opens it _(amended 2026-10-03)_
+  _(Amended 2026-10-03, Assistant Proposals program decision 1: `merge-contacts` and `delete-contact` are not agent commands.)_ Their two undo bindings are dropped; merge and delete are performed only in the app, with the app's own undo.
 
 **Given** an undo record
 **When** it is written
@@ -1109,7 +1133,7 @@ So that AI agents treat it differently from the rest of my network.
 **When** it is saved
 **Then** `properties.agent_sensitive` is set through the entity facade (property only — no column, no migration), `kg:change` is broadcast, and a `consent_change` entry records the entity id and new value only
 
-**Given** any path that rewrites an entity's properties or merges entities — UI merge, dedup auto-merge at 0.93, connector sync writes that replace `properties` wholesale, agent `update-contact` / `merge-contacts`
+**Given** any path that rewrites an entity's properties or merges entities — UI merge, dedup auto-merge at 0.93, connector sync writes that replace `properties` wholesale, agent `update-contact`
 **When** it runs on a sensitive entity
 **Then** `agent_sensitive` survives: merges keep it if **either** input had it, and wholesale property writes preserve it; one test per path
 **And** the agent `update-contact` schema cannot express the key (asserted, not assumed)

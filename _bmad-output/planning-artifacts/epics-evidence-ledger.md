@@ -867,7 +867,7 @@ So that an agent can add what is missing but cannot replace what I entered or ve
 
 **Given** the agent's response envelope
 **When** fields were proposed or refused rather than applied
-**Then** it reports per field `applied`, `proposed` or `refused` with a stable code, so an agent does not report success for a value that is waiting in the Inbox
+**Then** it reports per field `applied`, `proposed` or `refused` with a stable code, so an agent does not report success for a value that is waiting in the Inbox — the code list is owned by Story 77.1 (`src/mcp/catalog/writeResults.ts`, epics-assistant-proposals.md decision 3, 2026-10-03)
 
 **Given** Epic 71's undo of an agent write (FR-AG17)
 **When** it runs after this story

@@ -147,6 +147,26 @@ async function resetAndEnterGmailOnboarding(
   await expect(oauthCta).toBeEnabled();
 }
 
+/**
+ * Epic 62 (Story 62.2 AC13): first-run Gmail activation goes through the
+ * consent disclosure dialog. Each test gets a fresh app with no consent
+ * record, so the first Connect click opens the dialog; "Allow and connect"
+ * grants consent and only then starts gmail:startOAuth.
+ */
+async function clickConnectAndAllowConsent(
+  mainWindow: import('@playwright/test').Page
+): Promise<void> {
+  await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+  const consentDialog = mainWindow.locator(
+    '[data-testid="integration-consent-dialog"]'
+  );
+  await expect(consentDialog).toBeVisible({ timeout: 5_000 });
+  await consentDialog
+    .locator('[data-testid="integration-consent-allow"]')
+    .click();
+  await expect(consentDialog).toBeHidden({ timeout: 5_000 });
+}
+
 /* ─── Test 1: OAuth start fails → error overlay ─────────────────── */
 
 test.describe('Gmail onboarding error paths', () => {
@@ -160,7 +180,7 @@ test.describe('Gmail onboarding error paths', () => {
     await resetAndEnterGmailOnboarding(mainWindow);
 
     /* Click Connect → error */
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
 
     /* Assert error overlay */
     await expect(
@@ -207,7 +227,7 @@ test.describe('Gmail onboarding error paths', () => {
     await resetAndEnterGmailOnboarding(mainWindow);
 
     /* First click → error */
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 5_000 });
@@ -254,7 +274,7 @@ test.describe('Gmail onboarding error paths', () => {
     });
 
     await resetAndEnterGmailOnboarding(mainWindow);
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
 
     /* Wait for connecting → discovery transition, then assert error */
     await expect(
@@ -337,7 +357,7 @@ test.describe('Gmail onboarding error paths', () => {
     });
 
     await resetAndEnterGmailOnboarding(mainWindow);
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
 
     /* Wait for discovery to appear, then cancel */
     await expect(
@@ -391,7 +411,7 @@ test.describe('Gmail onboarding error paths', () => {
     await resetAndEnterGmailOnboarding(mainWindow);
 
     /* Click Connect → connecting step */
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-connecting"]')
     ).toBeVisible({ timeout: 10_000 });

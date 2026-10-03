@@ -1,7 +1,7 @@
 ---
 stepsCompleted: [1, 2, 3, 4]
 epicCount: 3
-storyCount: 25
+storyCount: 26
 program: 'evidence-ledger'
 epicNumberCeiling: 73 # verified 2026-10-02: epics/index.md (68), sprint-status.yaml (68), git log --grep=epic- (65), epics-ai-agent-cli.md (73 — Epics 69–73 authored 2026-09-25/30, not yet in index.md or sprint-status.yaml); 63 and 68 are retained gaps — first new epic is 74
 inputDocuments:
@@ -167,7 +167,7 @@ From `ux-design-specification.md` (legacy whole document; no DESIGN.md / EXPERIE
 - FR61 (PRD): Epic 76 — proactive fill from pending proposals; Epic 74 — `lastEmployerChange` feeds the Freshness Cockpit
 - FR69 (PRD): Epic 74 — band chip + rationale sentence on Inbox and ProvenanceBadge
 - FR80 (PRD): Epic 75 — DMA diff emits `dma.snapshot-field` + `contradiction`, never a silent edit
-- FR-4 / FR-5 (Assistant PRD): Epic 75 — agent proposals enter through `recordFact` with agent evidence kinds
+- FR-4 / FR-5 (Assistant PRD): Epic 75 — ledger side only (75.7): agent values enter through `recordFact` with agent evidence kinds; the propose-rights entry point itself has no epic in any program (gap recorded in 75.7)
 - FR-8 (Assistant PRD): Epic 75 — host / session / tool carried in evidence detail and source reference
 - FR-25 (Assistant PRD): Epic 74 — dismissed-email blocklist migrated into generic dismissal memory
 
@@ -227,10 +227,10 @@ Users who want the graph to grow without a click can opt in to automatic fill of
 
 **Story-authoring notes (2026-10-03).** Four things the code and the requirements settled while the stories were written; each is carried by the story named.
 
-- **The CI gate is a ratchet, not a wall (74.11, 75.9).** Every producer still passes a model number when Epic 74 ships, so a hard FR-EL29 gate would be red on day one. 74.11 lands it with a committed baseline of today's sites that may only shrink and fails closed on a missing or unparsable baseline; each Epic 75 story removes its own entries; 75.9 deletes the baseline.
+- **The CI gate is a ratchet, not a wall (74.11, 75.10).** Every producer still passes a model number when Epic 74 ships, so a hard FR-EL29 gate would be red on day one. 74.11 lands it with a committed baseline of today's sites that may only shrink and fails closed on a missing or unparsable baseline; each Epic 75 story removes its own entries; 75.10 deletes the baseline.
 - **FR-EL8 refuses a dismissed value, FR-EL25 shows the reason when it is seen again.** Both hold if the refusal leaves a trace: a refused re-observation appends its own `DISMISSED` row carrying the new evidence (74.5), which is what the badge history reads (74.9). Append-only is preserved.
 - **Undo of an automatic fill must not be refilled by the next sweep (76.4).** UX-DR-EL8 returns the row to `PROPOSED`; under `auto-fill blanks` the sweep would apply it again within a tick. The undone row is marked `decided_by = user-undo` and both `recordFact` and the sweep skip it.
-- **Two self-graded confidence sites are outside the inventory.** `SenderClassificationService` asks the model for `"confidence": <0..1>` and `ContactClassifier` gates suggestion creation on `confidence >= 0.5`. They sit on the email extraction path, so 75.6 owns them. `CompanyDeduplicationService` (0.7 / 0.9) and `ChatEnhancedExtraction` are **not** in this program's scope; 74.11 baselines them and 75.9 records them as named exemptions with an owner rather than leaving them silent.
+- **Three self-graded confidence sites are outside the inventory.** `SenderClassificationService` asks the model for `"confidence": <0..1>` and `ContactClassifier` gates suggestion creation on `confidence >= 0.5`; both sit on the email extraction path, so 75.6 owns them. `ChatEnhancedExtraction` asks the model for a 0–1 confidence; 75.9 converts it, so the gate ends with no exemptions. `CompanyDeduplicationService` (0.7 / 0.9) is **not** a site: its confidence is computed from name and domain similarity, with no model involved.
 
 The component the UX spec calls `ProvenanceBadge` is `SourceProvenanceBadge.tsx` (`src/renderer/src/components/ContactIntelligence/components/`) in the code; stories use the code name.
 
@@ -251,6 +251,33 @@ So that the same evidence never gets a different verdict on a different day.
 **Given** the evidence vocabulary
 **When** it is defined
 **Then** it lives in one `as const` module (`evidenceConfig.ts`) carrying a version, and for each kind a weight, a `primary` flag and an i18n label key; it contains at least the eighteen kinds named in FR-EL2; floors (0.85 / 0.55 / 0.30), ceiling and contradiction cap (0.45) are in the same module with units and rationale inline (NFR-EL2)
+
+**Given** the initial weights (approved 2026-10-03)
+**When** the module is written
+**Then** it carries exactly these values, and a snapshot test fails on any change that does not bump the vocabulary version:
+
+| Kind                           | Weight               | Primary |
+| ------------------------------ | -------------------- | ------- |
+| `profile.email-match`          | 0.75                 | yes     |
+| `apple.card-field`             | 0.72                 | yes     |
+| `linkedin.own-session-capture` | 0.70                 | yes     |
+| `email.thread-reply`           | 0.65                 | yes     |
+| `dma.snapshot-field`           | 0.65                 | yes     |
+| `email.signature-block`        | 0.60                 | yes     |
+| `csv.import-field`             | 0.58                 | no      |
+| `linkedin.employer-and-name`   | 0.55                 | no      |
+| `agent.user-request`           | 0.50                 | no      |
+| `agent.host-connector`         | 0.45                 | no      |
+| `web.cited-claim`              | 0.40                 | no      |
+| `calendar.meeting-attendance`  | 0.35                 | no      |
+| `agent.pasted-content`         | 0.35                 | no      |
+| `search.cites-profile`         | 0.30                 | no      |
+| `handle.name-form`             | 0.15                 | no      |
+| `employer-only`                | 0.15                 | no      |
+| `legacy.confidence`            | stored number × 0.8  | no      |
+| `contradiction`                | none; caps and holds | no      |
+
+**And** the ceiling is 0.97, and these worked examples are tests: LinkedIn capture alone → 0.70 `PROBABLE`; LinkedIn capture + employer-and-name → 0.865 `VERIFIED`; Apple card alone → 0.72 `PROBABLE`; agent user-request alone → 0.50 `POSSIBLE`; agent user-request + pasted content → 0.675 `PROBABLE`
 
 **Given** a list of evidence entries
 **When** the scorer runs
@@ -496,12 +523,17 @@ So that I choose, instead of the app guessing.
 
 **Given** a `HELD` fact
 **When** the Inbox renders it
-**Then** a two-value card shows the current value and the proposed value side by side, each with its evidence, under the rationale "Held: …", with an icon distinct from pending (FR-EL23, UX-DR-EL3, UX-DR-EL6)
+**Then** a two-value card shows the two disagreeing source values side by side, each with its evidence, and the field's current value above them when it has one, under the rationale "Held: …", with an icon distinct from pending (FR-EL23, UX-DR-EL3, UX-DR-EL6)
 
 **Given** the held card
 **When** the user chooses _keep current_, _use this_ or _dismiss both_
-**Then** _keep current_ dismisses the proposed value; _use this_ writes the chosen value as a `manual`-source user decision and supersedes the rest; _dismiss both_ dismisses the proposed value and clears the field only after an explicit confirmation naming the field
+**Then** _keep current_ dismisses the proposed values and leaves the field as it is; _use this_ (offered on each source value) writes that value as a `manual`-source user decision and supersedes the rest; _dismiss both_ dismisses both proposed values and leaves the field as it is
+**And** no action on this card ever clears a field — asserted by a test that the field value is unchanged after _keep current_ and after _dismiss both_ (decided 2026-10-03)
 **And** each outcome is audited with actor `user`
+
+**Given** a held fact on a field that is currently empty
+**When** the card renders
+**Then** _keep current_ reads "Leave empty" and behaves as _dismiss both_
 
 **Given** a field resolved through _use this_
 **When** a source later proposes a different value
@@ -589,9 +621,13 @@ So that the numbers behind my suggestions keep meaning something.
 **When** the new architecture gate runs
 **Then** it fails on a numeric `confidence` passed to `recordFact` or the ledger repository, on a new write of `ai_suggestions.confidence`, and on a model prompt contract that requests a confidence field (FR-EL29, AD-20)
 
-**Given** the sites that exist today — including `DuplicationAnalysisService`, `SenderClassificationService`, `ContactClassifier`, `LinkedInProfileLLMExtractor`, `CareerHistoryBackfillService`, `CompanyDeduplicationService` and `ChatEnhancedExtraction`
+**Given** the sites that exist today — including `DuplicationAnalysisService`, `SenderClassificationService`, `ContactClassifier`, `LinkedInProfileLLMExtractor`, `CareerHistoryBackfillService` and `ChatEnhancedExtraction`
 **When** the gate lands
 **Then** they are listed in a committed baseline that may only shrink: a new site fails, a removed site must be deleted from the baseline in the same change
+
+**Given** a confidence that the code computes itself from observable inputs — `CompanyDeduplicationService`'s weighted name and domain similarity, the Fellegi-Sunter pair score
+**When** the gate runs
+**Then** it is out of scope: the gate targets numbers a model reports about its own answer, and a test pins that these computed scores are not flagged
 
 **Given** the baseline file is missing, empty when sites exist, or unparsable
 **When** the gate runs
@@ -639,7 +675,7 @@ _Covers: FR-EL30, FR-EL21 (use)._
 
 ## Epic 75: Sources Report What They Saw
 
-Each producer stops passing a model's number and reports observations through `recordFact`. One story per producer; each lands on its own and removes its own entries from the 74.11 baseline. Depends on Epic 74.
+Each producer stops passing a model's number and reports observations through `recordFact`. One story per producer; each lands on its own and removes its own entries from the 74.11 baseline. Depends on Epic 74; story 75.7 additionally depends on Epics 69–70.
 
 ### Story 75.1: LinkedIn captures say what the profile showed
 
@@ -817,41 +853,57 @@ So that the model's opinion of its own answer stops deciding who appears in my I
 
 _Covers: FR-EL19; plus the two out-of-inventory sites on the same path._
 
-### Story 75.7: Agent proposals say which agent, and never verify themselves
+### Story 75.7: Agent writes say which agent, and never overwrite what I entered
 
-As a user who lets an AI agent propose contacts,
-I want each proposal to name the agent and how it got the information,
-So that an agent's word alone can never put a verified fact on a record.
+As a user who lets an AI agent add and update contacts,
+I want an agent's values to go through the same rules as every other source,
+So that an agent can add what is missing but cannot replace what I entered or verify a fact on its own word.
 
 **Acceptance Criteria:**
 
-**Given** a proposal from an Assistant Host with propose rights
-**When** it is recorded
-**Then** it carries `agent.user-request`, `agent.pasted-content` or `agent.host-connector`, with host, session and tool in `detail` and source reference (FR-EL20, Assistant PRD FR-4, FR-8)
+**Given** the agent catalog commands that set contact or company field values (`add-contact`, `update-contact`, from Epic 69's catalog)
+**When** an agent calls one with write access on
+**Then** each field value is recorded through `recordFact` with `agent.user-request`, `agent.pasted-content` or `agent.host-connector` evidence, carrying the agent id, session and command in `detail` and source reference (FR-EL20, Assistant PRD FR-8)
+**And** a static test finds no agent command writing a contact field by any other path
 
-**Given** only agent evidence
-**When** the fact is scored
-**Then** it can never band `VERIFIED`, asserted for every agent kind alone and in combination
+**Given** an agent `update-contact` on a field the user entered or pinned
+**When** it runs
+**Then** that field is refused as human-owned and unchanged, the other fields in the same call are processed, and the response tells the agent which fields were refused and why
 
-**Given** an agent proposal whose duplicate score reaches the review threshold
-**When** it is shown
-**Then** the card reads "possible duplicate of X" (Assistant PRD FR-5)
+**Given** an agent `update-contact` on a field that holds a source-provided value
+**When** it runs
+**Then** the agent's value is `PROPOSED` for the user, not applied — agent evidence is never primary, so it cannot band `VERIFIED` (asserted for every agent kind alone and in combination)
+
+**Given** an agent `add-contact`
+**When** the contact is new
+**Then** the contact is created as today and each supplied field has a ledger row with agent evidence, so the badge on the contact page names the agent (74.9)
+**And** a `duplicates_found` response still creates nothing
 
 **Given** a value the user dismissed
-**When** an agent proposes it
-**Then** it is refused by dismissal memory (FR-25)
+**When** an agent supplies it
+**Then** it is refused by dismissal memory (Assistant PRD FR-25)
 
-**Given** the MCP process
-**When** it handles a proposal
-**Then** it only proposes: `recordFact` runs in the main process on the single writer (AD-2, AD-14)
+**Given** the agent's response envelope
+**When** fields were proposed or refused rather than applied
+**Then** it reports per field `applied`, `proposed` or `refused` with a stable code, so an agent does not report success for a value that is waiting in the Inbox
+
+**Given** Epic 71's undo of an agent write (FR-AG17)
+**When** it runs after this story
+**Then** it reverses the ledger rows the write created along with the field values
+
+**Given** the headless and MCP processes
+**When** they handle an agent write
+**Then** `recordFact` runs in the main process on the single writer (AD-2, AD-14); a headless read-only session never reaches it
 
 **Given** pasted content
 **When** `detail` is written
 **Then** it describes the origin and never quotes the pasted text (FR-EL27)
 
-**Open dependency:** the agent propose entry point is delivered by the Assistant Front-End PRD / AI Agent CLI program (Epics 69–71). If it has not shipped when this story is picked up, the story is blocked, not re-scoped to build it.
+**Depends on:** Epic 69 (agent command catalog and enforcement wrapper) and Epic 70 (writes through the running app). Not startable before them.
 
-_Covers: FR-EL20; Assistant PRD FR-4, FR-5, FR-8._
+**Not covered — recorded gap:** the Assistant PRD's propose-rights flow (FR-4 propose contact, FR-5 propose batch with "possible duplicate of X") has no epic in any program as of 2026-10-03; Epics 69–73 deliver direct agent writes only. When that flow is planned, its proposals enter through `recordFact` exactly as above and need no further ledger work.
+
+_Covers: FR-EL20; Assistant PRD FR-8, FR-25 (agent side). Assistant PRD FR-4 / FR-5: ledger side ready, entry point unplanned._
 
 ### Story 75.8: Private categories of information never reach a record
 
@@ -877,7 +929,7 @@ So that my CRM holds business context and nothing I would not want kept.
 **When** it runs
 **Then** it is a deterministic rule on the write path and does not depend on a model following a prompt instruction; prompt-level instructions may exist in addition
 
-**Given** every producer from 75.1–75.7
+**Given** every producer story in this epic that writes through `recordFact`
 **When** it writes
 **Then** it passes through the validator, with one test per producer using a fixture that volunteers a special-category detail
 
@@ -887,21 +939,55 @@ So that my CRM holds business context and nothing I would not want kept.
 
 _Covers: FR-EL26._
 
-### Story 75.9: No model-graded number is left in the pipeline
+### Story 75.9: People I mention in chat are kept for what I said
 
-As a user,
-I want the last self-graded confidence sites closed or named,
-So that the rule is enforced everywhere it is claimed.
+As a user adding contacts through the AI chat,
+I want what the chat extracts judged by what my message contains,
+So that the chat follows the same rule as every other source.
 
 **Acceptance Criteria:**
 
-**Given** the 74.11 baseline after 75.1–75.8
-**When** this story lands
-**Then** every entry owned by this program is gone and the baseline mechanism is deleted; the gate becomes a plain check
+**Given** the extraction prompt in `ChatEnhancedExtraction`
+**When** it is rewritten
+**Then** it no longer asks the model for a `confidence` number, and the parsed type has no such field
 
-**Given** `CompanyDeduplicationService` and `ChatEnhancedExtraction`
-**When** they remain outside this program
-**Then** each is a named exemption in the gate with a reason and an owner, and adding an exemption requires editing that list
+**Given** an entity extracted from a chat message
+**When** `ChatExtractionService` decides what to offer
+**Then** it uses the fields actually present in the user's message; nothing is thresholded on a model-reported number
+
+**Given** a model reply that still includes a `confidence` key
+**When** it is parsed
+**Then** the key is ignored
+
+**Given** the chat confirmation flow
+**When** the user confirms an extracted contact
+**Then** the values are written as the user's own decision (`manual` source), as today — the user typed and confirmed them
+
+**Given** `ChatExtractionService`'s duplicate-match threshold
+**When** the gate runs
+**Then** it is untouched and not flagged: it is a computed match score, not a model's self-assessment
+
+**Given** the chat extraction tests and the prompt eval harness
+**When** they run
+**Then** extraction outcomes on the existing fixtures are unchanged or the differences are listed in the PR
+
+**Given** the file
+**When** the story lands
+**Then** its baseline entry is removed
+
+_Covers: NFR-EL4 (chat extraction site)._
+
+### Story 75.10: No model-graded number is left in the pipeline
+
+As a user,
+I want the last self-graded confidence site closed,
+So that the rule is enforced everywhere it is claimed, with no exceptions.
+
+**Acceptance Criteria:**
+
+**Given** the 74.11 baseline after 75.1–75.9
+**When** this story lands
+**Then** it is empty, the baseline mechanism is deleted, and the gate becomes a plain check with no exemption list (decided 2026-10-03)
 
 **Given** new suggestions
 **When** they are created
@@ -910,6 +996,10 @@ So that the rule is enforced everywhere it is claimed.
 **Given** the `legacy.confidence` kind
 **When** production code is swept
 **Then** only the 74.6 backfill emits it
+
+**Given** a later change that needs a model-reported number as a decision input
+**When** it is proposed
+**Then** the gate fails and there is no list to add it to; the gate's failure message says so
 
 _Covers: NFR-EL4 (invariant closed), FR-EL29 (final form)._
 
@@ -1061,13 +1151,15 @@ _Covers: FR-EL10 (reversibility), FR38; UX-DR-EL8._
 
 - **FR coverage:** FR-EL1–FR-EL30 each appear in at least one story's _Covers_ line; inherited anchors FR5, FR34, FR38, FR48, FR59, FR61, FR69, FR80 and Assistant PRD FR-4, FR-5, FR-8, FR-25 likewise. NFR-EL1–11 and UX-DR-EL1–8 are each named in a story.
 - **Tables:** one new table, created by the first story that needs it (74.3). No story creates schema for a later one.
-- **Dependencies:** no story depends on a later story in its epic. Epic 75 and Epic 76 depend on Epic 74 only and not on each other. One external dependency is declared: 75.7 on the agent propose entry point.
+- **Dependencies:** no story depends on a later story in its epic. Epic 75 and Epic 76 depend on Epic 74 only and not on each other. One cross-program dependency is declared: 75.7 on Epics 69–70 (agent command catalog, writes through the running app).
 - **File churn:** `recordFact` is written in 74.4 and extended once, in 76.2, behind the setting from 76.1. Producers are touched once each, in Epic 75.
-- **Counts:** Epic 74 — 12 stories · Epic 75 — 9 stories · Epic 76 — 4 stories · 25 total.
+- **Counts:** Epic 74 — 12 stories · Epic 75 — 10 stories · Epic 76 — 4 stories · 26 total.
 
-**Open items for the product owner**
+**Product-owner decisions (2026-10-03)** — the four items left open at authoring, all closed:
 
-1. **75.7 is blocked until the agent propose path exists** (Epics 69–71 or the Assistant Front-End work).
-2. **Initial weights are not specified.** FR-EL2 fixes the kinds, not the numbers. 74.1 needs a weight table; the trycompai reference is a starting point, and 75.4 constrains Apple / LinkedIn / Gmail ordering to match survivorship priority.
-3. **_Dismiss both_ on a held card clears the current value** (74.8). Written with an explicit confirmation; drop the action if clearing a field from the Inbox is not wanted.
-4. **`CompanyDeduplicationService` and `ChatEnhancedExtraction` stay on model confidence** as named exemptions (75.9). Pull them into Epic 75 if the invariant should have no exemptions.
+1. **Agent writes (75.7).** Re-scoped from the unplanned propose-rights flow to the direct agent writes Epics 69–71 deliver: they go through `recordFact`, so an agent cannot overwrite a human-owned value. The Assistant PRD's FR-4 / FR-5 propose flow remains without an epic and is recorded in 75.7 as a gap.
+2. **Initial weights.** Approved as drafted; the table and worked examples are in 74.1.
+3. **_Dismiss both_ (74.8).** Dismisses both proposed values and leaves the field untouched. No Inbox action clears a field.
+4. **Exemptions (74.11, 75.9, 75.10).** None. `ChatEnhancedExtraction` is converted by the new story 75.9; `CompanyDeduplicationService` is a computed score and out of the gate's scope.
+
+**Still open, outside this program:** the Assistant PRD "Proposal-First Agent Writes" section (FR-4 to FR-10) has no epic.

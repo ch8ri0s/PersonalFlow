@@ -23,24 +23,18 @@ import {
 import { useConsent, type IntegrationType } from '../useConsent';
 import { useTranslation } from '../app/useTranslation';
 import IntegrationConsentDialog from '../../components/settings/privacy/IntegrationConsentDialog';
-import { markPendingConsentGrant } from './pendingConsentGrant';
+import {
+  runDirectConnect,
+  runGrantedConnect,
+  type ConsentGatedConnectAction,
+  type PendingConnect,
+} from './consentGatedConnectRunner';
 import { useConsentRecordedToast } from './useConsentRecordedToast';
 
-/** The caller's own connect path — it keeps ownership of connect failures. */
-export interface ConsentGatedConnectResult {
-  /** Gmail's OAuth `state`, used to correlate the completion event. */
-  oauthAttemptId?: string;
-}
-
-export type ConsentGatedConnectAction = (
-  serviceId: string
-) => Promise<void | ConsentGatedConnectResult>;
-
-interface PendingConnect {
-  serviceId: string;
-  integrationType: string;
-  action: ConsentGatedConnectAction;
-}
+export type {
+  ConsentGatedConnectAction,
+  ConsentGatedConnectResult,
+} from './consentGatedConnectRunner';
 
 export interface UseConsentGatedConnectReturn {
   /** Gate a Connect click. Runs `action` directly when consent is granted. */
@@ -88,6 +82,23 @@ async function recordDecline(integrationType: string): Promise<void> {
   }
 }
 
+function renderConsentDialog(
+  pending: PendingConnect | null,
+  props: {
+    isGranting: boolean;
+    error: string | null;
+    onAllow: () => void;
+    onCancel: () => void;
+  }
+): ReactElement | null {
+  if (!pending) return null;
+  return createElement(IntegrationConsentDialog, {
+    open: true,
+    integrationType: pending.integrationType,
+    ...props,
+  });
+}
+
 export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
   const { tSettings } = useTranslation();
   const { grantConsent } = useConsent();
@@ -127,53 +138,13 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
         return;
       }
       if (hasConsent) {
-        try {
-          await action(serviceId);
-        } catch (error) {
-          logger.error(`Connect failed for ${serviceId}`, {
-            error: error instanceof Error ? error.message : String(error),
-          });
-        } finally {
-          connectInFlightRef.current.delete(serviceId);
-        }
+        await runDirectConnect(serviceId, action, connectInFlightRef.current);
         return;
       }
       setGrantError(null);
       setPending({ serviceId, integrationType, action });
     },
     []
-  );
-
-  const runGrantedConnect = useCallback(
-    async (target: PendingConnect) => {
-      try {
-        const result = await target.action(target.serviceId);
-        if (target.integrationType === 'gmail') {
-          if (result?.oauthAttemptId) {
-            markPendingConsentGrant(
-              target.integrationType,
-              result.oauthAttemptId
-            );
-          } else {
-            logger.error(
-              'Consent granted and Gmail OAuth started without an attempt id'
-            );
-          }
-          return;
-        }
-        confirmConsentRecorded(target.integrationType);
-      } catch (error) {
-        logger.error(
-          `Consent granted but connect failed for ${target.serviceId}`,
-          {
-            error: error instanceof Error ? error.message : String(error),
-          }
-        );
-      } finally {
-        connectInFlightRef.current.delete(target.serviceId);
-      }
-    },
-    [confirmConsentRecorded]
   );
 
   const handleAllow = useCallback(async () => {
@@ -203,8 +174,11 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
     if (!mountedRef.current || decisionId !== decisionIdRef.current) return;
     setIsGranting(false);
     setPending(null);
-    await runGrantedConnect(target);
-  }, [pending, grantConsent, tSettings, runGrantedConnect]);
+    await runGrantedConnect(target, {
+      confirmConsentRecorded,
+      connectInFlight: connectInFlightRef.current,
+    });
+  }, [pending, grantConsent, tSettings, confirmConsentRecorded]);
 
   const handleCancel = useCallback(() => {
     if (!pending || allowInFlightRef.current) return;
@@ -216,16 +190,12 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
     void recordDecline(integrationType);
   }, [pending]);
 
-  const consentDialog = pending
-    ? createElement(IntegrationConsentDialog, {
-        open: true,
-        integrationType: pending.integrationType,
-        isGranting,
-        error: grantError,
-        onAllow: () => void handleAllow(),
-        onCancel: handleCancel,
-      })
-    : null;
+  const consentDialog = renderConsentDialog(pending, {
+    isGranting,
+    error: grantError,
+    onAllow: () => void handleAllow(),
+    onCancel: handleCancel,
+  });
 
   return { requestConnect, consentDialog, isDialogOpen: pending !== null };
 }

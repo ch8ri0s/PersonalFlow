@@ -252,7 +252,7 @@ describe('EntityMergeService', () => {
         if (String(sql).includes('UPDATE contact_source_records')) {
           callOrder.push('reassign');
         }
-        return { run };
+        return { run, all: () => [], get: () => undefined };
       });
       mockEntityService.deleteEntity.mockImplementation(async () => {
         callOrder.push('delete');
@@ -271,6 +271,7 @@ describe('EntityMergeService', () => {
       );
       expect(run).toHaveBeenCalledWith(
         'contact-1',
+        'contact-2',
         expect.any(Number),
         'contact-2'
       );

@@ -5,6 +5,13 @@ import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
 import { appleSyncClient, settingsClient } from '../../ipc/clients';
+import {
+  fetchCalendarStatus,
+  fetchLinkedinStatus,
+  fetchMacContactsStatus,
+  invokeConnectChannel,
+  invokeRefreshChannel,
+} from './integrationStatusChannels';
 import { useConsent } from '../useConsent';
 import { deriveConsentBlockReason } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
@@ -22,51 +29,6 @@ interface UseIntegrationStatusReturn {
   disconnectIntegration: (serviceId: string) => Promise<void>;
   refreshIntegration: (serviceId: string) => Promise<void>;
   loadAllStatuses: () => Promise<void>;
-}
-
-/**
- * Best-effort load of the macContacts.lastImportAt / lastImportStats
- * settings. Extracted from loadMacContactsStatus to keep its cognitive
- * complexity within the Sonar S3776 limit (≤15) -- module-level since it
- * closes over no component state. Failures are swallowed: these are
- * supplemental display fields, never required for the status object itself.
- */
-async function loadMacContactsImportStats(): Promise<{
-  lastImportAt?: string;
-  lastImportStats?: {
-    created: number;
-    updated: number;
-    conflicts: number;
-    errors: number;
-  };
-}> {
-  try {
-    const [importAtResult, statsResult] = await Promise.all([
-      settingsClient.get({ key: 'macContacts.lastImportAt' }),
-      settingsClient.get({ key: 'macContacts.lastImportStats' }),
-    ]);
-
-    const lastImportAt =
-      importAtResult.success && importAtResult.data
-        ? (importAtResult.data as string)
-        : undefined;
-
-    let lastImportStats;
-    if (statsResult.success && statsResult.data) {
-      const raw = statsResult.data;
-      lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    }
-
-    return { lastImportAt, lastImportStats };
-  } catch (settingsErr) {
-    logger.debug('Mac Contacts import settings not available:', {
-      error:
-        settingsErr instanceof Error
-          ? settingsErr.message
-          : String(settingsErr),
-    });
-    return {};
-  }
 }
 
 /**
@@ -178,71 +140,18 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   }, [toast, t]);
 
   const loadLinkedinStatus = useCallback(async () => {
-    try {
-      logger.debug('Loading LinkedIn status');
-
-      const result = await globalThis.kg.invoke('linkedin:getStatus', {});
-
-      if (result.success) {
-        const data = result.data;
-        const status: IntegrationStatus = {
-          connected: data.connected,
-          authenticated: data.authenticated,
-          email: data.email,
-          lastSync: data.lastSync ? new Date(data.lastSync) : undefined,
-        };
-        logger.debug('LinkedIn status:', status);
-        setLinkedinStatus(status);
-      } else {
-        logger.warn('LinkedIn status check failed:', result);
-      }
-    } catch (error) {
-      logger.error('LinkedIn status not available:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    const status = await fetchLinkedinStatus();
+    if (status) setLinkedinStatus(status);
   }, []);
 
   const loadMacContactsStatus = useCallback(async () => {
-    try {
-      const result = await globalThis.kg.invoke('macContacts:getStatus', {});
-      if (result.success) {
-        const { lastImportAt, lastImportStats } =
-          await loadMacContactsImportStats();
-
-        setMacContactsStatus({
-          connected: result.data.connected,
-          lastSync: result.data.lastSync
-            ? new Date(result.data.lastSync)
-            : undefined,
-          contactCount: result.data.contactCount,
-          lastImportAt,
-          lastImportStats,
-        });
-      }
-    } catch (error) {
-      logger.debug('Mac Contacts status not available:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    const status = await fetchMacContactsStatus();
+    if (status) setMacContactsStatus(status);
   }, []);
 
   const loadCalendarStatus = useCallback(async () => {
-    try {
-      const result = await globalThis.kg.invoke('calendar:getStatus', {});
-      if (result.success) {
-        setCalendarStatus({
-          connected: result.data.connected,
-          lastSync: result.data.lastSyncAt
-            ? new Date(result.data.lastSyncAt)
-            : undefined,
-        });
-      }
-    } catch (error) {
-      logger.debug('Calendar status not available:', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    const status = await fetchCalendarStatus();
+    if (status) setCalendarStatus(status);
   }, []);
 
   const loadAllStatuses = useCallback(async () => {
@@ -264,39 +173,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   ]);
 
   // ---- Per-service dispatch helpers (extracted to keep cognitive complexity
-  //      of the three main useCallbacks ≤ 15, Sonar S3776). Each helper closes
-  //      over one concern: invoke a channel, reload a status, clear a status,
-  //      or handle a service-specific edge case (Apple TCC, Gmail reauth). ----
-
-  const invokeConnectChannel = useCallback(
-    async (
-      serviceId: string
-    ): Promise<{ success: boolean; data?: unknown; error?: string }> => {
-      if (serviceId === 'gmail') {
-        logger.debug('Starting Gmail OAuth flow');
-
-        return globalThis.kg.invoke('gmail:startOAuth', {});
-      }
-      if (serviceId === 'linkedin') {
-        logger.debug('Starting LinkedIn OAuth flow');
-
-        return globalThis.kg.invoke('linkedin:startOAuth', {});
-      }
-      if (serviceId === 'macContacts') {
-        logger.debug('Requesting Apple Contacts permission');
-
-        return globalThis.kg.invoke('macContacts:requestPermission', {});
-      }
-      if (serviceId === 'calendar') {
-        logger.debug('Connecting Google Calendar');
-
-        return globalThis.kg.invoke('calendar:connect', {});
-      }
-
-      return globalThis.kg.invoke(`${serviceId}:connect`, {});
-    },
-    []
-  );
+  //      of the three main useCallbacks ≤ 15, Sonar S3776). Channel calls live
+  //      in integrationStatusChannels.ts; the helpers here close over state:
+  //      reload a status, clear a status, or handle a service-specific edge
+  //      case (Apple TCC, Gmail reauth). ----
 
   const reloadStatusFor = useCallback(
     async (serviceId: string): Promise<void> => {
@@ -344,28 +224,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     }
     return { success: true };
   }, [t]);
-
-  const invokeRefreshChannel = useCallback(
-    async (
-      serviceId: string
-    ): Promise<{ success: boolean; error?: string }> => {
-      if (serviceId === 'gmail') {
-        logger.debug('Forcing Gmail credential reload');
-
-        return globalThis.kg.invoke('gmail:forceReloadCredentials', {});
-      }
-      if (serviceId === 'macContacts') {
-        logger.debug('Refreshing Mac Contacts status');
-
-        return globalThis.kg.invoke('macContacts:getStatus', {});
-      }
-
-      // The refresh schemas are `.strict()` empty objects — invoking with no
-      // payload fails Zod validation, so always pass `{}`.
-      return globalThis.kg.invoke(`${serviceId}:refresh`, {});
-    },
-    []
-  );
 
   // Gmail token revoked or expired — auto-trigger re-authentication.
   const handleGmailReauth = useCallback(async (): Promise<void> => {
@@ -434,7 +292,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [invokeConnectChannel, reloadStatusFor, toast, t]
+    [reloadStatusFor, toast, t]
   );
 
   const disconnectIntegration = useCallback(
@@ -505,7 +363,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [invokeRefreshChannel, reloadStatusFor, handleGmailReauth, toast, t]
+    [reloadStatusFor, handleGmailReauth, toast, t]
   );
 
   useEffect(

@@ -21,6 +21,7 @@ import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDet
 import { AuditLogService } from '../services/kg/privacy/AuditLogService';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
+import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
@@ -99,6 +100,12 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     mcp.kgCore.entityService as any
   );
 
+  // Same table the in-app Gmail scan and the Suggestions view use, so an
+  // agent's propose-contact lands in the review queue the user already has.
+  const aiSuggestionRepository = new AISuggestionRepository(
+    mcp.infrastructure.db as any
+  );
+
   return {
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
@@ -112,6 +119,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     entityMergeService: mcp.workflows.entityMergeService,
     contactWorkflowService: mcp.workflows.contactWorkflowService,
     auditLogService,
+    aiSuggestionRepository,
   };
 }
 

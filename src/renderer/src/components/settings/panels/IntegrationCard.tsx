@@ -268,9 +268,11 @@ const IntegrationCard: FC<{
 
   if (status.connected) {
     // Story 62.6 AC3/AC9 — affordance is a SIBLING of ConnectedIntegrationButton,
-    // never nested inside its root <button>.
+    // never nested inside its root <button>. Distinct test id: e2e treats
+    // `${id}-integration-card` as the DISCONNECTED card and asserts it is gone
+    // after a connect (SettingsPage.getIntegrationCard).
     return (
-      <div className="space-y-2" data-testid={`${id}-integration-card`}>
+      <div className="space-y-2" data-testid={`${id}-connected-card`}>
         <ConnectedIntegrationButton
           service={service}
           statusLine={statusLine}

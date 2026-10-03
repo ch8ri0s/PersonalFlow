@@ -59,6 +59,8 @@ contact data. The user can see what you looked at.
 | `delete-contact` | delete | Soft-delete a PersonalFLOW contact (restorable from the app). Without confirm:true it only previews the cascade impact (relations ended, observations retained). |
 | `find-contacts` | read | Search PersonalFLOW contacts by name, email, company, tag, or free text. |
 | `get-contact` | read | Get a full contact profile from PersonalFLOW — all fields, relationships, and markdown notes. |
+| `propose-contact` | write | Queue a person you discovered (e.g. an email correspondent) as a suggestion the user reviews in PersonalFLOW's Suggestions view. Applies the app's noise filter and dedup; never creates the contact directly. |
+| `record-interaction` | write | Record an email, meeting, call or message with a contact so PersonalFLOW's 'last contacted' stays current. Idempotent per source_ref; stores no message content. |
 | `update-contact` | write | Update one or more fields on an existing PersonalFLOW contact. |
 | `common-connections` | read | Find entities connected to BOTH given PersonalFLOW entities — shared contacts, companies, or tags. |
 | `find-path` | read | Find how two PersonalFLOW entities are connected — returns relationship paths between them (e.g. contact → company → contact). |
@@ -109,6 +111,27 @@ future lookup and looks exactly like a fact the user recorded themselves.
 notes are durable and readable outside the app. Prefer one substantive note over
 several fragments.
 
+## Keeping the CRM current from email
+
+When you also have an email tool on this connection, you are the bridge the
+user chose instead of an in-app mailbox scan. Two tools exist for exactly that,
+and the `triage-inbox` prompt walks through them:
+
+- **`record-interaction`** — the user exchanged mail (or met, or called) with a
+  contact who is already in the graph. Pass the message date and the message
+  id as `source_ref`; the call is idempotent, so logging the same message twice
+  is harmless, and it stores no subject, body or address. This is what keeps
+  "last contacted" honest in the app.
+- **`propose-contact`** — a correspondent who is *not* in the graph. It queues
+  a suggestion the user reviews and approves in the app, after the same noise
+  filter and dedup the in-app scan applies. **Do not use `add-contact` for
+  people you discovered on your own**: the user confirms every AI-derived
+  contact before it enters the graph. Reserve `add-contact` for people the user
+  asked you to add.
+
+Work from headers. Skip newsletters, notifications and noreply aliases without
+comment, and never pass a company you inferred from a domain as fact.
+
 ## Relations end; they are rarely deleted
 
 This is the distinction most worth getting right. When someone leaves a job or a
@@ -141,6 +164,7 @@ winner — do not guess which of two records is canonical.
 | Prompt | Description |
 |---|---|
 | `just-met-someone` | Record a new contact you just met — creates contact, adds how-we-met context, links to company and mutual connections. |
+| `triage-inbox` | Reconcile recent email with the CRM — log exchanges with known contacts, propose new correspondents for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
 | `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, missing info. |
 

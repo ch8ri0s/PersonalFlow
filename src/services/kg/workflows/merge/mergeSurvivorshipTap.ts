@@ -17,7 +17,9 @@ import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { DatabaseService } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
 import type { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
+import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
 import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
+import { SurvivorshipService } from '../survivorship/SurvivorshipService';
 import { writeProvenanceFromMerge } from './mergeProvenanceHelpers';
 import { restoreDuplicateSourceRecords } from './reassignSourceRecords';
 
@@ -69,6 +71,43 @@ export function pinChangedMergeFields(
   const pinRepo = new FieldPinRepository(db as IDatabaseAccess);
   for (const [field, value] of Object.entries(changed)) {
     pinRepo.pin(entityId, field, value);
+  }
+}
+
+/**
+ * After #887 re-homes the loser's source records onto the survivor, those
+ * payloads join read-time survivorship. `pinChangedMergeFields` only pins
+ * values the merge *changed*; a more-recent or higher-priority loser
+ * payload can still hide a field the merge kept (e.g. two Apple cards
+ * whose `company` differed — survivor Acme stays unpinned, loser's newer
+ * Globex payload wins the golden view). Pin every merged field the
+ * post-reassign golden view would disagree with.
+ */
+export function pinReassignedSourceConflicts(
+  db: Db,
+  entityId: string,
+  mergedProperties: Record<string, unknown>
+): void {
+  if (!db || typeof db.prepare !== 'function') return;
+
+  const access = db as IDatabaseAccess;
+  const records = new ContactSourceRecordRepository(access).getByEntity(
+    entityId
+  );
+  if (records.length === 0) return;
+
+  const pinRepo = new FieldPinRepository(access);
+  const pins = pinRepo.getByEntity(entityId);
+  const { values } = new SurvivorshipService().computeGoldenView(
+    entityId,
+    records,
+    { existingProperties: mergedProperties, pins }
+  );
+
+  for (const [field, mergedValue] of Object.entries(mergedProperties)) {
+    if (mergedValue === undefined) continue;
+    if (!mergedFieldChanged(values[field], mergedValue)) continue;
+    pinRepo.pin(entityId, field, mergedValue);
   }
 }
 

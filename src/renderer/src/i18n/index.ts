@@ -107,6 +107,18 @@ export const getCurrentLanguage = (): SupportedLanguage => {
     : 'en';
 };
 
+/**
+ * Switch only when the language actually differs. `changeLanguage` emits
+ * `languageChanged` even for the current language, and react-i18next hands
+ * every subscriber a new `t` on that event — re-running any effect keyed on
+ * `t` (useSettings' loadSettings, which swaps the settings page for a loading
+ * spinner and so unmounts open dialogs).
+ */
+async function applyLanguage(language: string): Promise<void> {
+  if (i18n.language === language) return;
+  await i18n.changeLanguage(language);
+}
+
 // Function to initialize language from settings
 
 export const initializeLanguageFromSettings = async () => {
@@ -127,7 +139,7 @@ export const initializeLanguageFromSettings = async () => {
         logger.info('[i18n] Initializing language from localStorage:', {
           language: localStorageLang,
         });
-        await i18n.changeLanguage(localStorageLang);
+        await applyLanguage(localStorageLang);
       }
     }
 
@@ -140,7 +152,7 @@ export const initializeLanguageFromSettings = async () => {
           logger.info('[i18n] Initializing language from database settings:', {
             language,
           });
-          await i18n.changeLanguage(language);
+          await applyLanguage(language);
           // Sync to localStorage
           if (window.localStorage) {
             window.localStorage.setItem('personalflow-language', language);

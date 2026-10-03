@@ -549,6 +549,16 @@ The following requirement sets came from supplemental epic files. Their full tex
   - [Epic 66: Share Extension](./epic-66-macos-extensions-share-extension.md) — _draft_ (4 stories; no implementation commits)
   - [Epic 67: Launch + Post-Launch Monitoring](./epic-67-macos-extensions-launch.md) — _draft_ (3 stories; no implementation commits; file renamed 2026-09-02 from `epic-67-macos-extensions-integration-testing.md`, a name that contradicted both its own contents and the manifest in `../epics.md`)
   - [Epic 68: App Store Launch](./epic-68-macos-extensions-app-store-launch.md) — **superseded by Epic 67** (duplicate emitted by the same authoring run; rationale in its frontmatter)
+- **[Epics 69–73: AI Agent CLI](../epics-ai-agent-cli.md)** — _draft_ (5 epics, 31 stories, FR-AG1–FR-AG32 + PRD FR37/FR60/FR68, all covered by stories; authored 2026-10-02 and amended the same day from `review-epics-ai-agent-cli-2026-10-02.md` (adversarial + edge-case lenses, 106 findings); sources ADR-013, the 2026-05-19 MCP security / implementation / architecture specs and `docs/00-vision/2026-09-25-spark-desktop-agent-integration-analysis.md`). Reforms the External Agent Surface into the Spark CLI shape: one command catalog driving MCP, `pflow` and SKILL.md behind one enforcement wrapper; a private socket so agents write through the running app (AD-2); per-agent identity, consent, activity feed and undo; sensitive-contact protection; hand-off deep links. Execution order **69 → 70 → 71 → 72 → 73** is load-bearing (see the program document). Not sharded into `epic-NN-*.md` files yet — the program document is the only copy.
+  - Epic 69: One Command Surface for Every AI Agent — _draft_ (10 stories)
+  - Epic 70: Agents Keep Working While PersonalFLOW Is Open — _draft_ (6 stories; first story amends ADR-013)
+  - Epic 71: See Which Agent Did What, and Undo It — _draft_ (8 stories)
+  - Epic 72: Sensitive Contacts Stay Private from Agents — _draft_ (4 stories)
+  - Epic 73: Hand Off a Contact to Your AI Agent — _draft_ (3 stories)
+- **[Epics 74–76: Evidence Ledger](../epics-evidence-ledger.md)** — _epic list only_ (3 epics, FR-EL1–FR-EL30 mapped to epics; stories NOT yet authored — `stepsCompleted: [1, 2]`; registered as backlog placeholders in sprint-status.yaml on 2026-10-02 so the program cannot ship untracked like Epics 64–68 did)
+  - Epic 74: Every Suggested Fact Shows Its Evidence — _epic list only_
+  - Epic 75: Sources Report What They Saw — _epic list only_
+  - Epic 76: Fill Empty Fields for Me — _epic list only_ (depends on Epic 74)
 
 ### Appendix A: Architecture Remediation
 

@@ -237,7 +237,7 @@ After Epic 69, headless agents can read but not write. This epic routes CLI and 
 
 **FRs covered:** FR-AG1, FR-AG2, FR-AG3, FR-AG4, FR-AG5, FR-AG23 (require-running toggle), FR-AG31, FR-AG32, FR60 (primary)
 **Depends on:** Epic 69 (catalog, wrapper, headless guest mode).
-**Implementation notes:** 6 stories. 70.1 opens with the ADR-013 amendment (transport options table, second port, client-asserted identity, token as the boundary) and reuses the existing `ExtensionIntentSocketServer` mechanics; 70.2 narrows the handler service container to satisfy AD-18; heavy commands run off the main thread on a read-only connection (70.4). Isolated as its own epic because it is the program's largest architectural bet — if the socket needs rework, Epic 69 still stands.
+**Implementation notes:** 6 stories. 70.1 opens with the ADR-013 amendment (transport options table, second port, client-asserted identity, token as the boundary) and reuses the existing `ExtensionIntentSocketServer` mechanics; 70.2 narrows the handler service container to satisfy AD-18; heavy commands run off the main thread on a read-only connection (70.4). Isolated as its own epic because it is the program's largest architectural bet — if the socket needs rework, Epic 69 still stands. **Fresh-install consequence (FR-AG33, amended 2026-10-03):** until Epics 77–79 add proposal paths and session undo, the only write a new user can enable is `propose-contact`; installs whose write level was grandfathered `direct` (Story 69.5) also get direct writes through the app. The full write story completes with Epics 77–79.
 
 ### Epic 71: See Which Agent Did What, and Undo It
 
@@ -422,7 +422,7 @@ So that installing the command-line tool can never become a way around the permi
 **When** the architecture tests run
 **Then** a static sweep over **all of `src/**`\*\* proves no module outside the wrapper invokes a catalog handler binding
 
-_Covers: FR-AG28, NFR-AG2, NFR-AG8, security gate G1. Review: A6, A9, A10, A11, A17, A34, E5, E6, E7, E8, E9, E10, E27, E28, E34, E37._
+_Covers: FR-AG28, FR-AG33, NFR-AG2, NFR-AG8, security gate G1. Review: A6, A9, A10, A11, A17, A34, E5, E6, E7, E8, E9, E10, E27, E28, E34, E37._
 
 ### Story 69.5: Write access is off until the user turns it on
 
@@ -447,7 +447,7 @@ So that enabling an AI agent never lets it edit, merge or link contacts without 
 **When** it is regenerated
 **Then** its access-levels table states that write commands default to **off** and explains the three write levels
 
-_Covers: FR-AG29. Review: A8, E25, E26._
+_Covers: FR-AG29, FR-AG33. Review: A8, E25, E26._
 
 ### Story 69.6: Use every PersonalFLOW agent command from the terminal
 
@@ -591,7 +591,7 @@ So that I can connect an agent confidently without knowing what MCP is.
 **When** the panel renders in en and fr
 **Then** all text uses `useTranslation()` keys with parity, icon-only buttons have `aria-label`, keys are stable ids, and `check:components` reports no new violation (NFR-AG9, UX-DR10)
 
-_Covers: FR-AG20, FR-AG22, FR37 (master switch), FR68, UX-DR2/3/4/6/9/10. Agents list shows **Connect** only; Active badges and Activity arrive in Epic 71. Review: A15, A27, E35._
+_Covers: FR-AG20, FR-AG22, FR-AG33, FR37 (master switch), FR68, UX-DR2/3/4/6/9/10. Agents list shows **Connect** only; Active badges and Activity arrive in Epic 71. Review: A15, A27, E35._
 
 ### Story 69.10: Connect a specific AI agent step by step
 
@@ -633,7 +633,7 @@ _Covers: FR-AG21, UX-DR8._
 
 ## Epic 70: Agents Keep Working While PersonalFLOW Is Open
 
-After Epic 69, headless agent processes are read-only guests (69.1), so agent writes need the running app. This epic routes CLI and MCP commands through a token-authenticated local connection to the running app — the one process allowed to write — and executes them through the same enforcement wrapper (69.4) and services as the UI. With the app closed, agents can still read but not write. Turning agent access off takes effect on the next command.
+After Epic 69, headless agent processes are read-only guests (69.1), so agent writes need the running app. **Fresh-install consequence (FR-AG33, amended 2026-10-03):** until Epics 77–79 add proposal paths and session undo, the only write a new user can enable is `propose-contact`; installs whose write level was grandfathered `direct` (Story 69.5) also get direct writes through the app. The full write story completes with Epics 77–79. This epic routes CLI and MCP commands through a token-authenticated local connection to the running app — the one process allowed to write — and executes them through the same enforcement wrapper (69.4) and services as the UI. With the app closed, agents can still read but not write. Turning agent access off takes effect on the next command.
 
 **Story order rationale:** the connection (70.1) and an app-side service container (70.2) come before any command uses them (70.3, 70.5). `pflow` moves first (70.3) because it has no other write path after 69.1; MCP follows (70.5).
 
@@ -704,10 +704,14 @@ So that adding a note or linking contacts works while I'm using PersonalFLOW.
 
 **Acceptance Criteria:**
 
-**Given** the app is running with agent access on and write consent granted
+**Given** the app is running with agent access on and `add-note` at write level `direct` — reachable today only as a level grandfathered by Story 69.5 (FR-AG33: Write directly cannot be newly selected before Epic 79), so the test seeds that grandfathered level as its fixture
 **When** an agent runs `pflow add-note <id> --content "…"`
 **Then** the command is sent over the connection, executed in Electron main through the 69.4 wrapper, succeeds, and returns the unchanged JSON envelope with `mode: "connected"`
 **And** `broadcastKgChange` fires so an open contact page shows the new note
+
+**Given** a fresh install with agent access on and `propose-contact` at `propose` (the one write a new user can enable before Epics 77–79)
+**When** an agent runs `pflow propose-contact …` with the app open
+**Then** it executes in the app and the suggestion appears in the open Suggestions Inbox without a manual refresh — the user-visible write this epic delivers to new installs
 
 **Given** a write command
 **When** the client sends it
@@ -958,7 +962,7 @@ So that no agent gets standing access to my network without my say.
 **When** its write commands are evaluated
 **Then** its own level overrides (FR-AG33) apply where set and the global levels apply elsewhere; a session-only approval has no overrides; overrides are stored on the agent's `Consent` record, so revoking the agent (71.4) also stops them
 
-_Covers: FR-AG11, FR37 (per-agent), security gate G10. Review: A16, A22, A23, E14, E15, E18, E20._
+_Covers: FR-AG11, FR-AG33, FR37 (per-agent), security gate G10. Review: A16, A22, A23, E14, E15, E18, E20._
 
 ### Story 71.4: Revoke a single agent without breaking the others
 
@@ -989,7 +993,7 @@ So that it loses access on its very next command — app open or closed — whil
 **When** the user opens it
 **Then** it shows the same **Write** control as 69.9 scoped to that agent, each value marked "default" or "this agent", with **Use default** to clear an override; a change applies on the agent's next command and is audited as a consent change
 
-_Covers: FR-AG12. Review: A19, A22, E17, E19._
+_Covers: FR-AG12, FR-AG33. Review: A19, A22, E17, E19._
 
 ### Story 71.5: See which agents are connected and when they were last active
 

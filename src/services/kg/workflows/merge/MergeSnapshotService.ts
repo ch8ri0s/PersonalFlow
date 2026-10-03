@@ -53,6 +53,47 @@ interface EntityServiceLike {
   }): Promise<ServiceResult<Entity>>;
 }
 
+/**
+ * `EntityUpdateService.mergeProperties` shallow-merges the patch onto the
+ * live row and only deletes a key when the patch value is `null`. Passing
+ * the snapshot bag alone therefore leaves every field the merge *filled*
+ * (linkedin_url, company, …) on the survivor after undo.
+ *
+ * Null every live key the snapshot does not own so the stored properties
+ * match the pre-merge bag. Snapshot values win for shared keys.
+ */
+export function buildRevertPropertyPatch(
+  currentProperties: Record<string, unknown>,
+  snapshotProperties: Record<string, unknown>
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = { ...snapshotProperties };
+  for (const key of Object.keys(currentProperties)) {
+    if (!Object.hasOwn(snapshotProperties, key)) {
+      patch[key] = null;
+    }
+  }
+  return patch;
+}
+
+function asPropertyBag(value: unknown): Record<string, unknown> {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return {};
+    }
+    return {};
+  }
+  if (typeof value === 'object' && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
 /** Minimal interface for relationship operations during snapshot/restore */
 interface RelationshipServiceLike {
   getEntityRelations(
@@ -259,6 +300,10 @@ export class MergeSnapshotService {
    * Silently no-ops if the target snapshot wasn't captured (defensive —
    * pre-merge snapshot creation can fail per createMergeSnapshots'
    * try/catch logging).
+   *
+   * `updateEntity` merges properties and only drops a key on explicit
+   * `null`, so the patch must null merge-filled fields the snapshot
+   * never had. Reading the live row first is required to know those keys.
    */
   async revertTargetPropertiesFromSnapshot(
     targetEntityId: string,
@@ -275,9 +320,26 @@ export class MergeSnapshotService {
       });
       return;
     }
+
+    const currentResult = await this.entityService.getEntity(targetEntityId);
+    if (!currentResult.success || !currentResult.data) {
+      throw new DatabaseError(
+        `Failed to load merge target ${targetEntityId} before reverting properties`,
+        {
+          targetEntityId,
+          operation: 'undoMerge',
+          error: currentResult.error,
+        }
+      );
+    }
+
+    const properties = buildRevertPropertyPatch(
+      asPropertyBag(currentResult.data.properties),
+      asPropertyBag(targetSnapshot.snapshot_data)
+    );
     const updateResult = await this.entityService.updateEntity({
       id: targetEntityId,
-      data: { properties: targetSnapshot.snapshot_data },
+      data: { properties },
       userId,
     });
     if (!updateResult.success) {

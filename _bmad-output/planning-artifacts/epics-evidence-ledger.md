@@ -1,5 +1,7 @@
 ---
-stepsCompleted: [1, 2]
+stepsCompleted: [1, 2, 3, 4]
+epicCount: 3
+storyCount: 25
 program: 'evidence-ledger'
 epicNumberCeiling: 73 # verified 2026-10-02: epics/index.md (68), sprint-status.yaml (68), git log --grep=epic- (65), epics-ai-agent-cli.md (73 — Epics 69–73 authored 2026-09-25/30, not yet in index.md or sprint-status.yaml); 63 and 68 are retained gaps — first new epic is 74
 inputDocuments:
@@ -222,3 +224,850 @@ Every producer stops inventing a number. LinkedIn capture, email metadata, Apple
 
 Users who want the graph to grow without a click can opt in to automatic fill of empty fields at PROBABLE or above, with every fill audited and undoable. Privacy-oriented users can lock to manual review only. The default stays "confirm everything" so AD-10 is untouched. Depends on Epic 74; independent of Epic 75.
 **FRs covered:** FR-EL10, FR-EL13; inherited FR61, FR34 (default preserved).
+
+**Story-authoring notes (2026-10-03).** Four things the code and the requirements settled while the stories were written; each is carried by the story named.
+
+- **The CI gate is a ratchet, not a wall (74.11, 75.9).** Every producer still passes a model number when Epic 74 ships, so a hard FR-EL29 gate would be red on day one. 74.11 lands it with a committed baseline of today's sites that may only shrink and fails closed on a missing or unparsable baseline; each Epic 75 story removes its own entries; 75.9 deletes the baseline.
+- **FR-EL8 refuses a dismissed value, FR-EL25 shows the reason when it is seen again.** Both hold if the refusal leaves a trace: a refused re-observation appends its own `DISMISSED` row carrying the new evidence (74.5), which is what the badge history reads (74.9). Append-only is preserved.
+- **Undo of an automatic fill must not be refilled by the next sweep (76.4).** UX-DR-EL8 returns the row to `PROPOSED`; under `auto-fill blanks` the sweep would apply it again within a tick. The undone row is marked `decided_by = user-undo` and both `recordFact` and the sweep skip it.
+- **Two self-graded confidence sites are outside the inventory.** `SenderClassificationService` asks the model for `"confidence": <0..1>` and `ContactClassifier` gates suggestion creation on `confidence >= 0.5`. They sit on the email extraction path, so 75.6 owns them. `CompanyDeduplicationService` (0.7 / 0.9) and `ChatEnhancedExtraction` are **not** in this program's scope; 74.11 baselines them and 75.9 records them as named exemptions with an owner rather than leaving them silent.
+
+The component the UX spec calls `ProvenanceBadge` is `SourceProvenanceBadge.tsx` (`src/renderer/src/components/ContactIntelligence/components/`) in the code; stories use the code name.
+
+## Epic 74: Every Suggested Fact Shows Its Evidence
+
+Users see what was observed behind every producer-sourced value. A value they entered is never overwritten, a value they dismissed never returns, and disagreeing sources are shown side by side. Ships with no producer change: until Epic 75, producers reach the ledger through the `legacy.confidence` kind.
+
+**Order is load-bearing:** 74.1–74.2 are pure modules; 74.3 creates the table; 74.4 is the write path every later story calls; 74.6 migrates before any UI reads the ledger; 74.7–74.10 are the surfaces.
+
+### Story 74.1: Evidence is scored the same way every time
+
+As a user reviewing suggestions,
+I want the strength of a suggestion to come from what was observed, by fixed rules,
+So that the same evidence never gets a different verdict on a different day.
+
+**Acceptance Criteria:**
+
+**Given** the evidence vocabulary
+**When** it is defined
+**Then** it lives in one `as const` module (`evidenceConfig.ts`) carrying a version, and for each kind a weight, a `primary` flag and an i18n label key; it contains at least the eighteen kinds named in FR-EL2; floors (0.85 / 0.55 / 0.30), ceiling and contradiction cap (0.45) are in the same module with units and rationale inline (NFR-EL2)
+
+**Given** a list of evidence entries
+**When** the scorer runs
+**Then** the score is `1 − Π(1 − wᵢ)` capped at the ceiling, and the band is `VERIFIED` only when the score is ≥ 0.85 **and** at least one entry is primary, else `PROBABLE` ≥ 0.55, `POSSIBLE` ≥ 0.30, else none
+**And** a table test pins each boundary from both sides, and a ≥ 0.85 score with no primary kind bands `PROBABLE`
+
+**Given** two entries with the same kind and the same source reference
+**When** they are scored
+**Then** they count once (FR-EL3)
+
+**Given** a `contradiction` entry in the list
+**When** it is scored
+**Then** the score is capped at 0.45 and the result is flagged `held`, whatever the other evidence (FR-EL4)
+
+**Given** any scored list
+**When** the rationale is requested
+**Then** one sentence is assembled from the entries' labels in the order primary → supporting → contradiction, and a held fact's rationale begins "Held:" (FR-EL5)
+
+**Given** an evidence entry whose `detail` is longer than 240 characters, spans more than one line, or whose kind is not in the vocabulary
+**When** it is validated
+**Then** it is rejected with a reason naming the entry (FR-EL27, FR-EL1)
+**And** the entry type has no numeric confidence field, so passing one is a type error
+
+**Given** the scorer module
+**When** its imports are inspected by test
+**Then** it reaches no database, clock, network or model code (NFR-EL1), and it is on the Stryker allowlist (NFR-EL11)
+
+_Covers: FR-EL1, FR-EL2, FR-EL3, FR-EL4, FR-EL5, FR-EL27; NFR-EL1, NFR-EL2, NFR-EL11 (scorer)._
+
+### Story 74.2: The same value written two ways is recognised as one
+
+As a user,
+I want "Acme.com/" and "https://www.acme.com" treated as the same value,
+So that I am not asked twice about something I already answered.
+
+**Acceptance Criteria:**
+
+**Given** two text values
+**When** they are compared canonically
+**Then** they are trimmed, whitespace-collapsed and lower-cased before comparison
+
+**Given** two `http(s)` URLs
+**When** they are compared
+**Then** scheme, `www.`, trailing slash and query string are ignored, host and path are compared, and `twitter.com` equals `x.com`
+
+**Given** a value that is not a parsable URL but starts with `http`
+**When** it is compared
+**Then** it falls back to the text rule and never throws
+
+**Given** any value passed through the comparison
+**When** it is later stored
+**Then** the stored value is byte-identical to what the source supplied; the canonical form is returned separately and never written to a contact field (FR-EL9)
+
+**Given** the comparison module
+**When** CI runs
+**Then** it is on the Stryker allowlist (NFR-EL11)
+
+_Covers: FR-EL9; NFR-EL11 (canonical comparison)._
+
+### Story 74.3: Every proposed fact is kept in a ledger
+
+As a user,
+I want every value a source proposed, and what became of it, kept on record,
+So that I can always find out where a value came from and what else was offered.
+
+**Acceptance Criteria:**
+
+**Given** the database
+**When** the migration runs
+**Then** a `fact_ledger` satellite table exists with entity id, field, value, canonical value, evidence JSON, score, band, status (`APPLIED · PROPOSED · HELD · DISMISSED · SUPERSEDED`), method, source reference, run or session id, `observed_at`, `decided_by`, `decided_at`, `superseded_at` and a reason column (≤ 120 chars), indexed on (entity, field, status) and (entity, field, canonical value)
+**And** the migration is self-contained native ESM, idempotent, and has a working `down()` (AD-1, AD-17)
+
+**Given** an inserted row
+**When** anything updates `value`, `evidence`, `score`, `band` or `observed_at`
+**Then** a trigger aborts the statement; only status, `decided_by`, `decided_at`, `superseded_at` and reason may change (NFR-EL6, NFR-S9)
+**And** a test attempts each forbidden update against a real SQLite database, not a mock
+
+**Given** the ledger repository
+**When** a row is inserted
+**Then** `method` is required and non-empty (FR-EL21), evidence is validated through 74.1, and the canonical value comes from 74.2
+
+**Given** `evidence` JSON read back from the table
+**When** it is malformed
+**Then** the read returns a typed error for that row and does not raise mid-query or drop the row silently
+
+**Given** the repository class
+**When** `check:repo-coverage` runs
+**Then** it passes
+
+_Covers: FR-EL6, FR-EL21; NFR-EL6. Creates only the ledger table._
+
+### Story 74.4: A value I entered is never overwritten by a source
+
+As a user who edits contacts by hand,
+I want every source to go through one set of rules before it can touch a field,
+So that my own entries stay mine and nothing lands on a record without a reason.
+
+**Acceptance Criteria:**
+
+**Given** a fact proposal
+**When** `recordFact` receives it
+**Then** it applies these rules in this order, and a table test has one case per row: empty value → not stored; no band → not stored, reason returned; same canonical value already `DISMISSED` → refused; same canonical value already `APPLIED` → no-op; field is human-owned (pinned in `contact_field_pins`, or current value from the `manual` source) → refused; `VERIFIED` → applied; otherwise → `PROPOSED`, refused if the same canonical value is already pending (FR-EL8)
+**And** in this epic a blank field at `PROBABLE` is `PROPOSED` like any other — no fill setting exists yet, which is the AD-10 default (FR34)
+
+**Given** a scored result flagged `held`
+**When** it is recorded
+**Then** the row is `HELD`, the field is not changed, and it is not listed as a plain proposal (FR-EL4)
+
+**Given** a `VERIFIED` fact is applied
+**When** the transaction commits
+**Then** the field value, the `APPLIED` row, the `SUPERSEDED` transition of prior `APPLIED` / `PROPOSED` rows for that field, and the `entity_field_provenance` row are written together, and provenance names the same source and score as the ledger row (FR-EL7, FR-EL12)
+**And** a failure injected at each of the four writes leaves none of them behind (NFR-EL3, one `withTransaction` on the single writer)
+
+**Given** the survivorship engine (Story 52.5)
+**When** a field is read after an apply
+**Then** survivorship is still the value decider, the `APPLIED` row is one candidate with its band as a tie-break input, and a pin still wins; the existing 52.5 suite passes unchanged
+
+**Given** a `VERIFIED` apply whose primary kind is `linkedin.own-session-capture` or `profile.email-match`
+**When** it commits
+**Then** `last_verified_at` is written; no other band or kind writes it (Story 55.1 contract)
+
+**Given** any status transition
+**When** it commits
+**Then** an audit entry names the actor (`user`, `migration`, or the producer method) and `kg:change` is broadcast for the entity (NFR-EL10, AD-16)
+**And** log lines carry no full email address from `detail` or the source reference (NFR-EL9)
+
+**Given** `recordFact` and the ledger repository
+**When** a plugin needs them
+**Then** they are composed at the root and reach plugins through `PluginContext`; a static test finds no construction under `src/plugins/**` and no call from the renderer, the MCP process or the inference process (AD-2, AD-7, AD-8, AD-14)
+
+**Given** a contact with 50 ledger rows per field in a 50k-entity database
+**When** `recordFact` runs
+**Then** it completes in under 10 ms in the benchmark suite (NFR-EL8); the decision table is on the Stryker allowlist (NFR-EL11)
+
+_Covers: FR-EL7, FR-EL8, FR-EL12, FR34; NFR-EL3, NFR-EL8, NFR-EL9, NFR-EL10, NFR-EL11 (decision table)._
+
+### Story 74.5: A value I dismissed never comes back
+
+As a user,
+I want a dismissal to be remembered for that exact value on that exact field,
+So that the same wrong suggestion is not offered to me again by another source.
+
+**Acceptance Criteria:**
+
+**Given** a pending proposal of any suggestion type
+**When** the user dismisses it from the Inbox
+**Then** its ledger row becomes `DISMISSED` with `decided_by = user`, and `SuggestionApprovalServiceFacade` dismiss, bulk dismiss and `archiveStale` all reach the ledger through the same call (FR-EL11)
+
+**Given** a dismiss action
+**When** the user adds a reason
+**Then** up to 120 characters of free text are stored on the row; the reason is optional and the action completes without it (FR-EL25)
+
+**Given** a dismissed value
+**When** any producer proposes the same canonical value for that field again
+**Then** `recordFact` refuses it, changes nothing on the record or in the Inbox, and appends a `DISMISSED` row carrying the new evidence with `decided_by = dismissal-memory`, so the re-observation is visible in history without being re-offered
+
+**Given** the existing `job_change_hint_suppressions` table and `SuggestionBlocklistService`
+**When** a producer still consults them
+**Then** they keep working as compatibility readers and their tests pass unchanged; new dismissals are written to the ledger only
+
+**Given** a user approving one of several pending proposals for a field
+**When** the approval commits
+**Then** the others become `SUPERSEDED` and none of them appears as the next offer for that field (FR-EL12)
+
+_Covers: FR-EL11, FR-EL12 (approval side), FR-EL25 (capture)._
+
+### Story 74.6: What I already have carries over, and nothing becomes verified by backfill
+
+As an existing user,
+I want my current provenance, pending suggestions and past dismissals to move into the ledger,
+So that upgrading loses nothing and promotes nothing.
+
+**Acceptance Criteria:**
+
+**Given** existing `entity_field_provenance` rows
+**When** the backfill runs
+**Then** each becomes an `APPLIED` ledger row with one `legacy.confidence` entry whose weight maps from the stored number, method `legacy_backfill_v1`, and no field value on any contact changes
+
+**Given** pending `ai_suggestions` rows
+**When** the backfill runs
+**Then** each becomes a `PROPOSED` row the same way, and the Inbox shows the same set of cards before and after
+
+**Given** `job_change_hint_suppressions` rows and dismissed-email blocklist entries
+**When** the backfill runs
+**Then** each is copied to a `DISMISSED` row for the matching (entity, field, canonical value) (Assistant PRD FR-25)
+
+**Given** any backfilled row
+**When** its band is read
+**Then** it is never `VERIFIED` — `legacy.confidence` is not primary — asserted over the whole migrated fixture, including a stored confidence of 1.0
+
+**Given** the backfill has run
+**When** it runs again
+**Then** no row is added or changed, guarded by a seal and a `NOT EXISTS` check rather than `ON CONFLICT` on nullable keys (FR-EL28, AD-17)
+
+**Given** a provenance row whose stored confidence is null, or a suggestion payload with no single field
+**When** it is migrated
+**Then** it is carried with the lowest legacy weight, or skipped and counted, and the run reports migrated / skipped counts to the audit log with actor `migration`
+
+_Covers: FR-EL28, Assistant PRD FR-25; NFR-EL10 (migration actor)._
+
+### Story 74.7: See what was observed on every Inbox card
+
+As a user reviewing the Suggestions Inbox,
+I want each card to say how strong the suggestion is and what it rests on,
+So that I can decide without opening the contact.
+
+**Acceptance Criteria:**
+
+**Given** the Inbox (`pages/Suggestions.tsx`)
+**When** a card has a ledger row
+**Then** it shows the band as a chip with text label and icon (never colour alone), and the rationale sentence from 74.1 verbatim (FR-EL22, FR69, UX-DR-EL6)
+
+**Given** a band chip
+**When** the user hovers, focuses or activates it
+**Then** a popover lists each evidence entry as label, detail and source link, ordered primary → supporting → contradiction, reachable and dismissible by keyboard and announced to screen readers; no key, weight or number is shown (UX-DR-EL5, NFR-EL7)
+
+**Given** the "highest confidence first" sort
+**When** it is applied
+**Then** cards order by band, then score, with a stable tie-break on id
+
+**Given** several cards in one band
+**When** the user chooses a batch action within that band
+**Then** approve or dismiss applies to exactly the listed cards of that band, each through the ledger, and one failure does not abort the rest (UX-DR-EL1)
+
+**Given** a duplicate-contact suggestion
+**When** it renders
+**Then** merge, dismiss and defer are unchanged and the card shows its band and rationale (FR5)
+
+**Given** the evidence detail request
+**When** the renderer asks for it
+**Then** it goes through a factory-registered, Zod-validated `suggestion:*` channel returning `ServiceResult`, snake_case behind the bridge (AD-4, AD-5, AD-6)
+**And** every new string is an en/fr i18n key
+
+_Covers: FR-EL22, FR5, FR69; UX-DR-EL1, UX-DR-EL5, UX-DR-EL6; NFR-EL7._
+
+### Story 74.8: Decide between two sources that disagree
+
+As a user,
+I want to see both values when two sources disagree about a field,
+So that I choose, instead of the app guessing.
+
+**Acceptance Criteria:**
+
+**Given** a `HELD` fact
+**When** the Inbox renders it
+**Then** a two-value card shows the current value and the proposed value side by side, each with its evidence, under the rationale "Held: …", with an icon distinct from pending (FR-EL23, UX-DR-EL3, UX-DR-EL6)
+
+**Given** the held card
+**When** the user chooses _keep current_, _use this_ or _dismiss both_
+**Then** _keep current_ dismisses the proposed value; _use this_ writes the chosen value as a `manual`-source user decision and supersedes the rest; _dismiss both_ dismisses the proposed value and clears the field only after an explicit confirmation naming the field
+**And** each outcome is audited with actor `user`
+
+**Given** a field resolved through _use this_
+**When** a source later proposes a different value
+**Then** it is refused as human-owned (74.4), which is the point of recording the choice as `manual`
+
+**Given** the held card
+**When** it is operated by keyboard alone
+**Then** all three actions are reachable in order, focus moves to the next card on resolve, and the 200 ms slide-out respects `prefers-reduced-motion` (NFR-EL7)
+
+**Given** the current value was deleted or changed between render and action
+**When** the user acts
+**Then** the action is refused with a refresh prompt rather than applied to a stale pair
+
+_Covers: FR-EL4 (surface), FR-EL23; UX-DR-EL3, UX-DR-EL6; NFR-EL7._
+
+### Story 74.9: See where a field's value came from on the contact page
+
+As a user looking at a contact,
+I want each field to tell me its source and whether something is waiting for my review,
+So that I know what to trust and what needs a decision.
+
+**Acceptance Criteria:**
+
+**Given** a field whose value came from a producer
+**When** `SourceProvenanceBadge` renders
+**Then** its popover shows the band, the rationale and the evidence list using the 74.7 popover component (FR-EL24, UX-DR-EL2)
+
+**Given** a field the user entered or pinned
+**When** the badge renders
+**Then** it reads "Manual entry" or "Manual entry · pinned" and shows no band
+
+**Given** a field with a `PROPOSED` or `HELD` row waiting
+**When** the badge renders
+**Then** it shows a dot with a text alternative that opens the Inbox filtered to that contact and field
+
+**Given** a field with a dismissed value that was observed again
+**When** the popover is open
+**Then** it shows "You dismissed <value> on <date>" with the stored reason and the kind label of the later observation (FR-EL25)
+
+**Given** a timeline item backed by a ledger row
+**When** it renders
+**Then** it shows the evidence kind label ("From LinkedIn capture", "From their signature") instead of the bare source name; items without a ledger row are unchanged (UX-DR-EL7)
+
+**Given** a contact with no ledger rows
+**When** the page renders
+**Then** badges fall back to today's behaviour and no request fails
+
+_Covers: FR-EL24, FR-EL25 (display), FR69; UX-DR-EL2, UX-DR-EL7; NFR-EL7._
+
+### Story 74.10: See what changed on a field, and when
+
+As a user,
+I want the history of a field — what it was, what replaced it, when and from where,
+So that job moves and corrections are visible without comparing snapshots.
+
+**Acceptance Criteria:**
+
+**Given** a field with `SUPERSEDED` → `APPLIED` pairs
+**When** its history is queried
+**Then** the ledger returns the ordered changes with old value, new value, date, kind label and actor, through a factory-registered `ledger:*` channel (FR-EL14)
+
+**Given** a contact
+**When** `lastEmployerChange(entityId)` is called
+**Then** it returns the most recent employer change from the ledger, or nothing when there is none, without running a diff pass
+
+**Given** the career timeline and the Freshness Cockpit
+**When** they need the last employer change
+**Then** they read this query when ledger rows exist and keep their current source otherwise, so neither view regresses for a contact with only backfilled rows (FR61)
+
+**Given** a field with 50 ledger rows
+**When** history is requested
+**Then** the query is served by the 74.3 index (asserted with `EXPLAIN QUERY PLAN`) and is paginated
+
+_Covers: FR-EL14, FR61 (Freshness Cockpit feed)._
+
+### Story 74.11: A model's own confidence can no longer enter a decision
+
+As a user,
+I want the app to stop accepting a model's self-assessment as a reason,
+So that the numbers behind my suggestions keep meaning something.
+
+**Acceptance Criteria:**
+
+**Given** the codebase
+**When** the new architecture gate runs
+**Then** it fails on a numeric `confidence` passed to `recordFact` or the ledger repository, on a new write of `ai_suggestions.confidence`, and on a model prompt contract that requests a confidence field (FR-EL29, AD-20)
+
+**Given** the sites that exist today — including `DuplicationAnalysisService`, `SenderClassificationService`, `ContactClassifier`, `LinkedInProfileLLMExtractor`, `CareerHistoryBackfillService`, `CompanyDeduplicationService` and `ChatEnhancedExtraction`
+**When** the gate lands
+**Then** they are listed in a committed baseline that may only shrink: a new site fails, a removed site must be deleted from the baseline in the same change
+
+**Given** the baseline file is missing, empty when sites exist, or unparsable
+**When** the gate runs
+**Then** it fails rather than passing with nothing to compare
+
+**Given** the gate
+**When** a deliberately planted violation of each of the three classes is fed to it in its own test
+**Then** each is reported with file and line, so the gate is shown to detect what it claims and not only to pass
+
+**Given** CI
+**When** a PR runs
+**Then** the gate runs with the other architecture gates and is blocking
+
+_Covers: FR-EL29; NFR-EL4 (enforcement). Baseline is emptied by Epic 75._
+
+### Story 74.12: Re-grade stored facts when the weights change
+
+As the maintainer,
+I want to recompute bands from stored evidence after changing a weight,
+So that a mis-weighted source can be corrected as a set without touching records by hand.
+
+**Acceptance Criteria:**
+
+**Given** ledger rows in a non-terminal status
+**When** the re-banding command runs without `--apply`
+**Then** it recomputes score and band from stored evidence against the current weights and reports, per method, how many rows would change band and how many would change status, writing nothing (FR-EL30)
+
+**Given** `--apply`
+**When** it runs
+**Then** it writes through the same transition rules as `recordFact`, audits each status transition with actor `reband`, and never changes a human-owned field or a `DISMISSED` row
+
+**Given** the immutability trigger from 74.3
+**When** re-banding changes a score or band
+**Then** it does so by superseding the row with a new one carrying the same evidence, not by updating in place
+
+**Given** a `--method <name>` filter
+**When** supplied
+**Then** only rows from that producer method are considered (FR-EL21)
+
+**Given** a run interrupted part-way
+**When** it is run again
+**Then** it converges to the same result without duplicating rows
+
+_Covers: FR-EL30, FR-EL21 (use)._
+
+## Epic 75: Sources Report What They Saw
+
+Each producer stops passing a model's number and reports observations through `recordFact`. One story per producer; each lands on its own and removes its own entries from the 74.11 baseline. Depends on Epic 74.
+
+### Story 75.1: LinkedIn captures say what the profile showed
+
+As a user capturing a LinkedIn profile,
+I want the suggestion to say it came from the profile I opened myself,
+So that I can tell a first-hand capture from a guess.
+
+**Acceptance Criteria:**
+
+**Given** a capture from the Chrome extension or the embedded tab
+**When** its fields reach the ledger
+**Then** each carries `linkedin.own-session-capture` (primary), plus `profile.email-match` when the profile lists an address already on the record, `linkedin.employer-and-name` when both match, or `employer-only` when only the employer matches (FR-EL15, FR59)
+
+**Given** `LinkedInProfileLLMExtractor` and `CareerHistoryBackfillService`
+**When** they produce a field or a relation
+**Then** no model-reported confidence is persisted in provenance, relation properties or the suggestion row, and their 74.11 baseline entries are removed
+
+**Given** a captured field that differs from a value the user entered
+**When** it is recorded
+**Then** it is refused as human-owned and the record is unchanged (74.4)
+
+**Given** the shared extractor is edited
+**When** the PR is prepared
+**Then** the extension bundle is regenerated and the bundle-sync check passes
+
+**Given** the method string
+**When** rows are written
+**Then** it is a stable versioned value (`linkedin_capture_v2`)
+
+_Covers: FR-EL15, FR59._
+
+### Story 75.2: Email and calendar suggestions cite the reply, the signature or the meeting
+
+As a user,
+I want suggestions from my mail and calendar to name what was actually seen,
+So that "from Gmail" becomes "they replied from this address".
+
+**Acceptance Criteria:**
+
+**Given** a contact replied from an address
+**When** that address is proposed
+**Then** it carries `email.thread-reply` with the message id as source reference
+
+**Given** a title or company read from a sender's own signature
+**When** it is proposed
+**Then** it carries `email.signature-block`, and the `detail` is a derived statement with a date, never a quoted body line (FR-EL27)
+
+**Given** a shared calendar event
+**When** attendance supports a fact
+**Then** it carries `calendar.meeting-attendance`
+
+**Given** the Epic 46 and Story 55.4 workflows and the retained header-scan paths
+**When** they write
+**Then** they go through `recordFact`, and their baseline entries are removed (FR-EL16)
+
+**Given** Gmail metadata scope only
+**When** a signature is not available
+**Then** no `email.signature-block` evidence is fabricated; the fact rests on what was observed or is not recorded
+
+_Covers: FR-EL16 (email and calendar kinds)._
+
+### Story 75.3: Job-change hints show both sides of the disagreement
+
+As a user,
+I want a suspected job change to show what my record says and what the new source says,
+So that it is presented as a disagreement to settle, not a fact.
+
+**Acceptance Criteria:**
+
+**Given** the email-domain job-change heuristic (`JobChangeHintService`)
+**When** it fires
+**Then** it records a `contradiction` entry plus `email.signature-block` or `email.thread-reply` evidence, with no constant 0.6 confidence, and the fact is `HELD` (FR-EL16)
+
+**Given** the DMA snapshot diff (Story 59.3)
+**When** it finds a changed employer or title
+**Then** it records `dma.snapshot-field` plus `contradiction`, and never edits the record (FR80)
+
+**Given** existing `job_change` suggestions
+**When** they render
+**Then** they keep their type and their card, now with band and rationale (Epic 46 / 55.6 / 59.3 contract)
+
+**Given** a `(contact, sender_domain)` pair the user suppressed before
+**When** the heuristic would fire again
+**Then** it stays suppressed, through the ledger's dismissal memory or the compatibility reader
+
+_Covers: FR-EL16 (job-change and DMA diff), FR80._
+
+### Story 75.4: Imported fields name the card, file or snapshot they came from
+
+As a user syncing Apple Contacts or importing a file,
+I want each imported field tied to the record it came from,
+So that source strength is judged the same way everywhere.
+
+**Acceptance Criteria:**
+
+**Given** an Apple Contacts, CSV or DMA snapshot field
+**When** it is tapped into the ledger
+**Then** it carries one `apple.card-field`, `csv.import-field` or `dma.snapshot-field` entry with the source-record id as source reference (FR-EL17)
+
+**Given** survivorship source priority `manual > apple > linkedin > gmail`
+**When** evidence weights for these kinds are set
+**Then** a test asserts the two orderings agree, so the ledger and survivorship never rank two sources oppositely
+
+**Given** a changed field on an Apple card
+**When** the sync detects it
+**Then** it is surfaced through `recordFact` and the user sees it as a proposal or a held fact (FR48)
+
+**Given** a bulk import or sync of thousands of fields
+**When** it runs
+**Then** the tap batches within the engine's transaction boundaries, one failing field does not abort the batch, and the sync's existing performance tests stay within budget
+
+**Given** the sync engine's source scoping (Story 54.0)
+**When** the tap reads source records
+**Then** it reads by `(source, remote_id)`
+
+_Covers: FR-EL17, FR48._
+
+### Story 75.5: Duplicate suggestions list the fields that matched
+
+As a user reviewing possible duplicates,
+I want to see which fields matched and which conflicted,
+So that the verdict is something I can check.
+
+**Acceptance Criteria:**
+
+**Given** the dedup LLM prompt in `DuplicationAnalysisService`
+**When** it is rewritten
+**Then** the JSON contract is `is_duplicate` plus `matched_fields` and `conflicting_fields`; `confidence` is removed from the schema and from every few-shot exemplar (FR-EL18)
+
+**Given** a model reply that still includes a `confidence` key
+**When** it is parsed
+**Then** the key is ignored and never read
+
+**Given** the pair decision
+**When** it is computed
+**Then** matched and conflicting fields become fixed-weight evidence on the pair, the Fellegi-Sunter score stays the primary signal, and the 0.93 / 0.65 thresholds in `DeduplicationConfig.ts` are untouched
+
+**Given** the dedup scenario fixtures
+**When** they run at both the review line and the auto-merge line
+**Then** no pair changes side without being listed in the PR, and the prompt eval harness (Story 51.1) shows no regression
+
+**Given** the Inbox duplicate card
+**When** it renders
+**Then** merge, dismiss and defer work as before and the matched / conflicting fields appear as evidence (FR5)
+
+_Covers: FR-EL18, FR5._
+
+### Story 75.6: People found in my mail are kept for what the message shows
+
+As a user,
+I want a person extracted from mail kept or dropped by what the message actually contains,
+So that the model's opinion of its own answer stops deciding who appears in my Inbox.
+
+**Acceptance Criteria:**
+
+**Given** `EntityExtractionService`
+**When** it decides whether to keep an extracted entity
+**Then** it bands the metadata actually present — sender address, display name, signature block, domain → company — and keeps the entity at `POSSIBLE` or above; no model-reported confidence is thresholded or stored (FR-EL19)
+
+**Given** `SenderClassificationService`
+**When** its prompt is rewritten
+**Then** it returns the classification and reasoning only; `"confidence"` is removed from the schema
+
+**Given** `ContactClassifier`'s `confidence >= 0.5` suggestion gate
+**When** it is replaced
+**Then** suggestion creation is decided by band, and the fixtures that sat either side of 0.5 are listed with their new outcome
+
+**Given** a message with an address and nothing else
+**When** it is extracted
+**Then** the outcome is defined by the vocabulary weights and pinned by a test, not left to a default
+
+**Given** the three files
+**When** the story lands
+**Then** their baseline entries are removed
+
+_Covers: FR-EL19; plus the two out-of-inventory sites on the same path._
+
+### Story 75.7: Agent proposals say which agent, and never verify themselves
+
+As a user who lets an AI agent propose contacts,
+I want each proposal to name the agent and how it got the information,
+So that an agent's word alone can never put a verified fact on a record.
+
+**Acceptance Criteria:**
+
+**Given** a proposal from an Assistant Host with propose rights
+**When** it is recorded
+**Then** it carries `agent.user-request`, `agent.pasted-content` or `agent.host-connector`, with host, session and tool in `detail` and source reference (FR-EL20, Assistant PRD FR-4, FR-8)
+
+**Given** only agent evidence
+**When** the fact is scored
+**Then** it can never band `VERIFIED`, asserted for every agent kind alone and in combination
+
+**Given** an agent proposal whose duplicate score reaches the review threshold
+**When** it is shown
+**Then** the card reads "possible duplicate of X" (Assistant PRD FR-5)
+
+**Given** a value the user dismissed
+**When** an agent proposes it
+**Then** it is refused by dismissal memory (FR-25)
+
+**Given** the MCP process
+**When** it handles a proposal
+**Then** it only proposes: `recordFact` runs in the main process on the single writer (AD-2, AD-14)
+
+**Given** pasted content
+**When** `detail` is written
+**Then** it describes the origin and never quotes the pasted text (FR-EL27)
+
+**Open dependency:** the agent propose entry point is delivered by the Assistant Front-End PRD / AI Agent CLI program (Epics 69–71). If it has not shipped when this story is picked up, the story is blocked, not re-scoped to build it.
+
+_Covers: FR-EL20; Assistant PRD FR-4, FR-5, FR-8._
+
+### Story 75.8: Private categories of information never reach a record
+
+As a privacy-conscious user,
+I want health, politics, religion and similar details dropped even when a source volunteers them,
+So that my CRM holds business context and nothing I would not want kept.
+
+**Acceptance Criteria:**
+
+**Given** an extraction or proposal containing special-category data — health, political opinion, religion, sexual orientation, ethnicity, trade-union membership
+**When** it passes the validator
+**Then** that content is dropped before it reaches the ledger, a field or an observation (FR-EL26)
+
+**Given** content outside business context (anything other than name, title, employer, tenure, seniority, public profile, public news)
+**When** it is validated
+**Then** it is dropped the same way
+
+**Given** a drop
+**When** it is audited
+**Then** the entry records that a drop happened and the producer method, and never the content or a hash of it
+
+**Given** the validator
+**When** it runs
+**Then** it is a deterministic rule on the write path and does not depend on a model following a prompt instruction; prompt-level instructions may exist in addition
+
+**Given** every producer from 75.1–75.7
+**When** it writes
+**Then** it passes through the validator, with one test per producer using a fixture that volunteers a special-category detail
+
+**Given** a legitimate business value that resembles a category term (an employer in healthcare, a title at a union or a political body)
+**When** it is validated
+**Then** it is kept, with fixtures pinning these cases
+
+_Covers: FR-EL26._
+
+### Story 75.9: No model-graded number is left in the pipeline
+
+As a user,
+I want the last self-graded confidence sites closed or named,
+So that the rule is enforced everywhere it is claimed.
+
+**Acceptance Criteria:**
+
+**Given** the 74.11 baseline after 75.1–75.8
+**When** this story lands
+**Then** every entry owned by this program is gone and the baseline mechanism is deleted; the gate becomes a plain check
+
+**Given** `CompanyDeduplicationService` and `ChatEnhancedExtraction`
+**When** they remain outside this program
+**Then** each is a named exemption in the gate with a reason and an owner, and adding an exemption requires editing that list
+
+**Given** new suggestions
+**When** they are created
+**Then** `ai_suggestions.confidence` is no longer written; readers that still display it take band and score from the ledger
+
+**Given** the `legacy.confidence` kind
+**When** production code is swept
+**Then** only the 74.6 backfill emits it
+
+_Covers: NFR-EL4 (invariant closed), FR-EL29 (final form)._
+
+## Epic 76: Fill Empty Fields for Me
+
+An opt-in for users who want empty fields filled from well-supported proposals, with every fill audited and undoable, and a lock for users who want to review everything. The default is unchanged. Depends on Epic 74; independent of Epic 75.
+
+### Story 76.1: Choose how empty fields get filled
+
+As a user,
+I want to choose between confirming everything, filling empty fields automatically, or manual review only,
+So that the app matches how much I want to be asked.
+
+**Acceptance Criteria:**
+
+**Given** Settings → AI
+**When** the user opens it
+**Then** three radio options are shown with the copy from UX-DR-EL4 — "Confirm everything", "Fill empty fields automatically (you can undo any fill)", "Manual review only" — keyboard operable, with en/fr keys (NFR-EL7)
+
+**Given** a fresh install or an existing install with no stored value
+**When** the setting is read
+**Then** it is `confirm everything` (AD-10, FR34), and a test reads the setting from the code path that consumes it, not only from the seed
+
+**Given** the user changes the mode
+**When** it is saved
+**Then** the change is audited, takes effect on the next `recordFact` call, and applies nothing retroactively in this story
+
+**Given** `manual review only`
+**When** any fact arrives, including `VERIFIED`
+**Then** it is `PROPOSED` or `HELD`, never applied without the user
+
+**Given** the first-run onboarding callout
+**When** it renders
+**Then** it keeps "You decide what enters your graph" and names the current mode
+
+**Given** the setting channel
+**When** it is added
+**Then** it is factory-registered and Zod-validated, with the vocabulary test using the values the writer actually stores
+
+_Covers: FR-EL10 (setting), FR34; UX-DR-EL4; NFR-EL7._
+
+### Story 76.2: Empty fields fill themselves when the evidence is strong
+
+As a user who opted in,
+I want a well-supported value to land in an empty field without a click,
+So that my contacts fill in while I work.
+
+**Acceptance Criteria:**
+
+**Given** mode `auto-fill blanks` and a field with no human value and no applied fact
+**When** a fact at `PROBABLE` or above arrives
+**Then** `recordFact` applies it in the same transaction as any other apply, with actor `auto-fill` (FR-EL10)
+
+**Given** a field that already has a value
+**When** a non-`VERIFIED` fact arrives in any mode
+**Then** it waits for the user; auto-fill never replaces
+
+**Given** a `HELD` fact, a human-owned field, or a dismissed value
+**When** auto-fill is on
+**Then** the 74.4 rules win and nothing is filled
+
+**Given** an automatic fill at `PROBABLE`
+**When** it commits
+**Then** `last_verified_at` is not written (Story 55.1 contract) and `kg:change` is broadcast
+
+**Given** two proposals for the same blank field arriving together
+**When** they are recorded
+**Then** the first eligible one is applied and the other is settled or left pending by the 74.4 rules, with the same result regardless of arrival order within a tick
+
+**Given** mode `confirm everything`
+**When** the same fact arrives
+**Then** it is `PROPOSED`, as before
+
+_Covers: FR-EL10 (behaviour), FR34 (default preserved)._
+
+### Story 76.3: Suggestions already waiting catch up after I opt in
+
+As a user who just switched on automatic fill,
+I want proposals already waiting for empty fields to be applied,
+So that I do not have to approve the backlog by hand.
+
+**Acceptance Criteria:**
+
+**Given** pending proposals whose field is still blank
+**When** the sweep runs under `auto-fill blanks`
+**Then** each eligible one is applied through `recordFact` and competing proposals for that field are settled (FR-EL13)
+
+**Given** a pass
+**When** it finishes
+**Then** it has scanned at most 500 rows, and reports `applied`, `settled` and `unscanned` counts to the audit log; it never claims completion while `unscanned` is above zero (NFR-EL5, FR38)
+
+**Given** the sweep
+**When** it is scheduled
+**Then** it is a domain scheduler in the pattern of the existing auto-sync schedulers, never runs during sign-in or app start, and introduces no generic job table (AD-19)
+
+**Given** a sweep interrupted or run twice
+**When** it resumes
+**Then** no field is filled twice and no row is duplicated
+
+**Given** any other mode
+**When** the tick fires
+**Then** the sweep does nothing
+
+**Given** 2 000 pending proposals
+**When** they are swept across passes on the reference machine
+**Then** total processing time is under 2 s and the main process event loop is not blocked beyond the existing budget (NFR-EL8)
+
+**Given** proposals for different fields of one contact
+**When** one fails to apply
+**Then** the others are still processed
+
+_Covers: FR-EL13, FR61; NFR-EL5, NFR-EL8 (sweep)._
+
+### Story 76.4: Undo any automatic fill
+
+As a user,
+I want to see every automatic fill and reverse it,
+So that opting in never costs me control.
+
+**Acceptance Criteria:**
+
+**Given** an automatic fill
+**When** it appears in the audit log viewer
+**Then** the row reads "Filled <field> on <contact> from <kind label>" with an Undo action that has an accessible name including the field and contact (UX-DR-EL8, FR38)
+
+**Given** the user chooses Undo
+**When** it commits
+**Then** the field is cleared, the ledger row returns to `PROPOSED` with `decided_by = user-undo`, the provenance row is removed, and the change is audited and broadcast
+
+**Given** a row marked `user-undo`
+**When** the sweep runs or the same value is observed again
+**Then** it is not auto-filled again; it stays in the Inbox for an explicit decision
+
+**Given** the user edited the field after the fill
+**When** they choose Undo on the old fill
+**Then** the undo is refused with an explanation and the edit is kept
+
+**Given** a fill later superseded by a `VERIFIED` fact
+**When** the audit row is shown
+**Then** Undo is not offered for the superseded fill
+
+**Given** the audit viewer filters
+**When** the user filters by automatic fills
+**Then** only those rows are listed
+
+_Covers: FR-EL10 (reversibility), FR38; UX-DR-EL8._
+
+## Final Validation (2026-10-03)
+
+- **FR coverage:** FR-EL1–FR-EL30 each appear in at least one story's _Covers_ line; inherited anchors FR5, FR34, FR38, FR48, FR59, FR61, FR69, FR80 and Assistant PRD FR-4, FR-5, FR-8, FR-25 likewise. NFR-EL1–11 and UX-DR-EL1–8 are each named in a story.
+- **Tables:** one new table, created by the first story that needs it (74.3). No story creates schema for a later one.
+- **Dependencies:** no story depends on a later story in its epic. Epic 75 and Epic 76 depend on Epic 74 only and not on each other. One external dependency is declared: 75.7 on the agent propose entry point.
+- **File churn:** `recordFact` is written in 74.4 and extended once, in 76.2, behind the setting from 76.1. Producers are touched once each, in Epic 75.
+- **Counts:** Epic 74 — 12 stories · Epic 75 — 9 stories · Epic 76 — 4 stories · 25 total.
+
+**Open items for the product owner**
+
+1. **75.7 is blocked until the agent propose path exists** (Epics 69–71 or the Assistant Front-End work).
+2. **Initial weights are not specified.** FR-EL2 fixes the kinds, not the numbers. 74.1 needs a weight table; the trycompai reference is a starting point, and 75.4 constrains Apple / LinkedIn / Gmail ordering to match survivorship priority.
+3. **_Dismiss both_ on a held card clears the current value** (74.8). Written with an explicit confirmation; drop the action if clearing a field from the Inbox is not wanted.
+4. **`CompanyDeduplicationService` and `ChatEnhancedExtraction` stay on model confidence** as named exemptions (75.9). Pull them into Epic 75 if the invariant should have no exemptions.

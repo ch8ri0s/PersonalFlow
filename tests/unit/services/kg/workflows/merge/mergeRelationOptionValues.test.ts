@@ -61,6 +61,22 @@ describe('mergeRelationOptionValues', () => {
     ).toBe('');
   });
 
+  it('never renders a non-scalar target property as "[object Object]"', () => {
+    expect(
+      displayValueFromTargetProperties('has_email', {
+        address: { local: 'ada', domain: 'personal.com' },
+      })
+    ).toBe('');
+    expect(
+      displayValueFromTargetProperties('has_meeting_id', {
+        meeting_id: ['zoom-1'],
+      })
+    ).toBe('');
+    expect(
+      displayValueFromTargetProperties('has_phone', { number: 15551212 })
+    ).toBe('15551212');
+  });
+
   it('stamps production has_email edges so generateRelationOptions can auto-select them', () => {
     const relations = [productionEmailRel('contact-loser', 'email-personal')];
     stampRelationDisplayValues(

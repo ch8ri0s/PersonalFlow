@@ -29,6 +29,17 @@ export function isMethodRelationType(relationType: string): boolean {
   return METHOD_RELATION_TYPES.has(relationType);
 }
 
+/**
+ * Entity properties are untyped JSON. Only strings and numbers (a phone
+ * imported as a number) are display text — anything else would stringify
+ * as "[object Object]" and be offered as a merge option.
+ */
+function scalarText(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number') return String(value);
+  return '';
+}
+
 /** Display value from the target Email/Phone/MeetingID entity. */
 export function displayValueFromTargetProperties(
   relationType: string,
@@ -37,13 +48,11 @@ export function displayValueFromTargetProperties(
   if (!targetProperties) return '';
   switch (relationType) {
     case 'has_email':
-      return String(targetProperties.address ?? '').trim();
+      return scalarText(targetProperties.address);
     case 'has_phone':
-      return String(targetProperties.number ?? '').trim();
+      return scalarText(targetProperties.number);
     case 'has_meeting_id':
-      return String(
-        targetProperties.meeting_id ?? targetProperties.value ?? ''
-      ).trim();
+      return scalarText(targetProperties.meeting_id ?? targetProperties.value);
     default:
       return '';
   }
@@ -94,9 +103,11 @@ export async function loadMethodTargetProperties(
         .map((relation) => relation.to_entity_id)
     ),
   ];
+  // Independent reads — fetch together; Promise.all keeps targetIds order.
+  const results = await Promise.all(targetIds.map((id) => getEntity(id)));
   const propertiesById = new Map<string, Record<string, unknown>>();
-  for (const id of targetIds) {
-    const result = await getEntity(id);
+  for (const [index, id] of targetIds.entries()) {
+    const result = results[index];
     const properties = result?.success ? result.data?.properties : undefined;
     if (
       properties &&

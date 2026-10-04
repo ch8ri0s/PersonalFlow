@@ -120,11 +120,10 @@ export class MergeFieldSelectionService {
       const rawValue = (relation.properties?.value || '').trim();
 
       // Normalize for de-duplication: emails case-insensitive, phones and meetings exact
-      const normalizedKey = rawValue
-        ? type === 'email'
-          ? rawValue.toLowerCase()
-          : rawValue
-        : `__entity:${relation.to_entity_id}`;
+      let normalizedKey = `__entity:${relation.to_entity_id}`;
+      if (rawValue) {
+        normalizedKey = type === 'email' ? rawValue.toLowerCase() : rawValue;
+      }
 
       // Keep first occurrence (could be enhanced to prefer primary)
       if (!seenValues.has(normalizedKey)) {

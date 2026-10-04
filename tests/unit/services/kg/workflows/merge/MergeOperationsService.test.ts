@@ -592,6 +592,39 @@ describe('MergeOperationsService', () => {
         )
       ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
     });
+
+    it('fails the merge when existing representative relations cannot be loaded', async () => {
+      mockRelationshipService.getEntityRelations.mockResolvedValueOnce({
+        success: false,
+        error: 'db locked',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(
+        /Failed to load existing relations of contact-rep/
+      );
+    });
+
+    it('fails the merge when duplicate relations cannot be loaded', async () => {
+      mockRelationshipService.getEntityRelations
+        .mockResolvedValueOnce({ success: true, data: [] })
+        .mockResolvedValueOnce({ success: false, error: 'db locked' });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to load relations of contact-dup1/);
+    });
   });
 
   describe('mergeRelationsSelectively remaining relations', () => {
@@ -921,6 +954,34 @@ describe('MergeOperationsService.mergeProperties', () => {
       );
 
       expect(merged.email).toBe('b@x.com');
+    });
+
+    it('fills nested dedupe_keys the survivor does not already own', () => {
+      const primary = entity('primary', {
+        email: 'ada@x.com',
+        dedupe_keys: { email_keys: ['ada-hash'], generated_at: 't1' },
+      });
+      const duplicate = entity('dup', {
+        linkedin_url: 'https://linkedin.com/in/ada',
+        dedupe_keys: {
+          email_keys: ['other-hash'],
+          linkedin_url_key: 'ada-li-hash',
+          generated_at: 't2',
+        },
+      });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      expect(merged.linkedin_url).toBe('https://linkedin.com/in/ada');
+      expect(merged.dedupe_keys).toEqual({
+        email_keys: ['ada-hash'],
+        linkedin_url_key: 'ada-li-hash',
+        generated_at: 't1',
+      });
     });
   });
 

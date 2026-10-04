@@ -62,6 +62,10 @@ interface EntityServiceLike {
  * Null every live key the snapshot does not own so the stored properties
  * match the pre-merge bag. Snapshot values win for shared keys.
  */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function buildRevertPropertyPatch(
   currentProperties: Record<string, unknown>,
   snapshotProperties: Record<string, unknown>
@@ -70,6 +74,15 @@ export function buildRevertPropertyPatch(
   for (const key of Object.keys(currentProperties)) {
     if (!Object.hasOwn(snapshotProperties, key)) {
       patch[key] = null;
+      continue;
+    }
+    const currentVal = currentProperties[key];
+    const snapshotVal = snapshotProperties[key];
+    // mergeEntityData deep-merges nested objects, so a top-level shared
+    // key is not enough: merge-filled nested fields (dedupe_keys.linkedin_url_key)
+    // would survive undo unless we null them here too.
+    if (isPlainObject(currentVal) && isPlainObject(snapshotVal)) {
+      patch[key] = buildRevertPropertyPatch(currentVal, snapshotVal);
     }
   }
   return patch;

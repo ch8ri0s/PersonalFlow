@@ -432,6 +432,7 @@ export class EntityMergeService extends BaseService {
             validationService: this.validationService,
             snapshotService: this.snapshotService,
             entityService: this.entityService,
+            relationshipService: this.relationshipService,
             mergeHistoryRepo: this.mergeHistoryRepo,
             mergeHistoryId,
             userId,

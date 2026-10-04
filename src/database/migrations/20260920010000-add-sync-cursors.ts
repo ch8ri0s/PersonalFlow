@@ -26,6 +26,11 @@ const APPLE_SYNC_LAST_COMPLETED_AT_KEY = 'appleSync.engine.lastSyncCompletedAt';
 /** The source key the Apple connector runs under (single address book). */
 const APPLE_SOURCE = 'apple';
 
+interface CursorRow {
+  token: string | null;
+  last_completed_at: string | null;
+}
+
 function tableExists(db: Database.Database, name: string): boolean {
   const row = db
     .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name = ?`)
@@ -47,7 +52,7 @@ function readSetting(db: Database.Database, key: string): string | null {
   return row.value;
 }
 
-export async function up(db: Database.Database): Promise<void> {
+export function up(db: Database.Database): void {
   console.log('Creating sync_cursors table...');
 
   db.exec(`
@@ -89,7 +94,7 @@ export async function up(db: Database.Database): Promise<void> {
   console.log('Apple engine cursor carried over into sync_cursors.');
 }
 
-export async function down(db: Database.Database): Promise<void> {
+export function down(db: Database.Database): void {
   console.log('Dropping sync_cursors (restoring the Apple cursor first)...');
 
   if (tableExists(db, 'sync_cursors') && tableExists(db, 'entities')) {
@@ -97,9 +102,7 @@ export async function down(db: Database.Database): Promise<void> {
       .prepare(
         `SELECT token, last_completed_at FROM sync_cursors WHERE source = ?`
       )
-      .get(APPLE_SOURCE) as
-      | { token: string | null; last_completed_at: string | null }
-      | undefined;
+      .get(APPLE_SOURCE) as CursorRow | undefined;
 
     // Write the cursor back so a rollback does not silently force a resync.
     if (row?.token) {

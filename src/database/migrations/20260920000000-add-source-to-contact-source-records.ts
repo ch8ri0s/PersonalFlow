@@ -20,7 +20,7 @@ import type Database from 'better-sqlite3-multiple-ciphers';
  * therefore admits exactly the rows the old one did and cannot fail against a
  * live database. Asserted by test, not left as reasoning.
  */
-export async function up(db: Database.Database): Promise<void> {
+export function up(db: Database.Database): void {
   console.log('Adding source to contact_source_records (table rebuild)...');
 
   // The migration runner (src/database/migrationConfig.ts:194) already wraps
@@ -72,7 +72,7 @@ export async function up(db: Database.Database): Promise<void> {
  * connector key and MAY collide — that is inherent to reverting a widening,
  * and is why `down()` is a development affordance, not a production path.
  */
-export async function down(db: Database.Database): Promise<void> {
+export function down(db: Database.Database): void {
   console.log('Reverting contact_source_records to (connector, remote_id)...');
 
   // The migration runner (src/database/migrationConfig.ts:239) already wraps

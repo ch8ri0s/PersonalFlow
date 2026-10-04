@@ -152,7 +152,7 @@ describe('20260920000000-add-source-to-contact-source-records', () => {
       remoteId: 'shared',
     });
 
-    await expect(up(db)).resolves.not.toThrow();
+    expect(() => up(db)).not.toThrow();
     const count = db
       .prepare(`SELECT COUNT(*) AS n FROM contact_source_records`)
       .get() as { n: number };
@@ -204,7 +204,7 @@ describe('20260920000000-add-source-to-contact-source-records', () => {
       connector: 'apple',
       remoteId: null,
     });
-    await expect(up(db)).resolves.not.toThrow();
+    expect(() => up(db)).not.toThrow();
     const count = db
       .prepare(`SELECT COUNT(*) AS n FROM contact_source_records`)
       .get() as { n: number };

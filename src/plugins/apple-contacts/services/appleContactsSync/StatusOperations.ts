@@ -40,7 +40,7 @@ export interface StatusOperationsDeps {
    * never writes it again), so deriving `lastSync` from it reported a stale
    * or (on a fresh post-cutover install) permanently-empty value.
    */
-  getLastSyncCompletedAt: () => Promise<string | null>;
+  getLastSyncCompletedAt: () => string | null | Promise<string | null>;
   /**
    * Story 62.4: whether the `mac_contacts` consent interlock currently
    * allows reading the live address book. Consulted at call time — never

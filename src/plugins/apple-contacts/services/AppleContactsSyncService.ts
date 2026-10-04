@@ -496,7 +496,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     return {
       settingsService: this.settingsService,
       isMacOS: () => this.isMacOS(),
-      getLastSyncCompletedAt: async () =>
+      getLastSyncCompletedAt: () =>
         this.cursorStore.loadLastCompletedAt(APPLE_SOURCE_CONNECTOR),
       // Story 62.4 FR7: snapshot stays reachable; live list() must not.
       mayReadAddressBook: async () =>
@@ -692,8 +692,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   async getSyncHealth(): Promise<ServiceResult<AppleSyncHealth>> {
     return getAppleSyncHealth({
-      loadToken: async () => this.cursorStore.load(APPLE_SOURCE_CONNECTOR),
-      loadLastSyncCompletedAt: async () =>
+      loadToken: () => this.cursorStore.load(APPLE_SOURCE_CONNECTOR),
+      loadLastSyncCompletedAt: () =>
         this.cursorStore.loadLastCompletedAt(APPLE_SOURCE_CONNECTOR),
       countOpenConflicts: () =>
         this.syncConflictRepo.listOpen({ source: 'apple' }).length,

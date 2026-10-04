@@ -130,7 +130,7 @@ describe('20260920010000-add-sync-cursors', () => {
   });
 
   it('seeds no row and does not throw when there is no token', async () => {
-    await expect(up(db)).resolves.not.toThrow();
+    expect(() => up(db)).not.toThrow();
     const count = db
       .prepare(`SELECT COUNT(*) AS n FROM sync_cursors`)
       .get() as { n: number };

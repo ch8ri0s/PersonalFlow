@@ -151,6 +151,7 @@ describe('executionHandlers', () => {
         ],
         batch_size: 50,
         auto_deduplicate: true, // duplicate_handling !== 'create_anyway'
+        duplicate_handling: 'skip',
         create_relations: true,
         user_id: 'user-1',
         source: 'csv_import_session-123',

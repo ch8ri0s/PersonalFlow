@@ -495,6 +495,44 @@ describe('BulkImportService', () => {
       });
     });
 
+    it('does not write CSV fields onto an existing contact when duplicate_handling is skip', async () => {
+      const existingEntity = createTestEntity('Contact', {
+        id: 'existing-contact-1',
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          job_title: 'Engineer',
+        },
+      });
+
+      const items = [
+        createImportItem('Contact', {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+          job_title: 'Stale title from CSV',
+        }),
+      ];
+
+      mockSearchService.findDuplicates.mockResolvedValue({
+        success: true,
+        data: [{ entity: existingEntity, similarity: 0.95 }],
+      });
+
+      const result = await bulkImportService.bulkImport({
+        items,
+        auto_deduplicate: true,
+        duplicate_handling: 'skip',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(0);
+      expect(result.data?.merged.length).toBe(0);
+      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+    });
+
     it('should create new entity when no duplicate found', async () => {
       const items = [
         createImportItem('Contact', {

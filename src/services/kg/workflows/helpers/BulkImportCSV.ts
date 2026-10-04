@@ -311,6 +311,12 @@ export class BulkImportCSV {
           batch_size: 100,
           auto_deduplicate:
             importOptions.duplicate_handling !== 'create_anyway',
+          duplicate_handling:
+            importOptions.duplicate_handling === 'skip' ||
+            importOptions.duplicate_handling === 'update' ||
+            importOptions.duplicate_handling === 'create_anyway'
+              ? importOptions.duplicate_handling
+              : undefined,
           create_relations: importOptions.create_companies,
           user_id: importOptions.user_id,
           source: `csv_import_${sessionId}`,

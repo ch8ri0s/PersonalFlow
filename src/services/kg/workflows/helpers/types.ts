@@ -18,6 +18,12 @@ export interface BulkImportOptions {
   items?: BulkImportItem[]; // Preferred parameter name
   batch_size?: number;
   auto_deduplicate?: boolean;
+  /**
+   * CSV duplicate mode. `auto_deduplicate` alone cannot tell skip from
+   * update: both used to call `updateEntity` and clobber live CRM fields
+   * when the user picked "Skip Duplicates (Recommended)".
+   */
+  duplicate_handling?: 'skip' | 'update' | 'create_anyway';
   create_relations?: boolean;
   fail_on_error?: boolean;
   user_id?: string;

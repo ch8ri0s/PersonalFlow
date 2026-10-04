@@ -13,6 +13,11 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { MergeFieldSelectionHandlerServices } from './merge-field-selection-services.types';
 import { logger } from '../../../utils/logger';
 import { MergeFieldSelectionService } from '../../../services/kg/workflows/merge/MergeFieldSelectionService';
+import {
+  loadMethodTargetProperties,
+  stampRelationDisplayValues,
+  type MethodEntityLookup,
+} from '../../../services/kg/workflows/merge/mergeRelationOptionValues';
 import type { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';
 import type { Entity } from '../../../types/kg';
 import type { RelationOption, MergeCandidate } from '../../../types/merge';
@@ -106,6 +111,14 @@ function entityToMergeCandidate(
   };
 }
 
+async function stampMethodValuesOnRelations(
+  relations: RelationData[],
+  getEntity: MethodEntityLookup
+): Promise<void> {
+  const propertiesById = await loadMethodTargetProperties(relations, getEntity);
+  stampRelationDisplayValues(relations, propertiesById);
+}
+
 export function registerMergeFieldSelectionHandlers(
   factory: IPCHandlerFactory,
   services: MergeFieldSelectionHandlerServices,
@@ -178,6 +191,11 @@ export function registerMergeFieldSelectionHandlers(
         if (!representativeEntityId && entities.length > 0) {
           representativeEntityId = entities[0].id;
         }
+
+        await stampMethodValuesOnRelations(allRelations, async (id) => {
+          if (!services.kgEntityService) return undefined;
+          return services.kgEntityService.getEntity(id);
+        });
 
         // 4. Build candidates array
         const candidates: MergeCandidate[] = entities.map((entity) =>
@@ -353,6 +371,11 @@ export function registerMergeFieldSelectionHandlers(
             }
           }
         }
+
+        await stampMethodValuesOnRelations(allRelations, async (id) => {
+          if (!services.kgEntityService) return undefined;
+          return services.kgEntityService.getEntity(id);
+        });
 
         // Generate field options for preview building
         const fieldOptions = mergeFieldSelectionService.generateAllOptions(

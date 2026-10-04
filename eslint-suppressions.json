@@ -86,9 +86,6 @@
   "src/main/db/MainDatabaseService.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
     }
   },
   "src/main/initialization/InitializationManager.ts": {

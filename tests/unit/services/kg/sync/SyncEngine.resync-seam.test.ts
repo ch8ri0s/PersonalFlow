@@ -45,7 +45,7 @@ describe('SyncEngine isFullResync seam (Story 53.3 AC4/AC5)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
   });
 

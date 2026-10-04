@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * AppleContactsSyncService.getSyncHealth() (Story 53.6, AC4 — test-debt
- * review GAP 4). The health readout has three inputs, each pinned here at
- * the service's own constructor seams:
+ * review GAP 4; cursor storage moved to `sync_cursors` by Story 54.0 AC8).
+ * The health readout has three inputs, each pinned here at the service's
+ * own constructor seams:
  *
- *   - token_state: 'present' iff `AppleSyncTokenStore.load()` finds a stored
- *     engine cursor (settings key `appleSync.engine.historyToken`), else
+ *   - token_state: 'present' iff `SyncCursorStore.load('apple')` finds a
+ *     stored engine cursor (the `sync_cursors` table), else
  *     'resync-pending'.
- *   - last_sync: the `appleSync.engine.lastSyncCompletedAt` completion
- *     marker (Patch J: stamped only on a fully successful run), never
- *     `sync_status.updated_at`.
+ *   - last_sync: `SyncCursorStore.loadLastCompletedAt('apple')` (Patch J:
+ *     stamped only on a fully successful run), never `sync_status.updated_at`.
  *   - pending_conflicts: COUNT of OPEN `sync_conflicts` rows with source
  *     'apple' — real rows in real in-memory sqlite (real migration DDL), so
  *     a broken listOpen filter fails here.
@@ -46,11 +46,9 @@ vi.mock('../../../../src/utils/logger', () => ({
 import Database from 'better-sqlite3';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import { SyncConflictRepository } from '../../../../src/services/kg/sync/SyncConflictRepository';
+import { SyncCursorStore } from '../../../../src/repositories/SyncCursorStore';
 import { up as upSyncConflicts } from '../../../../src/database/migrations/20260713000000-sync-conflicts';
-import {
-  APPLE_SYNC_ENGINE_TOKEN_KEY,
-  APPLE_SYNC_LAST_COMPLETED_AT_KEY,
-} from '../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
+import { up as upSyncCursors } from '../../../../src/database/migrations/20260920010000-add-sync-cursors';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -123,6 +121,7 @@ describe('AppleContactsSyncService.getSyncHealth (Story 53.6 AC4)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     rawDb = new Database(':memory:');
     await upSyncConflicts(rawDb);
+    await upSyncCursors(rawDb);
     db = makeDbAccess(rawDb);
   });
 
@@ -148,12 +147,15 @@ describe('AppleContactsSyncService.getSyncHealth (Story 53.6 AC4)', () => {
 
   it('reports token_state present and the run-completion marker as last_sync once a cursor is persisted', async () => {
     const service = makeService(db);
-    service.setSettingsService(
-      makeSettingsService({
-        [APPLE_SYNC_ENGINE_TOKEN_KEY]: 'engine-token-v1',
-        [APPLE_SYNC_LAST_COMPLETED_AT_KEY]: '2026-07-13T12:00:00.000Z',
-      }) as any
-    );
+    service.setSettingsService(makeSettingsService() as any);
+    // Story 54.0 AC8: the cursor lives in `sync_cursors`, not a Setting —
+    // seed it directly via SyncCursorStore.save (same store getSyncHealth
+    // reads through). Pin the completion timestamp with a raw UPDATE so the
+    // assertion below is deterministic instead of racing `Date.now()`.
+    new SyncCursorStore(db).save('apple', 'engine-token-v1');
+    rawDb
+      .prepare(`UPDATE sync_cursors SET last_completed_at = ? WHERE source = ?`)
+      .run('2026-07-13T12:00:00.000Z', 'apple');
 
     const result = await service.getSyncHealth();
 

@@ -146,6 +146,7 @@ describe('LinkedInDmaSnapshotIngest', () => {
         id           TEXT PRIMARY KEY,
         entity_id    TEXT NOT NULL,
         connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
         remote_id    TEXT,
         payload      TEXT NOT NULL,
         provenance   TEXT NOT NULL,
@@ -153,7 +154,7 @@ describe('LinkedInDmaSnapshotIngest', () => {
         created_at   INTEGER NOT NULL,
         updated_at   INTEGER NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE TABLE linkedin_dma_snapshots (
         id                TEXT    PRIMARY KEY,
@@ -487,7 +488,9 @@ describe('LinkedInDmaSnapshotIngest', () => {
       // Second run starts while the first is mid-flight: its stale-run
       // cleanup marks the first's in_progress row failed, then it completes.
       const second = makeIngest(
-        makeClient([[connection({ 'First Name': 'Second', 'Last Name': 'Runner' })]])
+        makeClient([
+          [connection({ 'First Name': 'Second', 'Last Name': 'Runner' })],
+        ])
       );
       const secondResult = await second.runPull('token');
       expect(secondResult.status).toBe('complete');

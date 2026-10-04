@@ -625,7 +625,11 @@ test.describe('Graph view interactions @regression @graph', () => {
     // The node click also opened the detail overlay, which sits over the
     // graph controls (top-right, higher z) at CI window sizes and would
     // intercept the Reset click. Close it via its X button — unlike Escape,
-    // that preserves the isolate/focus state this test is about.
+    // that preserves the isolate/focus state this test is about. Wait for it
+    // first: the overlay mounts once its entity loads, and the helper skips
+    // silently when it is not visible yet — the overlay then appears late and
+    // its X covers Reset.
+    await expect(graph.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
     await graph.closeNodeDetailOverlay();
     await expect(graph.isolateHint).toBeVisible();
 

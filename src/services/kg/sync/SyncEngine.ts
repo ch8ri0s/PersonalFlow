@@ -117,6 +117,16 @@ export class SyncEngine {
   async run(connector: SyncConnector): Promise<SyncRunSummary> {
     const source = connector.source;
 
+    // Story 54.0 AC6: a LocalStore is scoped to exactly one source. A
+    // mismatch is a composition bug — fail loudly on the first run rather
+    // than reconciling one source's remote against another's local set,
+    // which would present every local record as remote-deleted.
+    if (this.localStore.source !== source) {
+      throw new Error(
+        `Sync source mismatch: localStore is scoped to "${this.localStore.source}" but connector reports "${source}"`
+      );
+    }
+
     // Phase 1 — build both current views (read-only; no writes before rail).
     const baseRows = this.statusRepo.getBySource(source);
     const baseByIdent = new Map<string, SyncStatusRow>();

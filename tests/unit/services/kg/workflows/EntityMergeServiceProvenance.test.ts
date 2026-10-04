@@ -389,6 +389,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           id           TEXT PRIMARY KEY,
           entity_id    TEXT NOT NULL,
           connector    TEXT NOT NULL,
+          source       TEXT NOT NULL,
           remote_id    TEXT,
           payload      TEXT NOT NULL,
           provenance   TEXT NOT NULL,
@@ -396,7 +397,7 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           created_at   INTEGER NOT NULL,
           updated_at   INTEGER NOT NULL,
           FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-          UNIQUE (connector, remote_id)
+          UNIQUE (source, remote_id)
         );
         -- Story 52.5 review (dev f49723d4): survivorship provenance now also
         -- reads contact_field_pins (FieldPinRepository.getByEntity). Without
@@ -427,8 +428,8 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
-           VALUES ('sr1', 'p1', 'manual', 'p1', ?, '{}', 1000, 1000, 1000)`
+             (id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at)
+           VALUES ('sr1', 'p1', 'manual', 'manual', 'p1', ?, '{}', 1000, 1000, 1000)`
         )
         .run(JSON.stringify({ company: 'Survivorship-Decided Co' }));
 
@@ -530,8 +531,8 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
-           VALUES ('sr-apple', 'p1', 'apple', 'apple-1', ?, '{}', 1000, 1000, 1000)`
+             (id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at)
+           VALUES ('sr-apple', 'p1', 'apple', 'apple', 'apple-1', ?, '{}', 1000, 1000, 1000)`
         )
         .run(JSON.stringify({ first_name: 'Jon', last_name: 'Smith' }));
 
@@ -637,8 +638,8 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
-           VALUES ('sr-apple-d1', 'd1', 'apple', 'apple-dup', ?, '{}', 1000, 1000, 1000)`
+             (id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at)
+           VALUES ('sr-apple-d1', 'd1', 'apple', 'apple', 'apple-dup', ?, '{}', 1000, 1000, 1000)`
         )
         .run(JSON.stringify({ first_name: 'John' }));
 

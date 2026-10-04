@@ -16,8 +16,9 @@ export interface AppleSyncHealth {
 }
 
 export interface AppleSyncHealthDeps {
-  loadToken: () => Promise<unknown>;
-  loadLastSyncCompletedAt: () => Promise<string | null>;
+  // Sync or async: both are awaited, so a synchronous store needs no wrapper.
+  loadToken: () => unknown;
+  loadLastSyncCompletedAt: () => string | null | Promise<string | null>;
   countOpenConflicts: () => number;
   countQuarantined: () => number;
 }

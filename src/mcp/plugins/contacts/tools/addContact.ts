@@ -101,7 +101,7 @@ function handleDuplicateResponse(result: any): ReturnType<typeof textResponse> {
   return textResponse({
     duplicates_found: dupes,
     message:
-      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
+      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or update the existing contact instead.',
   });
 }
 

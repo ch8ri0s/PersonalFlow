@@ -37,7 +37,7 @@ by the user in **PersonalFLOW → Settings → AI Agent Access**:
 | Category | Default | Covers |
 |---|---|---|
 | `read` | on | Search, lookup, traversal — never modifies |
-| `write` | on | Create and update contacts, notes, relations, merges |
+| `write` | on | Create and update contacts, notes, relations |
 | `delete` | **off** | Soft-delete contacts, remove relations |
 
 **A tool you cannot see is a tool the user switched off.** If a task needs a
@@ -49,6 +49,13 @@ connection existing at all means the user opted in deliberately.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
+
+**While the PersonalFLOW app is open, this server is read-only.** The app is
+the only process allowed to write the database. If it was open when this
+server started, `write` and `delete` tools are missing from the connection and
+audit entries are not recorded; if it opened later, those tools refuse with a
+message saying so. Either way, the fix is closing the app, not changing
+Settings.
 
 ## Tools
 
@@ -127,7 +134,7 @@ Deleting a relation because it ended destroys exactly the history that makes a
 CRM worth keeping. Only omit `ended_on` when the relation was genuinely a
 mistake.
 
-## Deleting and merging need confirmation
+## Deleting needs confirmation
 
 `delete-contact` is a deliberate two-step. Called without `confirm: true` it
 **does not delete** — it returns the cascade impact (relations ended,
@@ -135,9 +142,9 @@ observations retained). Always run the preview, show the user what will be
 affected, and only pass `confirm: true` after they agree. Deletes are soft and
 restorable from the app, but the user should still be the one deciding.
 
-`merge-contacts` soft-deletes the loser and transfers its data to the winner.
-Run `find-duplicates` first, present the candidates, and let the user pick the
-winner — do not guess which of two records is canonical.
+There is no merge tool. When you spot duplicates, present the candidates and
+let the user merge them in PersonalFLOW's duplicate review — do not imitate a
+merge with `update-contact` and `delete-contact`.
 
 ## Prompts
 

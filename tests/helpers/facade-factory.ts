@@ -97,7 +97,8 @@ export function ensureMigratedContactListCacheTable(
 
 /**
  * Test fixture for the contact_source_records table in its MIGRATED shape
- * (migration 20260707000000-add-contact-source-records).
+ * (20260707000000-add-contact-source-records, re-keyed on `source` by
+ * 20260920000000-add-source-to-contact-source-records).
  *
  * `EntityMergeService` re-homes a merge loser's source records onto the
  * representative before soft-deleting it — otherwise Apple write-back still
@@ -120,13 +121,14 @@ export function ensureMigratedContactSourceRecordsTable(
       id           TEXT PRIMARY KEY,
       entity_id    TEXT NOT NULL,
       connector    TEXT NOT NULL,
+      source       TEXT NOT NULL,
       remote_id    TEXT,
       payload      TEXT NOT NULL,
       provenance   TEXT NOT NULL,
       observed_at  INTEGER NOT NULL,
       created_at   INTEGER NOT NULL,
       updated_at   INTEGER NOT NULL,
-      UNIQUE (connector, remote_id)
+      UNIQUE (source, remote_id)
     );
     CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
       ON contact_source_records(entity_id);

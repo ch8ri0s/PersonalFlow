@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
  * AppleLocalStore -- the engine's `LocalStore` (Story 53.1) over the Story
- * 52.1 raw source-record layer, scoped to the `apple` connector (Story 53.5
- * Task 2, AC4/AC6/AC7).
+ * 52.1 raw source-record layer, scoped to `this.source` (Story 54.0 AC8's
+ * sync-scope/provenance split; Story 53.5 Task 2, AC4/AC6/AC7). Apple has a
+ * single address book today, so `source` defaults to `APPLE_SOURCE_CONNECTOR`
+ * -- but that constant is now purely the PROVENANCE value; the store's own
+ * read/write scope is `this.source`.
  *
  * Keyed by the PER-CONTAINER identifier (Apple's `CNContact.identifier` under
  * `shouldUnifyResults=false` -- see `AppleChangeHistoryBridge.types.ts`), not
@@ -22,14 +25,13 @@
  *    every connector's record for that entity, not just this connector's
  *    row).
  *
- * The 52.1 `ContactSourceRecordRepository` has no method to enumerate every
- * row for a connector (only `getByEntity`/`getByConnectorRemoteId`, both of
- * which require an identity this store doesn't have yet on `list()`) --
- * `getBySourceConnector` is a small, additive read method on that repository
- * (never rewriting any existing method) added by this story to close that
- * gap, per Open Question 3 ("prefer composing existing methods... "; no
- * composition of the existing methods could produce a full per-connector
- * listing, so a minimal additive read was the only option).
+ * The 52.1 `ContactSourceRecordRepository` originally had no method to
+ * enumerate every row for a connector (only `getByEntity`/
+ * `getByConnectorRemoteId`, both of which require an identity this store
+ * doesn't have yet on `list()`); Story 54.0 AC8 later split provenance from
+ * sync scope, so `list()` now calls the SYNC-SCOPED `getBySource(this.source)`
+ * rather than the provenance-scoped `getBySourceConnector`/
+ * `getByConnectorRemoteId`.
  *
  * @module plugins/apple-contacts/sync/AppleLocalStore
  */
@@ -47,7 +49,12 @@ import type {
 } from '../../../repositories/ContactSourceRecordRepository';
 import type { SourceConnector } from '../../../types/merge-source';
 
-/** The 52.1 connector value this store is permanently scoped to. */
+/**
+ * The `apple` PROVENANCE value (Story 54.0 AC8 split) -- feeds dedup
+ * survivorship priority, never the store's read/write scope. That scope is
+ * `this.source` (defaulting to this same string today, since Apple has a
+ * single address book), which is a distinct SYNC-SCOPE concept.
+ */
 export const APPLE_SOURCE_CONNECTOR: SourceConnector = 'apple';
 
 /**
@@ -99,20 +106,25 @@ function toLocalRecord(record: ContactSourceRecord): LocalRecord | null {
 export class AppleLocalStore implements LocalStore {
   constructor(
     private readonly sourceRecordRepo: ContactSourceRecordRepository,
-    private readonly entityResolver: AppleEntityResolver
+    private readonly entityResolver: AppleEntityResolver,
+    /**
+     * Apple has a single address book, so the source is the bare connector
+     * name. A multi-account provider qualifies it (`outlook:<accountId>`).
+     */
+    public readonly source: string = APPLE_SOURCE_CONNECTOR
   ) {}
 
   list(): LocalRecord[] {
     return this.sourceRecordRepo
-      .getBySourceConnector(APPLE_SOURCE_CONNECTOR)
+      .getBySource(this.source)
       .filter((record) => !isAppleSourceRecordTombstoned(record))
       .map(toLocalRecord)
       .filter((record): record is LocalRecord => record !== null);
   }
 
   read(ident: string): LocalRecord | undefined {
-    const record = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const record = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       ident
     );
     if (!record || isAppleSourceRecordTombstoned(record)) return undefined;
@@ -123,8 +135,8 @@ export class AppleLocalStore implements LocalStore {
     ident: string;
     payload: RawRecord;
   }): Promise<LocalRecord> {
-    const existing = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const existing = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       input.ident
     );
     const entityId =
@@ -135,6 +147,7 @@ export class AppleLocalStore implements LocalStore {
     const record: ContactSourceRecordInput = {
       entityId,
       connector: APPLE_SOURCE_CONNECTOR,
+      source: this.source,
       remoteId: input.ident,
       // Full replace, never `{...incoming, ...existing}` -- this row is
       // solely the `apple` connector's own last-observed payload.
@@ -156,8 +169,8 @@ export class AppleLocalStore implements LocalStore {
   }
 
   async tombstone(ident: string): Promise<void> {
-    const existing = this.sourceRecordRepo.getByConnectorRemoteId(
-      APPLE_SOURCE_CONNECTOR,
+    const existing = this.sourceRecordRepo.getBySourceRemoteId(
+      this.source,
       ident
     );
     if (!existing) return; // nothing to tombstone -- never fabricate a row
@@ -175,6 +188,7 @@ export class AppleLocalStore implements LocalStore {
       {
         entityId: existing.entityId,
         connector: APPLE_SOURCE_CONNECTOR,
+        source: this.source,
         remoteId: ident,
         payload: existing.payload,
         provenance: {

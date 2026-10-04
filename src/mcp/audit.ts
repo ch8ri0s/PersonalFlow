@@ -45,6 +45,26 @@ export interface AuditLogSink {
 }
 
 /**
+ * Sink for a read-only MCP process (AD-2): another process holds the writer
+ * lock, so the audit entity cannot be written. Each skipped entry would be the
+ * same message, so stderr gets one notice for the process, not one per call.
+ */
+export function createReadOnlyAuditSink(): AuditLogSink {
+  let noticed = false;
+  return {
+    logEvent() {
+      if (!noticed) {
+        noticed = true;
+        console.error(
+          'PersonalFLOW MCP: read-only (another process holds the database writer lock) — audit entries are not recorded until PersonalFLOW is closed.'
+        );
+      }
+      return Promise.resolve({ success: true });
+    },
+  };
+}
+
+/**
  * Which consent category each tool belongs to.
  *
  * Kept explicit rather than inferred from the tool name: a rename or a new
@@ -75,7 +95,6 @@ export const MCP_TOOL_CATEGORIES: ReadonlyMap<string, ToolCategory> = new Map<
     // maintenance.plugin.ts
     'find-duplicates': 'read',
     'crm-summary': 'read',
-    'merge-contacts': 'write',
     // relationships.plugin.ts
     'get-network': 'read',
     'link-contacts': 'write',

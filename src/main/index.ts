@@ -67,8 +67,11 @@ const isDev =
   process.env.ELECTRON_DEV === 'true';
 
 // Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
-// Must be called before app.whenReady().
-if (isDev) {
+// Must be called before app.whenReady(). Skipped under e2e (TESTING=true):
+// Playwright passes its own --remote-debugging-port=0, and forcing 9222 makes
+// electron.launch time out whenever another process (an editor, a browser)
+// already holds that port.
+if (isDev && process.env.TESTING !== 'true') {
   app.commandLine.appendSwitch('remote-debugging-port', '9222');
 }
 

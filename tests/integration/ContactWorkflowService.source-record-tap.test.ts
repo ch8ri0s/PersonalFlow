@@ -50,6 +50,7 @@ const CONTACT_SOURCE_RECORDS_DDL = `
     id           TEXT PRIMARY KEY,
     entity_id    TEXT NOT NULL,
     connector    TEXT NOT NULL,
+    source       TEXT NOT NULL,
     remote_id    TEXT,
     payload      TEXT NOT NULL,
     provenance   TEXT NOT NULL,
@@ -57,7 +58,7 @@ const CONTACT_SOURCE_RECORDS_DDL = `
     created_at   INTEGER NOT NULL,
     updated_at   INTEGER NOT NULL,
     FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-    UNIQUE (connector, remote_id)
+    UNIQUE (source, remote_id)
   );
   CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
     ON contact_source_records(entity_id);

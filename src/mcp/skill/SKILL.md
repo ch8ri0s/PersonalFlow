@@ -37,7 +37,7 @@ by the user in **PersonalFLOW → Settings → AI Agent Access**:
 | Category | Default | Covers |
 |---|---|---|
 | `read` | on | Search, lookup, traversal — never modifies |
-| `write` | on | Create and update contacts, notes, relations, merges |
+| `write` | on | Create and update contacts, notes, relations |
 | `delete` | **off** | Soft-delete contacts, remove relations |
 
 **A tool you cannot see is a tool the user switched off.** If a task needs a
@@ -49,6 +49,13 @@ connection existing at all means the user opted in deliberately.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.
+
+**While the PersonalFLOW app is open, this server is read-only.** The app is
+the only process allowed to write the database. If it was open when this
+server started, `write` and `delete` tools are missing from the connection and
+audit entries are not recorded; if it opened later, those tools refuse with a
+message saying so. Either way, the fix is closing the app, not changing
+Settings.
 
 ## Tools
 
@@ -69,7 +76,6 @@ contact data. The user can see what you looked at.
 | `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
 | `find-duplicates` | read | Scan PersonalFLOW for potential duplicate contacts. |
-| `merge-contacts` | write | Merge two duplicate PersonalFLOW contacts. The loser is soft-deleted and all data transferred to the winner. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
 | `remove-relation` | delete | Remove a relationship between entities. With ended_on it marks the relationship as ended on that date (history preserved); without it the relation is soft-deleted as a correction. |
@@ -147,7 +153,7 @@ Deleting a relation because it ended destroys exactly the history that makes a
 CRM worth keeping. Only omit `ended_on` when the relation was genuinely a
 mistake.
 
-## Deleting and merging need confirmation
+## Deleting needs confirmation
 
 `delete-contact` is a deliberate two-step. Called without `confirm: true` it
 **does not delete** — it returns the cascade impact (relations ended,
@@ -155,9 +161,9 @@ observations retained). Always run the preview, show the user what will be
 affected, and only pass `confirm: true` after they agree. Deletes are soft and
 restorable from the app, but the user should still be the one deciding.
 
-`merge-contacts` soft-deletes the loser and transfers its data to the winner.
-Run `find-duplicates` first, present the candidates, and let the user pick the
-winner — do not guess which of two records is canonical.
+There is no merge tool. When you spot duplicates, present the candidates and
+let the user merge them in PersonalFLOW's duplicate review — do not imitate a
+merge with `update-contact` and `delete-contact`.
 
 ## Prompts
 

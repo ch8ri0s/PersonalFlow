@@ -70,10 +70,11 @@ describe('PolicyDrivenConflictSink (Story 53.2, AC3)', () => {
       CREATE TABLE entities (id TEXT PRIMARY KEY, type TEXT NOT NULL, is_current INTEGER NOT NULL DEFAULT 1);
       CREATE TABLE contact_source_records (
         id TEXT PRIMARY KEY, entity_id TEXT NOT NULL, connector TEXT NOT NULL,
+        source TEXT NOT NULL,
         remote_id TEXT, payload TEXT NOT NULL, provenance TEXT NOT NULL,
         observed_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE TABLE observations (
         id TEXT PRIMARY KEY, entity_id TEXT NOT NULL, observed_at DATETIME NOT NULL,

@@ -39,12 +39,11 @@ import {
   SyncConflictRepository,
   type SyncConflict,
 } from '../../../services/kg/sync/SyncConflictRepository';
-import {
-  AppleSyncTokenStore,
-  type AppleSyncTokenSettingsPort,
-} from '../sync/AppleSyncTokenStore';
+import { type AppleSyncTokenSettingsPort } from '../sync/AppleSyncTokenStore';
 import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
+import { APPLE_SOURCE_CONNECTOR } from '../sync/AppleLocalStore';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { SyncCursorStore } from '../../../repositories/SyncCursorStore';
 import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
 import type { ConsentService } from '../../../services/kg/privacy/ConsentService';
 import {
@@ -81,6 +80,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private readonly syncStatusRepo: SyncStatusRepository;
   private readonly syncConflictRepo: SyncConflictRepository;
   private readonly sourceRecordRepo: ContactSourceRecordRepository;
+  /** Story 54.0 AC8: source-scoped cursor persistence — replaces the
+   * per-connector `AppleSyncTokenStore.load/save/clear/loadLastSyncCompletedAt`
+   * this service used to construct ad hoc at each call site. */
+  private readonly cursorStore: SyncCursorStore;
   /** Story 53.7 Task 7.0: real hydration port so write-back's email/phone
    * diff (AC2) actually runs in production, not just in tests that inject a
    * fake. Composed here (not via `PluginContext`, which has no hydration
@@ -129,6 +132,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.syncStatusRepo = new SyncStatusRepository(db);
     this.syncConflictRepo = new SyncConflictRepository(db);
     this.sourceRecordRepo = new ContactSourceRecordRepository(db);
+    this.cursorStore = new SyncCursorStore(db);
     this.contactHydrationService = new ContactHydrationService(db);
     this.consentService = consentService;
   }
@@ -493,11 +497,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
       settingsService: this.settingsService,
       isMacOS: () => this.isMacOS(),
       getLastSyncCompletedAt: () =>
-        new AppleSyncTokenStore(
-          this.settingsAsTokenPort()
-        ).loadLastSyncCompletedAt(),
+        this.cursorStore.loadLastCompletedAt(APPLE_SOURCE_CONNECTOR),
       // Story 62.4 FR7: snapshot stays reachable; live list() must not.
-      mayReadAddressBook: async () => (await this.checkMacContactsConsent()) === 'allow',
+      mayReadAddressBook: async () =>
+        (await this.checkMacContactsConsent()) === 'allow',
     };
   }
 
@@ -514,7 +517,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
       // the next engine run.
       syncStatusRepo: this.syncStatusRepo,
       sourceRecordRepo: this.sourceRecordRepo,
-      tokenStore: new AppleSyncTokenStore(this.settingsAsTokenPort()),
+      cursorStore: this.cursorStore,
       identMapStore: new AppleIdentMapStore(this.settingsAsTokenPort()),
       // Story 53.7 Task 7.1: getSyncStates()'s truthful readout consults
       // sync_conflicts to mark a row 'conflict' -- same source getSyncHealth's
@@ -679,17 +682,19 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * which correctly resolve to the same next action).
    *
    * Story 53.6 Patch J (health honesty): `last_sync` is now the
-   * `AppleSyncTokenStore`'s own "last fully successful run" completion
-   * marker, NOT `MAX(sync_status.updated_at)` — that column is stamped by
+   * `SyncCursorStore`'s own "last fully successful run" completion
+   * marker (Story 54.0 AC8: source-scoped `sync_cursors`, replacing the old
+   * `AppleSyncTokenStore` settings key), NOT `MAX(sync_status.updated_at)`
+   * — that column is stamped by
    * the cutover MIGRATION itself (and by every base-snapshot write), so
    * before any real engine run it wrongly reported "just synced" for a
    * connector that has never actually run.
    */
   async getSyncHealth(): Promise<ServiceResult<AppleSyncHealth>> {
-    const tokenStore = new AppleSyncTokenStore(this.settingsAsTokenPort());
     return getAppleSyncHealth({
-      loadToken: () => tokenStore.load(),
-      loadLastSyncCompletedAt: () => tokenStore.loadLastSyncCompletedAt(),
+      loadToken: () => this.cursorStore.load(APPLE_SOURCE_CONNECTOR),
+      loadLastSyncCompletedAt: () =>
+        this.cursorStore.loadLastCompletedAt(APPLE_SOURCE_CONNECTOR),
       countOpenConflicts: () =>
         this.syncConflictRepo.listOpen({ source: 'apple' }).length,
       countQuarantined: () => this.syncStatusRepo.countQuarantined('apple'),
@@ -709,7 +714,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * dropped delta -- the connector's cursor already advanced past the failed
    * remote event when the item was quarantined, so a plain incremental run
    * would never re-see it. When anything was actually cleared, ALSO clear
-   * the persisted `AppleSyncTokenStore` cursor so the NEXT engine run takes
+   * the persisted `SyncCursorStore` cursor so the NEXT engine run takes
    * the proven empty-token -> full-resync path (AC5 semantics,
    * `composeAppleSyncEngine`'s `ensureCutoverForcesFreshResync` companion
    * behaviour) and re-delivers every remote record, including the one that
@@ -733,7 +738,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
         cleared += this.syncStatusRepo.clearQuarantine('apple', target);
       }
       if (cleared > 0) {
-        await new AppleSyncTokenStore(this.settingsAsTokenPort()).clear();
+        this.cursorStore.clear(APPLE_SOURCE_CONNECTOR);
       }
       return { success: true, data: { cleared } };
     } catch (error) {

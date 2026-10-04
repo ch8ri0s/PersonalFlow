@@ -49,7 +49,7 @@ describe('SyncEngine decision table (AC4)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
   });
 
@@ -404,5 +404,31 @@ describe('SyncEngine decision table (AC4)', () => {
 
     expect(summary.applied).toBe(1);
     expect(local.writes).toHaveLength(1);
+  });
+
+  describe('source binding assertion (Story 54.0 AC6)', () => {
+    it('throws when the local store is scoped to a different source', async () => {
+      const mismatched = new SyncEngine({
+        statusRepo: new FakeStatusStore(),
+        localStore: new FakeLocalStore('apple'),
+      });
+      const connector = new FakeConnector('outlook:acct-a', { events: [] });
+
+      await expect(mismatched.run(connector)).rejects.toThrow(
+        /Sync source mismatch/
+      );
+    });
+
+    it('runs normally when the sources agree', async () => {
+      const matched = new SyncEngine({
+        statusRepo: new FakeStatusStore(),
+        localStore: new FakeLocalStore('apple'),
+      });
+      const connector = new FakeConnector('apple', { events: [] });
+
+      await expect(matched.run(connector)).resolves.toMatchObject({
+        applied: 0,
+      });
+    });
   });
 });

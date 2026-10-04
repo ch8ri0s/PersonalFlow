@@ -329,6 +329,7 @@ export class ConflictResolutionService {
     const input: ContactSourceRecordInput = {
       entityId,
       connector: target.connector,
+      source: target.connector,
       remoteId,
       payload: mergedPayload,
       provenance: {

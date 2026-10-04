@@ -44,7 +44,7 @@ describe('SyncEngine forbids wall clocks (AC9)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
     vi.spyOn(Date, 'now').mockImplementation(() => {
       throw new Error('wall clock forbidden in sync decisions (NFR-AR3)');

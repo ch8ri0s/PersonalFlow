@@ -1,71 +1,21 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Mail,
-  Shield,
-  CheckCircle,
-  XCircle,
-  Users,
-  Building2,
-  ArrowLeft,
-  PartyPopper,
-} from 'lucide-react';
+import { Mail, Shield, Users, Building2, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { gmailClient, settingsClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
+import { pollOAuthStatus } from './gmailOAuthPolling';
+import {
+  GmailOnboardingErrorPanel,
+  GmailOnboardingSummaryPanel,
+  type DiscoveryResults,
+} from './GmailOnboardingPanels';
 
 /** Wizard step identifiers */
 type WizardStep = 'explanation' | 'connecting' | 'discovery' | 'summary';
-
-/** Discovery results from Gmail scan */
-interface DiscoveryResults {
-  contactsFound: number;
-  companiesFound: number;
-}
-
-interface OAuthPollOptions {
-  attemptId: string;
-  activeAttemptRef: { current: string | null };
-  inFlightRef: { current: boolean };
-  failureCountRef: { current: number };
-  onConnected: () => void;
-  onFailure: (message: string) => void;
-  fallbackError: string;
-}
-
-async function pollOAuthStatus(options: OAuthPollOptions): Promise<void> {
-  if (options.inFlightRef.current) return;
-  options.inFlightRef.current = true;
-  try {
-    const result = await gmailClient.getStatus();
-    if (
-      options.activeAttemptRef.current === options.attemptId &&
-      result.success &&
-      result.data?.connected
-    ) {
-      options.onConnected();
-      return;
-    }
-    if (!result.success) {
-      options.failureCountRef.current += 1;
-      if (options.failureCountRef.current >= 3) {
-        options.onFailure(result.error || options.fallbackError);
-      }
-    }
-  } catch (error) {
-    options.failureCountRef.current += 1;
-    if (options.failureCountRef.current >= 3) {
-      options.onFailure(
-        error instanceof Error ? error.message : options.fallbackError
-      );
-    }
-  } finally {
-    options.inFlightRef.current = false;
-  }
-}
 
 /**
  * Story 5.12: Minimal subset of GmailScanProgress (defined in
@@ -490,39 +440,12 @@ export const GmailOnboarding: React.FC = () => {
 
       {/* Error overlay — shown on any step */}
       {error && (
-        <div
-          className="w-full max-w-lg text-center"
-          data-testid="gmail-onboarding-error"
-        >
-          <XCircle
-            className="w-16 h-16 mx-auto mb-4 text-destructive"
-            aria-hidden="true"
-          />
-          <h2 className="text-2xl font-semibold text-foreground mb-2">
-            {t('onboarding.gmail.error.title')}
-          </h2>
-          <p className="text-muted-foreground mb-6">{error}</p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <button
-              onClick={handleRetry}
-              className="px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.retry')}
-            </button>
-            <button
-              onClick={handleTryManual}
-              className="px-6 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.tryManual')}
-            </button>
-            <button
-              onClick={handleSkip}
-              className="px-6 py-2 rounded-lg text-muted-foreground hover:text-foreground transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            >
-              {t('onboarding.gmail.error.skip')}
-            </button>
-          </div>
-        </div>
+        <GmailOnboardingErrorPanel
+          message={error}
+          onRetry={handleRetry}
+          onTryManual={handleTryManual}
+          onSkip={handleSkip}
+        />
       )}
 
       {/* Step: Explanation */}
@@ -676,57 +599,10 @@ export const GmailOnboarding: React.FC = () => {
 
       {/* Step: Summary */}
       {!error && step === 'summary' && (
-        <div
-          className="w-full max-w-lg text-center"
-          data-testid="gmail-onboarding-summary"
-        >
-          <div className="flex justify-center mb-4">
-            {results.contactsFound > 0 ? (
-              <PartyPopper
-                className="w-16 h-16 text-primary"
-                aria-hidden="true"
-              />
-            ) : (
-              <CheckCircle
-                className="w-16 h-16 text-success-600"
-                aria-hidden="true"
-              />
-            )}
-          </div>
-          <h2 className="text-2xl font-semibold text-foreground mb-2">
-            {t('onboarding.gmail.summary.title')}
-          </h2>
-
-          {/* Stats */}
-          <div className="flex justify-center gap-8 my-6">
-            <div className="text-center">
-              <div className="text-3xl font-bold text-primary">
-                {results.contactsFound}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {t('onboarding.gmail.summary.contacts')}
-              </div>
-            </div>
-            <div className="text-center">
-              <div className="text-3xl font-bold text-primary">
-                {results.companiesFound}
-              </div>
-              <div className="text-sm text-muted-foreground">
-                {t('onboarding.gmail.summary.companies')}
-              </div>
-            </div>
-          </div>
-
-          {/* Continue button */}
-          <button
-            onClick={handleContinue}
-            className="w-full px-6 py-3 rounded-lg text-white hover:opacity-90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-            style={{ background: '#FA9819' }}
-            data-testid="gmail-continue-button"
-          >
-            {t('onboarding.gmail.summary.continue')}
-          </button>
-        </div>
+        <GmailOnboardingSummaryPanel
+          results={results}
+          onContinue={handleContinue}
+        />
       )}
     </div>
   );

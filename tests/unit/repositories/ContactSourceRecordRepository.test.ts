@@ -10,6 +10,8 @@ import {
   type ContactSourceRecordInput,
 } from '../../../src/repositories/ContactSourceRecordRepository';
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -38,6 +40,7 @@ function makeInput(
   return {
     entityId: 'e1',
     connector: 'linkedin',
+    source: 'linkedin',
     remoteId: 'li-remote-1',
     payload: { firstName: 'Jane' },
     provenance: { fetchedAt: '2026-07-07T00:00:00Z' },
@@ -50,7 +53,12 @@ describe('ContactSourceRecordRepository', () => {
   let rawDb: Database.Database;
   let repo: ContactSourceRecordRepository;
 
-  beforeEach(() => {
+  // The DDL for `contact_source_records` is run from the REAL migrations
+  // (not hand-written) so this fixture can never drift from the live schema
+  // the way it did before Story 54.0 — the table gained `source` and its
+  // UNIQUE constraint moved to `(source, remote_id)` underneath a
+  // hand-written DDL that kept passing against the old shape.
+  beforeEach(async () => {
     rawDb = new Database(':memory:');
     rawDb.pragma('foreign_keys = ON');
     rawDb.exec(`
@@ -59,22 +67,9 @@ describe('ContactSourceRecordRepository', () => {
         type TEXT NOT NULL,
         is_current INTEGER NOT NULL DEFAULT 1
       );
-      CREATE TABLE contact_source_records (
-        id           TEXT PRIMARY KEY,
-        entity_id    TEXT NOT NULL,
-        connector    TEXT NOT NULL,
-        remote_id    TEXT,
-        payload      TEXT NOT NULL,
-        provenance   TEXT NOT NULL,
-        observed_at  INTEGER NOT NULL,
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
-      );
-      CREATE INDEX idx_contact_source_records_entity ON contact_source_records(entity_id);
-      CREATE INDEX idx_contact_source_records_conn_remote ON contact_source_records(connector, remote_id);
     `);
+    await upContactSourceRecords(rawDb);
+    await upSourceOnContactSourceRecords(rawDb);
     rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
     rawDb.prepare("INSERT INTO entities VALUES ('e2', 'Contact', 1)").run();
     repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
@@ -245,7 +240,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('bad', 'e1', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
+             VALUES ('bad', 'e1', 'apple', 'apple', 'a-bad', '{}', 'not json', 1, 1, 1)`
         )
         .run();
 
@@ -262,7 +257,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('bad', 'e2', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
+             VALUES ('bad', 'e2', 'gmail', 'gmail', 'g-bad', '{}', '', 1, 1, 1)`
         )
         .run();
 
@@ -274,7 +269,7 @@ describe('ContactSourceRecordRepository', () => {
       rawDb
         .prepare(
           `INSERT INTO contact_source_records
-             VALUES ('scalar', 'e1', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
+             VALUES ('scalar', 'e1', 'apple', 'apple', 'a-scalar', '{}', 'null', 1, 1, 1)`
         )
         .run();
 
@@ -411,6 +406,108 @@ describe('ContactSourceRecordRepository', () => {
 
       const after = repo.getByConnectorRemoteId('gmail', 'gmail-remote-1');
       expect(after).toEqual(before);
+    });
+  });
+
+  describe('source scoping (Story 54.0 AC7)', () => {
+    it('getBySource returns only that source, across entities', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a1',
+          payload: { n: 1 },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a2',
+          payload: { n: 2 },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      const rows = repo.getBySource('apple');
+      expect(rows.map((r) => r.remoteId).sort()).toEqual(['a1', 'a2']);
+      expect(repo.getBySource('outlook:acct-a')).toEqual([]);
+    });
+
+    it('does not collide when two sources share a remote id', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'shared',
+          payload: { side: 'apple' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'shared',
+          payload: { side: 'secondary' },
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      expect(repo.getBySourceRemoteId('apple', 'shared')?.payload).toEqual({
+        side: 'apple',
+      });
+      expect(
+        repo.getBySourceRemoteId('apple-secondary', 'shared')?.payload
+      ).toEqual({ side: 'secondary' });
+    });
+
+    it('getBySourceRemoteId returns null for an unknown source', () => {
+      expect(repo.getBySourceRemoteId('never-synced', 'x')).toBeNull();
+    });
+
+    it('getBySourceConnector still answers by provenance, spanning sources', () => {
+      repo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: 'a1',
+          payload: {},
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+      repo.upsert(
+        {
+          entityId: 'e2',
+          connector: 'apple',
+          source: 'apple-secondary',
+          remoteId: 'a2',
+          payload: {},
+          provenance: {},
+          observedAt: 1,
+        },
+        'apple'
+      );
+
+      // Provenance view spans both sources; the sync view does not.
+      expect(repo.getBySourceConnector('apple')).toHaveLength(2);
+      expect(repo.getBySource('apple')).toHaveLength(1);
     });
   });
 });

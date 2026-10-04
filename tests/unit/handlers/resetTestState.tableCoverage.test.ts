@@ -97,6 +97,7 @@ const WIPED_TABLES = [
   'relations',
   'secure_config',
   'sync_conflicts',
+  'sync_cursors',
   'sync_status',
   'workflow_activities',
   'write_back_queue',
@@ -129,6 +130,8 @@ const MIGRATION_INTERNAL_TABLES = [
   'ai_suggestions_new',
   'ai_suggestions_rebuild',
   'chat_messages__new',
+  'contact_source_records_new',
+  'contact_source_records_old',
   'observations_canonical',
   'workflow_activities_backup',
 ];

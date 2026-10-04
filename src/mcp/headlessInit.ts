@@ -19,6 +19,7 @@ import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { McpAdapter } from '../core/composition/adapters/McpAdapter';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import { AuditLogService } from '../services/kg/privacy/AuditLogService';
+import { createReadOnlyAuditSink, type AuditLogSink } from './audit';
 import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
 import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
 import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
@@ -95,10 +96,14 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
   // entityService (already initialized by the composition root) and never
   // touches `this.db`, so BaseService's connection check would add a
   // dependency on the db handle's shape for no benefit.
-  const auditLogService = new AuditLogService(
-    mcp.infrastructure.db as any,
-    mcp.kgCore.entityService as any
-  );
+  // Read-only (another process holds the writer lock, AD-2): the audit write
+  // would be the only write a read tool makes, so it is skipped instead.
+  const auditLogService: AuditLogSink = mcp.infrastructure.db.isReadOnly()
+    ? createReadOnlyAuditSink()
+    : new AuditLogService(
+        mcp.infrastructure.db as any,
+        mcp.kgCore.entityService as any
+      );
 
   // Same table the in-app Gmail scan and the Suggestions view use, so an
   // agent's propose-contact lands in the review queue the user already has.

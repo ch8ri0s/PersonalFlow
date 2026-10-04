@@ -134,13 +134,45 @@ export function collectTransferredRelationKeys(
   return transferred;
 }
 
-export async function revertTargetRelationshipsFromSnapshot(opts: {
+interface RevertRelationshipsOptions {
   relationshipService: RelationshipReverter;
   targetEntityId: string;
   sourceEntityIds: readonly string[];
   snapshots: readonly ContactSnapshot[];
   userId: string;
-}): Promise<void> {
+}
+
+async function dropTransferredRelation(
+  opts: RevertRelationshipsOptions,
+  relation: RevertibleRelation
+): Promise<void> {
+  const deleteResult = await opts.relationshipService.deleteRelation(
+    relation.id,
+    opts.userId
+  );
+  if (deleteResult.success) return;
+
+  logger.error('Failed to drop a merge-transferred relation during undo', {
+    targetEntityId: opts.targetEntityId,
+    relationId: relation.id,
+    relationType: relation.relation_type,
+    operation: 'undoMerge',
+    error: deleteResult.error,
+  });
+  throw new DatabaseError(
+    `Failed to revert transferred relation ${relation.id} on ${opts.targetEntityId}`,
+    {
+      targetEntityId: opts.targetEntityId,
+      relationId: relation.id,
+      operation: 'undoMerge',
+      error: deleteResult.error,
+    }
+  );
+}
+
+export async function revertTargetRelationshipsFromSnapshot(
+  opts: RevertRelationshipsOptions
+): Promise<void> {
   const transferred = collectTransferredRelationKeys(
     opts.targetEntityId,
     opts.sourceEntityIds,
@@ -171,27 +203,10 @@ export async function revertTargetRelationshipsFromSnapshot(opts: {
     );
     if (!transferred.has(key)) continue;
 
-    const deleteResult = await opts.relationshipService.deleteRelation(
-      relation.id,
-      opts.userId
-    );
-    if (!deleteResult.success) {
-      logger.error('Failed to drop a merge-transferred relation during undo', {
-        targetEntityId: opts.targetEntityId,
-        relationId: relation.id,
-        relationType: relation.relation_type,
-        operation: 'undoMerge',
-        error: deleteResult.error,
-      });
-      throw new DatabaseError(
-        `Failed to revert transferred relation ${relation.id} on ${opts.targetEntityId}`,
-        {
-          targetEntityId: opts.targetEntityId,
-          relationId: relation.id,
-          operation: 'undoMerge',
-          error: deleteResult.error,
-        }
-      );
-    }
+    // Sequential on purpose: undo runs inside TransactionManager's manual
+    // BEGIN/ROLLBACK. With Promise.all, the first failure would reject and
+    // roll back while sibling deletes are still pending; they would then land
+    // outside the transaction and auto-commit.
+    await dropTransferredRelation(opts, relation); // NOSONAR S9382
   }
 }

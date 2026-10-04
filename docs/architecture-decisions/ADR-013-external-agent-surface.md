@@ -270,7 +270,7 @@ The Sensitive flag is a new satellite table, written only through renderer IPC.
 - `dismiss-proposal`, which dismisses by id and reports the Inbox count. **Accepting proposals stays in the Review Console** (PRD FR-30 narrowed by Olivier on 2026-10-03, to close the propose-then-accept escalation);
 - `start-personalflow`, which has no data access.
 
-**Merge.** `propose-merge` feeds the existing duplicate review queue. It creates or reuses a pending duplicate group (`detection_method = 'agent:<host_id>'`), and that queue is the single owner of merge-candidate state. **To confirm:** the decision named `duplicate_suggestions`, but the console's Duplicates review reads `duplicate_groups`. `duplicate_suggestions` has had no review UI since its IPC was removed (`duplicateHandlers.ts:140-149`), so the spine binds `duplicate_groups`.
+**Merge.** `propose-merge` feeds the existing duplicate review queue. It creates or reuses a pending duplicate group (`detection_method = 'agent:<host_id>'`), and that queue is the single owner of merge-candidate state. **Confirmed by Olivier, 2026-10-03:** the decision named `duplicate_suggestions`, but the console's Duplicates review reads `duplicate_groups`. `duplicate_suggestions` has had no review UI since its IPC was removed (`duplicateHandlers.ts:140-149`), so the spine binds `duplicate_groups`.
 
 **Removed from the surface:**
 - `merge-contacts`. Migration path for its users (§Consequences negative 1): `find-duplicates` plus `propose-merge`, executed in the console. (The current tool throws because of a parameter mismatch; see fixed input 1.)
@@ -286,7 +286,7 @@ The Sensitive flag is a new satellite table, written only through renderer IPC.
 **Reversibility:**
 - Approved proposals are the change record. The existing approval path (`SuggestionWorkflowService`) is shared by console approval and auto-approval, and it owns the transaction.
 - Within that transaction it records before-values in a new `before_json` column on the `ai_suggestion_audit` approval row, together with the ids of the rows changed.
-- Undoing a session reverts that session's approved proposals, newest-first. Any target changed later by another actor is kept. Whether proposals approved in the console are included is to be confirmed (PRD FR-9 kept them).
+- Undoing a session reverts that session's auto-approved proposals, newest-first. Any target changed later by another actor is kept. Proposals approved in the console are user decisions and are kept (PRD FR-9, confirmed by Olivier on 2026-10-03).
 - There is no separate agent journal and no general change-log table.
 - Interactions are observations (`observation_type = 'interaction'`) plus a `contact_interactions` signal row.
 

@@ -52,14 +52,14 @@ export interface AuditLogSink {
 export function createReadOnlyAuditSink(): AuditLogSink {
   let noticed = false;
   return {
-    async logEvent() {
+    logEvent() {
       if (!noticed) {
         noticed = true;
         console.error(
           'PersonalFLOW MCP: read-only (another process holds the database writer lock) — audit entries are not recorded until PersonalFLOW is closed.'
         );
       }
-      return { success: true };
+      return Promise.resolve({ success: true });
     },
   };
 }

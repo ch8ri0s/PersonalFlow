@@ -45,7 +45,7 @@ The External Agent Surface consumes only the services in `McpServices` (`src/cor
 - `infrastructure.db`, `infrastructure.repositoryManager`, `infrastructure.transactionManager`
 - `kgCore.entityService`, `kgCore.relationshipService`, `kgCore.searchService`
 - `userSettings.settingsService`
-- `workflows.entityMergeService`, `workflows.contactWorkflowService` (today; see §4 on contraction)
+- `workflows.entityMergeService`, `workflows.contactWorkflowService` (today; see §4 on contraction). No MCP tool calls `entityMergeService` since `merge-contacts` was removed (see Amendment 2026-10-04).
 - `noteFileService`
 
 It does **not** receive:
@@ -61,7 +61,7 @@ This exclusion is by construction in `McpAdapter.bootstrap()`.
 The External Agent Surface adopts a **read-default-write-explicit** posture:
 
 - **Read tools** (the default): namespaced `kg:*` or prefix-free verbs (`find-contacts`, `get-contact`, `search`). Never mutate persistent state. Idempotent. Safe to invoke at any rate (subject to per-port rate limiting).
-- **Write tools** (exceptions): existing today (`add-contact`, `update-contact`, `add-note`, `merge-contacts`, `link-contacts`). Each requires:
+- **Write tools** (exceptions): existing today (`add-contact`, `update-contact`, `add-note`, ~~`merge-contacts`~~, `link-contacts`). `merge-contacts` was removed on 2026-10-04 (see Amendment 2026-10-04). Each requires:
   - An explicit "write" classification in tool metadata
   - Per-tool consent that is separate from the surface-level `mcp_enabled` gate
   - A reversibility story (soft-delete for `delete`-like tools, undo window for `merge`, history for everything else)
@@ -93,7 +93,7 @@ The three are orthogonal. A future "MCP-served calendar tool" is *one tool insid
 |---|---|---|---|
 | `(services.X as any)` casts in MCP tools | `src/mcp/plugins/*/tools/*.ts` | This ADR | Removed when MCP tools accept properly typed `McpServices`. Deprecation period: one release after type alignment. |
 | `ServiceContainer` flat shape | `src/mcp/types.ts` | ADR-008 (existing entry, this ADR confirms) | Removed when MCP plugins consume `McpServices` directly. |
-| Existing write tools in default-on state | `src/mcp/plugins/contacts/tools/{addContact,updateContact,addNote}.ts`, `src/mcp/plugins/maintenance/tools/mergeContacts.ts`, `src/mcp/plugins/relationships/tools/linkContacts.ts` | This ADR | Moved behind a per-tool consent flag (default off) within one release. Removed only if the v2 write-tool discovery doc concludes they should not survive. |
+| Existing write tools in default-on state | `src/mcp/plugins/contacts/tools/{addContact,updateContact,addNote}.ts`, ~~`src/mcp/plugins/maintenance/tools/mergeContacts.ts`~~ (removed 2026-10-04), `src/mcp/plugins/relationships/tools/linkContacts.ts` | This ADR | Moved behind a per-tool consent flag (default off) within one release. Removed only if the v2 write-tool discovery doc concludes they should not survive. |
 | Existing `DuplicateDetectionService` flat construction in `headlessInit.ts` | `src/mcp/headlessInit.ts:53-59` | ADR-008 (existing entry, this ADR confirms) | Removed when MCP maintenance plugin uses correct service type. |
 
 ## Consequences
@@ -109,7 +109,7 @@ The three are orthogonal. A future "MCP-served calendar tool" is *one tool insid
 
 ### Negative
 
-- **Existing write tools become a deprecation surface.** Users who built workflows around `merge-contacts` from MCP must be given a migration path or a per-tool re-opt-in.
+- **Existing write tools become a deprecation surface.** Users who built workflows around `merge-contacts` from MCP must be given a migration path or a per-tool re-opt-in. *(2026-10-04: no longer applies to `merge-contacts`. It never completed a merge, so no workflow can depend on it. See Amendment 2026-10-04.)*
 - **An architecture test must be added** to prevent MCP tools from importing repositories directly. Without it, the boundary degrades over time.
 - **Settings UI grows.** A surface-level toggle (`mcp_enabled`) is no longer sufficient; per-tool consent flags require UI design.
 - **Future ports add ADR work.** If a second port (e.g. Anthropic's Streamable HTTP) is added, the surface vs. port distinction must be re-stated.
@@ -135,7 +135,7 @@ user-configurable settings gating tool registration and (for mutating tools) cal
 | Setting | Category | Default | Tools |
 |---|---|---|---|
 | `mcp_allow_read` | read | on | `find-contacts`, `get-contact`, `get-network`, `crm-summary`, `find-duplicates`, `search-graph`, `query-entities`, `get-relations`, `find-path`, `common-connections` |
-| `mcp_allow_write` | write | on | `add-contact`, `update-contact`, `add-note`, `link-contacts`, `merge-contacts` |
+| `mcp_allow_write` | write | on | `add-contact`, `update-contact`, `add-note`, `link-contacts`, ~~`merge-contacts`~~ (removed 2026-10-04) |
 | `mcp_allow_delete` | delete | **off** | `delete-contact`, `remove-relation` |
 
 Decisions recorded:
@@ -145,6 +145,7 @@ Decisions recorded:
   (`src/mcp/consent.ts`) keeps a per-tool escalation path open without a schema change.
 - **`merge-contacts` is classified write, not delete.** It soft-deletes the loser but has the
   merge-snapshot undo path; its reversibility story is the undo window, not the delete consent.
+  *(Superseded 2026-10-04: the tool was removed. See the amendment below.)*
 - **Write default stays ON in this release.** The §Compatibility "default off within one release"
   exit condition is NOT closed by this amendment: flipping `mcp_allow_write` to default-off is a
   deliberate follow-up release (deprecation path per §Consequences). The gate mechanism it
@@ -162,6 +163,62 @@ Decisions recorded:
 - All four consent settings are audit-logged as `consent_change` events
   (`settingsHandlers.ts`), and the Settings → AI Agent Access panel exposes the three
   category toggles (`MCPPermissionToggles.tsx`).
+
+## Amendment (2026-10-04): `merge-contacts` removed; read-only while another process writes
+
+These are interim fixes, approved on 2026-10-04 and shipped in PR #905. A separate
+architecture pass is designing the longer-term model (a live-app transport and
+proposal-first writes), and it may supersede both.
+
+**`merge-contacts` is unregistered.**
+
+- It passed `{ winner_id, loser_id }` to `EntityMergeService.mergeEntities`, which reads
+  `primary_entity_id` / `duplicate_entity_ids`. Every call therefore failed with "Primary entity
+  undefined not found".
+- Its success response also claimed `undo_available: true`.
+- Its unit test mocked `mergeEntities`, so CI never caught this.
+- The tool never completed a merge, so no user workflow depends on it, and the §Consequences
+  migration-path concern does not apply.
+- The planned replacement is a propose-merge tool. It will queue the merge for the user to review
+  in the app instead of merging directly.
+
+The category table from the 2026-07-17 amendment is now as below. The source of truth is
+`MCP_TOOL_CATEGORIES` in `src/mcp/audit.ts`. `tests/unit/mcp/audit.test.ts` fails if a registered
+tool is missing from it, or if it lists a tool that is no longer registered.
+
+| Setting | Category | Default | Tools |
+|---|---|---|---|
+| `mcp_allow_read` | read | on | `find-contacts`, `get-contact`, `get-network`, `crm-summary`, `find-duplicates`, `search-graph`, `query-entities`, `get-relations`, `find-path`, `common-connections` |
+| `mcp_allow_write` | write | on | `add-contact`, `update-contact`, `add-note`, `record-interaction`, `propose-contact`, `link-contacts` |
+| `mcp_allow_delete` | delete | **off** | `delete-contact`, `remove-relation` |
+
+**The MCP process opens the database read-only when it is not the writer (AD-2).**
+
+- **Before:** the MCP connection was always read-write, and the writer lock only refused
+  write/delete *tools*. Read tools still wrote, because the #744 audit sink writes an audit entity
+  on every call. An agent's search while the app was open therefore wrote to the encrypted
+  database.
+- **Now:** at startup the MCP process tries to take `{dbPath}.writer.lock` *before* opening the
+  file. If a live Electron (or other MCP) process holds the lock, the connection opens `readonly`
+  for the life of the process (`MainDatabaseService.isReadOnly()`).
+- **Skipped while read-only:** migrations, `journal_mode = WAL`, `PRAGMA optimize`, the
+  encryption migration, and the WAL checkpoint on close.
+- **Still applied:** the encryption key pragmas and the per-connection pragmas.
+- **Electron is unchanged:** it still opens the database, then takes the lock unconditionally.
+
+**Consequences:**
+
+- **The audit trail has a gap while read-only.** A read-only connection cannot write the audit
+  entity. MCP invocations are not recorded in that state; the process prints a single stderr
+  notice instead (`createReadOnlyAuditSink` in `src/mcp/audit.ts`). So §4's "inclusion in the
+  audit log" holds only while the MCP process is the writer.
+- **Known residual gap: the lock is checked only at startup.** If the MCP server starts while the
+  app is closed and the app is opened afterwards, Electron steals the lock, but the MCP connection
+  stays read-write:
+  - write/delete tools are refused at call time (`checkGate` re-reads the lock);
+  - the audit write still runs on every call.
+
+  Closing this needs a call-time re-check or the live-app transport. It is left to the redesign.
 
 ## References
 

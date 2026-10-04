@@ -23,6 +23,7 @@ const require_ = createRequire(import.meta.url);
 const { readdirSync, readFileSync, statSync } = require_('node:fs');
 import {
   MCP_TOOL_CATEGORIES,
+  createReadOnlyAuditSink,
   installAuditLogging,
   summarizeArgs,
   summarizeResultSize,
@@ -244,5 +245,40 @@ describe('installAuditLogging', () => {
 
     expect(audit.logEvent).toHaveBeenCalledTimes(1);
     expect(audit.logEvent.mock.calls[0][1]).toContain('brand-new-tool');
+  });
+});
+
+describe('createReadOnlyAuditSink', () => {
+  // AD-2: with another process holding the writer lock, the audit entity
+  // cannot be written. The sink must not pretend it was, and must not flood
+  // stderr with one identical line per tool call.
+  it('reports success and prints exactly one stderr notice across calls', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const sink = createReadOnlyAuditSink();
+
+    await expect(sink.logEvent('data_access', 'first')).resolves.toEqual({
+      success: true,
+    });
+    await sink.logEvent('data_access', 'second');
+
+    expect(stderr).toHaveBeenCalledTimes(1);
+    expect(String(stderr.mock.calls[0][0])).toContain(
+      'audit entries are not recorded'
+    );
+    // stdout is the JSON-RPC wire (ADR-0037).
+    expect(stdout).not.toHaveBeenCalled();
+    stderr.mockRestore();
+    stdout.mockRestore();
+  });
+
+  it('gives each process-level sink its own notice', async () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await createReadOnlyAuditSink().logEvent('data_access', 'a');
+    await createReadOnlyAuditSink().logEvent('data_access', 'b');
+
+    expect(stderr).toHaveBeenCalledTimes(2);
+    stderr.mockRestore();
   });
 });

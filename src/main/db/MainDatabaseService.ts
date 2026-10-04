@@ -8,7 +8,6 @@ import type BetterSqlite3 from 'better-sqlite3';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getDatabaseConstructor } from '../../database/sqliteLoader';
 import { logger } from '../../utils/logger';
 import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
@@ -20,6 +19,10 @@ import {
   performEncryptionMigration,
 } from './helpers/encryption-helpers';
 import { loadVectorExtension } from './helpers/vector-extension-loader';
+import {
+  applyStandardPragmas,
+  openDatabaseConnection,
+} from './helpers/connection-helpers';
 import {
   acquireDbWriterLock,
   releaseDbWriterLock,
@@ -42,6 +45,11 @@ export class MainDatabaseService implements IDatabaseAccess {
   /** Set when this process acquired `{dbPath}.writer.lock` (AD-2). */
   private writerLockHeld = false;
   private readonly writerHolder: WriterHolder;
+  /**
+   * MCP without the writer lock opens the file read-only for the life of the
+   * process (AD-2). Electron is never read-only.
+   */
+  private readOnly = false;
 
   // LRU cache for prepared statements (500 max size)
   private readonly statementCache = new LRUCache<
@@ -76,12 +84,19 @@ export class MainDatabaseService implements IDatabaseAccess {
   }
 
   async initialize(): Promise<void> {
+    // MCP must know whether it is the writer before the file is opened —
+    // read-only is fixed per connection. Electron keeps open-then-lock.
+    const isMcp = this.writerHolder === 'mcp';
     try {
+      if (isMcp) {
+        this.writerLockHeld = this.acquireWriterLock();
+        this.readOnly = !this.writerLockHeld;
+      }
       await this.initializeEncryption();
       this.initializeDatabase();
       this.applyEncryptionPragmas();
-      this.applyStandardPragmas();
-      this.writerLockHeld = acquireDbWriterLock(this.dbPath, this.writerHolder);
+      applyStandardPragmas(this._db!, this.readOnly);
+      if (!isMcp) this.writerLockHeld = this.acquireWriterLock();
       this.vectorSearchEnabled = loadVectorExtension(this._db!);
 
       logger.info('Database initialized successfully', {
@@ -89,6 +104,7 @@ export class MainDatabaseService implements IDatabaseAccess {
         vectorSearchEnabled: this.vectorSearchEnabled,
         writerLockHeld: this.writerLockHeld,
         writerHolder: this.writerHolder,
+        readOnly: this.readOnly,
       });
 
       // Migrations mutate schema — skip when MCP is read-only under Electron.
@@ -101,8 +117,26 @@ export class MainDatabaseService implements IDatabaseAccess {
       }
     } catch (error) {
       logger.error('Failed to initialize database', error as Error);
+      // MCP took the lock before opening; don't leave it held by a process
+      // whose database never came up.
+      if (isMcp && this.writerLockHeld) {
+        releaseDbWriterLock(this.dbPath, this.writerHolder, true);
+        this.writerLockHeld = false;
+      }
       throw error;
     }
+  }
+
+  private acquireWriterLock(): boolean {
+    return acquireDbWriterLock(this.dbPath, this.writerHolder);
+  }
+
+  /**
+   * True when the connection was opened read-only because another live
+   * process held the writer lock at init (AD-2). Fixed for the process life.
+   */
+  isReadOnly(): boolean {
+    return this.readOnly;
   }
 
   /** Whether this process currently owns `{dbPath}.writer.lock` (re-reads file). */
@@ -126,6 +160,10 @@ export class MainDatabaseService implements IDatabaseAccess {
     this.encryptionService = DatabaseEncryptionService.getInstance();
     await this.encryptionService.initialize();
 
+    // Encrypting in place rewrites the file — the writer's job, not a
+    // read-only MCP's.
+    if (this.readOnly) return;
+
     // Check if we need to migrate an existing unencrypted database
     const needsMigration = await shouldMigrateToEncrypted(
       this.encryptionService,
@@ -140,8 +178,7 @@ export class MainDatabaseService implements IDatabaseAccess {
    * Initialize database connection
    */
   private initializeDatabase(): void {
-    const DatabaseConstructor = getDatabaseConstructor();
-    this._db = new DatabaseConstructor(this.dbPath);
+    this._db = openDatabaseConnection(this.dbPath, this.readOnly);
   }
 
   /**
@@ -155,24 +192,6 @@ export class MainDatabaseService implements IDatabaseAccess {
       this._db.exec(pragma);
     }
     logger.info('Applied database encryption pragmas');
-  }
-
-  /**
-   * Apply standard SQLite pragmas for performance and safety
-   */
-  private applyStandardPragmas(): void {
-    if (!this._db) return;
-
-    // Standard SQLite pragmas
-    this._db.pragma('journal_mode = WAL');
-    this._db.pragma('foreign_keys = ON');
-
-    // Performance optimizations (2025-11-08)
-    this._db.pragma('cache_size = -64000'); // 64MB cache
-    this._db.pragma('temp_store = MEMORY'); // Memory temp tables
-    this._db.pragma('mmap_size = 30000000000'); // Memory-mapped I/O
-    this._db.pragma('synchronous = NORMAL'); // Balance safety/performance
-    this._db.pragma('optimize'); // Update query planner statistics
   }
 
   private async runMigrations(): Promise<void> {
@@ -237,12 +256,15 @@ export class MainDatabaseService implements IDatabaseAccess {
 
   async close(): Promise<void> {
     if (this._db) {
-      // Perform WAL checkpoint (TRUNCATE) to merge WAL into main database
-      try {
-        this._db.pragma('wal_checkpoint(TRUNCATE)');
-        logger.debug('WAL checkpoint completed');
-      } catch (error) {
-        logger.warn('Failed to checkpoint WAL on close', error as Error);
+      // Perform WAL checkpoint (TRUNCATE) to merge WAL into main database.
+      // Skipped read-only: checkpointing writes the file the writer owns.
+      if (!this.readOnly) {
+        try {
+          this._db.pragma('wal_checkpoint(TRUNCATE)');
+          logger.debug('WAL checkpoint completed');
+        } catch (error) {
+          logger.warn('Failed to checkpoint WAL on close', error as Error);
+        }
       }
 
       this._db.close();

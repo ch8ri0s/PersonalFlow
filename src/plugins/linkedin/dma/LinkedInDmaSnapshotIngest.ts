@@ -477,6 +477,7 @@ export class LinkedInDmaSnapshotIngest {
       {
         entityId,
         connector: DMA_SOURCE_CONNECTOR,
+        source: DMA_SOURCE_CONNECTOR,
         remoteId,
         // Store the FULL raw record (not just the recognized keys) — 59.3
         // needs whatever LinkedIn actually returned, including fields this

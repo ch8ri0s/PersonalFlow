@@ -64,6 +64,7 @@ import { up as upDedupMergeTables } from '../../../src/database/migrations/20251
 import { up as upFieldProvenance } from '../../../src/database/migrations/20260514000000-create-entity-field-provenance';
 import { up as upAggregationRules } from '../../../src/database/migrations/20260708000000-add-aggregation-rules';
 import { up as upContactSourceRecords } from '../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upContactBlockingKeys } from '../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
 import {
   up as upBackfill,
@@ -316,6 +317,10 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     expect(before.current).toBe(before.total);
 
     await upBackfill(db as any);
+    // Story 54.0: the source-scoping migration runs after the (already
+    // shipped, immutable) backfill migration in real deployments -- mirror
+    // that ordering so later reads in this suite see the `source` column.
+    await upSourceOnContactSourceRecords(db as any);
 
     const backfilledCount = (
       db.prepare(`SELECT COUNT(*) as c FROM contact_source_records`).get() as {

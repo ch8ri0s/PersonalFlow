@@ -13,6 +13,13 @@ import type {
 } from '../../../../../../src/services/kg/sync/SyncConnector.types';
 
 export class FakeLocalStore implements LocalStore {
+  /** Sync source this fake is scoped to (Story 54.0 AC6). */
+  readonly source: string;
+
+  constructor(source: string = 'apple') {
+    this.source = source;
+  }
+
   private readonly records = new Map<string, LocalRecord>();
   private versionCounter = 0;
 

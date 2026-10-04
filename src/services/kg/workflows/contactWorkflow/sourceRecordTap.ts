@@ -71,6 +71,7 @@ export function buildCreateSourceRecordInput(
   const input: ContactSourceRecordInput = {
     entityId,
     connector,
+    source: connector,
     remoteId,
     payload: contactData,
     provenance: {
@@ -96,6 +97,7 @@ export function buildManualSourceRecordInput(
   return {
     entityId,
     connector: 'manual',
+    source: 'manual',
     remoteId: entityId,
     payload,
     provenance: {

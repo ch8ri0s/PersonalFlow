@@ -732,6 +732,26 @@ So that bidirectional sync is real before the Outlook connector builds on the sa
 
 Microsoft 365 contacts sync via Graph per-folder delta queries — resync-first, throttle-aware, read-only v1, Graph-only (NFR-AR9: EWS blocking begins 2026-10-01). (Issue #575 part 2; FR-AR22, 47; depends on Epic 53.)
 
+**Story-structure note (ADR-E2):** Story 54.0 is a foundation story and MUST land first — it is the ADR-E2 escalation raised before 54.2 rather than discovered inside it. A structured review of the Apple sync stack (2026-09-18) established that several ACs below assume shared-core capabilities that do not exist: 54.2 AC2 has nowhere to persist a per-folder `deltaLink`, and 54.2 AC4's `(source, ident)` upsert has no `source` column on `contact_source_records` to key on. 54.0 closes the scoping obstacle; its siblings (beads epic `PersonalFlow-9ik`) close the rest. Building 54.1–54.4 first would force exactly the engine fork ADR-E2 forbids.
+
+### Story 54.0: Shared Sync Core — Source Scoping (foundation)
+
+As the engineer about to build the Outlook connector,
+I want the shared sync core scoped by sync source rather than by connector,
+So that a provider with several accounts and several delta streams plugs into the frozen engine without forking it.
+
+**Acceptance Criteria:**
+
+**Given** `contact_source_records` is `UNIQUE(connector, remote_id)` with no account dimension, and the Apple cursor lives under a fixed settings key
+**When** this story lands
+**Then** `contact_source_records` carries `source TEXT NOT NULL` keyed `UNIQUE(source, remote_id)`, backfilled `source = connector` — a backfill that provably cannot violate the new constraint, since the tuple is byte-identical to the old one
+**And** a `sync_cursors` table keyed by source replaces the fixed Apple settings keys, with the live Apple cursor carried over by the migration rather than dropped (dropping it would force a resync through `isFullResync()`, the mass-tombstone path `deferred-work.md` flags as unguarded)
+**And** `LocalStore` is constructor-bound to one source and exposes `readonly source`, which `SyncEngine.run()` asserts against at run start
+**And** `connector` remains untouched as the provenance key feeding survivorship priority — widening it would silently demote candidates in `candidateOrdering.ts` rather than erroring
+**And** no Outlook code ships: this removes the structural obstacle to multi-account, it does not add multi-account
+
+Design spec: `specs/012-sync-source-scoping/spec.md`. Issue: `PersonalFlow-bv4`.
+
 ### Story 54.1: Connect a Microsoft 365 Account
 
 As a user with contacts in Outlook,

@@ -547,9 +547,10 @@ export class AppleContactsPlugin implements Plugin {
    * is passed in -- `onLoad()` passes the SAME bridge instance it also wires
    * `wireChangeNotificationTrigger` to, so exactly one subprocess backs both
    * the change feed and the wake-up ping. Async (review PATCH F4):
-   * `composeAppleSyncEngine` loads the persisted `AppleSyncTokenStore`
-   * cursor before constructing the connector so a restart resumes
-   * incrementally instead of forcing a full resync.
+   * `composeAppleSyncEngine` loads the persisted cursor via
+   * `cursorStore.load(...)` (`SyncCursorStore`, Story 54.0 AC8) before
+   * constructing the connector so a restart resumes incrementally instead of
+   * forcing a full resync.
    */
   async buildEngineSyncComposition(
     ctx: PluginContext,

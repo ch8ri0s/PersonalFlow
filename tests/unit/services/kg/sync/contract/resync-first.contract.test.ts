@@ -87,7 +87,7 @@ async function runTraced(
 describe('AC4 resync-first: initial sync == post-410 == post-drop, same branch (Story 53.3)', () => {
   it('initial sync (Graph, empty deltaLink) and initial sync (Apple, empty token) take the identical branch', async () => {
     const graphStatus = new FakeStatusStore();
-    const graphLocal = new FakeLocalStore();
+    const graphLocal = new FakeLocalStore(SOURCE);
     const graphEngine = new SyncEngine({
       statusRepo: graphStatus,
       localStore: graphLocal,
@@ -100,7 +100,7 @@ describe('AC4 resync-first: initial sync == post-410 == post-drop, same branch (
     const graphTrace = await runTraced(graphEngine, graphConnector, graphLocal);
 
     const appleStatus = new FakeStatusStore();
-    const appleLocal = new FakeLocalStore();
+    const appleLocal = new FakeLocalStore(SOURCE);
     const appleEngine = new SyncEngine({
       statusRepo: appleStatus,
       localStore: appleLocal,
@@ -160,7 +160,7 @@ describe('AC4 resync-first: initial sync == post-410 == post-drop, same branch (
     // sync_status base snapshot persist across sessions -- the connector
     // object itself is always reconstructed fresh.
     const t1Status = new FakeStatusStore();
-    const t1Local = new FakeLocalStore();
+    const t1Local = new FakeLocalStore(SOURCE);
     const seedEngine = new SyncEngine({
       statusRepo: t1Status,
       localStore: t1Local,
@@ -202,7 +202,7 @@ describe('AC4 resync-first: initial sync == post-410 == post-drop, same branch (
     // forces the NEXT run to be an authoritative full enumeration that
     // OMITS 'y' (removed from the account since the last sync).
     const graphStatus = new FakeStatusStore();
-    const graphLocal = new FakeLocalStore();
+    const graphLocal = new FakeLocalStore(SOURCE);
     const graphEngine = new SyncEngine({
       statusRepo: graphStatus,
       localStore: graphLocal,
@@ -243,7 +243,7 @@ describe('AC4 resync-first: initial sync == post-410 == post-drop, same branch (
     // exception this time -- a different provider mechanic reaching the
     // SAME branch), again omitting 'y'.
     const appleStatus = new FakeStatusStore();
-    const appleLocal = new FakeLocalStore();
+    const appleLocal = new FakeLocalStore(SOURCE);
     const appleEngine = new SyncEngine({
       statusRepo: appleStatus,
       localStore: appleLocal,

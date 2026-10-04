@@ -20,7 +20,8 @@ import type { SyncState } from '../../../../types/sync';
 import type { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
 import type { SyncStatusRepository } from '../../../../services/kg/sync/SyncStatusRepository';
 import type { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
-import type { AppleSyncTokenStore } from '../../sync/AppleSyncTokenStore';
+import type { SyncCursorStore } from '../../../../repositories/SyncCursorStore';
+import { APPLE_SOURCE_CONNECTOR } from '../../sync/AppleLocalStore';
 import type { AppleIdentMapStore } from '../../sync/AppleIdentMapStore';
 import { logger } from '../../../../utils/logger';
 
@@ -56,7 +57,9 @@ export interface SyncStateOperationsDeps {
    */
   syncStatusRepo?: SyncStatusRepository;
   sourceRecordRepo?: ContactSourceRecordRepository;
-  tokenStore?: AppleSyncTokenStore;
+  /** Story 54.0 AC8: source-scoped cursor store, replacing the old
+   * per-connector `AppleSyncTokenStore` this field used to hold. */
+  cursorStore?: SyncCursorStore;
   identMapStore?: AppleIdentMapStore;
   syncConflictRepo?: SyncConflictLookupPort;
 }
@@ -77,10 +80,11 @@ async function clearEngineState(deps: SyncStateOperationsDeps): Promise<void> {
     }
   }
   deps.sourceRecordRepo?.deleteBySourceConnector('apple');
-  await Promise.allSettled([
-    deps.tokenStore?.clear(),
-    deps.identMapStore?.clear(),
-  ]);
+  // `cursorStore.clear()` is synchronous -- calling it directly (rather than
+  // wrapping it in `Promise.allSettled`) lets a DB error propagate instead of
+  // being swallowed as a settled rejection.
+  deps.cursorStore?.clear(APPLE_SOURCE_CONNECTOR);
+  await deps.identMapStore?.clear();
 }
 
 /**

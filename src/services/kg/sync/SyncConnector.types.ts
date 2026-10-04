@@ -117,6 +117,13 @@ export interface LocalRecord {
  * Apple connector (Story 53.5, Open Question 3).
  */
 export interface LocalStore {
+  /**
+   * The sync source this store is scoped to — exactly one delta stream's
+   * scope of authority (Story 54.0 AC6). `SyncEngine.run()` asserts this
+   * matches the connector's source, so a mis-scoped composition fails loudly
+   * on the first run rather than corrupting data quietly.
+   */
+  readonly source: string;
   /** Full current local listing (used for presence + StorageEmpty rail). */
   list(): Promise<LocalRecord[]> | LocalRecord[];
   /** Read a single local record by ident. */

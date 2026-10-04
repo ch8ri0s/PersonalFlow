@@ -313,6 +313,9 @@ tests/e2e-extension/.build/
 .bmad-loop/policy.toml
 _bmad/config.user.yaml
 _bmad/render/
+# bmad-party-mode's append-only per-machine room memory (memlog). Rulings it
+# records are written into the planning docs; the log itself is tool state.
+_bmad-output/party-mode/
 *.cer
 
 # Installer/editor backups. The BMAD installer writes <script>.py.bak next to

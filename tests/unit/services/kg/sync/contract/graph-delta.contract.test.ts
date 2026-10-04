@@ -39,7 +39,7 @@ describe('Graph-delta provider contract (Story 53.3, ADR-E2)', () => {
 
   beforeEach(() => {
     status = new FakeStatusStore();
-    local = new FakeLocalStore();
+    local = new FakeLocalStore(SOURCE);
     engine = new SyncEngine({ statusRepo: status, localStore: local });
     connector = new FakeGraphDeltaConnector(SOURCE);
   });
@@ -165,7 +165,7 @@ describe('Graph-delta provider contract (Story 53.3, ADR-E2)', () => {
     // an ORDINARY incremental delta -- no 410, no resync signal. This is
     // exactly the account-glitch shape the rail (NFR-AR4) guards against.
     const glitchStatus = new FakeStatusStore();
-    const glitchLocal = new FakeLocalStore();
+    const glitchLocal = new FakeLocalStore(SOURCE);
     const glitchEngine = new SyncEngine({
       statusRepo: glitchStatus,
       localStore: glitchLocal,

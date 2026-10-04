@@ -92,19 +92,21 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
       -- surviving 'apple' row and DELETE_REMOTEs the live macOS card). That
       -- UPDATE runs against this same handle, so the table must exist here
       -- or every merge in this suite throws "no such table". Mirrors
-      -- migrations/20260707000000-add-contact-source-records.ts minus the
+      -- migrations/20260707000000-add-contact-source-records.ts as re-keyed by
+      -- 20260920000000-add-source-to-contact-source-records.ts, minus the
       -- entity_id FK, which this fixture has no 'entities' table to satisfy.
       CREATE TABLE contact_source_records (
         id           TEXT PRIMARY KEY,
         entity_id    TEXT NOT NULL,
         connector    TEXT NOT NULL,
+        source       TEXT NOT NULL,
         remote_id    TEXT,
         payload      TEXT NOT NULL,
         provenance   TEXT NOT NULL,
         observed_at  INTEGER NOT NULL,
         created_at   INTEGER NOT NULL,
         updated_at   INTEGER NOT NULL,
-        UNIQUE (connector, remote_id)
+        UNIQUE (source, remote_id)
       );
       CREATE INDEX idx_contact_source_records_entity
         ON contact_source_records(entity_id);

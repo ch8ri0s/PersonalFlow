@@ -24,7 +24,7 @@ export class CrossConnectorWriteError extends Error {
 
 /**
  * Thrown when a source-record upsert would repoint an existing
- * `(connector, remote_id)` row from one entity to a different entity
+ * `(source, remote_id)` row from one entity to a different entity
  * (Story 52.1 review — cross-entity reassignment). Silently overwriting
  * `entity_id` would orphan the original owner's only raw record and break the
  * epic invariant that a write from one source never overwrites what another
@@ -32,13 +32,13 @@ export class CrossConnectorWriteError extends Error {
  */
 export class SourceRecordEntityConflictError extends Error {
   constructor(
-    connector: string,
+    source: string,
     remoteId: string,
     existingEntityId: string,
     attemptedEntityId: string
   ) {
     super(
-      `Source-record conflict: (${connector}, ${remoteId}) is already owned by entity '${existingEntityId}'; refusing to repoint it to '${attemptedEntityId}'`
+      `Source-record conflict: (${source}, ${remoteId}) is already owned by entity '${existingEntityId}'; refusing to repoint it to '${attemptedEntityId}'`
     );
     this.name = 'SourceRecordEntityConflictError';
   }
@@ -47,6 +47,13 @@ export class SourceRecordEntityConflictError extends Error {
 export interface ContactSourceRecordInput {
   entityId: string;
   connector: SourceConnector;
+  /**
+   * Sync scope — which delta stream owns this ident. Distinct from
+   * `connector`, which is provenance and feeds survivorship priority.
+   * Single-account providers use a bare name (`'apple'`); multi-account ones
+   * qualify it (`'outlook:<accountId>'`).
+   */
+  source: string;
   remoteId: string | null;
   payload: unknown;
   provenance: unknown;
@@ -57,6 +64,7 @@ export interface ContactSourceRecord {
   id: string;
   entityId: string;
   connector: SourceConnector;
+  source: string;
   remoteId: string | null;
   payload: unknown;
   provenance: unknown;
@@ -103,14 +111,14 @@ export class ContactSourceRecordRepository {
     if (record.remoteId !== null) {
       const existingOwner = this.db
         .prepare(
-          `SELECT entity_id FROM contact_source_records WHERE connector = ? AND remote_id = ?`
+          `SELECT entity_id FROM contact_source_records WHERE source = ? AND remote_id = ?`
         )
-        .get(record.connector, record.remoteId) as
+        .get(record.source, record.remoteId) as
         | { entity_id: string }
         | undefined;
       if (existingOwner && existingOwner.entity_id !== record.entityId) {
         throw new SourceRecordEntityConflictError(
-          record.connector,
+          record.source,
           record.remoteId,
           existingOwner.entity_id,
           record.entityId
@@ -123,10 +131,11 @@ export class ContactSourceRecordRepository {
 
     const stmt = this.db.prepare(`
       INSERT INTO contact_source_records
-        (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(connector, remote_id) DO UPDATE SET
+        (id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(source, remote_id) DO UPDATE SET
         entity_id = excluded.entity_id,
+        connector = excluded.connector,
         payload = excluded.payload,
         provenance = excluded.provenance,
         observed_at = excluded.observed_at,
@@ -137,6 +146,7 @@ export class ContactSourceRecordRepository {
       id,
       record.entityId,
       record.connector,
+      record.source,
       record.remoteId,
       JSON.stringify(record.payload),
       JSON.stringify(record.provenance),
@@ -148,7 +158,7 @@ export class ContactSourceRecordRepository {
 
   getByEntity(entityId: string): ContactSourceRecord[] {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE entity_id = ?
     `);
@@ -166,7 +176,7 @@ export class ContactSourceRecordRepository {
    */
   getBySourceConnector(connector: SourceConnector): ContactSourceRecord[] {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE connector = ?
     `);
@@ -174,16 +184,83 @@ export class ContactSourceRecordRepository {
     return rows.map((row) => this.toRecord(row));
   }
 
+  /**
+   * One raw record by (connector, remoteId) -- NO LONGER a unique lookup.
+   * Before this branch `(connector, remote_id)` was the table's UNIQUE
+   * constraint; the schema now enforces uniqueness on `(source, remote_id)`
+   * instead (sync scope, not provenance), so once a single connector spans
+   * more than one `source` (a multi-account provider), `.get()` here returns
+   * an ARBITRARY matching row, not necessarily the one the caller means. It
+   * is harmless today only because nothing yet writes `source !== connector`.
+   * Four call sites are sync-scope reads that must migrate to
+   * `getBySourceRemoteId` (or otherwise thread `source` through) before a
+   * multi-account connector lands -- tracked as beads `PersonalFlow-b1f` and
+   * `PersonalFlow-567`:
+   *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts`
+   *    (`makeDefaultEntityResolver.resolveEntityId`)
+   *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts` (the
+   *    "already known on Apple" write-back probe)
+   *  - `services/kg/sync/ConflictResolutionService.ts`
+   *    (`resolveTargetEntityId` -- it derives the connector from the
+   *    conflict's `source` and then discards the source)
+   *  - `plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts`
+   *    (`upsertConnection`'s existing-record probe -- same shape as the
+   *    Apple entity resolver: it maps a remote id to an entity id)
+   * Deliberately left unchanged here -- migrating those call sites is
+   * out of scope for this fix.
+   *
+   * RELATED LOOSENING, same root cause: `upsert`'s `ON CONFLICT(source,
+   * remote_id)` now also sets `connector = excluded.connector`. While
+   * `connector` was part of the conflict key it could not change; it can
+   * now, so a re-capture may rewrite an existing row's PROVENANCE -- which
+   * feeds survivorship priority. Unreachable today: `CrossConnectorWriteError`
+   * confines every caller to its own connector, and `source` is derived from
+   * it, so no two connectors can collide on one `(source, remote_id)`. It
+   * becomes reachable the moment a provider's `source` stops being its
+   * connector name. Audit it together with the four call sites above.
+   */
   getByConnectorRemoteId(
     connector: SourceConnector,
     remoteId: string
   ): ContactSourceRecord | null {
     const stmt = this.db.prepare(`
-      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
       FROM contact_source_records
       WHERE connector = ? AND remote_id = ?
     `);
     const row = stmt.get(connector, remoteId) as
+      | ContactSourceRecordRow
+      | undefined;
+    return row ? this.toRecord(row) : null;
+  }
+
+  /**
+   * All raw records for one SYNC SOURCE (Story 54.0 AC7). This is the sync
+   * view — `LocalStore.list()` reconciles against exactly this set. Distinct
+   * from `getBySourceConnector`, which is the PROVENANCE view and deliberately
+   * spans every source belonging to a connector.
+   */
+  getBySource(source: string): ContactSourceRecord[] {
+    const stmt = this.db.prepare(`
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
+      FROM contact_source_records
+      WHERE source = ?
+    `);
+    const rows = stmt.all(source) as ContactSourceRecordRow[];
+    return rows.map((row) => this.toRecord(row));
+  }
+
+  /** One raw record by (source, remoteId) — the sync-scoped identity key. */
+  getBySourceRemoteId(
+    source: string,
+    remoteId: string
+  ): ContactSourceRecord | null {
+    const stmt = this.db.prepare(`
+      SELECT id, entity_id, connector, source, remote_id, payload, provenance, observed_at, created_at, updated_at
+      FROM contact_source_records
+      WHERE source = ? AND remote_id = ?
+    `);
+    const row = stmt.get(source, remoteId) as
       | ContactSourceRecordRow
       | undefined;
     return row ? this.toRecord(row) : null;
@@ -305,6 +382,7 @@ export class ContactSourceRecordRepository {
       id: row.id,
       entityId: row.entity_id,
       connector: row.connector,
+      source: row.source,
       remoteId: row.remote_id,
       payload: safeJsonParse(row.payload),
       provenance: safeJsonParse(row.provenance),

@@ -41,8 +41,10 @@ import type BetterSqlite3 from 'better-sqlite3';
 import { KG_SCHEMA } from '../setup/testSchema';
 
 import { up as upContactSourceRecords } from '../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSourceOnContactSourceRecords } from '../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../src/database/migrations/20260712000000-sync-status';
 import { up as upSyncConflicts } from '../../src/database/migrations/20260713000000-sync-conflicts';
+import { up as upSyncCursors } from '../../src/database/migrations/20260920010000-add-sync-cursors';
 import { up as upQuarantine } from '../../src/database/migrations/20260719000000-add-sync-status-quarantine';
 
 import { ContactSourceRecordRepository } from '../../src/repositories/ContactSourceRecordRepository';
@@ -199,9 +201,11 @@ async function createTestDatabase(): Promise<DatabaseInstance> {
   db.pragma('foreign_keys = ON');
   db.exec(KG_SCHEMA);
   await upContactSourceRecords(db);
+  await upSourceOnContactSourceRecords(db);
   await upSyncStatus(db);
   await upSyncConflicts(db);
   await upQuarantine(db); // the NEW Story 53.7 AC5 quarantine columns
+  await upSyncCursors(db);
   return db;
 }
 
@@ -272,6 +276,7 @@ function seedConvergedContact(
     {
       entityId: contactId,
       connector: APPLE_SOURCE_CONNECTOR,
+      source: APPLE_SOURCE_CONNECTOR,
       remoteId: ident,
       payload,
       provenance: { source: 'apple', method: 'seed-converged' },

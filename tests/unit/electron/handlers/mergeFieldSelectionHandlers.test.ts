@@ -178,6 +178,104 @@ describe('mergeFieldSelectionHandlers', () => {
       expect(result.data.auto_selections.last_name).toBe('Doe');
     });
 
+    it('stamps Email entity address onto has_email relations before building options', async () => {
+      const handler = registeredHandlers.get('merge:get-candidates');
+
+      mockDuplicateGroupRepo.findById.mockResolvedValue({
+        id: 'group-1',
+        entity_type: 'Contact',
+        status: 'pending',
+      });
+      mockDuplicateGroupRepo.getMembers.mockResolvedValue([
+        { entity_id: 'contact-1', is_representative: true, field_scores: {} },
+        { entity_id: 'contact-2', is_representative: false, field_scores: {} },
+      ]);
+
+      const contact1 = {
+        id: 'contact-1',
+        type: 'Contact',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      };
+      const contact2 = {
+        id: 'contact-2',
+        type: 'Contact',
+        properties: { first_name: 'Ada', last_name: 'Lovelace' },
+      };
+      const emailEntity = {
+        id: 'email-personal',
+        type: 'Email',
+        properties: { address: 'ada@personal.com' },
+      };
+
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockImplementation((id: string) => {
+          if (id === 'contact-1')
+            return Promise.resolve({ success: true, data: contact1 });
+          if (id === 'contact-2')
+            return Promise.resolve({ success: true, data: contact2 });
+          if (id === 'email-personal')
+            return Promise.resolve({ success: true, data: emailEntity });
+          return Promise.resolve({ success: false, data: null });
+        });
+
+      mockServices.kgRelationshipService!.getEntityRelations = vi
+        .fn()
+        .mockImplementation((id: string) => {
+          if (id === 'contact-2') {
+            return Promise.resolve({
+              success: true,
+              data: [
+                {
+                  id: 'rel-loser-email',
+                  from_entity_id: 'contact-2',
+                  to_entity_id: 'email-personal',
+                  relation_type: 'has_email',
+                  properties: { type: 'work', is_primary: true },
+                  is_current: true,
+                },
+              ],
+            });
+          }
+          return Promise.resolve({ success: true, data: [] });
+        });
+
+      mockMergeFieldSelectionService.generateAllOptions.mockReturnValue({
+        first_name_options: [],
+        last_name_options: [],
+        company_options: [],
+        email_options: [],
+        phone_options: [],
+        meeting_options: [],
+      });
+      mockMergeFieldSelectionService.generateAutoSelections.mockReturnValue({
+        selected_email_ids: [],
+        selected_phone_ids: [],
+        selected_meeting_ids: [],
+      });
+
+      const result = await handler.handler({
+        duplicate_group_id: 'group-1',
+      });
+
+      expect(result.success).toBe(true);
+      expect(
+        mockMergeFieldSelectionService.generateAllOptions
+      ).toHaveBeenCalled();
+      const stampedRelations =
+        mockMergeFieldSelectionService.generateAllOptions.mock.calls[0][1];
+      expect(stampedRelations).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            to_entity_id: 'email-personal',
+            properties: expect.objectContaining({
+              value: 'ada@personal.com',
+            }),
+          }),
+        ])
+      );
+    });
+
     it('should return de-duplicated field options', async () => {
       const handler = registeredHandlers.get('merge:get-candidates');
 

@@ -304,6 +304,41 @@ describe('MergeSnapshotService - TDD', () => {
       expect(patch).toEqual({ first_name: 'Ada', company: null });
     });
 
+    it('nulls nested keys merge filled onto a shared object', () => {
+      const patch = buildRevertPropertyPatch(
+        {
+          dedupe_keys: {
+            email_keys: ['ada-hash'],
+            linkedin_url_key: 'ada-li-hash',
+          },
+        },
+        { dedupe_keys: { email_keys: ['ada-hash'] } }
+      );
+
+      expect(patch).toEqual({
+        dedupe_keys: {
+          email_keys: ['ada-hash'],
+          linkedin_url_key: null,
+        },
+      });
+    });
+
+    it('applying the nested patch through mergeEntityData drops merge-filled keys', () => {
+      const validation = new EntityValidationService({} as IDatabaseAccess);
+      const current = {
+        dedupe_keys: {
+          email_keys: ['ada-hash'],
+          linkedin_url_key: 'ada-li-hash',
+        },
+      };
+      const snapshot = { dedupe_keys: { email_keys: ['ada-hash'] } };
+      const merged = validation.mergeEntityData(
+        current,
+        buildRevertPropertyPatch(current, snapshot)
+      );
+      expect(merged.dedupe_keys).toEqual({ email_keys: ['ada-hash'] });
+    });
+
     it('property: applying the patch through mergeEntityData drops extras and restores snapshot scalars', () => {
       const validation = new EntityValidationService({} as IDatabaseAccess);
       const scalar = fc.oneof(

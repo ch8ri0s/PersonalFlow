@@ -108,6 +108,7 @@ export function registerBulkImportExecutionHandlers(
           batch_size: params.import_options.batch_size || 100,
           auto_deduplicate:
             params.import_options.duplicate_handling !== 'create_anyway',
+          duplicate_handling: params.import_options.duplicate_handling,
           create_relations: params.import_options.create_companies,
           user_id: params.import_options.user_id,
           source: `csv_import_${params.session_id}`,

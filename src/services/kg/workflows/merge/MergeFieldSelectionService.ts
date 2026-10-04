@@ -110,22 +110,26 @@ export class MergeFieldSelectionService {
         r.is_current !== false
     );
 
-    // De-duplicate by value
+    // De-duplicate by value. Production has_email edges do not store the
+    // address on relation.properties.value (it lives on the Email entity).
+    // Still offer those edges — keyed by to_entity_id — so auto-select
+    // cannot be empty and mergeRelationsSelectively will not delete them.
     const seenValues = new Map<string, RelationOption>();
 
     for (const relation of relevantRelations) {
-      const rawValue = relation.properties?.value || '';
-      if (!rawValue) continue;
+      const rawValue = (relation.properties?.value || '').trim();
 
       // Normalize for de-duplication: emails case-insensitive, phones and meetings exact
-      const normalizedKey =
-        type === 'email' ? rawValue.toLowerCase().trim() : rawValue;
+      let normalizedKey = `__entity:${relation.to_entity_id}`;
+      if (rawValue) {
+        normalizedKey = type === 'email' ? rawValue.toLowerCase() : rawValue;
+      }
 
       // Keep first occurrence (could be enhanced to prefer primary)
       if (!seenValues.has(normalizedKey)) {
         seenValues.set(normalizedKey, {
           entity_id: relation.to_entity_id,
-          value: rawValue.trim(),
+          value: rawValue,
           type: relation.properties?.type,
           source_contact_id: relation.from_entity_id,
           is_primary: relation.properties?.is_primary ?? false,

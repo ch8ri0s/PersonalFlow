@@ -79,6 +79,39 @@ function isEmptyRelationProperty(value: unknown): boolean {
   return value === undefined || value === null || value === '';
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Fills-only merge for nested plain objects (e.g. `dedupe_keys`).
+ * Top-level `shouldMergeProperty('properties')` treats a present object as
+ * populated, so a Gmail/Apple survivor's `email_keys` blocked the loser's
+ * `linkedin_url_key` and LinkedIn lookup created a duplicate after auto-merge.
+ */
+function fillEmptyPlainObject(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): Record<string, unknown> | null {
+  const current: Record<string, unknown> = { ...existing };
+  let changed = false;
+  for (const [key, value] of Object.entries(incoming)) {
+    if (isPlainObject(value) && isPlainObject(current[key])) {
+      const nested = fillEmptyPlainObject(current[key], value);
+      if (nested) {
+        current[key] = nested;
+        changed = true;
+      }
+      continue;
+    }
+    if (value && (!current[key] || current[key] === '')) {
+      current[key] = value;
+      changed = true;
+    }
+  }
+  return changed ? current : null;
+}
+
 /**
  * Fills-only survivorship for relation properties: an incoming value is
  * written only onto a key the survivor leaves empty.
@@ -166,6 +199,15 @@ export class MergeOperationsService {
     const dupProps = duplicate.properties || {};
 
     for (const [key, value] of Object.entries(dupProps)) {
+      if (
+        strategy === 'properties' &&
+        isPlainObject(value) &&
+        isPlainObject(merged[key])
+      ) {
+        const filled = fillEmptyPlainObject(merged[key], value);
+        if (filled) merged[key] = filled;
+        continue;
+      }
       if (
         this.shouldMergeProperty(
           value,
@@ -454,6 +496,12 @@ export class MergeOperationsService {
         'outgoing'
       );
 
+    if (!repRelationsResult.success) {
+      throw new Error(
+        `Failed to load existing relations of ${representativeId} for merge: ${repRelationsResult.error ?? 'unknown error'}`
+      );
+    }
+
     if (!repRelationsResult.data) {
       return result;
     }
@@ -480,6 +528,12 @@ export class MergeOperationsService {
       duplicateId,
       'outgoing'
     );
+
+    if (!relationsResult.success) {
+      throw new Error(
+        `Failed to load relations of ${duplicateId} for selective merge: ${relationsResult.error ?? 'unknown error'}`
+      );
+    }
 
     if (!relationsResult.data) {
       return;

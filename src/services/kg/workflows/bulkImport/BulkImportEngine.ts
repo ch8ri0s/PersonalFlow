@@ -233,6 +233,13 @@ export class BulkImportEngine {
       await this.ctx.duplicationHelper.findDuplicate(item);
     if (!duplicateResult.success || !duplicateResult.data) return null;
 
+    // Skip: do not create a second contact AND do not write CSV fields
+    // onto the live one. Returning the existing entity still short-circuits
+    // create in processItem.
+    if (options.duplicate_handling === 'skip') {
+      return duplicateResult.data;
+    }
+
     const updateResult = await this.ctx.entityService.updateEntity({
       id: duplicateResult.data.id,
       data: item.data,

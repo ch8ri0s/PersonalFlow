@@ -20,6 +20,10 @@ final class IntegrationTests: @unchecked Sendable {
     private var electron: FakeElectronServer?
 
     init() {
+        // Mirror main.swift's process wiring: these tests kill peers mid-write
+        // on purpose, and without this the first write to a dead socket takes
+        // the whole test process down with SIGPIPE.
+        signal(SIGPIPE, SIG_IGN)
         BrokerLogger.shared.setSink { _ in }
     }
 

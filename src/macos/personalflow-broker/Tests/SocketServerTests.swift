@@ -285,7 +285,10 @@ final class SocketServerTests: @unchecked Sendable {
     func oversizedFrameDoesNotGrowTheBufferWithoutBound() throws {
         var buffer = FrameBuffer(maxFrameBytes: 8)
 
-        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 4)))
+        // Bind mutating calls first: #expect/#require expand a bare method
+        // call into a closure over an immutable copy, which won't compile.
+        let acceptedUnderLimit = buffer.append(Data(repeating: UInt8(ascii: "x"), count: 4))
+        #expect(acceptedUnderLimit)
         #expect(buffer.append(Data(repeating: UInt8(ascii: "y"), count: 1_000)) == false)
         #expect(buffer.isOverflowed)
         #expect(buffer.append(Data(repeating: UInt8(ascii: "z"), count: 1_000)) == false)
@@ -298,7 +301,8 @@ final class SocketServerTests: @unchecked Sendable {
     func defaultFrameLimitRemainsBounded() {
         var buffer = FrameBuffer()
 
-        #expect(buffer.append(Data(repeating: UInt8(ascii: "x"), count: 1 << 20)))
+        let acceptedAtLimit = buffer.append(Data(repeating: UInt8(ascii: "x"), count: 1 << 20))
+        #expect(acceptedAtLimit)
         #expect(buffer.append(Data([UInt8(ascii: "y")])) == false)
         #expect((buffer.flush()?.count ?? 0) <= (1 << 20) + 1)
     }
@@ -311,7 +315,8 @@ final class SocketServerTests: @unchecked Sendable {
         batch.append(Data(repeating: UInt8(ascii: "x"), count: 100))
 
         #expect(buffer.append(batch) == false)
-        #expect(try #require(buffer.nextFrame()) == Data("ping".utf8))
+        let drained = buffer.nextFrame()
+        #expect(try #require(drained) == Data("ping".utf8))
         #expect((buffer.flush()?.count ?? 0) <= 16)
     }
 

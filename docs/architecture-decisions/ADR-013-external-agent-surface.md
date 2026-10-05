@@ -1,7 +1,7 @@
 # ADR-013: External Agent Surface — Naming the Outbound Boundary
 
-**Status:** Proposed
-**Date:** 2026-05-19
+**Status:** Proposed. The 2026-10-03 amendment below moves this to Accepted once it is signed off before PRD Cut 1 merges (PRD FR-34).
+**Date:** 2026-05-19 (amended 2026-07-17, 2026-10-03)
 **Deciders:** Architecture Team
 **Related:** ADR-006 (Data Connector Architecture), ADR-007 (Host-Governed Connector Runtime), ADR-008 (Architecture Governance), ADR-011 (Plugin and Data Connector Layered Extension Model), ADR-012 (Vector Index as Internal Projection)
 **Companion docs:** `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-implementation-plan.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md`, `docs/05-implementation/2026-05-19-mcp-exposed-kg-architecture-spec.md`
@@ -163,6 +163,195 @@ Decisions recorded:
 - All four consent settings are audit-logged as `consent_change` events
   (`settingsHandlers.ts`), and the Settings → AI Agent Access panel exposes the three
   category toggles (`MCPPermissionToggles.tsx`).
+
+## Amendment (2026-10-03): the running app serves agents; proposal-first writes; per-host consent
+
+**Status of this amendment:** drafted 2026-10-03, pending Olivier's sign-off. It is binding for PRD Cut 1 design work now and is accepted before Cut 1 merges (PRD FR-34). On acceptance, the header Status moves to Accepted.
+
+**Relation to the 2026-10-04 amendment below:** the interim fix (PR #905: `merge-contacts` unregistered, read-only MCP when not the writer) landed after this amendment was drafted. It is the stopgap this amendment's transport and write model replace; both stay in force until Cut 1 ships.
+
+**Drivers:**
+- PRD `_bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/prd.md` (Assistant Front-End, FR-34) and its `reconcile-adr-013.md`;
+- research `_bmad-output/planning-artifacts/research/technical-local-first-mcp-host-compatibility-2026-10-03/research.md`;
+- Olivier's decisions of 2026-10-03;
+- a four-lens review of the architecture spine (reconcile, rubric, verification, adversary).
+
+**Fixed inputs from the 2026-10-03 code sweep** (Olivier; each finding was re-checked against the code):
+1. **Merge.** `merge-contacts` is replaced by `propose-merge`, which feeds the existing duplicate review queue (canonical thresholds, merge undo). No direct agent merge tool remains, and merge keeps its own consent gate. The current tool throws "Primary entity undefined not found" (`mergeContacts.ts:88` passes `winner_id` / `loser_id`), so it fails cleanly without corruption.
+2. **Undo.** Proposals are the change record, and approved proposals are the only path for agent changes. Each approval stores before-values, and the rows it creates or changes are linked to the proposal, which carries the agent session id. Undoing a session reverts that session's approved proposals. The direct-write tools are routed through proposals. A general change-log table is deferred: `getEntityHistory` returns at most one row today.
+3. **Broadcasts.** `kg:change` emission moves into the services through a port injected by the composition root. The Electron adapter maps it to `broadcastKgChange`. Today the 14 call sites are all in handlers, initialization code, or the calendar plugin.
+4. **Writer lock and transport.** Only the running app opens the database. The proxy never opens SQLite. The headless DB-opening path is retired (this resolves PRD Q9). Today's headless MCP opens the database read-write (`MainDatabaseService.ts:144`) and writes an `AuditLog` entity on every tool call (`headlessInit.ts:93`), so it is already a second writer while Electron is open.
+
+**Interim fix:** a separate bug-fix PR, not part of this amendment, does three things:
+- unregisters `merge-contacts`;
+- opens the database read-only when the writer lock is not held;
+- skips the audit write in that same case.
+
+**Binding rules:** the architecture spine `_bmad-output/planning-artifacts/architecture.md` holds them, as AD-21 to AD-28 plus the amended AD-2, AD-3, AD-7, AD-14, AD-16 and AD-18. This amendment records what changes in this ADR. Where wording differs, the spine wins.
+
+### 1. Transport and boundary (changes §1, §2 bullet 3, §6 "Owns lifecycle")
+
+The surface has **one host-facing port: MCP over stdio**.
+
+- **The proxy.** MCP terminates in a thin proxy. It serves MCP `2025-11-25` and `2026-07-28` (the current revision, which negotiates the protocol version per request).
+- **The app-side ingress.** The proxy reaches the running app (the Ledger Process, Electron main) through one ingress:
+  - on macOS and Linux, a Unix domain socket with mode `0600`;
+  - on Windows, a named pipe. Its name includes the user SID plus a random part, and it is first-instance only with a current-user DACL.
+- **The wire.** The ingress speaks a small versioned internal JSON-RPC (`hello`, `catalog`, `call`, `status`, and a ledger-to-proxy `notify`). It is neither MCP nor the `kg:*` IPC namespace. §Consequences "No new IPC channel" still holds for preload IPC.
+- **Where the work runs.** Tool dispatch, consent, validation and audit run **in-process in Electron main**. The boundary property becomes: "out-of-process from the host; served by the Ledger Process, which is assumed running".
+
+**Authentication** (refines security spec §6.2):
+- On every launch the ledger writes a `0600` descriptor file holding the endpoint and a per-launch key. The proxy receives that path as a launch argument.
+- `hello` is an HMAC challenge-response, so the key never crosses the wire.
+- The ledger mints `session_id`. A session is one proxy connection.
+- The ledger re-validates every call, so the proxy is not a trust boundary.
+- `host_id` is self-asserted from the launch configuration. This is an accepted limit (PRD §8.2).
+
+**When the app is not running:**
+- Every data tool returns `LEDGER_NOT_RUNNING`.
+- A `start-personalflow` tool launches the app in the background, and only on explicit request. The proxy never auto-launches it.
+- With `mcp_enabled` off, every call returns `MCP_DISABLED`.
+
+**Retired:** the headless DB-opening server (the `headlessInit` and `McpAdapter` boot in `server.ts`). No read-only side process is kept (PRD Q9). This overrides security spec §6.4 B2.
+
+**No network listener in v1:** no Streamable HTTP, no loopback TCP, no documented tunnel. ChatGPT web is unsupported, and there is no PersonalFLOW-hosted relay. A loopback TCP fallback for sandboxed hosts (the Claude Cowork VM bridge) is deferred. Adding it means a new amendment.
+
+### 2. Composition and capability pack (changes §2 bullet 1, §3)
+
+A single builder in main projects `AgentSurfaceServices` from the `ElectronAdapter` registry. It is the one approved construction site and replaces `McpAdapter.bootstrap()`.
+
+The pack:
+- **adds:**
+  - the suggestion workflow and `ContactSuggestionPipeline`;
+  - `JobChangeHintService`;
+  - contact interactions;
+  - the suggestion blocklist;
+  - the Agent Sensor service.
+
+  These are promoted from handler-local construction into the registry.
+- **keeps** the exclusions: `IntelligenceServices`, `IntegrationServices`, `CSVImportServices`, repositories, the FTS and vector indexes, and `IDatabaseAccess`.
+- is pinned by an **architecture test** that forbids `src/mcp/**` and the dispatcher from importing repositories or `src/database/**`.
+
+**Read scope:** pack read services take a mandatory `AgentReadScope`. It excludes Sensitive Entities and system entity types (`AuditLog`, `Consent`, `Setting`) at query time:
+- traversals route around excluded entities;
+- entity-id arguments outside the scope behave as not-found.
+
+The Sensitive flag is a new satellite table, written only through renderer IPC.
+
+**One dispatcher** runs, in order: validation, rate limits, the consent gate, the tool, the response filter (redaction, Summaries Only, untrusted-text marking), and audit. The dispatcher does not broadcast. Services emit `kg:change` through the injected `GraphChangePort`, after commit (spine AD-28).
+- Rate limits are keyed per host and session, and run before the consent gate.
+
+**Compatibility rows:** typed tool access closes rows 1 and 2. Row 4 retires with the headless server.
+
+### 3. Write surface (changes §4, which was frozen; closes Compatibility row 3)
+
+**Tool classes.** `ToolCategory` in `src/mcp/consent.ts` is replaced by these classes:
+
+| Class | Mode | Notes |
+|---|---|---|
+| `read` | — | |
+| `write` | `off` / `propose` / `direct` | Routed through proposals. Default `propose`; `direct` = auto-approval, off by default. Clearing a field or shrinking a list is always `propose`. |
+| `propose-only` | — | |
+| `merge` | `off` / `propose` | `propose-merge` only, with its own per-host grant line, default off. Never direct. |
+| `dismiss-proposal` | — | |
+
+"Propose" is a write sub-class:
+- it mutates only the review queues;
+- its reversibility is dismissal;
+- proposal kinds are a closed union with one applier each, and an unknown kind fails instead of creating a Contact;
+- agent proposals get a fixed confidence and are auto-approved only under a `direct` grant, never by a confidence threshold.
+
+**New tools:**
+- `propose-contact`;
+- `propose-batch`, up to 500 items, with a per-session pending cap;
+- `add-interaction`, a write;
+- `emit-envelope`;
+- `propose-merge`;
+- `dismiss-proposal`, which dismisses by id and reports the Inbox count. **Accepting proposals stays in the Review Console** (PRD FR-30 narrowed by Olivier on 2026-10-03, to close the propose-then-accept escalation);
+- `start-personalflow`, which has no data access.
+
+**Merge.** `propose-merge` feeds the existing duplicate review queue. It creates or reuses a pending duplicate group (`detection_method = 'agent:<host_id>'`), and that queue is the single owner of merge-candidate state. **Confirmed by Olivier, 2026-10-03:** the decision named `duplicate_suggestions`, but the console's Duplicates review reads `duplicate_groups`. `duplicate_suggestions` has had no review UI since its IPC was removed (`duplicateHandlers.ts:140-149`), so the spine binds `duplicate_groups`.
+
+**Removed from the surface:**
+- `merge-contacts`. Migration path for its users (§Consequences negative 1): `find-duplicates` plus `propose-merge`, executed in the console. (The current tool throws because of a parameter mismatch; see fixed input 1.)
+- `delete-contact`.
+- the delete branch of `remove-relation`.
+
+**Ending a relation.** `endRelation` remains a write, limited to temporal relation types and dates in `[valid_from, today]`.
+
+**Unregistered names.** A call to one is refused and audited as "not available to hosts".
+
+**Existing write tools.** `add-contact`, `update-contact`, `add-note` and `link-contacts` keep their names so host catalogs stay stable. They are routed through proposals (kinds `new_contact`, `update_contact`, `add_observation`, `new_relation`).
+
+**Reversibility:**
+- Approved proposals are the change record. The existing approval path (`SuggestionWorkflowService`) is shared by console approval and auto-approval, and it owns the transaction.
+- Within that transaction it records before-values in a new `before_json` column on the `ai_suggestion_audit` approval row, together with the ids of the rows changed.
+- Undoing a session reverts that session's auto-approved proposals, newest-first. Any target changed later by another actor is kept. Proposals approved in the console are user decisions and are kept (PRD FR-9, confirmed by Olivier on 2026-10-03).
+- There is no separate agent journal and no general change-log table.
+- Interactions are observations (`observation_type = 'interaction'`) plus a `contact_interactions` signal row.
+
+**Provenance.** Every agent write carries `{host_id, session_id, tool, origin, at}` in the proposal payload, never in entity properties.
+
+### 4. Consent model (reverses the 2026-07-17 amendment)
+
+All three choices of 2026-07-17 are reversed (PRD Q11, resolved by Olivier on 2026-10-03):
+
+| 2026-07-17 decision | 2026-10-03 replacement |
+|---|---|
+| Category granularity over per-tool flags (`mcp_allow_read` / `_write` / `_delete`) | Consent is keyed **(Assistant Host, tool)**. `ConsentService` owns each host's lifecycle (enable, revoke, audit) through one `Consent` entity per host (`IntegrationType` `agent_host`). Per-tool modes, redacted fields and Summaries Only live in a typed satellite, `agent_host_grants`, with one writer (the consent settings handler) and one reader (the gate). The `mcp_allow_*` settings retire. |
+| Asymmetric propagation: a grant needs an MCP server restart; read tools are gated at registration only | Grants and revokes apply on the **next call**, with no restart. The gate is evaluated per call from an in-memory cache. Current hosts ignore `notifications/tools/list_changed`, so `tools/list` lists the full catalog of the artefact's declared profile, and a tool that is off is refused at call time with `TOOL_OFF`. |
+| `merge-contacts` classified write, with the undo window as its reversibility | Merge is **not an ordinary write**, and has its own gate: a separate per-host grant line, with agents only able to `propose-merge`. No grant makes it direct, and it executes only in the Review Console. |
+
+**Gate chain:** `mcp_enabled` (still the outermost switch, still default-off), then the host grant, then the tool mode, then the declared profile, then the response filter.
+
+**Related consent rules:**
+- **Defaults.** Delete has no host surface. Write defaults to `propose` (this closes the 2026-07-17 "write default stays ON").
+- **Unknown hosts.** An unknown host gets a disabled pending grant.
+- **Notice.** The first call of every session raises a native notice (PRD FR-15).
+- **Upgrade.** An install that already has `mcp_enabled` on migrates to one grant, "Unnamed host (before upgrade)", bound to the reserved `legacy-unnamed` host id:
+  - read stays on;
+  - write maps to `propose`;
+  - delete is dropped.
+- **Audit.** Consent changes stay audit-logged.
+- **Static rules, no per-call prompt.** Static per-host Redaction Rules and the Sensitive flag replace the security spec's per-call sensitive-field escalation prompt (§2.3, §7.4) in v1.
+
+### 5. Layer separation (§6 table and Alternatives stay valid)
+
+The Agent Sensor is an **in-bound plugin** registered with `PluginRegistry`. It implements `IEmailHeaderEmittingPlugin` and `IScanCapablePlugin`.
+- `emit-envelope` and `add-interaction` call into it through a pack service.
+- Every write it causes is an agent proposal, with a `source_ref` minted by the ledger.
+- The External Agent Surface implements no plugin contract. "Promote the MCP server to a Plugin" remains rejected.
+
+### 6. Packaging (new)
+
+Every install artefact is rendered from one launch configuration (`src/electron/mcp/mcpLaunchConfig.ts`) plus the tool catalog. Each artefact bakes in its own `--host`, `--profile` (`full` or `slim`) and descriptor path as arguments. The artefacts are:
+- the Claude Desktop `.mcpb` Bundle, as `server.type: node` with the proxy bundled;
+- a Claude plugin (`.claude-plugin/plugin.json`, `skills/`, a root `.mcp.json` stdio entry), for Claude Desktop third-party mode, where `.mcpb` cannot be installed;
+- local-only snippets for Claude Code, Codex and ChatGPT desktop, Cursor, Goose, LM Studio, AnythingLLM and Hermes.
+
+**Runtime.** Snippets and the plugin run the proxy on the installed app binary with `ELECTRON_RUN_AS_NODE=1`. The proxy loads no native module.
+- **Accepted risk for Cut 1:** the `RunAsNode` fuse stays on. A local process could run the binary as Node and inherit the app's macOS permissions.
+- **Exit:** a separate signed proxy executable, with the fuse turned off, before public beta.
+
+**Content rules:**
+- No core flow depends on MCP prompts.
+- The Zero-Cloud Profile is a documented local-host configuration: experimental, "lookup and Q&A", slim profile, at least 32k context. It is not an enforced mode.
+
+### 7. Security companion
+
+The security spec (`docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md`) is revised for this transport before Cut 1 ships to Alpha Wave 1 (PRD FR-35).
+
+The revision overrides three of the spec's own recommendations:
+- the §6.4 B2 headless fallback;
+- the §6.3 blocking first-connection prompt, which becomes a non-blocking notice;
+- the §2.3 per-call escalation prompt.
+
+It also records host identity over stdio as an accepted limit, and adds a top-five threat list. The list covers at least:
+- host impersonation;
+- token replay;
+- prompt injection through host-read content (including stored injection across hosts);
+- exfiltration through host conversation logs;
+- Windows pipe squatting.
 
 ## Amendment (2026-10-04): `merge-contacts` removed; read-only while another process writes
 

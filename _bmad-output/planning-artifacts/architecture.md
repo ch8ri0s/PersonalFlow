@@ -4,14 +4,20 @@ type: architecture-spine
 purpose: build-substrate
 altitude: initiative
 paradigm: local-first knowledge-graph desktop
-scope: Electron app, MCP server, macOS broker and App Intents, Chrome LinkedIn extension
+scope: Electron app, Agent Surface (MCP stdio proxy + ledger dispatcher), macOS broker and App Intents, Chrome LinkedIn extension
 status: final
 created: 2026-01-29
-updated: 2026-09-03
+updated: 2026-10-03
 binds:
   - prd.md capability contract
+  - prds/prd-PersonalFlow-2026-09-08/prd.md Delivery Cut 1 (Server of Record, Proposal-First Agent Writes, Per-Host Consent)
 sources:
   - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/addendum.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/reconcile-adr-013.md
+  - _bmad-output/planning-artifacts/research/technical-local-first-mcp-host-compatibility-2026-10-03/research.md
+  - docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md
   - package.json
   - src/services/CLAUDE.md
   - src/electron/CLAUDE.md
@@ -34,37 +40,38 @@ Product requirements live in `prd.md`. Do not copy FR/NFR numbers into this spin
 
 ## Design Paradigm
 
-**Local-first knowledge-graph desktop.** All durable relationship data is entities, relations, and observations in one encrypted SQLite file on the user's machine. Electron splits UI (renderer) from privileges (main). Integrations are host-loaded plugins that receive capabilities; they do not own the graph. OS surfaces (App Intents, Spotlight) and the Chrome extension are clients of a broker or of IPC, never second writers.
+**Local-first knowledge-graph desktop.** All durable relationship data is entities, relations, and observations in one encrypted SQLite file on the user's machine. Electron splits UI (renderer) from privileges (main). Integrations are host-loaded plugins that receive capabilities; they do not own the graph. OS surfaces (App Intents, Spotlight), the Chrome extension, and Assistant Hosts (Claude, Codex, ChatGPT desktop, local agents) are clients of a broker, of IPC, or of the Agent Surface socket. None of them is a second writer. Agents propose and the user decides.
 
 Layer map:
 
-| Paradigm layer | Lives in                                                               |
-| -------------- | ---------------------------------------------------------------------- |
-| Presentation   | `src/renderer/`                                                        |
-| IPC boundary   | `src/main/preload/`, `src/renderer/src/ipc/`, `src/electron/handlers/` |
-| Domain         | `src/services/kg/` facades and specialists                             |
-| Persistence    | `src/repositories/`, `src/database/migrations/`                        |
-| Extensions in  | `src/plugins/` (PluginRegistry + ConnectorRegistry)                    |
-| Extensions out | `src/mcp/` (External Agent Surface)                                    |
-| OS broker      | `src/macos/personalflow-broker/`, `src/macos/app-intents/`             |
+| Paradigm layer | Lives in                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| Presentation   | `src/renderer/`                                                                                    |
+| IPC boundary   | `src/main/preload/`, `src/renderer/src/ipc/`, `src/electron/handlers/`                             |
+| Domain         | `src/services/kg/` facades and specialists                                                         |
+| Persistence    | `src/repositories/`, `src/database/migrations/`                                                    |
+| Extensions in  | `src/plugins/` (PluginRegistry + ConnectorRegistry)                                                |
+| Extensions out | `src/mcp/` tools + stdio proxy; ledger-side socket and dispatcher in main (External Agent Surface) |
+| OS broker      | `src/macos/personalflow-broker/`, `src/macos/app-intents/`                                         |
 
 ```mermaid
 flowchart TB
   renderer[Renderer React]
   preload[Preload contextBridge]
-  main[Electron main]
+  main[Electron main = Ledger Process]
   db[(Encrypted SQLite)]
   plugins[Plugins]
   helper[Swift Contacts helper]
   broker[personalflow-broker]
   intents[App Intents and Spotlight]
-  mcp[MCP headless]
+  host[Assistant Host]
+  proxy[stdio proxy]
   renderer --> preload --> main
   main --> db
   main --> plugins
   plugins --> helper
   intents --> broker --> main
-  mcp --> db
+  host -- stdio MCP --> proxy -- socket or pipe --> main
 ```
 
 ## Invariants & Rules
@@ -77,15 +84,15 @@ flowchart TB
 
 ### AD-2 — Single writer for the encrypted database [ADOPTED]
 
-- **Binds:** Electron main, MCP headless, macOS extensions, Chrome extension, Swift helpers
-- **Prevents:** two processes opening the same encrypted SQLite file as writers; App Intents or the extension opening the DB directly
-- **Rule:** Only one process at a time may hold the writer connection. Electron main is the writer while the app runs. App Intents, Spotlight, and the Chrome extension never open SQLite. When Electron is down, the broker may queue; it must not open the DB. MCP headless (`McpAdapter` over `CoreServiceRegistry`) is a separate process that can open the file — do not run it as a writer against a file Electron already holds. Enforcement: `{dbPath}.writer.lock` (`src/database/dbWriterLock.ts`); Electron always acquires (steals live MCP); MCP acquires only when free and denies write/delete tools otherwise.
+- **Binds:** Electron main, the Agent Surface stdio proxy, macOS extensions, Chrome extension, Swift helpers
+- **Prevents:** two processes opening the same encrypted SQLite file as writers; App Intents, the extension, or an agent-path process opening the DB directly
+- **Rule:** Electron main (the Ledger Process) is the only process that opens the database. App Intents, Spotlight, the Chrome extension, and the Agent Surface proxy never open SQLite. When Electron is down, the broker may queue; it must not open the DB. Agents get a typed not-running error (AD-21). The headless DB-opening MCP boot (`headlessInit` + `McpAdapter`) is retired (amended 2026-10-03, PRD Q9). Enforcement: `{dbPath}.writer.lock` (`src/database/dbWriterLock.ts`) stays as the guard against a second opener. Its `mcp` holder branch retires with headless MCP. Agent Activity audit rows are writes, so only the ledger writes them. Until the 2026-10-04 interim fix, headless MCP opened the database read-write and wrote an `AuditLog` entity on every tool call, so it was a second writer while Electron was open. PRs #901 and #905 (ADR-013 Amendment 2026-10-04) now open it read-only and skip the audit write when the writer lock is not held, and unregister `merge-contacts`. The headless path itself still retires per this AD.
 
 ### AD-3 — Renderer is unprivileged [ADOPTED]
 
 - **Binds:** every `BrowserWindow` and webview, including the LinkedIn tab
 - **Prevents:** `nodeIntegration`, disabled context isolation, unsandboxed remote content, raw `ipcRenderer` in React
-- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration. Packaged binaries flip `electronFuses` in `electron-builder.config.cjs` (Node options / inspect off; embedded ASAR integrity + `OnlyLoadAppFromAsar` on). `RunAsNode` stays **on**: packaged MCP launch (`src/electron/mcp/mcpLaunchConfig.ts`) runs the app binary with `ELECTRON_RUN_AS_NODE=1` so the Electron-ABI SQLite module loads. AD-14 utilityProcess replaced in-process inference forks, not this MCP path. Unsigned `NODE_ENV=development` packs leave fuses unset so local debugging still works.
+- **Rule:** `nodeIntegration: false`, `contextIsolation: true`, `sandbox: true`. Preload exposes `kg` and `electron` (`platform` only) via `contextBridge`. Production `webSecurity` stays on. CSP is set on the session. Navigation is allowlisted. Do not add `window.api`. Do not load remote content with Node integration. Packaged binaries flip `electronFuses` in `electron-builder.config.cjs` (Node options / inspect off; embedded ASAR integrity + `OnlyLoadAppFromAsar` on). `RunAsNode` stays **on**: the Agent Surface stdio proxy (AD-21) runs on the installed app binary with `ELECTRON_RUN_AS_NODE=1` (`src/electron/mcp/mcpLaunchConfig.ts`), so hosts need no system Node. The proxy loads no native module (amended 2026-10-03). The old reason, loading the Electron-ABI SQLite module, ends when the headless path is removed. This is an accepted risk: with the fuse on, another local process can run the binary as Node and inherit the app's macOS permissions (CVE-2025-54871 class). The exit is a separate signed proxy executable with the fuse turned off, before public beta (see Deferred). AD-14 utilityProcess replaced in-process inference forks, not this path. Unsigned `NODE_ENV=development` packs leave fuses unset so local debugging still works.
 
 ### AD-4 — IPC is factory-registered, Zod-validated, and allowlisted [ADOPTED]
 
@@ -107,9 +114,9 @@ flowchart TB
 
 ### AD-7 — Composition root, not a DI container [ADOPTED]
 
-- **Binds:** Electron boot, MCP boot, tests that construct the graph
+- **Binds:** Electron boot, the Agent Surface pack builder, tests that construct the graph
 - **Prevents:** `tsyringe` / Inversify / `container.resolve`; silent `new Service()` in random modules
-- **Rule:** Wire services in `src/core/composition/` (`CoreServiceRegistry`, `ElectronAdapter`, `McpAdapter`). New construction of `MainDatabaseService`, `CoreServiceRegistry`, `ElectronAdapter`, or `McpAdapter` outside approved sites fails `tests/unit/architecture/composition-root-gate.test.ts`. The 2026-02-04 `tsyringe` decision is withdrawn. Compatibility `toLegacyServices()` exists only until typed handler containers replace the `Services` bag (ADR-008 exit).
+- **Rule:** Wire services in `src/core/composition/` (`CoreServiceRegistry`, `ElectronAdapter`; the `AgentSurfaceServices` builder of AD-22 is the approved site for the agent pack). `McpAdapter` retires with headless MCP (AD-2). New construction of `MainDatabaseService`, `CoreServiceRegistry`, or `ElectronAdapter` outside approved sites fails `tests/unit/architecture/composition-root-gate.test.ts`. The 2026-02-04 `tsyringe` decision is withdrawn. Compatibility `toLegacyServices()` exists only until typed handler containers replace the `Services` bag (ADR-008 exit).
 
 ### AD-8 — Plugins receive capabilities; they do not construct core services [ADOPTED]
 
@@ -151,7 +158,7 @@ flowchart TB
 
 - **Binds:** Transformers.js, ONNX, embeddings, entity extraction
 - **Prevents:** CPU inference on Electron main as the steady state; treating in-process "workers" as isolation
-- **Rule:** Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. Live path: `src/main/aiProcess.ts` (child, inference only) and `AIProcessManager` (parent). Main still persists embeddings (AD-2). `EntityEmbeddingService` in-process concurrency is not that isolation. Headless MCP may keep Transformers.js in-process because it is already a separate OS process. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
+- **Rule:** Long-running inference belongs in an Electron `utilityProcess` (or equivalent process isolation) with MessagePort correlation, timeout, and crash restart. Live path: `src/main/aiProcess.ts` (child, inference only) and `AIProcessManager` (parent). Main still persists embeddings (AD-2). `EntityEmbeddingService` in-process concurrency is not that isolation. Do not use `child_process.fork` for this — it fights Electron fuses (`RunAsNode`).
 
 ### AD-15 — Relation types are a closed union [ADOPTED]
 
@@ -161,9 +168,9 @@ flowchart TB
 
 ### AD-16 — Mutations broadcast graph change [ADOPTED]
 
-- **Binds:** every write path (handlers, merge, undo, importers, plugins)
+- **Binds:** every write path (handlers, merge, undo, importers, plugins, sync engines, the Agent Surface)
 - **Prevents:** live views going stale when a writer bypasses the usual query helper
-- **Rule:** After a successful graph mutation, emit `kg:change` via `broadcastKgChange()` with lowercase `entityType`. Renderer caches must not gate refetch. Fix a missing broadcast; do not poll.
+- **Rule:** After a successful graph mutation, renderers receive `kg:change` with lowercase `entityType`. Since 2026-10-03 the emission comes from the services through the `GraphChangePort` (AD-28), not from each caller. Proposals emit `entityType: 'suggestion'`; the Suggestions Inbox subscribes instead of polling. Opening a window refetches live queries, because a windowless broadcast is best-effort. Renderer caches must not gate refetch. Fix a missing emission; do not poll.
 
 ### AD-17 — Migrations own the schema [ADOPTED]
 
@@ -173,9 +180,9 @@ flowchart TB
 
 ### AD-18 — MCP is an outbound agent surface [ADOPTED]
 
-- **Binds:** `src/mcp/`
-- **Prevents:** treating MCP as a plugin, as a second schema, or as in-process Electron IPC
-- **Rule:** ADR-013. MCP is a host-governed outbound port: `McpAdapter` over `CoreServiceRegistry`, default-off (`mcp_enabled`), process-isolated from Electron. It consumes services, not repositories or `IDatabaseAccess`. Consent and audit apply. Do not add write tools that skip confirmation or audit.
+- **Binds:** `src/mcp/`, the ledger-side Agent Surface in main
+- **Prevents:** treating MCP as a plugin, as a second schema, or as `kg:*` IPC
+- **Rule:** ADR-013 plus its Amendment 2026-10-03. MCP is the host-governed outbound External Agent Surface and stays default-off: `mcp_enabled` is the outermost gate. The host-facing process is the stdio proxy. Tool dispatch, consent, and audit run in the Ledger Process (AD-21, AD-22). It consumes services, not repositories or `IDatabaseAccess`. There is no MCP-specific entity or relation type; new state lives in migration-backed satellites or the existing `Consent` / `AuditLog` entities. Agent writes follow AD-23 to AD-25. Delete is never on the surface. Merge appears only as a proposal.
 
 ### AD-19 — Domain schedulers, not a generic job table [ADOPTED]
 
@@ -189,6 +196,215 @@ flowchart TB
 - **Prevents:** silent drift of IPC contracts, composition root, source hygiene, repo tests, coverage
 - **Rule:** Keep the gates in ADR-008 and ADR-014 green: IPC contract integrity, composition-root construction sites, source hygiene, repository test coverage, diff coverage on changed lines. New privileged exceptions need an ADR-008 table row with an exit condition.
 
+### AD-21 — The Ledger Process serves agents behind a stdio proxy
+
+- **Binds:** the stdio proxy, the ledger-side listener and wire protocol, sessions, the app lifecycle (window close, tray, quit), every packaging artefact (AD-26)
+- **Prevents:**
+  - users configuring a URL or socket;
+  - a proxy that grows domain logic or becomes a trust boundary;
+  - proxy/ledger skew breaking a host session;
+  - host or session impersonation through the wire;
+  - the app auto-launching every time a host starts.
+- **Rule:**
+  - **Transport.** stdio is the only transport a host is configured with. MCP terminates in the proxy.
+  - **Proxy.** It is pure JavaScript bundled into one file, with no native modules, no imports from `src/services/**` or `src/repositories/**`, and no SQLite.
+  - **MCP revisions.** The proxy serves MCP `2025-11-25` (`initialize` handshake) and `2026-07-28` (per-request version in `_meta`, `server/discover`).
+  - **Logging.** The proxy logs to stderr only, with no PII. It never retries a write, and a call timeout returns `TIMEOUT`.
+  - **Wire.** Proxy and ledger talk a newline-delimited, versioned internal JSON-RPC: `hello`, `catalog`, `call`, `status`, plus a ledger-to-proxy `notify` for revoke and shutdown. It is neither MCP nor `kg:*` IPC. The ledger accepts internal protocol versions N and N−1 and returns `PROTOCOL_MISMATCH` otherwise.
+  - **Endpoint.**
+    - macOS and Linux: a mode-`0600` Unix socket.
+    - Windows: a named pipe whose name includes the user SID and a random part, created first-instance-only with a current-user-only DACL.
+    - The listener binds late and is removed on shutdown (precedent: `ExtensionIntentSocketServer.ts`).
+  - **Discovery and auth.**
+    - On each launch the ledger writes a `0600` descriptor file (endpoint plus per-launch key). The proxy receives that file's path as a launch argument, never through env.
+    - `hello` is an HMAC challenge-response, so the key never crosses the wire. It carries the `host_id` (from `--host`), the profile (from `--profile`, AD-27), and the protocol version.
+    - The ledger mints `session_id` in the `hello` reply. A session is one proxy connection. Wire-supplied session ids are ignored.
+  - **Not a boundary.** The ledger re-validates every call (Zod at the dispatcher), because a local process can speak the wire directly.
+  - **Ledger down.**
+    - The proxy serves its build-time catalog snapshot for the declared profile, and every data tool returns `LEDGER_NOT_RUNNING`.
+    - `start-personalflow` launches the app in the background (tray, no window) only on explicit request. It strips `ELECTRON_RUN_AS_NODE` from the child env. The proxy never launches the app at connect.
+    - With `mcp_enabled` off, every call returns `MCP_DISABLED`.
+  - **Lifecycle.** While `mcp_enabled` is on, closing the last window keeps the process alive on every platform with a minimal tray (open, Agent Activity, quit). Quit stops serving.
+  - **No network listener.** No HTTP port, loopback TCP, or tunnel exists in v1.
+  - **Upgrade.** `dist-mcp/mcp/server.js` stays the proxy entry for at least one release. A config with no `--host` maps to the reserved `legacy-unnamed` host (AD-25).
+
+### AD-22 — One agent dispatch path in main, scoped at query time
+
+- **Binds:** Agent Surface tools, the composition root, the services in the agent pack, the response shape of every tool
+- **Prevents:**
+  - tools reaching repositories in the process that holds them;
+  - a second dispatch site;
+  - Sensitive or system entities leaking through traversals, counts, or id arguments;
+  - stored prompt injection crossing hosts;
+- **Rule:**
+  - **Pipeline.** One dispatcher in Electron main runs, in order: Zod validation, rate limit, consent gate (AD-25), tool, response filter, audit. The dispatcher does not broadcast; the services it calls emit through the `GraphChangePort` (AD-28).
+  - **Rate limits.**
+    - Keyed by `(host_id, session_id)` and checked before the gate.
+    - Defaults: 60 read and 20 write calls per minute per host.
+    - Per-session ceilings on distinct entities returned, bytes, and traversals (security spec §2.2), failing closed.
+    - Refused-call audit is coalesced.
+  - **Services.** Tools receive only `AgentSurfaceServices`, built by one builder from the `ElectronAdapter` registry; that builder is the approved construction site and replaces `McpAdapter.bootstrap()`.
+    - **Adds:** suggestion workflow, `ContactSuggestionPipeline`, `JobChangeHintService`, contact interactions, the suggestion blocklist, and the Agent Sensor service.
+    - **Excludes:** `IntelligenceServices`, `IntegrationServices`, repositories, and `IDatabaseAccess`. Summaries and company hints on this path are rule-based or precomputed.
+  - **Scope.**
+    - Every pack read service takes a mandatory `AgentReadScope` that excludes Sensitive Entities and system entity types (`AuditLog`, `Consent`, `Setting`) at query time. Traversals route around excluded nodes, and counts and duplicate hints omit them.
+    - The dispatcher checks every entity-id argument against the scope. Out-of-scope ids behave as not-found.
+    - Sensitive is one global flag in a new satellite, `entity_sensitivity`, written only through renderer IPC and never through the Agent Surface.
+  - **Response filter.**
+    - Tools return a typed envelope that declares every returned entity ref.
+    - The filter applies Redaction Rules (default: email, phone, notes, and observations), Summaries Only, and strips other hosts' provenance.
+    - Free text authored by agents or taken from external content is returned as `{ text, origin, authored_by }`, marked as data and never as instructions.
+    - Field redaction never happens inside services.
+  - **Enforcement.** An architecture test pins the projection and forbids imports from `src/mcp/**` and the dispatcher into repositories or `src/database/**`.
+
+### AD-23 — Agent writes are proposals by default; merge and delete never execute from a host
+
+- **Binds:** every mutating tool, `ai_suggestions` and its appliers, the duplicate review queue, the Agent Sensor
+- **Prevents:**
+  - an agent applying graph changes the user never saw;
+  - an agent accepting its own proposal;
+  - approval of an unknown kind falling through to "create Contact";
+  - two owners of a merge candidate;
+  - delete by another name;
+  - proposal floods that outrank user data.
+- **Rule:**
+  - **Write classes.**
+    - `read`.
+    - `write`: `add-contact`, `update-contact`, `add-note`, `link-contacts`, `add-interaction`, `end-relation`. These are routed through proposals (kinds `new_contact`, `update_contact`, `add_observation`, `new_relation`, …), not retired, so existing host catalogs stay stable. Mode is `off` / `propose` / `direct`, default `propose`, with `direct` starting off. `direct` means the proposal is auto-approved; there is no other agent write path. Clearing a non-empty field or shrinking a list is always `propose`, whatever the grant.
+    - `propose-only`: `propose-contact`, `propose-batch` (≤500), `emit-envelope`.
+    - `merge`: `propose-merge` only. It has its own per-host grant line (off or propose, default off), separate from the write grant. No grant makes merge direct.
+    - `dismiss-proposal`: dismisses by id and reports the Inbox count. Accepting a proposal happens only in the Review Console (FR-30 narrowed, 2026-10-03).
+  - **Proposals.**
+    - Proposals are rows in `ai_suggestions` with `source_context = 'agent:<host_id>'` and the stamp in `payload.provenance`. There is no new proposal table.
+    - Kinds are a closed union with exactly one applier each, and approving a kind with no applier throws.
+    - Agent proposals get a fixed confidence (the agent's value stays in the payload). They are auto-approved only under a `direct` grant, never by a confidence threshold.
+    - Pending proposals are capped per `(host, session)`. `dismissed_email_blocklist` applies.
+  - **Merge.**
+    - `propose-merge` replaces `merge-contacts`. It feeds the existing duplicate review queue, which carries the canonical thresholds (`DeduplicationConfig`) and merge undo (`merge_history`). It creates or reuses a pending duplicate group (`detection_method = 'agent:<host_id>'`), and that queue is the single owner of merge-candidate state. The decision named `duplicate_suggestions`, but the queue the console's Duplicates review reads is `duplicate_groups` (`DuplicateGroupRepository`, `duplicate:get-groups`). `duplicate_suggestions` has no review UI since its IPC was removed (`duplicateHandlers.ts:140-149`) (confirmed by Olivier, 2026-10-03).
+    - A console merge archives pending agent proposals that target the loser.
+  - **Not registered.** `merge-contacts`, `delete-contact`, and the delete branch of `remove-relation`.
+  - **Ending a relation.** `endRelation` is a write limited to a closed set of temporal relation types (employment and education class), with a date in `[valid_from, today]`. Structural relations (`has_email`, `has_phone`, `tagged_with`) are refused.
+  - **Unknown tools.** A call to an unregistered name is refused and audited with reason "not available to hosts".
+  - **Agent Sensor.** It is an in-bound plugin in `PluginRegistry` implementing `IEmailHeaderEmittingPlugin` / `IScanCapablePlugin`; the Agent Surface implements no plugin contract. Every write it causes is an `agent:<host_id>` proposal, with `source_ref` minted by the ledger and never supplied by the agent.
+  - **Schema.** One Cut 1 migration owns every `ai_suggestions` kind widening, the `before_json` column on `ai_suggestion_audit`, and the `contact_interactions` agent source, so no two stories rebuild those tables. Purely additive new tables (`agent_host_grants`, `entity_sensitivity`) are created by the story that needs them (Olivier, 2026-10-03).
+
+### AD-24 — Approved proposals are the change record for agent writes
+
+- **Binds:** proposals, the approval path (console and auto-approval), `ai_suggestion_audit`, interaction observations and `contact_interactions` signal rows, entity `created_by` / `updated_by`, session undo, field-level provenance display
+- **Prevents:**
+  - a second agent write path beside proposals;
+  - provenance shapes that differ by tool;
+  - provenance leaking into entity properties;
+  - an agent change with no before-values;
+  - undo overwriting or orphaning later user work;
+  - a general change-log built for one consumer.
+- **Rule:**
+  - **Stamp.** `{ host_id, session_id, tool, origin: user_request | pasted_content | host_connector, at }`. `origin` is agent-declared and best-effort. It lives in `payload.provenance`, never in entity properties.
+  - **One write path.** Approved proposals are the only path for agent changes. Approval runs through the existing approval path (`SuggestionWorkflowService`), the same one for console and auto-approval, and that path owns the transaction. Inside one transaction it reads the before-values, runs the kind's applier, and records the approval in `ai_suggestion_audit`: action, `entity_id` of each row created or changed, and a new `before_json` column. Every row the approval creates or changes is reachable from its proposal, the proposal carries `session_id`, and the actor is `agent:<host_id>`. Field-level provenance (FR-8) is derived from approved proposals.
+  - **Undo.**
+    - Undoing a session reverts that session's auto-approved proposals (those approved under a `direct` grant), newest-first, from their `before_json`. Proposals approved in the console are user decisions and are kept, as in PRD FR-9 (confirmed by Olivier, 2026-10-03).
+    - A target is "kept" when it was updated after the approval by an actor other than this session, or when a dependent row (relation, observation, interaction, merge) was created after the approval by another actor.
+    - Undoing a create that has later dependents is "kept".
+  - **Interactions.**
+    - The content (topic, next step, channel) is an observation (`observation_type = 'interaction'`, observer `agent:<host_id>`), matching the broker `log_interaction` precedent.
+    - The same approval writes a `contact_interactions` signal row (`source = 'agent:<host_id>'`, `source_ref` = the observation id; the table stays metadata-only), so `last_interaction_at` and the edge weight keep one source.
+    - Interaction observations are embedded like other observations [OPEN: revisit when the FR-17 golden prompts run]. Agent notes stay ordinary observations.
+  - **No general change log.** There is no general change-log table (`EntityLifecycleRepository.getEntityHistory` returns one row by primary key). One is added only when a non-agent need appears.
+
+### AD-25 — Consent is per Assistant Host, evaluated per call
+
+- **Binds:** consent storage, the gate chain, the settings host matrix, Agent Activity, notices, migration of existing installs
+- **Prevents:**
+  - per-category consent surviving beside per-host grants;
+  - grants that need a host restart;
+  - two consent vocabularies or writers;
+  - a revoke that does not apply;
+  - an unknown host inheriting rights.
+- **Rule:** This reverses all three points of the ADR-013 2026-07-17 amendment.
+  - **Storage.**
+    - `ConsentService` owns each host's lifecycle (enable, revoke, audit) through one `Consent` entity per host. Per-tool mode (including the separate merge line, AD-23), `redacted_fields`, and `summaries_only` live in a migration-backed satellite, `agent_host_grants`, keyed by `host_id`. Its single writer is the consent settings handler, and its single reader is the dispatcher's gate.
+    - `IntegrationType` gains one member, `agent_host`, and `host_id` is a property.
+    - `host_id` is self-asserted, an accepted limit (PRD §8.2).
+  - **Gate.**
+    - Order: `mcp_enabled`, then host grant, then tool mode, then declared profile (AD-27). The check runs on every call against an in-memory cache that every grant or lifecycle write invalidates, so grants and revokes apply on the next call.
+    - `tools/list` lists the profile's full catalog whatever the grant, because hosts ignore `notifications/tools/list_changed`. A tool that is off is refused with `TOOL_OFF` ("enable in PersonalFLOW"). Tool registration is a pure, complete enumeration: registration reads neither services nor the gate.
+  - **Unknown hosts.** An unknown `host_id` gets a disabled pending grant and a notice. Its calls are refused with `HOST_NOT_ENABLED` until the user enables it.
+  - **Notices.** The first call of every session raises a native notice naming the host (FR-15).
+  - **Agent Activity.** Calls are logged through `AuditLogService` with `{ host_id, session_id, tool, outcome, reason, entity_ids_returned, params_hash }` and never raw params.
+  - **Replaces the security spec's per-call prompt.** Static Redaction Rules and the Sensitive flag replace the per-call sensitive-field escalation prompt (security spec §2.3 / §7.4) in v1.
+  - **Upgrade.** An install with `mcp_enabled` on migrates to one grant, "Unnamed host (before upgrade)", bound to `legacy-unnamed`: read on, write mapped to `propose`, delete dropped [ASSUMPTION: deviates from FR-11's literal wording]. The `mcp_allow_*` settings retire.
+
+### AD-26 — Every install artefact is rendered from one launch config and one catalog
+
+- **Binds:**
+  - the `.mcpb` Bundle;
+  - the Claude plugin;
+  - per-host snippets: Claude Code, Codex / ChatGPT desktop `config.toml`, Cursor, Goose, LM Studio / AnythingLLM `mcpServers` JSON, Hermes `config.yaml`;
+  - the Skill Pack.
+- **Prevents:**
+  - artefacts that disagree on path, host id, profile, or tool list;
+  - a core flow that fails on hosts without MCP prompts;
+  - a Skill that drifts from the catalog.
+- **Rule:**
+  - **Single source.** `mcpLaunchConfig.ts` and the tool catalog render every artefact. Each artefact bakes in `--host`, `--profile`, and the descriptor path as arguments; values never pass through env, which some hosts filter. A CI snapshot test covers every artefact and the Skill.
+  - **Runtime.**
+    - Snippets and the Claude plugin run the proxy on the installed app binary (AD-3).
+    - The `.mcpb` uses `server.type: node` with the bundled proxy and declares a `compatibility.runtimes.node` floor.
+  - **Claude plugin layout.** `.claude-plugin/plugin.json`, `skills/<name>/SKILL.md`, and a root `.mcp.json` stdio entry.
+  - **Where snippets apply.** Renderers refuse to emit snippets while the app runs from a translocated path. Snippets are local-only: a remote or containerised host cannot spawn the binary.
+  - **No URLs.** No artefact asks for a URL.
+  - **Prompts.** MCP prompts may exist, but no core flow depends on them; `who-is-this`, `just-met-someone`, and `weekly-review` are mirrored into Skill sections and tool descriptions.
+  - **Host tiers.**
+    - First tier: Claude Desktop, Claude Code, Codex.
+    - Secondary: ChatGPT desktop.
+    - Unsupported: ChatGPT web. PersonalFLOW hosts no relay.
+
+### AD-27 — Tool profiles are declared by the artefact; Zero-Cloud is a documented configuration
+
+- **Binds:** the catalog and Skill rendering, the call-time gate, the local-host install path, Zero-Cloud docs and defaults
+- **Prevents:**
+  - a global "slim mode" that degrades cloud hosts;
+  - slim tools with different semantics from full tools;
+  - a hidden tool that still executes;
+  - promising Zero-Cloud users the agentic mail workflows.
+- **Rule:**
+  - **Profiles.**
+    - The profile is `full` or `slim`, and the install artefact declares it (`--profile`). Hosts never refresh their tool list, so the profile must be known before the ledger answers.
+    - The call-time gate refuses tools outside the declared profile with `NOT_AVAILABLE_TO_HOSTS`. Changing profile means reinstalling the artefact.
+    - Slim is a curated subset (about six to eight) of the same tools, with no composite tools in Cut 1. Catalog and Skill render per profile.
+  - **Zero-Cloud Profile.** A local Assistant Host labelled "experimental — lookup and Q&A". Its defaults are read plus propose and the slim profile. Its documented config sets a context of at least 32k explicitly in the model runtime (for Ollama, `OLLAMA_CONTEXT_LENGTH` or the app setting).
+  - **Limits.** PersonalFLOW cannot verify where the model runs, so Zero-Cloud is documented configuration plus defaults, not an enforced mode. Zero egress is proven by the documented process-level connection check (PRD FR-32).
+
+### AD-28 — Services emit graph changes through an injected port (amends AD-16)
+
+- **Binds:** every service method that commits a graph or Inbox mutation, `TransactionManager`, the composition root (AD-7), the Electron adapter, the 14 current direct `broadcastKgChange` call sites
+- **Prevents:**
+  - each new caller (socket dispatcher, broker, sync engine, plugin) having to remember to broadcast;
+  - services importing Electron;
+  - a broadcast for a write that rolled back;
+  - two outward change channels.
+- **Rule:**
+  - **The port.** Services emit `{ entity_type, operation, entity_ids }` through a `GraphChangePort` that the composition root injects. The Electron adapter implements the port by calling `broadcastKgChange` and coalesces changes per tick: one broadcast per `(entity_type, operation)`, with the ids merged. Tests inject a recording port; other compositions inject a no-op. Services import no Electron.
+  - **After commit.**
+    - An emission inside a `TransactionManager` scope is buffered and flushed after the outermost COMMIT, and dropped on ROLLBACK.
+    - The scope must survive across `await`s (for example, `AsyncLocalStorage`), because `withTransaction` runs async callbacks on the shared connection.
+    - An emission outside any scope flushes immediately.
+  - **Existing emitters.** `EntityEventEmitter` and `RelationshipEventEmitter` stay in-domain for workflow subscribers. They emit before commit, so they are not the outward channel and adapters must not broadcast from them.
+  - **Migration.**
+    - The 14 direct call sites (handlers, initialization, the calendar plugin) move to the port.
+    - Until its service emits, a path keeps its handler broadcast.
+    - Coalescing makes transient double emission harmless, but the end state is one emitter per mutation.
+  - **CI gate (AD-20).**
+    - A ratchet baseline of direct `broadcastKgChange` and `kg:change` `sendToRenderer` call sites outside the Electron adapter; the count may only shrink.
+    - No `electron` imports under `src/services/**`.
+    - Each service write method's test asserts its emission through a recording port.
+  - **Trade-offs accepted.**
+    - Services gain an outward side-effect dependency.
+    - After-commit buffering couples emission to `TransactionManager` scope tracking.
+    - Bulk operations rely on coalescing to avoid broadcast storms.
+    - No static gate proves every mutation emits; the ratchet only proves nobody bypasses the port.
+    - The rejected alternative (each non-IPC caller broadcasts, as handlers do) keeps services pure but repeats the missing-broadcast bug class for every new ingress.
+
 ```mermaid
 flowchart LR
   renderer[renderer] --> clients[ipc clients]
@@ -199,28 +415,61 @@ flowchart LR
   repos --> sqlite[SQLite]
   plugins[plugins] --> ctx[PluginContext]
   ctx --> services
-  mcp[MCP] --> core[CoreServiceRegistry]
-  core --> services
+  proxy[stdio proxy] --> socket[ledger socket]
+  socket --> dispatcher[Agent Surface dispatcher]
+  dispatcher --> tools[agent tools]
+  tools --> pack[AgentSurfaceServices]
+  pack --> services
   intents[App Intents] --> broker[broker]
   broker --> handlers
 ```
 
+Agent write path (AD-21 to AD-25, AD-28):
+
+```mermaid
+sequenceDiagram
+  participant H as Assistant Host
+  participant P as stdio proxy
+  participant D as Dispatcher (main)
+  participant G as Consent gate
+  participant S as Services
+  participant I as Suggestions Inbox
+  H->>P: tools/call (MCP)
+  P->>D: call {host_id, session_id, tool, args}
+  D->>G: mode for (host, tool)
+  alt propose
+    D->>S: create ai_suggestions row + provenance
+    S-->>I: pending proposal
+  else direct
+    D->>S: proposal auto-approved via applier, before_json recorded (one tx)
+  else off or unregistered
+    D-->>P: refused, audited
+  end
+  S-->>D: GraphChangePort emits after commit
+  D->>D: response filter, audit
+  D-->>P: typed envelope
+  P-->>H: MCP result
+```
+
 ## Consistency Conventions
 
-| Concern             | Convention                                                                                                                                                                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Product name        | PersonalFLOW in user-facing copy; `personalflow` / `com.personalflow.crm` in identifiers                                                                                                                                          |
-| IPC channel names   | Existing families stay as enumerated in `src/main/preload/` and `src/electron/CLAUDE.md`. Some use a `kg:` prefix, some do not. New families pick one prefix and register all three mirrors. Do not invent a third pattern.       |
-| Handler files       | Split by operation when a file grows past maintainability; follow existing `contact/` and `company/` splits                                                                                                                       |
-| Facades             | `EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`, plus settings/suggestion facades. The "7 facades" model is dead. New behavior goes on a specialist, not a growing facade. |
-| Tests               | Vitest projects in `tests/CLAUDE.md`: `node` (colocated unit), `node-db` (`tests/integration`, real SQLite, sequential), `happy-dom` (React). PR CI does not run full integration.                                                |
-| i18n                | `useTranslation()` for user-facing strings. App Intents `IntentDialog` literals are a documented exception (ADR-0035).                                                                                                            |
-| React keys          | Stable ids, never array indexes                                                                                                                                                                                                   |
-| Accessibility       | `DialogDescription` on dialogs; `aria-label` on icon-only buttons; color is never the sole indicator. Radix/shadcn for interactive controls.                                                                                      |
-| Logging             | Never log tokens, passwords, full email bodies, or raw PII. Production disables debug.                                                                                                                                            |
-| Auto-update         | `electron-updater` with GitHub Releases. Non-blocking; failure must not prevent app use.                                                                                                                                          |
-| Graph visualization | `@xyflow/react` plus `sigma` / `graphology` as already shipped. Do not add a second graph library.                                                                                                                                |
-| ADR location        | New ADRs go under `docs/05-implementation/adr/`. Cite `docs/architecture-decisions/` for the 2026-04/05 series until those files are indexed together.                                                                            |
+| Concern              | Convention                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product name         | PersonalFLOW in user-facing copy; `personalflow` / `com.personalflow.crm` in identifiers                                                                                                                                                                                                                                                                                                                      |
+| IPC channel names    | Existing families stay as enumerated in `src/main/preload/` and `src/electron/CLAUDE.md`. Some use a `kg:` prefix, some do not. New families pick one prefix and register all three mirrors. Do not invent a third pattern.                                                                                                                                                                                   |
+| Handler files        | Split by operation when a file grows past maintainability; follow existing `contact/` and `company/` splits                                                                                                                                                                                                                                                                                                   |
+| Facades              | `EntityServiceFacade`, `RelationshipServiceFacade`, `SearchServiceFacade`, `IntelligenceServiceFacade`, plus settings/suggestion facades. The "7 facades" model is dead. New behavior goes on a specialist, not a growing facade.                                                                                                                                                                             |
+| Tests                | Vitest projects in `tests/CLAUDE.md`: `node` (colocated unit), `node-db` (`tests/integration`, real SQLite, sequential), `happy-dom` (React). PR CI does not run full integration.                                                                                                                                                                                                                            |
+| i18n                 | `useTranslation()` for user-facing strings. App Intents `IntentDialog` literals are a documented exception (ADR-0035).                                                                                                                                                                                                                                                                                        |
+| React keys           | Stable ids, never array indexes                                                                                                                                                                                                                                                                                                                                                                               |
+| Accessibility        | `DialogDescription` on dialogs; `aria-label` on icon-only buttons; color is never the sole indicator. Radix/shadcn for interactive controls.                                                                                                                                                                                                                                                                  |
+| Logging              | Never log tokens, passwords, full email bodies, or raw PII. Production disables debug.                                                                                                                                                                                                                                                                                                                        |
+| Auto-update          | `electron-updater` with GitHub Releases. Non-blocking; failure must not prevent app use.                                                                                                                                                                                                                                                                                                                      |
+| Graph visualization  | `@xyflow/react` plus `sigma` / `graphology` as already shipped. Do not add a second graph library.                                                                                                                                                                                                                                                                                                            |
+| Agent tool names     | Existing kebab-case verbs (`find-contacts`, `propose-contact`). Proposal tools start with `propose-`. No `kg:` prefix on agent tools.                                                                                                                                                                                                                                                                         |
+| Agent actor / source | `agent:<host_id>` in `created_by` / `updated_by`, `source_context`, and observation `observer`. The `contact_interactions` signal rows use `source = 'agent:<host_id>'`. `host_id` is kebab-case from the closed `AssistantHostId` union in one module (`claude-desktop`, `claude-code`, `codex-cli`, `chatgpt-desktop`, `cursor`, `goose`, `hermes`, `lm-studio`, `anythingllm`, reserved `legacy-unnamed`). |
+| Agent errors         | Typed codes in the tool result, never an empty success: `LEDGER_NOT_RUNNING`, `MCP_DISABLED`, `HOST_NOT_ENABLED`, `CONSENT_REVOKED`, `TOOL_OFF`, `NOT_AVAILABLE_TO_HOSTS`, `RATE_LIMITED`, `PROTOCOL_MISMATCH`, `TIMEOUT`. Every response carries the "via PersonalFLOW" marker.                                                                                                                              |
+| ADR location         | New ADRs go under `docs/05-implementation/adr/`. Cite `docs/architecture-decisions/` for the 2026-04/05 series until those files are indexed together.                                                                                                                                                                                                                                                        |
 
 ## Stack
 
@@ -246,8 +495,9 @@ Seed distilled 2026-09-02 from `package.json`. The manifest wins if this table d
 | graphology                      | ^0.26.0        |
 | sigma                           | ^3.0.2         |
 | App (package version)           | 2.0.4          |
+| @modelcontextprotocol/sdk       | ^1.27.1        |
 
-Credential storage is Electron `safeStorage` (no `keytar` package). Local generation model: `onnx-community/gemma-3-1b-it-ONNX`. Embeddings: `Xenova/all-MiniLM-L6-v2`. AI provider modes: local default, Ollama fallback (`AIProviderManager`).
+The MCP SDK row is seed: AD-21 requires serving MCP `2026-07-28`, which the 1.x line predates. The proxy story picks and pins the SDK line that serves both revisions. Credential storage is Electron `safeStorage` (no `keytar` package). Local generation model: `onnx-community/gemma-3-1b-it-ONNX`. Embeddings: `Xenova/all-MiniLM-L6-v2`. AI provider modes: local default, Ollama fallback (`AIProviderManager`).
 
 ## Structural Seed
 
@@ -255,13 +505,13 @@ Enumerate these roots; do not treat the list as a file-level freeze.
 
 ```text
 src/
-  core/composition/     # CoreServiceRegistry, ElectronAdapter, McpAdapter
+  core/composition/     # CoreServiceRegistry, ElectronAdapter, AgentSurfaceServices builder
   database/migrations/  # schema truth
   electron/handlers/    # IPCHandlerFactory + migrated handlers
   electron/security/    # CSP, networkGuard
   main/                 # boot, preload, db
   macos/                # broker + App Intents (Swift)
-  mcp/                  # External Agent Surface
+  mcp/                  # External Agent Surface: tools, stdio proxy, skill render
   plugins/              # gmail, apple-contacts, linkedin, calendar, oauth-core
   repositories/
   renderer/src/         # inner src/ required by electron-vite; do not flatten
@@ -276,32 +526,44 @@ Boot: composition root builds infrastructure → KG core → plugins `onLoad` �
 
 Mapped to PRD areas, not FR numbers.
 
-| Capability area                                        | Lives in                                                             | Governed by                       |
-| ------------------------------------------------------ | -------------------------------------------------------------------- | --------------------------------- |
-| Contact and company CRUD, career history, observations | `EntityServiceFacade`, entity/contact/company handlers               | AD-1, AD-4, AD-5, AD-16           |
-| Search, dedup, merge                                   | `SearchServiceFacade`, `workflows/deduplication`, `workflows/merge`  | AD-1, `src/services/kg/CLAUDE.md` |
-| Gmail import                                           | `src/plugins/gmail/`                                                 | AD-8, AD-9, AD-10, AD-11          |
-| Apple Contacts                                         | `src/plugins/apple-contacts/` + Swift helper                         | AD-8, AD-13, AD-19                |
-| LinkedIn capture / DMA                                 | `src/plugins/linkedin/`, `extensions/linkedin/`                      | AD-8, AD-10                       |
-| Calendar                                               | `src/plugins/calendar/`, `calendar-core/`                            | AD-8, AD-9, AD-19                 |
-| Local AI / embeddings                                  | `TransformersService`, `EntityEmbeddingService`, `AIProviderManager` | AD-14                             |
-| Privacy, consent, audit, export                        | privacy/settings handlers, `AuditLogService`                         | AD-10, AD-11, AD-12               |
-| Auto-update                                            | `electron-updater` via update handlers                               | Stack + conventions               |
-| MCP queries                                            | `src/mcp/`                                                           | AD-2, AD-18                       |
-| Spotlight / Shortcuts                                  | `src/macos/app-intents/`                                             | AD-2, AD-13                       |
-| Network visualization                                  | renderer RelationshipGraph / graph-mode                              | conventions (sigma/graphology)    |
+| Capability area                                                                                         | Lives in                                                                                          | Governed by                       |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Contact and company CRUD, career history, observations                                                  | `EntityServiceFacade`, entity/contact/company handlers                                            | AD-1, AD-4, AD-5, AD-16           |
+| Search, dedup, merge                                                                                    | `SearchServiceFacade`, `workflows/deduplication`, `workflows/merge`                               | AD-1, `src/services/kg/CLAUDE.md` |
+| Gmail import                                                                                            | `src/plugins/gmail/`                                                                              | AD-8, AD-9, AD-10, AD-11          |
+| Apple Contacts                                                                                          | `src/plugins/apple-contacts/` + Swift helper                                                      | AD-8, AD-13, AD-19                |
+| LinkedIn capture / DMA                                                                                  | `src/plugins/linkedin/`, `extensions/linkedin/`                                                   | AD-8, AD-10                       |
+| Calendar                                                                                                | `src/plugins/calendar/`, `calendar-core/`                                                         | AD-8, AD-9, AD-19                 |
+| Local AI / embeddings                                                                                   | `TransformersService`, `EntityEmbeddingService`, `AIProviderManager`                              | AD-14                             |
+| Privacy, consent, audit, export                                                                         | privacy/settings handlers, `AuditLogService`                                                      | AD-10, AD-11, AD-12               |
+| Auto-update                                                                                             | `electron-updater` via update handlers                                                            | Stack + conventions               |
+| Agent Surface: live-app serving, not-running behaviour, host session (Assistant Front-End FR-1 to FR-3) | `src/mcp/` proxy + ledger-side socket and dispatcher in main                                      | AD-2, AD-3, AD-18, AD-21, AD-22   |
+| Proposal-first writes, provenance, session undo, Direct Write (FR-4 to FR-10)                           | dispatcher, `ai_suggestions` + `ai_suggestion_audit`, duplicate review queue, Agent Sensor plugin | AD-16, AD-23, AD-24, AD-28        |
+| Per-host consent, redaction, Agent Activity, first-use notice (FR-11 to FR-15)                          | `ConsentService`, `AuditLogService`, settings host matrix                                         | AD-10, AD-25                      |
+| Skill Pack, Bundle, plugin, snippets (FR-16 to FR-19)                                                   | `src/mcp/skill/`, `mcpLaunchConfig.ts` renderers                                                  | AD-26                             |
+| Zero-Cloud Profile (FR-31 to FR-33)                                                                     | docs + per-host defaults                                                                          | AD-27                             |
+| Spotlight / Shortcuts                                                                                   | `src/macos/app-intents/`                                                                          | AD-2, AD-13                       |
+| Network visualization                                                                                   | renderer RelationshipGraph / graph-mode                                                           | conventions (sigma/graphology)    |
 
 ## Deferred
 
-| Item                                                                   | Why it can wait                                                                       | Revisit when                                                        |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `ses.setPermissionRequestHandler` on remote sessions                   | LinkedIn tab already sandboxed                                                        | Next change to that BrowserWindow                                   |
-| Collapse renderer IPC to one client module                             | Typed clients are the mandated new path; leftover `.d.ts` still confuses agents       | Next IPC family addition                                            |
-| Merge ADR folders into one index                                       | Two trees exist; citing both is enough                                                | Docs cleanup, not a runtime fork                                    |
-| Shard epics 50–59 into `epics/`                                        | `epics.md` is the remediation program on purpose                                      | When that program is closed                                         |
-| Generic undo Command stack from 2026-02-04                             | Soft-delete undo window and merge-undo work exist; a second stack would split writers | Only if merge undo cannot be finished on the current path (Epic 43) |
-| Tauri / Linux / team-shared graphs                                     | PRD Vision; would reopen AD-2 and AD-3                                                | Explicit Vision milestone                                           |
-| tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                            | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                |
+| Item                                                                   | Why it can wait                                                                                    | Revisit when                                                                                  |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `ses.setPermissionRequestHandler` on remote sessions                   | LinkedIn tab already sandboxed                                                                     | Next change to that BrowserWindow                                                             |
+| Collapse renderer IPC to one client module                             | Typed clients are the mandated new path; leftover `.d.ts` still confuses agents                    | Next IPC family addition                                                                      |
+| Merge ADR folders into one index                                       | Two trees exist; citing both is enough                                                             | Docs cleanup, not a runtime fork                                                              |
+| Shard epics 50–59 into `epics/`                                        | `epics.md` is the remediation program on purpose                                                   | When that program is closed                                                                   |
+| Generic undo Command stack from 2026-02-04                             | Soft-delete undo window and merge-undo work exist; a second stack would split writers              | Only if merge undo cannot be finished on the current path (Epic 43)                           |
+| Tauri / Linux / team-shared graphs                                     | PRD Vision; would reopen AD-2 and AD-3                                                             | Explicit Vision milestone                                                                     |
+| Loopback TCP fallback for sandboxed hosts (Claude Cowork VM bridge)    | Not needed until proven; AD-21 forbids network listeners                                           | A hands-on test shows the bridge cannot reach the socket — then amend AD-21                   |
+| Streamable HTTP port, ChatGPT web, MCP Apps widgets                    | No host in Cut 1/2 needs them; ChatGPT web needs a relay PersonalFLOW will not host                | A host requires it and the no-relay rule still holds                                          |
+| Composite slim-profile tools                                           | Subset first; composite tools would fork semantics                                                 | In-house local-model eval (research R6) shows the subset fails                                |
+| Dedicated agent-activity table                                         | `AuditLog` entities suffice at single-user volume                                                  | Agent Activity queries exceed the panel's one-second budget                                   |
+| Google Calendar grant re-home (PRD Q1), query expressiveness (PRD Q12) | Not Cut 1                                                                                          | Cut 3 design; Cut 2 golden prompts                                                            |
+| General change-log table                                               | Approved proposals are the agent change record (AD-24); no other consumer needs one yet            | A non-agent need appears (user-edit history, audit export)                                    |
+| Separate signed proxy executable; `RunAsNode` fuse off                 | Accepted risk for Cut 1 (AD-3); the artefact runtime is re-rendered from one launch config (AD-26) | Before public beta                                                                            |
+| Claude plugin stdio loading in Claude Desktop 3P mode                  | Documented for org plugins, inferred for user-installed                                            | Hands-on test before onboarding promises it; fallback is Skill upload + Developer stdio entry |
+| tsyringe, `node-mac-contacts`, `keytar`, generic `JobSchedulerService` | Withdrawn. Do not implement "because the old doc said so."                                         | Never, unless a new AD replaces AD-7 / AD-12 / AD-19                                          |
 
 ## Withdrawn (2026-02-04)
 
@@ -320,3 +582,19 @@ These were decisions in the previous distill. They are not binding. Implementing
 | "7 facade services" as the model                                         | Facades + specialists + plugins (enumerate) |
 | Channel shape strictly `domain:action` with no `kg:` prefix              | AD-4 plus existing family prefixes          |
 | Architecture "READY / HIGH confidence" checklist with frozen file counts | This spine; counts are not invariants       |
+
+## Withdrawn (2026-10-03)
+
+These were binding before the Assistant Front-End PRD (Cut 1). They are reversed. Implementing them is a regression.
+
+| Old decision                                                                                                                                        | Replaced by         |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Headless MCP opens the DB; writes refused while the app runs                                                                                        | AD-2, AD-21         |
+| Per-category MCP consent (`mcp_allow_read` / `_write` / `_delete`)                                                                                  | AD-25               |
+| Granting a category needs an MCP server restart                                                                                                     | AD-25               |
+| `merge-contacts` classified as an ordinary write; delete tools on the surface                                                                       | AD-23               |
+| Write tools default on                                                                                                                              | AD-23, AD-25        |
+| User-run tunnel to a loopback HTTP port for ChatGPT web                                                                                             | AD-21, AD-26        |
+| Per-call sensitive-field consent prompt (security spec §2.3 / §7.4); blocking first-connection prompt (§6.3); headless read-only fallback (§6.4 B2) | AD-21, AD-22, AD-25 |
+| Callers broadcast `kg:change`; services never broadcast                                                                                             | AD-28               |
+| `merge-contacts` as an agent tool; direct agent writes outside proposals                                                                            | AD-23, AD-24        |

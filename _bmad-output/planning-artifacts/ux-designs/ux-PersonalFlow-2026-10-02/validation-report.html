@@ -1,0 +1,1238 @@
+<!DOCTYPE html>
+<!--
+  UX Design Validation Report — PersonalFLOW Shell spines (DESIGN.md + EXPERIENCE.md).
+
+  Synthesised from:
+    - review-rubric.md          (8-category rubric walker)
+    - review-accessibility.md   (WCAG 2.1 AA lens)
+    - review-feasibility.md     (frontend feasibility against src/renderer/src)
+
+  Visual rules preserved from the skeleton template:
+    - The container width, the color tokens, the typography.
+    - One dimension = one collapsible <section class="dimension">.
+    - Verdict pill uses the verdict-* class matching its judgment.
+    - Severity badge uses the badge-sev-* class matching its level.
+    - Each extra reviewer (accessibility, feasibility) gets its own
+      collapsible section below the rubric dimensions.
+    - The footer always shows the artifact paths and timestamp.
+  No overall grade — per-category verdicts and severity counts carry the picture.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UX Design Validation: PersonalFLOW Shell spines</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <header class="report-header">
+      <div class="title">
+        <h1>PersonalFLOW Shell spines — UX Design Validation Report</h1>
+        <div class="subtitle">_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/ (DESIGN.md + EXPERIENCE.md + mockups/)</div>
+      </div>
+    </header>
+
+    <div class="synthesis">
+      <p>The pair is a usable contract and mechanically clean: all 110 unique <code>{token}</code> references in DESIGN.md and all real ones in EXPERIENCE.md resolve, every colour token has a hex and a light/dark partner (mode-invariant exceptions are named), all 23 stated contrast ratios recompute correctly, every <code>sources</code> file, every cited code identifier and every "existing" i18n key was verified against the tree, and all three mocks are linked inline with named content. Three high-impact gaps would send a story-dev the wrong way: the typography tokens are authored as rem against a stated 14px root but the prose, the Do's/Don'ts and the mock assume 16px-root pixel sizes (section labels become 8.75px, not 10px); graph-mode parity contradicts itself (the Network item is <code>aria-current</code> on a graph rail that has no Network item, and the status/offline rows are not mentioned in Graph mode at all); and the graph flow has no failure path. Fix those and the pair is strong.</p>
+      <p>The accessibility and feasibility lenses shift that picture from "fix three gaps" to "not yet implementable as written". Accessibility finds one critical: in light mode — the default theme, at the default 1024–1400px rail width — the rail's active state has no indicator that clears 3:1 (tint 1.10:1, bar 1.99:1, icon-opacity only), so the stated climax of Flow 1, "know where I am from the rail alone", fails SC 1.4.11 outright; it also raises the pressed pin (1.99:1), the graph-stats numerals (1.82:1), the self-contradicting status-row live region and the untestable ⌘B precedence rule to high. Feasibility finds a second critical: Classic and Graph are separate layout trees chosen above the router, each with its own sidebar state, so the "not a pixel moved" graph-mode parity needs a shared <code>AppShell</code> mounted above the view-mode switch that the spines never ask for. The activity popover assumes a Radix Popover the repo does not ship (<code>ui/Popover.tsx</code> is a hand-rolled portal with no dialog role, no focus management and no <code>side="right"</code>), hard-coded hex tokens would freeze the shell to the default palette, and the spine names no test-ids while 14 e2e/unit files pin today's state-prefixed <code>sidebar-collapsed|expanded-*</code> scheme. After de-duplication across the three reviewers: 2 critical, 15 high, 21 medium, 36 low. The criticals and highs must be resolved in the spines before story-splitting; the mediums can become recorded constraints.</p>
+    </div>
+
+    <div class="dimension-summary">
+      <div class="dim-card">
+        <div class="dim-name">Flow coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Token completeness</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Component coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">State coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Visual reference coverage</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Bloat &amp; overspecification</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Inheritance discipline</div>
+        <div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div>
+      </div>
+      <div class="dim-card">
+        <div class="dim-name">Shape fit</div>
+        <div class="dim-verdict" style="color: var(--verdict-strong)">strong</div>
+      </div>
+    </div>
+
+    <!-- 1. Flow coverage -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Flow coverage</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: memlog needs (lines 6, 15–20, 25–32) and the closure table (EXPERIENCE › IA, 8 needs) against the three Key Flows. All three flows have a named protagonist, numbered steps and a bold climax beat. Flows 1 and 3 have failure paths; Flow 2 does not. Closure table rows resolve to a flow or state except the activity-popover row.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Flow 2 (Marc, graph) has no failure path, and it is the riskiest flow in the set</h3>
+              <span class="finding-location">EXPERIENCE.md:282–289</span>
+            </header>
+            <div class="finding-note">Canvas resize on <code>transitionend</code>, <code>⌘B</code> precedence with focus on the canvas, mode switch preserving width — none of it has a failure beat. (Feasibility adds the mechanism gap: the spine never says how a sibling canvas learns about <code>transitionend</code>.)</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add one — e.g. <code>⌘B</code> pressed while focus is in the graph search box (bold wins, nothing pins, Menu button still works), or <code>transitionend</code> never firing under reduced motion (canvas resizes on the instant width change instead).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The "What is running in the background?" closure row points to Flow 1 step 6, but no flow ever opens the activity popover</h3>
+              <span class="finding-location">EXPERIENCE.md:87, :278</span>
+            </header>
+            <div class="finding-note">Step 6 only glances at the rail dot. The popover is a new component with focus-move/return, an <code>[ASSUMPTION]</code>-tagged "View all" behaviour and its own mock, and no journey exercises it.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a step to Flow 1 (click status row → popover opens, focus on first card → <code>Esc</code> → focus returns to the row) or a short Flow 4.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Flow 3 step 4 introduces route-change focus management that appears nowhere in the primitives</h3>
+              <span class="finding-location">EXPERIENCE.md:296</span>
+            </header>
+            <div class="finding-note">"Focus moves to the Settings page heading" on navigation is not in Interaction Primitives, State Patterns or the Accessibility Floor, yet the state machine depends on it: if focus stayed on the rail item after <code>Enter</code>, the focus-triggered open would immediately re-expand the panel. Also reported by Accessibility (high) and Feasibility (high) — no route-change focus manager exists in <code>src/renderer/src</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Commit it as a rule under Interaction Primitives › Keyboard ("activating a nav item moves focus to the destination page's <code>h1</code>") and reference it from the <code>hover-expanded → rail</code> on-activate transition.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Flow 3 step 5 treats the "Sidebar expanded" announcement as happening while the i18n table marks it optional</h3>
+              <span class="finding-location">EXPERIENCE.md:124–125, :297</span>
+            </header>
+            <div class="finding-note"><code>sidebar.expanded</code> / <code>sidebar.collapsed</code> are "(optional)" in the key table. Accessibility (medium) adds that as wired they would chatter on every hover pass and mislabel an already-expanded panel.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Decide — make it required or drop it from the flow.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The command pill is in scope but only appears as a parenthetical alternate in Flow 1 step 2</h3>
+              <span class="finding-location">EXPERIENCE.md:274; memlog lines 20, 26</span>
+            </header>
+            <div class="finding-note">Dark mode, first-run hint and Windows/Linux have no flow either; those are defensibly states, the pill is a placement decision worth one real step.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Let Nadia use the pill in step 2 and keep the hover path as the alternate, or leave as is and accept.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2. Token completeness -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Token completeness</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: scripted extraction of the YAML frontmatter (32 colour, 13 typography, 6 rounded, 41 spacing, 19 component entries) and every <code>{path}</code> in both bodies. DESIGN.md: 330 references / 110 unique, all resolve (20 are group-level object references, which the spec's flattening resolver tolerates). EXPERIENCE.md: 16 unique, all resolve; the two "unresolved" hits (<code>{count}</code>, <code>{percent}</code>) are i18n interpolations, not tokens. Every colour has a hex; every surface/text/badge colour has a <code>-dark</code> partner; the mode-invariant set is declared as such. All 23 stated contrast ratios recompute and match. Frontmatter values were verified verbatim against <code>globals.css</code> / <code>components/sidebar/components.tsx</code>.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Typography tokens are rem against a stated 14px root but authored for 16px — section labels render at 8.75px</h3>
+              <span class="finding-location">DESIGN.md:394, :436, :600; frontmatter typography.*</span>
+            </header>
+            <div class="finding-note">Confirmed: <code>html { font-size: var(--font-size) }</code>, <code>--font-size: 14px</code>. Rendered: <code>nav-section</code> 0.625rem = <strong>8.75px</strong> (prose says "10px section labels"; mock <code>.sec</code> is 10.5px); <code>badge</code> 8.75px; <code>tooltip</code>, <code>status-row</code>, <code>toggle-label</code> 0.75rem = <strong>10.5px</strong> against the Don't "shrink any other shell text below 12px"; <code>nav-label</code> 0.875rem = 12.25px, not the 14px <code>text-sm</code> the live sidebar renders. Downstream code mirrors the tokens, so a story-dev ships 8.75px labels and violates the file's own floor. Also reported by Accessibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> State the shell typography in px (desktop-only shell, px is defensible) or recompute rem at the 14px root (10px = 0.714rem, 12px = 0.857rem, 14px = 1rem) and make :394, :436 and the :600 Don't row agree with the tokens.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Three load-bearing orange combinations have no stated ratio and fail</h3>
+              <span class="finding-location">DESIGN.md:561, :585; Colors table</span>
+            </header>
+            <div class="finding-note">Graph-rail stats numerals <code>{colors.accent-orange}</code> on <code>{colors.status-track}</code> = <strong>1.82:1</strong> light (text, fails 4.5:1; :585 commits this as spec "live styling, unchanged"); pressed pin <code>{colors.accent-orange}</code> glyph on <code>{colors.sidebar-bg}</code> = <strong>1.99:1</strong> (UI component, fails 3:1; the only non-colour cue is filled-vs-outline, unstated as such); wordmark "FLOW" on the light sidebar = 1.99:1 (logotype, exempt under 1.4.3 but should say so). Accessibility rates the pin and the numerals as separate highs.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add the three rows to the Colors table; use <code>{colors.nav-fg}</code> for the stats numerals or explicitly exempt them; state that the pin's pressed state is carried by <code>aria-pressed</code> + filled glyph + the "Unpin" name, not by colour.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Command pill boundary is sub-perceptual by design; the consequence is not stated</h3>
+              <span class="finding-location">DESIGN.md:418</span>
+            </header>
+            <div class="finding-note"><code>pill-bg</code> on <code>topbar-bg</code> 1.09:1 and <code>pill-border</code> 1.23:1 light (1.09 / 1.36 dark). The pill's affordance rests entirely on icon + placeholder + kbd chip.</div>
+            <div class="finding-fix"><strong>Fix:</strong> One sentence: "the boundary is not relied upon for 1.4.11; the control is identified by its content."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Several <code>components.*</code> values reference whole objects as values</h3>
+              <span class="finding-location">DESIGN.md:293, :370–374</span>
+            </header>
+            <div class="finding-note"><code>activity-popover.anchor: '{components.activity-status-row}'</code>, <code>graph-rail.rail/flyout/pinned/item/item-active: '{components.…}'</code>. A flattening resolver inlines the entire object into a single key.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Express these as prose ("inherits sidebar-rail") or an <code>inherits</code>/<code>note</code> field.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Prose-only geometry with no token</h3>
+              <span class="finding-location">DESIGN.md:503, :541, :549, :557, :565, :581; EXPERIENCE.md:266</span>
+            </header>
+            <div class="finding-note">Status/offline dot 8px (while <code>spacing.badge-dot</code> is 7px), dot ring 1.5px and offset 6px/7px, tooltip padding 4px 8px, top-bar cluster gaps 8px/4px/16px, brand-mark top margin 12px, Win/Linux Menu offset 16px. Exactly the numbers a mock-to-code pass drifts on.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Tokenise the dot size (one <code>status-dot: 8px</code> or reuse <code>badge-dot</code>) and the top-bar gaps; leave the rest.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. Component coverage -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Component coverage</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: 19 component names in DESIGN.md frontmatter <code>components</code>, 19 <code>###</code> headings in DESIGN.md › Components, 19 rows in EXPERIENCE.md › Component Patterns — identical names, identical spelling, every row carries real rules (states table or anatomy on the visual side; ARIA, triggers and timing on the behavioural side). Items referenced inside components (kbd chip, Network-stats tiles, rail divider, first-run hint tooltip, "existing activity cards", theme dropdown) are either sub-parts of a rowed component or explicitly inherited unchanged.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The top-bar Menu button has no row in either file, although it is the only pin trigger for mouse users on the rail</h3>
+              <span class="finding-location">DESIGN.md:565; EXPERIENCE.md:180</span>
+            </header>
+            <div class="finding-note">It carries three tooltip variants and drives Flow 3 step 1. DESIGN.md names it only as a zone of <code>topbar</code>; EXPERIENCE.md gives it an <code>aria-label</code> (<code>accessibility.toggleSidebar</code> = "Toggle sidebar") that differs from its visible tooltip ("Pin or unpin sidebar"), and no <code>aria-pressed</code> is stated although the pin control has one and the two are the same toggle. Also reported by Accessibility (medium): two controls, three names for one state.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add <code>topbar-menu-button</code> to both files: visual = <code>topbar-icon-button</code> + the pin's pressed treatment when pinned; behaviour = <code>aria-pressed</code> mirrors <code>pinned</code>, accessible name = tooltip text, no-op + <code>pinTooNarrow</code> below 1024px.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 4. State coverage -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>State coverage</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: walked sidebar (rail / hover-expanded / pinned), rail items and badges, status row, offline row, activity popover, top bar, command pill, view-mode toggle, graph rail, tooltip, first-run hint. Covered: cold load, empty activity, running, offline, 99+, narrow window, first run, graph mode, reduced motion, dark, focus-in/pointer-out, AI panel open, Not Found. Mocks confirm narrow, dark, keyboard and graph frames exist.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Graph-mode parity contradicts itself and is silent on the footer</h3>
+              <span class="finding-location">EXPERIENCE.md:35, :78, :185, :199, Flow 2 step 3; DESIGN.md:585</span>
+            </header>
+            <div class="finding-note">EXPERIENCE.md:78, :199 and Flow 2 step 3 say "Network item active / Network shows <code>aria-current</code>" in Graph mode, but :185 and DESIGN.md:585 define the graph rail as "Work relationships · Tag linked, then footer Settings" — no Network item (key-screen mock frame 4 confirms). Neither file says whether <code>activity-status-row</code>, <code>offline-row</code> or the Duplicates dot exist in Graph mode, yet the Inspiration section rejects overlay modes precisely because "losing the 64px rail loses the badges, the status dot and the offline dot" — Graph mode loses them silently, including the <code>role="status"</code> offline announcement. Also reported by Accessibility (medium) and Feasibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Decide one of: (a) graph rail = the classic groups plus a VIEW MODE group, Network carries <code>aria-current</code>; or (b) graph rail = view-mode group only, no item is <code>aria-current</code> (the top-bar toggle's checked segment carries Graph state), and the status row + offline row persist in the footer. Then update IA :78, State Patterns :199, Flow 2 step 3, DESIGN graph-rail.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Focus-triggered open is specified with both level and edge semantics</h3>
+              <span class="finding-location">EXPERIENCE.md:151, :155; mock frame 7</span>
+            </header>
+            <div class="finding-note">Level-triggered <code>:focus-within</code> and edge-triggered "keyboard focus enters any rail item" in the same row. With level semantics the <code>Esc → rail, focus stays on the item</code> transition is undone on the next frame, and whether <code>↓</code> after <code>Esc</code> reopens the panel is undefined. Also reported by Accessibility (high) and Feasibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Define as edge-triggered on focus entering the <code>&lt;nav&gt;</code> from outside; after <code>Esc</code>, arrow/Home/End moves inside the rail do not reopen until focus leaves and re-enters (or the user presses <code>→</code>/<code>Space</code> on the Menu button).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Hover-expand while a modal Dialog is open is unspecified</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine</span>
+            </header>
+            <div class="finding-note">The rail is still hoverable under a Radix scrim; the push would re-layout the page behind a focus-trapped dialog. Feasibility adds that <code>⌘B</code> under a modal or the <code>⌘K</code> palette is equally unstated.</div>
+            <div class="finding-fix"><strong>Fix:</strong> One State row: while an <code>aria-modal</code> dialog is open, hover intent is suppressed and <code>⌘B</code> is ignored (or state that it is allowed and why).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Window width crossing 1024px while <code>hover-expanded</code> (not pinned) is unspecified</h3>
+              <span class="finding-location">EXPERIENCE.md:159</span>
+            </header>
+            <div class="finding-note"><code>pinned → rail (forced)</code> is specified; the hover-expanded case is not.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add "hover-expanded is unaffected by the crossing; the pin control flips to no-op live."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Windows High Contrast (<code>forced-colors: active</code>) is not covered</h3>
+              <span class="finding-location">EXPERIENCE.md § State Patterns</span>
+            </header>
+            <div class="finding-note">The tinted row and the 2px bar are erased by the UA, leaving bold + <code>aria-current</code> only.</div>
+            <div class="finding-fix"><strong>Fix:</strong> One State row: active row gets a 1px <code>CanvasText</code> outline under forced colours; focus ring uses <code>Highlight</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Touch-only input (Windows touch laptops, no hover) is unaddressed</h3>
+              <span class="finding-location">EXPERIENCE.md § Responsive &amp; Platform</span>
+            </header>
+            <div class="finding-note">The Menu button and <code>⌘B</code>/Ctrl+B already cover it.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Say so in Responsive &amp; Platform.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">"The row returns to empty after the list has been seen or after 5s" — "seen" is undefined</h3>
+              <span class="finding-location">EXPERIENCE.md:194</span>
+            </header>
+            <div class="finding-note">Popover opened? Row hovered? Flyout open?</div>
+            <div class="finding-fix"><strong>Fix:</strong> Define as "after the popover has been opened since the last completion, or 5s".</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. Visual reference coverage -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Visual reference coverage</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: <code>mockups/</code> holds three files (<code>directions-left-navbar.html</code>, <code>key-screen-app-shell.html</code>, <code>extras-activity-popover-first-run-winlinux.html</code>), byte-identical to <code>.working/</code>; <code>imports/</code> is empty (memlog line 33 confirms no user imports); no <code>wireframes/</code>. Every file is linked inline at the relevant section with a statement of what it illustrates. "Spines win on conflict" is stated once per spine. No orphans.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">DESIGN.md never links the extras mock, although its activity-popover and topbar (Win/Linux) sections are what it illustrates</h3>
+              <span class="finding-location">DESIGN.md:553, :565</span>
+            </header>
+            <div class="finding-note">EXPERIENCE.md links it at :178, :198, :266; DESIGN.md does not.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add the link at those two sections.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Known deltas between the promoted mocks and the decided spines are only named for the directions mock</h3>
+              <span class="finding-location">DESIGN.md:464; mockups/key-screen-app-shell.html</span>
+            </header>
+            <div class="finding-note">The key-screen mock also disagrees: frame 3 says "Menu button and <code>⌘\</code> unpin" (decision is <code>⌘B</code>), frame 5 uses dark tokens <code>#0B1220</code> / <code>#8B95A5</code> (spine: <code>#060E18</code> / <code>#6BA3D6</code>), frame 7 says "4px blue focus ring" and <code>:focus-within</code> (spine: 2px, edge-triggered), and the resolved inline tags are still in the file. Accessibility (low) lists a longer divergence set across all three mocks: badge <code>#E5484D</code>, orange status dot/progress fill, grey offline dot, top-bar border, popover direction and naming, aside labels, <code>⌘,</code> on Settings.</div>
+            <div class="finding-fix"><strong>Fix:</strong> One sentence after the key-screen link listing these deltas, so a consumer who opens the mock first is not misled.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 6. Bloat & overspecification -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Bloat &amp; overspecification</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Both files are dense but almost every cell is a decision a consumer needs. DESIGN.md's editorial voice (Brand &amp; Style, Colors stories) is appropriate for its file. EXPERIENCE.md prose stays behavioural except in the flow climaxes, which match the reference examples' register. The Interaction Primitives "Reflow jitter" paragraph is implementation guidance, but it is the mitigation set for the push decision and earns its place.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Brand &amp; Style restates geometry in px that tokens already carry — and it is this restatement that has drifted</h3>
+              <span class="finding-location">DESIGN.md:394</span>
+            </header>
+            <div class="finding-note">"36px rows, 16px icons, 10px section labels, 2px gaps" — see Token completeness.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Replace with token references or delete.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">"Every route in <code>AppRoutes.tsx</code>" restates the router</h3>
+              <span class="finding-location">EXPERIENCE.md:55–78</span>
+            </header>
+            <div class="finding-note">The rows that decide active-item derivation (prefix matches, redirects, Not Found) are useful; the onboarding / oauth / dev rows are noise a story-dev will never read for the shell.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Collapse the "No nav — outside the shell" rows into one line.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The i18n tables carry French copy — implementation payload, but the only place the fr strings exist</h3>
+              <span class="finding-location">EXPERIENCE.md:114–135</span>
+            </header>
+            <div class="finding-note">A story-dev consumes it directly — keep, but then the Voice &amp; Tone "Do" column must match the key values exactly (see Inheritance discipline).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Keep; align Voice &amp; Tone with the key values.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 7. Inheritance discipline -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Inheritance discipline</h2>
+          <span class="verdict-pill verdict-adequate">adequate</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: all four <code>sources</code> paths exist. The <code>&lt;1100</code> sidebar table the spine cites is real (<code>ux-design-specification.md:2802–2803</code>). <code>globals.css</code> values match the frontmatter. <code>switchToGraph(currentRoute)</code> / <code>switchToClassic()</code>, <code>personalflow:sidebarCollapsed</code>, <code>isOnline</code>, <code>GraphLayout</code>, <code>--sidebar-item-height</code> and <code>.sidebar--spacious</code> exist. All 33 "existing i18n keys kept as-is" resolve in <code>en.json</code>; the keys listed as new are correctly absent. Nav labels match the key values verbatim. Component names are identical across all four places they appear. EXPERIENCE token references all resolve to DESIGN tokens by name.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Accessible-name and label drift against the key values the spine itself claims to keep as-is</h3>
+              <span class="finding-location">EXPERIENCE.md:122, :178, :180, :185; DESIGN.md:553, :585</span>
+            </header>
+            <div class="finding-note">Menu button name <code>accessibility.toggleSidebar</code> = "Toggle sidebar" vs its tooltip <code>sidebar.menuTooltip</code> = "Pin or unpin sidebar"; <code>activity.viewAll</code> = "View all activity" but the spine's link reads "View all"; <code>graphMode.sidebar.workRelationships</code> = "Work Relationships" / "Tag Linked" (title case) vs the spine's "Work relationships / Tag linked". A story-dev either ships two different names for one control or silently edits a key.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Use the key values verbatim, or add the renames to the "New keys needed" table.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">DESIGN.md frontmatter carries <code>status</code>, <code>created</code>, <code>updated</code>, <code>sources</code> beyond the design.md spec</h3>
+              <span class="finding-location">DESIGN.md:4–10</span>
+            </header>
+            <div class="finding-note">The spec enumerates <code>name, description, colors, typography, rounded, spacing, components</code>; the reference examples carry none of the extras. A tolerant parser ignores them; a strict one does not.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Keep <code>sources</code> in EXPERIENCE.md only, or accept the risk knowingly.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title"><code>docs/04-specification/design-system.md</code> is listed as a source but contributes nothing the spine uses</h3>
+              <span class="finding-location">DESIGN.md frontmatter sources</span>
+            </header>
+            <div class="finding-note">It prescribes system fonts and a 15px base; the spine correctly says <code>globals.css</code> wins on both.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Drop it from <code>sources</code> or note it as superseded for the shell.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">memlog line 16 records Menu/shortcut as "additional triggers" for the hover reveal; the spine makes both pin toggles</h3>
+              <span class="finding-location">.memlog.md:16, :27; EXPERIENCE.md:152</span>
+            </header>
+            <div class="finding-note">The later <code>⌘B</code> decision (memlog line 27) supports the spine, but the earlier line is not amended.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Append a memlog line stating Menu/<code>⌘B</code> toggle pin, not peek.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 8. Shape fit -->
+    <section class="dimension">
+      <details>
+        <summary>
+          <h2>Shape fit</h2>
+          <span class="verdict-pill verdict-strong">strong</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p>Checked: DESIGN.md body sections are in canonical order and all eight are present. EXPERIENCE.md has all eight required defaults plus both triggered sections (Inspiration &amp; Anti-patterns; Responsive &amp; Platform). Invented sections: "Sidebar state machine" (the heart of the contract — earns its place), "Closure table" (earns it), "Every route" (borderline), i18n tables (earn it for story-dev), "Open Questions".</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">"Open Questions — None" is an empty section</h3>
+              <span class="finding-location">EXPERIENCE.md:301–303</span>
+            </header>
+            <div class="finding-note">The resolution list it contains duplicates memlog line 33.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Delete the section, or keep the one-line "all resolved 2026-10-02" as a closing note under Foundation.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Inspiration &amp; Anti-patterns sits between Foundation and IA</h3>
+              <span class="finding-location">EXPERIENCE.md:28</span>
+            </header>
+            <div class="finding-note">The reference examples place it after Responsive &amp; Platform. Not order-locked, but consumers scanning for the IA table hit rationale first.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Move it after Responsive &amp; Platform.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- Extra reviewer: Accessibility -->
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Accessibility review</h2>
+          <span class="reviewer-source">review-accessibility.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Verdict: not yet implementable as an AA contract — fix the colour and live-region findings before handing over.</strong> The spines are unusually accessibility-literate (every icon control gets a name and a tooltip, <code>aria-current</code>/<code>aria-pressed</code> are specified, focus is pinned to the same DOM across the width change, reduced motion is handled explicitly, and every ratio DESIGN.md states is numerically correct). The problems are in what the spines <em>don't</em> compute and in two behavioural contradictions: in light mode the rail's active state has <strong>no</strong> indicator that clears 3:1 (tint 1.10:1, bar 1.99:1, icon-opacity only), the pressed pin and the graph-stats numerals fail outright, three type roles the spine calls "10px" render at 8.75–9.6px against the live 14px root, the status-row live region as written is either chatty (percent ticks) or silent (aria-label changes are not live), and the keyboard state machine contradicts itself on activation. The ⌘B text-field precedence rule is the right rule but is not written precisely enough to be testable or enforceable. One critical, 7 high, 13 medium, 11 low.</p>
+            <p>Method: every contrast ratio recomputed from the committed hex (sRGB relative luminance); rem sizes resolved against the live 14px root; spines cross-checked against the three mockups and against the live renderer (shortcut hooks, Tooltip/Popover primitives, Tiptap). Standard: WCAG 2.1 AA — consumer desktop Electron, macOS VoiceOver primary, keyboard-only, reduced motion, low vision.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">critical</span>
+              <h3 class="finding-title">In light mode the rail has no active-state indicator that meets SC 1.4.11 (3:1)</h3>
+              <span class="finding-location">DESIGN.md § Colors nav-active-bar + § nav-item-active; EXPERIENCE.md § Accessibility Floor</span>
+            </header>
+            <div class="finding-note">The spine admits the 2px orange bar is 1.99:1 on <code>sidebar-bg</code> and 1.81:1 on <code>nav-active-bg</code>, then relies on "tint, bold label and <code>aria-current</code>" — but the tint is <strong>1.10:1</strong> against the sidebar (<code>#F0E6DE</code> vs <code>#F0F2F6</code>), bold is "irrelevant" on the rail by the spine's own words, and <code>aria-current</code> is invisible. The only remaining cue is icon opacity 70%→100% (a lightness shift, not a shape or ≥3:1 indicator). The rail is the default state at 1024–1400px, light is the default theme, and "know where I am from the rail alone" is the stated climax of Flow 1.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Give light mode its own bar token: <code>nav-active-bar: '#C2410C'</code> (4.62:1 on the sidebar, 4.21:1 on the active row) and keep <code>#F2994A</code> for dark only (where it is 8.70:1); or keep orange and add a non-colour cue that survives the rail (e.g. a 1px <code>nav-fg</code> outline on the active 40px item). Either way, recompute and state the ratio for the <em>indicator</em>, not only for the text.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Pressed pin state is invisible to low-vision users — 1.99:1 on the light sidebar</h3>
+              <span class="finding-location">DESIGN.md § Colors accent-orange "pressed pin"; § sidebar-pin</span>
+            </header>
+            <div class="finding-note"><code>foreground-pressed: {colors.accent-orange}</code>. The filled-vs-outline glyph is a shape cue, but at 1.99:1 the filled glyph itself is not perceivable, so the pinned/unpinned difference is effectively colour-only (SC 1.4.11, 1.4.1). Also reported by the rubric (medium, bundled).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Pressed = filled glyph in <code>nav-fg</code> on a <code>nav-active-bg</code> tinted 26px square (12.69:1 / 11.57:1), orange reserved for dark; keep <code>aria-pressed</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Graph-rail stats tiles put accent-orange numerals on status-track: 1.82:1 in light</h3>
+              <span class="finding-location">DESIGN.md § graph-rail; frontmatter components.graph-rail.stats-numeral</span>
+            </header>
+            <div class="finding-note">Text fails 4.5:1 and even the 3:1 large-text floor. DESIGN.md labels it "live styling, unchanged" but still commits to it as <code>graph-rail.stats-numeral</code>. Also reported by the rubric (medium, bundled).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Numerals in <code>nav-fg</code> (recompute on <code>#E4E9EE</code>: 11.6:1); use orange only for a 2px tile accent. Dark may keep orange (7.13:1).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Three type roles render below the spine's own 10px floor</h3>
+              <span class="finding-location">DESIGN.md frontmatter typography.*; § Typography last paragraph; § Do's and Don'ts last row</span>
+            </header>
+            <div class="finding-note">Against the live 14px root: <code>nav-section</code> 0.625rem = <strong>8.75px</strong> (uppercase, 0.08em tracking), <code>badge</code> 0.625rem = <strong>8.75px</strong>, <code>tooltip-kbd</code> 0.6875rem = <strong>9.6px</strong>, <code>brand-wordmark-prefix</code> 0.68rem = <strong>9.5px</strong>. DESIGN.md says "10px section labels" and "No shell text is below 10px rendered" — both false by its own tokens. 8.75px tracked caps is the single most common low-vision complaint in dense tools, and the badge count is a primary signal. Also reported by the rubric (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Express these four roles in px (or 10px = <code>0.714rem</code>, 11px = <code>0.786rem</code>); raise <code>badge</code> to 11px since it carries a count.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Status-row live region is self-contradictory — announces every percent tick or nothing</h3>
+              <span class="finding-location">EXPERIENCE.md § Components activity-status-row; § Accessibility Floor bullet 5</span>
+            </header>
+            <div class="finding-note"><code>activity-status-row</code> is one <code>&lt;button aria-live="polite" aria-label=…&gt;</code> whose <em>visible content</em> includes the percent. Screen readers announce live regions from DOM text changes, not from <code>aria-label</code> changes — so as specified it either announces every percent tick (the visible "41%" mutates) or announces nothing (if the implementer updates only the label). Either outcome violates the spine's own "count transitions, never percent ticks".</div>
+            <div class="finding-fix"><strong>Fix:</strong> A separate, always-mounted <code>sr-only</code> <code>&lt;div role="status" aria-atomic="true"&gt;</code> whose text is only <code>activity.statusRunning</code> / <code>activity.statusEmpty</code>; percent lives in the button's visible text with the button itself <strong>not</strong> live; the button's name = <code>activity.statusAria</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">⌘B precedence rule is correct in intent but not precise enough to implement or test</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine row 4; § Keyboard ⌘B row</span>
+            </header>
+            <div class="finding-note">Gaps: (1) "inside an <code>&lt;input&gt;</code>" is over-broad — checkbox/radio/range/button-type inputs are not text editing, and <code>&lt;select&gt;</code>, <code>role="textbox"</code>/<code>combobox</code> (cmdk palette), and <code>readOnly</code> fields are not mentioned; (2) does not say whether the check is on <code>event.target</code> or <code>document.activeElement</code>, nor that the listener must be <strong>bubble-phase on <code>window</code></strong> and bail on <code>event.defaultPrevented</code> — Tiptap (StarterKit binds Mod-B to bold, present in <code>NoteEditor</code> and <code>AddNoteDialog</code>) handles keydown on its contenteditable root, so a capture-phase listener would steal bold; (3) modifier exclusivity is unstated — as written ⌘⇧B, ⌥⌘B and macOS Ctrl+B all qualify; (4) nothing forbids registering <code>CmdOrCtrl+B</code> as an Electron <code>Menu</code> accelerator, which fires in the main process before the renderer sees the event; (5) case: existing <code>useAiChatShortcut</code> deliberately matches both <code>'a'</code>/<code>'A'</code> for CapsLock. Also reported by Feasibility (medium).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Write it as a predicate: <em>intercept iff <code>(isMac ? metaKey : ctrlKey) &amp;&amp; !shiftKey &amp;&amp; !altKey &amp;&amp; key.toLowerCase()==='b' &amp;&amp; !defaultPrevented &amp;&amp; !isTextEntry(target)</code></em>, where <code>isTextEntry</code> = <code>isContentEditable || closest('[role=textbox],[role=combobox]') || (INPUT with textual type) || TEXTAREA || SELECT</code>; listener on <code>window</code>, bubble phase; <strong>no</strong> Electron menu accelerator (state it as a Banned item); <code>preventDefault()</code> only when intercepted.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Below 1024px the pin, Menu button and ⌘B are silent no-ops</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine row 5; § State Patterns "Narrow window"; § Components sidebar-pin</span>
+            </header>
+            <div class="finding-note">A keyboard or VoiceOver user presses ⌘B and gets nothing — no announcement, no visible change; the explanatory tooltip only exists for pointer hover or focus on controls they may not have reached. The first-run hint still says "Pin with ⌘B" at that width.</div>
+            <div class="finding-fix"><strong>Fix:</strong> On every no-op trigger, push <code>sidebar.pinTooNarrow</code> into the polite status region; keep the pin <code>aria-disabled</code> (focusable) as specified; at &lt;1024 swap the first-run hint to a width-free variant or suppress it.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Keyboard state machine contradicts itself on activation</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine rows 6–7; § Key Flows Flow 3 step 4</span>
+            </header>
+            <div class="finding-note">Row "hover-expanded → nav item activated (click/Enter) → rail" vs row "hover-expanded → rail only if … no element inside has focus" and "Focus inside (keyboard user) holds it open". After <code>Enter</code>, focus stays on the nav item unless the page moves it — Flow 3 step 4 assumes "focus moves to the Settings page heading", but no page does that today and the spine never lists route-change focus management as a requirement. So either the panel cannot collapse for keyboard users, or focus is yanked somewhere unspecified. Also reported by the rubric (medium) and Feasibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> State explicitly: activation collapses regardless of focus; focus remains on the item (now rail, tooltip shown) unless the destination page implements heading focus; add "pages move focus to their <code>&lt;h1&gt;</code> on route change" as a separate, page-level requirement with its own i18n-free rule.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Section group names disappear on the rail</h3>
+              <span class="finding-location">DESIGN.md § nav-section-label; EXPERIENCE.md § Components nav-section-label</span>
+            </header>
+            <div class="finding-note"><code>nav-section-label</code> is "replaced" by a divider on the rail and the <code>&lt;ul aria-labelledby&gt;</code> is specified only "in flyout/pinned", so a screen-reader user hears "list, 4 items" or "list, Views, 4 items" depending on a visual state they cannot perceive, and the name changes under them when the panel opens.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Keep the label element in the DOM at all times (<code>sr-only</code> on the rail), always reference it with <code>aria-labelledby</code>, and <code>aria-hidden</code> only the decorative divider.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Graph mode has no Network item yet the spine says "Network item active / carries aria-current"</h3>
+              <span class="finding-location">EXPERIENCE.md § Every route last row; § State Patterns "Graph mode"; § Accessibility Floor bullet 3; § Components graph-rail</span>
+            </header>
+            <div class="finding-note">The graph rail contains only two radios + Settings, so the <code>Main navigation</code> landmark in graph mode offers no path to Contacts/Companies/Duplicates for a screen-reader user who navigates by landmark. Also reported by the rubric (high) and Feasibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Either keep the VIEWS/SMART LISTS groups in the graph rail (true parity, Network shown <code>aria-current</code>) or drop the <code>aria-current</code> claim and name the graph landmark differently (<code>Graph controls</code>, as the mock does) so users know the main nav moved to the view-mode toggle.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Graph-rail radiogroup conflicts with the nav's roving-tabindex arrow model</h3>
+              <span class="finding-location">EXPERIENCE.md § Components graph-rail, nav-item; § Keyboard ↑/↓</span>
+            </header>
+            <div class="finding-note">In a radiogroup Up/Down <em>select</em> (selection follows focus); the spine says Up/Down "move between items across groups" to Settings, which is not a radio. An arrow press would both change the graph view mode and leave the group. Also reported by Feasibility (high, bundled).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Specify: arrows inside the radiogroup select within the group only; Tab moves to Settings; or model the two view modes as <code>aria-pressed</code> toggle buttons inside the normal roving sequence with Space/Enter to select.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Focus-triggered expansion pushes content on every Tab pass; no preference to turn auto-expand off</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine row 3; § Interaction Primitives</span>
+            </header>
+            <div class="finding-note">"Immediate — no delay for keyboard users" means a sighted keyboard user tabbing Menu → rail → content reflows the page twice per traversal, and magnifier users lose their viewport each time; the notis.ai inspiration is "fixed <strong>or</strong> auto-show", implying auto-show is optional.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a global preference <code>sidebar.expandOnHover</code> (default on; off = pin/Menu/⌘B only, tooltips carry labels) and apply a 150ms focus dwell so a Tab-through does not open the panel.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Edge hot-zone + no pointer-free dismissal</h3>
+              <span class="finding-location">EXPERIENCE.md § Sidebar state machine row 2; § Keyboard Esc</span>
+            </header>
+            <div class="finding-note">A 6px invisible strip at the window edge opens a 200px push whenever the pointer rests there — tremor, magnifier panning and window-drag all park the cursor at the edge. <code>Esc</code> collapses only "while focus is inside", so a pointer user cannot dismiss without moving the pointer (SC 1.4.13 "dismissible"; the "does not obscure or replace" exception is weak when a table loses 200px and truncates columns).</div>
+            <div class="finding-fix"><strong>Fix:</strong> <code>Esc</code> collapses <code>hover-expanded</code> wherever focus is (unless a dialog/popover owns it); gate the hot-zone behind the same <code>expandOnHover</code> preference.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Rail badge dot on an active row in dark mode: 2.89:1, and its ring vanishes at 1.39:1</h3>
+              <span class="finding-location">DESIGN.md § sidebar-rail dot-collapse rule; § Colors badge-bg row</span>
+            </header>
+            <div class="finding-note"><code>badge-bg-dark</code> <code>#DC2626</code> on <code>nav-active-bg-dark</code> <code>#352A22</code> = <strong>2.89:1</strong>, and its 1.5px ring (<code>sidebar-bg-dark</code> on the active tint) = <strong>1.39:1</strong>. This exact state is Flow 1 step 4 ("Duplicates active … the dot remains").</div>
+            <div class="finding-fix"><strong>Fix:</strong> Ring colour = the row's actual background (<code>nav-active-bg</code> when active); choose a dark-mode dot that clears 3:1 on both <code>#060E18</code> and <code>#352A22</code> (e.g. <code>#F87171</code>-class red — recompute and state both ratios).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">View-mode toggle's selected segment is colour-plus-a-1.18:1-thumb</h3>
+              <span class="finding-location">DESIGN.md § view-mode-toggle, § Colors toggle-track/thumb row</span>
+            </header>
+            <div class="finding-note">Both labels are <code>toggle-label</code> 500; on/off differ only by <code>nav-fg</code> vs <code>nav-fg-muted</code> (two blues) and a thumb at <strong>1.18:1</strong> on the track (SC 1.4.1, 1.4.11). The mock uses 600 weight for the on-segment; the spine does not.</div>
+            <div class="finding-fix"><strong>Fix:</strong> On-segment 600 weight (adopt the mock), thumb gets a 1px <code>pill-border</code> outline or a hairline <code>nav-fg</code>/20% stroke, <code>aria-checked</code> on segments.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">"Sidebar expanded / collapsed" announcements as specified will chatter and mislabel</h3>
+              <span class="finding-location">EXPERIENCE.md § New keys sidebar.expanded/collapsed; Flow 3 step 5</span>
+            </header>
+            <div class="finding-note">If wired to the state machine, a sighted VoiceOver user hovering the rail hears expanded/collapsed on every pass; Flow 3 step 5 announces "Sidebar expanded" on ⌘B when the panel was already hover-expanded. The rubric (low) flags the same keys as "(optional)" yet used by the flow.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Announce only pin/unpin, with keys <code>sidebar.pinned</code> / <code>sidebar.unpinned</code>; never announce hover/focus transitions.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Offline row role="status" is mounted when going offline — frequently not announced</h3>
+              <span class="finding-location">EXPERIENCE.md § Components offline-row; § Accessibility Floor bullet 6</span>
+            </header>
+            <div class="finding-note">A live region inserted with its content already present is frequently not announced by VoiceOver/NVDA (the region must exist before the change). The rail-mode dot's label is a tooltip on a non-focusable element, unreachable by keyboard.</div>
+            <div class="finding-fix"><strong>Fix:</strong> One always-mounted <code>sr-only</code> status region whose text flips between "" and <code>offline.rowAria</code>; the visual row/dot is <code>aria-hidden</code> and purely visual.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Pin control reachability is unstated</h3>
+              <span class="finding-location">EXPERIENCE.md § Components sidebar-pin "Hidden on the rail"; § Keyboard Tab</span>
+            </header>
+            <div class="finding-note">The pin lives in the header row <em>before</em> the nav in DOM but is hidden on the rail, so keyboard users can only reach it by Shift+Tab from the first nav item after focus has already expanded the panel — workable but undocumented, and if "hidden" is implemented as <code>display:none</code> the tab order mutates mid-traversal. Feasibility (medium) raises the same tab-order gap at the group edges.</div>
+            <div class="finding-fix"><strong>Fix:</strong> State that the pin is a tab stop, reachable with Shift+Tab from the first item and Tab from the Menu button once expanded; hide with <code>visibility:hidden</code> (not removal) so order is stable; ⌘B remains the primary keyboard path.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">First-run hint: pointer-only copy, auto-dismisses, anchor and storage key disagree with the mock</h3>
+              <span class="finding-location">EXPERIENCE.md § State Patterns "First run after upgrade"; mockups/extras… § Frame B</span>
+            </header>
+            <div class="finding-note">Content is pointer-only ("Hover the rail for labels"), auto-dismisses after 8s whether or not a screen-reader user has reached it, is anchored to "the rail's first item" in the spine but to Contacts (<code>aria-describedby</code>) in the mock, and the spine omits the mock's "Got it" button and <code>role="status"</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Copy "Hover or focus the rail for labels · Pin with ⌘B"; keep the mock's <code>Got it</code> button; do not auto-dismiss while the tip or its anchor has focus; announce once via the status region; align anchor and storage key (<code>personalflow:railHintSeen</code> vs mock <code>firstRunRailTipSeen</code>).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Flyout labels truncate with ellipsis and have no visual full-name affordance</h3>
+              <span class="finding-location">DESIGN.md § nav-item geometry; EXPERIENCE.md § Components nav-item</span>
+            </header>
+            <div class="finding-note">"Tooltip only on the rail", so a truncated label ("Revérification en attente"-class item names in a 200px flyout) has no visual full-name affordance; <code>aria-label</code> covers AT users only.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Allow the tooltip in flyout/pinned when <code>scrollWidth &gt; clientWidth</code>, or set a per-locale minimum flyout width.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Menu button keeps the name "Toggle sidebar" but now toggles the pin — two controls, three names for one state</h3>
+              <span class="finding-location">EXPERIENCE.md § Components topbar; § Existing i18n keys</span>
+            </header>
+            <div class="finding-note">Its tooltip says "Pin or unpin sidebar" and the pin's own name flips Pin/Unpin. Also reported by the rubric (medium, Component coverage and Inheritance discipline).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Give the Menu button <code>aria-pressed</code> and the same <code>sidebar.pin</code>/<code>sidebar.unpin</code> name as the pin (or <code>sidebar.menuTooltip</code> as its name); drop <code>toggleSidebar</code> from the shell.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Tooltip content equals the accessible name — VoiceOver reads it twice</h3>
+              <span class="finding-location">EXPERIENCE.md § Components tooltip "Content = accessible name"</span>
+            </header>
+            <div class="finding-note">Radix sets <code>aria-describedby</code> on the trigger while open, so VoiceOver reads "Duplicates, 3 pending, link, Duplicates · 3 pending".</div>
+            <div class="finding-fix"><strong>Fix:</strong> <code>aria-hidden</code> the tooltip content when it duplicates the name, or render the kbd-only part as the description.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Activity popover is named with an action, and "focus moves to the first card" targets a non-focusable element</h3>
+              <span class="finding-location">EXPERIENCE.md § Components activity-popover</span>
+            </header>
+            <div class="finding-note"><code>activity.openList</code> ("Open activity list") is an action, not a dialog name.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Name = <code>activity.title</code> ("Activity", as the mock does); focus the first focusable control (Cancel/Retry/View) else the dialog element with <code>tabindex=-1</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Brand prefix "Personal" is 9.5px at 50% opacity = 2.97:1 on the light sidebar</h3>
+              <span class="finding-location">DESIGN.md § brand-lockup</span>
+            </header>
+            <div class="finding-note">Logotype exemption applies (and it is <code>aria-hidden</code>), but it breaches the spine's own 10px floor.</div>
+            <div class="finding-fix"><strong>Fix:</strong> 10px minimum; keep decorative.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Roving-tabindex entry point is "the first item"; APG convention is the aria-current item</h3>
+              <span class="finding-location">EXPERIENCE.md § Keyboard Tab</span>
+            </header>
+            <div class="finding-note">Tab-in should land where the user is.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Enter on the <code>aria-current</code> item, else the first.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Rail tooltips never appear for pointer users — dead text</h3>
+              <span class="finding-location">DESIGN.md § sidebar-rail; EXPERIENCE.md § Interaction Primitives</span>
+            </header>
+            <div class="finding-note">Hover-intent opens the flyout at 150ms, tooltips open at 300ms and are suppressed once the flyout is open. Harmless, but "every rail item shows a tooltip on hover" is dead text. Feasibility (high) rates this harder because the Accessibility Floor makes the tooltips mandatory.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Say tooltips are the <em>keyboard/Esc</em> path and the &lt;1024 "too narrow" carrier; or open them at ≤120ms.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Progress track is 1.09:1 (light) / 1.22:1 (dark) on the sidebar — the bar's 100% extent is invisible</h3>
+              <span class="finding-location">DESIGN.md § Colors status-track</span>
+            </header>
+            <div class="finding-note">Fill vs track 4.23:1 is fine.</div>
+            <div class="finding-fix"><strong>Fix:</strong> 1px inset hairline in <code>pill-border</code>, or accept and rely on the percent text (state that).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Physical-direction tokens throughout bake LTR into the contract</h3>
+              <span class="finding-location">DESIGN.md § Layout, § Elevation, § nav-item-active</span>
+            </header>
+            <div class="finding-note"><code>radius-right</code>, <code>border-right</code>, bar "flush to the row's left edge", tooltip "to the right", <code>translateX −8px</code>, "pushes content right". Only en/fr ship today, so no RTL failure.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Specify logical properties (<code>inline-start/end</code>) once; also keep <code>sidebar.pinShortcutHint</code> out of i18n — the glyph is platform, not language.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Hit targets: pin 26px satisfies WCAG 2.2 SC 2.5.8 — the note cites the 44px AAA figure; mock sizes differ</h3>
+              <span class="finding-location">EXPERIENCE.md § Accessibility Floor last bullet; mockups</span>
+            </header>
+            <div class="finding-note">The mock draws the pin at 28px vs spine 26px, and the status row at 34px vs spine 28px.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Cite 2.5.8 and align the mock.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">nav-hover-bg is 1.06:1 (light) — hover feedback is effectively invisible to low-vision pointer users</h3>
+              <span class="finding-location">DESIGN.md § Colors nav-hover-bg</span>
+            </header>
+            <div class="finding-note">Not an AA failure (hover is not a required state) but worth knowing before user tests.</div>
+            <div class="finding-fix"><strong>Fix:</strong> None required; consider 12% tint.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">nav-fg-muted on tinted rows passes with under 0.2 of headroom</h3>
+              <span class="finding-location">DESIGN.md § Colors</span>
+            </header>
+            <div class="finding-note">4.60:1 on <code>nav-active-bg</code> (light), 4.78:1 on <code>nav-hover-bg</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Note it; never place muted text on tinted rows.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Mock/spine divergences on values the spines commit to</h3>
+              <span class="finding-location">mockups/key-screen-app-shell.html, extras-…html, directions-left-navbar.html</span>
+            </header>
+            <div class="finding-note">Badge <code>#E5484D</code> (3.91:1) in all three mocks vs <code>#D4183D</code>; muted <code>#6B7280</code>/<code>#8B95A5</code> vs <code>#2F6B9D</code>/<code>#6BA3D6</code>; dark surface <code>#0B1220</code> vs <code>#060E18</code>; status dot and progress fill <strong>orange</strong> in the mocks vs <code>status-progress</code> blue (the mock violates "never orange for status"); offline dot grey <code>#9CA3AF</code> vs amber; key-screen Menu tooltip still says <code>⌘\</code>; light top bar has a <code>border-bottom</code> the spine forbids; pill fill is sidebar-tone vs <code>content-bg</code>; popover opens <strong>upward</strong> in the mock vs "to the right"; popover dialog named "Background activity" vs <code>activity.openList</code>; aside <code>aria-label="Primary"</code>/"Graph controls" vs <code>Main navigation</code>; Settings tooltip shows <code>⌘,</code> which the shortcut audit never lists. Also reported by the rubric (low).</div>
+            <div class="finding-fix"><strong>Fix:</strong> One pass to re-token the mocks or add a visible "values superseded by DESIGN.md" banner per frame.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- Extra reviewer: Frontend feasibility -->
+    <section class="reviewer-section">
+      <details>
+        <summary>
+          <h2>Frontend feasibility review</h2>
+          <span class="reviewer-source">review-feasibility.md</span>
+        </summary>
+        <div class="dim-body">
+          <div class="dim-judgment">
+            <p><strong>Verdict: buildable, but not as written.</strong> The behaviour is coherent at the UX level. Three structural assumptions do not match the live code. (1) Classic and Graph are separate layout trees, chosen above the router, and each keeps its own sidebar state. The "no re-mount, not a pixel moved" parity needs a shared shell that the spines never ask for. (2) The activity popover assumes a Radix Popover the repo does not ship. (3) The hex-flattened colour tokens ignore the user-selectable palette system. The state machine has two internal contradictions: rail tooltips can never show on hover or focus, and <code>Esc</code> conflicts with focus-within. The spine also names no test-ids, while 14 e2e/unit files pin today's <code>sidebar-collapsed|expanded-*</code> and 64 hits pin <code>graph-sidebar-*</code>. Fix the criticals and highs in the spine before story-splitting. The mediums can become recorded constraints.</p>
+            <p>Reviewed against <code>src/renderer/src</code> @ UX_review worktree (2026-10-02). The review closes with a ten-step implementation sketch (new <code>layout/AppShell.tsx</code>, <code>stores/ui/navRailSlice.ts</code>, one-shot localStorage migration, <code>components/sidebar/{NavRail,NavItem,SidebarFooter,ActivityPopover}.tsx</code>, <code>hooks/ui/useNavRailState.ts</code> + <code>useNavShortcut.ts</code>, <code>@radix-ui/react-popover</code>, inverted Tooltip variant, CSS vars per palette, Sigma resize on <code>navTransitioning</code>, test-id aliases for one release, <code>_one</code>/<code>_other</code> i18n keys) — see review-feasibility.md § Implementation sketch.</p>
+          </div>
+        </div>
+        <div class="findings-list">
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-critical">critical</span>
+              <h3 class="finding-title">Graph parity cannot be built inside today's layout split — a shared AppShell above the view-mode branch is required</h3>
+              <span class="finding-location">EXPERIENCE § graph-rail, brand-mark; Flow 2 step 6; DESIGN § graph-rail → layout/AppRoutes.tsx:124-130, layout/AppLayout.tsx:81,193-287, graph-mode/GraphLayout.tsx:48,106-149</span>
+            </header>
+            <div class="finding-note">The spines say the brand mark is shared "so a mode switch does not re-mount it" and that the sidebar "did not move a pixel across the mode switch". They also say Classic and Graph "share the top bar and the sidebar shell". In code, <code>AppRoutes</code> returns <code>&lt;Suspense fallback={&lt;PageLoading/&gt;}&gt;&lt;GraphLayout/&gt;&lt;/Suspense&gt;</code> <em>above</em> <code>&lt;Routes&gt;</code>. That swaps the whole tree, TopBar and sidebar included. The first switch also flashes a full-page loader because GraphLayout is lazy. Each layout calls its own <code>useSidebar()</code>, which is local <code>useState</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add one sentence to EXPERIENCE › Foundation › Shell layers: "One <code>AppShell</code> component (top bar + sidebar shell + right panels) is mounted above the view-mode branch. Classic routes and <code>GraphModeCanvas</code> render as its content child. GraphLayout and AppLayout stop rendering their own TopBar/sidebar." If that refactor is out of scope, soften Flow 2 step 6 and the brand-mark row to "same width and state after the switch (re-mounted)".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The graph-rail IA contradicts itself; the radiogroup sits inside the Main navigation landmark; descriptions drop silently</h3>
+              <span class="finding-location">EXPERIENCE § IA › routes table last row; § graph-rail; § Accessibility Floor bullet 1 → components/sidebar/GraphSidebar.tsx:23-82,183-246</span>
+            </header>
+            <div class="finding-note">One place says "Graph mode: Network item active; graph rail replaces the classic rail". Flow 2 step 3 says "Network shows <code>aria-current</code>". But the graph-rail items are only Work relationships / Tag linked + Settings, so no Network item exists to be active. That rail also puts a view-settings <code>radiogroup</code> inside the <code>Main navigation</code> landmark, and its arrow-key semantics clash with the nav's roving ↑/↓. Today's expanded cards show <code>workRelationshipsDesc</code>/<code>tagLinkedDesc</code>, and the spine drops them silently. Also reported by the rubric (high) and Accessibility (medium ×2).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Pick one. Either (a) the graph rail = the classic nav items (Network active) + a separate "Graph view" group, a <code>radiogroup</code> outside the nav list and its own tab stop; or (b) the graph rail has no main nav, and the "Network active" lines are deleted. Also state where the descriptions go.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The spine names no test-ids, and the "same DOM" design breaks today's state-prefixed scheme</h3>
+              <span class="finding-location">EXPERIENCE § Component Patterns, § State Patterns › First run → tests/e2e/pages/SidebarPage.ts:11-71, BasePage.ts:20, fixtures/electron-app.fixture.ts:207,303, visual/component-screenshots.spec.ts:33-62, graph-mode-aware-layout.spec.ts:214, GraphSidebar.test.tsx</span>
+            </header>
+            <div class="finding-note">Today the ids are <code>sidebar-{collapsed|expanded}</code>, <code>sidebar-{collapsed|expanded}-content-nav-link-&lt;route&gt;</code> and <code>graph-sidebar-{collapsed|expanded}</code>, <code>graph-sidebar-viewmode-*</code>, <code>graph-sidebar-stat-*</code>. SidebarPage/BasePage pick the prefix with <code>isVisible()</code> and then click. Under hover-expand the prefix can flip between that check and the click. Two more problems: the default with no stored key changes from expanded to <code>rail</code> at the 1200px e2e window, and the fixture clears localStorage on every run, so the first-run hint (8s, anchored over the content's top-left) appears in every e2e session.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a "Test hooks" row to EXPERIENCE › Components. Root <code>data-testid="sidebar"</code> + <code>data-state="rail|hover-expanded|pinned"</code>. State-independent <code>sidebar-nav-link-&lt;route&gt;</code>, <code>sidebar-pin</code>, <code>sidebar-activity-status</code>, <code>topbar-command-pill</code>. Keep <code>sidebar-toggle-btn</code> and <code>view-mode-toggle</code>/<code>view-mode-classic|graph</code>. Keep <code>sidebar-collapsed</code>/<code>sidebar-expanded</code> as aliases for one release. Also add: "the first-run hint is suppressed when <code>personalflow:railHintSeen</code> is set; the e2e fixture seeds it".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">"Radix Popover" is not available — ui/Popover.tsx is a hand-rolled portal</h3>
+              <span class="finding-location">EXPERIENCE § activity-popover; DESIGN § activity-popover → ui/Popover.tsx:54-104,119-157, package.json:280-293</span>
+            </header>
+            <div class="finding-note"><code>@radix-ui/react-popover</code> is not in <code>package.json</code>. <code>ui/Popover.tsx</code> has no <code>role="dialog"</code>, moves no focus in and returns none, places content only below or above (no <code>side="right"</code>), uses a <code>div role="button"</code> trigger, and its trigger only opens (it cannot toggle closed).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Record the constraint "add <code>@radix-ui/react-popover</code> (MIT) as a new shadcn <code>ui/shadcn/popover.tsx</code>; do not reuse <code>ui/Popover</code>". Alternatively, respecify the popover as a Radix <code>Dialog</code> with <code>modal={false}</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Rail tooltips almost never get a chance to appear, yet the Accessibility Floor makes them mandatory; Esc conflicts with focus-within; no route-change focus manager exists</h3>
+              <span class="finding-location">EXPERIENCE § Sidebar state machine rows 3, 6, 7; § tooltip; § Accessibility Floor bullet 2; § Flow 3 step 4 → components/sidebar/NavComponents.tsx:60-124; no useRouteFocus anywhere in src/renderer/src</span>
+            </header>
+            <div class="finding-note">Pointer hover opens the flyout at 150ms, which is before the 300ms tooltip delay, and tooltips are suppressed while the flyout is open. Focus expands immediately, which also suppresses them. Separately, <code>Esc</code> collapses "with focus staying on the item", but focus is still inside the rail, so the focus-within rule re-expands it on the next ↑/↓. Keyboard "collapse after Enter" in Flow 3 relies on "focus moves to the Settings page heading", and no route-change focus manager exists. While focus stays on the link, focus-within keeps the panel open. Also reported by the rubric (medium ×2) and Accessibility (high + low).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a <code>suppressedUntilLeave</code> latch to the state table, set by <code>Esc</code> and by nav activation and cleared by pointer leave or focus leaving the rail. Rewrite the tooltip rule as "rail tooltips are only reachable while the latch is set or below …". Alternatively, drop the hover/focus tooltip requirement for rail items. Either add "on route change, focus moves to the page <code>&lt;h1&gt;</code> (<code>tabIndex=-1</code>)" as a shell requirement with an owner, or remove that clause from Flow 3.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">In Graph mode, every hover peek resizes and reframes the Sigma canvas, and the spine only covers jitter</h3>
+              <span class="finding-location">EXPERIENCE § Interaction Primitives › Push transition (4); Flow 2 step 4 → components/RelationshipGraph/SigmaGraphCanvas.tsx:436-532, hooks/useContainerWidthReady.ts, drawCommunityHalos.ts:218-224</span>
+            </header>
+            <div class="finding-note">Push changes the canvas container width on every rail hover. Sigma v3 refreshes only on <code>window</code> resize, so between the start of the transition and the requested <code>transitionend</code> refresh the canvas is stale or clipped. A resize at constant camera state then shifts the graph's centre by 100px on every peek. The spine also never says how a sibling canvas learns about <code>transitionend</code>, or which element carries <code>data-sidebar-transitioning</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Specify the mechanism. A shell store flag <code>sidebarTransitioning</code> (or <code>data-sidebar-transitioning</code> on the shell root) is set on <code>transitionstart</code> and cleared on <code>transitionend</code>. The canvas calls <code>renderer.resize(); renderer.refresh()</code> once on clear and preserves the camera's <em>graph-space</em> centre (no <code>resetView</code>). Also state whether a graph-mode hover peek is acceptable at all, or whether Graph mode should overlay. The latter is a decision reversal the user must make.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">Hard-coded hex tokens bypass the palette system</h3>
+              <span class="finding-location">DESIGN § Colors intro, Do's → styles/globals.css:54-61,228-235,292-502, components/settings/components/PalettePicker.tsx, components/Toolbar/ViewModeToggle.tsx:30,35</span>
+            </header>
+            <div class="finding-note">Settings ships a <code>PalettePicker</code> (default/navy/ocean/slate × light/dark) that overrides <code>--sidebar</code>, <code>--sidebar-accent</code> (a <code>color-mix</code> of each palette's orange) and <code>--action-primary</code>. Hexes pre-flattened for the default palette (<code>nav-hover-bg #F0EBE8</code>, <code>nav-active-bg #F0E6DE</code>, <code>toggle-*</code>, <code>pill-*</code>, <code>tooltip-*</code>) would freeze the shell to one palette. <code>ViewModeToggle</code> already does this (<code>dark:bg-[#17304A]</code>).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add to DESIGN › Colors: "Hex values are the default-palette resolution used to verify contrast. Implementation defines CSS vars (<code>--nav-hover-bg: var(--sidebar-accent)</code>, <code>--nav-active-bg: color-mix(in oklab, var(--action-primary) 14%, var(--sidebar))</code>, …) in <code>:root</code>, <code>.dark</code> and every <code>[data-palette]</code> block. No arbitrary hex Tailwind classes." Contrast must then also be checked for the other three palettes.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-high">high</span>
+              <h3 class="finding-title">The activity status row loses failed and completed work — a failed import has no entry point</h3>
+              <span class="finding-location">EXPERIENCE § activity-status-row, § State Patterns › Empty/Running activity → components/activity/ActivitySection.tsx:39-77, hooks/activity/useActivityCenter.ts:24-42</span>
+            </header>
+            <div class="finding-note">Today <code>ActivitySection</code> renders whenever <code>activities.length &gt; 0</code>, failed and completed included, and offers Retry/Dismiss/View. Under the spine, "Empty" means no <em>running</em> work and turns into non-interactive text that is hidden on the rail.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add a "failed" state, for example a red/amber dot plus "1 failed", interactive and opening the popover. Define "running" as <code>status==='running'</code> (pending items at 0% drag the mean down) and the percent as the mean of <code>progressPercent</code> over running items.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The spine never says where the sidebar state lives</h3>
+              <span class="finding-location">EXPERIENCE § Sidebar state machine › Persistence → hooks/app/useSidebar.ts:18-67, stores/ui/sidebarSlice.ts:1-56, stores/uiStore.ts:57</span>
+            </header>
+            <div class="finding-note">Today <code>useSidebar</code> is local per layout. <code>uiStore</code> already owns a slice called <code>sidebarSlice</code>/<code>selectSidebars</code>, but that slice holds the <em>right-hand</em> panels. The Menu button, ⌘B, the hot-zone, the popover hold and the graph canvas all need one shared source.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Record "state lives in a new <code>uiStore</code> slice <code>navRailSlice</code> (<code>navMode</code>, <code>navPreference</code>, <code>navTransitioning</code>). Do not extend <code>sidebarSlice</code>, which holds the right-hand panels."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The migration rule is ambiguous against today's data</h3>
+              <span class="finding-location">EXPERIENCE § Persistence; § First run; § Responsive → hooks/app/useSidebar.ts:8-16,44-58</span>
+            </header>
+            <div class="finding-note">(a) Today, a missing key means <em>expanded</em> for everyone who never toggled. "Absent → width default" therefore silently moves most existing users at 1024–1400px to <code>rail</code>. (b) <code>useSidebar</code>'s resize handler <em>writes</em> <code>"true"</code> whenever the window drops below 768px, so a stored <code>"true"</code> is not proof of intent. (c) The hint is skipped "when a pinned preference was migrated", but the spine is silent on an absent key with a width &gt; 1400. (d) "Window width" should say <code>window.innerWidth</code>, read on mount.</div>
+            <div class="finding-fix"><strong>Fix:</strong> State explicitly: "absent → <code>pinned</code> if <code>innerWidth &gt; 1400</code>, else <code>rail</code>", or "absent → <code>pinned</code> (preserve today's default)". Also add: "the hint shows whenever the resolved mode is <code>rail</code>". Delete the &lt;768 auto-collapse writer in the same change.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The push conflicts with the existing content margin rules</h3>
+              <span class="finding-location">EXPERIENCE § Push transition (1)(2), § State Patterns › AI chat panel open → styles/layout.css:11-23,203-221, layout/AppLayout.tsx:150-200</span>
+            </header>
+            <div class="finding-note"><code>.main-content-wrapper</code> transitions <code>margin-right</code> (0.3s), which the spine forbids ("never <code>margin</code> on the content"). On <code>/contacts/:id</code> with the enhancement panel open it reserves 450px, while the panel itself is 350px at ≤1400px (a pre-existing 100px gap). At 1280px pinned, the contact detail column comes out at about 516px; at a 1024px hover peek it is about 392px.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Record the constraint: "Replace the enhancement-panel <code>margin-right</code> with an in-flow flex column like the AI panel, or at least align 450/350 and drop its transition". Give contact detail a stated min content width.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Geometry contradicts the "same DOM, icons never move" rule</h3>
+              <span class="finding-location">DESIGN § spacing.rail-item / rail-icon-size / nav-item-height, § brand-lockup, Do's row 4 → components/sidebar/NavComponents.tsx:68,134, components.tsx:168-220, mock key-screen-app-shell.html:71-80</span>
+            </header>
+            <div class="finding-note">The spine has rail items as 40px squares with 18px icons and flyout rows as 36px with 16px icons. It shows a 34px brand mark on the rail plus a 22px lockup mark in the flyout header, while saying "the 22px mark is hidden on the rail". If the DOM is shared, icons must change size and vertical rhythm on open, which the Do's ban. The key-screen mock resolves this by using 36px rows everywhere and a single 34px mark.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Set one row geometry for both states (36px tall, a 40px-wide hit area on the rail, 16px icon), and declare that the flyout header keeps the 34px rail mark and adds only the wordmark.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">⌘B precedence and Escape ownership are under-specified; the "no Electron menu accelerators" claim is inaccurate</h3>
+              <span class="finding-location">EXPERIENCE § state machine row 4, § Keyboard ⌘B/Esc → graph-mode/hooks/useGraphModeKeyboard.ts:14-21,50-64, hooks/ui/useCommandPalette.ts:94-103, src/electron/windowManager.ts:146-156</span>
+            </header>
+            <div class="finding-note">"<code>&lt;input&gt;</code>" covers checkboxes and radios; the rule should be "text-entry inputs, <code>&lt;select&gt;</code>, <code>[contenteditable]</code>, <code>role=textbox</code>/<code>combobox</code>". The spine never says whether ⌘B works while a modal Dialog or the ⌘K palette is open. It does not choose between <code>event.key==='b'</code> and <code>event.code==='KeyB'</code>, or say whether to ignore Shift/Alt. In Graph mode, <code>useGraphModeKeyboard</code> takes <code>Escape</code> on <code>window</code> with <code>preventDefault</code> and closes graph overlays, so <code>Esc</code> inside the rail would do both. No <code>setApplicationMenu</code> call exists, so Electron's default menu is live (no ⌘B clash, but the claim is wrong, and Win/Linux shows that menu bar). Also reported by Accessibility (high).</div>
+            <div class="finding-fix"><strong>Fix:</strong> Define <code>isTextEntryTarget()</code> once in <code>hooks/ui/</code> (the graph hook's <code>isEditableTarget</code> can be reused). Write "⌘B ignored while any <code>[role=dialog][aria-modal=true]</code> is open; match on <code>event.code==='KeyB'</code> with exactly one of meta/ctrl and no shift/alt". Make the sidebar <code>Esc</code> handler <code>stopPropagation</code> when focus is inside the nav.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The Windows/Linux top-bar spec does not match the window</h3>
+              <span class="finding-location">EXPERIENCE § Responsive &amp; Platform › Windows/Linux; mock extras-…-winlinux.html → src/electron/windowManager.ts:146-156, layout/AppLayout.tsx:247</span>
+            </header>
+            <div class="finding-note">On Win/Linux the window uses the native frame (no <code>titleBarStyle</code>, no <code>titleBarOverlay</code>), so native controls and the default menu bar sit <em>above</em> the 52px top bar, not inside it as the extras mock draws. A drag region inside the client area is redundant there.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Either restate the current reality ("native frame; Menu button at 16px; no drag region needed") or add an explicit main-process requirement (<code>titleBarStyle:'hidden'</code> + <code>titleBarOverlay</code>, <code>Menu.setApplicationMenu(null)</code> on Win/Linux), which is out of the renderer scope. Detect the platform via <code>window.electron.platform</code>, not <code>navigator.platform</code>.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">Roving tabindex and tab order are undefined at the group edges</h3>
+              <span class="finding-location">EXPERIENCE § Keyboard rows Tab/↑↓/Home/End; Flow 3 steps 1–3 → components/sidebar/Expanded.tsx:54-122</span>
+            </header>
+            <div class="finding-note">The spine has one tab stop for the whole nav, with ↑/↓ across groups and End → Settings. But the status-row button sits between Bookmarks and Settings in the DOM, and the pin button sits in the header <em>before</em> Dashboard yet is hidden on the rail. It is unclear whether Tab from the Menu button lands on the pin or on Dashboard, and whether Tab into the nav goes to the first item or to the <code>aria-current</code> item. Also reported by Accessibility (medium + low).</div>
+            <div class="finding-fix"><strong>Fix:</strong> List the tab stops in order: Menu → nav (roving; entry = <code>aria-current</code> item or else the first) → status row → offline (non-focusable) → pin (last, only when expanded). Settings belongs to the roving set.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-medium">medium</span>
+              <h3 class="finding-title">The i18n plural keys use a dead format</h3>
+              <span class="finding-location">EXPERIENCE § Voice › New keys / Existing keys → i18n/locales/en.json navigation.badge, package.json i18next ^26.3.1</span>
+            </header>
+            <div class="finding-note">i18next is v26 with no <code>compatibilityJSON:'v3'</code>, so plurals resolve as <code>_one</code>/<code>_other</code>, which 39 keys already use. The proposed <code>activity.statusRunning_plural</code> and <code>navigation.badge.pendingRecheck_plural</code> will never be selected. The "kept as-is" <code>navigation.badge.pendingDuplicates_plural</code> is already dead in both en and fr.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Rename to <code>_one</code>/<code>_other</code> and migrate <code>pendingDuplicates</code> in the same change. <code>tests/unit/architecture/locale-parity.test.ts</code> requires the fr entries too.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Shortcut glyphs are baked into translation values</h3>
+              <span class="finding-location">EXPERIENCE § New keys</span>
+            </header>
+            <div class="finding-note"><code>sidebar.pinShortcutHint</code> = "⌘B" and <code>sidebar.firstRunHint</code> "…Pin with ⌘B", both "platform-swapped".</div>
+            <div class="finding-fix"><strong>Fix:</strong> Use <code>{{shortcut}}</code> interpolation fed by one <code>formatShortcut('B')</code> helper (also reused by the pill's kbd chip, <code>layout/AppLayout.tsx:247-253</code>), and drop <code>pinShortcutHint</code> as a key.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The accessible name "Duplicates, 3 pending" would be built by concatenating translated fragments; "this device" vs "this Mac"</h3>
+              <span class="finding-location">EXPERIENCE § nav-badge, § Voice</span>
+            </header>
+            <div class="finding-note"><code>offline.rowAria</code> says "this device" while the Voice table says "on this Mac".</div>
+            <div class="finding-fix"><strong>Fix:</strong> Add <code>navigation.itemWithCount</code> = "{{label}}, {{count}} pending" (<code>_one</code>/<code>_other</code>); pick one wording.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Active-item derivation by "prefix match" is a trap</h3>
+              <span class="finding-location">components/sidebar/NavComponents.tsx:67,133, components.tsx:90-98</span>
+            </header>
+            <div class="finding-note">Dashboard is active for <code>/</code>, and <code>'/'.startsWith</code>-style matching would light up every route. Giving Network <code>path:'/network'</code> would also highlight it on the <code>/network</code> page, which the spine says is not a nav target. Test-ids are derived from <code>item.path</code>.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "Segment-aware match (<code>path === p || path.startsWith(p + '/')</code>); Dashboard matches <code>/</code> exactly; Network matches only <code>viewMode==='graph'</code> and gets id <code>network</code>."</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The tooltip variant needs code changes the spine does not mention</h3>
+              <span class="finding-location">ui/Tooltip.tsx:13-27, NavComponents.tsx:23-50,149-170</span>
+            </header>
+            <div class="finding-note">Today <code>TooltipContent</code> uses <code>zoom-in-95</code> plus slide animations on a surface background, which the spine bans on the rail. Radix Tooltip has no <code>disabled</code>, so suppression means controlling <code>open</code>. <code>NavBadge</code> creates its own <code>TooltipProvider</code> per badge.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Name a <code>variant="inverted"</code> prop on <code>ui/Tooltip.tsx</code> (no zoom/slide, 120ms fade), hoist one provider (<code>delayDuration=300</code>) to the shell, and remove the per-badge providers and badge tooltips (the count moves into the item name).</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">ViewModeToggle has no roving tabindex or ←/→ handling; AI button lacks aria-pressed; Menu and theme buttons lack tooltips</h3>
+              <span class="finding-location">components/Toolbar/ViewModeToggle.tsx:44-77, TopBar.tsx:143-152,174-221</span>
+            </header>
+            <div class="finding-note"><code>role="radio"</code> buttons with none of the semantics the spine assumes exist. Small but real deltas.</div>
+            <div class="finding-fix"><strong>Fix:</strong> List them as work, not "existing".</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Command pill: trigger test-id is unpinned; palette open state is local per layout</h3>
+              <span class="finding-location">hooks/ui/useCommandPalette.ts:57</span>
+            </header>
+            <div class="finding-note"><code>content-command-palette-trigger</code> is pinned by no test (safe to rename). Palette open state is local <code>useState</code> per layout.</div>
+            <div class="finding-fix"><strong>Fix:</strong> TopBar needs an <code>onOpenCommandPalette</code> prop, or the state moves to the shell store along with the AI panel's.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Size gate: NavComponents.tsx is already 386 lines, ~160 of them the dead UserDropdownMenu family</h3>
+              <span class="finding-location">components/sidebar/NavComponents.tsx</span>
+            </header>
+            <div class="finding-note">Adding roving keys, tooltips, badges and the active bar there would breach the 500-line file limit.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Plan files <code>sidebar/Shell.tsx</code>, <code>NavRail.tsx</code>, <code>NavItem.tsx</code>, <code>SidebarFooter.tsx</code>, <code>ActivityPopover.tsx</code>, <code>hooks/ui/useNavRailState.ts</code>, <code>useNavShortcut.ts</code>; delete the dead user-menu components.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">Overflow: the rail must clip labels during the width transition, yet "overflow must not clip the ring"</h3>
+              <span class="finding-location">EXPERIENCE § Interaction Primitives; DESIGN § Layout</span>
+            </header>
+            <div class="finding-note">The rail clips labels during the 64→200/264 width transition (it needs <code>overflow-x: clip</code>).</div>
+            <div class="finding-fix"><strong>Fix:</strong> State that clipping is fine because rows sit inside the 12px rail padding, which holds the 4px ring; dots and rings must stay inside that padding.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">styles/tailwind.css is never imported but still declares a conflicting --color-sidebar</h3>
+              <span class="finding-location">styles/tailwind.css; DESIGN › sources</span>
+            </header>
+            <div class="finding-note"><code>--color-sidebar: #F4F6F8</code> there vs the live <code>globals.css</code> value.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Note in DESIGN › sources that <code>globals.css</code> <code>@theme inline</code> is the only live mapping, so nobody "fixes" the wrong file.</div>
+          </article>
+          <article class="finding">
+            <header>
+              <span class="badge badge-sev-low">low</span>
+              <h3 class="finding-title">The mock expands on Menu hover and the spine does not; "rests 150ms" lacks a movement tolerance; the hot-zone sits on the outer margin</h3>
+              <span class="finding-location">mock key-screen-app-shell.html (.top:has(.menu:hover)+.body .sb); EXPERIENCE § Sidebar state machine row 2</span>
+            </header>
+            <div class="finding-note">The left-edge hot-zone is actually the outer <code>m-1.5</code> margin outside the rounded container.</div>
+            <div class="finding-fix"><strong>Fix:</strong> Say "pointer stays inside the rail/hot-zone for 150ms (no velocity heuristic); Menu hover does nothing", and place the hot-zone on the AppShell root's left 6px.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <div class="mechanical">
+      <h3>Mechanical notes</h3>
+      <ul>
+        <li>Token references: 110/110 unique DESIGN.md references resolve; 16/16 EXPERIENCE.md references resolve. <code>{{count}}</code> / <code>{{percent}}</code> (EXPERIENCE.md:126–130) are i18n interpolations and will be caught by a naive <code>{path}</code> extractor — not defects.</li>
+        <li>Group-level references (<code>{typography.nav-label}</code>, <code>{components.sidebar-rail}</code> etc., 20 distinct) are object references, legal under the spec's flattening model, but note Token completeness on <code>anchor</code> / <code>graph-rail.*</code> values.</li>
+        <li>Contrast: all 23 stated ratios recompute within 0.06 (offline light 6.84 vs "≈6.9"). Unstated failing pairs: accent-orange on status-track 1.82 (light), accent-orange glyph/wordmark on sidebar 1.99 (light), focus-ring on nav-active-bg 3.08 (passes, barely). Accessibility adds: nav-active-bg tint on sidebar 1.10, badge dot on dark active row 2.89 (ring 1.39), toggle thumb 1.18, brand prefix 2.97, nav-hover-bg 1.06, nav-fg-muted on tinted rows 4.60/4.78.</li>
+        <li>Typography: all 13 roles are rem; at the verified 14px root they render 8.75 / 9.5 / 9.6 / 10.5 / 12.25 / 13.3px. Prose cites 10 / 12 / 14px.</li>
+        <li>Name consistency: <code>nav-item-active</code> is used as both a component and a state of <code>nav-item</code> — consistent across files, acceptable.</li>
+        <li>Frontmatter: DESIGN.md adds <code>status/created/updated/sources</code> beyond the design.md spec; EXPERIENCE.md frontmatter matches the reference examples plus <code>description/created</code>.</li>
+        <li>Cross-refs: <code>DESIGN.md › Colors</code>, <code>› Components</code>, <code>› nav-badge</code>, <code>EXPERIENCE.md › Component Patterns</code>, <code>› Responsive &amp; Platform</code> all point at headings that exist. <code>[ASSUMPTION]</code> tags: 12 in DESIGN.md, 8 in EXPERIENCE.md, all on genuinely undecided details. <code>[NOTE FOR UX]</code>: 2.</li>
+        <li>Code claims verified: <code>--sidebar #F0F2F6</code>, dark <code>--sidebar: var(--background)</code> = <code>#060E18</code>, <code>--sidebar-border #E4E9EE / #092C4C</code>, <code>--destructive #d4183d / #dc2626</code>, <code>--ring #3F88C5</code>, <code>--font-size 14px</code>, <code>html { font-size: var(--font-size) }</code>, Rethink Sans body, <code>SIDEBAR_SHADOW_LIGHT/DARK</code> verbatim, <code>--sidebar-item-height 2.25rem</code>, <code>.sidebar--spacious</code>, <code>personalflow:sidebarCollapsed</code>, <code>switchToGraph(currentRoute)</code>, <code>switchToClassic()</code>, <code>isOnline</code>, <code>GraphLayout</code>, <code>ux-design-specification.md:2802</code> <code>&lt;1100px</code> row, 26 routes in <code>AppRoutes.tsx</code> matching the spine's route table.</li>
+        <li>Feasibility cross-checks: <code>@radix-ui/react-popover</code> absent from <code>package.json</code>; <code>ui/Popover.tsx</code> is a hand-rolled portal; no <code>setApplicationMenu</code> call (Electron default menu live); no route-change focus manager in <code>src/renderer/src</code>; i18next ^26.3.1 without <code>compatibilityJSON:'v3'</code>; 14 e2e/unit files pin <code>sidebar-collapsed|expanded-*</code>, 64 hits pin <code>graph-sidebar-*</code>; <code>NavComponents.tsx</code> 386 lines.</li>
+        <li>Mocks: <code>mockups/*</code> byte-identical to <code>.working/*</code>; <code>imports/</code> empty; no <code>wireframes/</code>. Key-screen mock still carries <code>⌘\</code>, 4px focus ring, <code>:focus-within</code>, <code>#0B1220</code>/<code>#8B95A5</code> dark values and the two resolved inline tags.</li>
+        <li>No Mermaid in either spine.</li>
+        <li>Severity totals after cross-reviewer de-duplication: 2 critical, 15 high, 21 medium, 36 low (74 findings; 87 raw across the three reviews). Per reviewer: rubric 0/3/7/19, accessibility 1/7/13/11, feasibility 1/7/8/10.</li>
+      </ul>
+    </div>
+
+    <footer class="report-footer">
+      <div class="meta">
+        <span>DESIGN.md: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/DESIGN.md</span>
+        <span>EXPERIENCE.md: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/EXPERIENCE.md</span>
+        <span>Mockups: mockups/directions-left-navbar.html · mockups/key-screen-app-shell.html · mockups/extras-activity-popover-first-run-winlinux.html</span>
+        <span>Rubric: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/review-rubric.md</span>
+        <span>Accessibility: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/review-accessibility.md</span>
+        <span>Feasibility: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/review-feasibility.md</span>
+        <span>Generated: 2026-10-02T22:40+02:00</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

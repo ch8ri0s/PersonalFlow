@@ -115,7 +115,7 @@ struct AppGroupTests {
         #expect(FileManager.default.fileExists(atPath: configuration.containerPath))
         #expect(configuration.socketPath.hasSuffix("/personalflow.sock"))
         #expect(
-            configuration.electronSocketPath.hasSuffix("/personalflow-electron.sock"),
+            configuration.electronSocketPath.hasSuffix("/\(AppGroupResolver.electronSocketName)"),
             "broker and Electron must not share one socket path"
         )
         #expect(configuration.socketPath != configuration.electronSocketPath)

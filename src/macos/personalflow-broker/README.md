@@ -85,7 +85,7 @@ personalflowbroker \
 ### Sockets (both in App Group container)
 
 - **`personalflow.sock`** — broker listens; extensions connect and send intents
-- **`personalflow-electron.sock`** — Electron listens; broker connects and forwards intents
+- **`.sock`** — Electron listens; broker connects and forwards intents (name kept minimal to fit the 104-byte `sun_path` limit)
 
 ### Request Flow
 
@@ -95,7 +95,7 @@ Extension
   → send JSON-RPC 2.0 {"jsonrpc":"2.0","method":"add_contact","params":{...},"id":N}
   → broker receives on personalflow.sock
   → broker wraps as {"method":"kg:extension-intent","params":{"intent_type":"add_contact",...},"id":N}
-  → broker connects to personalflow-electron.sock
+  → broker connects to .sock
   → broker sends wrapped request
   → Electron handler executes the intent
   → Electron returns JSON-RPC response with same ID

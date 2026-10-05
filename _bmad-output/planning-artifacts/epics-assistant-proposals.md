@@ -4,6 +4,7 @@ epicCount: 3
 storyCount: 10
 baselineNote: 'Re-based 2026-10-03 after origin/dev was merged into the working branch (3f63803f3): propose-contact, record-interaction and the triage-inbox prompt already ship (dffda3365, 2026-09-21).'
 program: 'assistant-proposals'
+status: superseded # 2026-10-05 by epics-assistant-front-end.md (sprint-change-proposal-2026-10-05.md); body kept as history
 epicNumberCeiling: 76 # verified 2026-10-03: epics/index.md (76), sprint-status.yaml (76), git log --all --grep=epic- (65); 63 and 68 are retained gaps — first new epic is 77
 scope: 'Assistant Front-End PRD section 4.2 only (FR-4 to FR-10). Sections 4.1, 4.3–4.9 are out of scope for this run.'
 inputDocuments:
@@ -20,6 +21,45 @@ uxContractNote: 'No DESIGN.md / EXPERIENCE.md spine exists; the legacy ux-design
 ---
 
 # PersonalFlow - Epic Breakdown — Assistant Proposals program
+
+> **SUPERSEDED 2026-10-05.** This program was reconciled with AD-21..AD-28 by `sprint-change-proposal-2026-10-05.md` (bmad-correct-course, approved by Olivier). The canonical document for Epics 77–79 is now **`epics-assistant-front-end.md`**. The body below is kept as history and is no longer edited; where it disagrees with the canonical document, the canonical document wins. Do not implement from this file.
+
+### Story disposition (2026-10-05)
+
+| Story | Verdict                                                         | Hinges on           | Now  |
+| ----- | --------------------------------------------------------------- | ------------------- | ---- |
+| 77.1  | amended                                                         | AD-23, AD-24, AD-21 | 77.1 |
+| 77.2  | amended (light)                                                 | AD-22               | 77.2 |
+| 77.3  | amended (light)                                                 | AD-23, AD-22        | 77.3 |
+| 77.4  | amended                                                         | AD-23, AD-24        | 77.4 |
+| 77.5  | amended                                                         | AD-23               | 77.5 |
+| 78.1  | amended — content is an observation plus a signal row, embedded | AD-24, HANDOVER     | 78.1 |
+| 78.2  | kept                                                            | AD-24               | 78.2 |
+| 78.3  | amended                                                         | AD-23, AD-22        | 78.3 |
+| 79.1  | amended — undo from `before_json`                               | AD-24               | 79.1 |
+| 79.2  | amended — per host, per tool                                    | AD-25, AD-23        | 79.2 |
+
+New in the canonical document: 77.6 (one applier per kind, `before_json`, the single Cut 1 migration) and 77.7 (`propose-merge`).
+
+### Requirement and decision disposition (2026-10-05)
+
+| Item                                                                 | Disposition                                            | Hinges on       | Now               |
+| -------------------------------------------------------------------- | ------------------------------------------------------ | --------------- | ----------------- |
+| FR-4 … FR-10                                                         | PRD requirements; mapped in the canonical coverage map | —               | 77, 78, 79, 69.3  |
+| FR-AP1 (stamp)                                                       | amended — `{ host_id, session_id, tool, origin, at }`  | AD-24           | 77.1              |
+| FR-AP2 (propose default)                                             | amended — per-host, per-tool mode                      | AD-25           | 71.3, 77.1        |
+| FR-AP3 (writes honour propose)                                       | amended — direct = auto-approval                       | AD-23, AD-24    | 77.4, 77.5        |
+| FR-AP4, FR-AP5, FR-AP6                                               | kept                                                   | AD-23           | 77.3, 77.2 (CA-4) |
+| FR-AP7 (interactions in `contact_interactions` only, never embedded) | replaced                                               | AD-24, HANDOVER | 78.1              |
+| FR-AP8 (Agent Sensor; `record-interaction` not renamed)              | kept                                                   | AD-23 (D2)      | 78.3              |
+| FR-AP9 (undo on 71.7 records)                                        | replaced — `before_json`                               | AD-24           | 79.1              |
+| FR-AP10, FR-AP11, FR-AP13                                            | kept                                                   | AD-23, NFR-8    | 79.2, 77.5, 69.3  |
+| FR-AP12, FR-AP14                                                     | kept                                                   | —               | 77.1 (CA-5, CA-6) |
+| FR-AP15 (`APP_REQUIRED`)                                             | amended — `LEDGER_NOT_RUNNING`                         | AD-21           | 70.5              |
+| Decision 1 (merge and delete off the surface)                        | amended — `propose-merge` exists                       | AD-23           | 77.7              |
+| Decision 2 (write level per command, per agent)                      | replaced                                               | AD-25           | 71.3, 71.4        |
+| Decision 4 (interactions never embedded)                             | reversed                                               | AD-24           | 78.1              |
+| Decisions 3, 5, 6                                                    | kept                                                   | —               | 77.1; 79; 70.5    |
 
 ## Overview
 

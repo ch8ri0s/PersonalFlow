@@ -1,6 +1,7 @@
 ---
 stepsCompleted: [1, 2, 3, 4]
 program: 'ai-agent-cli'
+status: superseded # 2026-10-05 by epics-assistant-front-end.md (sprint-change-proposal-2026-10-05.md); body kept as history
 elicitation: '2026-09-30 — Security Audit Personas (S1–S6), Architecture Decision Records (R1–R4), Assumption Audit (U1–U6) applied to the approved epic list; structure 69–73 unchanged, FRs 27 → 32'
 amended: "2026-10-03 — (1) merge-contacts and delete-contact removed from the agent surface (Assistant PRD FR-10; decision 1 in epics-assistant-proposals.md); remove-relation keeps only its end-date branch. (2) Category consent for writes replaced by a per-command write level off | propose | direct, global in Epic 69 and per agent in Epic 71; the delete category no longer exists (decision 2; new FR-AG33). Touches FR-AG2, FR-AG6, FR-AG16, FR-AG17, FR-AG20, FR-AG26, FR-AG28, FR-AG29, UX-DR1, Stories 69.3, 69.4, 69.5, 69.6, 69.9, 71.3, 71.4, 71.7, 72.1. Catalog: 19 tools are registered on dev today (propose-contact and record-interaction reached dev on 2026-09-21 in dffda3365, after this program's baseline 4388ae492); minus merge-contacts and delete-contact, 17 catalog commands. Story count unchanged."
 review: '2026-10-02 — adversarial + edge-case lenses (36 + 70 findings) folded in; see review-epics-ai-agent-cli-2026-10-02.md. Epic 69 renumbered to 10 stories (69.1 headless guest bootstrap and 69.2 audit spool added); Epic 70 restructured (70.2 service container added, old 70.5 folded into 69.1/69.2/70.3); stories 29 → 31'
@@ -21,6 +22,81 @@ uxContractNote: 'ux-designs/ux-PersonalFlow-2026-08-14 contains only WCAG audit 
 ---
 
 # PersonalFlow - Epic Breakdown — AI Agent CLI program
+
+> **SUPERSEDED 2026-10-05.** This program was reconciled with AD-21..AD-28 by `sprint-change-proposal-2026-10-05.md` (bmad-correct-course, approved by Olivier). The canonical document for Epics 69–73 is now **`epics-assistant-front-end.md`**. The body below is kept as history and is no longer edited; where it disagrees with the canonical document, the canonical document wins. Do not implement from this file.
+
+### Story disposition (2026-10-05)
+
+Kept numbers carry amended content in the canonical document; retired numbers are never reused.
+
+| Story | Verdict | Hinges on           | Now        |
+| ----- | ------- | ------------------- | ---------- |
+| 69.1  | retired | AD-2, AD-21         | 70.8       |
+| 69.2  | retired | AD-2, AD-21, AD-25  | 71.2       |
+| 69.3  | amended | AD-23, AD-25, AD-27 | 69.3       |
+| 69.4  | retired | AD-22, AD-25        | 70.2, 71.3 |
+| 69.5  | retired | AD-25               | 71.3       |
+| 69.6  | retired | AD-21, AD-2 (D3)    | —          |
+| 69.7  | retired | AD-26               | 69.11      |
+| 69.8  | retired | AD-21, AD-26 (D3)   | —          |
+| 69.9  | amended | AD-25               | 69.9       |
+| 69.10 | amended | AD-26               | 69.10      |
+| 70.1  | amended | AD-21               | 70.1       |
+| 70.2  | amended | AD-22, AD-7         | 70.2       |
+| 70.3  | retired | AD-21 (D3)          | 70.5       |
+| 70.4  | amended | AD-2, AD-22         | 70.4       |
+| 70.5  | amended | AD-21, AD-3         | 70.5       |
+| 70.6  | amended | AD-21, AD-25        | 70.6       |
+| 71.1  | retired | AD-21, AD-25        | 70.1, 69.3 |
+| 71.2  | amended | AD-25, AD-22        | 71.2       |
+| 71.3  | amended | AD-25               | 71.3       |
+| 71.4  | amended | AD-25               | 71.4       |
+| 71.5  | retired | —                   | 82.1       |
+| 71.6  | amended | AD-25               | 71.6       |
+| 71.7  | retired | AD-24               | 79.1       |
+| 71.8  | amended | AD-22, AD-21        | 71.8       |
+| 72.1  | amended | AD-22               | 72.1       |
+| 72.2  | retired | AD-22, AD-25        | 72.5       |
+| 72.3  | amended | AD-22 (D4)          | 72.3       |
+| 72.4  | amended | AD-25, AD-22        | 72.4       |
+| 73.1  | amended | AD-25, AD-23        | 73.1       |
+| 73.2  | retired | AD-26               | 81.2       |
+| 73.3  | amended | AD-26               | 73.3       |
+
+### Requirement disposition (2026-10-05)
+
+| Requirement                                                                    | Disposition                                              | Hinges on         | Now                 |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------- | ------------------- |
+| FR-AG1 (CLI over a socket), FR-AG2 (headless read-only), FR-AG30 (audit spool) | withdrawn                                                | AD-2, AD-21       | —                   |
+| FR-AG3 (token socket), FR-AG4 (MCP as socket client)                           | replaced                                                 | AD-21             | 70.1, 70.5          |
+| FR-AG5 (toggle-off on next command)                                            | amended — `MCP_DISABLED`; no `list_changed`              | AD-25             | 70.6                |
+| FR-AG6 (one catalog)                                                           | amended — no CLI surface                                 | AD-25, AD-26      | 69.3 (CA-8)         |
+| FR-AG7, FR-AG8, FR-AG9 (`pflow tools` / `skill` / install)                     | withdrawn                                                | AD-21, AD-26 (D3) | 69.11 for the Skill |
+| FR-AG10 (process-walk identity)                                                | replaced — self-asserted `--host`                        | AD-21, AD-25      | 70.1, 69.3          |
+| FR-AG11 (first-connection prompt)                                              | replaced — disabled pending grant + notice               | AD-25             | 71.3, 71.9          |
+| FR-AG12 (per-agent revocation)                                                 | kept                                                     | AD-25             | 71.4                |
+| FR-AG13 (sensitive withheld until approved)                                    | replaced — invisible at query time                       | AD-22             | 72.1, 72.5          |
+| FR-AG14 (sanitiser + redaction rules)                                          | amended — marking + stripping; per-host redaction        | AD-22, AD-25      | 72.3, 72.4          |
+| FR-AG15 (audit shape)                                                          | amended — AD-25 shape                                    | AD-25             | 71.2                |
+| FR-AG16 (Activity feed)                                                        | amended — undo per session                               | AD-24, AD-25      | 71.6, 79.1          |
+| FR-AG17 (per-command reversibility)                                            | withdrawn                                                | AD-24             | 79.1                |
+| FR-AG18 (Active / Connect)                                                     | moved                                                    | —                 | 82.1                |
+| FR-AG19 (rate limits, ceilings)                                                | amended — keyed by host and session                      | AD-22             | 71.8                |
+| FR-AG20 (AI Agents panel)                                                      | amended — per-host                                       | AD-25             | 69.9, 71.4          |
+| FR-AG21 (connect flows)                                                        | amended — rendered snippets                              | AD-26             | 69.10               |
+| FR-AG22 (disclosure, audited enable)                                           | kept                                                     | —                 | 69.9 (CA-1)         |
+| FR-AG23 (last seen; require-running toggle)                                    | amended — toggle withdrawn (no headless)                 | AD-2              | 82.1                |
+| FR-AG24, FR-AG25 (hand-off, scheme allowlist)                                  | kept — MCP-tool prompts only                             | AD-25             | 73.1 (CA-2)         |
+| FR-AG26 (recipe catalog)                                                       | moved                                                    | AD-26             | 81.2                |
+| FR-AG27 (`.mcpb` bridge to `pflow`)                                            | replaced — proxy as `node` server                        | AD-26             | 73.3                |
+| FR-AG28 (one enforcement wrapper)                                              | replaced — one dispatcher                                | AD-22             | 70.2                |
+| FR-AG29 (write default off, grandfathering)                                    | replaced — upgrade maps write to `propose`               | AD-25             | 71.3                |
+| FR-AG31 (bounded dispatch)                                                     | amended — no second DB connection                        | AD-2              | 70.4 (CA-3)         |
+| FR-AG32 (handshake, re-probe, `APP_RESTARTING`)                                | amended — N/N−1; re-probe and `APP_RESTARTING` withdrawn | AD-21             | 70.1, 70.6          |
+| FR-AG33 (write level off/propose/direct)                                       | replaced — per-host, per-tool mode                       | AD-23, AD-25      | 71.3, 71.4, 79.2    |
+| NFR-AG1 (CLI latency)                                                          | replaced                                                 | AD-21             | 70.2 benchmark      |
+| NFR-AG3, NFR-AG5, NFR-AG13                                                     | amended                                                  | AD-2, AD-21       | 70.8, 70.1, 70.5    |
+| Other NFR-AG                                                                   | carried as NFR-12 / NFR-13                               | —                 | all stories         |
 
 ## Overview
 

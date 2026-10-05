@@ -7,7 +7,7 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
-import { textResponse, errorResponse } from '../../../utils';
+import { textResponse, errorResponse, mapEntitySummary } from '../../../utils';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
@@ -22,26 +22,40 @@ const inputSchema = {
     ),
 };
 
-/** Resolve contact info for an entity ID. */
+/**
+ * Resolve an entity ID to a summary. Connections are not only contacts —
+ * works_at points at a Company — so the summary carries the entity type.
+ */
 async function resolveContactInfo(
   services: ServiceContainer,
   entity_id: string
 ): Promise<Record<string, any>> {
   try {
-    const res = await (services.entityService as any).getEntity(entity_id);
+    const res = await services.entityService.getEntity(entity_id);
     if (res.success && res.data) {
-      const p = res.data.properties || {};
-      return {
-        id: entity_id,
-        first_name: p.first_name || '',
-        last_name: p.last_name || '',
-        company: p.company || null,
-      };
+      return mapEntitySummary(res.data);
     }
   } catch {
     // Name resolution failure is non-fatal
   }
   return { id: entity_id };
+}
+
+/**
+ * Relations that attach an attribute to an entity rather than connect it to
+ * someone: has_email, has_phone, has_note, … plus tags and settings links.
+ * Following them would list a contact's own email address as a connection.
+ */
+const NON_NETWORK_RELATIONS = new Set([
+  'tagged_with',
+  'categorized_as',
+  'configured_for',
+  'prefers',
+]);
+
+function isNetworkRelation(rel: any): boolean {
+  const type = String(rel.relation_type ?? '');
+  return !type.startsWith('has_') && !NON_NETWORK_RELATIONS.has(type);
 }
 
 /** Extract the "other" entity ID from a relation given one side. */
@@ -62,6 +76,7 @@ async function processRelations(
   // Collect new IDs first
   const new_entries: { rel: any; other_id: string }[] = [];
   for (const rel of relations) {
+    if (!isNetworkRelation(rel)) continue;
     const other_id = getOtherId(rel, source_id);
     if (seen_ids.has(other_id)) continue;
     seen_ids.add(other_id);
@@ -95,9 +110,8 @@ async function fetchDegree2Connections(
 
   for (const d1_id of degree1_ids) {
     try {
-      const d2_rel_result = await (
-        services.relationshipService as any
-      ).getRelations(d1_id);
+      const d2_rel_result =
+        await services.relationshipService.getEntityRelations(d1_id);
       if (!d2_rel_result.success || !d2_rel_result.data) continue;
 
       const new_connections = await processRelations(
@@ -145,9 +159,8 @@ export function registerGetNetwork(
         const seen_ids = new Set<string>([contact_id]);
 
         // Get degree-1 connections
-        const rel_result = await (
-          services.relationshipService as any
-        ).getRelations(contact_id);
+        const rel_result =
+          await services.relationshipService.getEntityRelations(contact_id);
         const degree1_relations =
           rel_result.success && rel_result.data ? rel_result.data : [];
 

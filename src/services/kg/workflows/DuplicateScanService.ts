@@ -129,6 +129,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
           // strategy subset.
           similarity_threshold = DEFAULT_DEDUP_CONFIG.thresholds
             .reviewThreshold,
+          persist = true,
         } = options;
 
         const contacts = await this.getAllContacts(entity_types);
@@ -141,7 +142,9 @@ export class DuplicateScanService extends DatabaseServiceBase {
           options.signal
         );
 
-        await this.storeDuplicateSuggestions(suggestions);
+        if (persist) {
+          await this.storeDuplicateSuggestions(suggestions);
+        }
 
         const elapsed = Date.now() - startTime;
 

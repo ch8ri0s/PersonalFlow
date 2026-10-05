@@ -19,6 +19,7 @@ stepsCompleted:
   - 'epics-46-47-parallel-enrichment-stories'
   - 'epics-48-49-gbrain-derived-stories'
   - 'epic-32-think-gap-stories-addendum'
+  - 'epics-86-88-app-shell-nav-rail'
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
@@ -569,6 +570,11 @@ The following requirement sets came from supplemental epic files. Their full tex
   - Epic 75: Sources Report What They Saw — _draft_ (7 stories; 75.5, 75.6, 75.10 moved to the Deferred section; 75.7 depends on Stories 77.4 and 77.6, and 79.1 for auto-approved writes (was Epics 69–70 until 2026-10-05))
   - Epic 76: Verified Changes Apply Themselves — _draft_ (5 stories; depends on Epic 74; 76.5 on Epic 59)
 - **Build order — Assistant Front-End (69–73, 77–85)** _(reconciled 2026-10-05; replaces the 2026-10-03 combined order 69 → 70 → 71.1–71.4 → 77 → 71.5–71.8 ∥ 78 → 79 → 72 → 73, kept except where an AD forces a change: Epic 80 precedes any agent write (AD-22/AD-28); 72.1/72.4/72.5 join the Cut 1 read train because `AgentReadScope` is mandatory (AD-22); only 69.3 heads Epic 69 (AD-26); 71.2/71.3 ship with the dispatcher (AD-22/AD-25); 79 no longer waits on retired 71.7 (AD-24))_. **Cut 1:** 70.7 ∥ 80.1 ∥ 69.3 → 70.1 → 72.1 → 70.2 + 71.2 + 71.3 + 72.5 + 72.4 → 70.5 → 70.4 ∥ 70.6 ∥ 69.9 + 71.4 ∥ 71.6 ∥ 71.8 ∥ 71.9 ∥ 72.3 ∥ 80.2–80.4 → 77.6 → 77.1 → 77.2 ∥ 77.3 → 77.4 ∥ 77.5 ∥ 77.7 → 78.1 → 78.2 ∥ 78.3 → 79.1 → 79.2 → 70.8 → 69.11. **Cut 2:** 69.12 → 69.10 ∥ 69.13 ∥ 73.3 → 81 → 82 ∥ 83 ∥ 84 → 73.1. **Cut 3:** 85, no earlier than the release carrying 70, 77 and 78 (FR-36). Readiness: Cut 1 releases as a whole (Alpha Wave 1); until 77.6 lands the proxy serves read tools and `start-personalflow` only, and the interim headless MCP (#901, #905) keeps today's write tools until 70.8 retires it after Epic 77.
+
+### App Shell & Navigation Rail Program (2026-10)
+
+- **[Epics 86–88: App Shell & Navigation Rail](../epics-app-shell-nav-rail.md)** — _readiness: CONCERNS — re-run 2026-10-05 FAILED on two blockers, both resolved the same day; 6 majors open_ (3 epics, 24 stories, 125 BDD ACs; covers the 8 shell-facing PRD FRs (FR5, FR6, FR40, FR43, FR54, FR58, FR72, FR74), NFR-A1–A5, all 21 architecture requirements and all 212 UX design requirements; authored 2026-10-03 from `ux-designs/ux-PersonalFlow-2026-10-02/` and `architecture/architecture-PersonalFlow-shell-2026-10-03/`; **renumbered 2026-10-05 from 69–71** (69–79 are taken on dev; 80–85 are claimed by the Assistant Front-End reconciliation); see `../implementation-readiness.md`). Whole-document format, not sharded. Execution order **86 → 87 → 88**.
+  - Epic 86: One shell across Classic and Graph mode (10 stories) · Epic 87: The new navigation rail — hover-expand, pin, ⌘B (11 stories) · Epic 88: Knowing what runs in the background (3 stories)
 
 ### Appendix A: Architecture Remediation
 

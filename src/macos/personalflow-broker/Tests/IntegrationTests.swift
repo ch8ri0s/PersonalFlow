@@ -268,6 +268,8 @@ final class IntegrationTests: @unchecked Sendable {
     }
 
     /// I/O matrix: "Timeout after 5s: return queued status, queue intent for retry".
+    /// Mutating intents are only replayed when they carry an idempotency key —
+    /// the keyless rejection is covered in ElectronBridgeTests.
     @Test("a stalled Electron times out and the intent is queued for retry")
     func slowElectronTimesOutAndQueues() throws {
         let harness = try makeHarness(timeout: 1)
@@ -280,7 +282,14 @@ final class IntegrationTests: @unchecked Sendable {
         let client = try TestSocketClient.connect(to: harness.brokerSocketPath)
         defer { client.close() }
         try client.send(
-            makeRequest(.captureFromShare, id: .number(5), params: ["payload_type": .string("url")])
+            makeRequest(
+                .captureFromShare,
+                id: .number(5),
+                params: [
+                    "payload_type": .string("url"),
+                    "idempotency_key": .string("share-extension-5"),
+                ]
+            )
         )
         let response = try client.receive(timeout: 10)
 
@@ -333,27 +342,40 @@ final class IntegrationTests: @unchecked Sendable {
         }
 
         let problems = ThreadSafeLog()
+        let deadline = Date().addingTimeInterval(20)
 
+        // Story 64.3: the broker serves one connection at a time and closes the
+        // others unanswered, so a refused extension has to retry. Refusal shows
+        // up as EPIPE on the write or EOF on the read (TestSocketClient reports
+        // EOF as readTimedOut). Every extension must still end up with its own
+        // result.
         DispatchQueue.concurrentPerform(iterations: 6) { index in
-            do {
-                let client = try TestSocketClient.connect(to: harness.brokerSocketPath)
-                defer { client.close() }
-                let tag = "ext-\(index)"
-                try client.send(
-                    makeRequest(
-                        .searchNetwork,
-                        id: .string(tag),
-                        params: ["query": .string("ada"), "tag": .string(tag)]
+            let tag = "ext-\(index)"
+            while true {
+                do {
+                    let client = try TestSocketClient.connect(to: harness.brokerSocketPath)
+                    defer { client.close() }
+                    try client.send(
+                        makeRequest(
+                            .searchNetwork,
+                            id: .string(tag),
+                            params: ["query": .string("ada"), "tag": .string(tag)]
+                        )
                     )
-                )
-                let response = try client.receive(timeout: 20)
-                if response.id != .string(tag) || response.resultObject?["tag"] != .string(tag) {
-                    problems.record(
-                        "extension \(index) received \(String(describing: response.result))"
-                    )
+                    let response = try client.receive(timeout: 5)
+                    if response.id != .string(tag) || response.resultObject?["tag"] != .string(tag) {
+                        problems.record(
+                            "extension \(index) received \(String(describing: response.result))"
+                        )
+                    }
+                    return
+                } catch {
+                    guard Date() < deadline else {
+                        problems.record("extension \(index) never served: \(error)")
+                        return
+                    }
+                    usleep(UInt32.random(in: 5_000...20_000))
                 }
-            } catch {
-                problems.record("extension \(index): \(error)")
             }
         }
 

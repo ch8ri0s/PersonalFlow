@@ -22,6 +22,23 @@ const allow_gate: ToolGate = {
   check: async () => true,
 };
 
+function createdContact(id = 'c-1') {
+  return {
+    success: true,
+    data: {
+      contact: {
+        id,
+        type: 'Contact',
+        properties: { first_name: 'Marie', last_name: 'Dupont' },
+      },
+      was_merged: false,
+      created_relations: [],
+      duplicates_found: [],
+      warnings: [],
+    },
+  };
+}
+
 describe('add-contact tool', () => {
   let mock_server: any;
   let mock_services: Partial<ServiceContainer>;
@@ -64,23 +81,29 @@ describe('add-contact tool', () => {
     );
   });
 
-  it('creates a contact successfully', async () => {
-    const mock_entity = {
-      id: 'c-1',
-      properties: { first_name: 'Marie', last_name: 'Dupont' },
-    };
+  it('creates a contact with skip_deduplication when create_anyway is set', async () => {
     (
       mock_services.contactWorkflowService as any
-    ).createContact.mockResolvedValue({
-      success: true,
-      data: { entity: mock_entity },
-    });
+    ).createContact.mockResolvedValue(createdContact());
 
     const result = await tool_handler({
       first_name: 'Marie',
       last_name: 'Dupont',
       duplicate_handling: 'create_anyway',
     });
+
+    expect(
+      (mock_services.contactWorkflowService as any).createContact
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      (mock_services.contactWorkflowService as any).createContact
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip_deduplication: true,
+        auto_deduplicate: false,
+        create_relations: true,
+      })
+    );
 
     expect(result.content).toHaveLength(1);
     const data = JSON.parse(result.content[0].text);
@@ -89,37 +112,91 @@ describe('add-contact tool', () => {
     expect(result).not.toHaveProperty('isError');
   });
 
-  it('returns duplicates when found and duplicate_handling is check', async () => {
+  it('dry-runs check_only and returns matches without creating', async () => {
     (
       mock_services.contactWorkflowService as any
     ).createContact.mockResolvedValue({
-      success: false,
+      success: true,
       data: {
-        duplicates: [
-          { id: 'c-2', first_name: 'Marie', last_name: 'Dumont', score: 0.85 },
+        contact: null,
+        was_merged: false,
+        created_relations: [],
+        duplicates_found: [
+          {
+            id: 'c-2',
+            type: 'Contact',
+            properties: { first_name: 'Marie', last_name: 'Dumont' },
+          },
         ],
+        warnings: ['Found 1 exact duplicate(s) via hash match'],
+        requires_confirmation: true,
       },
     });
 
     const result = await tool_handler({
       first_name: 'Marie',
+      emails: ['marie@example.com'],
       duplicate_handling: 'check',
     });
 
+    expect(
+      (mock_services.contactWorkflowService as any).createContact
+    ).toHaveBeenCalledTimes(1);
+    expect(
+      (mock_services.contactWorkflowService as any).createContact
+    ).toHaveBeenCalledWith(
+      expect.objectContaining({
+        check_only: true,
+        auto_deduplicate: true,
+        skip_deduplication: false,
+        create_relations: false,
+      })
+    );
+
     const data = JSON.parse(result.content[0].text);
     expect(data.duplicates_found).toHaveLength(1);
-    expect(data.duplicates_found[0].similarity_score).toBe(0.85);
+    expect(data.duplicates_found[0].id).toBe('c-2');
+    expect(data.duplicates_found[0].first_name).toBe('Marie');
     expect(data.message).toContain('create_anyway');
+    expect(result).not.toHaveProperty('isError');
+  });
+
+  it('creates after a clean check_only dry-run', async () => {
+    const create = (mock_services.contactWorkflowService as any).createContact;
+    create
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          contact: null,
+          was_merged: false,
+          created_relations: [],
+          duplicates_found: [],
+          warnings: [],
+        },
+      })
+      .mockResolvedValueOnce(createdContact('c-new'));
+
+    const result = await tool_handler({
+      first_name: 'Marie',
+      last_name: 'Dupont',
+      duplicate_handling: 'check',
+    });
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[0][0]).toMatchObject({ check_only: true });
+    expect(create.mock.calls[1][0]).toMatchObject({
+      skip_deduplication: true,
+      auto_deduplicate: false,
+    });
+
+    const data = JSON.parse(result.content[0].text);
+    expect(data.contact.id).toBe('c-new');
   });
 
   it('creates note when note and how_we_met provided', async () => {
-    const mock_entity = { id: 'c-1', properties: {} };
     (
       mock_services.contactWorkflowService as any
-    ).createContact.mockResolvedValue({
-      success: true,
-      data: { entity: mock_entity },
-    });
+    ).createContact.mockResolvedValue(createdContact());
     (mock_services.contactWorkflowService as any).addNote.mockResolvedValue({
       success: true,
     });
@@ -145,13 +222,9 @@ describe('add-contact tool', () => {
   });
 
   it('succeeds even when note creation fails', async () => {
-    const mock_entity = { id: 'c-1', properties: {} };
     (
       mock_services.contactWorkflowService as any
-    ).createContact.mockResolvedValue({
-      success: true,
-      data: { entity: mock_entity },
-    });
+    ).createContact.mockResolvedValue(createdContact());
     (mock_services.contactWorkflowService as any).addNote.mockRejectedValue(
       new Error('Note write failed')
     );
@@ -182,13 +255,9 @@ describe('add-contact tool', () => {
   });
 
   it('builds email and phone arrays in correct format', async () => {
-    const mock_entity = { id: 'c-1', properties: {} };
     (
       mock_services.contactWorkflowService as any
-    ).createContact.mockResolvedValue({
-      success: true,
-      data: { entity: mock_entity },
-    });
+    ).createContact.mockResolvedValue(createdContact());
 
     await tool_handler({
       first_name: 'Bob',

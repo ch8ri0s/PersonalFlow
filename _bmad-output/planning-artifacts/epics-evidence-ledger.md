@@ -714,7 +714,7 @@ _Covers: FR-EL30, FR-EL21 (use)._
 
 ## Epic 75: Sources Report What They Saw
 
-Each producer stops passing a model's number and reports observations through `recordFact`. One story per producer; each lands on its own and removes its own entries from the 74.11 baseline. Depends on Epic 74; story 75.7 additionally depends on Epics 69–70.
+Each producer stops passing a model's number and reports observations through `recordFact`. One story per producer; each lands on its own and removes its own entries from the 74.11 baseline. Depends on Epic 74; story 75.7 additionally depends on Stories 77.4 and 77.6 (and 79.1 for auto-approved writes) of `epics-assistant-front-end.md`.
 
 **Numbering:** 75.5, 75.6 and 75.10 moved to the Deferred section on 2026-10-03 with FR-EL18 / FR-EL19. Their numbers are retired, not reused. When Epic 75 closes, the 74.11 baseline holds exactly the four deferred sites: `DuplicationAnalysisService`, `EntityExtractionService`, `SenderClassificationService`, `ContactClassifier`.
 
@@ -843,8 +843,10 @@ So that an agent can add what is missing but cannot replace what I entered or ve
 
 **Acceptance Criteria:**
 
-**Given** the agent catalog commands that set contact or company field values (`add-contact`, `update-contact`, from Epic 69's catalog)
-**When** an agent calls one with write access on
+_Amended 2026-10-05 (sprint-change-proposal-2026-10-05.md): under AD-23/AD-24 agent writes are proposals, so agent field values reach the graph only through the `new_contact` / `update_contact` appliers on approval (console or `direct` auto-approval)._
+
+**Given** an approved `new_contact` or `update_contact` agent proposal (Stories 77.4, 77.6 of `epics-assistant-front-end.md`)
+**When** its applier runs
 **Then** each field value is recorded through `recordFact` with `agent.user-request`, `agent.pasted-content` or `agent.host-connector` evidence, carrying the agent id, session and command as identifiers in the source reference; `detail` is rendered by PersonalFLOW from a template and the agent supplies no free text (FR-EL20, FR-EL27, Assistant PRD FR-8)
 **And** a static test finds no agent command writing a contact field by any other path
 
@@ -869,23 +871,21 @@ So that an agent can add what is missing but cannot replace what I entered or ve
 **When** fields were proposed or refused rather than applied
 **Then** it reports per field `applied`, `proposed` or `refused` with a stable code, so an agent does not report success for a value that is waiting in the Inbox — the code list is owned by Story 77.1 (`src/mcp/catalog/writeResults.ts`, epics-assistant-proposals.md decision 3, 2026-10-03)
 
-**Given** Epic 71's undo of an agent write (FR-AG17)
+**Given** session undo of auto-approved agent proposals (Story 79.1)
 **When** it runs after this story
-**Then** it reverses the ledger rows the write created along with the field values
+**Then** it reverses the ledger rows recorded with each reverted proposal along with the field values
 
-**Given** the headless and MCP processes
-**When** they handle an agent write
-**Then** `recordFact` runs in the main process on the single writer (AD-2, AD-14); a headless read-only session never reaches it
+**Given** an agent write
+**When** its proposal is applied
+**Then** `recordFact` runs in the Ledger Process on the single writer (AD-2, AD-14); the stdio proxy never reaches it
 
 **Given** pasted content
 **When** `detail` is rendered
 **Then** it comes from the template ("from pasted content, session 4f2a") and never quotes the pasted text, and an agent call that supplies its own detail text is rejected (FR-EL27)
 
-**Depends on:** Epic 69 (agent command catalog and enforcement wrapper) and Epic 70 (writes through the running app). Not startable before them.
+**Depends on:** Stories 77.6 (one applier per proposal kind) and 77.4 (contact kinds), and Story 79.1 for auto-approved writes — all in `epics-assistant-front-end.md`. Not startable before 77.4. _(Was "Epics 69–70"; that dependency no longer holds under AD-23/AD-24, 2026-10-05.)_
 
-**Not covered — recorded gap:** the Assistant PRD's propose-rights flow (FR-4 propose contact, FR-5 propose batch with "possible duplicate of X") has no epic in any program as of 2026-10-03; Epics 69–73 deliver direct agent writes only. When that flow is planned, its proposals enter through `recordFact` exactly as above and need no further ledger work.
-
-_Covers: FR-EL20; Assistant PRD FR-8, FR-25 (agent side). Assistant PRD FR-4 / FR-5: ledger side ready, entry point unplanned._
+_Covers: FR-EL20; Assistant PRD FR-4, FR-5, FR-8, FR-25 (ledger side; the propose entry point is Epic 77)._
 
 ### Story 75.8: Private categories of information never reach a record
 
@@ -1168,13 +1168,13 @@ _Covers: FR-EL32, FR80 (amended)._
 
 - **FR coverage:** FR-EL1–FR-EL17, FR-EL20–FR-EL33 each appear in at least one story's _Covers_ line; FR-EL18 and FR-EL19 are covered by the Deferred section, outside the program's epics. Inherited anchors FR5, FR34, FR38, FR48, FR59, FR61, FR69, FR80 and Assistant PRD FR-4, FR-5, FR-8, FR-25 likewise. NFR-EL1–11 and UX-DR-EL1–9 are each named in a story.
 - **Tables:** one new table, created by the first story that needs it (74.3). No story creates schema for a later one.
-- **Dependencies:** no story depends on a later story in its epic. Epic 75 and Epic 76 depend on Epic 74 only and not on each other. Cross-program: 75.7 on Epics 69–70; 76.5 on Epic 59.
+- **Dependencies:** no story depends on a later story in its epic. Epic 75 and Epic 76 depend on Epic 74 only and not on each other. Cross-program: 75.7 on Stories 77.4 and 77.6 (79.1 for auto-approved writes) of `epics-assistant-front-end.md` (was Epics 69–70 until 2026-10-05); 76.5 on Epic 59.
 - **File churn:** `recordFact` is written in 74.4 and extended once, in 76.3, behind the setting from 76.2. Survivorship's `single` strategy is extended once, in 74.4 (band in the sort key) and 74.8 (`needs_manual`). Producers are touched once each, in Epic 75.
 - **Counts:** Epic 74 — 12 stories · Epic 75 — 7 stories (75.5, 75.6, 75.10 retired) · Epic 76 — 5 stories · 24 total, plus 3 deferred.
 
 **Product-owner decisions (2026-10-03), first round** — the four items left open at authoring, all closed:
 
-1. **Agent writes (75.7).** Re-scoped from the unplanned propose-rights flow to the direct agent writes Epics 69–71 deliver: they go through `recordFact`, so an agent cannot overwrite a human-owned value. The Assistant PRD's FR-4 / FR-5 propose flow remains without an epic and is recorded in 75.7 as a gap.
+1. **Agent writes (75.7).** Re-scoped from the unplanned propose-rights flow to the direct agent writes Epics 69–71 deliver: they go through `recordFact`, so an agent cannot overwrite a human-owned value. The Assistant PRD's FR-4 / FR-5 propose flow remains without an epic and is recorded in 75.7 as a gap. _(Superseded 2026-10-05: under AD-23/AD-24 every agent write is a proposal; the propose flow is Epic 77 and 75.7 now runs in the proposal appliers.)_
 2. **Initial weights.** Approved as drafted; the table and worked examples are in 74.1.
 3. **_Dismiss both_ (74.8).** Dismisses both proposed values and leaves the field untouched. No Inbox action clears a field.
 4. **Exemptions (74.11, 75.9, D.3).** None in the end state. `ChatEnhancedExtraction` is converted by 75.9; `CompanyDeduplicationService` is a computed score and out of the gate's scope.

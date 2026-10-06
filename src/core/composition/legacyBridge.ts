@@ -76,7 +76,6 @@ export function toLegacyServices(electron: ElectronServices): Services {
     appleSyncService: null,
     autoSyncScheduler: null,
     writeBackQueueService: null,
-    conflictDetectionService: null,
     postHogAnalyticsService: electron.integrations.postHogService as any,
     // Host privacy services — single ConsentService / AuditLogService authority
     consentService: electron.privacy.consentService as any,

@@ -9,7 +9,10 @@
  * - Auto-enable failures are non-fatal
  * - requestPermission saves the connection flag on success
  */
-import { neverGrantedConsent } from '../../../helpers/consent-stub';
+import {
+  grantedMacContactsConsent,
+  neverGrantedConsent,
+} from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the Swift bridge
@@ -132,13 +135,42 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.searchService as any,
         mocks.transactionManager as any,
         platformChecker,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       service.setSettingsService(mockSettings as any);
 
       await service.initialize();
 
-      expect(mockSwiftBridge.enable).toHaveBeenCalledTimes(1);
+      // The reconnect is fire-and-forget and now consults the consent gate
+      // first, so enable() lands a few microtasks after initialize().
+      await vi.waitFor(() =>
+        expect(mockSwiftBridge.enable).toHaveBeenCalledTimes(1)
+      );
+    });
+
+    it('should NOT auto-enable the bridge when mac_contacts consent is absent on a sealed store', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      // Every key reads `true`, so the Story 62.1 seal is present too.
+      const mockSettings = createMockSettingsService(true);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker,
+        neverGrantedConsent
+      );
+      service.setSettingsService(mockSettings as any);
+
+      await expect(service.initialize()).resolves.toBeUndefined();
+      // Drain the fire-and-forget reconnect before asserting the negative.
+      await service.getStatus();
+
+      expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
     });
 
     it('should report authorized status after auto-reconnect', async () => {
@@ -154,7 +186,7 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.searchService as any,
         mocks.transactionManager as any,
         platformChecker,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -187,6 +219,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
       service.setSettingsService(mockSettings as any);
 
       await service.initialize();
+      // Drain the fire-and-forget reconnect before asserting the negative.
+      await service.getStatus();
 
       expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
     });
@@ -263,11 +297,14 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.searchService as any,
         mocks.transactionManager as any,
         platformChecker,
-        neverGrantedConsent
+        // Consented, so the platform guard alone must prevent enable().
+        grantedMacContactsConsent
       );
       service.setSettingsService(mockSettings as any);
 
       await service.initialize();
+      // Drain the fire-and-forget reconnect before asserting the negative.
+      await service.getStatus();
 
       expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
     });
@@ -355,12 +392,13 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.searchService as any,
         mocks.transactionManager as any,
         platformChecker,
-        neverGrantedConsent
+        grantedMacContactsConsent
       );
       service.setSettingsService(mockSettings as any);
 
       // Should not throw
       await expect(service.initialize()).resolves.not.toThrow();
+      await vi.waitFor(() => expect(mockSwiftBridge.enable).toHaveBeenCalled());
     });
 
     it('should not fail initialization if getSetting throws', async () => {

@@ -16,7 +16,6 @@ import type {
 } from '../core/types';
 import { AppleContactsSyncService } from './services/AppleContactsSyncService';
 import { WriteBackQueueService } from './services/WriteBackQueueService';
-import { ConflictDetectionService } from './services/ConflictDetectionService';
 import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSyncScheduler';
 import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
 import { drainWriteBackQueueIfEnabled } from './services/AutoSyncWriteBackDrain';
@@ -52,7 +51,6 @@ export class AppleContactsPlugin implements Plugin {
   private context: PluginContext | null = null;
   private _appleSyncService: AppleContactsSyncService | null = null;
   private _writeBackQueueService: WriteBackQueueService | null = null;
-  private _conflictDetectionService: ConflictDetectionService | null = null;
   private _autoSyncScheduler: AppleContactsAutoSyncScheduler | null = null;
   private _connector: AppleContactsConnector | null = null;
   private registeredChannels: string[] = [];
@@ -90,9 +88,6 @@ export class AppleContactsPlugin implements Plugin {
   }
   get writeBackQueueService(): WriteBackQueueService | null {
     return this._writeBackQueueService;
-  }
-  get conflictDetectionService(): ConflictDetectionService | null {
-    return this._conflictDetectionService;
   }
   get autoSyncScheduler(): AppleContactsAutoSyncScheduler | null {
     return this._autoSyncScheduler;
@@ -135,7 +130,7 @@ export class AppleContactsPlugin implements Plugin {
     this._appleSyncService.setSettingsService(ctx.settingsService);
     this._appleSyncService.setWriteBackRepo(writeBackQueueRepo);
 
-    // Construct write-back and conflict services. Story 53.6 (AC3):
+    // Construct the write-back service. Story 53.6 (AC3):
     // WriteBackQueueService additionally resolves idents from the 52.1
     // source-record layer so a contact synced only through the engine
     // (never had an apple_sync_state row) can still be written back.
@@ -143,10 +138,6 @@ export class AppleContactsPlugin implements Plugin {
       writeBackQueueRepo,
       appleSyncStateRepo,
       sourceRecordRepo
-    );
-    this._conflictDetectionService = new ConflictDetectionService(
-      ctx.entityService as any,
-      appleSyncStateRepo
     );
 
     // Story 53.6 (AC2/AC6): build the engine-based sync stack (SyncEngine +
@@ -301,7 +292,6 @@ export class AppleContactsPlugin implements Plugin {
     } finally {
       this._appleSyncService = null;
       this._writeBackQueueService = null;
-      this._conflictDetectionService = null;
       this._autoSyncScheduler = null;
       this._connector = null;
       this._engineComposition = null;
@@ -365,7 +355,6 @@ export class AppleContactsPlugin implements Plugin {
 
     this._appleSyncService = null;
     this._writeBackQueueService = null;
-    this._conflictDetectionService = null;
     this._autoSyncScheduler = null;
     this._connector = null;
     this._engineComposition = null;
@@ -528,7 +517,6 @@ export class AppleContactsPlugin implements Plugin {
     return {
       appleSyncService: this._appleSyncService,
       writeBackQueueService: this._writeBackQueueService,
-      conflictDetectionService: this._conflictDetectionService,
       autoSyncScheduler: this._autoSyncScheduler,
       kgSettingsService: ctx.settingsService,
     };

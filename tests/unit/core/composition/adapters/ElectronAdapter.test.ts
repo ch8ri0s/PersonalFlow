@@ -30,7 +30,6 @@ const {
     appleSyncService: { id: 'appleSync' },
     macContactsChangeService: { id: 'macContacts' },
     writeBackQueueService: { id: 'writeBack' },
-    conflictDetectionService: { id: 'conflict' },
     navigationTrackingService: { id: 'navTracking' },
     networkStatusService: { id: 'networkStatus' },
     offlineQueueService: { id: 'offlineQueue' },

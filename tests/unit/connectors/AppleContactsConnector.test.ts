@@ -10,7 +10,11 @@ import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
 } from '../../../src/services/kg/privacy/consentInterlock';
-import { consentRefusal } from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
+import {
+  consentRefusal,
+  PRIVACY_CONSENT_REVOKED_ERROR,
+} from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
+import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../src/plugins/apple-contacts/services/appleConsentGate';
 
 // Mock AppleContactsSyncService
 const mockAppleSyncService = {
@@ -20,6 +24,8 @@ const mockAppleSyncService = {
   syncFromApple: vi.fn(),
   getSyncStates: vi.fn(),
   disconnect: vi.fn(),
+  // Story 62.4 gate consulted by authenticate(); default: consented.
+  checkMacContactsConsent: vi.fn().mockResolvedValue('allow'),
 } as unknown as AppleContactsSyncService;
 
 // Save original platform
@@ -234,6 +240,66 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Permission request failed');
+    });
+  });
+
+  describe('authenticate — mac_contacts consent gate', () => {
+    it('refuses with CONSENT_REQUIRED before any bridge-reaching call when consent is revoked', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+        'CONSENT_REQUIRED'
+      );
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_REVOKED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      expect(mockAppleSyncService.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it('refuses with CONSENT_UNAVAILABLE when the consent store is unreadable', async () => {
+      mockAppleSyncService.checkMacContactsConsent.mockResolvedValueOnce(
+        'CONSENT_UNAVAILABLE'
+      );
+
+      const result = await connector.authenticate({});
+
+      expect(result).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_UNAVAILABLE_ERROR,
+        code: 'CONSENT_UNAVAILABLE',
+      });
+      expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
+      expect(mockAppleSyncService.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it('consults the gate at call time on every authenticate()', async () => {
+      mockAppleSyncService.getStatus.mockResolvedValue({
+        success: true,
+        data: { connected: true, available: true },
+      });
+
+      // Allowed first, withdrawn before the second call: a memoised decision
+      // would let the second authenticate() through.
+      mockAppleSyncService.checkMacContactsConsent
+        .mockResolvedValueOnce('allow')
+        .mockResolvedValueOnce('CONSENT_REQUIRED');
+
+      const first = await connector.authenticate({});
+      const second = await connector.authenticate({});
+
+      expect(first.success).toBe(true);
+      expect(second).toEqual({
+        success: false,
+        error: PRIVACY_CONSENT_REVOKED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      expect(
+        mockAppleSyncService.checkMacContactsConsent
+      ).toHaveBeenCalledTimes(2);
     });
   });
 

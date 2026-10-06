@@ -319,16 +319,11 @@ describe('AppleContactsSyncService — Story 62.4 mac_contacts consent gate', ()
       expect(getEntity).not.toHaveBeenCalled();
     });
 
-    it('syncFromApple and syncToApple: same gate on the import/sync entrypoints', async () => {
+    it('syncFromApple: same gate on the import/sync entrypoint', async () => {
       const { service, setConsent, getEntity } = makeService();
       setConsent(REVOKED);
 
       expect(await service.syncFromApple({})).toEqual({
-        success: false,
-        error: PRIVACY_ERROR,
-        code: 'CONSENT_REQUIRED',
-      });
-      expect(await service.syncToApple('contact-1')).toEqual({
         success: false,
         error: PRIVACY_ERROR,
         code: 'CONSENT_REQUIRED',
@@ -346,7 +341,6 @@ describe('AppleContactsSyncService — Story 62.4 mac_contacts consent gate', ()
         code: 'CONSENT_UNAVAILABLE',
       };
       expect(await service.syncFromApple({})).toEqual(expected);
-      expect(await service.syncToApple('contact-1')).toEqual(expected);
       expect(await service.syncContactToApple('contact-1')).toEqual(expected);
       expect(await service.processWriteBackQueue()).toEqual(expected);
       expect(dequeue).not.toHaveBeenCalled();

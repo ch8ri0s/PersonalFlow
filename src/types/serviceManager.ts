@@ -68,7 +68,6 @@ export interface Services {
   appleSyncService: any | null; // AppleContactsSyncService - Apple Contacts sync
   autoSyncScheduler: any | null; // AppleContactsAutoSyncScheduler - periodic change detection (Story 9.5)
   writeBackQueueService: any | null; // WriteBackQueueService - Apple Contacts write-back queue (Story 9.3)
-  conflictDetectionService: any | null; // ConflictDetectionService - Apple Contacts conflict resolution (Story 9.3)
   postHogAnalyticsService: any | null; // PostHog analytics integration
   /**
    * Host ConsentService — single authority from ElectronAdapter.privacy.

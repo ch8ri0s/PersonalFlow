@@ -657,3 +657,19 @@ Product bugs found while building the 10 gap tests — each pinned in-tree as a 
   summary: FrameBuffer rejects a read chunk whose aggregate bytes exceed the limit even when that chunk contains only complete, individually valid JSON-RPC frames.
   evidence: `FrameBuffer.append` checks total buffered bytes before `SocketServer.serve` drains complete frames. A pipelined client whose operating-system read coalesces enough valid frames can therefore receive "Request frame too large" and lose later requests based solely on socket chunking.
   status: open
+
+### DW-2: Dormant Microsoft calendar connector picks up the Outlook contacts account once MICROSOFT_CLIENT_ID is set, and its sync fails
+
+origin: review of spec-54-1-connect-a-microsoft-365-account.md, 2026-10-06 (hand-recorded from the spec's deferred: list; build-auto ran outside bmad-loop, so it was not harvested)
+location: src/plugins/calendar/index.ts:327
+severity: high
+reason: When MICROSOFT_CLIENT_ID is set (54.1 also added it to the main-bundle define, so packaged builds pick it up as soon as CI injects it), maybeRegisterMicrosoft registers MicrosoftCalendarConnector, and CalendarAccountResolver lists every connected Integration{provider:'outlook'} as a calendar account; that connector reads personalflow-microsoft-oauth, which Outlook never writes (Outlook uses personalflow-outlook-oauth with Contacts.Read only), so each calendar sync fails with "No OAuth credentials found". Deferred because 54.1's intent forbids touching the calendar plugin and v1 forbids Calendars.Read; it must be fixed before 54.2's live testing (which needs a client id), with a product decision between Outlook requesting Calendars.Read and sharing the blob, or the resolver skipping contacts-only Outlook accounts.
+status: open
+
+### DW-3: No test pins plugin registration at boot or the app-root OAuth completion bridges
+
+origin: review of spec-54-1-connect-a-microsoft-365-account.md, 2026-10-06 (hand-recorded from the spec's deferred: list; build-auto ran outside bmad-loop, so it was not harvested)
+location: src/electron/initialization/integration-services.ts:135
+severity: medium
+reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
+status: open

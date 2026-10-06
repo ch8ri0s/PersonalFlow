@@ -183,12 +183,24 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ## Previous Story Intelligence (from 54.1)
 
-- **The plugin + OAuth + connector already exist.** 54.1 built `src/plugins/outlook/index.ts` (`OutlookPlugin`, lifecycle + `rollbackLoad` + `registeredChannels`), `OutlookOAuthService` (with `getValidAccessToken(integrationId)` auto-refresh single-flight), `OutlookOAuthTokenStore` (`personalflow-outlook-oauth` keychain), `OutlookConnector` (BaseDataConnector), and `outlook:startOAuth`/`completeOAuth`/`disconnect`/`getStatus` channels. 54.2 **extends** these — get the access token via `getValidAccessToken`, add sync channels to the existing handler file, wire the scheduler in the existing `onLoad`.
-- **Plugin boundary is enforced by an architecture test (54.1 AC7).** Keep 54.2's new files inside `src/plugins/outlook/**` with NO `src/services`/`src/repositories` imports — EXCEPT the sanctioned shared-engine types from `src/services/kg/sync/` (EUPL, consumed like the connector base). Confirm the boundary test whitelists `src/services/kg/sync/*` the way it whitelists `BaseDataConnector` (54.1 Open Q2); if not, that whitelist entry is a prerequisite.
-- **No-EWS guard test exists (54.1 AC7b).** 54.2's new Graph URLs must keep it green — only `graph.microsoft.com`. Extend the test's allow-list if it enumerates endpoints.
-- **`Contacts.Read` only.** 54.1 requested read-only scope; 54.2 stays read-only (that's why `upload`/`deleteRemote` are inert). Do not touch the scope.
-- **Keychain-aware status pattern (54.1 AC8).** Reuse `hasStoredCredentials`/`reconcileMissingCredentials` before syncing — a sync attempt on a vanished token should reconcile to `disconnected`, not throw noisily.
-- **`changeKey` capture decided.** Store it now (54.2) so 54.4 write-back echo-suppression has it without a backfill.
+_Updated 2026-10-06 against what 54.1 actually shipped (commit `0e540262e`; spec `spec-54-1-connect-a-microsoft-365-account.md`). This replaces the pre-implementation notes, which described files and channels that do not exist._
+
+- **🚧 PRECONDITION: resolve the calendar overlap before `MICROSOFT_CLIENT_ID` is set anywhere** (deferred-work.md **DW-2**). Once the client id is configured, the dormant `MicrosoftCalendarConnector` (`src/plugins/calendar/index.ts:327-356`) lists the connected `Integration{provider:'outlook'}` as a calendar account. It reads tokens from `personalflow-microsoft-oauth`, which Outlook never writes, so every calendar sync for that account fails. This story's live testing needs a client id, so this lands first. It needs a product decision: either (a) Outlook also requests `Calendars.Read` and calendar shares its token blob, or (b) `CalendarAccountResolver` skips contacts-only Outlook accounts (e.g. by `scopes`).
+- **What exists:**
+  - Plugin and lifecycle: `src/plugins/outlook/index.ts` (`OutlookPlugin`, rollback, `registeredChannels`, keychain-aware `healthCheck`). The connector registers only when `MICROSOFT_CLIENT_ID` is set.
+  - OAuth: `services/oauth/OutlookOAuthService.ts` — `getValidAccessToken(integrationId)` has single-flight refresh via oauth-core `OAuthTokenProvider`, and it is **consent-gated**: it returns `{success:false, code:'CONSENT_REQUIRED'|'CONSENT_UNAVAILABLE'}`, which sync must treat as "skip, not error". Tokens live in oauth-core `OAuthTokenStore` under `personalflow-outlook-oauth`.
+  - Connector: `OutlookConnector.ts` implements `IDataConnector` directly (no `BaseDataConnector`), with every capability `false` and `fetchData` returning an honest "not available yet". 54.2 turns those on.
+  - Channels: `outlook:startOAuth`, `outlook:getStatus` (with `configured`), `outlook:disconnect`, plus the `outlook:oauth:completed` event. The event name is the `OUTLOOK_OAUTH_COMPLETED_EVENT` constant in `src/shared/ipcChannelAllowlist.ts`. There is no `completeOAuth` channel.
+- **Strict plugin boundary (owner decision, 2026-10-06).** `src/plugins/outlook/**` has ZERO imports from `src/services/**` or `src/repositories/**`, type-only included. `tests/unit/plugins/outlook/outlook-boundary.test.ts` enforces this and has **no** whitelist. Shared sync-engine types and helpers must reach the plugin through `src/plugins/core`: type-only re-exports in `core/types.ts` (allowed by `types-purity.test.ts`), or a runtime bridge module like `core/activationConsent.ts`. Do NOT add a `src/services/kg/sync/*` whitelist.
+- **Activation consent is live (Epic 62).** `outlook` is a consent-gated integration type end to end. Sync entry points must call `getValidAccessToken` (gated) and never read the keychain directly. Disconnect leaves the activation consent in place.
+- **Delete synced data is this story's job** (owner decision, 2026-10-06). 54.1 deliberately shipped no "delete synced Outlook data" control because no Outlook source record could exist yet. The epic AC "disconnect … offers deletion of synced source records" lands here, with the first writer, along with `'outlook'` in `SourceConnector`.
+- **No-EWS guard covers all of `src/`.** The boundary test bans EWS / Outlook-REST hosts anywhere in `src/`, and allows only `login.microsoftonline.com` / `graph.microsoft.com` in the outlook tree. 54.2's Graph URLs must keep it green.
+- **`Contacts.Read` only.** Do not touch the scope (`upload`/`deleteRemote` stay inert).
+- **Keychain-aware status pattern.** Reuse `hasStoredCredentials` / `reconcileMissingCredentials` before syncing.
+- **Known 54.1 residuals that 54.2 makes live:**
+  - One `Integration` entity is reused across different Microsoft accounts. Detect an account change (`user_id`) before keying delta cursors or provenance on the integration id.
+  - A refresh that fails with `OAUTH_REAUTH_REQUIRED` does not yet reconcile the entity. 54.2 is the first caller of refresh.
+- **`changeKey` capture decided.** Store it now (54.2) so 54.4 write-back echo suppression has it without a backfill.
 
 ## Open Questions for Architect (resolve before merging the story PR)
 

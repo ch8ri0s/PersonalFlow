@@ -22,6 +22,10 @@ import {
 } from '../../../utils';
 import { normalizePhoneToE164 } from '../../../../services/kg/contacts/phoneNumberUtils';
 import type { ContactUpdateOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
+import {
+  loadOutgoingMethods,
+  type ContactMethodRow,
+} from '../../../contactRelations';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID to update'),
@@ -66,42 +70,8 @@ function buildContactData(
   return Object.keys(contact_data).length > 0 ? contact_data : undefined;
 }
 
-interface MethodRow {
-  id: string;
-  value: string;
-}
-
-async function loadCurrentMethods(
-  services: ServiceContainer,
-  contactId: string,
-  relationType: 'has_email' | 'has_phone',
-  valueOf: (entity: any) => string | null
-): Promise<MethodRow[]> {
-  const rels = await services.relationshipService.queryRelations({
-    from_entity_id: contactId,
-    relation_type: relationType,
-  });
-  if (!rels.success || !rels.data || rels.data.length === 0) return [];
-
-  const ids = rels.data.map((rel) => rel.to_entity_id);
-  const loaded = await services.entityService.getEntitiesByIds(ids);
-  const byId = new Map(
-    (loaded.success && loaded.data ? loaded.data : []).map((item) => [
-      item.id,
-      item,
-    ])
-  );
-
-  const rows: MethodRow[] = [];
-  for (const rel of rels.data) {
-    const value = valueOf(byId.get(rel.to_entity_id));
-    if (value) rows.push({ id: rel.to_entity_id, value });
-  }
-  return rows;
-}
-
 function diffMethods(
-  existing: MethodRow[],
+  existing: ContactMethodRow[],
   wanted: string[],
   normalize: (value: string) => string
 ): { add: string[]; remove: string[] } {
@@ -115,64 +85,69 @@ function diffMethods(
   };
 }
 
+type MethodOps = Pick<
+  ContactUpdateOptions,
+  'add_emails' | 'remove_emails' | 'add_phones' | 'remove_phones'
+>;
+
+async function applyMethodReplace(opts: {
+  services: ServiceContainer;
+  contactId: string;
+  relationType: 'has_email' | 'has_phone';
+  wanted: string[];
+  normalize: (value: string) => string;
+  ops: MethodOps;
+}): Promise<void> {
+  const existing = await loadOutgoingMethods(
+    opts.services,
+    opts.contactId,
+    opts.relationType
+  );
+  const { add, remove } = diffMethods(existing, opts.wanted, opts.normalize);
+  const replacingAll = existing.length === remove.length;
+  const asEmail = opts.relationType === 'has_email';
+  if (add.length > 0) {
+    const payload = add.map((value, i) => ({
+      type: 'other' as const,
+      is_primary: i === 0 && replacingAll,
+      ...(asEmail ? { address: value } : { number: value }),
+    }));
+    if (asEmail) opts.ops.add_emails = payload;
+    else opts.ops.add_phones = payload;
+  }
+  if (remove.length > 0) {
+    if (asEmail) opts.ops.remove_emails = remove;
+    else opts.ops.remove_phones = remove;
+  }
+}
+
 async function buildMethodOps(
   services: ServiceContainer,
   contactId: string,
   emails: string[] | undefined,
   phones: string[] | undefined
-): Promise<
-  Pick<
-    ContactUpdateOptions,
-    'add_emails' | 'remove_emails' | 'add_phones' | 'remove_phones'
-  >
-> {
-  const ops: Pick<
-    ContactUpdateOptions,
-    'add_emails' | 'remove_emails' | 'add_phones' | 'remove_phones'
-  > = {};
-
+): Promise<MethodOps> {
+  const ops: MethodOps = {};
   if (emails !== undefined) {
-    const existing = await loadCurrentMethods(
+    await applyMethodReplace({
       services,
       contactId,
-      'has_email',
-      (entity) => {
-        const value = entity?.properties?.address || entity?.name;
-        return typeof value === 'string' && value ? value : null;
-      }
-    );
-    const { add, remove } = diffMethods(existing, emails, normalizeEmail);
-    if (add.length > 0) {
-      ops.add_emails = add.map((address, i) => ({
-        address,
-        type: 'other',
-        is_primary: i === 0 && existing.length === remove.length,
-      }));
-    }
-    if (remove.length > 0) ops.remove_emails = remove;
+      relationType: 'has_email',
+      wanted: emails,
+      normalize: normalizeEmail,
+      ops,
+    });
   }
-
   if (phones !== undefined) {
-    const existing = await loadCurrentMethods(
+    await applyMethodReplace({
       services,
       contactId,
-      'has_phone',
-      (entity) => {
-        const value = entity?.properties?.number || entity?.name;
-        return typeof value === 'string' && value ? value : null;
-      }
-    );
-    const { add, remove } = diffMethods(existing, phones, normalizePhone);
-    if (add.length > 0) {
-      ops.add_phones = add.map((number, i) => ({
-        number,
-        type: 'other',
-        is_primary: i === 0 && existing.length === remove.length,
-      }));
-    }
-    if (remove.length > 0) ops.remove_phones = remove;
+      relationType: 'has_phone',
+      wanted: phones,
+      normalize: normalizePhone,
+      ops,
+    });
   }
-
   return ops;
 }
 

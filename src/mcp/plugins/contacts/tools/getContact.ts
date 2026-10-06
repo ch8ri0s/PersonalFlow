@@ -18,27 +18,15 @@ import {
   errorResponse,
   mapEntityToContact,
 } from '../../../utils';
+import {
+  contactMethodValue,
+  isNetworkRelation,
+  loadEntitiesById,
+} from '../../../contactRelations';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID'),
 };
-
-/**
- * Relations that attach an attribute to a contact rather than connect it
- * to someone. Same set get-network uses — listing them as "relationships"
- * would show the contact's own email address as a connection.
- */
-const ATTRIBUTE_RELATIONS = new Set([
-  'tagged_with',
-  'categorized_as',
-  'configured_for',
-  'prefers',
-]);
-
-function isAttributeRelation(rel: { relation_type?: string }): boolean {
-  const type = String(rel.relation_type ?? '');
-  return type.startsWith('has_') || ATTRIBUTE_RELATIONS.has(type);
-}
 
 /** Resolve an entity; name lookup failure is non-fatal. */
 async function loadEntity(
@@ -92,19 +80,6 @@ async function fetchRelations(
   }
 }
 
-function methodValue(entity: any, relation_type: string): string | null {
-  const props = entity?.properties || {};
-  if (relation_type === 'has_email') {
-    const value = props.address || entity?.name;
-    return typeof value === 'string' && value ? value : null;
-  }
-  if (relation_type === 'has_phone') {
-    const value = props.number || entity?.name;
-    return typeof value === 'string' && value ? value : null;
-  }
-  return null;
-}
-
 /**
  * Read emails/phones from `has_email` / `has_phone` targets. Falls back to
  * `properties.emails` / `properties.phones` only when no method relations
@@ -130,19 +105,16 @@ async function hydrateContactMethods(
     };
   }
 
-  const ids = [...new Set(methodRels.map((rel) => rel.to_entity_id))];
-  const loaded = await services.entityService.getEntitiesByIds(ids);
-  const byId = new Map(
-    (loaded.success && loaded.data ? loaded.data : []).map((item) => [
-      item.id,
-      item,
-    ])
-  );
-
+  const byId = await loadEntitiesById(services, [
+    ...new Set(methodRels.map((rel) => rel.to_entity_id)),
+  ]);
   const emails: string[] = [];
   const phones: string[] = [];
   for (const rel of methodRels) {
-    const value = methodValue(byId.get(rel.to_entity_id), rel.relation_type);
+    const value = contactMethodValue(
+      byId.get(rel.to_entity_id),
+      rel.relation_type
+    );
     if (!value) continue;
     if (rel.relation_type === 'has_email') emails.push(value);
     else phones.push(value);
@@ -229,9 +201,7 @@ export function registerGetContact(
 
         const entity = entityResult.data;
         const relations = await fetchRelations(services, id);
-        const networkRels = relations.filter(
-          (rel) => !isAttributeRelation(rel)
-        );
+        const networkRels = relations.filter(isNetworkRelation);
         const [relationships, methods, notesResult] = await Promise.all([
           Promise.all(networkRels.map((rel) => mapRelation(services, rel, id))),
           hydrateContactMethods(services, id, relations, entity),

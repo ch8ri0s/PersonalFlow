@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionStart; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionStart"
           }
         ]
       }
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" Stop; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Stop"
           }
         ]
       }
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" SessionEnd; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionEnd"
           }
         ]
       }
@@ -70,7 +70,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=\"$(git rev-parse --show-toplevel 2>/dev/null || echo \"$CLAUDE_PROJECT_DIR\")\"; if [ -f \"$d/.bmad-loop/bmad_loop_hook.py\" ]; then python3 \"$d/.bmad-loop/bmad_loop_hook.py\" PreCompact; fi"
+            "command": "/Users/olivier/.local/bin/bmad-loop relay PreCompact"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Notification"
           }
         ]
       }

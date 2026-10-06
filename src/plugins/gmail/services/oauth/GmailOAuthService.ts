@@ -40,6 +40,7 @@ import {
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
 import type { OAuthTokens } from './gmailOAuthTypes';
+import type { GmailConsentGate } from '../gmailConsentGate';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
 import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
 import {
@@ -63,6 +64,7 @@ export class GmailOAuthService {
   private readonly redirectHandler: OAuthRedirectHandler;
   private readonly oauthStateStore: GmailOAuthStateStore;
   private readonly tokenStore: GmailOAuthTokenStore;
+  private readonly consentGate: GmailConsentGate;
   private readonly refreshPromise: Map<
     string,
     Promise<ServiceResult<OAuthTokens>>
@@ -89,15 +91,27 @@ export class GmailOAuthService {
     }) => void
   >();
 
+  /**
+   * @param consentGate DW-158 — the `gmail` consent gate, consulted at the top
+   *   of {@link handleCallback}. That method is the single choke point for
+   *   both the `gmail:completeOAuth` IPC path and the RFC 8252 loopback
+   *   callback registered in {@link startOAuthFlow}, so consent revoked
+   *   between start and callback blocks the token exchange on either path.
+   *   Deliberately NOT consulted by {@link refreshTokens}: the
+   *   {@link GmailService} facade already gates refresh.
+   */
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
-    secureStorage: SecureStorage
+    secureStorage: SecureStorage,
+    consentGate: GmailConsentGate
   ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailOAuthService');
     if (!settingsService)
       throw new Error('SettingsService is required for GmailOAuthService');
+    if (!consentGate)
+      throw new Error('GmailConsentGate is required for GmailOAuthService');
 
     this.entityService = entityService;
     this.secureStorage = secureStorage;
@@ -107,6 +121,7 @@ export class GmailOAuthService {
       settingsService
     );
     this.tokenStore = new GmailOAuthTokenStore(secureStorage);
+    this.consentGate = consentGate;
   }
 
   /**
@@ -310,7 +325,12 @@ export class GmailOAuthService {
   }
 
   /**
-   * Handle OAuth callback
+   * Handle OAuth callback.
+   *
+   * DW-158 — the injected consent gate is re-read here, before the
+   * state lookup, token exchange, or keychain write. A refusal returns the
+   * gate's exact code, and because the loopback handler only emits
+   * `onOAuthCompleted` on success, no completion event fires either.
    */
   async handleCallback(
     code: string,
@@ -321,6 +341,14 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail OAuth callback refused by the consent gate', {
+        code: refusal.code,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     try {
       logger.debug('OAuth callback started', {
         hasCode: !!code,

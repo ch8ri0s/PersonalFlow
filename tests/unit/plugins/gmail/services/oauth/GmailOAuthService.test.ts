@@ -110,7 +110,8 @@ function buildHarness(): Harness {
     service: new GmailOAuthService(
       entityService,
       settingsService,
-      secureStorage
+      secureStorage,
+      async () => null
     ),
     entityService,
     settingsService,
@@ -222,7 +223,8 @@ describe('GmailOAuthService', () => {
           new GmailOAuthService(
             null as unknown as EntityService,
             settingsService,
-            secureStorage
+            secureStorage,
+            async () => null
           )
       ).toThrow(/EntityService is required/);
     });
@@ -235,7 +237,8 @@ describe('GmailOAuthService', () => {
           new GmailOAuthService(
             entityService,
             null as unknown as SettingsService,
-            secureStorage
+            secureStorage,
+            async () => null
           )
       ).toThrow(/SettingsService is required/);
     });

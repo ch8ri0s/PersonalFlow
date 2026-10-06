@@ -17,6 +17,7 @@ import { GmailConnector } from '../../../../../src/plugins/gmail/GmailConnector'
 import type { EntityService } from '../../../../../src/services/kg/EntityService.types';
 import type { SettingsService } from '../../../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../../../src/plugins/core/types';
+import { OAuthRedirectHandler } from '../../../../../src/electron/oauth/OAuthRedirectHandler';
 import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
@@ -54,6 +55,7 @@ function buildService(readers: {
   getSetting: ReturnType<typeof vi.fn>;
 }) {
   const mockEntityService = {
+    getEntity: vi.fn().mockResolvedValue({ success: false }),
     updateEntity: vi.fn().mockResolvedValue({ success: true }),
     queryEntities: vi
       .fn()
@@ -98,7 +100,14 @@ function buildService(readers: {
   });
   (service as any).oauth.refreshTokens = oauthRefresh;
 
-  return { service, oauthDelegate, oauthRefresh };
+  return {
+    service,
+    oauthDelegate,
+    oauthRefresh,
+    mockEntityService,
+    mockSettingsService,
+    mockSecureStorage,
+  };
 }
 
 const sealed = () => vi.fn().mockResolvedValue({ success: true, data: true });
@@ -418,5 +427,109 @@ describe('AC7 — the in-class bypasses are closed', () => {
     expect(result.success).toBe(true);
     expect(oauthDelegate).toHaveBeenCalledWith(INTEGRATION_ID);
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GmailService.handleCallback — consent gate (DW-158)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    global.fetch = vi.fn();
+  });
+
+  it.each([
+    ['revoked', consentIs(REVOKED), CONSENT_REQUIRED_CODE],
+    [
+      'unreadable',
+      vi.fn().mockRejectedValue(new Error('store gone')),
+      CONSENT_UNAVAILABLE_CODE,
+    ],
+  ])(
+    'consent %s → refuses before state lookup, token exchange, or keychain write',
+    async (_label, getConsent, expectedCode) => {
+      const {
+        service,
+        mockEntityService,
+        mockSettingsService,
+        mockSecureStorage,
+      } = buildService({ getConsent, getSetting: sealed() });
+
+      const result = await service.handleCallback('auth-code', 'state-xyz');
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(expectedCode);
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(mockSecureStorage.setPassword).not.toHaveBeenCalled();
+      expect(mockSecureStorage.getPassword).not.toHaveBeenCalled();
+      expect(mockSettingsService.getSetting).not.toHaveBeenCalled();
+      expect(mockEntityService.getEntity).not.toHaveBeenCalled();
+    }
+  );
+
+  it('granted consent proceeds to the existing flow (state lookup runs)', async () => {
+    const { service, mockSettingsService } = buildService({
+      getConsent: consentIs(GRANTED),
+      getSetting: sealed(),
+    });
+
+    const result = await service.handleCallback('auth-code', 'state-xyz');
+
+    // The mock state store has no entry, so the flow fails on its own terms —
+    // past the gate, without a consent code.
+    expect(mockSettingsService.getSetting).toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.code).toBeUndefined();
+  });
+
+  it('loopback callback: consent revoked after start refuses and emits no completion', async () => {
+    // Granted at start, revoked by the time Google redirects to the loopback.
+    const getConsent = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, data: GRANTED })
+      .mockResolvedValue({ success: true, data: REVOKED });
+    const {
+      service,
+      mockEntityService,
+      mockSettingsService,
+      mockSecureStorage,
+    } = buildService({ getConsent, getSetting: sealed() });
+    (
+      mockEntityService.queryEntities as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: { entities: [{ id: INTEGRATION_ID, properties: {} }] },
+    });
+    const redirectHandler = OAuthRedirectHandler.getInstance() as unknown as {
+      startLoopbackServer: ReturnType<typeof vi.fn>;
+      registerCallback: ReturnType<typeof vi.fn>;
+    };
+    redirectHandler.startLoopbackServer.mockResolvedValue(
+      'http://127.0.0.1:5555/callback'
+    );
+    const completed = vi.fn();
+    service.onOAuthCompleted(completed);
+
+    const start = await service.startOAuthFlow({
+      client_id: 'client-id',
+      client_secret: 'client-secret',
+    });
+    expect(start.success).toBe(true);
+    const [registeredState, loopbackHandler] =
+      redirectHandler.registerCallback.mock.calls[
+        redirectHandler.registerCallback.mock.calls.length - 1
+      ];
+
+    vi.mocked(mockSecureStorage.setPassword).mockClear();
+    vi.mocked(mockSecureStorage.getPassword).mockClear();
+    vi.mocked(mockSettingsService.getSetting).mockClear();
+
+    await loopbackHandler({ code: 'auth-code', state: registeredState });
+
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(mockSecureStorage.setPassword).not.toHaveBeenCalled();
+    expect(mockSecureStorage.getPassword).not.toHaveBeenCalled();
+    expect(mockSettingsService.getSetting).not.toHaveBeenCalled();
+    expect(mockEntityService.getEntity).not.toHaveBeenCalled();
+    expect(completed).not.toHaveBeenCalled();
+    expect(getConsent).toHaveBeenCalledTimes(2);
   });
 });

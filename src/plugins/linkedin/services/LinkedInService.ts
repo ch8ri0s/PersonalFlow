@@ -59,6 +59,26 @@ function parseScopeList(raw: string | null | undefined): string[] {
     .filter((scope) => scope.length > 0);
 }
 
+/**
+ * Property bag of the `linkedin_integration` Consent entity written after a
+ * successful LinkedIn OAuth. Exported as the single source shared by the
+ * private writer and the consent-revoke-gate integration test, so the test
+ * cannot drift from what production actually persists. Deliberately carries
+ * no `integration_type` — it must never read as an activation consent.
+ */
+export function buildLinkedInConsentProperties(
+  scopes: string[]
+): Record<string, unknown> {
+  return {
+    consent_type: 'linkedin_integration',
+    granted: true,
+    purpose: 'Access LinkedIn data for professional networking',
+    granted_scopes: scopes,
+    granted_at: new Date(),
+    revocable: true,
+  };
+}
+
 export class LinkedInService {
   private readonly ctx: PluginContext;
   private initialized: boolean = false;
@@ -435,14 +455,10 @@ export class LinkedInService {
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {
-    await this.ctx.entityService.createEntity('Consent', {
-      consent_type: 'linkedin_integration',
-      granted: true,
-      purpose: 'Access LinkedIn data for professional networking',
-      granted_scopes: scopes,
-      granted_at: new Date(),
-      revocable: true,
-    });
+    await this.ctx.entityService.createEntity(
+      'Consent',
+      buildLinkedInConsentProperties(scopes)
+    );
   }
 
   private async revokeConsent(): Promise<void> {

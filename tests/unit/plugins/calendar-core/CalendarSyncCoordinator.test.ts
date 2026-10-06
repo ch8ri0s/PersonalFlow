@@ -69,7 +69,10 @@ const SECONDARY: CalendarList = {
 
 function buildCoordinator(opts: {
   connectors: ICalendarConnector[];
-  accountsByProvider: Record<string, Array<{ id: string }>>;
+  accountsByProvider: Record<
+    string,
+    Array<{ id: string; properties?: Record<string, unknown> }>
+  >;
   syncService?: CalendarSyncService;
 }) {
   const registry = new ConnectorRegistry();
@@ -186,7 +189,9 @@ describe('CalendarSyncCoordinator', () => {
       connectors: [google, microsoft],
       accountsByProvider: {
         gmail: [{ id: 'acct-google' }],
-        outlook: [{ id: 'acct-ms' }],
+        outlook: [
+          { id: 'acct-ms', properties: { scopes: ['Calendars.Read'] } },
+        ],
       },
       syncService,
     });
@@ -196,6 +201,36 @@ describe('CalendarSyncCoordinator', () => {
     expect(syncService.syncCalendar).toHaveBeenCalledTimes(2);
     expect(totals.synced).toBe(2);
     expect(totals.calendarCount).toBe(2);
+  });
+
+  // DW-2 — the Outlook contacts grant (Story 54.1) records only Contacts.Read
+  // and has no token in the calendar connector's keychain blob; with the
+  // Microsoft connector registered it must never be synced as a calendar.
+  it('never syncs a contacts-only outlook integration as a calendar account', async () => {
+    const google = fakeConnector('google', [PRIMARY]);
+    const microsoft = fakeConnector('microsoft', [PRIMARY]);
+    const syncService = fakeSyncService();
+    const { coordinator } = buildCoordinator({
+      connectors: [google, microsoft],
+      accountsByProvider: {
+        gmail: [{ id: 'acct-google' }],
+        outlook: [
+          {
+            id: 'acct-outlook-contacts',
+            properties: {
+              scopes: ['Contacts.Read', 'offline_access', 'User.Read'],
+            },
+          },
+        ],
+      },
+      syncService,
+    });
+
+    const totals = await coordinator.syncAllConnected();
+
+    expect(microsoft.listCalendars).not.toHaveBeenCalled();
+    expect(syncService.syncCalendar).toHaveBeenCalledTimes(1);
+    expect(totals.errors).toBe(0);
   });
 
   it('counts an error (not throw) when a connector listCalendars fails', async () => {

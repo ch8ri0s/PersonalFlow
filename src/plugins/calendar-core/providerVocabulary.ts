@@ -30,3 +30,30 @@ export const CALENDAR_ACCOUNT_ENTITY_PROVIDER: Record<
   microsoft: 'outlook',
   caldav: 'caldav',
 };
+
+/**
+ * Scope a provider's Integration entity must RECORD (in `properties.scopes`,
+ * i.e. the scopes its OAuth flow requested and stored) before it counts as a
+ * calendar account. Providers without an entry have no requirement. Matching
+ * is exact (short form or resource-qualified URI): broader scopes such as
+ * `Calendars.ReadWrite` are deliberately not expanded — fail closed.
+ *
+ * Microsoft: Story 54.1's Outlook contacts grant is also an
+ * `Integration{provider:'outlook'}`, but it records only `Contacts.Read` and
+ * keeps its tokens in `personalflow-outlook-oauth`, while
+ * `MicrosoftCalendarConnector` reads `personalflow-microsoft-oauth` — treating
+ * it as a calendar account makes every calendar sync for it fail
+ * (deferred-work DW-2).
+ *
+ * INVARIANT: this scope check stands in for "the calendar connector can get a
+ * token for this account". If the Outlook flow ever requests `Calendars.Read`,
+ * it MUST also make its tokens readable by the calendar connector (shared
+ * keychain blob or a shared token provider) in the same change — otherwise
+ * the account is listed again and DW-2 returns.
+ * Google needs no entry: v1 Calendar rides the Gmail grant by design.
+ */
+export const CALENDAR_ACCOUNT_REQUIRED_SCOPE: Partial<
+  Record<CalendarProviderId, string>
+> = {
+  microsoft: 'Calendars.Read',
+};

@@ -664,7 +664,8 @@ origin: review of spec-54-1-connect-a-microsoft-365-account.md, 2026-10-06 (hand
 location: src/plugins/calendar/index.ts:327
 severity: high
 reason: When MICROSOFT_CLIENT_ID is set (54.1 also added it to the main-bundle define, so packaged builds pick it up as soon as CI injects it), maybeRegisterMicrosoft registers MicrosoftCalendarConnector, and CalendarAccountResolver lists every connected Integration{provider:'outlook'} as a calendar account; that connector reads personalflow-microsoft-oauth, which Outlook never writes (Outlook uses personalflow-outlook-oauth with Contacts.Read only), so each calendar sync fails with "No OAuth credentials found". Deferred because 54.1's intent forbids touching the calendar plugin and v1 forbids Calendars.Read; it must be fixed before 54.2's live testing (which needs a client id), with a product decision between Outlook requesting Calendars.Read and sharing the blob, or the resolver skipping contacts-only Outlook accounts.
-status: open
+status: done 2026-10-06
+resolution: CalendarAccountResolver.listAccounts now skips a Microsoft (outlook) Integration whose recorded scopes lack Calendars.Read (short form or https://graph.microsoft.com/ URI), via CALENDAR_ACCOUNT_REQUIRED_SCOPE in src/plugins/calendar-core/providerVocabulary.ts; Google resolution is unchanged; spec spec-dw-2-calendar-skips-contacts-only-outlook.md.
 
 ### DW-3: No test pins plugin registration at boot or the app-root OAuth completion bridges
 
@@ -673,3 +674,7 @@ location: src/electron/initialization/integration-services.ts:135
 severity: medium
 reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
 status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`
+  summary: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account.
+  evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.

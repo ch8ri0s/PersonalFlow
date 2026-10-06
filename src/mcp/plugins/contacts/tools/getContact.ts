@@ -19,9 +19,9 @@ import {
   mapEntityToContact,
 } from '../../../utils';
 import {
-  contactMethodValue,
   isNetworkRelation,
   loadEntitiesById,
+  methodValuesFromRelations,
 } from '../../../contactRelations';
 
 const inputSchema = {
@@ -108,18 +108,7 @@ async function hydrateContactMethods(
   const byId = await loadEntitiesById(services, [
     ...new Set(methodRels.map((rel) => rel.to_entity_id)),
   ]);
-  const emails: string[] = [];
-  const phones: string[] = [];
-  for (const rel of methodRels) {
-    const value = contactMethodValue(
-      byId.get(rel.to_entity_id),
-      rel.relation_type
-    );
-    if (!value) continue;
-    if (rel.relation_type === 'has_email') emails.push(value);
-    else phones.push(value);
-  }
-  return { emails, phones };
+  return methodValuesFromRelations(methodRels, contact_id, byId);
 }
 
 /** Read a single note entity's content from disk or properties. */

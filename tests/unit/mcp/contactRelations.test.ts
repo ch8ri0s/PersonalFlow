@@ -4,6 +4,7 @@ import {
   isNetworkRelation,
   loadEntitiesById,
   loadOutgoingMethods,
+  methodValuesFromRelations,
 } from '../../../src/mcp/contactRelations';
 
 describe('contactRelations', () => {
@@ -65,5 +66,30 @@ describe('contactRelations', () => {
     await expect(
       loadOutgoingMethods(services, 'c-1', 'has_email')
     ).resolves.toEqual([{ id: 'email-1', value: 'ada@example.com' }]);
+  });
+
+  it('collects emails and phones from already-loaded relations', () => {
+    const byId = new Map([
+      ['e-1', { id: 'e-1', properties: { address: 'ada@example.com' } }],
+      ['p-1', { id: 'p-1', properties: { number: '+4111' } }],
+    ]);
+    expect(
+      methodValuesFromRelations(
+        [
+          {
+            relation_type: 'has_email',
+            from_entity_id: 'c-1',
+            to_entity_id: 'e-1',
+          },
+          {
+            relation_type: 'has_phone',
+            from_entity_id: 'c-1',
+            to_entity_id: 'p-1',
+          },
+        ],
+        'c-1',
+        byId
+      )
+    ).toEqual({ emails: ['ada@example.com'], phones: ['+4111'] });
   });
 });

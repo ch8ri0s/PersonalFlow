@@ -128,23 +128,22 @@ async function buildMethodOps(
   phones: string[] | undefined
 ): Promise<MethodOps> {
   const ops: MethodOps = {};
-  if (emails !== undefined) {
+  const replacements: Array<{
+    wanted: string[] | undefined;
+    relationType: 'has_email' | 'has_phone';
+    normalize: (value: string) => string;
+  }> = [
+    { wanted: emails, relationType: 'has_email', normalize: normalizeEmail },
+    { wanted: phones, relationType: 'has_phone', normalize: normalizePhone },
+  ];
+  for (const replacement of replacements) {
+    if (replacement.wanted === undefined) continue;
     await applyMethodReplace({
       services,
       contactId,
-      relationType: 'has_email',
-      wanted: emails,
-      normalize: normalizeEmail,
-      ops,
-    });
-  }
-  if (phones !== undefined) {
-    await applyMethodReplace({
-      services,
-      contactId,
-      relationType: 'has_phone',
-      wanted: phones,
-      normalize: normalizePhone,
+      relationType: replacement.relationType,
+      wanted: replacement.wanted,
+      normalize: replacement.normalize,
       ops,
     });
   }

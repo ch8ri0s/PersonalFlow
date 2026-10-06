@@ -1,11 +1,12 @@
 /**
- * add-contact against real SQLite.
+ * add-contact / update-contact against real SQLite.
  *
- * The tool advertised `duplicate_handling: "check"` as a no-write dry-run
- * but called createContact with `skip_duplicate_check` — a flag the
- * workflow does not read. Default check therefore created a second
- * contact. These tests drive the real composition root so a mismatched
- * option or response shape fails here.
+ * add-contact advertised `duplicate_handling: "check"` as a no-write
+ * dry-run but called createContact with `skip_duplicate_check` — a flag
+ * the workflow does not read. update-contact advertised "Replace all
+ * emails" but wrote `properties.emails` through `updateEntity`. Both
+ * tests share one composition-root harness so a mismatched option or
+ * write path fails here.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -50,7 +51,29 @@ function countContacts(dbPath: string): number {
   }
 }
 
-describe('MCP add-contact duplicate check', () => {
+function emailAddresses(dbPath: string, contactId: string): string[] {
+  const raw = new Database(dbPath, { readonly: true });
+  try {
+    const rows = raw
+      .prepare(
+        `SELECT json_extract(e.properties, '$.address') AS address
+         FROM relations r
+         JOIN entities e ON e.id = r.to_entity_id
+         WHERE r.from_entity_id = ?
+           AND r.relation_type = 'has_email'
+           AND r.is_current = 1
+           AND e.is_current = 1`
+      )
+      .all(contactId) as Array<{ address: string | null }>;
+    return rows
+      .map((row) => row.address)
+      .filter((address): address is string => Boolean(address));
+  } finally {
+    raw.close();
+  }
+}
+
+describe('MCP contact write tools', () => {
   let tmpDir: string;
   let dbPath: string;
   let services: ServiceContainer;
@@ -58,16 +81,14 @@ describe('MCP add-contact duplicate check', () => {
   let existingId: string;
   const savedEnv: Partial<Record<(typeof ENV_KEYS)[number], string>> = {};
 
-  const call = async (args: Record<string, unknown>) => {
+  const call = async (name: string, args: Record<string, unknown>) => {
     const result = (await client.callTool({
-      name: 'add-contact',
+      name,
       arguments: args,
     })) as ToolResult;
     return {
       result,
-      data: result.content[0]?.text
-        ? JSON.parse(result.content[0].text)
-        : null,
+      data: result.content[0]?.text ? JSON.parse(result.content[0].text) : null,
     };
   };
 
@@ -134,7 +155,7 @@ describe('MCP add-contact duplicate check', () => {
   it('returns the existing contact and does not create a second one', async () => {
     const before = countContacts(dbPath);
 
-    const { result, data } = await call({
+    const { result, data } = await call('add-contact', {
       first_name: 'Ada',
       last_name: 'Lovelace',
       emails: ['ada@analytical.example'],
@@ -152,7 +173,7 @@ describe('MCP add-contact duplicate check', () => {
   it('creates a second contact only when create_anyway is set', async () => {
     const before = countContacts(dbPath);
 
-    const { result, data } = await call({
+    const { result, data } = await call('add-contact', {
       first_name: 'Ada',
       last_name: 'Lovelace',
       emails: ['ada@analytical.example'],
@@ -163,5 +184,23 @@ describe('MCP add-contact duplicate check', () => {
     expect(data.contact.id).toBeTruthy();
     expect(data.contact.id).not.toBe(existingId);
     expect(countContacts(dbPath)).toBe(before + 1);
+  });
+
+  it('moves the live has_email relation to the new address', async () => {
+    expect(emailAddresses(dbPath, existingId)).toEqual([
+      'ada@analytical.example',
+    ]);
+
+    const { result, data } = await call('update-contact', {
+      id: existingId,
+      emails: ['ada@new.example'],
+    });
+
+    expect(result.isError, result.content[0]?.text).toBeFalsy();
+    expect(data.contact.emails).toEqual(['ada@new.example']);
+    expect(emailAddresses(dbPath, existingId)).toEqual(['ada@new.example']);
+
+    const { data: profile } = await call('get-contact', { id: existingId });
+    expect(profile.contact.emails).toEqual(['ada@new.example']);
   });
 });

@@ -102,6 +102,10 @@ export default defineConfig({
       'process.env.GOOGLE_CLIENT_ID': JSON.stringify(process.env.GOOGLE_CLIENT_ID || ''),
       'process.env.GOOGLE_CLIENT_SECRET': JSON.stringify(process.env.GOOGLE_CLIENT_SECRET || ''),
       'process.env.GOOGLE_REDIRECT_URI': JSON.stringify(process.env.GOOGLE_REDIRECT_URI || ''),
+      // Story 54.1 — Outlook (Microsoft 365) public-client OAuth. No secret:
+      // the Outlook plugin uses PKCE only.
+      'process.env.MICROSOFT_CLIENT_ID': JSON.stringify(process.env.MICROSOFT_CLIENT_ID || ''),
+      'process.env.MICROSOFT_TENANT': JSON.stringify(process.env.MICROSOFT_TENANT || ''),
     },
     resolve: {
       alias: {

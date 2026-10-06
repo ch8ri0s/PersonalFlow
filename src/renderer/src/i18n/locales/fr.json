@@ -720,6 +720,11 @@
       "calendar": {
         "name": "Google Agenda",
         "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
+      },
+      "outlook": {
+        "name": "Outlook",
+        "description": "Connexion cloud Microsoft 365 avec accès en lecture seule à vos contacts Outlook",
+        "connectedToast": "Outlook connecté en tant que {{email}}"
       }
     },
     "general": "Général",
@@ -1356,6 +1361,28 @@
     "manifest.linkedin.notAccessed.activityFeedDesc": "Nous ne lisons pas votre fil, vos publications, mentions J'aime ou commentaires",
     "manifest.linkedin.dataFlow": "Les données LinkedIn sont importées à sens unique dans PersonalFlow. Nous ne lisons que les données de profil public et ne publions ni ne modifions jamais rien.",
     "manifest.linkedin.learnMore": "PersonalFlow accède à LinkedIn via des points d'accès API autorisés pour lire votre profil public et votre liste de connexions. Ces données sont utilisées pour enrichir vos profils de contacts avec des informations professionnelles et cartographier votre réseau professionnel. Toutes les données sont stockées localement sur votre appareil. PersonalFlow ne publie, n'aime, ne commente ni ne modifie jamais rien sur votre compte LinkedIn. Une limitation de débit est appliquée pour respecter les politiques d'utilisation de LinkedIn.",
+    "manifest.outlook.displayName": "Outlook (Microsoft 365)",
+    "manifest.outlook.summary": "Lit vos contacts Outlook via une connexion cloud Microsoft 365 en lecture seule",
+    "manifest.outlook.accessed.contactNames": "Noms des contacts",
+    "manifest.outlook.accessed.contactNamesDesc": "Prénom, nom et nom d'affichage de vos contacts Outlook",
+    "manifest.outlook.accessed.emailAddresses": "Adresses e-mail",
+    "manifest.outlook.accessed.emailAddressesDesc": "Toutes les adresses e-mail enregistrées sur chaque contact Outlook",
+    "manifest.outlook.accessed.phoneNumbers": "Numéros de téléphone",
+    "manifest.outlook.accessed.phoneNumbersDesc": "Tous les numéros de téléphone enregistrés sur chaque contact Outlook",
+    "manifest.outlook.accessed.companyInfo": "Entreprise et poste",
+    "manifest.outlook.accessed.companyInfoDesc": "Nom de l'organisation et intitulé du poste pour le suivi de l'emploi",
+    "manifest.outlook.accessed.accountEmail": "L'e-mail de votre compte",
+    "manifest.outlook.accessed.accountEmailDesc": "L'adresse e-mail et le nom du compte Microsoft avec lequel vous vous connectez, pour identifier la connexion",
+    "manifest.outlook.notAccessed.emailMessages": "Messages e-mail",
+    "manifest.outlook.notAccessed.emailMessagesDesc": "Nous ne lisons jamais votre boîte Outlook, vos messages ni vos pièces jointes",
+    "manifest.outlook.notAccessed.calendar": "Calendrier",
+    "manifest.outlook.notAccessed.calendarDesc": "Nous ne lisons ni votre calendrier Outlook ni vos réunions",
+    "manifest.outlook.notAccessed.files": "Fichiers",
+    "manifest.outlook.notAccessed.filesDesc": "Nous n'accédons jamais à OneDrive, SharePoint ni à aucun autre fichier",
+    "manifest.outlook.notAccessed.contactWrites": "Modifications de vos contacts",
+    "manifest.outlook.notAccessed.contactWritesDesc": "L'accès est en lecture seule : PersonalFLOW ne crée, ne modifie ni ne supprime jamais de contacts Outlook",
+    "manifest.outlook.dataFlow": "Les données Outlook circulent dans un seul sens vers PersonalFLOW, via une connexion cloud à Microsoft 365. L'accès est en lecture seule et vos contacts Outlook ne sont jamais modifiés.",
+    "manifest.outlook.learnMore": "PersonalFLOW se connecte à Microsoft 365 via OAuth 2.0 avec PKCE dans votre navigateur système, et ne demande que les portées en lecture seule Contacts.Read, User.Read, openid, profile et offline_access. Aucune portée de messagerie, de calendrier ou de fichiers n'est demandée, et aucun secret client n'est utilisé. Les jetons de connexion sont stockés dans le trousseau de votre système d'exploitation, et les données lues par PersonalFLOW sont stockées localement sur votre appareil. Vous pouvez retirer votre consentement ou vous déconnecter à tout moment depuis cette page de paramètres, ou retirer PersonalFLOW des autorisations d'applications de votre compte Microsoft.",
     "consentDialog": {
       "title": "Avant de connecter",
       "description": "PersonalFLOW vous montre exactement ce qu'il lit — et ce qu'il ne touche jamais — avant de connecter quoi que ce soit.",

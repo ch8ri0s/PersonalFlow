@@ -11,10 +11,17 @@ import {
   consumePendingOAuthConsentGrant,
   resetPendingConsentGrants,
 } from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+import { createIntegrationServices } from '../../../../src/renderer/src/pages/settings/integrationServices';
 
 // Mock lucide-react icons
-vi.mock('lucide-react', () => ({
+// Unlisted icons fall through to the real module (the Story 54.1 card list
+// pulls in Calendar / User / LinkedIn and the card's consent glyphs).
+vi.mock('lucide-react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('lucide-react')>()),
   Mail: () => <div data-testid="mail-icon" />,
+  BookUser: () => <div data-testid="book-user-icon" />,
+  User: () => <div data-testid="user-icon" />,
+  Calendar: () => <div data-testid="calendar-icon" />,
   Loader2: () => <div data-testid="loader-icon" />,
   Check: () => <div data-testid="check-icon" />,
   AlertCircle: () => <div data-testid="alert-icon" />,
@@ -1220,6 +1227,110 @@ describe('IntegrationsPanel', () => {
         'mac_contacts'
       );
       expect(mockActions.onConnect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Story 54.1 — Outlook card', () => {
+    const tSettingsKey = (key: string) => key;
+    const baseStatuses = {
+      gmailStatus: null,
+      linkedinStatus: null,
+      macContactsStatus: null,
+      calendarStatus: null,
+    };
+
+    function renderWithOutlook(
+      outlookStatus: IntegrationService['status'] | null
+    ) {
+      const services = createIntegrationServices(tSettingsKey, {
+        ...baseStatuses,
+        outlookStatus,
+      });
+      return render(
+        <IntegrationsPanel
+          services={services}
+          actions={mockActions}
+          onShowMessage={mockOnShowMessage}
+        />
+      );
+    }
+
+    it('renders the Outlook card, with its own icon, when configured', () => {
+      renderWithOutlook({ configured: true, connected: false });
+
+      expect(screen.getByTestId('outlook-connect-button')).toBeInTheDocument();
+      expect(
+        screen.getByText('integrationServices.outlook.name')
+      ).toBeInTheDocument();
+      expect(screen.getByTestId('book-user-icon')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['unconfigured', { configured: false, connected: false }],
+      ['not reported', { connected: false }],
+      ['not loaded', null],
+    ])('renders no Outlook card when %s', (_label, outlookStatus) => {
+      renderWithOutlook(outlookStatus);
+
+      expect(screen.queryByTestId('outlook-connect-button')).toBeNull();
+      expect(screen.queryByText('integrationServices.outlook.name')).toBeNull();
+      // The rest of the list is unaffected.
+      expect(screen.getByTestId('gmail-connect-button')).toBeInTheDocument();
+    });
+
+    it('shows "connected as" for a connected account', () => {
+      renderWithOutlook({
+        configured: true,
+        connected: true,
+        email: 'ada@contoso.com',
+      });
+
+      expect(screen.getByText(/ada@contoso\.com/)).toBeInTheDocument();
+    });
+
+    it('Connect opens the consent dialog with the outlook manifest first', async () => {
+      stubConsent(false);
+      renderWithOutlook({ configured: true, connected: false });
+
+      fireEvent.click(screen.getByTestId('outlook-connect-button'));
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      expect(screen.getByTestId('integration-consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'outlook'
+      );
+      expect(mockActions.onConnect).not.toHaveBeenCalled();
+    });
+
+    it('Allow records the outlook grant, then starts the OAuth connect', async () => {
+      stubConsent(false);
+      mockActions.onConnect.mockResolvedValue({
+        oauthAttemptId: 'outlook-oauth-state',
+      });
+      renderWithOutlook({ configured: true, connected: false });
+
+      fireEvent.click(screen.getByTestId('outlook-connect-button'));
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+      await waitFor(() =>
+        expect(mockActions.onConnect).toHaveBeenCalledWith('outlook')
+      );
+      expect(window.kg.invoke).toHaveBeenCalledWith(
+        'kg:privacy:grantConsent',
+        expect.objectContaining({ integration_type: 'outlook' })
+      );
+      expect(
+        consumePendingOAuthConsentGrant('outlook', 'outlook-oauth-state')
+      ).toBe(true);
     });
   });
 

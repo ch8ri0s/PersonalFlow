@@ -8,7 +8,8 @@
  */
 import { logger } from '../../utils/logger';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { settingsClient } from '../../ipc/clients';
+import { appleSyncClient, settingsClient } from '../../ipc/clients';
+import { isAsyncOAuthIntegration } from '../../utils/integrationServiceMapping';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -123,6 +124,36 @@ export async function fetchCalendarStatus(): Promise<IntegrationStatus | null> {
   }
 }
 
+/** `outlook:getStatus` → status, or null on failure. */
+export async function fetchOutlookStatus(): Promise<IntegrationStatus | null> {
+  try {
+    const result = await globalThis.kg.invoke('outlook:getStatus', {});
+    if (!result.success || !result.data) return null;
+    return {
+      // Strict: only an explicit `true` shows the card (packaged builds ship
+      // without MICROSOFT_CLIENT_ID).
+      configured: result.data.configured === true,
+      connected: result.data.connected,
+      authenticated: result.data.authenticated,
+      email: result.data.email,
+    };
+  } catch (error) {
+    logger.debug('Outlook status not available:', {
+      error: describeError(error),
+    });
+    return null;
+  }
+}
+
+/**
+ * Services whose connect call only opens the system browser: authorization
+ * lands later through the RFC 8252 loopback callback, so a success toast at
+ * connect time would be premature — the `*:oauth:completed` event fires it.
+ */
+export function isAsyncOAuthService(serviceId: string): boolean {
+  return isAsyncOAuthIntegration(serviceId);
+}
+
 /** Per-service connect channel (OAuth start, TCC prompt, or generic connect). */
 export async function invokeConnectChannel(
   serviceId: string
@@ -143,7 +174,31 @@ export async function invokeConnectChannel(
     logger.debug('Connecting Google Calendar');
     return globalThis.kg.invoke('calendar:connect', {});
   }
+  if (serviceId === 'outlook') {
+    logger.debug('Starting Outlook OAuth flow');
+    return globalThis.kg.invoke('outlook:startOAuth', {});
+  }
   return globalThis.kg.invoke(`${serviceId}:connect`, {});
+}
+
+/**
+ * Per-service disconnect channel. Mac Contacts uses TCC permissions — macOS
+ * doesn't let us revoke those programmatically, so we disconnect at the app
+ * level: the service clears the connection flag, all apple_sync_state rows,
+ * and import settings in one transaction; the user can fully revoke TCC via
+ * System Settings → Privacy & Security. Everything else routes to
+ * `<service>:disconnect`.
+ */
+export async function invokeDisconnectChannel(
+  serviceId: string
+): Promise<{ success: boolean; error?: string }> {
+  if (serviceId === 'macContacts') {
+    const result = await appleSyncClient.disconnect();
+    return result.success
+      ? { success: true }
+      : { success: false, error: result.error };
+  }
+  return globalThis.kg.invoke(`${serviceId}:disconnect`, {});
 }
 
 /** Per-service refresh channel. */
@@ -157,6 +212,12 @@ export async function invokeRefreshChannel(
   if (serviceId === 'macContacts') {
     logger.debug('Refreshing Mac Contacts status');
     return globalThis.kg.invoke('macContacts:getStatus', {});
+  }
+  if (serviceId === 'outlook') {
+    // There is no `outlook:refresh`: refreshing re-reads the keychain-aware
+    // status (which also reconciles a vanished token blob).
+    logger.debug('Refreshing Outlook status');
+    return globalThis.kg.invoke('outlook:getStatus', {});
   }
   // The refresh schemas are `.strict()` empty objects — invoking with no
   // payload fails Zod validation, so always pass `{}`.

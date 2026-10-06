@@ -4,7 +4,7 @@
  * SecureConfigService wraps PlatformSecureStorage for secure credential management
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock the keychain utility (safeStorage-based)
 vi.mock('../../../../src/utils/keychain.js', () => {
@@ -272,6 +272,44 @@ describe('SecureConfigService', () => {
           delete process.env.GOOGLE_CLIENT_SECRET;
         else process.env.GOOGLE_CLIENT_SECRET = originalSecret;
       }
+    });
+  });
+
+  describe('Microsoft identity-platform credentials (env-backed)', () => {
+    const saved = {
+      id: process.env.MICROSOFT_CLIENT_ID,
+      tenant: process.env.MICROSOFT_TENANT,
+    };
+    afterEach(() => {
+      for (const [key, value] of [
+        ['MICROSOFT_CLIENT_ID', saved.id],
+        ['MICROSOFT_TENANT', saved.tenant],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    });
+
+    it('serves client_id and tenant from env', async () => {
+      process.env.MICROSOFT_CLIENT_ID = 'ms-client';
+      process.env.MICROSOFT_TENANT = 'organizations';
+      expect(await service.getOAuthCredential('microsoft', 'client_id')).toBe(
+        'ms-client'
+      );
+      expect(await service.getOAuthCredential('microsoft', 'tenant')).toBe(
+        'organizations'
+      );
+    });
+
+    it('returns null when unset or empty (Vite injects "" for unset vars)', async () => {
+      delete process.env.MICROSOFT_CLIENT_ID;
+      process.env.MICROSOFT_TENANT = '';
+      expect(
+        await service.getOAuthCredential('microsoft', 'client_id')
+      ).toBeNull();
+      expect(
+        await service.getOAuthCredential('microsoft', 'tenant')
+      ).toBeNull();
     });
   });
 

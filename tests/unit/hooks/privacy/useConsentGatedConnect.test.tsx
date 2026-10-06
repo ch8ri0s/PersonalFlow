@@ -244,6 +244,22 @@ describe('useConsentGatedConnect', () => {
       );
     });
 
+    it('gates outlook (Story 54.1) on the outlook integration type', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      render(<Harness serviceId="outlook" />);
+
+      fireEvent.click(screen.getByTestId('connect-button'));
+
+      await waitFor(() =>
+        expect(hasConsent).toHaveBeenCalledWith({ integrationType: 'outlook' })
+      );
+      expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'outlook'
+      );
+      expect(connect).not.toHaveBeenCalled();
+    });
+
     it('leaves linkedin and calendar untouched', async () => {
       hasConsent.mockResolvedValue(consentReply(false));
       render(<Harness serviceId="linkedin" />);
@@ -438,6 +454,67 @@ describe('useConsentGatedConnect', () => {
       expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
         false
       );
+    });
+
+    it('Outlook: Allow grants, connects, and defers the confirmation to its OAuth attempt', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      render(<Harness serviceId="outlook" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('outlook'));
+
+      expect(callOrder).toEqual(['grant:outlook', 'connect:outlook']);
+      // Deferred like Gmail's: only the `outlook:oauth:completed` for THIS
+      // attempt may consume it.
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        false
+      );
+      expect(consumePendingOAuthConsentGrant('outlook', 'oauth-state-1')).toBe(
+        true
+      );
+    });
+
+    it('Outlook: an OAuth start without an attempt id logs instead of confirming', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      const noAttempt = vi.fn(async () => undefined);
+      render(<Harness serviceId="outlook" action={noAttempt} />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(noAttempt).toHaveBeenCalledWith('outlook'));
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Consent granted and OAuth started without an attempt id',
+        { integrationType: 'outlook' }
+      );
+      expect(consumePendingConsentGrant('outlook')).toBe(false);
+    });
+
+    it('Outlook: Cancel records a decline and starts no OAuth', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      declineConsent.mockResolvedValue({ success: true });
+      render(<Harness serviceId="outlook" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-cancel'));
+
+      await waitFor(() =>
+        expect(declineConsent).toHaveBeenCalledWith({
+          integrationType: 'outlook',
+        })
+      );
+      expect(grantConsent).not.toHaveBeenCalled();
+      expect(connect).not.toHaveBeenCalled();
     });
 
     it('AC8: an already-granted connect sets no marker, so reauth stays silent', async () => {

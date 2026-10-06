@@ -24,6 +24,18 @@ import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
+import type {
+  AuthState,
+  ConnectorConfig,
+  ConnectorMetadata,
+  ContactData,
+  HealthCheckResult,
+  IDataConnector,
+  InteractionData,
+  SyncOptions,
+  SyncResult,
+  ValidationResult,
+} from '../../services/kg/integrations/connectors/types';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 
 // ---------------------------------------------------------------------------
@@ -105,6 +117,12 @@ export interface OAuthAccess {
     }) => Promise<void>
   ): void;
   unregisterCallback(state: string): void;
+  /**
+   * Stop the shared loopback server. Only call this from a flow that itself
+   * started the server — it is a single host-wide slot, so stopping it from
+   * a flow that lost the race would kill another plugin's in-flight OAuth.
+   */
+  stopLoopbackServer(): void;
   /** Register the LinkedIn deep-link import handler. There is one global slot. */
   registerLinkedinImportHandler(
     handler: (data: Record<string, any>) => Promise<void>
@@ -355,3 +373,25 @@ export interface EmitHeadersOptions {
 export interface IEmailHeaderEmittingPlugin extends Plugin {
   emitHeaders(options?: EmitHeadersOptions): AsyncIterable<EmailHeaderEnvelope>;
 }
+
+// ---------------------------------------------------------------------------
+// Data connector contract (re-exported for the plugin boundary)
+// ---------------------------------------------------------------------------
+
+/**
+ * The `ConnectorRegistry` contract, re-exported type-only so a plugin can
+ * implement `IDataConnector` without importing `src/services/**` at all
+ * (Story 54.1 strict boundary — the Outlook plugin reaches these only here).
+ */
+export type {
+  AuthState,
+  ConnectorConfig,
+  ConnectorMetadata,
+  ContactData,
+  HealthCheckResult,
+  IDataConnector,
+  InteractionData,
+  SyncOptions,
+  SyncResult,
+  ValidationResult,
+};

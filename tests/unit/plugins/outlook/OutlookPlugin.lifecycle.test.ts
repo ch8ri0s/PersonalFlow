@@ -1,0 +1,523 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * OutlookPlugin lifecycle — Story 54.1: onLoad wiring, completion broadcast,
+ * rollback on partial load, onUnload, keychain-aware healthCheck.
+ *
+ * The real OutlookOAuthService / connector / handlers / activation-consent
+ * gate run against a mocked PluginContext (mirrors `createMockElectronContext`
+ * in the Gmail tests).
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import {
+  OUTLOOK_OAUTH_COMPLETED_EVENT,
+  OutlookPlugin,
+} from '../../../../src/plugins/outlook/index';
+import type { PluginContext } from '../../../../src/plugins/core/types';
+import { OUTLOOK_OAUTH_COMPLETED_EVENT as SHARED_COMPLETED_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
+
+const KEYCHAIN_SERVICE = 'personalflow-outlook-oauth';
+
+type CallbackHandler = (data: { code: string; state: string }) => Promise<void>;
+
+interface ContextOptions {
+  clientId?: string;
+  /** The `outlook` Consent record `getConsent` returns. */
+  consent?: { granted: boolean; revoked_at?: string | null };
+}
+
+const GRANTED = { granted: true, revoked_at: null };
+
+function createMockElectronContext(options: ContextOptions = {}) {
+  const clientId = 'clientId' in options ? options.clientId : 'client-123';
+  const keychain = new Map<string, string>();
+  const entities = new Map<
+    string,
+    { id: string; properties: Record<string, unknown> }
+  >();
+  const callbacks = new Map<string, CallbackHandler>();
+  const registeredChannels = new Set<string>();
+
+  const ipcFactory = {
+    register: vi.fn((config: { channel: string }) => {
+      registeredChannels.add(config.channel);
+    }),
+    unregister: vi.fn((channel: string) => {
+      registeredChannels.delete(channel);
+    }),
+  };
+  const connectorRegistry = { register: vi.fn(), unregister: vi.fn() };
+  const entityService = {
+    queryEntities: vi.fn(async () => ({
+      success: true,
+      data: { entities: [...entities.values()] },
+    })),
+    createEntity: vi.fn(
+      async (_type: string, properties: Record<string, unknown>) => {
+        const entity = { id: 'int-1', properties: { ...properties } };
+        entities.set(entity.id, entity);
+        return { success: true, data: entity };
+      }
+    ),
+    updateEntity: vi.fn(
+      async (id: string, properties: Record<string, unknown>) => {
+        const entity = entities.get(id)!;
+        entity.properties = { ...entity.properties, ...properties };
+        return { success: true, data: entity };
+      }
+    ),
+  };
+  const secureStorage = {
+    getPassword: vi.fn(
+      async (s: string, a: string) => keychain.get(`${s}:${a}`) ?? null
+    ),
+    setPassword: vi.fn(async (s: string, a: string, p: string) => {
+      keychain.set(`${s}:${a}`, p);
+    }),
+    deletePassword: vi.fn(async (s: string, a: string) =>
+      keychain.delete(`${s}:${a}`)
+    ),
+  };
+  const oauth = {
+    startLoopbackServer: vi
+      .fn()
+      .mockResolvedValue('http://127.0.0.1:50999/callback'),
+    registerCallback: vi.fn((state: string, handler: CallbackHandler) => {
+      callbacks.set(state, handler);
+    }),
+    unregisterCallback: vi.fn((state: string) => {
+      callbacks.delete(state);
+    }),
+    stopLoopbackServer: vi.fn(),
+    registerLinkedinImportHandler: vi.fn(),
+    clearLinkedinImportHandler: vi.fn(),
+  };
+  const electron = {
+    openExternalUrl: vi.fn().mockResolvedValue(undefined),
+    openPath: vi.fn(),
+    getResourcePath: vi.fn(),
+    sendToRenderer: vi.fn().mockResolvedValue(undefined),
+  };
+  const secureConfig = {
+    getOAuthCredential: vi.fn(async (_p: string, key: string) =>
+      key === 'client_id' ? clientId : undefined
+    ),
+  };
+  // Sealed backfill + the scripted `outlook` consent record.
+  const settingsService = {
+    getSetting: vi.fn(async () => ({ success: true, data: true })),
+  };
+  const consentService = {
+    getConsent: vi.fn(async () => ({
+      success: true,
+      data: options.consent ?? GRANTED,
+    })),
+  };
+
+  const ctx = {
+    entityService,
+    relationshipService: {},
+    searchService: {},
+    transactionManager: {},
+    settings: { get: vi.fn(), set: vi.fn() },
+    ipcFactory,
+    settingsService,
+    suggestionRepository: {},
+    auditLogService: null,
+    consentService,
+    activityRegistryService: null,
+    db: {},
+    connectorRegistry,
+    secureStorage,
+    contactWorkflowService: {},
+    oauth,
+    httpServer: {},
+    electron,
+    secureConfig,
+    captureReconciler: null,
+    onEntityChange: vi.fn(() => () => {}),
+  } as unknown as PluginContext;
+
+  return {
+    ctx,
+    keychain,
+    entities,
+    callbacks,
+    registeredChannels,
+    ipcFactory,
+    connectorRegistry,
+    electron,
+    entityService,
+    oauth,
+    settingsService,
+    consentService,
+  };
+}
+
+type MockContext = ReturnType<typeof createMockElectronContext>;
+
+/** Invoke a registered outlook channel handler; returns its full result. */
+async function invokeChannel(
+  m: MockContext,
+  channel: string
+): Promise<{ success: boolean; data?: any; error?: string; code?: string }> {
+  const config = m.ipcFactory.register.mock.calls.find(
+    ([c]) => c.channel === channel
+  )![0] as unknown as {
+    handler: () => Promise<{
+      success: boolean;
+      data?: any;
+      error?: string;
+      code?: string;
+    }>;
+  };
+  return config.handler();
+}
+
+/** Invoke the registered `outlook:startOAuth` handler; returns its data. */
+async function startViaChannel(m: MockContext): Promise<{ state: string }> {
+  return (await invokeChannel(m, 'outlook:startOAuth')).data;
+}
+
+function routeFetch(): void {
+  global.fetch = vi.fn(async (input: unknown) => {
+    const url = String(input);
+    if (url.includes('/oauth2/v2.0/token')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          access_token: 'at',
+          refresh_token: 'rt',
+          expires_in: 3600,
+        }),
+      } as Response;
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'u-1', mail: 'ada@contoso.com' }),
+    } as Response;
+  }) as unknown as typeof fetch;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('OutlookPlugin.onLoad', () => {
+  it('registers the connector and the three outlook channels', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+
+    await plugin.onLoad(m.ctx);
+
+    expect(plugin.name).toBe('outlook');
+    expect(m.connectorRegistry.register).toHaveBeenCalledTimes(1);
+    expect(m.connectorRegistry.register.mock.calls[0][0].metadata.name).toBe(
+      'outlook'
+    );
+    expect([...m.registeredChannels].sort()).toEqual([
+      'outlook:disconnect',
+      'outlook:getStatus',
+      'outlook:startOAuth',
+    ]);
+  });
+
+  it('forwards a loopback completion to the renderer as outlook:oauth:completed', async () => {
+    routeFetch();
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+
+    const data = await startViaChannel(m);
+    await m.callbacks.get(data.state)!({ code: 'c', state: data.state });
+
+    expect(OUTLOOK_OAUTH_COMPLETED_EVENT).toBe('outlook:oauth:completed');
+    expect(OUTLOOK_OAUTH_COMPLETED_EVENT).toBe(SHARED_COMPLETED_EVENT);
+    expect(m.electron.sendToRenderer).toHaveBeenCalledWith(
+      'outlook:oauth:completed',
+      {
+        integration_id: 'int-1',
+        email: 'ada@contoso.com',
+        oauth_state: data.state,
+      }
+    );
+  });
+
+  it('logs (does not throw) when the renderer broadcast fails', async () => {
+    routeFetch();
+    const m = createMockElectronContext();
+    m.electron.sendToRenderer.mockRejectedValueOnce(new Error('no window'));
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    const data = await startViaChannel(m);
+    await expect(
+      m.callbacks.get(data.state)!({ code: 'c', state: data.state })
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('OutlookPlugin — client id unset', () => {
+  it.each([undefined, ''])(
+    'client id %p: no connector registered, status configured:false, startOAuth names MICROSOFT_CLIENT_ID',
+    async (clientId) => {
+      const m = createMockElectronContext({ clientId });
+      const plugin = new OutlookPlugin();
+      await plugin.onLoad(m.ctx);
+
+      expect(m.connectorRegistry.register).not.toHaveBeenCalled();
+      expect(m.registeredChannels.size).toBe(3);
+      expect((await invokeChannel(m, 'outlook:getStatus')).data).toMatchObject({
+        configured: false,
+        connected: false,
+      });
+      const start = await invokeChannel(m, 'outlook:startOAuth');
+      expect(start.success).toBe(false);
+      expect(start.error).toContain('MICROSOFT_CLIENT_ID');
+      expect(m.oauth.startLoopbackServer).not.toHaveBeenCalled();
+
+      // Unload must not try to unregister a connector it never registered.
+      await plugin.onUnload();
+      expect(m.connectorRegistry.unregister).not.toHaveBeenCalled();
+    }
+  );
+});
+
+describe('OutlookPlugin — activation consent', () => {
+  it('reads the `outlook` consent through ctx.consentService and allows a granted record', async () => {
+    routeFetch();
+    const m = createMockElectronContext();
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    expect((await invokeChannel(m, 'outlook:startOAuth')).success).toBe(true);
+    expect(m.consentService.getConsent).toHaveBeenCalledWith('outlook');
+    expect(m.electron.openExternalUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['revoked', { granted: false, revoked_at: '2026-10-01T00:00:00.000Z' }],
+    ['absent (sealed)', { granted: false, revoked_at: null }],
+  ])(
+    'a %s consent → CONSENT_REQUIRED, no entity write, no loopback, no browser',
+    async (_label, consent) => {
+      const m = createMockElectronContext({ consent });
+      await new OutlookPlugin().onLoad(m.ctx);
+
+      expect(await invokeChannel(m, 'outlook:startOAuth')).toMatchObject({
+        success: false,
+        code: 'CONSENT_REQUIRED',
+        error: 'Consent for Outlook is missing or has been withdrawn',
+      });
+      expect(m.entityService.createEntity).not.toHaveBeenCalled();
+      expect(m.entityService.updateEntity).not.toHaveBeenCalled();
+      expect(m.oauth.startLoopbackServer).not.toHaveBeenCalled();
+      expect(m.electron.openExternalUrl).not.toHaveBeenCalled();
+    }
+  );
+
+  it('an unreadable consent store → CONSENT_UNAVAILABLE', async () => {
+    const m = createMockElectronContext();
+    m.settingsService.getSetting.mockResolvedValue({
+      success: false,
+    } as never);
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    expect(await invokeChannel(m, 'outlook:startOAuth')).toMatchObject({
+      success: false,
+      code: 'CONSENT_UNAVAILABLE',
+      error: 'Could not verify consent for Outlook',
+    });
+    expect(m.oauth.startLoopbackServer).not.toHaveBeenCalled();
+  });
+
+  it('disconnect leaves the activation consent untouched', async () => {
+    const m = createMockElectronContext();
+    m.entities.set('int-1', {
+      id: 'int-1',
+      properties: { provider: 'outlook', status: 'connected' },
+    });
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    expect((await invokeChannel(m, 'outlook:disconnect')).success).toBe(true);
+    expect(m.entities.get('int-1')!.properties.status).toBe('disconnected');
+    // The plugin can only READ consent; nothing revokes or rewrites it.
+    expect(Object.keys(m.consentService)).toEqual(['getConsent']);
+    expect(m.consentService.getConsent).not.toHaveBeenCalled();
+  });
+});
+
+describe('OutlookPlugin rollback', () => {
+  it('unregisters every channel and the connector, then rethrows', async () => {
+    const m = createMockElectronContext();
+    let calls = 0;
+    m.ipcFactory.register.mockImplementation((config: { channel: string }) => {
+      calls += 1;
+      if (calls === 3) throw new Error('register failed');
+      m.registeredChannels.add(config.channel);
+    });
+    const plugin = new OutlookPlugin();
+
+    await expect(plugin.onLoad(m.ctx)).rejects.toThrow('register failed');
+
+    expect(m.registeredChannels.size).toBe(0);
+    expect(m.connectorRegistry.unregister).toHaveBeenCalledWith('outlook');
+    expect(await plugin.healthCheck()).toEqual({
+      ok: false,
+      message: 'Outlook services not initialized',
+    });
+  });
+
+  it('rolls back when the connector registration throws', async () => {
+    const m = createMockElectronContext();
+    m.connectorRegistry.register.mockImplementationOnce(() => {
+      throw new Error('registry down');
+    });
+    const plugin = new OutlookPlugin();
+
+    await expect(plugin.onLoad(m.ctx)).rejects.toThrow('registry down');
+
+    expect(m.ipcFactory.register).not.toHaveBeenCalled();
+    expect(m.connectorRegistry.unregister).not.toHaveBeenCalled();
+    expect((await plugin.healthCheck()).ok).toBe(false);
+  });
+
+  it('still nulls refs when cleanup itself throws', async () => {
+    const m = createMockElectronContext();
+    let calls = 0;
+    m.ipcFactory.register.mockImplementation(() => {
+      calls += 1;
+      if (calls === 2) throw new Error('register failed');
+    });
+    m.ipcFactory.unregister.mockImplementation(() => {
+      throw new Error('unregister failed');
+    });
+    const plugin = new OutlookPlugin();
+    await expect(plugin.onLoad(m.ctx)).rejects.toThrow();
+    expect((await plugin.healthCheck()).ok).toBe(false);
+  });
+});
+
+describe('OutlookPlugin.onUnload', () => {
+  it('unregisters channels + connector and stops forwarding completions', async () => {
+    routeFetch();
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    const data = await startViaChannel(m);
+    const pending = m.callbacks.get(data.state)!;
+
+    await plugin.onUnload();
+
+    expect(m.registeredChannels.size).toBe(0);
+    expect(m.connectorRegistry.unregister).toHaveBeenCalledWith('outlook');
+    expect(m.callbacks.size).toBe(0);
+    await pending({ code: 'c', state: data.state }).catch(() => undefined);
+    expect(m.electron.sendToRenderer).not.toHaveBeenCalled();
+    expect((await plugin.healthCheck()).ok).toBe(false);
+  });
+
+  it('stops the loopback server an in-flight attempt started', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    await startViaChannel(m);
+
+    await plugin.onUnload();
+
+    expect(m.oauth.stopLoopbackServer).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not touch the loopback server with no attempt in flight', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    await plugin.onUnload();
+    expect(m.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+
+  it('still resets its refs when cleanup throws', async () => {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    m.ipcFactory.unregister.mockImplementation(() => {
+      throw new Error('unregister failed');
+    });
+
+    await expect(plugin.onUnload()).rejects.toThrow('unregister failed');
+
+    expect(await plugin.healthCheck()).toEqual({
+      ok: false,
+      message: 'Outlook services not initialized',
+    });
+  });
+
+  it('is safe before any load', async () => {
+    await expect(new OutlookPlugin().onUnload()).resolves.toBeUndefined();
+  });
+});
+
+describe('OutlookPlugin.healthCheck', () => {
+  async function loaded() {
+    const m = createMockElectronContext();
+    const plugin = new OutlookPlugin();
+    await plugin.onLoad(m.ctx);
+    return { m, plugin };
+  }
+
+  it('reports not connected when there is no integration', async () => {
+    const { plugin } = await loaded();
+    expect(await plugin.healthCheck()).toEqual({
+      ok: true,
+      message: 'Outlook not connected (not an error)',
+    });
+  });
+
+  it('reports connected when the entity and keychain blob agree', async () => {
+    const { m, plugin } = await loaded();
+    m.entities.set('int-1', {
+      id: 'int-1',
+      properties: { provider: 'outlook', status: 'connected' },
+    });
+    m.keychain.set(
+      `${KEYCHAIN_SERVICE}:int-1`,
+      JSON.stringify({ access_token: 'a', refresh_token: 'r' })
+    );
+    expect(await plugin.healthCheck()).toEqual({
+      ok: true,
+      message: 'Outlook connected',
+    });
+  });
+
+  it('reconciles a connected entity whose keychain blob is gone', async () => {
+    const { m, plugin } = await loaded();
+    m.entities.set('int-1', {
+      id: 'int-1',
+      properties: { provider: 'outlook', status: 'connected' },
+    });
+
+    expect(await plugin.healthCheck()).toEqual({
+      ok: true,
+      message: 'Outlook reconnect required',
+    });
+    expect(m.entities.get('int-1')!.properties).toMatchObject({
+      status: 'disconnected',
+    });
+    expect(typeof m.entities.get('int-1')!.properties.disconnected_at).toBe(
+      'string'
+    );
+  });
+
+  it('reports a failing KG lookup as not ok', async () => {
+    const { m, plugin } = await loaded();
+    m.entityService.queryEntities.mockRejectedValueOnce(new Error('db down'));
+    expect(await plugin.healthCheck()).toEqual({
+      ok: false,
+      message: 'db down',
+    });
+  });
+});

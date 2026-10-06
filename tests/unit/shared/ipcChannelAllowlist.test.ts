@@ -2,8 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildIpcSecurityWhitelist,
+  IPC_EVENT_CHANNELS,
   isIpcEventChannelAllowed,
   isIpcInvokeChannelAllowed,
+  OUTLOOK_OAUTH_COMPLETED_EVENT,
 } from '../../../src/shared/ipcChannelAllowlist';
 
 describe('ipcChannelAllowlist', () => {
@@ -20,6 +22,20 @@ describe('ipcChannelAllowlist', () => {
       true
     );
     expect(isIpcEventChannelAllowed('not-an-event')).toBe(false);
+  });
+
+  it('allows the Outlook family (Story 54.1): invoke prefix + completion event', () => {
+    expect(OUTLOOK_OAUTH_COMPLETED_EVENT).toBe('outlook:oauth:completed');
+    expect(isIpcEventChannelAllowed(OUTLOOK_OAUTH_COMPLETED_EVENT)).toBe(true);
+    expect(IPC_EVENT_CHANNELS).toContain(OUTLOOK_OAUTH_COMPLETED_EVENT);
+    for (const channel of [
+      'outlook:getStatus',
+      'outlook:startOAuth',
+      'outlook:disconnect',
+    ]) {
+      expect(isIpcInvokeChannelAllowed(channel)).toBe(true);
+    }
+    expect(buildIpcSecurityWhitelist()).toContain('outlook:*');
   });
 
   it('builds security patterns from prefixes without relationship:*', () => {

@@ -8,10 +8,11 @@
  */
 import { logger } from '../../utils/logger';
 import { markPendingConsentGrant } from './pendingConsentGrant';
+import { isAsyncOAuthIntegration } from '../../utils/integrationServiceMapping';
 
 /** The caller's own connect path — it keeps ownership of connect failures. */
 export interface ConsentGatedConnectResult {
-  /** Gmail's OAuth `state`, used to correlate the completion event. */
+  /** The async-OAuth `state` (Gmail, Outlook), correlating the completion. */
   oauthAttemptId?: string;
 }
 
@@ -57,8 +58,9 @@ export async function runDirectConnect(
 
 /**
  * Consent was just granted through the dialog: connect, then confirm the
- * grant. Gmail authorizes asynchronously, so its confirmation is deferred to
- * OAuth completion via `markPendingConsentGrant`.
+ * grant. Async-OAuth integrations (Gmail, Outlook) authorize later in the
+ * browser, so their confirmation is deferred to OAuth completion via
+ * `markPendingConsentGrant`.
  */
 export async function runGrantedConnect(
   target: PendingConnect,
@@ -66,12 +68,15 @@ export async function runGrantedConnect(
 ): Promise<void> {
   try {
     const result = await target.action(target.serviceId);
-    if (target.integrationType === 'gmail') {
+    if (isAsyncOAuthIntegration(target.integrationType)) {
       if (result?.oauthAttemptId) {
         markPendingConsentGrant(target.integrationType, result.oauthAttemptId);
       } else {
         logger.error(
-          'Consent granted and Gmail OAuth started without an attempt id'
+          'Consent granted and OAuth started without an attempt id',
+          {
+            integrationType: target.integrationType,
+          }
         );
       }
       return;

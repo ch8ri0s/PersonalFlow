@@ -117,7 +117,8 @@ describe('Privacy IPC Handlers', () => {
 
       const result = await handler.handler({});
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(6);
+      // gmail, mac_contacts, linkedin, outlook (Story 54.1) + 3 ai_cloud_*
+      expect(result.data).toHaveLength(7);
     });
 
     it('should call grantConsent on grantConsent handler', async () => {
@@ -131,6 +132,24 @@ describe('Privacy IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.granted).toBe(true);
     });
+
+    it.each([
+      'grantConsent',
+      'declineConsent',
+      'revokeConsent',
+      'getConsent',
+      'getConsentHistory',
+      'hasConsent',
+      'getIntegrationManifest',
+    ] as const)(
+      'accepts an outlook payload on the %s schema (Story 54.1)',
+      (name) => {
+        const parsed = schemas.privacy[name].safeParse({
+          integration_type: 'outlook',
+        });
+        expect(parsed.success).toBe(true);
+      }
+    );
 
     it('derives user_granted provenance instead of trusting renderer input', async () => {
       const parsed = schemas.privacy.grantConsent.parse({
@@ -246,6 +265,17 @@ describe('Privacy IPC Handlers', () => {
       expect(result.data.sync_direction).toBe('read_write');
     });
 
+    it('should return the read-only manifest for outlook', async () => {
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
+      const result = await handler.handler({ integration_type: 'outlook' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.integration_type).toBe('outlook');
+      expect(result.data.sync_direction).toBe('read_only');
+    });
+
     it('should return manifest for linkedin', async () => {
       const handler = registeredHandlers.get(
         'kg:privacy:getIntegrationManifest'
@@ -275,11 +305,12 @@ describe('Privacy IPC Handlers', () => {
       const result = await handler.handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(4);
+      expect(result.data).toHaveLength(5);
       const types = result.data.map((m: any) => m.integration_type);
       expect(types).toContain('gmail');
       expect(types).toContain('mac_contacts');
       expect(types).toContain('linkedin');
+      expect(types).toContain('outlook');
       expect(types).toContain('mcp');
     });
   });

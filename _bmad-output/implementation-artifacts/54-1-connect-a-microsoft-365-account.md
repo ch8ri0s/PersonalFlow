@@ -1,6 +1,6 @@
 # Story 54.1: Connect a Microsoft 365 Account
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

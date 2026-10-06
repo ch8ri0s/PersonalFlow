@@ -28,6 +28,7 @@ import { GmailPlugin } from '../../plugins/gmail/index';
 import { LinkedInPlugin } from '../../plugins/linkedin/index';
 import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
 import { CalendarPlugin } from '../../plugins/calendar/index';
+import { OutlookPlugin } from '../../plugins/outlook/index';
 import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
@@ -131,6 +132,7 @@ export async function initializeIntegrationServices(
   pluginRegistry.register(new LinkedInPlugin());
   pluginRegistry.register(new AppleContactsPlugin());
   pluginRegistry.register(new CalendarPlugin());
+  pluginRegistry.register(new OutlookPlugin());
 
   let auditLogService:
     | import('../../services/kg/privacy/AuditLogService').AuditLogService
@@ -161,7 +163,7 @@ export async function initializeIntegrationServices(
   );
 
   logger.info(
-    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, OutlookPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
@@ -279,6 +281,7 @@ function buildElectronContext(
       registerCallback: (state, handler) =>
         oauthHandler.registerCallback(state, handler),
       unregisterCallback: (state) => oauthHandler.unregisterCallback(state),
+      stopLoopbackServer: () => oauthHandler.stopLoopbackServer(),
       registerLinkedinImportHandler: (handler) =>
         oauthHandler.registerLinkedinImportHandler(handler),
       clearLinkedinImportHandler: () =>
@@ -319,7 +322,7 @@ function buildElectronContext(
       getOAuthCredential: async (provider, key) => {
         const result = await secureConfigService.getOAuthCredential(
           provider,
-          key as 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
+          key as Parameters<typeof secureConfigService.getOAuthCredential>[1]
         );
         return result ?? undefined;
       },

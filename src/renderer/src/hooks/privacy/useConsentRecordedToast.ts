@@ -5,8 +5,8 @@
  * Announces "your consent was recorded, see it at <audit log path>" after a
  * connect that followed an actual grant, and stays silent otherwise.
  *
- * The guard is the point. `gmail:oauth:completed` fires for every Gmail OAuth
- * completion — including `handleGmailReauth` and a grandfathered user
+ * The guard is the point. `gmail:oauth:completed` (and likewise
+ * `outlook:oauth:completed`) fires for every OAuth completion — including `handleGmailReauth` and a grandfathered user
  * reconnecting, neither of which writes a consent record. Announcing an audit
  * entry for those is exactly the dishonesty Epic 62 exists to remove, so the
  * toast is gated on a marker the consent gate sets only once `grantConsent`
@@ -16,6 +16,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
 import { consumePendingOAuthConsentGrant } from './pendingConsentGrant';
+import { isAsyncOAuthIntegration } from '../../utils/integrationServiceMapping';
 
 /** Fires at most once per grant, for the integration that was granted. */
 export function useConsentRecordedToast(): (
@@ -28,7 +29,7 @@ export function useConsentRecordedToast(): (
   return useCallback(
     (integrationType: string, oauthAttemptId?: string) => {
       if (
-        integrationType === 'gmail' &&
+        isAsyncOAuthIntegration(integrationType) &&
         (!oauthAttemptId ||
           !consumePendingOAuthConsentGrant(integrationType, oauthAttemptId))
       ) {

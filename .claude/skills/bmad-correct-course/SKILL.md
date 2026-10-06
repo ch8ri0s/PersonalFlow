@@ -40,7 +40,7 @@ Treat every entry in `{workflow.persistent_facts}` as foundational context you c
 
 ### Step 4: Load Config
 
-Load config from `{project-root}/_bmad/bmm/config.yaml` and resolve:
+Run `uv run {project-root}/_bmad/scripts/resolve_config.py --project-root {project-root}` and resolve:
 
 - `project_name`, `user_name`
 - `communication_language`, `document_output_language`
@@ -70,14 +70,14 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
 
 ## Input Files
 
-| Input           | Path                                                                                                     | Load Strategy |
-| --------------- | -------------------------------------------------------------------------------------------------------- | ------------- |
-| PRD             | `{planning_artifacts}/*prd*.md` (whole) or `{planning_artifacts}/*prd*/*.md` (sharded)                   | FULL_LOAD     |
-| Epics           | `{planning_artifacts}/*epic*.md` (whole) or `{planning_artifacts}/*epic*/*.md` (sharded)                 | FULL_LOAD     |
-| Architecture    | `{planning_artifacts}/*architecture*.md` (whole) or `{planning_artifacts}/*architecture*/*.md` (sharded) | FULL_LOAD     |
-| UX Design       | `{planning_artifacts}/*ux*.md` (whole) or `{planning_artifacts}/*ux*/*.md` (sharded)                     | FULL_LOAD     |
-| Spec            | `{planning_artifacts}/*spec-*.md` (whole)                                                                | FULL_LOAD     |
-| Project Context | `AGENTS.md` in the affected repo (the `bmad:context` block)                                              | FULL_LOAD     |
+| Input | Path | Load Strategy |
+|-------|------|---------------|
+| PRD | `{planning_artifacts}/*prd*.md` (whole) or `{planning_artifacts}/*prd*/*.md` (sharded) | FULL_LOAD |
+| Epics | `{planning_artifacts}/*epic*.md` (whole) or `{planning_artifacts}/*epic*/*.md` (sharded) | FULL_LOAD |
+| Architecture | `{planning_artifacts}/*architecture*.md` (whole) or `{planning_artifacts}/*architecture*/*.md` (sharded) | FULL_LOAD |
+| UX Design | `{planning_artifacts}/*ux*.md` (whole) or `{planning_artifacts}/*ux*/*.md` (sharded) | FULL_LOAD |
+| Spec | `{planning_artifacts}/*spec-*.md` (whole) | FULL_LOAD |
+| Project Context | `AGENTS.md` in the affected repo (the `bmad:context` block) | FULL_LOAD |
 
 ## Execution
 
@@ -237,12 +237,11 @@ Activation is complete. If `activation_steps_prepend` or `activation_steps_appen
 <action>Present complete Sprint Change Proposal to user</action>
 <action>Write Sprint Change Proposal document to {default_output_file}</action>
 <action>HALT and give the user a choice:
-
 - **Continue** — proceed to approval
 - **Edit** — revise the proposal first
-  </action>
-  <action>If the user chooses **Edit**, revise the proposal with them and write the updated document before continuing.</action>
-  </step>
+</action>
+<action>If the user chooses **Edit**, revise the proposal with them and write the updated document before continuing.</action>
+</step>
 
 <step n="5" goal="Finalize and Route for Implementation">
 <action>Get explicit user approval for complete proposal</action>

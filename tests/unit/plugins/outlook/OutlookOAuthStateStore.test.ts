@@ -13,6 +13,7 @@ const attempt = {
   code_verifier: 'verifier',
   redirect_uri: 'http://127.0.0.1:5000/callback',
   tenant: 'common',
+  was_connected: false,
 };
 
 function makeStore(start = 1_000_000) {

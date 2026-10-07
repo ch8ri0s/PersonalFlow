@@ -468,7 +468,7 @@ describe('Token exchange or /me fails', () => {
     expect(h.oauth.stopLoopbackServer).toHaveBeenCalled();
   });
 
-  it('non-2xx /me: the already-stored tokens are deleted, entity error', async () => {
+  it('non-2xx /me: no tokens are ever stored, entity error', async () => {
     routeFetch({ me: { status: 500, body: {} } });
     const h = buildHarness();
     const completed = vi.fn();
@@ -479,11 +479,7 @@ describe('Token exchange or /me fails', () => {
       h.callbacks.get(start.state)!({ code: 'c', state: start.state })
     ).rejects.toThrow(/500/);
 
-    expect(h.secureStorage.setPassword).toHaveBeenCalledTimes(1);
-    expect(h.secureStorage.deletePassword).toHaveBeenCalledWith(
-      KEYCHAIN_SERVICE,
-      'int-1'
-    );
+    expect(h.secureStorage.setPassword).not.toHaveBeenCalled();
     expect(h.keychain.size).toBe(0);
     expect(h.entities.get('int-1')?.properties.status).toBe('error');
     expect(completed).not.toHaveBeenCalled();
@@ -547,6 +543,104 @@ describe('Token exchange or /me fails', () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain('MICROSOFT_CLIENT_ID');
     expect(h.entities.get('int-1')?.properties.status).toBe('error');
+  });
+});
+
+async function connectAccount(h: Harness): Promise<string> {
+  const start = await startFlow(h);
+  await h.callbacks.get(start.state)!({
+    code: 'first-code',
+    state: start.state,
+  });
+  expect(h.entities.get(start.integration_id)?.properties.status).toBe(
+    'connected'
+  );
+  return start.integration_id;
+}
+
+const SECOND_GRANT = {
+  status: 200,
+  body: { ...DEFAULT_TOKEN_BODY, access_token: 'at-2', refresh_token: 'rt-2' },
+};
+
+describe('Reconnect of an already-connected account', () => {
+  it('keeps the account connected while the new sign-in is in progress', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+
+    await startFlow(h);
+
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+  });
+
+  it('a denied reconnect leaves the working connection and its tokens untouched', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const before = storedBlob(h, id);
+    const start = await startFlow(h);
+
+    await expect(
+      h.callbacks.get(start.state)!({
+        code: '',
+        state: start.state,
+        error: 'access_denied',
+      })
+    ).rejects.toThrow(/access_denied/);
+
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+    expect(storedBlob(h, id)).toEqual(before);
+  });
+
+  it('a /me failure during reconnect keeps the previous tokens', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const before = storedBlob(h, id);
+    routeFetch({ token: SECOND_GRANT, me: { status: 500, body: {} } });
+    const start = await startFlow(h);
+
+    await expect(
+      h.callbacks.get(start.state)!({ code: 'c2', state: start.state })
+    ).rejects.toThrow(/500/);
+
+    expect(storedBlob(h, id)).toEqual(before);
+    expect(storedBlob(h, id).access_token).toBe('at-1');
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+  });
+
+  it('a consent refusal at callback keeps the connection, gated rather than erased', async () => {
+    const fetchMock = routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const before = storedBlob(h, id);
+    fetchMock.mockClear();
+    const start = await startFlow(h);
+    h.consentGate.mockResolvedValueOnce({
+      code: 'CONSENT_REQUIRED',
+      error: 'Consent for Outlook is missing or has been withdrawn',
+    });
+
+    const result = await h.service.handleCallback('c2', start.state);
+
+    expect(result.success).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+    expect(storedBlob(h, id)).toEqual(before);
+  });
+
+  it('a successful reconnect replaces the tokens and stays connected', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    routeFetch({ token: SECOND_GRANT });
+    const start = await startFlow(h);
+
+    await h.callbacks.get(start.state)!({ code: 'c2', state: start.state });
+
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+    expect(storedBlob(h, id).access_token).toBe('at-2');
   });
 });
 

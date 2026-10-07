@@ -58,7 +58,10 @@ import {
   resolveIntegrationEntity,
   type OutlookIntegrationEntity,
 } from './outlookOAuthEntities';
-import type { OutlookOAuthCompletion } from './outlookOAuthTypes';
+import type {
+  OutlookOAuthCompletion,
+  OutlookOAuthState,
+} from './outlookOAuthTypes';
 
 /**
  * Host capabilities the service needs — a strict subset of PluginContext —
@@ -197,7 +200,7 @@ export class OutlookOAuthService {
       const redirectUri = await this.acquireLoopback();
       startedLoopback = true;
 
-      const integration = await resolveIntegrationEntity(
+      const { integration, wasConnected } = await resolveIntegrationEntity(
         this.deps.entityService,
         { scopes: OUTLOOK_OAUTH_SCOPES, tenant }
       );
@@ -210,6 +213,7 @@ export class OutlookOAuthService {
         code_verifier: codeVerifier,
         redirect_uri: redirectUri,
         tenant,
+        was_connected: wasConnected,
       });
       const flowState = state;
       oauth.registerCallback(flowState, (data) =>
@@ -289,7 +293,7 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth callback refused by the consent gate', {
         code: refusal.code,
       });
-      await this.markErrorQuietly(attempt.integration_id);
+      await this.markAttemptFailedQuietly(attempt);
       return { success: false, code: refusal.code, error: refusal.error };
     }
 
@@ -309,13 +313,17 @@ export class OutlookOAuthService {
         config,
         attempt.code_verifier
       );
+      // Resolve the account BEFORE touching the keychain: on a reconnect the
+      // blob still holds the working grant, and a failed `/me` must not
+      // overwrite (then delete) it.
+      const user = await getOutlookUserInfo(tokens.access_token);
       await this.tokenStore.store(integrationId, toStoredBlob(tokens));
       tokensStored = true;
 
-      const user = await getOutlookUserInfo(tokens.access_token);
       await markConnected(this.deps.entityService, integrationId, {
         user,
         scopes: OUTLOOK_OAUTH_SCOPES,
+        tenant: attempt.tenant,
       });
 
       logger.info('Outlook account connected', {
@@ -330,7 +338,7 @@ export class OutlookOAuthService {
         error: describeError(error),
       });
       if (tokensStored) await this.deleteTokensQuietly(integrationId);
-      await this.markErrorQuietly(integrationId);
+      await this.markAttemptFailedQuietly(attempt);
       return {
         success: false,
         error: describeError(error) || 'Outlook OAuth callback failed',
@@ -525,7 +533,7 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth was not granted', {
         error: data.error ?? 'missing_code',
       });
-      if (attempt) await this.markErrorQuietly(attempt.integration_id);
+      if (attempt) await this.markAttemptFailedQuietly(attempt);
       this.releaseLoopback(state);
       throw new Error(
         `Outlook authorization was not completed (${data.error ?? 'missing_code'})`
@@ -630,6 +638,18 @@ export class OutlookOAuthService {
         error: describeError(error),
       });
     }
+  }
+
+  /**
+   * Record a failed or refused attempt. A reconnect of an account that was
+   * already `connected` leaves that connection in place — its grant is still
+   * in the keychain and the consent gate still governs every use of it.
+   */
+  private async markAttemptFailedQuietly(
+    attempt: Pick<OutlookOAuthState, 'integration_id' | 'was_connected'>
+  ): Promise<void> {
+    if (attempt.was_connected) return;
+    await this.markErrorQuietly(attempt.integration_id);
   }
 
   private async markErrorQuietly(integration_id: string): Promise<void> {

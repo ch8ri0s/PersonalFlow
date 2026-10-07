@@ -36,11 +36,16 @@ export async function getOutlookIntegration(
  * Reuse the existing Outlook Integration entity (reset to `pending`) or create
  * one. Throws when the KG write fails so the flow never opens a browser for an
  * attempt it cannot record.
+ *
+ * A `connected` entity is left exactly as it is: a reconnect must not cost the
+ * user a working connection if the new sign-in is cancelled or fails, and a
+ * quit mid-attempt must not strand the account in `pending`. `markConnected`
+ * records the new grant's scopes and tenant once it succeeds.
  */
 export async function resolveIntegrationEntity(
   entityService: OutlookEntityService,
   options: { scopes: readonly string[]; tenant: string }
-): Promise<OutlookIntegrationEntity> {
+): Promise<{ integration: OutlookIntegrationEntity; wasConnected: boolean }> {
   const pending = {
     integration_type: OUTLOOK_PROVIDER,
     status: 'pending',
@@ -49,11 +54,14 @@ export async function resolveIntegrationEntity(
   };
   const existing = await getOutlookIntegration(entityService);
   if (existing) {
+    if (existing.properties?.status === 'connected') {
+      return { integration: existing, wasConnected: true };
+    }
     const updated = await entityService.updateEntity(existing.id, pending);
     if (!updated.success) {
       throw new Error(updated.error || 'Failed to update Outlook integration');
     }
-    return existing;
+    return { integration: existing, wasConnected: false };
   }
   const created = await entityService.createEntity('Integration', {
     provider: OUTLOOK_PROVIDER,
@@ -62,14 +70,14 @@ export async function resolveIntegrationEntity(
   if (!created.success || !created.data) {
     throw new Error(created.error || 'Failed to create Outlook integration');
   }
-  return created.data;
+  return { integration: created.data, wasConnected: false };
 }
 
 /** Flip to `connected` with the account identity. Throws on a failed write. */
 export async function markConnected(
   entityService: OutlookEntityService,
   integrationId: string,
-  details: { user: OutlookUserInfo; scopes: readonly string[] }
+  details: { user: OutlookUserInfo; scopes: readonly string[]; tenant: string }
 ): Promise<void> {
   const result = await entityService.updateEntity(integrationId, {
     status: 'connected',
@@ -77,6 +85,7 @@ export async function markConnected(
     user_id: details.user.id,
     user_name: details.user.name ?? null,
     scopes: [...details.scopes],
+    tenant: details.tenant,
     authorized_at: new Date().toISOString(),
     disconnected_at: null,
   });

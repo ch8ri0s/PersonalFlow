@@ -35,6 +35,12 @@ export interface OutlookOAuthState {
   redirect_uri: string;
   /** Tenant the authorization request used (must match on exchange). */
   tenant: string;
+  /**
+   * The account was already `connected` when this attempt started. A failed
+   * or refused reconnect then leaves that connection in place instead of
+   * marking the entity `error`.
+   */
+  was_connected: boolean;
   /** Epoch ms after which the attempt is rejected. */
   expires_at: number;
 }

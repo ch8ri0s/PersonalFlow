@@ -28,12 +28,12 @@ export function contactMethodValue(
   relationType: string
 ): string | null {
   const props = entity?.properties || {};
-  const raw =
-    relationType === 'has_email'
-      ? (props.address ?? entity?.name)
-      : relationType === 'has_phone'
-        ? (props.number ?? entity?.name)
-        : undefined;
+  let raw: unknown;
+  if (relationType === 'has_email') {
+    raw = props.address ?? entity?.name;
+  } else if (relationType === 'has_phone') {
+    raw = props.number ?? entity?.name;
+  }
   return typeof raw === 'string' && raw ? raw : null;
 }
 

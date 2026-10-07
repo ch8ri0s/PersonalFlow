@@ -128,22 +128,25 @@ async function buildMethodOps(
   phones: string[] | undefined
 ): Promise<MethodOps> {
   const ops: MethodOps = {};
-  const replacements: Array<{
-    wanted: string[] | undefined;
-    relationType: 'has_email' | 'has_phone';
-    normalize: (value: string) => string;
-  }> = [
-    { wanted: emails, relationType: 'has_email', normalize: normalizeEmail },
-    { wanted: phones, relationType: 'has_phone', normalize: normalizePhone },
-  ];
-  for (const replacement of replacements) {
-    if (replacement.wanted === undefined) continue;
+  // Emails first, then phones: both mutate the same `ops` in a fixed order, so
+  // these stay sequential (not Promise.all) and unrolled (not a loop).
+  if (emails !== undefined) {
     await applyMethodReplace({
       services,
       contactId,
-      relationType: replacement.relationType,
-      wanted: replacement.wanted,
-      normalize: replacement.normalize,
+      relationType: 'has_email',
+      wanted: emails,
+      normalize: normalizeEmail,
+      ops,
+    });
+  }
+  if (phones !== undefined) {
+    await applyMethodReplace({
+      services,
+      contactId,
+      relationType: 'has_phone',
+      wanted: phones,
+      normalize: normalizePhone,
       ops,
     });
   }

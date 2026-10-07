@@ -380,13 +380,16 @@ describe('ConsentService', () => {
       const result = await consentService.getAllConsents();
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(6);
+      // gmail, mac_contacts, linkedin, outlook (Story 54.1) + 3 ai_cloud_*
+      expect(result.data).toHaveLength(7);
       expect(result.data![0].integration_type).toBe('gmail');
       expect(result.data![0].granted).toBe(true);
       expect(result.data![1].integration_type).toBe('mac_contacts');
       expect(result.data![1].granted).toBe(false);
       expect(result.data![2].integration_type).toBe('linkedin');
       expect(result.data![2].granted).toBe(false);
+      expect(result.data![3].integration_type).toBe('outlook');
+      expect(result.data![3].granted).toBe(false);
     });
   });
 

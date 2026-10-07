@@ -65,6 +65,10 @@ import {
   publishGmailOAuthCompletion,
   resetGmailOAuthCompletionStore,
 } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
+import {
+  publishOutlookOAuthCompletion,
+  resetOutlookOAuthCompletionStore,
+} from '../../../src/renderer/src/hooks/app/outlookOAuthCompletionStore';
 
 describe('useIntegrationStatus — calendar channels', () => {
   let mockInvoke: ReturnType<typeof vi.fn>;
@@ -328,5 +332,257 @@ describe('useIntegrationStatus — app-level Gmail completion', () => {
     });
 
     expect(mockInvoke).not.toHaveBeenCalledWith('gmail:getStatus', {});
+  });
+});
+
+describe('useIntegrationStatus — Outlook (Story 54.1)', () => {
+  let mockInvoke: ReturnType<typeof vi.fn>;
+  let outlookConnected: boolean;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetOutlookOAuthCompletionStore();
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValue({ success: true, data: null });
+    outlookConnected = false;
+    mockInvoke = vi.fn(async (channel: string) => {
+      if (channel === 'outlook:getStatus') {
+        return {
+          success: true,
+          data: outlookConnected
+            ? {
+                configured: true,
+                connected: true,
+                authenticated: true,
+                email: 'ada@contoso.com',
+                integration_id: 'int-1',
+              }
+            : {
+                configured: true,
+                connected: false,
+                authenticated: false,
+                reason: 'OAuth pending',
+              },
+        };
+      }
+      if (channel === 'outlook:startOAuth') {
+        return {
+          success: true,
+          data: {
+            auth_url: 'https://x',
+            state: 's-1',
+            integration_id: 'int-1',
+          },
+        };
+      }
+      return { success: true, data: {} };
+    });
+    Object.defineProperty(globalThis, 'kg', {
+      value: { invoke: mockInvoke, on: vi.fn(() => () => {}) },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('loadAllStatuses fetches outlook:getStatus and maps configured', async () => {
+    outlookConnected = true;
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:getStatus', {});
+    expect(result.current.outlookStatus).toMatchObject({
+      configured: true,
+      connected: true,
+      authenticated: true,
+      email: 'ada@contoso.com',
+      consentBlocked: false,
+    });
+  });
+
+  it('connect starts outlook:startOAuth, returns the attempt id, no premature toast', async () => {
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.connectIntegration('outlook');
+    });
+
+    expect(outcome).toEqual({ oauthAttemptId: 's-1' });
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:startOAuth', {});
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:getStatus', {});
+    expect(result.current.outlookStatus).toMatchObject({ connected: false });
+    expect(mockToastApi.success).not.toHaveBeenCalled();
+  });
+
+  it('rejects a start that returned no attempt identity', async () => {
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'outlook:startOAuth'
+        ? { success: true, data: { auth_url: 'https://x' } }
+        : { success: true, data: {} }
+    );
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await expect(
+        result.current.connectIntegration('outlook')
+      ).rejects.toThrow('outlook OAuth start returned no attempt identity');
+    });
+  });
+
+  it('surfaces a consent refusal (CONSENT_REQUIRED) as an error toast', async () => {
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'outlook:startOAuth'
+        ? {
+            success: false,
+            code: 'CONSENT_REQUIRED',
+            error: 'Consent for Outlook is missing or has been withdrawn',
+          }
+        : { success: true, data: {} }
+    );
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await expect(
+        result.current.connectIntegration('outlook')
+      ).rejects.toThrow('Consent for Outlook is missing or has been withdrawn');
+    });
+
+    expect(mockToastApi.error).toHaveBeenCalledWith(
+      'companies.failedToConnect',
+      { description: 'Consent for Outlook is missing or has been withdrawn' }
+    );
+  });
+
+  it('reloads the status when the app-root bridge publishes a completion', async () => {
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    outlookConnected = true;
+    await act(async () => {
+      publishOutlookOAuthCompletion({
+        integrationId: 'int-1',
+        email: 'ada@contoso.com',
+        oauthAttemptId: 's-1',
+      });
+      await Promise.resolve();
+    });
+
+    expect(result.current.outlookStatus).toMatchObject({
+      connected: true,
+      email: 'ada@contoso.com',
+    });
+    // The success toast belongs to the app-root bridge, not this hook.
+    expect(mockToastApi.success).not.toHaveBeenCalled();
+  });
+
+  it('stops listening to completions on unmount', async () => {
+    const { unmount } = renderHook(() => useIntegrationStatus());
+    unmount();
+    mockInvoke.mockClear();
+
+    publishOutlookOAuthCompletion({
+      integrationId: 'int-1',
+      email: 'ada@contoso.com',
+      oauthAttemptId: 's-2',
+    });
+    await Promise.resolve();
+
+    expect(mockInvoke).not.toHaveBeenCalledWith('outlook:getStatus', {});
+  });
+
+  it('refresh re-reads outlook:getStatus (no outlook:refresh) without a failure toast', async () => {
+    outlookConnected = true;
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.refreshIntegration('outlook');
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:getStatus', {});
+    expect(mockInvoke).not.toHaveBeenCalledWith('outlook:refresh', {});
+    expect(mockToastApi.error).not.toHaveBeenCalled();
+    expect(result.current.outlookStatus).toMatchObject({ connected: true });
+  });
+
+  it('a revoked outlook consent renders the card consentBlocked', async () => {
+    outlookConnected = true;
+    mockGetConsents.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          integrationType: 'outlook',
+          granted: false,
+          scopes: [],
+          grantedAt: null,
+          revokedAt: '2026-10-06T12:00:00.000Z',
+          source: 'user_granted',
+        },
+      ],
+    });
+    mockSettingsGet.mockResolvedValue({ success: true, data: true });
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.outlookStatus).toMatchObject({
+      connected: true,
+      consentBlocked: true,
+      consentBlockReason: CONSENT_REQUIRED_CODE,
+    });
+  });
+
+  it('a revoked mac_contacts consent renders the Mac Contacts card consentBlocked', async () => {
+    mockInvoke.mockImplementation(async (channel: string) =>
+      channel === 'macContacts:getStatus'
+        ? { success: true, data: { connected: true } }
+        : { success: true, data: {} }
+    );
+    mockGetConsents.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          integrationType: 'mac_contacts',
+          granted: false,
+          scopes: [],
+          grantedAt: null,
+          revokedAt: '2026-10-06T12:00:00.000Z',
+          source: 'user_granted',
+        },
+      ],
+    });
+    mockSettingsGet.mockResolvedValue({ success: true, data: true });
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.macContactsStatus).toMatchObject({
+      connected: true,
+      consentBlocked: true,
+      consentBlockReason: CONSENT_REQUIRED_CODE,
+    });
+  });
+
+  it('disconnect invokes outlook:disconnect and clears the card but keeps it configured', async () => {
+    outlookConnected = true;
+    const { result } = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    await act(async () => {
+      await result.current.disconnectIntegration('outlook');
+    });
+
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:disconnect', {});
+    expect(result.current.outlookStatus).toMatchObject({
+      connected: false,
+      configured: true,
+    });
   });
 });

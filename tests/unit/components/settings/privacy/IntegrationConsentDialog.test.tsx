@@ -198,6 +198,18 @@ describe('IntegrationConsentDialog', () => {
     ).toBeNull();
   });
 
+  it('offers Outlook export only — it has no delete path until Story 54.2', () => {
+    renderDialog({ integrationType: 'outlook' });
+
+    expect(mockUseIntegrationManifest).toHaveBeenCalledWith('outlook');
+    expect(
+      screen.getByTestId('integration-consent-you-can-export')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('integration-consent-you-can-exportOrDelete')
+    ).not.toBeInTheDocument();
+  });
+
   it('AC4: names the audit log path in the "You can" copy', () => {
     renderDialog();
 

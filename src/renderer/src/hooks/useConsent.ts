@@ -10,7 +10,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { privacyClient } from '../ipc/clients';
 
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
+export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin' | 'outlook';
 
 /**
  * Provenance of a consent record (Story 62.1). `grandfathered` means the

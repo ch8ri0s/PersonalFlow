@@ -1027,6 +1027,11 @@
       "calendar": {
         "name": "Google Calendar",
         "description": "Track meetings with contacts and surface last-meeting dates"
+      },
+      "outlook": {
+        "name": "Outlook",
+        "description": "Microsoft 365 cloud connection with read-only access to your Outlook contacts",
+        "connectedToast": "Outlook connected as {{email}}"
       }
     },
     "general": "General",
@@ -1663,6 +1668,28 @@
     "manifest.linkedin.notAccessed.activityFeedDesc": "We do not read your feed, posts, likes, or comments",
     "manifest.linkedin.dataFlow": "LinkedIn data flows one-way into PersonalFlow. We only read public profile data and never post or modify anything.",
     "manifest.linkedin.learnMore": "PersonalFlow accesses LinkedIn through authorized API endpoints to read your public profile and connection list. This data is used to enrich your contact profiles with professional information and map your professional network. All data is stored locally on your device. PersonalFlow never posts, likes, comments, or modifies anything on your LinkedIn account. Rate limiting is applied to comply with LinkedIn's usage policies.",
+    "manifest.outlook.displayName": "Outlook (Microsoft 365)",
+    "manifest.outlook.summary": "Reads your Outlook contacts through a read-only Microsoft 365 cloud connection",
+    "manifest.outlook.accessed.contactNames": "Contact names",
+    "manifest.outlook.accessed.contactNamesDesc": "First name, last name, and display name of your Outlook contacts",
+    "manifest.outlook.accessed.emailAddresses": "Email addresses",
+    "manifest.outlook.accessed.emailAddressesDesc": "All email addresses stored on each Outlook contact",
+    "manifest.outlook.accessed.phoneNumbers": "Phone numbers",
+    "manifest.outlook.accessed.phoneNumbersDesc": "All phone numbers stored on each Outlook contact",
+    "manifest.outlook.accessed.companyInfo": "Company and job title",
+    "manifest.outlook.accessed.companyInfoDesc": "Organization name and job title for employment tracking",
+    "manifest.outlook.accessed.accountEmail": "Your account email",
+    "manifest.outlook.accessed.accountEmailDesc": "The email address and name of the Microsoft account you sign in with, to label the connection",
+    "manifest.outlook.notAccessed.emailMessages": "Email messages",
+    "manifest.outlook.notAccessed.emailMessagesDesc": "We never read your Outlook mailbox, messages, or attachments",
+    "manifest.outlook.notAccessed.calendar": "Calendar",
+    "manifest.outlook.notAccessed.calendarDesc": "We do not read your Outlook calendar or meetings",
+    "manifest.outlook.notAccessed.files": "Files",
+    "manifest.outlook.notAccessed.filesDesc": "We never access OneDrive, SharePoint, or any other files",
+    "manifest.outlook.notAccessed.contactWrites": "Changes to your contacts",
+    "manifest.outlook.notAccessed.contactWritesDesc": "Access is read-only: PersonalFLOW never creates, edits, or deletes Outlook contacts",
+    "manifest.outlook.dataFlow": "Outlook data flows one-way into PersonalFLOW over a cloud connection to Microsoft 365. Access is read-only and your Outlook contacts are never modified.",
+    "manifest.outlook.learnMore": "PersonalFLOW connects to Microsoft 365 using OAuth 2.0 with PKCE in your system browser, and requests only the read-only scopes Contacts.Read, User.Read, openid, profile, and offline_access. No mail, calendar, or file scopes are requested, and no client secret is used. Sign-in tokens are stored in your operating system's keychain, and the data PersonalFLOW reads is stored locally on your device. You can withdraw consent or disconnect at any time from this settings page, or remove PersonalFLOW from your Microsoft account's app permissions.",
     "consentDialog": {
       "title": "Before you connect",
       "description": "PersonalFLOW shows exactly what it reads — and what it never touches — before it connects anything.",

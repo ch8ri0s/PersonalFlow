@@ -201,7 +201,8 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    expect(result.current.integrationServices).toHaveLength(3); // Gmail, LinkedIn, Calendar
+    // Gmail, LinkedIn, Calendar — no Outlook card while it is unconfigured.
+    expect(result.current.integrationServices).toHaveLength(3);
     expect(result.current.integrationServices[0].id).toBe('gmail');
     expect(result.current.integrationServices[1].id).toBe('linkedin');
     expect(result.current.integrationServices[2].id).toBe('calendar');
@@ -228,6 +229,72 @@ describe('useSettingsLogic', () => {
     expect(result.current.integrationServices[3]?.id).toBe('calendar');
 
     global.window = originalWindow;
+  });
+
+  it.each([
+    ['null (not loaded yet)', null],
+    ['configured: false', { configured: false, connected: false }],
+    ['configured absent', { connected: false }],
+  ])(
+    'shows no Outlook card when outlookStatus is %s',
+    (_label, outlookStatus) => {
+      (useIntegrationStatus as any).mockReturnValue({
+        gmailStatus: { connected: false },
+        linkedinStatus: { connected: false },
+        macContactsStatus: { connected: false },
+        outlookStatus,
+        connectIntegration: mockConnectIntegration,
+        disconnectIntegration: mockDisconnectIntegration,
+        refreshIntegration: mockRefreshIntegration,
+        loadAllStatuses: mockLoadAllStatuses,
+      });
+
+      const { result } = renderHook(() =>
+        useSettingsLogic('light', mockSetThemeMode)
+      );
+
+      expect(
+        result.current.integrationServices.map((service) => service.id)
+      ).not.toContain('outlook');
+    }
+  );
+
+  it('feeds a configured Outlook card from useIntegrationStatus().outlookStatus', () => {
+    (useIntegrationStatus as any).mockReturnValue({
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      outlookStatus: {
+        configured: true,
+        connected: true,
+        email: 'ada@contoso.com',
+      },
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: mockRefreshIntegration,
+      loadAllStatuses: mockLoadAllStatuses,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    const outlook = result.current.integrationServices.find(
+      (service) => service.id === 'outlook'
+    );
+    expect(outlook?.status).toEqual({
+      configured: true,
+      connected: true,
+      email: 'ada@contoso.com',
+    });
+    // A distinct icon — not Gmail's Mail glyph.
+    const gmail = result.current.integrationServices.find(
+      (service) => service.id === 'gmail'
+    );
+    expect(outlook?.icon).not.toBe(gmail?.icon);
+    expect(outlook?.name).toBe('Outlook');
+    expect(outlook?.description).toMatch(/Microsoft 365/);
+    expect(outlook?.description).toMatch(/read-only/);
   });
 
   it('should handle integration connection', async () => {

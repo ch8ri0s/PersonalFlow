@@ -440,6 +440,37 @@ describe('IntegrationDetailDialog', () => {
       expect(onDisconnect).not.toHaveBeenCalled();
     });
 
+    it('renders the IntegrationConsentRow for outlook (Story 54.1)', () => {
+      const outlook: IntegrationService = {
+        ...connectedGmail,
+        id: 'outlook',
+        name: 'Outlook',
+      };
+      mockConsents.mockReturnValue({
+        consents: [
+          {
+            integrationType: 'outlook',
+            granted: true,
+            scopes: ['read_contacts'],
+            grantedAt: '2026-10-06T00:00:00Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+        isLoading: false,
+        error: null,
+        grantConsent: vi.fn(),
+        revokeConsent: vi.fn(),
+        hasConsent: vi.fn(),
+        refresh: vi.fn(),
+      });
+      render(<IntegrationDetailDialog {...defaultProps} service={outlook} />);
+      expect(screen.getByTestId('integration-consent-row')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-consent-revoke')
+      ).toBeInTheDocument();
+    });
+
     it('does not render IntegrationConsentRow for linkedin', () => {
       const linkedin: IntegrationService = {
         ...connectedGmail,
@@ -536,6 +567,16 @@ describe('IntegrationDetailDialog', () => {
         <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
       );
       expect(mockManifest).toHaveBeenCalledWith('gmail');
+    });
+
+    it('maps outlook to outlook for manifest lookup', () => {
+      render(
+        <IntegrationDetailDialog
+          {...defaultProps}
+          service={{ ...connectedGmail, id: 'outlook', name: 'Outlook' }}
+        />
+      );
+      expect(mockManifest).toHaveBeenCalledWith('outlook');
     });
 
     it('maps linkedin to linkedin for manifest lookup', () => {

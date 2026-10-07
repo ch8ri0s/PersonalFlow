@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * Outlook IPC handlers — Story 54.1: start / status ladder / disconnect.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('../../../../src/utils/logger', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import { registerOutlookHandlers } from '../../../../src/plugins/outlook/handlers/outlookHandlers';
+
+type Handler = (params: unknown) => Promise<{
+  success: boolean;
+  data?: any;
+  error?: string;
+}>;
+
+interface RegisteredConfig {
+  channel: string;
+  schema?: { safeParse: (v: unknown) => { success: boolean } };
+  rateLimit?: { maxRequests: number; windowMs: number };
+  handler: Handler;
+}
+
+function makeFactory() {
+  const configs = new Map<string, RegisteredConfig>();
+  return {
+    configs,
+    factory: {
+      register: vi.fn((config: RegisteredConfig) => {
+        configs.set(config.channel, config);
+      }),
+      unregister: vi.fn((channel: string) => {
+        configs.delete(channel);
+      }),
+    },
+  };
+}
+
+function makeService(
+  integration: { id: string; properties?: Record<string, unknown> } | null
+) {
+  return {
+    startOAuthFlow: vi.fn().mockResolvedValue({
+      success: true,
+      data: { auth_url: 'https://x', state: 's-1', integration_id: 'int-1' },
+    }),
+    isConfigured: vi.fn().mockResolvedValue(true),
+    getIntegration: vi.fn().mockResolvedValue(integration),
+    hasStoredCredentials: vi.fn().mockResolvedValue(true),
+    isAuthenticated: vi.fn().mockResolvedValue(true),
+    reconcileMissingCredentials: vi.fn().mockResolvedValue(undefined),
+    disconnect: vi.fn().mockResolvedValue({ success: true }),
+  };
+}
+
+const CONNECTED = {
+  id: 'int-1',
+  properties: { status: 'connected', user_email: 'ada@contoso.com' },
+};
+
+function setup(service: ReturnType<typeof makeService> | null) {
+  const { factory, configs } = makeFactory();
+  const channels = registerOutlookHandlers(factory as never, {
+    outlookOAuthService: service,
+  });
+  const call = (channel: string) => configs.get(channel)!.handler({});
+  return { channels, configs, factory, call };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('registration', () => {
+  it('registers exactly the three outlook channels with empty-object schemas and rate limits', () => {
+    const { channels, configs } = setup(makeService(null));
+    expect(channels).toEqual([
+      'outlook:getStatus',
+      'outlook:startOAuth',
+      'outlook:disconnect',
+    ]);
+    expect(channels).not.toContain('outlook:completeOAuth');
+    for (const channel of channels) {
+      const config = configs.get(channel)!;
+      expect(config.schema?.safeParse({}).success).toBe(true);
+      expect(config.rateLimit?.windowMs).toBe(60000);
+    }
+    expect(configs.get('outlook:startOAuth')!.rateLimit?.maxRequests).toBe(5);
+    expect(configs.get('outlook:getStatus')!.rateLimit?.maxRequests).toBe(60);
+  });
+
+  it('unregisters already-registered channels when a later registration throws', () => {
+    const { factory } = makeFactory();
+    let calls = 0;
+    factory.register.mockImplementation(() => {
+      calls += 1;
+      if (calls === 2) throw new Error('duplicate');
+    });
+    expect(() =>
+      registerOutlookHandlers(factory as never, {
+        outlookOAuthService: makeService(null),
+      })
+    ).toThrow('duplicate');
+    expect(factory.unregister).toHaveBeenCalledWith('outlook:getStatus');
+    expect(factory.unregister).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('outlook:getStatus ladder', () => {
+  it('no service', async () => {
+    const { call } = setup(null);
+    expect(await call('outlook:getStatus')).toEqual({
+      success: true,
+      data: {
+        configured: false,
+        connected: false,
+        authenticated: false,
+        reason: 'Service not available',
+      },
+    });
+  });
+
+  it('no integration', async () => {
+    const { call } = setup(makeService(null));
+    expect((await call('outlook:getStatus')).data).toEqual({
+      configured: true,
+      connected: false,
+      authenticated: false,
+      reason: 'No integration configured',
+    });
+  });
+
+  it('reports configured:false when MICROSOFT_CLIENT_ID is unset (every branch)', async () => {
+    const none = makeService(null);
+    none.isConfigured.mockResolvedValue(false);
+    expect((await setup(none).call('outlook:getStatus')).data).toMatchObject({
+      configured: false,
+      connected: false,
+    });
+
+    const stale = makeService(CONNECTED);
+    stale.isConfigured.mockResolvedValue(false);
+    expect((await setup(stale).call('outlook:getStatus')).data).toMatchObject({
+      configured: false,
+      connected: true,
+    });
+  });
+
+  it.each([
+    ['pending', 'OAuth pending'],
+    ['error', 'OAuth error'],
+    ['disconnected', 'OAuth disconnected'],
+    [undefined, 'OAuth pending'],
+  ])('entity status %s → not connected (%s)', async (status, reason) => {
+    const service = makeService({ id: 'int-1', properties: { status } });
+    const { call } = setup(service);
+    expect((await call('outlook:getStatus')).data).toEqual({
+      configured: true,
+      connected: false,
+      authenticated: false,
+      reason,
+      integration_id: 'int-1',
+    });
+    expect(service.hasStoredCredentials).not.toHaveBeenCalled();
+  });
+
+  it('connected entity with the keychain blob gone → Reconnect required + reconcile', async () => {
+    const service = makeService(CONNECTED);
+    service.hasStoredCredentials.mockResolvedValue(false);
+    const { call } = setup(service);
+    expect((await call('outlook:getStatus')).data).toEqual({
+      configured: true,
+      connected: false,
+      authenticated: false,
+      reason: 'Reconnect required',
+      integration_id: 'int-1',
+      email: 'ada@contoso.com',
+    });
+    expect(service.reconcileMissingCredentials).toHaveBeenCalledWith('int-1');
+  });
+
+  it('connected → email, authenticated and integration_id', async () => {
+    const service = makeService(CONNECTED);
+    service.isAuthenticated.mockResolvedValue(false);
+    const { call } = setup(service);
+    expect((await call('outlook:getStatus')).data).toEqual({
+      configured: true,
+      connected: true,
+      authenticated: false,
+      integration_id: 'int-1',
+      email: 'ada@contoso.com',
+    });
+    expect(service.reconcileMissingCredentials).not.toHaveBeenCalled();
+  });
+});
+
+describe('outlook:startOAuth', () => {
+  it('delegates to the service', async () => {
+    const service = makeService(null);
+    const { call } = setup(service);
+    expect(await call('outlook:startOAuth')).toEqual({
+      success: true,
+      data: { auth_url: 'https://x', state: 's-1', integration_id: 'int-1' },
+    });
+  });
+
+  it.each(['CONSENT_REQUIRED', 'CONSENT_UNAVAILABLE'])(
+    'returns a %s refusal with its code unchanged',
+    async (code) => {
+      const service = makeService(null);
+      service.startOAuthFlow.mockResolvedValueOnce({
+        success: false,
+        code,
+        error: 'refused',
+      });
+      const { call } = setup(service);
+      expect(await call('outlook:startOAuth')).toEqual({
+        success: false,
+        code,
+        error: 'refused',
+      });
+    }
+  );
+
+  it('fails without a service', async () => {
+    const { call } = setup(null);
+    expect(await call('outlook:startOAuth')).toEqual({
+      success: false,
+      error: 'Outlook service not available',
+    });
+  });
+});
+
+describe('outlook:disconnect', () => {
+  it('disconnects the integration', async () => {
+    const service = makeService(CONNECTED);
+    const { call } = setup(service);
+    expect(await call('outlook:disconnect')).toEqual({
+      success: true,
+      data: { disconnected: true, integration_id: 'int-1' },
+    });
+    expect(service.disconnect).toHaveBeenCalledWith('int-1');
+  });
+
+  it('is a no-op success when nothing is configured', async () => {
+    const service = makeService(null);
+    const { call } = setup(service);
+    expect(await call('outlook:disconnect')).toEqual({
+      success: true,
+      data: { disconnected: false, reason: 'No integration configured' },
+    });
+    expect(service.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a failed disconnect and a missing service', async () => {
+    const service = makeService(CONNECTED);
+    service.disconnect.mockResolvedValueOnce({ success: false });
+    const { call } = setup(service);
+    expect(await call('outlook:disconnect')).toEqual({
+      success: false,
+      error: 'Failed to disconnect Outlook',
+    });
+    const noService = setup(null);
+    expect(await noService.call('outlook:disconnect')).toEqual({
+      success: false,
+      error: 'Outlook service not available',
+    });
+  });
+});

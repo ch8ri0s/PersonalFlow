@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Outlook slice of `useIntegrationStatus` (Story 54.1).
+ *
+ * Owns the Outlook status state. The loopback OAuth flow completes in the
+ * main process, so clicking Connect only opens the browser; the app-root
+ * `useOutlookOAuthCompleted` bridge publishes the completion to
+ * `outlookOAuthCompletionStore`, and this slice reloads on it — the card flips
+ * to "connected as …" without a manual refresh. (The toast and the consent
+ * confirmation are the bridge's, so they fire once whatever is mounted.)
+ *
+ * Split out so `useIntegrationStatus` stays within its component-size
+ * baseline.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import type { IntegrationStatus } from '../../components/settings/types';
+import { fetchOutlookStatus } from './integrationStatusChannels';
+import { subscribeToOutlookOAuthCompletion } from './outlookOAuthCompletionStore';
+
+export interface UseOutlookIntegrationStatusReturn {
+  outlookStatus: IntegrationStatus | null;
+  loadOutlookStatus: () => Promise<void>;
+  clearOutlookStatus: () => void;
+}
+
+export function useOutlookIntegrationStatus(): UseOutlookIntegrationStatusReturn {
+  const [outlookStatus, setOutlookStatus] = useState<IntegrationStatus | null>(
+    null
+  );
+
+  const loadOutlookStatus = useCallback(async () => {
+    const status = await fetchOutlookStatus();
+    if (status) setOutlookStatus(status);
+  }, []);
+
+  // Disconnecting never unconfigures the build: keep `configured` so the
+  // card stays visible after a disconnect.
+  const clearOutlookStatus = useCallback(() => {
+    setOutlookStatus((current) => ({
+      connected: false,
+      configured: current?.configured,
+    }));
+  }, []);
+
+  useEffect(
+    () =>
+      subscribeToOutlookOAuthCompletion(() => {
+        void loadOutlookStatus();
+      }),
+    [loadOutlookStatus]
+  );
+
+  return { outlookStatus, loadOutlookStatus, clearOutlookStatus };
+}

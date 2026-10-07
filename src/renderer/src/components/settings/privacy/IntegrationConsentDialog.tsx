@@ -33,16 +33,24 @@ const ALWAYS_AVAILABLE_ITEMS = [
   { id: 'auditLog', key: 'consentDialog.youCanViewAuditLog' },
 ] as const;
 
+/**
+ * Integrations with no "delete synced data" path (yet): they offer export
+ * only. Outlook's delete control arrives with its first writer (Story 54.2).
+ */
+const EXPORT_ONLY_INTEGRATION_TYPES: ReadonlySet<string> = new Set([
+  'gmail',
+  'outlook',
+]);
+
 /** "You can" block — lifted out to keep the dialog's JSX depth in budget. */
 const YouCanSection: FC<{ integrationType: string }> = ({
   integrationType,
 }) => {
   const { tSettings } = useTranslation();
   const auditLogPath = tSettings('consentDialog.auditLogPath');
-  const retentionItem =
-    integrationType === 'gmail'
-      ? { id: 'export', key: 'consentDialog.youCanExport' }
-      : { id: 'exportOrDelete', key: 'consentDialog.youCanExportOrDelete' };
+  const retentionItem = EXPORT_ONLY_INTEGRATION_TYPES.has(integrationType)
+    ? { id: 'export', key: 'consentDialog.youCanExport' }
+    : { id: 'exportOrDelete', key: 'consentDialog.youCanExportOrDelete' };
   const items = [...ALWAYS_AVAILABLE_ITEMS, retentionItem];
 
   return (

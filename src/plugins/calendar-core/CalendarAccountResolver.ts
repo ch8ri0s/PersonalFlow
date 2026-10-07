@@ -12,7 +12,10 @@
  */
 import type { CalendarProviderId } from './types';
 import type { EntityType } from '../../types/kg/entity.types';
-import { CALENDAR_ACCOUNT_ENTITY_PROVIDER } from './providerVocabulary';
+import {
+  CALENDAR_ACCOUNT_ENTITY_PROVIDER,
+  CALENDAR_ACCOUNT_REQUIRED_SCOPE,
+} from './providerVocabulary';
 
 /** A resolved calendar account (a connected KG Integration entity). */
 export interface CalendarAccount {
@@ -43,6 +46,27 @@ export interface AccountEntityServiceLike {
   }>;
 }
 
+/**
+ * True when the entity's recorded `scopes` (as its OAuth flow stored them)
+ * include `required` exactly, in its short form (`Calendars.Read`) or as a
+ * resource-qualified URI (`https://graph.microsoft.com/Calendars.Read`). No
+ * scope-hierarchy expansion. `scopes` may be a string array or a
+ * space-delimited string; anything else records nothing.
+ */
+function grantsScope(
+  properties: Record<string, unknown> | null | undefined,
+  required: string
+): boolean {
+  const raw = properties?.scopes;
+  let scopes: string[] = [];
+  if (Array.isArray(raw)) {
+    scopes = raw.filter((s): s is string => typeof s === 'string');
+  } else if (typeof raw === 'string') {
+    scopes = raw.split(/\s+/);
+  }
+  return scopes.some((s) => s === required || s.endsWith(`/${required}`));
+}
+
 export interface CalendarAccountResolverDeps {
   entityService: AccountEntityServiceLike;
   /**
@@ -61,6 +85,7 @@ export class CalendarAccountResolver {
     const accounts: CalendarAccount[] = [];
     for (const provider of this.deps.providers()) {
       const entityProvider = CALENDAR_ACCOUNT_ENTITY_PROVIDER[provider];
+      const requiredScope = CALENDAR_ACCOUNT_REQUIRED_SCOPE[provider];
       const result = await this.deps.entityService.queryEntities(
         {
           type: 'Integration',
@@ -71,6 +96,11 @@ export class CalendarAccountResolver {
       );
       if (!result.success || !result.data?.entities) continue;
       for (const entity of result.data.entities) {
+        // A same-provider grant without calendar access (e.g. the Outlook
+        // contacts connector) is not a calendar account — DW-2.
+        if (requiredScope && !grantsScope(entity.properties, requiredScope)) {
+          continue;
+        }
         const userEmail = entity.properties?.user_email;
         accounts.push({
           accountId: entity.id,

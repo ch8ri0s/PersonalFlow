@@ -36,6 +36,7 @@ export const IPC_CHANNEL_PREFIXES = [
   'mac-contacts:',
   'macContacts:',
   'calendar:',
+  'outlook:',
   'analytics:',
   'settings:',
   'user:',
@@ -75,6 +76,13 @@ export const IPC_EXACT_INVOKE_CHANNELS = [
 ] as const;
 
 /**
+ * Story 54.1 — main → renderer event fired once an Outlook loopback OAuth
+ * attempt fully succeeded. One constant shared by the plugin (sender), the
+ * renderer bridge (listener) and the preload event allowlist below.
+ */
+export const OUTLOOK_OAUTH_COMPLETED_EVENT = 'outlook:oauth:completed';
+
+/**
  * Push events the renderer may subscribe to via ipcRenderer.on().
  * Live list is what preload used to keep only in VALID_EVENT_CHANNELS.
  */
@@ -98,6 +106,7 @@ export const IPC_EVENT_CHANNELS = [
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
   'gmail:oauth:completed',
+  OUTLOOK_OAUTH_COMPLETED_EVENT,
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

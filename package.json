@@ -332,6 +332,7 @@
     "lucide-react": "^1.17.0",
     "natural": "^8.1.1",
     "onnxruntime-node": "^1.29.0",
+    "shell-quote": "^1.12.0",
     "papaparse": "^5.5.3",
     "posthog-node": "^5.28.0",
     "react": "^19.1.0",
@@ -421,7 +422,7 @@
     "png-to-ico": "^3.0.1",
     "postcss": "^8.5.8",
     "prettier": "^3.8.1",
-    "promptfoo": "0.122.2",
+    "promptfoo": "0.124.0",
     "sharp": "^0.35.4",
     "storybook": "^10.2.16",
     "tailwindcss": "^4.2.1",
@@ -441,6 +442,7 @@
     "sharp": "^0.35.4",
     "adm-zip": "^0.6.0",
     "onnxruntime-node": "^1.29.0",
+    "shell-quote": "^1.12.0",
     "@rushstack/node-core-library": {
       "ajv": ">=8.18.0"
     },

@@ -5,8 +5,6 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, User, Calendar } from 'lucide-react';
-import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import {
   useSettings,
   useIntegrationStatus,
@@ -24,6 +22,7 @@ import type {
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
 import { updatePromptInCategory } from './helpers/promptHelpers';
+import { createIntegrationServices } from './integrationServices';
 import { settingsClient } from '../../ipc/clients';
 
 export interface SettingsTab {
@@ -251,52 +250,6 @@ const DEFAULT_PROMPTS: PromptCategory[] = [
   },
 ];
 
-// Helper function to create integration services
-const createIntegrationServices = (
-  tSettings: (key: string) => string,
-  gmailStatus: IntegrationStatus | null,
-  linkedinStatus: IntegrationStatus | null,
-  macContactsStatus: IntegrationStatus | null,
-  calendarStatus: IntegrationStatus | null
-): IntegrationService[] => {
-  const services: IntegrationService[] = [
-    {
-      id: 'gmail',
-      name: tSettings('integrationServices.gmail.name'),
-      icon: Mail,
-      description: tSettings('integrationServices.gmail.description'),
-      status: gmailStatus || { connected: false },
-    },
-    {
-      id: 'linkedin',
-      name: tSettings('integrationServices.linkedin.name'),
-      icon: LinkedInIcon,
-      description: tSettings('integrationServices.linkedin.description'),
-      status: linkedinStatus || { connected: false },
-    },
-  ];
-
-  if ((window as any).electron?.platform === 'darwin') {
-    services.push({
-      id: 'macContacts',
-      name: tSettings('integrationServices.appleContacts.name'),
-      icon: User,
-      description: tSettings('integrationServices.appleContacts.description'),
-      status: macContactsStatus || { connected: false },
-    });
-  }
-
-  services.push({
-    id: 'calendar',
-    name: tSettings('integrationServices.calendar.name'),
-    icon: Calendar,
-    description: tSettings('integrationServices.calendar.description'),
-    status: calendarStatus || { connected: false },
-  });
-
-  return services;
-};
-
 /** Shape of a searchable settings item */
 interface SettingsSearchItem {
   id: string;
@@ -374,6 +327,7 @@ export function useSettingsLogic(
   } = useSettings();
   const { tSettings } = useTranslation();
 
+  const integrationStatus = useIntegrationStatus();
   const {
     gmailStatus,
     linkedinStatus,
@@ -383,7 +337,7 @@ export function useSettingsLogic(
     disconnectIntegration,
     refreshIntegration,
     loadAllStatuses,
-  } = useIntegrationStatus();
+  } = integrationStatus;
 
   const settingsItems = buildSettingsItems(tSettings);
 
@@ -414,10 +368,7 @@ export function useSettingsLogic(
   // Integration services configuration
   const integrationServices = createIntegrationServices(
     tSettings,
-    gmailStatus,
-    linkedinStatus,
-    macContactsStatus,
-    calendarStatus
+    integrationStatus
   );
 
   const integrationActions: IntegrationActions = {

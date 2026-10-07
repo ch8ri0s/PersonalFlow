@@ -23,6 +23,7 @@ export type IntegrationType =
   | 'gmail'
   | 'mac_contacts'
   | 'linkedin'
+  | 'outlook'
   | 'ai_cloud_anthropic'
   | 'ai_cloud_openai'
   | 'ai_cloud_mistral';
@@ -166,6 +167,7 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
   gmail: ['read_emails', 'read_contacts', 'read_calendar'],
   mac_contacts: ['read_contacts', 'write_contacts'],
   linkedin: ['read_profile', 'read_connections'],
+  outlook: ['read_contacts'],
   ai_cloud_anthropic: ['text_generation'],
   ai_cloud_openai: ['text_generation'],
   ai_cloud_mistral: ['text_generation'],

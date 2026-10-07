@@ -77,7 +77,12 @@ export const contactEnhanceSchema = z.object({
 });
 
 // ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
-const integrationTypeSchema = z.enum(['gmail', 'mac_contacts', 'linkedin']);
+const integrationTypeSchema = z.enum([
+  'gmail',
+  'mac_contacts',
+  'linkedin',
+  'outlook',
+]);
 
 export const privacyGetConsentsSchema = z.object({}).optional();
 

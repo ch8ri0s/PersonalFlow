@@ -4,14 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { appleSyncClient, settingsClient } from '../../ipc/clients';
+import { settingsClient } from '../../ipc/clients';
 import {
   fetchCalendarStatus,
   fetchLinkedinStatus,
   fetchMacContactsStatus,
   invokeConnectChannel,
+  invokeDisconnectChannel,
   invokeRefreshChannel,
+  isAsyncOAuthService,
 } from './integrationStatusChannels';
+import { useOutlookIntegrationStatus } from './useOutlookIntegrationStatus';
 import { useConsent } from '../useConsent';
 import { deriveConsentBlockReason } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
@@ -23,6 +26,7 @@ interface UseIntegrationStatusReturn {
   linkedinStatus: IntegrationStatus | null;
   macContactsStatus: IntegrationStatus | null;
   calendarStatus: IntegrationStatus | null;
+  outlookStatus: IntegrationStatus | null;
   connectIntegration: (
     serviceId: string
   ) => Promise<void | { oauthAttemptId: string }>;
@@ -62,6 +66,41 @@ function applyConsentBlocked(
   };
 }
 
+/** The consent inputs every consent-gated card is stamped from. */
+interface ConsentBlockInputs {
+  consents: ReturnType<typeof useConsent>['consents'];
+  sealPresent: boolean;
+  readFailed: boolean;
+}
+
+/** Memoised {@link applyConsentBlocked} for one service's status. */
+function useConsentBlockedStatus(
+  status: IntegrationStatus | null,
+  serviceId: string,
+  { consents, sealPresent, readFailed }: ConsentBlockInputs
+): IntegrationStatus | null {
+  return useMemo(
+    () =>
+      applyConsentBlocked(status, serviceId, consents, sealPresent, readFailed),
+    [status, serviceId, consents, sealPresent, readFailed]
+  );
+}
+
+/**
+ * The OAuth `state` an async-OAuth connect (Gmail, Outlook) returned — the
+ * id that correlates the later `*:oauth:completed` event. Throws when absent.
+ */
+function requireOAuthAttemptId(serviceId: string, data: unknown): string {
+  const oauthAttemptId = (data as { state?: unknown } | undefined)?.state;
+  if (
+    typeof oauthAttemptId !== 'string' ||
+    oauthAttemptId.trim().length === 0
+  ) {
+    throw new Error(`${serviceId} OAuth start returned no attempt identity`);
+  }
+  return oauthAttemptId;
+}
+
 export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const [gmailStatus, setGmailStatus] = useState<IntegrationStatus | null>(
     null
@@ -72,6 +111,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     useState<IntegrationStatus | null>(null);
   const [calendarStatus, setCalendarStatus] =
     useState<IntegrationStatus | null>(null);
+  const { outlookStatus, loadOutlookStatus, clearOutlookStatus } =
+    useOutlookIntegrationStatus();
 
   const toast = useToast();
   const { t } = useTranslation();
@@ -160,6 +201,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadLinkedinStatus(),
       loadMacContactsStatus(),
       loadCalendarStatus(),
+      loadOutlookStatus(),
       refreshConsents(),
       loadConsentSeal(),
     ]);
@@ -168,6 +210,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     loadLinkedinStatus,
     loadMacContactsStatus,
     loadCalendarStatus,
+    loadOutlookStatus,
     refreshConsents,
     loadConsentSeal,
   ]);
@@ -187,43 +230,30 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       if (serviceId === 'linkedin') return loadLinkedinStatus();
       if (serviceId === 'macContacts') return loadMacContactsStatus();
       if (serviceId === 'calendar') return loadCalendarStatus();
+      if (serviceId === 'outlook') return loadOutlookStatus();
     },
     [
       loadGmailStatus,
       loadLinkedinStatus,
       loadMacContactsStatus,
       loadCalendarStatus,
+      loadOutlookStatus,
     ]
   );
 
-  const clearStatusFor = useCallback((serviceId: string): void => {
-    if (serviceId === 'gmail') setGmailStatus({ connected: false });
-    else if (serviceId === 'linkedin') setLinkedinStatus({ connected: false });
-    else if (serviceId === 'macContacts')
-      setMacContactsStatus({ connected: false });
-    else if (serviceId === 'calendar') setCalendarStatus({ connected: false });
-  }, []);
-
-  // Mac Contacts uses TCC permissions — macOS doesn't let us revoke those
-  // programmatically, so we disconnect at the app level. The service clears
-  // the connection flag, all apple_sync_state rows, and import settings in
-  // one transaction; the user can fully revoke TCC via System Settings →
-  // Privacy & Security.
-  const handleAppleContactsDisconnect = useCallback(async (): Promise<{
-    success: boolean;
-    error?: string;
-  }> => {
-    const disconnectResult = await appleSyncClient.disconnect();
-    if (!disconnectResult.success) {
-      return {
-        success: false,
-        error:
-          disconnectResult.error ||
-          t('companies.integrationDisconnectionFailed'),
-      };
-    }
-    return { success: true };
-  }, [t]);
+  const clearStatusFor = useCallback(
+    (serviceId: string): void => {
+      if (serviceId === 'gmail') setGmailStatus({ connected: false });
+      else if (serviceId === 'linkedin')
+        setLinkedinStatus({ connected: false });
+      else if (serviceId === 'macContacts')
+        setMacContactsStatus({ connected: false });
+      else if (serviceId === 'calendar')
+        setCalendarStatus({ connected: false });
+      else if (serviceId === 'outlook') clearOutlookStatus();
+    },
+    [clearOutlookStatus]
+  );
 
   // Gmail token revoked or expired — auto-trigger re-authentication.
   const handleGmailReauth = useCallback(async (): Promise<void> => {
@@ -256,28 +286,21 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
         await reloadStatusFor(serviceId);
-        // Gmail authorizes asynchronously via the RFC 8252 loopback flow: at
-        // this point the browser has only just opened and the account is still
-        // "pending", so a success toast here would be premature and misleading.
-        // The `gmail:oauth:completed` subscription fires the real success toast
-        // once authorization actually lands.
-        if (serviceId !== 'gmail') {
+        // Gmail and Outlook authorize asynchronously via the RFC 8252 loopback
+        // flow: at this point the browser has only just opened and the account
+        // is still "pending", so a success toast here would be premature and
+        // misleading. The `*:oauth:completed` subscriptions fire the real
+        // success toast once authorization actually lands.
+        if (!isAsyncOAuthService(serviceId)) {
           toast.success(
             t('companies.integrationConnected', { service: serviceId }),
             { description: t('companies.integrationSetupSuccess') }
           );
         }
-        if (serviceId === 'gmail') {
-          const oauthAttemptId = (
-            result.data as { state?: unknown } | undefined
-          )?.state;
-          if (
-            typeof oauthAttemptId !== 'string' ||
-            oauthAttemptId.trim().length === 0
-          ) {
-            throw new Error('Gmail OAuth start returned no attempt identity');
-          }
-          return { oauthAttemptId };
+        if (isAsyncOAuthService(serviceId)) {
+          return {
+            oauthAttemptId: requireOAuthAttemptId(serviceId, result.data),
+          };
         }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, {
@@ -298,10 +321,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const disconnectIntegration = useCallback(
     async (serviceId: string) => {
       try {
-        const result =
-          serviceId === 'macContacts'
-            ? await handleAppleContactsDisconnect()
-            : await globalThis.kg.invoke(`${serviceId}:disconnect`, {});
+        const result = await invokeDisconnectChannel(serviceId);
         if (!result.success) {
           throw new Error(
             result.error || t('companies.integrationDisconnectionFailed')
@@ -325,7 +345,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [handleAppleContactsDisconnect, clearStatusFor, toast, t]
+    [clearStatusFor, toast, t]
   );
 
   const refreshIntegration = useCallback(
@@ -378,46 +398,26 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     [loadGmailStatus]
   );
 
-  const gmailStatusWithConsent = useMemo(
-    () =>
-      applyConsentBlocked(
-        gmailStatus,
-        'gmail',
-        consents,
-        consentSealPresent,
-        consentReadError !== null || consentSealReadFailed
-      ),
-    [
-      gmailStatus,
-      consents,
-      consentSealPresent,
-      consentReadError,
-      consentSealReadFailed,
-    ]
-  );
-  const macContactsStatusWithConsent = useMemo(
-    () =>
-      applyConsentBlocked(
-        macContactsStatus,
-        'macContacts',
-        consents,
-        consentSealPresent,
-        consentReadError !== null || consentSealReadFailed
-      ),
-    [
-      macContactsStatus,
-      consents,
-      consentSealPresent,
-      consentReadError,
-      consentSealReadFailed,
-    ]
-  );
+  const consentInputs: ConsentBlockInputs = {
+    consents,
+    sealPresent: consentSealPresent,
+    readFailed: consentReadError !== null || consentSealReadFailed,
+  };
 
   return {
-    gmailStatus: gmailStatusWithConsent,
+    gmailStatus: useConsentBlockedStatus(gmailStatus, 'gmail', consentInputs),
     linkedinStatus,
-    macContactsStatus: macContactsStatusWithConsent,
+    macContactsStatus: useConsentBlockedStatus(
+      macContactsStatus,
+      'macContacts',
+      consentInputs
+    ),
     calendarStatus,
+    outlookStatus: useConsentBlockedStatus(
+      outlookStatus,
+      'outlook',
+      consentInputs
+    ),
     connectIntegration,
     disconnectIntegration,
     refreshIntegration,

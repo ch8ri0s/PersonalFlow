@@ -222,6 +222,9 @@ describe('securityConfig', () => {
       expect(auditChannels).toContain('entity:batch-delete');
       expect(auditChannels).toContain('gmail:disconnect');
       expect(auditChannels).toContain('gmail:startOAuth');
+      // Story 54.1 — the Outlook connect / disconnect are audit-sensitive too.
+      expect(auditChannels).toContain('outlook:startOAuth');
+      expect(auditChannels).toContain('outlook:disconnect');
       expect(auditChannels).toContain('suggestion:approve');
     });
 

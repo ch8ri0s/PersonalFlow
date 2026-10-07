@@ -10,17 +10,26 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-const { mockSettingsGet } = vi.hoisted(() => ({ mockSettingsGet: vi.fn() }));
+const { mockSettingsGet, mockAppleDisconnect } = vi.hoisted(() => ({
+  mockSettingsGet: vi.fn(),
+  mockAppleDisconnect: vi.fn(),
+}));
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   settingsClient: { get: (...args: unknown[]) => mockSettingsGet(...args) },
+  appleSyncClient: {
+    disconnect: (...args: unknown[]) => mockAppleDisconnect(...args),
+  },
 }));
 
 import {
   fetchCalendarStatus,
   fetchLinkedinStatus,
   fetchMacContactsStatus,
+  fetchOutlookStatus,
   invokeConnectChannel,
+  invokeDisconnectChannel,
   invokeRefreshChannel,
+  isAsyncOAuthService,
   loadMacContactsImportStats,
 } from '../../../src/renderer/src/hooks/app/integrationStatusChannels';
 
@@ -161,6 +170,7 @@ describe('invokeConnectChannel', () => {
     ['linkedin', 'linkedin:startOAuth'],
     ['macContacts', 'macContacts:requestPermission'],
     ['calendar', 'calendar:connect'],
+    ['outlook', 'outlook:startOAuth'],
     ['slack', 'slack:connect'],
   ])('routes %s to %s with an empty payload', async (serviceId, channel) => {
     installKg(() => ({ success: true, data: {} }));
@@ -174,9 +184,96 @@ describe('invokeRefreshChannel', () => {
     ['gmail', 'gmail:forceReloadCredentials'],
     ['macContacts', 'macContacts:getStatus'],
     ['calendar', 'calendar:refresh'],
+    // Story 54.1 — there is no outlook:refresh; Refresh re-reads the status.
+    ['outlook', 'outlook:getStatus'],
   ])('routes %s to %s with an empty payload', async (serviceId, channel) => {
     installKg(() => ({ success: true }));
     await invokeRefreshChannel(serviceId);
     expect(mockInvoke).toHaveBeenCalledWith(channel, {});
+  });
+});
+
+describe('fetchOutlookStatus', () => {
+  it('maps configured/connected/authenticated/email from outlook:getStatus', async () => {
+    installKg(() => ({
+      success: true,
+      data: {
+        configured: true,
+        connected: true,
+        authenticated: true,
+        email: 'ada@contoso.com',
+        integration_id: 'int-1',
+      },
+    }));
+    expect(await fetchOutlookStatus()).toEqual({
+      configured: true,
+      connected: true,
+      authenticated: true,
+      email: 'ada@contoso.com',
+    });
+    expect(mockInvoke).toHaveBeenCalledWith('outlook:getStatus', {});
+  });
+
+  it.each([false, undefined, 'yes'])(
+    'treats configured=%p as not configured',
+    async (configured) => {
+      installKg(() => ({
+        success: true,
+        data: { configured, connected: false, authenticated: false },
+      }));
+      expect((await fetchOutlookStatus())?.configured).toBe(false);
+    }
+  );
+
+  it('returns null on failure, missing data, or a thrown invoke', async () => {
+    installKg(() => ({ success: false, error: 'nope' }));
+    expect(await fetchOutlookStatus()).toBeNull();
+    installKg(() => ({ success: true }));
+    expect(await fetchOutlookStatus()).toBeNull();
+    installKg(() => {
+      throw new Error('ipc down');
+    });
+    expect(await fetchOutlookStatus()).toBeNull();
+  });
+});
+
+describe('isAsyncOAuthService', () => {
+  it.each([
+    ['gmail', true],
+    ['outlook', true],
+    ['linkedin', false],
+    ['macContacts', false],
+    ['calendar', false],
+  ])('%s → %s', (serviceId, expected) => {
+    expect(isAsyncOAuthService(serviceId)).toBe(expected);
+  });
+});
+
+describe('invokeDisconnectChannel', () => {
+  it.each([
+    ['gmail', 'gmail:disconnect'],
+    ['outlook', 'outlook:disconnect'],
+    ['calendar', 'calendar:disconnect'],
+  ])('routes %s to %s with an empty payload', async (serviceId, channel) => {
+    installKg(() => ({ success: true }));
+    await invokeDisconnectChannel(serviceId);
+    expect(mockInvoke).toHaveBeenCalledWith(channel, {});
+  });
+
+  it('disconnects Mac Contacts through the apple sync client', async () => {
+    installKg(() => ({ success: true }));
+    mockAppleDisconnect.mockResolvedValueOnce({ success: true });
+    expect(await invokeDisconnectChannel('macContacts')).toEqual({
+      success: true,
+    });
+    mockAppleDisconnect.mockResolvedValueOnce({
+      success: false,
+      error: 'tx failed',
+    });
+    expect(await invokeDisconnectChannel('macContacts')).toEqual({
+      success: false,
+      error: 'tx failed',
+    });
+    expect(mockInvoke).not.toHaveBeenCalled();
   });
 });

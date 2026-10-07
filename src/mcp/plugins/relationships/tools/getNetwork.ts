@@ -8,6 +8,7 @@ import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
 import { textResponse, errorResponse, mapEntitySummary } from '../../../utils';
+import { isNetworkRelation } from '../../../contactRelations';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
@@ -39,23 +40,6 @@ async function resolveContactInfo(
     // Name resolution failure is non-fatal
   }
   return { id: entity_id };
-}
-
-/**
- * Relations that attach an attribute to an entity rather than connect it to
- * someone: has_email, has_phone, has_note, … plus tags and settings links.
- * Following them would list a contact's own email address as a connection.
- */
-const NON_NETWORK_RELATIONS = new Set([
-  'tagged_with',
-  'categorized_as',
-  'configured_for',
-  'prefers',
-]);
-
-function isNetworkRelation(rel: any): boolean {
-  const type = String(rel.relation_type ?? '');
-  return !type.startsWith('has_') && !NON_NETWORK_RELATIONS.has(type);
 }
 
 /** Extract the "other" entity ID from a relation given one side. */

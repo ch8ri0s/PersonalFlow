@@ -1,12 +1,13 @@
 /**
- * find-duplicates and get-network against real SQLite.
+ * find-duplicates, get-network, and get-contact against real SQLite.
  *
- * Both tools passed their unit tests while failing on every real call: they
- * invoked service methods that do not exist (`scanForDuplicates`,
- * `findDuplicatesForEntity`, `relationshipService.getRelations`), and the
- * unit tests mocked exactly those methods. These tests drive the real
- * composition root through an in-memory MCP client, so a call to a method
- * the services do not have fails here.
+ * These read tools passed their unit tests while failing (or silently
+ * returning empty data) on every real call: they invoked service methods
+ * that do not exist (`scanForDuplicates`, `findDuplicatesForEntity`,
+ * `relationshipService.getRelations`), and the unit tests mocked exactly
+ * those methods. These tests drive the real composition root through an
+ * in-memory MCP client, so a call to a method the services do not have
+ * fails here.
  *
  * Both are `read` tools, so they also run with another process holding the
  * writer lock — the read-only connection turns any hidden write into an
@@ -29,6 +30,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CoreServiceRegistry } from '../../../src/core/composition/CoreServiceRegistry';
 import { headlessInit } from '../../../src/mcp/headlessInit';
 import { loadToolGate, setMcpWriterLockDbPath } from '../../../src/mcp/consent';
+import { ContactsPlugin } from '../../../src/mcp/plugins/contacts/contacts.plugin';
 import { MaintenancePlugin } from '../../../src/mcp/plugins/maintenance/maintenance.plugin';
 import { RelationshipsPlugin } from '../../../src/mcp/plugins/relationships/relationships.plugin';
 import { writerLockPath } from '../../../src/database/dbWriterLock';
@@ -171,7 +173,11 @@ describe.each([
 
     const server = new McpServer({ name: 'personalflow', version: 'test' });
     const gate = await loadToolGate(services.settingsService);
-    for (const plugin of [new MaintenancePlugin(), new RelationshipsPlugin()]) {
+    for (const plugin of [
+      new ContactsPlugin(),
+      new MaintenancePlugin(),
+      new RelationshipsPlugin(),
+    ]) {
       await plugin.initialize(services);
       plugin.register(server, gate);
     }
@@ -236,6 +242,30 @@ describe.each([
 
       expect(result.isError).toBe(true);
       expect(result.content[0].text).toContain('Contact not found');
+    });
+  });
+
+  describe('get-contact', () => {
+    it('returns emails from has_email and network ties, not attribute links', async () => {
+      const before = rowCounts(dbPath);
+
+      const result = await call('get-contact', { id: ids.ada });
+
+      expect(result.contact).toMatchObject({
+        id: ids.ada,
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      expect(result.contact.emails).toEqual(['ada@analytical.example']);
+      const types = result.relationships.map((r: { type: string }) => r.type);
+      expect(types).toContain('knows');
+      expect(types).toContain('works_at');
+      expect(types).not.toContain('has_email');
+      expect(types).not.toContain('tagged_with');
+      expect(result.stats.total_relationships).toBe(
+        result.relationships.length
+      );
+      expect(rowCounts(dbPath)).toEqual(before);
     });
   });
 

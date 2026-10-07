@@ -36,7 +36,15 @@ describe('update-contact tool', () => {
 
     mock_services = {
       entityService: {
-        updateEntity: vi.fn(),
+        getEntitiesByIds: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+      } as any,
+      relationshipService: {
+        queryRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      } as any,
+      contactWorkflowService: {
+        updateContact: vi.fn(),
       } as any,
     };
 
@@ -58,19 +66,20 @@ describe('update-contact tool', () => {
     );
   });
 
-  it('updates contact fields successfully', async () => {
+  it('updates scalar fields through the contact workflow', async () => {
     const updated_entity = {
       id: 'c-1',
       properties: {
         first_name: 'Alice',
         last_name: 'Martin',
         job_title: 'CTO',
-        emails: [{ address: 'alice@new.com', type: 'work', is_primary: true }],
       },
     };
-    (mock_services.entityService as any).updateEntity.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
       success: true,
-      data: updated_entity,
+      data: { contact: updated_entity },
     });
 
     const result = await tool_handler({
@@ -82,62 +91,98 @@ describe('update-contact tool', () => {
     const data = JSON.parse(result.content[0].text);
     expect(data.contact.id).toBe('c-1');
     expect(data.contact.job_title).toBe('CTO');
+    expect(
+      (mock_services.contactWorkflowService as any).updateContact
+    ).toHaveBeenCalledWith('c-1', {
+      contact_data: { job_title: 'CTO' },
+    });
   });
 
-  it('builds email array with is_primary on first', async () => {
-    (mock_services.entityService as any).updateEntity.mockResolvedValue({
+  it('replaces emails via add/remove on has_email relations', async () => {
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [{ to_entity_id: 'email-old' }],
+      }
+    );
+    (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
-      data: { id: 'c-1', properties: {} },
+      data: [{ id: 'email-old', properties: { address: 'old@acme.com' } }],
+    });
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: 'c-1', properties: { first_name: 'Alice' } } },
     });
 
-    await tool_handler({
+    const result = await tool_handler({
       id: 'c-1',
       emails: ['a@b.com', 'c@d.com'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock
-      .calls[0][1];
-    expect(call_args.properties.emails).toEqual([
+    expect(result).not.toHaveProperty('isError');
+    const options = (mock_services.contactWorkflowService as any).updateContact
+      .mock.calls[0][1];
+    expect(options.add_emails).toEqual([
       { address: 'a@b.com', type: 'other', is_primary: true },
       { address: 'c@d.com', type: 'other', is_primary: false },
     ]);
+    expect(options.remove_emails).toEqual(['email-old']);
+    expect(options.contact_data).toBeUndefined();
   });
 
-  it('builds phone array with is_primary on first', async () => {
-    (mock_services.entityService as any).updateEntity.mockResolvedValue({
+  it('replaces phones via add/remove on has_phone relations', async () => {
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [{ to_entity_id: 'phone-old' }],
+      }
+    );
+    (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
-      data: { id: 'c-1', properties: {} },
+      data: [{ id: 'phone-old', properties: { number: '+1111' } }],
+    });
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: 'c-1', properties: {} } },
     });
 
     await tool_handler({
       id: 'c-1',
-      phones: ['+1111', '+2222'],
+      phones: ['+2222'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock
-      .calls[0][1];
-    expect(call_args.properties.phones).toEqual([
-      { number: '+1111', type: 'other', is_primary: true },
-      { number: '+2222', type: 'other', is_primary: false },
+    const options = (mock_services.contactWorkflowService as any).updateContact
+      .mock.calls[0][1];
+    expect(options.add_phones).toEqual([
+      { number: '+2222', type: 'other', is_primary: true },
     ]);
+    expect(options.remove_phones).toEqual(['phone-old']);
   });
 
-  it('only sends provided fields (partial update)', async () => {
-    (mock_services.entityService as any).updateEntity.mockResolvedValue({
+  it('only sends provided scalar fields (partial update)', async () => {
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
       success: true,
-      data: { id: 'c-1', properties: {} },
+      data: { contact: { id: 'c-1', properties: {} } },
     });
 
     await tool_handler({ id: 'c-1', company: 'Acme' });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock
-      .calls[0][1];
-    expect(call_args.properties).toEqual({ company: 'Acme' });
-    expect(call_args.properties).not.toHaveProperty('first_name');
+    const options = (mock_services.contactWorkflowService as any).updateContact
+      .mock.calls[0][1];
+    expect(options.contact_data).toEqual({ company: 'Acme' });
+    expect(options.contact_data).not.toHaveProperty('first_name');
   });
 
   it('returns error on update failure', async () => {
-    (mock_services.entityService as any).updateEntity.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
       success: false,
       error: 'Not found',
     });
@@ -149,9 +194,9 @@ describe('update-contact tool', () => {
   });
 
   it('returns error on exception', async () => {
-    (mock_services.entityService as any).updateEntity.mockRejectedValue(
-      new Error('DB error')
-    );
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockRejectedValue(new Error('DB error'));
 
     const result = await tool_handler({ id: 'c-1', first_name: 'X' });
 

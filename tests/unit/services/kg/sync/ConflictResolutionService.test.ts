@@ -464,6 +464,61 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
       expect(row.status).toBe('open');
     });
 
+    it('writes the remote choice onto the conflict ident, not a sibling apple card on the same entity', () => {
+      // Merge re-homes the loser's apple row onto the survivor, so one
+      // entity owns two (source, remote_id) cards. Insertion order makes
+      // getByEntity().find(connector) return the first card (ident-A).
+      const IDENT_A = 'ABContact:survivor-original';
+      const IDENT_B = 'ABContact:reassigned-from-loser';
+      sourceRecordRepo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: IDENT_A,
+          payload: { first_name: 'Alice', phone: '111' },
+          provenance: { source: 'apple' },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+      sourceRecordRepo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          source: 'apple',
+          remoteId: IDENT_B,
+          payload: { first_name: 'Alicia', phone: '222' },
+          provenance: { source: 'apple' },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+
+      const conflict = seedOpenConflict({
+        ident: IDENT_B,
+        local: { ident: IDENT_B, last_name: 'Local' },
+        remote: { ident: IDENT_B, last_name: 'Remote' },
+      });
+
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { last_name: 'remote' },
+      });
+
+      expect(result.outcome).toBe('resolved');
+
+      const cardB = sourceRecordRepo.getByConnectorRemoteId('apple', IDENT_B)!;
+      expect(cardB.payload).toMatchObject({
+        first_name: 'Alicia',
+        phone: '222',
+        last_name: 'Remote',
+      });
+
+      const cardA = sourceRecordRepo.getByConnectorRemoteId('apple', IDENT_A)!;
+      expect(cardA.payload).toEqual({ first_name: 'Alice', phone: '111' });
+      expect(cardA.payload).not.toHaveProperty('last_name');
+    });
+
     it('falls back to treating the ident as the entity id for legacy conflicts (pre-cutover rows)', () => {
       // No contact_source_records mapping exists, but 'e1' IS an entity id.
       const conflict = seedOpenConflict({ ident: 'e1' });

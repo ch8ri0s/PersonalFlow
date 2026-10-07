@@ -235,10 +235,20 @@ export class ConflictResolutionService {
     // back the entire resolution instead of leaving partial state.
     this.deps.db.withTransaction(() => {
       if (Object.keys(local.fields).length > 0) {
-        this.writeTarget(entityId, local, conflictId, observedAt);
+        // Manual rows are keyed by the KG entity id, not the engine ident.
+        this.writeTarget(entityId, local, conflictId, observedAt, entityId);
       }
       if (remote && Object.keys(remote.fields).length > 0) {
-        this.writeTarget(entityId, remote, conflictId, observedAt);
+        // After merge, one entity can own several apple/gmail rows. The
+        // conflict's ident is the remote_id that must receive this write —
+        // getByEntity().find(connector) would pick an arbitrary sibling card.
+        this.writeTarget(
+          entityId,
+          remote,
+          conflictId,
+          observedAt,
+          conflict.ident
+        );
       }
 
       // Advance the sync_status base snapshot so the resolved state becomes
@@ -304,6 +314,11 @@ export class ConflictResolutionService {
    * field B the record already held) and write one provenance observation
    * per field with its prior/new value.
    *
+   * `remoteIdHint` is the `(connector, remote_id)` key for this write: the
+   * conflict ident on the remote side, the KG entity id on the manual side.
+   * Looking up by entity+connector alone is ambiguous after a merge
+   * re-homes a second card onto the survivor.
+   *
    * Both the source-record write and every provenance-observation write are
    * allowed to propagate their errors -- the caller wraps this in a
    * transaction (review finding #3), so any failure here rolls back the
@@ -314,16 +329,22 @@ export class ConflictResolutionService {
     entityId: string,
     target: TargetWrite,
     conflictId: string,
-    observedAt: number
+    observedAt: number,
+    remoteIdHint: string
   ): void {
-    const existing = this.deps.sourceRecordRepo
-      .getByEntity(entityId)
-      .find((r) => r.connector === target.connector);
+    const existing =
+      this.deps.sourceRecordRepo.getByConnectorRemoteId(
+        target.connector,
+        remoteIdHint
+      ) ??
+      this.deps.sourceRecordRepo
+        .getByEntity(entityId)
+        .find((r) => r.connector === target.connector);
     const existingPayload =
       existing?.payload && typeof existing.payload === 'object'
         ? (existing.payload as Record<string, unknown>)
         : {};
-    const remoteId = existing?.remoteId ?? entityId;
+    const remoteId = existing?.remoteId ?? remoteIdHint;
     const mergedPayload = { ...existingPayload, ...target.fields };
 
     const input: ContactSourceRecordInput = {

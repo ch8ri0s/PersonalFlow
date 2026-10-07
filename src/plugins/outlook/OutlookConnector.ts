@@ -69,15 +69,15 @@ export class OutlookConnector implements IDataConnector {
   constructor(private readonly oauthService: OutlookConnectorOAuth) {}
 
   /** Valid when the (public-client) Microsoft `client_id` is non-empty. */
-  async validate(config: ConnectorConfig): Promise<ValidationResult> {
+  validate(config: ConnectorConfig): Promise<ValidationResult> {
     const clientId = config.credentials?.client_id;
     if (typeof clientId === 'string' && clientId.trim() !== '') {
-      return { valid: true };
+      return Promise.resolve({ valid: true });
     }
-    return {
+    return Promise.resolve({
       valid: false,
       errors: ['Missing required credential: client_id'],
-    };
+    });
   }
 
   /** Start the loopback flow; `authenticated` stays false until the callback lands. */
@@ -138,18 +138,21 @@ export class OutlookConnector implements IDataConnector {
       : { success: false, error: 'Not authenticated', data };
   }
 
-  async fetchData(_options: SyncOptions): Promise<ServiceResult<SyncResult>> {
-    return { success: false, error: OUTLOOK_SYNC_UNAVAILABLE_ERROR };
+  fetchData(_options: SyncOptions): Promise<ServiceResult<SyncResult>> {
+    return Promise.resolve({
+      success: false,
+      error: OUTLOOK_SYNC_UNAVAILABLE_ERROR,
+    });
   }
 
   /** TODO(Story 54.2): map Graph contacts once the delta walk exists. */
-  async extractContacts(_data: unknown[]): Promise<ContactData[]> {
-    return [];
+  extractContacts(_data: unknown[]): Promise<ContactData[]> {
+    return Promise.resolve([]);
   }
 
   /** TODO(Story 54.2): Outlook v1 syncs contacts only — no interactions yet. */
-  async extractInteractions(_data: unknown[]): Promise<InteractionData[]> {
-    return [];
+  extractInteractions(_data: unknown[]): Promise<InteractionData[]> {
+    return Promise.resolve([]);
   }
 
   async disconnect(integrationId: string): Promise<ServiceResult<void>> {

@@ -24,18 +24,6 @@ import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
-import type {
-  AuthState,
-  ConnectorConfig,
-  ConnectorMetadata,
-  ContactData,
-  HealthCheckResult,
-  IDataConnector,
-  InteractionData,
-  SyncOptions,
-  SyncResult,
-  ValidationResult,
-} from '../../services/kg/integrations/connectors/types';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 
 // ---------------------------------------------------------------------------
@@ -394,4 +382,4 @@ export type {
   SyncOptions,
   SyncResult,
   ValidationResult,
-};
+} from '../../services/kg/integrations/connectors/types';

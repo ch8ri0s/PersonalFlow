@@ -96,14 +96,22 @@ export class OutlookPlugin implements Plugin {
     }
   }
 
-  async onUnload(): Promise<void> {
+  onUnload(): Promise<void> {
     logger.info('Outlook plugin unloading...');
     try {
-      if (this.context) this.releaseRegistrations(this.context);
-    } finally {
-      this.resetRefs();
+      try {
+        if (this.context) this.releaseRegistrations(this.context);
+      } finally {
+        this.resetRefs();
+      }
+    } catch (error) {
+      // Stay a rejected promise, not a synchronous throw, for the registry.
+      return Promise.reject(
+        error instanceof Error ? error : new Error(String(error))
+      );
     }
     logger.info('Outlook plugin unloaded');
+    return Promise.resolve();
   }
 
   /**

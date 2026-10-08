@@ -54,14 +54,14 @@ import {
   getOutlookIntegration,
   markConnected,
   markDisconnected,
-  markError,
   resolveIntegrationEntity,
   type OutlookIntegrationEntity,
 } from './outlookOAuthEntities';
-import type {
-  OutlookOAuthCompletion,
-  OutlookOAuthState,
-} from './outlookOAuthTypes';
+import {
+  markAttemptFailedQuietly,
+  rollbackStoredTokens,
+} from './outlookOAuthRollback';
+import type { OutlookOAuthCompletion } from './outlookOAuthTypes';
 
 /**
  * Host capabilities the service needs — a strict subset of PluginContext —
@@ -272,8 +272,9 @@ export class OutlookOAuthService {
 
   /**
    * Complete an attempt: exchange the code (PKCE verifier, no secret), store
-   * the tokens, resolve `/me`, mark the entity `connected`. On any failure no
-   * tokens are kept and the entity is marked `error`.
+   * the tokens, resolve `/me`, mark the entity `connected`. A first-time
+   * failure leaves no tokens and marks `error`. A reconnect failure restores
+   * the previous grant and leaves the account connected.
    */
   async handleCallback(
     code: string,
@@ -293,12 +294,13 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth callback refused by the consent gate', {
         code: refusal.code,
       });
-      await this.markAttemptFailedQuietly(attempt);
+      await markAttemptFailedQuietly(this.deps.entityService, attempt);
       return { success: false, code: refusal.code, error: refusal.error };
     }
 
     const integrationId = attempt.integration_id;
     let tokensStored = false;
+    let previousTokens: OAuthTokens | null = null;
     try {
       const clientId = await this.resolveClientId();
       if (!clientId) throw new Error(OUTLOOK_NOT_CONFIGURED_ERROR);
@@ -317,6 +319,12 @@ export class OutlookOAuthService {
       // blob still holds the working grant, and a failed `/me` must not
       // overwrite (then delete) it.
       const user = await getOutlookUserInfo(tokens.access_token);
+      // Snapshot the working grant so a failed `markConnected` can put it
+      // back. `store` overwrites the blob; deleting the new one would drop
+      // both grants and leave a `connected` entity with an empty keychain.
+      if (attempt.was_connected) {
+        previousTokens = await this.tokenStore.get(integrationId);
+      }
       await this.tokenStore.store(integrationId, toStoredBlob(tokens));
       tokensStored = true;
 
@@ -337,8 +345,14 @@ export class OutlookOAuthService {
       logger.error('Outlook OAuth callback error', {
         error: describeError(error),
       });
-      if (tokensStored) await this.deleteTokensQuietly(integrationId);
-      await this.markAttemptFailedQuietly(attempt);
+      if (tokensStored) {
+        await rollbackStoredTokens(
+          this.tokenStore,
+          integrationId,
+          previousTokens
+        );
+      }
+      await markAttemptFailedQuietly(this.deps.entityService, attempt);
       return {
         success: false,
         error: describeError(error) || 'Outlook OAuth callback failed',
@@ -416,7 +430,13 @@ export class OutlookOAuthService {
   }
 
   /**
-   * Disconnect: delete the keychain blob, mark the entity `disconnected`.
+   * Disconnect: cancel any in-flight OAuth for this account, delete the
+   * keychain blob, mark the entity `disconnected`.
+   *
+   * In-flight attempts must die here. After a reconnect starts, the entity
+   * stays `connected` (so Disconnect is still offered). Completing the
+   * already-open Microsoft tab after Disconnect would otherwise write a new
+   * grant and flip the entity back to `connected`.
    *
    * There is deliberately no network revoke call. The Microsoft identity
    * platform exposes no per-token revocation endpoint for a public-client
@@ -427,6 +447,7 @@ export class OutlookOAuthService {
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
+      this.abandonAttemptsFor(integration_id);
       await this.tokenStore.delete(integration_id);
       await markDisconnected(this.deps.entityService, integration_id);
       return { success: true };
@@ -533,7 +554,9 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth was not granted', {
         error: data.error ?? 'missing_code',
       });
-      if (attempt) await this.markAttemptFailedQuietly(attempt);
+      if (attempt) {
+        await markAttemptFailedQuietly(this.deps.entityService, attempt);
+      }
       this.releaseLoopback(state);
       throw new Error(
         `Outlook authorization was not completed (${data.error ?? 'missing_code'})`
@@ -630,35 +653,21 @@ export class OutlookOAuthService {
     return provider;
   }
 
-  private async deleteTokensQuietly(integration_id: string): Promise<void> {
-    try {
-      await this.tokenStore.delete(integration_id);
-    } catch (error) {
-      logger.error('Failed to delete Outlook tokens after a failed callback', {
-        error: describeError(error),
-      });
-    }
-  }
-
   /**
-   * Record a failed or refused attempt. A reconnect of an account that was
-   * already `connected` leaves that connection in place — its grant is still
-   * in the keychain and the consent gate still governs every use of it.
+   * Drop every in-flight attempt for this integration so a later loopback
+   * callback cannot store tokens after Disconnect. Stops the loopback only
+   * when this service started it and no other live attempt remains.
    */
-  private async markAttemptFailedQuietly(
-    attempt: Pick<OutlookOAuthState, 'integration_id' | 'was_connected'>
-  ): Promise<void> {
-    if (attempt.was_connected) return;
-    await this.markErrorQuietly(attempt.integration_id);
-  }
-
-  private async markErrorQuietly(integration_id: string): Promise<void> {
-    try {
-      await markError(this.deps.entityService, integration_id);
-    } catch (error) {
-      logger.error('Failed to mark Outlook integration as error', {
-        error: describeError(error),
-      });
+  private abandonAttemptsFor(integration_id: string): void {
+    const heldLoopback = this.holdsLoopback();
+    for (const state of this.stateStore.states()) {
+      const attempt = this.stateStore.retrieve(state);
+      if (!attempt || attempt.integration_id === integration_id) {
+        this.abandonAttempt(state);
+      }
+    }
+    if (heldLoopback && !this.holdsLoopback()) {
+      this.stopLoopbackQuietly();
     }
   }
 }

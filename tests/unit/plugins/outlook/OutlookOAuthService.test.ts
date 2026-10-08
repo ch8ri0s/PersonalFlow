@@ -642,6 +642,29 @@ describe('Reconnect of an already-connected account', () => {
     expect(h.entities.get(id)?.properties.status).toBe('connected');
     expect(storedBlob(h, id).access_token).toBe('at-2');
   });
+
+  it('a failed connected write during reconnect restores the previous grant', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const before = storedBlob(h, id);
+    routeFetch({ token: SECOND_GRANT });
+    const start = await startFlow(h);
+    const realUpdate = h.entityService.updateEntity.getMockImplementation()!;
+    h.entityService.updateEntity.mockImplementation(
+      async (entityId: string, props: Record<string, unknown>) =>
+        props.status === 'connected'
+          ? { success: false, error: 'db locked' }
+          : realUpdate(entityId, props)
+    );
+
+    const result = await h.service.handleCallback('c2', start.state);
+
+    expect(result).toEqual({ success: false, error: 'db locked' });
+    expect(storedBlob(h, id)).toEqual(before);
+    expect(storedBlob(h, id).access_token).toBe('at-1');
+    expect(h.entities.get(id)?.properties.status).toBe('connected');
+  });
 });
 
 describe('Loopback busy', () => {
@@ -1090,6 +1113,30 @@ describe('Disconnect', () => {
     const result = await h.service.disconnect('missing');
     expect(result.success).toBe(false);
     expect(result.error).toBe('not found');
+  });
+
+  it('cancels an in-flight reconnect so a later callback cannot restore the grant', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const start = await startFlow(h);
+    const staleHandler = h.callbacks.get(start.state)!;
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+    expect(h.callbacks.has(start.state)).toBe(false);
+    expect(h.oauth.stopLoopbackServer).toHaveBeenCalled();
+
+    await expect(
+      staleHandler({ code: 'late-code', state: start.state })
+    ).rejects.toThrow();
+    expect(await h.service.handleCallback('late-code', start.state)).toEqual({
+      success: false,
+      error: 'Invalid or expired OAuth state',
+    });
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
   });
 });
 

@@ -1,6 +1,6 @@
 # Story 30.3: Node UX Polish & Integration Audit
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -138,3 +138,11 @@ So that exploring the knowledge graph feels intuitive, responsive, and consisten
   (selectedNode label/type, bridge info), reactive through mirrorState. The
   hook remains the sole writer per the Graph Sync Contract.
 - AC7 (trackpad TODO comment), AC8 (integration test): DONE.
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `b18ffd0d6` via PR #78 (`ae964f140`).
+`resetToSeedView` (kept by Story 61.6a-iii), `LARGE_GRAPH_THRESHOLD`, and
+`sigmaGraphHintDismissed` present.

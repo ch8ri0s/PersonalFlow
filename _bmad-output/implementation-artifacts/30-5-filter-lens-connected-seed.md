@@ -3,7 +3,7 @@
 **Epic:** 30 — Interactive Knowledge Graph (Sigma.js Migration)
 **Story ID:** 30-5
 **Story Key:** 30-5-filter-lens-connected-seed
-**Status:** review
+**Status:** done
 **Created:** 2026-03-21
 **Author:** BMad Story Context Engine
 
@@ -209,3 +209,12 @@ the Epic 31 design spec `docs/superpowers/specs` graph-intelligence work):
 inferred co-attendance edges (inferredSigmaEdges.ts, useSigmaInferredEdges),
 community halos (drawCommunityHalos.ts), dashed former-employment edges
 (drawDashedEdges.ts), bridge detection (markBridges).
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `d53f2b813` + `30afdd27c` (#162/#167) via PR #78
+(`ae964f140`). `filterOptionsRef` and `populateSeedEdges` present. The ≥15-seed
+`applyIsolationHiding` helper (`e55d44092`) was replaced the same day by the
+min-connections seed filter (`94116dd65`).

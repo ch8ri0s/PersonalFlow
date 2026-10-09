@@ -323,3 +323,7 @@ _bmad-output/party-mode/
 # them into a commit. The pre-upgrade content is already in git history, so the
 # .bak copy is never the only record.
 *.bak
+
+# Agentic pipeline caches (softcom-dev-workflow day state, dispatch outcome file)
+.sfc/
+.agent/

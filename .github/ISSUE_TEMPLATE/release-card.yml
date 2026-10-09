@@ -1,0 +1,26 @@
+name: Release card
+description: A Kanban card that cuts a Git Flow release — drag it to ▶ Release
+title: 'release v'
+labels: ['release-card']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Title must be `release vMAJOR.MINOR.PATCH` (optionally `-pre.N`) and newer than the latest tag.
+        Dragging the card to **▶ Release** creates `release/vX.Y.Z` from `dev`, bumps the version,
+        regenerates the changelog section and opens the PR to `main`. You merge, tag and publish —
+        packaging runs when the GitHub release is published.
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Release notes to emphasise
+      description: Optional — headline items or wording the changelog section should carry.
+
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: Every card for this release is merged into `dev` (board column ✅ Done)
+        - label: No open `⛔ Blocked` card belongs to this release

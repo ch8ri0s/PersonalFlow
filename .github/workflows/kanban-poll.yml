@@ -1,0 +1,60 @@
+name: Kanban Poll
+
+# The board → pipeline bridge (docs/05-implementation/agentic-kanban-pipeline.md).
+#
+# GitHub Actions cannot trigger on a Projects (v2) column move, so every few
+# minutes this job reads the board and, for each open issue that a human has
+# dropped into a "▶ …" launch column and that carries no `agent:*` label yet,
+# applies the matching `agent:<phase>` label. That label is the single,
+# auditable trigger of agent-dispatch.yml. Nothing is launched that a human
+# did not drag.
+#
+# The label MUST be written with PROJECT_TOKEN (a fine-grained PAT): a label
+# applied with the workflow's own GITHUB_TOKEN never triggers another workflow,
+# and GITHUB_TOKEN cannot read a user-owned project at all.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'List the cards that would be launched without labelling them'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: kanban-poll
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          sparse-checkout: |
+            scripts/kanban
+            .github/kanban.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.x'
+
+      - name: Poll the board and label launch candidates
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node scripts/kanban/board.cjs poll --dry-run
+          else
+            node scripts/kanban/board.cjs poll
+          fi

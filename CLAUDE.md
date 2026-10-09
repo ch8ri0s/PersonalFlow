@@ -103,6 +103,7 @@ Protected branches: `main` (production), `dev` (integration) — no direct push.
 
 - Issues are tracked with **beads** (`bd ready`, `bd sync`) — workflow + end-of-session "Landing the Plane" ritual: see `AGENTS.md`.
 - Code review checklist: **`REVIEW.md`** (repo root) — used by `/code-review`, human reviewers, and CI reviewers.
+- Agentic delivery pipeline: GitHub issue cards on the Kanban board drive softcom-dev-workflow phases (frame → slice → ship → validate → fix → close → release) — nothing runs without a drag. Runbook: `docs/05-implementation/agentic-kanban-pipeline.md`; contract: `.github/kanban.json`, `.github/agent-prompts/`.
 
 ### Planning Documents
 

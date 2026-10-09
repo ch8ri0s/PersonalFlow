@@ -43,6 +43,8 @@ bd sync               # Sync with git
 
 Use 'bd' for task tracking
 
+The GitHub-side Kanban pipeline (issue cards → `agent:<phase>` labels → `agent-dispatch.yml`) is documented in `docs/05-implementation/agentic-kanban-pipeline.md`; `bd` is not installed on its runners.
+
 ## Code Intelligence
 
 This repo is indexed by **CodeGraph** (`.codegraph/`).

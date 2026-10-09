@@ -177,6 +177,7 @@ export default defineConfig({
             'tests/unit/plugins/**/*.{test,spec}.{js,ts}',
             'tests/unit/mcp/**/*.{test,spec}.{js,ts}',
             'tests/unit/cli/**/*.{test,spec}.{js,ts}',
+            'tests/unit/scripts/**/*.{test,spec}.{js,ts}',
             'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
             'tests/unit/extension/**/*.{test,spec}.{js,ts}',
             'tests/unit/eval/**/*.{test,spec}.{js,ts}',

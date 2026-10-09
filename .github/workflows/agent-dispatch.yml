@@ -1,15 +1,25 @@
 name: Agent Dispatch
 
-# Kanban-fed code generation pipeline (board: users/ch8ri0s/projects/1).
+# Kanban-fed delivery pipeline — one run = one phase of one card.
+# Runbook: docs/05-implementation/agentic-kanban-pipeline.md
 #
-# Trigger contract: applying the `agent:go` label to an issue is the single,
-# auditable act that grants autonomy for that card. The label is removed
-# when the run finishes, so re-applying it re-dispatches the card.
+# Trigger contract: an `agent:<phase>` label on an issue is the single,
+# auditable act that launches that phase. Humans never apply it by hand in
+# the normal flow — kanban-poll.yml applies it when a card is dragged into
+# the matching "▶ …" column of the board (users/ch8ri0s/projects/1). The label
+# is removed when the run ends, so dragging the card again re-dispatches it.
 #
-# The agent only WRITES code and opens a PR — it never merges. Merging is
-# gated by branch protection: the deterministic CI gates (typecheck, lint,
-# unit tests, e2e, patch coverage, mutation diff), the automated Claude
-# review, and the human merge decision.
+# Phases (each composes a softcom-dev-workflow skill, run headless):
+#   frame     beats 1-2  /softcom-frame + /softcom-check   → frame.md, facts.yaml
+#   slice     beat 3     /softcom-slice                    → slice table, sub-issues
+#   ship      beat 4     /softcom-ship                     → open PR to dev
+#   validate  beat 5     sfc-day-shipper procedure         → certified PR
+#   fix       beat 4'    re-entry on review feedback / red CI
+#   close     phase 7    /close-the-loop                   → lesson / next intent
+#   release   git-flow release branch + PR to main
+#
+# The agent never merges. Merging stays behind branch protection, CI, the
+# automated review, and the human merge button.
 
 on:
   issues:
@@ -19,70 +29,161 @@ concurrency:
   group: agent-dispatch-${{ github.event.issue.number }}
   cancel-in-progress: false
 
+env:
+  NODE_VERSION: '22.x'
+  BASE_BRANCH: dev
+  npm_config_audit: 'false'
+  npm_config_fund: 'false'
+
 jobs:
   dispatch:
-    if: github.event.label.name == 'agent:go'
+    if: startsWith(github.event.label.name, 'agent:') && github.event.label.name != 'agent:epic'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Hosted runners cap a job at 360 minutes. A ship phase is the long pole.
+    timeout-minutes: 350
     permissions:
       contents: write
       pull-requests: write
       issues: write
       id-token: write
       actions: read
+    env:
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      # The PAT, not GITHUB_TOKEN: pushes and `gh pr create` done with
+      # GITHUB_TOKEN do not trigger CI or the automated review on the PR.
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
     steps:
-      - name: Checkout dev (agent branches from here)
-        # Pinned to a full commit SHA (supply-chain hardening — mutable tags
-        # can be repointed; this workflow handles the Claude OAuth token).
+      - name: Resolve phase from label
+        id: phase
+        env:
+          LABEL: ${{ github.event.label.name }}
+        run: |
+          PHASE="${LABEL#agent:}"
+          case "$PHASE" in
+            frame|slice|ship|validate|fix|close|release) ;;
+            *) echo "::error::Unknown phase label '$LABEL'"; exit 1 ;;
+          esac
+          echo "phase=$PHASE" >> "$GITHUB_OUTPUT"
+          case "$PHASE" in
+            ship|fix) echo "needs_deps=true"  >> "$GITHUB_OUTPUT" ;;
+            *)        echo "needs_deps=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Checkout integration branch (full history — agent branches from here)
+        # Pinned to a full commit SHA (supply-chain hardening — this workflow
+        # handles the Claude OAuth token and a repo-scoped PAT).
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
-          ref: dev
+          ref: ${{ env.BASE_BRANCH }}
           fetch-depth: 0
+          token: ${{ secrets.PROJECT_TOKEN }}
 
-      - name: Run Claude Code on the issue
-        # Same vetted SHA as claude-code-review.yml (v1.0.112).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Git identity for agent commits
+        run: |
+          git config user.name "personalflow-agent"
+          git config user.email "agent@personalflow.local"
+
+      - name: Mark card ⏳ Running
+        continue-on-error: true
+        run: node scripts/kanban/board.cjs status "$ISSUE_NUMBER" running
+
+      # node_modules (incl. node-ABI rebuilt natives) cached on the lockfile
+      # hash, same key as the CI/CD workflow so a hit is likely.
+      - name: Cache node_modules (node ABI)
+        if: steps.phase.outputs.needs_deps == 'true'
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.phase.outputs.needs_deps == 'true' && steps.nm.outputs.cache-hit != 'true'
+      - run: npm run rebuild:node
+        if: steps.phase.outputs.needs_deps == 'true' && steps.nm.outputs.cache-hit != 'true'
+
+      - name: Compose the phase prompt
+        id: prompt
+        env:
+          PHASE: ${{ steps.phase.outputs.phase }}
+        run: |
+          mkdir -p .agent
+          rm -f .agent/outcome
+          node -e '
+            const fs = require("node:fs");
+            const vars = { ISSUE_NUMBER: process.env.ISSUE_NUMBER, REPO: process.env.REPO,
+                           PHASE: process.env.PHASE, RUN_URL: process.env.RUN_URL,
+                           BASE_BRANCH: process.env.BASE_BRANCH };
+            const read = (f) => fs.readFileSync(`.github/agent-prompts/${f}.md`, "utf8");
+            const text = (read("_preamble") + "\n\n" + read(process.env.PHASE))
+              .replace(/\$\{(ISSUE_NUMBER|REPO|PHASE|RUN_URL|BASE_BRANCH)\}/g, (_, k) => vars[k]);
+            fs.writeFileSync(process.env.RUNNER_TEMP + "/prompt.md", text);
+          '
+          {
+            echo "text<<PROMPT_EOF_7f3a"
+            cat "$RUNNER_TEMP/prompt.md"
+            echo "PROMPT_EOF_7f3a"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the softcom-dev-workflow marketplace URL
+        id: marketplace
+        env:
+          SOFTCOM_PLUGINS_TOKEN: ${{ secrets.SOFTCOM_PLUGINS_TOKEN }}
+          SOFTCOM_PLUGINS_REPO: ${{ vars.SOFTCOM_PLUGINS_REPO || 'Softcom-Technologies-Organization/claude-plugins' }}
+        run: |
+          if [ -n "$SOFTCOM_PLUGINS_TOKEN" ]; then
+            echo "url=https://x-access-token:${SOFTCOM_PLUGINS_TOKEN}@github.com/${SOFTCOM_PLUGINS_REPO}.git" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=https://github.com/${SOFTCOM_PLUGINS_REPO}.git" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run the phase with Claude Code
+        id: claude
+        # Same vetted SHA as claude-code-review.yml (v1.0.112) — the newer
+        # floating tag breaks `plugin_marketplaces`.
         uses: anthropics/claude-code-action@2cc1ac1331eac7a6a96d716dd204dd2888d0fcd2 # v1.0.112
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           track_progress: true
-          prompt: |
-            You are the implementation agent of PersonalFLOW's Kanban pipeline.
-            Your task is GitHub issue #${{ github.event.issue.number }}.
+          plugin_marketplaces: ${{ steps.marketplace.outputs.url }}
+          plugins: 'softcom-dev-workflow@softcom'
+          prompt: ${{ steps.prompt.outputs.text }}
+          # Headless: the runner is ephemeral and the tokens are repo-scoped,
+          # so Bash is allowed wholesale; AskUserQuestion is not available and
+          # the prompts say so. Turn count is bounded by the job timeout.
+          claude_args: |
+            --allowedTools "Bash,Edit,Write,MultiEdit,Read,Glob,Grep,LS,Task,Skill,WebFetch,WebSearch,TodoWrite"
+            ${{ vars.AGENT_MODEL && format('--model {0}', vars.AGENT_MODEL) || '' }}
 
-            Procedure — follow it exactly:
-            1. Read the issue in full (`gh issue view ${{ github.event.issue.number }} --comments`).
-               It is an "Agent task" card with a user story, EARS acceptance
-               criteria, and an out-of-scope section.
-            2. Gate check: if any acceptance criterion is missing, ambiguous,
-               or not objectively testable, do NOT implement. Post one issue
-               comment listing precise questions, then stop.
-            3. Create branch `feature/issue-${{ github.event.issue.number }}-<short-slug>`
-               from origin/dev and implement strictly within the criteria and
-               out-of-scope limits. Follow CLAUDE.md: snake_case backend /
-               camelCase frontend, i18n keys for all user-facing strings,
-               accessibility checklist, options-object pattern.
-            4. Tests are part of the implementation, not an afterthought:
-               - unit tests for every new code path
-               - property-based tests (fast-check; see
-                 tests/unit/**/*.property.test.ts for house patterns) for any
-                 pure logic you add or change
-               - respect the repository test-coverage invariant
-                 (npm run check:repo-coverage)
-            5. Verify before pushing — all of these must pass locally:
-               npm run typecheck && npm run lint && npm run test:affected
-            6. Push the branch and open a PR targeting `dev` that:
-               - contains `Closes #${{ github.event.issue.number }}`
-               - fills .github/PULL_REQUEST_TEMPLATE.md completely, including
-                 the acceptance-criteria -> test mapping table: every EARS
-                 criterion maps to at least one concrete test (file + test name)
-            7. Do not merge, do not approve, do not modify branch protection.
+      - name: Route the card from the agent's outcome
+        if: always()
+        continue-on-error: true
+        env:
+          CLAUDE_RESULT: ${{ steps.claude.outcome }}
+        run: |
+          OUTCOME="$(cat .agent/outcome 2>/dev/null | tr -d '[:space:]' || true)"
+          case "$OUTCOME" in
+            review|blocked|done) ;;
+            *)
+              if [ "$CLAUDE_RESULT" = "success" ]; then OUTCOME=review; else OUTCOME=blocked; fi
+              ;;
+          esac
+          echo "outcome=$OUTCOME ($CLAUDE_RESULT) → see $RUN_URL"
+          node scripts/kanban/board.cjs status "$ISSUE_NUMBER" "$OUTCOME"
+          if [ "$CLAUDE_RESULT" != "success" ] && [ "$OUTCOME" = "blocked" ]; then
+            gh issue comment "$ISSUE_NUMBER" --repo "$REPO" \
+              --body "⛔ Phase \`${{ steps.phase.outputs.phase }}\` ended without a result. Run: $RUN_URL — fix the cause, then drag the card back into the ▶ column to re-dispatch."
+          fi
 
       - name: Remove dispatch label (allows re-dispatch later)
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
-          ISSUE_NUMBER: ${{ github.event.issue.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" \
-            --remove-label "agent:go" || true
+          LABEL: ${{ github.event.label.name }}
+        run: gh issue edit "$ISSUE_NUMBER" --repo "$REPO" --remove-label "$LABEL" || true

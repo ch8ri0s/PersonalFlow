@@ -1,0 +1,64 @@
+{
+  "$comment": "Kanban → agent pipeline contract. Read by scripts/kanban/board.cjs (poller + status writer) and documented in docs/05-implementation/agentic-kanban-pipeline.md. Column names must match the project's Status single-select options exactly.",
+  "project": { "owner": "ch8ri0s", "ownerType": "user", "number": 1 },
+  "statusField": "Status",
+  "labelPrefix": "agent:",
+  "launchColumns": {
+    "▶ Frame": "frame",
+    "▶ Slice": "slice",
+    "▶ Ship": "ship",
+    "▶ Validate": "validate",
+    "▶ Fix": "fix",
+    "▶ Close": "close",
+    "▶ Release": "release"
+  },
+  "stateColumns": {
+    "inbox": "Inbox",
+    "running": "⏳ Running",
+    "review": "👀 Review",
+    "blocked": "⛔ Blocked",
+    "done": "✅ Done"
+  },
+  "labels": {
+    "agent-task": {
+      "color": "0E8A16",
+      "description": "Kanban card for the agentic pipeline (issue template: Agent task)"
+    },
+    "release-card": {
+      "color": "5319E7",
+      "description": "Release card — title 'release vX.Y.Z'; ▶ Release cuts the release branch"
+    },
+    "agent:frame": {
+      "color": "1D76DB",
+      "description": "Pipeline: run Frame + Check (beats 1-2) on this card"
+    },
+    "agent:slice": {
+      "color": "1D76DB",
+      "description": "Pipeline: run Slice (beat 3) on this card"
+    },
+    "agent:ship": {
+      "color": "1D76DB",
+      "description": "Pipeline: run Ship (beat 4) on this card"
+    },
+    "agent:validate": {
+      "color": "1D76DB",
+      "description": "Pipeline: run Validate / promote (beat 5) on this card"
+    },
+    "agent:fix": {
+      "color": "1D76DB",
+      "description": "Pipeline: re-enter beat 4 on review feedback / red CI"
+    },
+    "agent:close": {
+      "color": "1D76DB",
+      "description": "Pipeline: close the loop (observe → next intent) after merge"
+    },
+    "agent:release": {
+      "color": "1D76DB",
+      "description": "Pipeline: cut a release branch + PR to main"
+    },
+    "agent:epic": {
+      "color": "FBCA04",
+      "description": "Card was split into per-slice sub-issues; ship the children, not the parent"
+    }
+  }
+}

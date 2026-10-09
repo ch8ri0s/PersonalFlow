@@ -6,11 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        **How this card flows** (board: [PersonalFLOW project](https://github.com/users/ch8ri0s/projects/1/views/1)):
-        1. Fill in this form — the acceptance criteria below become the agent's contract and the PR's test-mapping table.
-        2. Groom the card on the board. When it is ready for autonomous implementation, apply the **`agent:go`** label.
-        3. The `agent-dispatch` workflow starts Claude Code: it implements on a `feature/issue-<n>` branch, opens a PR to `dev`, and maps every criterion to a test.
-        4. Deterministic gates (typecheck, lint, tests, patch coverage, mutation diff) plus the automated review run on the PR; you stay the merge authority.
+        **How this card flows** (board: [PersonalFLOW project](https://github.com/users/ch8ri0s/projects/1/views/1) · runbook: `docs/05-implementation/agentic-kanban-pipeline.md`):
+        1. Fill in this form — the acceptance criteria become the contract-check input and, later, the PR's criteria → test table.
+        2. The card lands in **Inbox**. Nothing runs until you drag it.
+        3. Drag to **▶ Frame** → frame + contract check (softcom beats 1-2) → card returns to **👀 Review** with the gaps to answer.
+        4. Drag to **▶ Slice** to lock the contract and split into one sub-issue per slice (or straight to **▶ Ship** for a single slice).
+        5. **▶ Ship** opens the PR to `dev`; **▶ Validate** certifies it; **▶ Fix** acts on your review comments. You merge. **▶ Close** routes the lesson.
 
   - type: textarea
     id: user-story

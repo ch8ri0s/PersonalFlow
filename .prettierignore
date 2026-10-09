@@ -25,3 +25,6 @@ src/mcp/skill/SKILL.md
 # Mustache placeholders inside YAML frontmatter are not valid YAML, and
 # Prettier rewrites {{VERSION}} to { { VERSION } }, silently breaking substitution.
 src/mcp/skill/SKILL.template.md
+
+# LLM phase prompts — prose for the agent, hand-formatted
+.github/agent-prompts/

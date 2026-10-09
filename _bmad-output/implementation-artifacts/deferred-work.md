@@ -678,3 +678,22 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`
   summary: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account.
   evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.
+
+## Deferred from: code review of 54-1-connect-a-microsoft-365-account (2026-10-08)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-1-connect-a-microsoft-365-account.md`
+  summary: Plugin registration (`pluginRegistry.register(new OutlookPlugin())`) and the `MICROSOFT_CLIENT_ID`/`MICROSOFT_TENANT` main-bundle defines are unverified; deleting either silently hides the Outlook card with every test green.
+  evidence: `src/electron/initialization/integration-services.ts:135`, `electron.vite.config.js:107-108`. The ipc-contract-integrity snapshot is a static scan, `ElectronAdapter.test.ts` mocks `initializeIntegrationServices`, and nothing references `electron.vite.config`. Re-confirmed by the Verification Gap layer; it is the registration half of DW-3, so do not schedule it twice. (The App-mount half of DW-3 was raised as a patch in the same review.)
+  status: duplicate of DW-3
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-1-connect-a-microsoft-365-account.md`
+  summary: The Outlook consent manifest's "accessed" list (names, emails, phones, company/title, account email) is narrower than what Graph `Contacts.Read` returns, so 54.2's sync must stay inside it or widen it.
+  evidence: `OUTLOOK_MANIFEST` in `src/services/kg/privacy/IntegrationManifest.ts:159`. Graph contacts also carry home/business addresses, birthday, `personalNotes`, `spouseName`, `children` and IM addresses. Accurate for 54.1 (nothing is read yet). Before 54.2 ships its first contacts read, either `$select` only the disclosed fields (pinned by a test) or widen the manifest and its en/fr keys in the same change.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/54-1-connect-a-microsoft-365-account.md`
+  summary: The 54.1 story file is stale beyond its Status line: every Task checkbox is unchecked and the Dev Agent Record / File List are empty.
+  evidence: The implementation record lives in `spec-54-1-connect-a-microsoft-365-account.md` (Auto Run Result, Review Triage Log). The #921/#922 follow-ups are recorded in neither file. Fill the record, or point it at the spec, before 54.2 work reads it.
+  status: open
+- source_spec: none
+  summary: Delete synced Outlook data on disconnect (the epic AC "disconnect … offers deletion of synced source records", plus `'outlook'` in `SourceConnector`). Split out of Story 54.2.
+  evidence: Owner decision 2 (2026-10-06) moved this from 54.1 to 54.2, to land with the first Outlook source-record writer. At 54.2 kickoff (2026-10-09) the bmad-build scope gate found it to be a second, independently shippable deliverable next to "contacts appear and stay current". The owner chose to split it: 54.2 builds the delta sync first, and this becomes the immediate follow-up, once Outlook source records exist to delete.
+  status: open

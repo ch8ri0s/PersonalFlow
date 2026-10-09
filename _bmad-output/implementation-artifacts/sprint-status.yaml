@@ -962,7 +962,7 @@ action_items:
     epic: 62
     action: 'Preserve Apple consent refusal codes through AppleContactsConnector.fetchData'
     owner: 'dev loop'
-    status: open
+    status: done # fixed by 5615f7c8c (spec-62-retro-25-apple-connector-refusal-codes.md, 2026-10-09); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-26-render-release-decisions-for-apple-engin'
     epic: 62

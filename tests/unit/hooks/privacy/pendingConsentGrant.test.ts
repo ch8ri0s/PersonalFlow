@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * pendingConsentGrant — the order-independent half of the consent-recorded
+ * correlation: a completion that lands before its attempt's marker is
+ * buffered, and only the marker for that exact attempt and integration may
+ * claim it (Story 54.1 review follow-up).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  consumePendingOAuthConsentGrant,
+  markPendingConsentGrant,
+  noteCompletedOAuthAttempt,
+  resetPendingConsentGrants,
+} from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+
+beforeEach(() => {
+  resetPendingConsentGrants();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('pendingConsentGrant — completion before marker', () => {
+  it('reports no early completion when none was buffered', () => {
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+    // The marker is still set for the completion that follows.
+    expect(consumePendingOAuthConsentGrant('outlook', 'state-1')).toBe(true);
+  });
+
+  it('lets the marker claim a buffered completion for the same attempt once', () => {
+    noteCompletedOAuthAttempt('outlook', 'state-1');
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(true);
+    // Claimed: a second marker for the same attempt finds nothing buffered.
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+
+  it('never claims a completion buffered for a different attempt', () => {
+    noteCompletedOAuthAttempt('outlook', 'another-attempt');
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+
+  it('never claims a completion buffered for a different integration', () => {
+    noteCompletedOAuthAttempt('gmail', 'state-1');
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+
+  it('drops a buffered completion once the OAuth attempt TTL has passed', () => {
+    vi.useFakeTimers();
+    noteCompletedOAuthAttempt('outlook', 'state-1');
+
+    vi.advanceTimersByTime(TEN_MINUTES_MS);
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+
+  it('keeps a buffered completion claimable just inside the TTL', () => {
+    vi.useFakeTimers();
+    noteCompletedOAuthAttempt('outlook', 'state-1');
+
+    vi.advanceTimersByTime(TEN_MINUTES_MS - 1);
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(true);
+  });
+
+  it('reset clears buffered completions too', () => {
+    noteCompletedOAuthAttempt('outlook', 'state-1');
+
+    resetPendingConsentGrants();
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(false);
+  });
+});

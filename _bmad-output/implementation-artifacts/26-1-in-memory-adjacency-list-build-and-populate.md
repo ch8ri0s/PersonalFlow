@@ -172,7 +172,7 @@ This bug affects SELECT and UPDATE. It does NOT affect INSERT. Story 26.3 (incre
 
 ### References
 
-- Epic 26 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-26-instant-graph-navigation), lines 4104–4129
+- Epic 26 specification: [`_bmad-output/planning-artifacts/epics/epic-26-instant-graph-navigation.md`](../planning-artifacts/epics/epic-26-instant-graph-navigation.md#epic-26-instant-graph-navigation), lines 4104–4129
 - Canonical `is_current` workaround reference: [`src/services/kg/relationship/RelationshipCRUDService.ts`](../../src/services/kg/relationship/RelationshipCRUDService.ts) lines 214-215, 247-255
 - Benchmark harness pattern: [`tests/benchmarks/graph-queries.benchmark.ts`](../../tests/benchmarks/graph-queries.benchmark.ts) (from Story 25.1)
 - Baseline JSON to extend: [`tests/benchmarks/graph-baseline.json`](../../tests/benchmarks/graph-baseline.json)

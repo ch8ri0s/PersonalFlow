@@ -153,7 +153,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Epic 56 → Story 56.3"; FR-AR48 ("Career-history backfill from extracted experiences[]", depends on Epic 51); UX-DR7 (Unified Review Inbox — enrichment overlaps land as typed cards).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-56-queryable-career-history.md` § "Epic 56 → Story 56.3"; FR-AR48 ("Career-history backfill from extracted experiences[]", depends on Epic 51); UX-DR7 (Unified Review Inbox — enrichment overlaps land as typed cards).
 - Previous stories: `_bmad-output/implementation-artifacts/56-1-temporal-columns-decided-and-enforced.md` (date shape), `56-2-asof-date-employment-queries.md` (read API + overlap SQL).
 - Extraction: `src/services/kg/intelligence/linkedin/linkedInProfileSchema.ts`, `IntelligenceServiceFacade.ts`, `LinkedInProfileEnricher.ts`; `useLinkedInEnrich.ts` (the "later step" marker).
 - Write path: `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts`; `src/electron/services/linkedinTabDiff.ts` (rotation + provenance).

@@ -450,7 +450,7 @@ async undoMerge(mergeId: string): Promise<ServiceResult<UndoResult>> {
 - [Source: src/services/kg/workflows/merge/MergeSnapshotService.ts] - Snapshot handling
 - [Source: src/repositories/ContactSnapshotRepository.ts] - Snapshot storage
 - [Source: src/repositories/MergeHistoryRepository.ts] - History storage
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.4] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-04-duplicate-detection-merge.md#Story 4.4] - Requirements
 - [FR9] - Undo contact merge
 - [NFR-D4] - Undo merge integrity
 
@@ -476,6 +476,7 @@ None - all tests pass on first run after implementation.
 ### File List
 
 **Modified:**
+
 - `src/services/kg/workflows/merge/MergeHistoryService.ts` - Enhanced canUndoMerge with field-level modification detection, returns modified_fields array; added getMergeHistory, getRecentMerges methods
 - `src/services/kg/workflows/EntityMergeService.ts` - Added canUndoMerge, getMergeHistory, getRecentMerges delegation to historyService; passed entityService to MergeHistoryService constructor
 - `src/electron/handlers/migrated/mergeHandlers.ts` - Wired merge:can-undo, merge:get-history, merge:get-recent IPC handlers (replaced stubs)
@@ -489,6 +490,7 @@ None - all tests pass on first run after implementation.
 - `tests/integration/merge-undo-notification.test.tsx` - Fixed parameter name from onNavigate to onUndoNavigate (test was incorrectly written)
 
 **Created:**
+
 - `tests/unit/services/kg/workflows/merge/MergeHistoryService.test.ts` - 18 tests for canUndoMerge (including modified_fields detection), getMergeHistory, getRecentMerges
 - `tests/unit/hooks/mergeOperations/useMergeUndo.test.ts` - 8 tests for undo hook
 - `tests/unit/hooks/mergeOperations/useMergeHistory.test.ts` - 9 tests for history hook

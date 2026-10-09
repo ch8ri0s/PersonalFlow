@@ -157,7 +157,7 @@ NO file should be moved, renamed, or split as part of this story.
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.1" (lines 613–627) and FR-AR19 (line 64), NFR-AR3/AR4 (lines 125–126).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.1" (lines 613–627) and FR-AR19 (line 64), NFR-AR3/AR4 (lines 125–126).
 - Authoritative algorithm: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 (vdirsyncer core + cross-cutting invariants) and §5.5 (sync core in the target architecture).
 - Unknown-unknowns companion: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`.
 - Repository pattern template: `src/plugins/apple-contacts/repositories/AppleSyncStateRepository.ts`.

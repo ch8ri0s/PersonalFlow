@@ -250,7 +250,7 @@ const FORBIDDEN_FIELDS = [
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.3]
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.3]
 - [Source: src/services/kg/network/INetworkBackend.ts] — Backend interface with grantPermission()
 - [Source: src/services/kg/network/E2EEncryptionService.ts] — Encryption service (Story 19.2)
 - [Source: src/services/kg/NetworkService.ts] — Network service to extend

@@ -120,7 +120,7 @@ No new migration, no schema change (50.2 shipped the keys/index).
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 50.3" (line ~318).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.3" (line ~318).
 - Arch review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-2 (line 32, the duplicate factory), § O-1 (line 81, "the _first_ lookup in `handleContactImport` — same URL ⇒ update"), Appendix evidence index (`linkedinApiHandlers.ts:114-123,161-183,217-226`).
 - Handlers: `src/plugins/linkedin/server/linkedinApiHandlers.ts` (`handleContactImport` line 94, `classifyBatchResult` line 161, `handleBatchImport` line 190, `handleContactUpdate` line 358).
 - Handler wiring: `src/plugins/linkedin/index.ts:44–68`; router: `src/plugins/linkedin/server/linkedinApiServer.ts:333–368`.

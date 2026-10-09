@@ -93,7 +93,7 @@ CREATE: `src/database/migrations/<ts>-backfill-source-records.ts` (up/down), a s
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.7" (lines ~594–607) — FR-AR46; 5k-corpus lossless integration test.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.7" (lines ~594–607) — FR-AR46; 5k-corpus lossless integration test.
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-2 (extension manufactures duplicates), UU-11 (extension import records no source/observation → `unknown`), UU-8/§4.4 (dead artifacts — don't infer from the dead root schema; schema truth is `src/database/migrations/`).
 - Project context: `_bmad-output/project-context.md` → "Never auto-join two records from the same source"; "Deletion is an event (tombstone)"; schema truth = migrations; Stryker/coverage gates.
 - MEMORY.md → "Paginated backfill flips status BEFORE enqueue" (invert: write then mark), "Fix shipped migrations forward, not in place", "Test-setup CREATE TABLE masks missing prod migrations" (test against the real migration), "Undo flips is_current, never recreate from snapshot", "Backfill idempotency seal".

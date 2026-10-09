@@ -13,6 +13,7 @@ so that I can personalize the application to my preferences.
 ## Acceptance Criteria
 
 **AC1: Theme Selection (Light/Dark/System)**
+
 - **Given** I am on the Settings > General tab
 - **When** I select Light, Dark, or System theme
 - **Then** the UI immediately updates to reflect the new theme
@@ -20,6 +21,7 @@ so that I can personalize the application to my preferences.
 - **And** on restart, the saved theme is applied before first paint (no flash)
 
 **AC2: Language Selection**
+
 - **Given** I am on the Settings > General tab
 - **When** I select a different language (English / Francais)
 - **Then** all UI text updates immediately to the selected language
@@ -27,18 +29,21 @@ so that I can personalize the application to my preferences.
 - **And** on restart, the saved language is loaded from KG settings
 
 **AC3: Display Density (Comfortable/Compact)**
+
 - **Given** I am on the Settings > General tab
 - **When** I select Comfortable or Compact display density
 - **Then** UI spacing adjusts accordingly via CSS variables
 - **And** the preference is persisted via `app.displayDensity` setting
 
 **AC4: Items Per Page Configuration**
+
 - **Given** I am on the Settings > General tab
 - **When** I change items per page for contacts/companies
 - **Then** list views update to show the selected number of items
 - **And** the preference is persisted via `app.contactsPerPage` / `app.companiesPerPage`
 
 **AC5: Persistence Across Sessions**
+
 - **Given** I have configured preferences
 - **When** I restart the application
 - **Then** all my preferences are retained (theme, language, density, pagination)
@@ -84,37 +89,41 @@ so that I can personalize the application to my preferences.
 
 **The settings infrastructure is already comprehensive. This story enhances the existing GeneralSettingsPanel, not creates a new one.**
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `SettingsService` | `src/services/kg/SettingsService.ts` | Backend settings CRUD via KG entities |
-| `settingsHandlers` | `src/electron/handlers/migrated/settingsHandlers.ts` | IPC: `kg:settings:get`, `kg:settings:update`, `kg:settings:get-all` |
-| `useSettings` hook | `src/renderer/src/hooks/app/useSettings.ts` | Frontend settings state + save/load |
-| `useTheme` hook | `src/renderer/src/hooks/app/useTheme.ts` | Theme state + DOM class toggle |
-| `ThemeManager` | `src/renderer/src/utils/themeManager.ts` | Singleton theme manager with event emitter |
-| `theme-init.js` | `src/renderer/public/theme-init.js` | Pre-paint theme from localStorage (prevents flash) |
-| `GeneralSettingsPanel` | `src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx` | Already has language + pagination selectors |
-| `SettingsTabs` | `src/renderer/src/pages/settings/SettingsTabs.tsx` | Tab container with General, Privacy, Integrations, AI, Sync tabs |
-| `i18n/index.ts` | `src/renderer/src/i18n/index.ts` | i18next setup with `changeLanguage()`, localStorage detection |
+| Component              | Path                                                                   | Purpose                                                             |
+| ---------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `SettingsService`      | `src/services/kg/SettingsService.ts`                                   | Backend settings CRUD via KG entities                               |
+| `settingsHandlers`     | `src/electron/handlers/migrated/settingsHandlers.ts`                   | IPC: `kg:settings:get`, `kg:settings:update`, `kg:settings:get-all` |
+| `useSettings` hook     | `src/renderer/src/hooks/app/useSettings.ts`                            | Frontend settings state + save/load                                 |
+| `useTheme` hook        | `src/renderer/src/hooks/app/useTheme.ts`                               | Theme state + DOM class toggle                                      |
+| `ThemeManager`         | `src/renderer/src/utils/themeManager.ts`                               | Singleton theme manager with event emitter                          |
+| `theme-init.js`        | `src/renderer/public/theme-init.js`                                    | Pre-paint theme from localStorage (prevents flash)                  |
+| `GeneralSettingsPanel` | `src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx` | Already has language + pagination selectors                         |
+| `SettingsTabs`         | `src/renderer/src/pages/settings/SettingsTabs.tsx`                     | Tab container with General, Privacy, Integrations, AI, Sync tabs    |
+| `i18n/index.ts`        | `src/renderer/src/i18n/index.ts`                                       | i18next setup with `changeLanguage()`, localStorage detection       |
 
 ### Key Architecture Decisions
 
 **Naming Conventions (CRITICAL):**
+
 - Backend/Database: `snake_case` (e.g., `app.theme`, `app.display_density`)
 - Frontend: `camelCase` (e.g., `theme`, `displayDensity`)
 - `SETTING_KEY_MAP` in `useSettings.ts` handles the mapping
 
 **Theme Persistence Chain:**
+
 1. User selects theme -> `useTheme.setThemeMode()` toggles `dark` class on `<html>`
 2. `useSettings.updateSetting('theme', mode)` persists to KG via IPC `kg:settings:update`
 3. `localStorage.setItem('theme', mode)` for pre-paint loading
 4. On restart: `theme-init.js` reads localStorage (instant), then KG settings loads and syncs
 
 **Settings Storage Pattern:**
+
 - Settings stored as `Setting` entity type in KG with `key`, `value`, `category` properties
 - Default settings initialized in `SettingsService.initializeDefaultSettings()` -- add new defaults there
 - The `useSettings` hook maps UI keys <-> backend keys via `SETTING_KEY_MAP` / `BACKEND_TO_UI_KEY_MAP`
 
 **Existing Default Settings (already in SettingsService):**
+
 - `app.theme` -> `'light'` (category: `ui`)
 - `app.language` -> `'en'` (category: `ui`)
 - `app.contactsPerPage` -> `20` (category: `ui`)
@@ -140,6 +149,7 @@ so that I can personalize the application to my preferences.
 ### Testing Standards
 
 **Unit tests required (>80% coverage):**
+
 - Use Vitest with happy-dom (renderer tests)
 - Mock `window.kg.invoke` for IPC calls
 - Add all new i18n keys to `tests/setup/vitest.setup.ts` `resources.en.translation`
@@ -155,9 +165,9 @@ so that I can personalize the application to my preferences.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.1]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.1]
 - [Source: _bmad-output/planning-artifacts/architecture.md#Zustand Store Pattern]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Theme toggle]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Theme toggle]
 - [Source: src/services/kg/SettingsService.ts#initializeDefaultSettings]
 - [Source: src/renderer/src/hooks/app/useSettings.ts#SETTING_KEY_MAP]
 - [Source: src/renderer/src/hooks/app/useTheme.ts]
@@ -201,6 +211,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### File List
 
 **Modified:**
+
 - `src/renderer/src/components/settings/panels/GeneralSettingsPanel.tsx` — Added theme + density selectors, new props
 - `src/renderer/src/components/settings/panels/__stories__/GeneralSettingsPanel.stories.tsx` — Added theme/density to mockSettings
 - `src/renderer/src/hooks/app/useSettings.ts` — Added displayDensity to Settings/SETTING_KEY_MAP, density DOM effect

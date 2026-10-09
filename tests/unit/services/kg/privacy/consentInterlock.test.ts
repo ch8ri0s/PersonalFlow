@@ -14,6 +14,7 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
+  decodeConsentBackfillFailureCount,
   decodeConsentRecord,
   decodeConsentSeal,
 } from '../../../../../src/services/kg/privacy/consentInterlock';
@@ -215,5 +216,43 @@ describe('decodeConsentRecord', () => {
     const record = decodeConsentRecord({ granted: true, revoked_at: 42 });
     expect(record).not.toBeNull();
     expect(classifyConsentAccess(record, UNSEALED)).toBe(CONSENT_REQUIRED_CODE);
+  });
+});
+
+/**
+ * Epic 62 retro item 22 — the one failure-counter decoder the backfill and the
+ * Diagnostics panel share. Absence is the normal pre-first-outcome state (and
+ * permanent on installs sealed before the counter reset existed), so it reads
+ * as zero; anything that is not a non-negative safe integer is unreadable.
+ */
+describe('decodeConsentBackfillFailureCount', () => {
+  it.each([null, undefined])('decodes an absent counter (%j) as 0', (data) => {
+    expect(decodeConsentBackfillFailureCount(data)).toBe(0);
+  });
+
+  it.each([0, 1, 3, 42, Number.MAX_SAFE_INTEGER])(
+    'passes a non-negative safe integer %j through',
+    (data) => {
+      expect(decodeConsentBackfillFailureCount(data)).toBe(data);
+    }
+  );
+
+  it.each([
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    '3',
+    '0',
+    '',
+    '3broken',
+    true,
+    false,
+    {},
+    [],
+    [3],
+  ])('decodes a malformed counter %j as unreadable (null)', (data) => {
+    expect(decodeConsentBackfillFailureCount(data)).toBeNull();
   });
 });

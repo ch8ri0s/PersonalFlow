@@ -6,6 +6,8 @@
  * strict decoders every reader routes its raw seal and consent payloads
  * through, the two `ServiceResult.code` constants the gates emit, and the
  * backfill seal key the interlock reads through its `sealPresent` argument.
+ * The backfill's failure-counter key and decoder sit here too, so the
+ * backfill and the renderer Diagnostics panel read the counter one way.
  *
  * Placement: a gate under `src/plugins/gmail/` and (from Story 62.4) one under
  * `src/plugins/apple-contacts/` both consume this, so it cannot live in either
@@ -31,6 +33,30 @@ export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =
 
 /** Consecutive failures before the Diagnostics panel surfaces the condition. */
 export const CONSENT_BACKFILL_FAILURE_THRESHOLD = 3;
+
+/**
+ * Decode the `data` of a successful settings read of
+ * {@link CONSENT_BACKFILL_FAILURE_COUNT_KEY}.
+ *
+ * - `null` / `undefined` → `0`. An absent key is the normal state before the
+ *   first backfill outcome, and the permanent state on installs sealed before
+ *   the counter reset existed — not an unreadable counter.
+ * - a non-negative safe integer → itself.
+ * - anything else (`-1`, `1.5`, `'3'`, `{}`) → `null`: unreadable. The
+ *   backfill then logs its marker without overwriting the value, and
+ *   Diagnostics shows "status unavailable"; neither guesses a number.
+ *
+ * Takes the payload, not the `ServiceResult`: a failed read is already
+ * "unreadable" to both readers before this runs.
+ */
+export function decodeConsentBackfillFailureCount(
+  data: unknown
+): number | null {
+  if (data === null || data === undefined) return 0;
+  return typeof data === 'number' && Number.isSafeInteger(data) && data >= 0
+    ? data
+    : null;
+}
 
 /**
  * `ServiceResult.code` for "consent is missing or withdrawn".

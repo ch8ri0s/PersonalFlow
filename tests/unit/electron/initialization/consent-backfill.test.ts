@@ -21,13 +21,18 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 import { logger } from '../../../../src/utils/logger';
-import { buildConsentBackfillDeps } from '../../../../src/electron/initialization/consent-backfill-wiring';
+import {
+  buildConsentBackfillDeps,
+  startConsentBackfill,
+} from '../../../../src/electron/initialization/consent-backfill-wiring';
 import {
   scheduleConsentBackfill,
+  reportConsentBackfillUnavailable,
   runConsentBackfill,
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_MARKER,
+  CONSENT_BACKFILL_FAILURE_THRESHOLD,
 } from '../../../../src/electron/initialization/consent-backfill';
 import { AuditLogService } from '../../../../src/services/kg/privacy/AuditLogService';
 import { ConsentService } from '../../../../src/services/kg/privacy/ConsentService';
@@ -203,6 +208,106 @@ describe('runConsentBackfill', () => {
     });
 
     expect(consentService.grantConsent).not.toHaveBeenCalled();
+  });
+
+  // Epic 62 retro item 22 — only a parseable timestamp is activation evidence.
+  // Junk is "no evidence", not a failure: the run must still seal, or the
+  // absence-allows branch would stay open for every integration.
+  describe('macContacts.lastImportAt evidence (retro item 22)', () => {
+    async function runWithLastImport(seed: Record<string, unknown>) {
+      const settings = createFakeSettings({
+        [MAC_WRITE_BACK_KEY]: false,
+        ...seed,
+      });
+      const consentService = createConsentSpy();
+      await runConsentBackfill({
+        entityService: createFakeIntegrations([]).entityService as any,
+        settingsService: settings as any,
+        consentService: consentService as any,
+      });
+      return { settings, consentService };
+    }
+
+    it('grandfathers mac_contacts on a valid ISO timestamp', async () => {
+      const { settings, consentService } = await runWithLastImport({
+        [MAC_LAST_IMPORT_KEY]: '2026-03-17T10:00:00.000Z',
+      });
+
+      expect(consentService.grantConsent).toHaveBeenCalledWith(
+        'mac_contacts',
+        undefined,
+        'grandfathered'
+      );
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['malformed', 'yesterday'],
+      ['whitespace-only', '   '],
+      // V8's Date.parse accepts every one of these on its own.
+      ['numeric', '0'],
+      ['numeric', '1'],
+      ['numeric', '-1'],
+      ['year-only', '2026'],
+      ['loosely parseable', 'abc 2'],
+      ['out-of-range ISO-shaped', '2026-13-45T00:00:00.000Z'],
+    ])(
+      'writes no Mac Contacts consent from a %s value with write-back off, still seals, and warns',
+      async (_label, value) => {
+        const { settings, consentService } = await runWithLastImport({
+          [MAC_LAST_IMPORT_KEY]: value,
+        });
+
+        expect(consentService.grantConsent).not.toHaveBeenCalled();
+        expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+        expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(0);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(MAC_LAST_IMPORT_KEY)
+        );
+        expect(logger.warn).not.toHaveBeenCalledWith(
+          expect.stringContaining(value)
+        );
+      }
+    );
+
+    it('treats an empty value as no evidence, still seals, and stays quiet', async () => {
+      const { settings, consentService } = await runWithLastImport({
+        [MAC_LAST_IMPORT_KEY]: '',
+      });
+
+      expect(consentService.grantConsent).not.toHaveBeenCalled();
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['null', { [MAC_LAST_IMPORT_KEY]: null }],
+      ['a number', { [MAC_LAST_IMPORT_KEY]: 123 }],
+      ['absent', {}],
+    ])(
+      'treats a %s value as no evidence without a warning',
+      async (_label, seed) => {
+        const { settings, consentService } = await runWithLastImport(seed);
+
+        expect(consentService.grantConsent).not.toHaveBeenCalled();
+        expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+        expect(logger.warn).not.toHaveBeenCalled();
+      }
+    );
+
+    it('still grandfathers on write-back when lastImportAt is malformed', async () => {
+      const { consentService } = await runWithLastImport({
+        [MAC_LAST_IMPORT_KEY]: 'yesterday',
+        [MAC_WRITE_BACK_KEY]: true,
+      });
+
+      expect(consentService.grantConsent).toHaveBeenCalledWith(
+        'mac_contacts',
+        undefined,
+        'grandfathered'
+      );
+    });
   });
 
   it('does not seal when an inconclusive Mac Contacts signal read fails', async () => {
@@ -437,23 +542,50 @@ describe('runConsentBackfill', () => {
       expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(3);
     });
 
-    it('preserves a malformed counter instead of replacing the streak', async () => {
-      const settings = createFakeSettings({
-        [CONSENT_BACKFILL_FAILURE_COUNT_KEY]: -1,
-      });
-      const store = createFakeIntegrations(['gmail']);
+    it.each([-1, 1.5, '3', {}])(
+      'preserves a malformed counter %j instead of replacing the streak',
+      async (malformed) => {
+        const settings = createFakeSettings({
+          [CONSENT_BACKFILL_FAILURE_COUNT_KEY]: malformed,
+        });
+        const store = createFakeIntegrations(['gmail']);
+
+        await runConsentBackfill({
+          entityService: store.entityService as any,
+          settingsService: settings as any,
+          consentService: failingConsent() as any,
+        });
+
+        expect(settings.setSetting).not.toHaveBeenCalled();
+        expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(
+          malformed
+        );
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+          expect.anything()
+        );
+      }
+    );
+
+    it('reads a counter whose payload has no data at all as 0', async () => {
+      const settings = createFakeSettings();
+      settings.getSetting.mockImplementation(async (key: string) =>
+        key === CONSENT_BACKFILL_FAILURE_COUNT_KEY
+          ? ({ success: true } as any)
+          : {
+              success: true,
+              data: settings.store.has(key) ? settings.store.get(key) : null,
+            }
+      );
 
       await runConsentBackfill({
-        entityService: store.entityService as any,
+        entityService: createFakeIntegrations(['gmail']).entityService as any,
         settingsService: settings as any,
         consentService: failingConsent() as any,
       });
 
-      expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(-1);
-      expect(logger.error).toHaveBeenCalledWith(
-        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
-        expect.anything()
-      );
+      expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1);
+      expect(logger.error).not.toHaveBeenCalled();
     });
 
     it('does not overwrite the counter when its read fails', async () => {
@@ -712,6 +844,241 @@ describe('runConsentBackfill', () => {
       await new Promise((resolve) => setImmediate(resolve));
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining('Consent backfill scheduled')
+      );
+    });
+  });
+});
+
+/**
+ * Epic 62 retro item 22 — a startup that cannot run the backfill used to skip
+ * it silently, so FR29's counter never moved and Diagnostics never learned.
+ * A missing service is now a failed run on the same counter path.
+ */
+describe('startConsentBackfill (retro item 22)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function servicesWith(
+    settings: unknown,
+    overrides: Record<string, unknown> = {}
+  ) {
+    return {
+      kgEntityService: createFakeIntegrations([]).entityService,
+      kgSettingsService: settings,
+      consentService: createConsentSpy(),
+      ...overrides,
+    } as any;
+  }
+
+  it('schedules the backfill when every service is present', async () => {
+    const settings = createFakeSettings();
+
+    startConsentBackfill(servicesWith(settings));
+
+    await vi.waitFor(() =>
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true)
+    );
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining('Consent backfill scheduled')
+    );
+    expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(0);
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      'Consent backfill failed; will retry on next startup',
+      expect.anything()
+    );
+  });
+
+  it('records no failure for a healthy startup on a sealed store', async () => {
+    const settings = createFakeSettings({ [CONSENT_BACKFILL_SEAL_KEY]: true });
+
+    startConsentBackfill(servicesWith(settings));
+
+    await vi.waitFor(() =>
+      expect(settings.getSetting).toHaveBeenCalledWith(
+        CONSENT_BACKFILL_SEAL_KEY
+      )
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining('Consent backfill scheduled')
+    );
+    expect(logger.info).not.toHaveBeenCalledWith(
+      expect.stringContaining('Consent backfill not needed')
+    );
+    expect(settings.getSetting).toHaveBeenCalledTimes(1);
+    expect(settings.setSetting).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      'Consent backfill failed; will retry on next startup',
+      expect.anything()
+    );
+  });
+
+  // A sealed store needs no backfill, and nothing resets the counter on that
+  // path: counting these skips would build a permanent false warning.
+  it.each(['kgEntityService', 'consentService'])(
+    'does not count a startup without %s against a sealed store',
+    async (missing) => {
+      const settings = createFakeSettings({
+        [CONSENT_BACKFILL_SEAL_KEY]: true,
+      });
+      const services = servicesWith(settings);
+      services[missing] = null;
+
+      startConsentBackfill(services);
+
+      await vi.waitFor(() =>
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.stringContaining('Consent backfill not needed')
+        )
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining(missing)
+      );
+      expect(settings.setSetting).not.toHaveBeenCalled();
+      expect(settings.store.has(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(
+        false
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['kgEntityService', 'consentService'])(
+    'counts a startup without %s as a failed run, without running the backfill',
+    async (missing) => {
+      const settings = createFakeSettings();
+      const consentService = createConsentSpy();
+      const services = servicesWith(settings, { consentService });
+      services[missing] = null;
+
+      startConsentBackfill(services);
+
+      await vi.waitFor(() =>
+        expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1)
+      );
+      expect(settings.store.has(CONSENT_BACKFILL_SEAL_KEY)).toBe(false);
+      expect(consentService.grantConsent).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Consent backfill failed; will retry on next startup',
+        expect.objectContaining({ error: expect.stringContaining(missing) })
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+    }
+  );
+
+  it('logs the marker once a missing service reaches the threshold', async () => {
+    const settings = createFakeSettings({
+      [CONSENT_BACKFILL_FAILURE_COUNT_KEY]:
+        CONSENT_BACKFILL_FAILURE_THRESHOLD - 1,
+    });
+
+    startConsentBackfill(servicesWith(settings, { consentService: null }));
+
+    await vi.waitFor(() =>
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+        expect.objectContaining({
+          error: expect.stringContaining('consentService'),
+          consecutive_failures: CONSENT_BACKFILL_FAILURE_THRESHOLD,
+        })
+      )
+    );
+    expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(
+      CONSENT_BACKFILL_FAILURE_THRESHOLD
+    );
+  });
+
+  // Acceptance — three startups without the consent service leave the
+  // counter at the threshold the Diagnostics panel warns on.
+  it('surfaces three consecutive startups without the consent service', async () => {
+    const settings = createFakeSettings();
+
+    for (let startup = 1; startup <= 3; startup += 1) {
+      startConsentBackfill(servicesWith(settings, { consentService: null }));
+      await vi.waitFor(() =>
+        expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(
+          startup
+        )
+      );
+    }
+  });
+
+  it('logs the marker naming the missing services when settings are missing', async () => {
+    const services = servicesWith(null, { consentService: null });
+
+    expect(() => startConsentBackfill(services)).not.toThrow();
+
+    await vi.waitFor(() =>
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringMatching(
+          new RegExp(
+            `^${CONSENT_BACKFILL_FAILURE_MARKER}: .*kgSettingsService, consentService`
+          )
+        ),
+        { missing_services: ['kgSettingsService', 'consentService'] }
+      )
+    );
+  });
+
+  it('logs the marker without writing when the counter is unreadable', async () => {
+    const settings = createFakeSettings();
+    settings.getSetting.mockImplementation(
+      async () => ({ success: false, error: 'counter unreadable' }) as any
+    );
+
+    startConsentBackfill(servicesWith(settings, { kgEntityService: null }));
+
+    await vi.waitFor(() =>
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+        expect.objectContaining({
+          error: expect.stringContaining('kgEntityService'),
+        })
+      )
+    );
+    expect(settings.setSetting).not.toHaveBeenCalled();
+  });
+
+  it('never lets a failure to report the skip escape into bootstrap', async () => {
+    vi.mocked(logger.error).mockImplementationOnce(() => {
+      throw new Error('logger exploded');
+    });
+
+    expect(() =>
+      startConsentBackfill(servicesWith(undefined, { consentService: null }))
+    ).not.toThrow();
+
+    await vi.waitFor(() =>
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Consent backfill skip could not be reported',
+        { error: 'logger exploded' }
+      )
+    );
+  });
+
+  describe('reportConsentBackfillUnavailable', () => {
+    it('resolves without a settings service', async () => {
+      await expect(
+        reportConsentBackfillUnavailable(['kgSettingsService'])
+      ).resolves.toBeUndefined();
+    });
+
+    it('resolves when the settings service itself throws', async () => {
+      const settings = {
+        getSetting: vi.fn(async () => {
+          throw new Error('settings exploded');
+        }),
+        setSetting: vi.fn(async () => {
+          throw new Error('settings exploded');
+        }),
+      };
+
+      await expect(
+        reportConsentBackfillUnavailable(['consentService'], settings as any)
+      ).resolves.toBeUndefined();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining(CONSENT_BACKFILL_FAILURE_MARKER),
+        expect.anything()
       );
     });
   });

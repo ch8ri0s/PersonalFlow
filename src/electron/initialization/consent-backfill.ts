@@ -35,6 +35,7 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_THRESHOLD,
+  decodeConsentBackfillFailureCount,
   decodeConsentSeal,
 } from '../../services/kg/privacy/consentInterlock';
 
@@ -50,7 +51,11 @@ export { CONSENT_BACKFILL_SEAL_KEY };
 /** Settings key: consecutive failed runs, reset to 0 on success. */
 export { CONSENT_BACKFILL_FAILURE_COUNT_KEY };
 
-/** Greppable marker logged once the failure count reaches the threshold. */
+/**
+ * Greppable marker logged once the failure count reaches the threshold, and
+ * also whenever a failed or skipped run cannot be recorded (unreadable
+ * counter, or no settings service at startup).
+ */
 export const CONSENT_BACKFILL_FAILURE_MARKER =
   'CONSENT_BACKFILL_REPEATED_FAILURE';
 
@@ -59,6 +64,8 @@ export { CONSENT_BACKFILL_FAILURE_THRESHOLD };
 
 const MAC_LAST_IMPORT_SETTING = 'macContacts.lastImportAt';
 const MAC_WRITE_BACK_SETTING = 'macContacts.writeBackEnabled';
+/** The `toISOString()` shape: `YYYY-MM-DDTHH:mm:ss(.sss)Z`. */
+const ISO_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
 /** The narrow slice of each service this module needs. */
 export interface ConsentBackfillDependencies {
@@ -84,6 +91,12 @@ export interface ConsentBackfillDependencies {
     ) => Promise<ServiceResult<IntegrationConsent>>;
   };
 }
+
+/** All the seal read and failure-counter path need: no KG or consent state. */
+type FailureCounterDependencies = Pick<
+  ConsentBackfillDependencies,
+  'settingsService'
+>;
 
 /**
  * Run the backfill. NEVER rejects: a throw would propagate through
@@ -127,11 +140,50 @@ export function scheduleConsentBackfill(
 }
 
 /**
+ * Record a startup that could not run the backfill because services were
+ * missing (Epic 62 retro item 22). A skipped run is a failed run for FR29:
+ * returning quietly would leave the persisted counter untouched, and
+ * Diagnostics would never learn the backfill cannot run.
+ *
+ * With a settings service the seal is read first: a sealed store needs no
+ * backfill, and nothing resets the counter on that path, so counting the skip
+ * would build a permanent false "failed 3 times in a row". Otherwise (a failed
+ * or thrown seal read counts as not sealed, as in `isSealed`) the skip goes
+ * through the same `handleFailure` as a failed run (counter +1, marker at the
+ * threshold, marker without a write when the counter is unreadable). Without a
+ * settings service the counter cannot be written, so the marker is logged
+ * straight away.
+ *
+ * Rejects only if logging itself throws; `startConsentBackfill` catches that.
+ */
+export async function reportConsentBackfillUnavailable(
+  missingServices: readonly string[],
+  settingsService?: ConsentBackfillDependencies['settingsService'] | null
+): Promise<void> {
+  const message = `consent backfill could not run: missing ${missingServices.join(', ')}`;
+  if (settingsService) {
+    const deps = { settingsService };
+    if (await isSealed(deps).catch(() => false)) {
+      logger.info(
+        `Consent backfill not needed: ${message}, but the store is already sealed`
+      );
+      return;
+    }
+    await handleFailure(deps, new Error(message));
+    return;
+  }
+  logger.error(
+    `${CONSENT_BACKFILL_FAILURE_MARKER}: ${message}; its failure count cannot be recorded`,
+    { missing_services: missingServices }
+  );
+}
+
+/**
  * Decoded by the same `decodeConsentSeal` every gate uses. Only `sealed`
  * skips the run: an unreadable or malformed seal means "not sealed" here,
  * and the run is idempotent anyway.
  */
-async function isSealed(deps: ConsentBackfillDependencies): Promise<boolean> {
+async function isSealed(deps: FailureCounterDependencies): Promise<boolean> {
   const result = await deps.settingsService.getSetting(
     CONSENT_BACKFILL_SEAL_KEY
   );
@@ -175,7 +227,7 @@ async function grandfatherMacContacts(
   );
 
   const imported =
-    lastImport?.success === true && typeof lastImport.data === 'string';
+    lastImport?.success === true && isImportTimestamp(lastImport.data);
   const writesBack = writeBack?.success === true && writeBack.data === true;
 
   if (imported || writesBack) {
@@ -186,6 +238,29 @@ async function grandfatherMacContacts(
   if (lastImport?.success !== true || writeBack?.success !== true) {
     throw new Error('Failed to read Mac Contacts activation state');
   }
+}
+
+/**
+ * `lastImportAt` is activation evidence only as a valid ISO-8601 UTC timestamp
+ * in the shape every writer stores (`new Date().toISOString()`); disconnect
+ * and reset clear it to `null`. The shape check comes first because V8's
+ * `Date.parse` alone accepts junk such as `'0'`, `'2026'` or `'abc 2'`.
+ * Anything else is not proof of an import and must never grandfather a
+ * consent (Epic 62 retro item 22).
+ *
+ * Junk is "no evidence", NOT a failure: failing would keep the store unsealed
+ * and hold the absence-allows branch open for every integration. A non-empty
+ * malformed value is unexpected, so it is logged.
+ */
+function isImportTimestamp(data: unknown): boolean {
+  if (typeof data !== 'string' || data === '') return false;
+  if (ISO_UTC_TIMESTAMP.test(data) && !Number.isNaN(Date.parse(data))) {
+    return true;
+  }
+  logger.warn(
+    `Consent backfill ignored a malformed ${MAC_LAST_IMPORT_SETTING}: not Mac Contacts activation evidence`
+  );
+  return false;
 }
 
 /**
@@ -211,7 +286,7 @@ async function grandfather(
 }
 
 async function writeSetting(
-  deps: ConsentBackfillDependencies,
+  deps: FailureCounterDependencies,
   key: string,
   value: unknown
 ): Promise<void> {
@@ -233,7 +308,7 @@ async function writeSetting(
  * case is explicitly out of scope for the threshold (AC11).
  */
 async function recordOutcome(
-  deps: ConsentBackfillDependencies,
+  deps: FailureCounterDependencies,
   count: number
 ): Promise<void> {
   try {
@@ -245,23 +320,16 @@ async function recordOutcome(
   }
 }
 
+/** `null` = unreadable (failed read, throw, or malformed payload). */
 async function readFailureCount(
-  deps: ConsentBackfillDependencies
+  deps: FailureCounterDependencies
 ): Promise<number | null> {
   try {
     const result = await deps.settingsService.getSetting(
       CONSENT_BACKFILL_FAILURE_COUNT_KEY
     );
-    if (result?.success !== true) {
-      return null;
-    }
-    if (result.data === null || result.data === undefined) {
-      return 0;
-    }
-    return typeof result.data === 'number' &&
-      Number.isSafeInteger(result.data) &&
-      result.data >= 0
-      ? result.data
+    return result?.success === true
+      ? decodeConsentBackfillFailureCount(result.data)
       : null;
   } catch {
     return null;
@@ -269,7 +337,7 @@ async function readFailureCount(
 }
 
 async function handleFailure(
-  deps: ConsentBackfillDependencies,
+  deps: FailureCounterDependencies,
   error: unknown
 ): Promise<void> {
   const message = error instanceof Error ? error.message : String(error);

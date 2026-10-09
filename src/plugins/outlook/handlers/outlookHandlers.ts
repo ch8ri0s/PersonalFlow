@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Outlook IPC handlers — Story 54.1 (connect / status / disconnect).
+ * Outlook IPC handlers — Story 54.1 (connect / status / disconnect) and
+ * Story 54.2 (`outlook:sync` — manual "Sync now" — and `outlook:getSyncStatus`).
  *
  * Registered through `ctx.ipcFactory` (Zod schema + rate limit per channel).
  * Payloads are snake_case. There is deliberately no `outlook:completeOAuth`:
@@ -16,6 +17,11 @@ import type {
   OutlookOAuthStartData,
 } from '../services/oauth/OutlookOAuthService';
 import type { OutlookIntegrationEntity } from '../services/oauth/outlookOAuthEntities';
+import type {
+  OutlookSyncData,
+  OutlookSyncRunner,
+  OutlookSyncStatusData,
+} from '../sync/OutlookSyncRunner';
 
 /** The slice of the OAuth service the handlers drive. */
 export type OutlookHandlerOAuth = Pick<
@@ -29,8 +35,16 @@ export type OutlookHandlerOAuth = Pick<
   | 'disconnect'
 >;
 
+/** The slice of the sync runner the handlers drive. */
+export type OutlookHandlerSync = Pick<
+  OutlookSyncRunner,
+  'runNow' | 'getStatus'
+>;
+
 export interface OutlookHandlerServices {
   outlookOAuthService: OutlookHandlerOAuth | null;
+  /** Story 54.2 — absent/null when the host wired no contact sync. */
+  outlookSyncRunner?: OutlookHandlerSync | null;
 }
 
 export interface OutlookStatusData {
@@ -54,6 +68,7 @@ export interface OutlookDisconnectData {
 
 const emptyPayloadSchema = z.object({});
 const SERVICE_UNAVAILABLE = 'Outlook service not available';
+const SYNC_UNAVAILABLE = 'Outlook contact sync not available';
 
 function notConnected(
   reason: string,
@@ -184,6 +199,37 @@ function registerAll(
     handler: () => disconnectOutlook(services.outlookOAuthService),
   });
   registered.push('outlook:disconnect');
+
+  // Story 54.2 — "Sync now". Single-flight in the runner: a second click
+  // while a run is in flight gets that run's result. A skip (not connected,
+  // consent refused, sign-in expired) is a success carrying the reason.
+  factory.register({
+    channel: 'outlook:sync',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 10, windowMs: 60000 }, // 10 per minute
+    handler: (): Promise<ServiceResult<OutlookSyncData>> => {
+      const runner = services.outlookSyncRunner;
+      if (!runner) {
+        return Promise.resolve({ success: false, error: SYNC_UNAVAILABLE });
+      }
+      return runner.runNow();
+    },
+  });
+  registered.push('outlook:sync');
+
+  factory.register({
+    channel: 'outlook:getSyncStatus',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: (): Promise<ServiceResult<OutlookSyncStatusData>> => {
+      const runner = services.outlookSyncRunner;
+      if (!runner) {
+        return Promise.resolve({ success: false, error: SYNC_UNAVAILABLE });
+      }
+      return runner.getStatus();
+    },
+  });
+  registered.push('outlook:getSyncStatus');
 }
 
 /**

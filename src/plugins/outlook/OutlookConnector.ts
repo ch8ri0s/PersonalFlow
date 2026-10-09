@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Outlook Data Connector — Story 54.1 (connection only).
+ * Outlook Data Connector — Story 54.1 (registry entry + connection).
  *
  * Registers Outlook in the ConnectorRegistry so it appears alongside the
  * other data sources. Authentication delegates to the shared
- * `OutlookOAuthService`; there is NO data path yet — contact folders and
- * per-folder delta sync land in Story 54.2, so `fetchData` reports that
- * honestly instead of returning fake data.
+ * `OutlookOAuthService`. There is no registry data path: Outlook contacts
+ * sync through the plugin's `OutlookSyncRunner` on the `outlook:sync`
+ * channel ("Sync now", Story 54.2), so `fetchData` says so honestly instead
+ * of returning fake data.
  *
  * Strict plugin boundary (Story 54.1, owner decision 1): `IDataConnector` is
  * implemented directly over the `src/plugins/core` type re-exports — no
@@ -29,7 +30,7 @@ import type {
 import type { OutlookOAuthService } from './services/oauth/OutlookOAuthService';
 
 export const OUTLOOK_SYNC_UNAVAILABLE_ERROR =
-  'Outlook contact sync is not available yet (Story 54.2)';
+  'Outlook contacts sync through outlook:sync ("Sync now"), not the connector registry';
 
 /** The slice of the OAuth service the connector drives. */
 export type OutlookConnectorOAuth = Pick<
@@ -53,7 +54,8 @@ export class OutlookConnector implements IDataConnector {
     authMethod: 'oauth2',
     requiredCredentials: ['client_id'],
     optionalCredentials: [],
-    // Nothing is synced until Story 54.2 — no capability is claimed yet.
+    // The registry path syncs nothing (sync runs through `outlook:sync`), so
+    // no capability is claimed here.
     capabilities: {
       supportsIncrementalSync: false,
       supportsRealTimeSync: false,
@@ -145,12 +147,12 @@ export class OutlookConnector implements IDataConnector {
     });
   }
 
-  /** TODO(Story 54.2): map Graph contacts once the delta walk exists. */
+  /** Graph contacts are mapped by the `outlook:sync` connector, not here. */
   extractContacts(_data: unknown[]): Promise<ContactData[]> {
     return Promise.resolve([]);
   }
 
-  /** TODO(Story 54.2): Outlook v1 syncs contacts only — no interactions yet. */
+  /** Outlook v1 syncs contacts only (through `outlook:sync`) — no interactions. */
   extractInteractions(_data: unknown[]): Promise<InteractionData[]> {
     return Promise.resolve([]);
   }

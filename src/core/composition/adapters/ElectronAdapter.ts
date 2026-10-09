@@ -32,6 +32,7 @@ import {
   setContactWorkflowService,
 } from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
+import { setContactSyncSweepRunner } from '../../../electron/initialization/contactSyncWiring';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
 import { createDuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
@@ -187,6 +188,10 @@ export class ElectronAdapter {
         return plugin?.scanService ?? null;
       },
     });
+
+    // Story 54.2: plugins loaded in Phase 6, before duplicate detection
+    // existed — hand the first-sync dedup sweep its runner now.
+    setContactSyncSweepRunner(csvImport.duplicateDetectionService);
 
     // Compose the workflow-tier duplicates facade now that all three
     // underlying services are in scope (review + merge from workflowResult,

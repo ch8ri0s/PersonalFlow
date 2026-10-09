@@ -147,6 +147,14 @@ vi.mock('../../../../../src/renderer/src/hooks', () => ({
   }),
 }));
 
+// Story 54.2 — the Outlook "Sync now" section is unit-tested on its own.
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/panels/OutlookSyncSection',
+  () => ({
+    OutlookSyncSection: () => <div data-testid="outlook-sync-section" />,
+  })
+);
+
 // Mock window.kg.invoke
 const mockInvoke = vi.fn();
 
@@ -208,6 +216,34 @@ describe('IntegrationDetailDialog', () => {
     onRefresh: vi.fn(),
     onDisconnect: vi.fn(),
   };
+
+  describe('Outlook sync slot (Story 54.2)', () => {
+    const outlook = (connected: boolean): IntegrationService => ({
+      id: 'outlook',
+      name: 'Outlook',
+      description: 'Microsoft 365',
+      icon: Mail,
+      status: { connected, configured: true },
+    });
+
+    it('shows the Sync now section for a connected Outlook account', () => {
+      render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(true)} />
+      );
+      expect(screen.getByTestId('outlook-sync-section')).toBeInTheDocument();
+    });
+
+    it('hides it when Outlook is not connected, and for every other service', () => {
+      const { rerender } = render(
+        <IntegrationDetailDialog {...defaultProps} service={outlook(false)} />
+      );
+      expect(screen.queryByTestId('outlook-sync-section')).toBeNull();
+      rerender(
+        <IntegrationDetailDialog {...defaultProps} service={connectedGmail} />
+      );
+      expect(screen.queryByTestId('outlook-sync-section')).toBeNull();
+    });
+  });
 
   describe('Rendering', () => {
     it('returns null when service is null', () => {

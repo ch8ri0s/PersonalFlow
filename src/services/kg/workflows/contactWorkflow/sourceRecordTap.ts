@@ -13,9 +13,21 @@ import { isSourceConnector } from '../../../../types/merge-source';
 import type { ContactSourceRecordInput } from '../../../../repositories/ContactSourceRecordRepository';
 
 /**
+ * Connectors whose raw records only their own sync engine may write. Story
+ * 54.2: Outlook v1 is read-only — its `outlook:<account>` records come from
+ * the Graph delta sync alone. A KG create stamped `source:'outlook'` (the
+ * sync's own entity provisioning included) must never mint a second,
+ * unscoped `outlook` record keyed on an email.
+ */
+const SYNC_OWNED_CONNECTORS: ReadonlySet<SourceConnector> = new Set([
+  'outlook',
+]);
+
+/**
  * Map an entity's `source` string to a source-record connector, or `null`
- * when it doesn't correspond to one of the four connectors that own a raw
- * per-contact record (`linkedin` | `gmail` | `apple` | `manual`).
+ * when it doesn't correspond to one of the connectors whose raw per-contact
+ * record this tap writes (`linkedin` | `gmail` | `apple` | `manual` | …).
+ * Sync-owned connectors (`outlook`) always map to `null`.
  */
 export function mapSourceToConnector(
   source: string | undefined | null
@@ -26,7 +38,8 @@ export function mapSourceToConnector(
   // (Story 52.1 review)
   const normalized = source.trim().toLowerCase();
   if (normalized === 'apple_contacts' || normalized === 'apple') return 'apple';
-  return isSourceConnector(normalized) ? normalized : null;
+  if (!isSourceConnector(normalized)) return null;
+  return SYNC_OWNED_CONNECTORS.has(normalized) ? null : normalized;
 }
 
 /**

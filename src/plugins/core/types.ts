@@ -25,6 +25,10 @@ import type { ActivityRegistryService } from '../../services/kg/orchestration/Ac
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
+import type {
+  SyncConnector,
+  SyncRunSummary,
+} from '../../services/kg/sync/SyncConnector.types';
 
 // ---------------------------------------------------------------------------
 // Plugin lifecycle
@@ -32,11 +36,7 @@ import type { ContactWorkflowService } from '../../services/kg/workflows/Contact
 
 /** Status of a plugin in the registry. */
 export type PluginStatus =
-  | 'registered'
-  | 'loaded'
-  | 'error'
-  | 'disabled'
-  | 'unloaded';
+  'registered' | 'loaded' | 'error' | 'disabled' | 'unloaded';
 
 /**
  * Core interface for connector plugins.
@@ -222,6 +222,44 @@ export interface PluginEntityChange {
 export type PluginEntityChangeUnsubscribe = () => void;
 
 // ---------------------------------------------------------------------------
+// Contact sync engine capability (Story 54.2)
+// ---------------------------------------------------------------------------
+
+/**
+ * One run of the host-composed contact sync engine over a single delta
+ * stream. The plugin only translates its provider's change feed into a
+ * `SyncConnector`; the host owns the engine, the raw source-record layer,
+ * the cursor store and the `kg:change` broadcast (ADR-E2 — the engine is
+ * never forked or constructed inside a plugin).
+ */
+export interface PluginContactSyncRequest {
+  /**
+   * Sync scope — exactly one delta stream's authority, e.g.
+   * `outlook:<Graph user id>`. Must be prefixed with the connector the host
+   * bound to this plugin (`<connector>:`); any other source is refused.
+   */
+  readonly source: string;
+  /**
+   * Build this run's connector from the persisted cursor (`null` on the
+   * first sync, or after the cursor was cleared). The connector's `source`
+   * must equal `source` — the engine refuses a mismatch.
+   */
+  makeConnector(cursor: string | null): SyncConnector;
+}
+
+/**
+ * Host-composed contact sync, injected as `PluginContext.contactSync`. The
+ * host saves the run's new cursor only when the engine returns one, and
+ * broadcasts `kg:change` when the run changed contact data.
+ */
+export interface PluginContactSyncAccess {
+  /** Run the shared `SyncEngine` once for `request.source`. */
+  runSync(request: PluginContactSyncRequest): Promise<SyncRunSummary>;
+  /** ISO time of the last fully successful run of `source`, or null. */
+  lastCompletedAt(source: string): string | null;
+}
+
+// ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
 
@@ -289,6 +327,12 @@ export interface PluginContext {
    * fall back gracefully rather than throw.
    */
   readonly captureReconciler: CaptureReconciliationAccess | null;
+  /**
+   * Story 54.2 — the host-composed contact sync engine, bound to this
+   * plugin's provenance connector. `null` for plugins that own no contact
+   * delta stream (or before the host wires it).
+   */
+  readonly contactSync: PluginContactSyncAccess | null;
   /**
    * Story 53.7 (AC1) — subscribe to post-commit KG entity mutations. Wired in
    * `PluginContextFactory` from the `EntityService` event bus; the returned
@@ -383,3 +427,19 @@ export type {
   SyncResult,
   ValidationResult,
 } from '../../services/kg/integrations/connectors/types';
+
+// ---------------------------------------------------------------------------
+// Contact sync engine contract (re-exported for the plugin boundary)
+// ---------------------------------------------------------------------------
+
+/**
+ * The shared sync engine's connector contract, re-exported type-only so a
+ * plugin implements `SyncConnector` without importing `src/services/**`
+ * (Story 54.2 — the Outlook plugin reaches these only here).
+ */
+export type {
+  ConnectorEvent,
+  RawRecord,
+  SyncConnector,
+  SyncRunSummary,
+} from '../../services/kg/sync/SyncConnector.types';

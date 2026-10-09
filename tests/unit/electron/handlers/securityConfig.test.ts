@@ -225,6 +225,9 @@ describe('securityConfig', () => {
       // Story 54.1 — the Outlook connect / disconnect are audit-sensitive too.
       expect(auditChannels).toContain('outlook:startOAuth');
       expect(auditChannels).toContain('outlook:disconnect');
+      // Story 54.2 — a manual Outlook contact sync writes into the KG.
+      expect(auditChannels).toContain('outlook:sync');
+      expect(auditChannels).not.toContain('outlook:getSyncStatus');
       expect(auditChannels).toContain('suggestion:approve');
     });
 

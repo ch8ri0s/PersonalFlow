@@ -1237,6 +1237,24 @@
           }
         }
       },
+      "outlook": {
+        "sync": {
+          "title": "Contact sync",
+          "description": "Read-only: PersonalFLOW copies your Outlook contacts and never changes them.",
+          "syncNow": "Sync now",
+          "syncing": "Syncing…",
+          "completed_one": "Sync complete: {{count}} change applied to your contacts.",
+          "completed_other": "Sync complete: {{count}} changes applied to your contacts.",
+          "upToDate": "Sync complete. Your contacts were already up to date.",
+          "partial_one": "Sync finished, but {{count}} contact could not be saved. It will be retried on the next sync.",
+          "partial_other": "Sync finished, but {{count}} contacts could not be saved. They will be retried on the next sync.",
+          "aborted": "Sync stopped: Outlook unexpectedly returned no contacts, so nothing was changed.",
+          "failed": "Sync failed. Check your connection and try again.",
+          "skippedNotConnected": "Connect your Outlook account to sync contacts.",
+          "skippedConsent": "Outlook access is not allowed. Grant consent to sync contacts.",
+          "skippedReauth": "Your Microsoft sign-in has expired. Reconnect Outlook to sync contacts."
+        }
+      },
       "mcp": {
         "title": "AI Agent Access (MCP)",
         "description": "Allow AI agents to read and write your contact data through the Model Context Protocol.",

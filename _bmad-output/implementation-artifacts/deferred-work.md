@@ -1982,4 +1982,27 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
   summary: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts.
   evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Automatic Outlook sync triggers. An interval scheduler (~15 min, mirroring `CalendarAutoSyncScheduler`), a debounced app-focus trigger (needs a new host `ctx.electron.onWindowFocus` hook; no window-focus listener exists today), an auto-sync setting, and a background-run progress event (`outlook:sync:progress`). Owner decision (2026-10-09): on by default after connect, with a toggle in the Outlook detail panel.
+  evidence: Split from Story 54.2 at the spec size gate (about 4,000 tokens against a 1,600 target). It ships independently once 54.2's manual "Sync now" exists, and reuses 54.2's single-flight `OutlookSyncRunner`.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Source-record `methods` (emails, phones) and `organization` never project into the hydrated contact. A contact provisioned by Outlook (or Apple) sync keeps a create-time snapshot of its company, email and phone, and later Outlook edits to those fields never reach the contact.
+  evidence: The read-time golden view overlays only the raw record's own keys (`first_name`, `last_name`, `job_title`, …); `emails`/`phones`/`company` are hydration-owned (`manualEditSourceRecordTap.ts`). Story 54.2 seeds `company`, `job_title` and the first valid email and phone at creation so its acceptance criterion holds; matched (non-provisioned) records seed nothing. The fix is cross-cutting (survivorship/hydration projection) and covers Apple too.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: The integration detail dialog says "Auto-sync enabled" for every connected non-Apple service, Outlook included, with no real flag behind it.
+  evidence: `IntegrationDetailDialog.tsx:286-300` renders `companies.autoSyncEnabled` unconditionally for connected non-macContacts services. Outlook has no automatic sync until the deferred triggers follow-up lands. The dialog is near its size limit, so this needs a per-service capability flag.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Unverified — if Graph omits null-valued properties from contacts-delta entries, `isPartialEntry` treats almost every entry as partial and refetches it, roughly one extra request per contact on a first sync.
+  evidence: maybe-false, medium if true. Settle it by recording one live `/me/contactFolders/{id}/contacts/delta?$select=…` response and checking whether null fields are present.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Unverified — `contactFolders/delta` may list hidden or system contact folders (for example a recipient cache), whose contacts would then be imported, and any listed folder answering 400/403 on its `contacts/delta` fails every Outlook sync run.
+  evidence: maybe-false, medium if true. Every folder the folder delta reports is walked, and a non-gone, non-404 error rethrows and fails the run. Settle it by recording one live `contactFolders/delta` listing for a real mailbox and checking which folders appear.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: oauth-core token refresh has no timeout, so a hung Microsoft `/token` call leaves Outlook's single-flight sync stuck in "Syncing…" until the app restarts.
+  evidence: This predates 54.2 (the 54.1 review also noted the missing exchange timeout). The Graph client awaits `getAccessToken()` inside a limiter slot, and every later "Sync now" joins the hung run. The fix belongs in oauth-core (`oauthHttp.ts` refresh/exchange, e.g. `AbortSignal.timeout`).
   status: open

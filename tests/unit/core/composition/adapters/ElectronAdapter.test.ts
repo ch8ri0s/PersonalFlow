@@ -12,6 +12,8 @@ const {
   mockInitIntegrations,
   mockInitWorkflows,
   mockInitCSV,
+  mockSetContactSyncSweepRunner,
+  mockSetContactWorkflowService,
 } = vi.hoisted(() => {
   const mockIntelligenceResult = {
     kgIntelligenceService: { id: 'intelligenceService' },
@@ -62,6 +64,8 @@ const {
     mockInitIntegrations: vi.fn().mockResolvedValue(mockIntegrationResult),
     mockInitWorkflows: vi.fn().mockResolvedValue(mockWorkflowResult),
     mockInitCSV: vi.fn().mockResolvedValue(mockCSVResult),
+    mockSetContactSyncSweepRunner: vi.fn(),
+    mockSetContactWorkflowService: vi.fn(),
   };
 });
 
@@ -79,7 +83,7 @@ vi.mock(
   '../../../../../src/electron/initialization/integration-services',
   () => ({
     initializeIntegrationServices: mockInitIntegrations,
-    setContactWorkflowService: vi.fn(),
+    setContactWorkflowService: mockSetContactWorkflowService,
   })
 );
 
@@ -89,6 +93,10 @@ vi.mock('../../../../../src/electron/initialization/workflow-services', () => ({
 
 vi.mock('../../../../../src/electron/serviceInitialization', () => ({
   initializeCSVImportServices: mockInitCSV,
+}));
+
+vi.mock('../../../../../src/electron/initialization/contactSyncWiring', () => ({
+  setContactSyncSweepRunner: mockSetContactSyncSweepRunner,
 }));
 
 // Mock SecureConfigService and ConsentService (used by ElectronAdapter for LLM registry DI)
@@ -263,5 +271,25 @@ describe('ElectronAdapter', () => {
     expect(mockInitIntegrations).toHaveBeenCalledOnce();
     expect(mockInitWorkflows).toHaveBeenCalledOnce();
     expect(mockInitCSV).toHaveBeenCalledOnce();
+  });
+
+  it('hands the first-sync dedup sweep the real duplicate-detection service (Story 54.2)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(mockSetContactSyncSweepRunner).toHaveBeenCalledOnce();
+    expect(mockSetContactSyncSweepRunner.mock.calls[0][0]).toBe(
+      mockCSVResult.duplicateDetectionService
+    );
+  });
+
+  it('hands plugin contexts the real contact workflow once it exists (Story 54.2 contact sync creates through it)', async () => {
+    const adapter = new ElectronAdapter();
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
+
+    expect(mockSetContactWorkflowService).toHaveBeenCalledOnce();
+    expect(mockSetContactWorkflowService.mock.calls[0][0]).toBe(
+      mockWorkflowResult.kgContactWorkflowService
+    );
   });
 });

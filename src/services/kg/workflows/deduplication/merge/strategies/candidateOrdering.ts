@@ -10,8 +10,9 @@
 import type { FieldCandidate } from './FieldStrategy.types';
 
 /**
- * Default source-priority order when no config is supplied. Manual entry
- * and Apple Contacts are user-curated; LinkedIn/Gmail are scraped/derived.
+ * Default source-priority order when no config is supplied. Manual entry,
+ * Apple Contacts and Outlook (Story 54.2) are user-curated address books;
+ * LinkedIn/Gmail are scraped/derived.
  * Uses `MergeSource`-shaped values (`apple_contacts`, not `apple`) because
  * `FieldCandidate.source` is always a `MergeSource` — the connector-shaped
  * name (`SourceConnector`'s `'apple'`) is translated to `apple_contacts`
@@ -25,6 +26,7 @@ import type { FieldCandidate } from './FieldStrategy.types';
 export const DEFAULT_SOURCE_PRIORITY = [
   'manual',
   'apple_contacts',
+  'outlook',
   'linkedin',
   'gmail',
   'unknown',

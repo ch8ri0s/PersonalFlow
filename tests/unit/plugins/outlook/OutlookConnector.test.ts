@@ -175,14 +175,14 @@ describe('isAuthenticated', () => {
   });
 });
 
-describe('data path (Story 54.2)', () => {
-  it('fetchData fails honestly instead of returning fake data', async () => {
+describe('data path (Story 54.2: sync runs through outlook:sync)', () => {
+  it('fetchData fails honestly, pointing at outlook:sync, instead of returning fake data', async () => {
     expect(await connector.fetchData({ integrationId: 'int-1' })).toEqual({
       success: false,
       error: OUTLOOK_SYNC_UNAVAILABLE_ERROR,
     });
     expect(OUTLOOK_SYNC_UNAVAILABLE_ERROR).toBe(
-      'Outlook contact sync is not available yet (Story 54.2)'
+      'Outlook contacts sync through outlook:sync ("Sync now"), not the connector registry'
     );
   });
 

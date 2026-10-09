@@ -76,15 +76,19 @@ describe('mapSyncSourceToConnector', () => {
     ['gmail:default', 'gmail'],
     ['linkedin:default', 'linkedin'],
     ['manual:default', 'manual'],
+    // Story 54.2: once the connector union includes 'outlook', a per-account
+    // Graph source maps by its prefix with no edit to the service.
+    ['outlook:default', 'outlook'],
+    ['outlook:00000000-aaaa-bbbb-cccc-000000000001', 'outlook'],
   ])('maps %s -> %s', (source, expected) => {
     expect(mapSyncSourceToConnector(source)).toBe(expected);
   });
 
   it('throws a typed error for a source with no known connector mapping (review finding #4)', () => {
-    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+    expect(() => mapSyncSourceToConnector('carddav:default')).toThrow(
       UnmappedSyncSourceError
     );
-    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+    expect(() => mapSyncSourceToConnector('carddav:default')).toThrow(
       /No SourceConnector mapping/
     );
   });
@@ -346,7 +350,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
 
   describe('review finding #4 -- unmapped sync source', () => {
     it('does not throw when every choice is local (no remote-connector mapping needed)', () => {
-      const conflict = seedOpenConflict({ source: 'outlook:default' });
+      const conflict = seedOpenConflict({ source: 'carddav:default' });
 
       const result = service.applyResolution(conflict.id, {
         perFieldChoices: { first_name: 'local' },
@@ -356,7 +360,7 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
     });
 
     it('throws a typed error when a remote write is actually needed for an unmapped source', () => {
-      const conflict = seedOpenConflict({ source: 'outlook:default' });
+      const conflict = seedOpenConflict({ source: 'carddav:default' });
 
       expect(() =>
         service.applyResolution(conflict.id, {

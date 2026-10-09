@@ -20,6 +20,7 @@ import {
   LOOPBACK_BUSY_MESSAGE as LOOPBACK_BUSY,
   LOOPBACK_SERVER_TIMEOUT_MS,
 } from '../../../../src/shared/oauthLoopback';
+import { OutlookLoopbackSlot } from '../../../../src/plugins/outlook/services/oauth/OutlookLoopbackSlot';
 import type { ActivationConsentRefusal } from '../../../../src/plugins/core/activationConsent';
 
 const KEYCHAIN_SERVICE = 'personalflow-outlook-oauth';
@@ -511,11 +512,10 @@ describe('Token exchange or /me fails', () => {
     expect(h.entities.get('int-1')?.properties.status).toBe('error');
   });
 
-  it('survives a failing keychain delete / error write during cleanup', async () => {
+  it('survives a failing error write during cleanup', async () => {
     routeFetch({ me: { status: 503, body: {} } });
     const h = buildHarness();
     const start = await startFlow(h);
-    h.secureStorage.deletePassword.mockRejectedValueOnce(new Error('locked'));
     h.entityService.updateEntity.mockResolvedValue({
       success: false,
       error: 'nope',
@@ -523,6 +523,54 @@ describe('Token exchange or /me fails', () => {
 
     const result = await h.service.handleCallback('c', start.state);
     expect(result.success).toBe(false);
+  });
+
+  /** Tokens are stored, then the `connected` write fails and the keychain delete rejects. */
+  function failConnectedWriteAndKeychainDelete(h: Harness): void {
+    const realUpdate = h.entityService.updateEntity.getMockImplementation()!;
+    h.entityService.updateEntity.mockImplementation(
+      async (id: string, props: Record<string, unknown>) =>
+        props.status === 'connected'
+          ? { success: false, error: 'db locked' }
+          : realUpdate(id, props)
+    );
+    h.secureStorage.deletePassword.mockRejectedValueOnce(new Error('locked'));
+  }
+
+  it('survives a failing keychain delete during cleanup and still marks error', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const start = await startFlow(h);
+    failConnectedWriteAndKeychainDelete(h);
+
+    const result = await h.service.handleCallback('c', start.state);
+
+    expect(result).toEqual({ success: false, error: 'db locked' });
+    // The rollback really reached the (failing) keychain delete.
+    expect(h.secureStorage.deletePassword).toHaveBeenCalledWith(
+      KEYCHAIN_SERVICE,
+      'int-1'
+    );
+    expect(h.entityService.updateEntity).toHaveBeenLastCalledWith('int-1', {
+      status: 'error',
+    });
+    expect(h.entities.get('int-1')?.properties.status).toBe('error');
+  });
+
+  it('a failing keychain delete still releases the loopback callback and server', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const start = await startFlow(h);
+    failConnectedWriteAndKeychainDelete(h);
+
+    await expect(
+      h.callbacks.get(start.state)!({ code: 'c', state: start.state })
+    ).rejects.toThrow('db locked');
+
+    expect(h.secureStorage.deletePassword).toHaveBeenCalled();
+    expect(h.oauth.unregisterCallback).toHaveBeenCalledWith(start.state);
+    expect(h.oauth.stopLoopbackServer).toHaveBeenCalledTimes(1);
+    expect(h.entities.get('int-1')?.properties.status).toBe('error');
   });
 
   it('rejects an unknown or expired state without touching anything', async () => {
@@ -757,6 +805,25 @@ describe('Retry after a closed browser tab', () => {
     expect(h.callbacks.has(first.state)).toBe(true);
   });
 
+  it('after a laptop sleep (wall clock jumped, host timers did not) our own stale server is still ours to replace', async () => {
+    vi.useFakeTimers();
+    routeFetch();
+    const h = buildHarness();
+    const first = await startFlow(h);
+    // Sleep: `Date.now()` jumps 20 min, but the host's setTimeout auto-stop
+    // runs on monotonic time, which did not advance — the server is alive.
+    vi.setSystemTime(Date.now() + 20 * 60 * 1000);
+    h.oauth.startLoopbackServer
+      .mockRejectedValueOnce(new Error(LOOPBACK_BUSY))
+      .mockResolvedValueOnce(REDIRECT_URI);
+
+    const result = await h.service.startOAuthFlow();
+
+    expect(result.success).toBe(true);
+    expect(h.oauth.stopLoopbackServer).toHaveBeenCalledTimes(1);
+    expect(h.callbacks.has(first.state)).toBe(false);
+  });
+
   it('an expired own attempt does not count as holding the loopback', async () => {
     vi.useFakeTimers();
     routeFetch();
@@ -769,6 +836,97 @@ describe('Retry after a closed browser tab', () => {
 
     expect(result).toEqual({ success: false, error: BUSY_MESSAGE });
     expect(h.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('Loopback ownership after a successful attempt', () => {
+  /**
+   * Attempt A is abandoned in the browser (still within its 10-min TTL), the
+   * host auto-stops its server at 5 min, attempt B starts a fresh server and
+   * connects (the host stops that server 1 s later). Another flow (e.g.
+   * Gmail) may now hold the slot: nothing Outlook does may stop it.
+   */
+  async function connectAfterAnAbandonedAttempt(h: Harness): Promise<string> {
+    await startFlow(h);
+    vi.advanceTimersByTime(6 * 60 * 1000);
+    const b = await startFlow(h);
+    await h.callbacks.get(b.state)!({ code: 'c', state: b.state });
+    expect(h.entities.get('int-1')?.properties.status).toBe('connected');
+    vi.advanceTimersByTime(2 * 60 * 1000);
+    return b.integration_id;
+  }
+
+  it('a later Disconnect does not stop the loopback server', async () => {
+    vi.useFakeTimers();
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAfterAnAbandonedAttempt(h);
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+
+    expect(h.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+
+  it('a later dispose does not stop the loopback server', async () => {
+    vi.useFakeTimers();
+    routeFetch();
+    const h = buildHarness();
+    await connectAfterAnAbandonedAttempt(h);
+
+    h.service.dispose();
+
+    expect(h.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+
+  // Defense in depth: with earlier attempts retired at start, no later live
+  // attempt can observe a stale ownership stamp, so pin the hand-off itself.
+  it('a successful callback hands the server back to the host (it stops it itself)', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const stoppedByHost = vi.spyOn(
+      OutlookLoopbackSlot.prototype,
+      'markStoppedByHost'
+    );
+    try {
+      const denied = await startFlow(h);
+      await expect(
+        h.callbacks.get(denied.state)!({
+          code: '',
+          state: denied.state,
+          error: 'access_denied',
+        })
+      ).rejects.toThrow();
+      expect(stoppedByHost).not.toHaveBeenCalled();
+
+      const granted = await startFlow(h);
+      await h.callbacks.get(granted.state)!({
+        code: 'c',
+        state: granted.state,
+      });
+
+      expect(stoppedByHost).toHaveBeenCalledTimes(1);
+      // Only the denied attempt's server was stopped by Outlook.
+      expect(h.oauth.stopLoopbackServer).toHaveBeenCalledTimes(1);
+    } finally {
+      stoppedByHost.mockRestore();
+    }
+  });
+
+  it('a successful start retires earlier attempts (their server is gone)', async () => {
+    vi.useFakeTimers();
+    routeFetch();
+    const h = buildHarness();
+    const a = await startFlow(h);
+    vi.advanceTimersByTime(6 * 60 * 1000);
+
+    await startFlow(h);
+
+    expect(h.oauth.unregisterCallback).toHaveBeenCalledWith(a.state);
+    expect(h.callbacks.has(a.state)).toBe(false);
+    expect(await h.service.handleCallback('late', a.state)).toEqual({
+      success: false,
+      error: 'Invalid or expired OAuth state',
+    });
   });
 });
 
@@ -1111,6 +1269,29 @@ describe('Disconnect', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('a plain Disconnect (no sign-in in flight) never stops the shared loopback', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+
+    expect(h.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+
+  it('does not stop the loopback 6 min after an abandoned attempt (the host already stopped ours)', async () => {
+    vi.useFakeTimers();
+    routeFetch();
+    const h = buildHarness();
+    const start = await startFlow(h);
+    vi.advanceTimersByTime(6 * 60 * 1000);
+
+    expect(await h.service.disconnect('int-1')).toEqual({ success: true });
+
+    expect(h.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+    expect(h.oauth.unregisterCallback).toHaveBeenCalledWith(start.state);
+  });
+
   it('reports a failed entity write', async () => {
     const h = buildHarness();
     const result = await h.service.disconnect('missing');
@@ -1139,6 +1320,191 @@ describe('Disconnect', () => {
       error: 'Invalid or expired OAuth state',
     });
     expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+  });
+});
+
+describe('Disconnect while a reconnect callback is already running', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  }
+
+  /** Hold the `{status:'connected'}` write until released. */
+  function holdConnectedWrite(h: Harness, outcome: { success: boolean }) {
+    const gate = deferred<void>();
+    const realUpdate = h.entityService.updateEntity.getMockImplementation()!;
+    h.entityService.updateEntity.mockImplementation(
+      async (id: string, props: Record<string, unknown>) => {
+        if (props.status !== 'connected') return realUpdate(id, props);
+        await gate.promise;
+        return outcome.success
+          ? realUpdate(id, props)
+          : { success: false, error: 'db locked' };
+      }
+    );
+    return gate;
+  }
+
+  it('Disconnect during the code exchange wins: the new grant is never written', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const completed = vi.fn();
+    h.service.onOAuthCompleted(completed);
+    h.secureStorage.setPassword.mockClear();
+    const token = deferred<Response>();
+    const fetchMock = vi.fn(async (input: unknown) =>
+      String(input).includes('/oauth2/v2.0/token')
+        ? token.promise
+        : jsonResponse(200, DEFAULT_ME_BODY)
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const start = await startFlow(h);
+    const pending = h.callbacks.get(start.state)!({
+      code: 'c2',
+      state: start.state,
+    }).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    token.resolve(jsonResponse(200, SECOND_GRANT.body));
+
+    expect(await pending).toBeInstanceOf(Error);
+    expect(h.secureStorage.setPassword).not.toHaveBeenCalled();
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+    expect(completed).not.toHaveBeenCalled();
+  });
+
+  it('Disconnect during the "connected" write wins: grant dropped, account stays disconnected', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const completed = vi.fn();
+    h.service.onOAuthCompleted(completed);
+    routeFetch({ token: SECOND_GRANT });
+    const start = await startFlow(h);
+    const gate = holdConnectedWrite(h, { success: true });
+    const pending = h.callbacks.get(start.state)!({
+      code: 'c2',
+      state: start.state,
+    }).catch((error: unknown) => error);
+    await vi.waitFor(() =>
+      expect(storedBlob(h, id)?.access_token).toBe('at-2')
+    );
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    gate.resolve();
+
+    expect(await pending).toBeInstanceOf(Error);
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+    expect(completed).not.toHaveBeenCalled();
+  });
+
+  // Disconnect lands before the new grant reaches the keychain, so its own
+  // delete cannot clear that grant: the callback's rollback is all that does.
+  it.each([
+    ['the previous-grant snapshot', 'getPassword'],
+    ['the new-grant keychain write', 'setPassword'],
+  ] as const)(
+    'Disconnect during %s wins: the new grant is deleted, account stays disconnected',
+    async (_step, method) => {
+      routeFetch();
+      const h = buildHarness();
+      const id = await connectAccount(h);
+      const completed = vi.fn();
+      h.service.onOAuthCompleted(completed);
+      routeFetch({ token: SECOND_GRANT });
+      const start = await startFlow(h);
+      const gate = deferred<void>();
+      const keychainCall = h.secureStorage[method];
+      const realCall = keychainCall.getMockImplementation()!;
+      keychainCall.mockClear();
+      keychainCall.mockImplementationOnce(async (...args: never[]) => {
+        await gate.promise;
+        return (realCall as (...a: never[]) => Promise<never>)(...args);
+      });
+      const pending = h.callbacks.get(start.state)!({
+        code: 'c2',
+        state: start.state,
+      }).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(keychainCall).toHaveBeenCalled());
+
+      expect(await h.service.disconnect(id)).toEqual({ success: true });
+      gate.resolve();
+
+      expect(await pending).toBeInstanceOf(Error);
+      expect(storedBlob(h, id)).toBeNull();
+      expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+      expect(completed).not.toHaveBeenCalled();
+    }
+  );
+
+  it('a failed "connected" write after a Disconnect does not restore the previous grant', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    routeFetch({ token: SECOND_GRANT });
+    const start = await startFlow(h);
+    const gate = holdConnectedWrite(h, { success: false });
+    const pending = h.service.handleCallback('c2', start.state);
+    await vi.waitFor(() =>
+      expect(storedBlob(h, id)?.access_token).toBe('at-2')
+    );
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    gate.resolve();
+
+    expect(await pending).toMatchObject({ success: false });
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+  });
+
+  it('a first sign-in whose exchange fails after a Disconnect stays disconnected, not error', async () => {
+    const h = buildHarness();
+    const token = deferred<Response>();
+    const fetchMock = vi.fn(async (input: unknown) =>
+      String(input).includes('/oauth2/v2.0/token')
+        ? token.promise
+        : jsonResponse(200, DEFAULT_ME_BODY)
+    );
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const start = await startFlow(h);
+    const id = start.integration_id;
+    const pending = h.service.handleCallback('c', start.state);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    token.resolve(jsonResponse(400, { error: 'invalid_grant' }));
+
+    expect(await pending).toMatchObject({ success: false });
+    expect(storedBlob(h, id)).toBeNull();
+    // Disconnect's `disconnected` stands — the failed attempt never writes `error` over it.
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+  });
+
+  it('a first sign-in refused by consent after a Disconnect stays disconnected, not error', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const start = await startFlow(h);
+    const id = start.integration_id;
+    const consent = deferred<ActivationConsentRefusal | null>();
+    h.consentGate.mockImplementationOnce(() => consent.promise);
+    const pending = h.service.handleCallback('c', start.state);
+    await vi.waitFor(() => expect(h.consentGate).toHaveBeenCalledTimes(2));
+
+    expect(await h.service.disconnect(id)).toEqual({ success: true });
+    consent.resolve({
+      code: 'CONSENT_REQUIRED',
+      error: 'Consent for Outlook is missing or has been withdrawn',
+    });
+
+    expect(await pending).toMatchObject({ success: false });
     expect(h.entities.get(id)?.properties.status).toBe('disconnected');
   });
 });
@@ -1197,5 +1563,36 @@ describe('dispose', () => {
     expect(await h.service.getIntegration()).toBeNull();
     await startFlow(h);
     expect((await h.service.getIntegration())?.id).toBe('int-1');
+  });
+});
+
+describe('KG read failure', () => {
+  it('getIntegration rejects instead of reporting "no integration"', async () => {
+    const h = buildHarness();
+    h.entityService.queryEntities.mockResolvedValueOnce({
+      success: false,
+      error: 'SQLITE_BUSY',
+    } as never);
+
+    await expect(h.service.getIntegration()).rejects.toThrow('SQLITE_BUSY');
+  });
+
+  it('startOAuthFlow never creates a duplicate entity on a failed lookup, and stops its own loopback', async () => {
+    routeFetch();
+    const h = buildHarness();
+    await connectAccount(h);
+    h.oauth.stopLoopbackServer.mockClear();
+    h.entityService.queryEntities.mockResolvedValueOnce({
+      success: false,
+      error: 'SQLITE_BUSY',
+    } as never);
+
+    const result = await h.service.startOAuthFlow();
+
+    expect(result).toEqual({ success: false, error: 'SQLITE_BUSY' });
+    expect(h.entityService.createEntity).toHaveBeenCalledTimes(1);
+    expect(h.entities.size).toBe(1);
+    expect(h.oauth.stopLoopbackServer).toHaveBeenCalledTimes(1);
+    expect(h.electron.openExternalUrl).toHaveBeenCalledTimes(1);
   });
 });

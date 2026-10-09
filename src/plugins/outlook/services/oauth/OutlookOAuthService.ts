@@ -24,10 +24,7 @@
  */
 import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
-import {
-  LOOPBACK_BUSY_MESSAGE,
-  LOOPBACK_SERVER_TIMEOUT_MS,
-} from '../../../../shared/oauthLoopback';
+import { LOOPBACK_BUSY_MESSAGE } from '../../../../shared/oauthLoopback';
 import type { PluginContext } from '../../../core/types';
 import type { ActivationConsentGate } from '../../../core/activationConsent';
 import {
@@ -54,6 +51,7 @@ import {
   OUTLOOK_OAUTH_STATE_TTL_MS,
   OutlookOAuthStateStore,
 } from './OutlookOAuthStateStore';
+import { OutlookLoopbackSlot, monotonicNow } from './OutlookLoopbackSlot';
 import {
   getOutlookIntegration,
   markConnected,
@@ -65,7 +63,10 @@ import {
   markAttemptFailedQuietly,
   rollbackStoredTokens,
 } from './outlookOAuthRollback';
-import type { OutlookOAuthCompletion } from './outlookOAuthTypes';
+import type {
+  OutlookOAuthCompletion,
+  OutlookOAuthState,
+} from './outlookOAuthTypes';
 
 /**
  * Host capabilities the service needs — a strict subset of PluginContext —
@@ -89,6 +90,10 @@ type CompletionListener = (data: OutlookOAuthCompletion) => void;
 /** What the user sees when another flow holds the loopback slot. */
 export const OUTLOOK_SIGN_IN_BUSY_ERROR =
   'Another sign-in is already in progress. Finish it in your browser, or wait a few minutes and try again.';
+
+/** Why a sign-in that a Disconnect overtook keeps nothing. */
+const OUTLOOK_DISCONNECTED_DURING_SIGN_IN_ERROR =
+  'Outlook was disconnected during sign-in';
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -115,7 +120,7 @@ function toStoredBlob(tokens: OAuthTokens): OAuthTokens {
 }
 
 export class OutlookOAuthService {
-  private readonly stateStore = new OutlookOAuthStateStore();
+  private readonly stateStore = new OutlookOAuthStateStore(monotonicNow);
   private readonly tokenStore: OAuthTokenStore;
   private readonly listeners = new Set<CompletionListener>();
   /** Per-state abandon timers — an attempt with no callback is cleaned up at TTL. */
@@ -123,8 +128,14 @@ export class OutlookOAuthService {
     string,
     ReturnType<typeof setTimeout>
   >();
-  /** When this service last started the loopback; null once it stopped it. */
-  private loopbackStartedAt: number | null = null;
+  /** The host's shared loopback slot, as far as Outlook may touch it. */
+  private readonly loopback: OutlookLoopbackSlot;
+  /**
+   * Per-account Disconnect counter. A running callback has already left the
+   * state store, so Disconnect cannot abandon it; the callback compares this
+   * before keeping its grant instead.
+   */
+  private readonly disconnectGenerations = new Map<string, number>();
   private tokenProvider: {
     tenant: string;
     provider: OAuthTokenProvider;
@@ -134,6 +145,10 @@ export class OutlookOAuthService {
     this.tokenStore = new OAuthTokenStore(
       deps.secureStorage,
       OUTLOOK_OAUTH_KEYCHAIN_SERVICE
+    );
+    this.loopback = new OutlookLoopbackSlot(
+      deps.oauth,
+      () => this.stateStore.liveStates().length > 0
     );
   }
 
@@ -191,8 +206,14 @@ export class OutlookOAuthService {
       // Loopback first: when another flow (e.g. Gmail) holds the single slot,
       // this throws before anything is recorded — and the busy server is
       // never stopped, because it is not ours.
-      const redirectUri = await this.acquireLoopback();
+      const redirectUri = await this.loopback.acquire(() =>
+        this.abandonAllAttempts()
+      );
       startedLoopback = true;
+      // The single slot was free, so every earlier attempt's server is gone
+      // and its callback can never arrive: retire it. A live state then
+      // always means the running server is ours (see `loopback.holds`).
+      this.abandonAllAttempts();
 
       const { integration, wasConnected } = await resolveIntegrationEntity(
         this.deps.entityService,
@@ -252,7 +273,7 @@ export class OutlookOAuthService {
       };
     } catch (error) {
       if (state) this.abandonAttempt(state);
-      if (startedLoopback) this.stopOwnLoopback();
+      if (startedLoopback) this.loopback.stop();
       const message = describeError(error);
       logger.error('Outlook OAuth flow start error', { error: message });
       return {
@@ -268,7 +289,8 @@ export class OutlookOAuthService {
    * Complete an attempt: exchange the code (PKCE verifier, no secret), store
    * the tokens, resolve `/me`, mark the entity `connected`. A first-time
    * failure leaves no tokens and marks `error`. A reconnect failure restores
-   * the previous grant and leaves the account connected.
+   * the previous grant and leaves the account connected. A Disconnect that
+   * lands while this runs wins: no grant is kept and nothing completes.
    */
   async handleCallback(
     code: string,
@@ -280,6 +302,9 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth callback with unknown or expired state');
       return { success: false, error: 'Invalid or expired OAuth state' };
     }
+    const integrationId = attempt.integration_id;
+    // Read before the first await: a Disconnect from here on bumps it.
+    const generation = this.disconnectGeneration(integrationId);
 
     // Consent may have been revoked while the browser tab was open: no code
     // exchange, no tokens, no `/me` without it.
@@ -288,11 +313,10 @@ export class OutlookOAuthService {
       logger.warn('Outlook OAuth callback refused by the consent gate', {
         code: refusal.code,
       });
-      await markAttemptFailedQuietly(this.deps.entityService, attempt);
+      await this.markFailedUnlessDisconnected(attempt, generation);
       return { success: false, code: refusal.code, error: refusal.error };
     }
 
-    const integrationId = attempt.integration_id;
     let tokensStored = false;
     let previousTokens: OAuthTokens | null = null;
     try {
@@ -313,6 +337,9 @@ export class OutlookOAuthService {
       // blob still holds the working grant, and a failed `/me` must not
       // overwrite (then delete) it.
       const user = await getOutlookUserInfo(tokens.access_token);
+      if (this.disconnectedSince(integrationId, generation)) {
+        return await this.discardOvertakenGrant(integrationId, false);
+      }
       // Snapshot the working grant so a failed `markConnected` can put it
       // back. `store` overwrites the blob; deleting the new one would drop
       // both grants and leave a `connected` entity with an empty keychain.
@@ -327,6 +354,11 @@ export class OutlookOAuthService {
         scopes: OUTLOOK_OAUTH_SCOPES,
         tenant: attempt.tenant,
       });
+      // A Disconnect that ran during the write above may have finished
+      // before it: undo this grant rather than resurrect the account.
+      if (this.disconnectedSince(integrationId, generation)) {
+        return await this.discardOvertakenGrant(integrationId, true);
+      }
 
       logger.info('Outlook account connected', {
         integration_id: shortId(integrationId),
@@ -340,13 +372,16 @@ export class OutlookOAuthService {
         error: describeError(error),
       });
       if (tokensStored) {
+        // After a Disconnect the user wants no grant — never the old one back.
         await rollbackStoredTokens(
           this.tokenStore,
           integrationId,
-          previousTokens
+          this.disconnectedSince(integrationId, generation)
+            ? null
+            : previousTokens
         );
       }
-      await markAttemptFailedQuietly(this.deps.entityService, attempt);
+      await this.markFailedUnlessDisconnected(attempt, generation);
       return {
         success: false,
         error: describeError(error) || 'Outlook OAuth callback failed',
@@ -430,7 +465,9 @@ export class OutlookOAuthService {
    * In-flight attempts must die here. After a reconnect starts, the entity
    * stays `connected` (so Disconnect is still offered). Completing the
    * already-open Microsoft tab after Disconnect would otherwise write a new
-   * grant and flip the entity back to `connected`.
+   * grant and flip the entity back to `connected`. A callback that is
+   * already exchanging its code is cancelled through the per-account
+   * Disconnect generation instead.
    *
    * There is deliberately no network revoke call. The Microsoft identity
    * platform exposes no per-token revocation endpoint for a public-client
@@ -440,6 +477,12 @@ export class OutlookOAuthService {
    * token is the revocation. Safe to call repeatedly.
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
+    // Synchronously, before any await: a callback already past the state
+    // store sees this and keeps no grant (see `handleCallback`).
+    this.disconnectGenerations.set(
+      integration_id,
+      this.disconnectGeneration(integration_id) + 1
+    );
     try {
       this.abandonAttemptsFor(integration_id);
       await this.tokenStore.delete(integration_id);
@@ -460,79 +503,13 @@ export class OutlookOAuthService {
    * it is stopped too; an idle service never touches another flow's server.
    */
   dispose(): void {
-    const heldLoopback = this.holdsLoopback();
-    for (const state of this.stateStore.states()) {
-      this.abandonAttempt(state);
-    }
-    if (heldLoopback) this.stopLoopbackQuietly();
+    const heldLoopback = this.loopback.holds();
+    this.abandonAllAttempts();
+    if (heldLoopback) this.loopback.stopQuietly();
     this.listeners.clear();
   }
 
   // --- private -----------------------------------------------------------
-
-  /**
-   * Start the host loopback server. When the single slot is busy AND this
-   * service still owns it (see `holdsLoopback`), the busy server is a stale
-   * attempt's (a browser tab closed without answering): abandon it, stop the
-   * server it started, and retry once — instead of locking the user out until
-   * the host's auto-stop. Any other busy slot belongs to another flow and is
-   * left untouched (the busy error propagates).
-   */
-  private async acquireLoopback(): Promise<string> {
-    const { oauth } = this.deps;
-    const config = { port: 0, host: '127.0.0.1' };
-    try {
-      return this.markLoopbackStarted(await oauth.startLoopbackServer(config));
-    } catch (error) {
-      if (
-        !describeError(error).includes(LOOPBACK_BUSY_MESSAGE) ||
-        !this.holdsLoopback()
-      ) {
-        throw error;
-      }
-      logger.info('Releasing a stale Outlook OAuth attempt before retrying');
-      for (const state of this.stateStore.states()) {
-        this.abandonAttempt(state);
-      }
-      this.stopOwnLoopback();
-      return this.markLoopbackStarted(await oauth.startLoopbackServer(config));
-    }
-  }
-
-  private markLoopbackStarted(redirectUri: string): string {
-    this.loopbackStartedAt = Date.now();
-    return redirectUri;
-  }
-
-  /**
-   * True only while the running server can still be the one THIS service
-   * started: a live attempt exists AND the host's auto-stop has not fired
-   * yet. After the host's timeout (Outlook passes none, so the shared
-   * default applies) another flow may hold the slot.
-   */
-  private holdsLoopback(): boolean {
-    return (
-      this.loopbackStartedAt !== null &&
-      Date.now() - this.loopbackStartedAt < LOOPBACK_SERVER_TIMEOUT_MS &&
-      this.stateStore.liveStates().length > 0
-    );
-  }
-
-  /** Stop a server this service started, and forget that it did. */
-  private stopOwnLoopback(): void {
-    this.loopbackStartedAt = null;
-    this.deps.oauth.stopLoopbackServer();
-  }
-
-  private stopLoopbackQuietly(): void {
-    try {
-      this.stopOwnLoopback();
-    } catch (error) {
-      logger.warn('Failed to stop the Outlook loopback server', {
-        error: describeError(error),
-      });
-    }
-  }
 
   /**
    * Loopback callback. A denial or failure throws so the host serves its
@@ -563,6 +540,7 @@ export class OutlookOAuthService {
       this.releaseLoopback(state);
       throw new Error(result.error || 'Outlook OAuth callback failed');
     }
+    this.loopback.markStoppedByHost();
     this.emitCompleted({
       integration_id: result.data.integration_id,
       email: result.data.email,
@@ -596,10 +574,14 @@ export class OutlookOAuthService {
     this.deps.oauth.unregisterCallback(state);
   }
 
+  private abandonAllAttempts(): void {
+    for (const state of this.stateStore.states()) this.abandonAttempt(state);
+  }
+
   /** Called from inside our own callback, so the running server is ours. */
   private releaseLoopback(state: string): void {
     this.deps.oauth.unregisterCallback(state);
-    this.stopOwnLoopback();
+    this.loopback.stop();
   }
 
   /**
@@ -654,15 +636,56 @@ export class OutlookOAuthService {
    * when this service started it and no other live attempt remains.
    */
   private abandonAttemptsFor(integration_id: string): void {
-    const heldLoopback = this.holdsLoopback();
+    const heldLoopback = this.loopback.holds();
     for (const state of this.stateStore.states()) {
       const attempt = this.stateStore.retrieve(state);
       if (!attempt || attempt.integration_id === integration_id) {
         this.abandonAttempt(state);
       }
     }
-    if (heldLoopback && !this.holdsLoopback()) {
-      this.stopLoopbackQuietly();
+    if (heldLoopback && !this.loopback.holds()) {
+      this.loopback.stopQuietly();
     }
+  }
+
+  private disconnectGeneration(integration_id: string): number {
+    return this.disconnectGenerations.get(integration_id) ?? 0;
+  }
+
+  /** True when a Disconnect of this account started after `generation` was read. */
+  private disconnectedSince(
+    integration_id: string,
+    generation: number
+  ): boolean {
+    return this.disconnectGeneration(integration_id) !== generation;
+  }
+
+  /** A failed attempt marks `error` — unless a Disconnect's `disconnected` must stand. */
+  private async markFailedUnlessDisconnected(
+    attempt: OutlookOAuthState,
+    generation: number
+  ): Promise<void> {
+    if (this.disconnectedSince(attempt.integration_id, generation)) return;
+    await markAttemptFailedQuietly(this.deps.entityService, attempt);
+  }
+
+  /**
+   * A Disconnect overtook a running callback: keep nothing. Once this
+   * callback has stored its grant and written `connected` (`granted`), drop
+   * that grant — never restore an older one — and re-assert `disconnected`
+   * over a write that may have landed after Disconnect's own. Never throws.
+   */
+  private async discardOvertakenGrant(
+    integration_id: string,
+    granted: boolean
+  ): Promise<ServiceResult<never>> {
+    logger.warn('Outlook sign-in discarded: disconnected while completing', {
+      integration_id: shortId(integration_id),
+    });
+    if (granted) {
+      await rollbackStoredTokens(this.tokenStore, integration_id, null);
+      await this.reconcileMissingCredentials(integration_id);
+    }
+    return { success: false, error: OUTLOOK_DISCONNECTED_DURING_SIGN_IN_ERROR };
   }
 }

@@ -26,7 +26,12 @@ export type OutlookIntegrationEntity = NonNullable<
 
 export const OUTLOOK_PROVIDER = 'outlook';
 
-/** The (single, v1) Outlook Integration entity, or null when none exists. */
+/**
+ * The (single, v1) Outlook Integration entity, or null when none exists.
+ * Throws when the KG read fails: a failed lookup is not "no integration" —
+ * treating it as one would report a false Disconnect or create a duplicate
+ * entity that orphans the connected one's keychain grant.
+ */
 export async function getOutlookIntegration(
   entityService: OutlookEntityService
 ): Promise<OutlookIntegrationEntity | null> {
@@ -34,7 +39,10 @@ export async function getOutlookIntegration(
     type: 'Integration',
     properties: { provider: OUTLOOK_PROVIDER },
   });
-  if (!result.success || !result.data?.entities?.length) return null;
+  if (!result.success) {
+    throw new Error(result.error || 'Outlook integration lookup failed');
+  }
+  if (!result.data?.entities?.length) return null;
   return result.data.entities[0];
 }
 

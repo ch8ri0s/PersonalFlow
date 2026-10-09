@@ -14,6 +14,8 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
+  decodeConsentRecord,
+  decodeConsentSeal,
 } from '../../../../../src/services/kg/privacy/consentInterlock';
 
 const SEALED = true;
@@ -123,5 +125,95 @@ describe('classifyConsentAccess', () => {
     expect(classifyConsentAccess(consent, UNSEALED)).toBe('allow');
     expect(classifyConsentAccess(consent, SEALED)).toBe(CONSENT_REQUIRED_CODE);
     expect(classifyConsentAccess(consent, UNSEALED)).toBe('allow');
+  });
+});
+
+/**
+ * Epic 62 retro item 23 — the strict decoders every seal and consent reader
+ * routes through. A malformed payload must decode as UNREADABLE: never as
+ * "unsealed" (which opens the absence-allows branch) and never as a record
+ * the interlock would classify as "declined" (FR25).
+ */
+describe('decodeConsentSeal', () => {
+  it('decodes a successful `true` as sealed', () => {
+    expect(decodeConsentSeal({ success: true, data: true })).toBe('sealed');
+  });
+
+  it.each([null, false])(
+    'decodes a successful %j as genuinely unsealed',
+    (data) => {
+      expect(decodeConsentSeal({ success: true, data })).toBe('unsealed');
+    }
+  );
+
+  it.each(['true', 1, 0, 'false', undefined, {}, []])(
+    'decodes a successful malformed payload %j as unavailable, never unsealed',
+    (data) => {
+      expect(decodeConsentSeal({ success: true, data })).toBe('unavailable');
+    }
+  );
+
+  it('decodes a successful result with no data key as unavailable', () => {
+    expect(decodeConsentSeal({ success: true })).toBe('unavailable');
+  });
+
+  it.each([
+    { success: false, data: true },
+    { success: false, data: null },
+    { success: false },
+    { data: true },
+    null,
+    undefined,
+  ])('decodes a failed or missing result %j as unavailable', (result) => {
+    expect(decodeConsentSeal(result)).toBe('unavailable');
+  });
+});
+
+describe('decodeConsentRecord', () => {
+  it.each([
+    { granted: true, revoked_at: null },
+    { granted: false, revoked_at: null },
+    { granted: false, revoked_at: '2026-08-10T00:00:00Z' },
+    { granted: false },
+    // What `getConsent` synthesises when no Consent entity exists.
+    {
+      integration_type: 'gmail',
+      granted: false,
+      scopes: [],
+      granted_at: null,
+      revoked_at: null,
+      source: 'user_granted',
+    },
+  ])(
+    'passes a record with a boolean granted through untouched (%j)',
+    (data) => {
+      expect(decodeConsentRecord(data)).toBe(data);
+    }
+  );
+
+  it.each([
+    { granted: 'true' },
+    { granted: 'false' },
+    { granted: 1 },
+    { granted: 0 },
+    { granted: null },
+    { granted: undefined },
+    {},
+    { revoked_at: '2026-08-10T00:00:00Z' },
+  ])('rejects a record whose granted is not a boolean (%j)', (data) => {
+    expect(decodeConsentRecord(data)).toBeNull();
+  });
+
+  it.each([undefined, null, 'not-a-consent-record', 1, true, []])(
+    'rejects a non-object payload (%j)',
+    (data) => {
+      expect(decodeConsentRecord(data)).toBeNull();
+    }
+  );
+
+  it('leaves revoked_at to the interlock, which treats any stamp as a refusal', () => {
+    const record = decodeConsentRecord({ granted: true, revoked_at: 42 });
+    expect(record).not.toBeNull();
+    expect(classifyConsentAccess(record, UNSEALED)).toBe(CONSENT_REQUIRED_CODE);
   });
 });

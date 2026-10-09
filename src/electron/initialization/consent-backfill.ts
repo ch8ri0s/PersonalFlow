@@ -35,6 +35,7 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_THRESHOLD,
+  decodeConsentSeal,
 } from '../../services/kg/privacy/consentInterlock';
 
 /**
@@ -126,16 +127,15 @@ export function scheduleConsentBackfill(
 }
 
 /**
- * `getSetting` resolves to a ServiceResult whose `data` is `null` when the
- * setting is absent, and it is NOT a discriminated union — so both halves must
- * be checked explicitly. Fail closed: an unreadable seal means "not sealed",
+ * Decoded by the same `decodeConsentSeal` every gate uses. Only `sealed`
+ * skips the run: an unreadable or malformed seal means "not sealed" here,
  * and the run is idempotent anyway.
  */
 async function isSealed(deps: ConsentBackfillDependencies): Promise<boolean> {
   const result = await deps.settingsService.getSetting(
     CONSENT_BACKFILL_SEAL_KEY
   );
-  return result?.success === true && result.data === true;
+  return decodeConsentSeal(result) === 'sealed';
 }
 
 async function grandfatherGmail(

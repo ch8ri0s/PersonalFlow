@@ -603,7 +603,66 @@ describe('runConsentBackfill', () => {
       });
       expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
     });
+
+    // Epic 62 retro item 23 — the strict `getConsent` must not leak into the
+    // grandfather branch: one corrupt row would otherwise block the seal for
+    // EVERY integration, a wider fail-open than the row itself.
+    it('still completes and seals over a corrupt Consent row, which the gates then read as unavailable', async () => {
+      const store = createFakeEntityStore([
+        {
+          id: 'integration-gmail',
+          type: 'Integration',
+          properties: { provider: 'gmail', status: 'connected' },
+        },
+        {
+          id: 'corrupt-consent',
+          type: 'Consent',
+          properties: { integration_type: 'gmail', granted: 'x', scopes: [] },
+        },
+      ]);
+      const consentService = new ConsentService(
+        createConsentDb() as any,
+        store.entityService as any
+      );
+      const settings = createFakeSettings();
+
+      await runConsentBackfill({
+        entityService: store.entityService as any,
+        settingsService: settings as any,
+        consentService: consentService as any,
+      });
+
+      expect(store.entityService.createEntity).not.toHaveBeenCalled();
+      expect(store.entityService.updateEntity).not.toHaveBeenCalled();
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+      const read = await consentService.getConsent('gmail');
+      expect(read.success).toBe(false);
+    });
   });
+
+  it.each(['true', 1, {}])(
+    'does not treat a malformed seal payload %j as sealed (retro item 23)',
+    async (sealData) => {
+      const settings = createFakeSettings({
+        [CONSENT_BACKFILL_SEAL_KEY]: sealData,
+      });
+      const store = createFakeIntegrations(['gmail']);
+      const consentService = createConsentSpy();
+
+      await runConsentBackfill({
+        entityService: store.entityService as any,
+        settingsService: settings as any,
+        consentService: consentService as any,
+      });
+
+      expect(consentService.grantConsent).toHaveBeenCalledWith(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+    }
+  );
 
   // AC14 — deps assemble from the host ConsentService on the Services bag
   // (ElectronAdapter.privacy), not a second handler-local construction.

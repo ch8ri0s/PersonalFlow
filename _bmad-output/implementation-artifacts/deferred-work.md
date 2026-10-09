@@ -692,8 +692,24 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/54-1-connect-a-microsoft-365-account.md`
   summary: The 54.1 story file is stale beyond its Status line: every Task checkbox is unchecked and the Dev Agent Record / File List are empty.
   evidence: The implementation record lives in `spec-54-1-connect-a-microsoft-365-account.md` (Auto Run Result, Review Triage Log). The #921/#922 follow-ups are recorded in neither file. Fill the record, or point it at the spec, before 54.2 work reads it.
-  status: open
+  status: done 2026-10-09 — PR #926 points the story at the spec, answers its open questions and fills the Dev Agent Record
 - source_spec: none
   summary: Delete synced Outlook data on disconnect (the epic AC "disconnect … offers deletion of synced source records", plus `'outlook'` in `SourceConnector`). Split out of Story 54.2.
   evidence: Owner decision 2 (2026-10-06) moved this from 54.1 to 54.2, to land with the first Outlook source-record writer. At 54.2 kickoff (2026-10-09) the bmad-build scope gate found it to be a second, independently shippable deliverable next to "contacts appear and stay current". The owner chose to split it: 54.2 builds the delta sync first, and this becomes the immediate follow-up, once Outlook source records exist to delete.
   status: open
+
+### DW-4: Release CI never injects MICROSOFT_CLIENT_ID, so Outlook stays hidden in every packaged build
+
+origin: bmad-review of Story 54.1 (PRs #918/#921/#922), 2026-10-09, action A9 (verdict OUT_OF_SCOPE)
+location: .github/workflows/optimized-unified-ci-cd.yml:727
+severity: medium
+reason: The release job injects only GOOGLE_CLIENT_ID. Nothing provisions the Microsoft Entra public-client app registration or injects MICROSOFT_CLIENT_ID (and optionally MICROSOFT_TENANT), so the Outlook card stays hidden (by design, spec-54-1) in every shipped build. Not a 54.1 defect: hiding an unconfigured connector was an owner-approved decision, and a connect-only Outlook has no user value before 54.2. Owner task before Epic 54 closes: register the Entra app (Mobile and desktop platform, redirect http://127.0.0.1/callback, Contacts.Read/User.Read/offline_access/openid/profile, no secret) and add the secret next to GOOGLE_CLIENT_ID.
+status: open
+
+### DW-5: Generic connector:authenticate/connector:disconnect skip audit and accept any integration id
+
+origin: bmad-review of Story 54.1 (PRs #918/#921/#922), 2026-10-09, action A12 (verdict OUT_OF_SCOPE, pre-existing)
+location: src/electron/handlers/migrated/connectorHandlers.ts:250
+severity: low
+reason: connector:disconnect forwards a renderer-supplied integrationId to any connector's disconnect, and OutlookConnector/GmailOAuthService then update that entity without checking it belongs to them; connector:authenticate and connector:disconnect are not in securityConfig.auditSensitiveChannels (only the plugin channels outlook:startOAuth/outlook:disconnect are). Pre-existing for Gmail, not introduced by 54.1, and not a privilege escalation (kg:entity:update already lets the renderer write entity properties); no renderer code calls these channels today. Cross-cutting hardening: audit both channels and have each connector verify the integration id is its own.
+status: open

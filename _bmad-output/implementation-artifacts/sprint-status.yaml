@@ -940,7 +940,7 @@ action_items:
       'Harden consent backfill inputs, unavailable startup wiring, and absent
       diagnostics counters'
     owner: 'dev loop'
-    status: open
+    status: done # fixed by fc31323b7 (spec-62-retro-22-backfill-hardening.md, 2026-10-09); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-23-fail-closed-on-malformed-consent-and-sea'
     epic: 62

@@ -492,7 +492,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 27: Smart Graph Visualization](./epic-27-smart-graph-visualization.md) — _validated, descoped_ (2026-07-06: 27.3/27.4 dropped — conflict with Epic 30 Sigma.js migration; 27.1/27.2 remain, 27.2 endpoint reusable as Sigma seed loader)
 - [Epic 28: PostHog Telemetry Integration](./epic-28-posthog-telemetry.md) — _validated_
 - [Epic 29: Multi-Tier LLM Provider Abstraction](./epic-29-multi-tier-llm-provider.md) — _validated_
-- Epic 30: Interactive Knowledge Graph (Sigma.js Migration) — _in-progress_ (30.4 in review; design spec `docs/superpowers/specs/2026-03-18-interactive-graph-sigma-design.md`, stories in sprint-status.yaml; number reused from former gap once MCP work moved to Epic 32)
+- Epic 30: Interactive Knowledge Graph (Sigma.js Migration) — _done_ (closed 2026-10-07: all 5 stories verified in dev via #78; expand/collapse later retired by Epic 61 Story 61.6a-ii; design spec `docs/superpowers/specs/2026-03-18-interactive-graph-sigma-design.md`, stories in sprint-status.yaml; number reused from former gap once MCP work moved to Epic 32)
 - _Epic 31 — gap (not used)_
 
 ### MCP & Plugin Architecture

@@ -64,6 +64,24 @@ describe('useIntegrationManifest', () => {
     expect(result.current.error).toBeTruthy();
   });
 
+  // `[].every(...)` is true, so an empty list used to pass the guard and let
+  // Allow enable on a disclosure that listed nothing.
+  it.each(['accessedData', 'notAccessedData'] as const)(
+    'treats an empty %s list as malformed',
+    async (list) => {
+      getIntegrationManifest.mockResolvedValue({
+        success: true,
+        data: { ...manifest('gmail'), [list]: [] },
+      });
+
+      const { result } = renderHook(() => useIntegrationManifest('gmail'));
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(result.current.manifest).toBeNull();
+      expect(result.current.error).toBeTruthy();
+    }
+  );
+
   it('ignores an older response after the integration changes', async () => {
     let resolveGmail!: (value: unknown) => void;
     getIntegrationManifest

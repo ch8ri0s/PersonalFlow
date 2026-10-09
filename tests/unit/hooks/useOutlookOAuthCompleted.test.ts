@@ -17,6 +17,7 @@ import {
   subscribeToOutlookOAuthCompletion,
 } from '../../../src/renderer/src/hooks/app/outlookOAuthCompletionStore';
 import { OUTLOOK_OAUTH_COMPLETED_EVENT } from '../../../src/shared/ipcChannelAllowlist';
+import { useConsentRecordedToast } from '../../../src/renderer/src/hooks/privacy/useConsentRecordedToast';
 
 const toast = {
   success: vi.fn(),
@@ -161,6 +162,38 @@ describe('useOutlookOAuthCompleted', () => {
 
     expect(toast.success).not.toHaveBeenCalled();
     expect(published).not.toHaveBeenCalled();
+  });
+
+  it('confirms once when the completion arrives before its marker', () => {
+    const { result } = renderHook(() => {
+      useOutlookOAuthCompleted();
+      return useConsentRecordedToast();
+    });
+    const consentToasts = () =>
+      toast.success.mock.calls.filter(
+        ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
+      ).length;
+
+    act(() => {
+      completionHandler?.(COMPLETION);
+    });
+    expect(consentToasts()).toBe(0);
+
+    expect(markPendingConsentGrant('outlook', 'state-1')).toBe(true);
+    act(() => result.current('outlook', 'state-1'));
+    act(() => result.current('outlook', 'state-1'));
+
+    expect(consentToasts()).toBe(1);
+  });
+
+  it('never lets an early Outlook completion confirm a Gmail grant', () => {
+    renderHook(() => useOutlookOAuthCompleted());
+
+    act(() => {
+      completionHandler?.(COMPLETION);
+    });
+
+    expect(markPendingConsentGrant('gmail', 'state-1')).toBe(false);
   });
 
   it('unsubscribes on unmount', () => {

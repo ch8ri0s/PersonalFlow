@@ -948,7 +948,7 @@ action_items:
       'Fail closed on malformed consent and seal payloads through one strict
       decoder'
     owner: 'dev loop'
-    status: open
+    status: done # fixed by 98bcad3f9 (spec-62-retro-23-strict-consent-decoder.md, 2026-10-09); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-24-close-consent-snapshot-request-sequencin'
     epic: 62

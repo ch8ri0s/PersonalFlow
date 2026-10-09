@@ -23,6 +23,28 @@ describe('src/plugins/core/types.ts purity', () => {
     expect(importLines).toEqual([]);
   });
 
+  // A value re-export (`export { X } from …`, `export * from …`) is a runtime
+  // import in disguise. outlook-boundary.test.ts trusts everything under
+  // src/plugins/core, so one would carry src/services code into a
+  // strict-boundary plugin unnoticed. `export type { … } from` stays allowed.
+  it('contains no value re-exports (only export type … from allowed)', () => {
+    const reExports =
+      content.match(
+        /^\s*export\s+(?:\*[^;]*?|\{[^}]*\})\s*from\s*['"][^'"]+['"]/gm
+      ) ?? [];
+    const valueReExports = reExports.filter((statement) => {
+      const specifiers = /\{([^}]*)\}/.exec(statement);
+      if (!specifiers) return true; // `export * from` re-exports values
+      return specifiers[1]
+        .split(',')
+        .map((specifier) => specifier.trim())
+        .some(
+          (specifier) => specifier !== '' && !specifier.startsWith('type ')
+        );
+    });
+    expect(valueReExports).toEqual([]);
+  });
+
   it('contains no class, function, const, let, or var declarations', () => {
     const lines = content.split('\n');
     const declarationLines = lines.filter((line) => {

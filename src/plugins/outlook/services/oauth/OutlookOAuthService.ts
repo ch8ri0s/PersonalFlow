@@ -24,6 +24,10 @@
  */
 import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+import {
+  LOOPBACK_BUSY_MESSAGE,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../../../shared/oauthLoopback';
 import type { PluginContext } from '../../../core/types';
 import type { ActivationConsentGate } from '../../../core/activationConsent';
 import {
@@ -81,16 +85,6 @@ export interface OutlookOAuthStartData {
 }
 
 type CompletionListener = (data: OutlookOAuthCompletion) => void;
-
-/** The host's error when its single loopback slot is already taken. */
-const LOOPBACK_BUSY_MESSAGE = 'Loopback server already running';
-
-/**
- * How long the host keeps a loopback server alive before auto-stopping it —
- * `OAuthRedirectHandler.startLoopbackServer`'s default `timeout` (300000 ms;
- * Outlook passes none). Past this, a busy slot can no longer be ours.
- */
-const HOST_LOOPBACK_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** What the user sees when another flow holds the loopback slot. */
 export const OUTLOOK_SIGN_IN_BUSY_ERROR =
@@ -513,12 +507,13 @@ export class OutlookOAuthService {
   /**
    * True only while the running server can still be the one THIS service
    * started: a live attempt exists AND the host's auto-stop has not fired
-   * yet. After the host's timeout another flow may hold the slot.
+   * yet. After the host's timeout (Outlook passes none, so the shared
+   * default applies) another flow may hold the slot.
    */
   private holdsLoopback(): boolean {
     return (
       this.loopbackStartedAt !== null &&
-      Date.now() - this.loopbackStartedAt < HOST_LOOPBACK_TIMEOUT_MS &&
+      Date.now() - this.loopbackStartedAt < LOOPBACK_SERVER_TIMEOUT_MS &&
       this.stateStore.liveStates().length > 0
     );
   }

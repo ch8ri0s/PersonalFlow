@@ -16,6 +16,10 @@ vi.mock('../../../../src/utils/logger', () => ({
 
 import { OutlookOAuthService } from '../../../../src/plugins/outlook/services/oauth/OutlookOAuthService';
 import { OUTLOOK_OAUTH_STATE_TTL_MS } from '../../../../src/plugins/outlook/services/oauth/OutlookOAuthStateStore';
+import {
+  LOOPBACK_BUSY_MESSAGE as LOOPBACK_BUSY,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../../../src/shared/oauthLoopback';
 import type { ActivationConsentRefusal } from '../../../../src/plugins/core/activationConsent';
 
 const KEYCHAIN_SERVICE = 'personalflow-outlook-oauth';
@@ -43,7 +47,6 @@ interface HarnessOptions {
   consentRefusal?: ActivationConsentRefusal | null;
 }
 
-const LOOPBACK_BUSY = 'Loopback server already running';
 const BUSY_MESSAGE =
   'Another sign-in is already in progress. Finish it in your browser, or wait a few minutes and try again.';
 
@@ -743,7 +746,7 @@ describe('Retry after a closed browser tab', () => {
     const first = await startFlow(h);
     // Attempt still live (10-min TTL), but the host stopped OUR server at
     // 5 min — whoever holds the slot now is someone else.
-    vi.advanceTimersByTime(6 * 60 * 1000);
+    vi.advanceTimersByTime(LOOPBACK_SERVER_TIMEOUT_MS + 60 * 1000);
     h.oauth.startLoopbackServer.mockRejectedValueOnce(new Error(LOOPBACK_BUSY));
 
     const result = await h.service.startOAuthFlow();
@@ -1165,7 +1168,7 @@ describe('dispose', () => {
     routeFetch();
     const h = buildHarness();
     const start = await startFlow(h);
-    vi.advanceTimersByTime(6 * 60 * 1000);
+    vi.advanceTimersByTime(LOOPBACK_SERVER_TIMEOUT_MS + 60 * 1000);
 
     h.service.dispose();
 

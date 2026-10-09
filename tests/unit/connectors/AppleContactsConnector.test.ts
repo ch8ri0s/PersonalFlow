@@ -6,6 +6,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppleContactsConnector } from '../../../src/plugins/apple-contacts/connector/AppleContactsConnector';
 import type { AppleContactsSyncService } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../src/services/kg/privacy/consentInterlock';
+import { consentRefusal } from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 
 // Mock AppleContactsSyncService
 const mockAppleSyncService = {
@@ -365,6 +370,52 @@ describe('AppleContactsConnector', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Sync failed');
+      expect(result).not.toHaveProperty('code');
+    });
+
+    // Epic 62 retro item 25 — the consent gate's refusal code must survive the
+    // connector, or a generic caller cannot tell "consent missing/withdrawn"
+    // from "consent store unreadable".
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE] as const)(
+      'preserves the %s refusal from syncFromApple, code and message',
+      async (code) => {
+        // The production refusal shape, not a hand-written literal.
+        const refusal = consentRefusal(code);
+        mockAppleSyncService.syncFromApple.mockResolvedValue(refusal);
+
+        const result = await connector.fetchData({
+          integrationId: 'apple-integration',
+        });
+
+        expect(result).toEqual(refusal);
+      }
+    );
+
+    it('keeps a code that arrives without an error message', async () => {
+      mockAppleSyncService.syncFromApple.mockResolvedValue({
+        success: false,
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      const result = await connector.fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Sync failed',
+        code: CONSENT_REQUIRED_CODE,
+      });
+    });
+
+    it('builds a code-less failure when syncFromApple throws', async () => {
+      mockAppleSyncService.syncFromApple.mockRejectedValue(new Error('boom'));
+
+      const result = await connector.fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({ success: false, error: 'boom' });
     });
 
     it('should map options to AppleContactsSyncService format', async () => {

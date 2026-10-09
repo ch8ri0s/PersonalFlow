@@ -926,7 +926,7 @@ action_items:
       'Make consent grant and revoke mutations atomic with their mandatory audit
       writes'
     owner: 'dev loop'
-    status: open # fixed by spec-62-retro-20-atomic-consent-audit.md (2026-10-08); flip to done once merged to dev and content-verified (precedent: item 11)
+    status: done # fixed by f22ec6d88 (spec-62-retro-20-atomic-consent-audit.md, 2026-10-08); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-21-clear-epic-62-component-size-and-appsett'
     epic: 62

@@ -181,12 +181,16 @@ function normalizedFullName(payload: RawRecord): string | null {
  * Deliberately NOT the full `UnifiedDedupMatcher`/Fellegi-Sunter pipeline —
  * that requires blocking-key candidate generation and heavier scoring
  * infrastructure this narrow, per-event resolver seam isn't set up to carry.
- * A stable email match is decisive; an ambiguous name match (more than one
- * candidate shares the normalized full name) is deliberately NOT trusted —
- * risking a wrong auto-merge is worse than the rare, review-net-covered
- * duplicate this guard targets. Provider-neutral to the shared engine: this
- * lives in the connector composition (never `SyncEngine`/`AppleLocalStore`),
- * so ADR-E2 (engine frozen) holds.
+ * A stable email match is decisive — including a *failed* email match.
+ * When the incoming card has emails and none of them overlap a candidate,
+ * that is a different person: do not fall through to unique-name matching.
+ * Name matching is only the "else" (no emails on the incoming card), and
+ * an ambiguous name match (more than one candidate shares the normalized
+ * full name) is deliberately NOT trusted — risking a wrong auto-merge is
+ * worse than the rare, review-net-covered duplicate this guard targets.
+ * Provider-neutral to the shared engine: this lives in the connector
+ * composition (never `SyncEngine`/`AppleLocalStore`), so ADR-E2 (engine
+ * frozen) holds.
  */
 function findExistingEntityByNaturalKey(
   sourceRecordRepo: ContactSourceRecordRepository,
@@ -213,6 +217,11 @@ function findExistingEntityByNaturalKey(
         return candidate.entityId;
       }
     }
+    // Emails were present and none matched. Falling through to a unique
+    // name would collapse two different people who share a common name
+    // (the sequential "only one Jane Doe so far" case) onto one KG
+    // contact; write-back then unions both Apple cards.
+    return null;
   }
 
   if (fullName) {

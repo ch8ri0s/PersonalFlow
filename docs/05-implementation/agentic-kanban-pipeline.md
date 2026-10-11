@@ -50,8 +50,8 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 ## The user's typical loop
 
 1. **File a card** with the *Agent task* issue template (user story, EARS
-   criteria, out-of-scope). Auto-added to the board in `Inbox` (built-in
-   automation "auto-add", filter `label:agent-task`).
+   criteria, out-of-scope). The template's `agent-task` label fires
+   `kanban-intake.yml`, which adds the issue to the board in `Inbox`.
 2. **Drag to `▶ Frame`.** ~5 min later the card is `⏳ Running`; when it lands
    in `👀 Review`, read the comment: the five frame fields, the contract-check
    totals, the red flags and the gaps as a checklist. Answer gaps in a reply
@@ -113,18 +113,23 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
    delivered for organization-owned projects**; a user-owned board gets no
    `projects_v2_item` deliveries, so the relay stays silent and only the
    hourly sweep launches cards. For instant drag-to-run, create the board
-   under an organization (e.g. `SwAIss-Impact`, which already holds a fork),
-   set `project.ownerType` to `organization` and `project.owner` to the org,
-   and add the repo's issues to it (the auto-add workflow works across the
-   org's repos; a user repo can still be added as an item by URL). Verify by
+   under an organization (e.g. `SwAIss-Impact`, which already holds a fork)
+   and set `project.ownerType` to `organization` and `project.owner` to the
+   org. The board's built-in *auto-add* only sees the org's own repositories,
+   so this user-owned repo is added card by card by `kanban-intake.yml`
+   (on the `agent-task` / `release-card` label, via the PAT). Verify by
    dragging a card and checking the App's *Recent deliveries*.
+   Browser-driven setup prompts (Claude in Chrome):
+   `agentic-kanban-pipeline-browser-setup.md`.
 2. **Secrets** (repository → Settings → Secrets):
    - `CLAUDE_CODE_OAUTH_TOKEN` — already used by the review workflow.
-   - `PROJECT_TOKEN` — fine-grained PAT of the board owner: **Projects:
-     read/write** (account permission), repository **Contents, Issues, Pull
-     requests: read/write**, **Workflows: read/write** (only if the agent may
-     edit `.github/workflows`), Metadata read. Used for board writes, labels,
-     pushes and `gh pr create` so that CI and the review fire on agent PRs.
+   - `PROJECT_TOKEN` — **classic** PAT of the repo owner with scopes `repo`,
+     `project` (and `workflow` only if the agent may edit
+     `.github/workflows`). Classic, not fine-grained: a fine-grained PAT has
+     one resource owner, and this token must write both the org-owned board
+     and the user-owned repository. Used for board writes, labels, pushes
+     and `gh pr create` so that CI and the review fire on agent PRs. The
+     owner must be a member of the board's organization.
    - `SOFTCOM_PLUGINS_TOKEN` — PAT with Contents read on the Softcom marketplace
      repo (`Softcom-Technologies-Organization/claude-plugins`) if it is private.
      Override the repo with the variable `SOFTCOM_PLUGINS_REPO`.
@@ -136,9 +141,9 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
    ```
    Creates the labels in `.github/kanban.json` and appends the missing
    `Status` options (existing options are kept verbatim). Re-run any time.
-4. **Built-in board automations** (project → Workflows): *Auto-add* for
-   `is:issue label:agent-task`, *Item closed → ✅ Done*, *Pull request merged →
-   ✅ Done*. Keep *Item added → Inbox*.
+4. **Built-in board automations** (project → Workflows): *Item closed →
+   ✅ Done*, *Pull request merged → ✅ Done*, *Item added → Inbox*. Leave
+   *Auto-add* off (it cannot see this repo); `kanban-intake.yml` does it.
 5. **Relay** (instant drag-to-run) — deploy the Edge Function and point a
    GitHub App at it:
 

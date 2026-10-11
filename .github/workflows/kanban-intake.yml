@@ -1,0 +1,44 @@
+name: Kanban Intake
+
+# Puts a new card on the board (docs/05-implementation/agentic-kanban-pipeline.md).
+#
+# The board is organization-owned (Projects v2 webhooks need that) while this
+# repository is user-owned, so the board's built-in "auto-add" workflow cannot
+# see it. This job does the same thing with the PAT: when an issue gets the
+# `agent-task` or `release-card` label (the issue templates apply them), add it
+# to the project and set its Status to Inbox. It never launches anything.
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: kanban-intake-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  intake:
+    if: github.event.label.name == 'agent-task' || github.event.label.name == 'release-card'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          sparse-checkout: |
+            scripts/kanban
+            .github/kanban.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22.x'
+
+      - name: Add the card to the board in Inbox
+        env:
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: node scripts/kanban/board.cjs status "$ISSUE_NUMBER" inbox

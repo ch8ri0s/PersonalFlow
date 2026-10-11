@@ -8,12 +8,10 @@ name: Kanban Poll
 # the matching `agent:<phase>` label — the single, auditable trigger of
 # agent-dispatch.yml. Nothing is launched that a human did not drag.
 #
-# Personal mode (default — board, repo and PAT all under the user account):
-# this sweep IS the trigger. GitHub delivers `projects_v2_item` webhooks for
-# organization-owned projects only, so a user-owned board has no event to
-# relay. Organization mode: the Supabase relay
-# (supabase/functions/github-kanban-relay) labels the card within seconds and
-# this sweep is the backstop for lost deliveries.
+# This sweep IS the trigger: GitHub Actions has no event for a Projects v2
+# column move, and `projects_v2_item` webhooks exist for organization-owned
+# projects only, so a board under a personal account has nothing to relay.
+# Five to ten minutes between the drag and `⏳ Running` is the accepted cost.
 #
 # The label MUST be written with PROJECT_TOKEN (a PAT): a label applied with
 # the workflow's own GITHUB_TOKEN never triggers another workflow, and

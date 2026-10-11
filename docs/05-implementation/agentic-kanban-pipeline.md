@@ -1,8 +1,8 @@
 # Agentic Kanban pipeline — board-driven, softcom-dev-workflow-based
 
 > Status: implemented 2026-10-09 (workflows, board bridge, phase prompts);
-> 2026-10-11 two modes: personal (5-minute sweep is the trigger) and organization
-> (Supabase Edge Function relay, sweep as backstop).
+> 2026-10-11 settled for a solo setup: everything under the personal account,
+> the 5-minute sweep is the trigger, long phases run on a self-hosted runner.
 > Supersedes the v1 `agent:go` single-shot dispatch described in the
 > `agent-task` issue template's earlier revision.
 > Engine: **softcom-dev-workflow 2.0.0** (Softcom Claude plugin — DEFINITION ·
@@ -53,11 +53,12 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 1. **File a card** with the *Agent task* issue template (user story, EARS
    criteria, out-of-scope). The template's `agent-task` label fires
    `kanban-intake.yml`, which adds the issue to the board in `Inbox`.
-2. **Drag to `▶ Frame`.** ~5 min later the card is `⏳ Running`; when it lands
-   in `👀 Review`, read the comment: the five frame fields, the contract-check
-   totals, the red flags and the gaps as a checklist. Answer gaps in a reply
-   and drag back to `▶ Frame` to re-frame, or **lock the contract by dragging
-   to `▶ Slice`** (or straight to `▶ Ship` when it is obviously one slice).
+2. **Drag to `▶ Frame`.** Within ~5 to 10 min the card is `⏳ Running`; when it
+   lands in `👀 Review`, read the comment: the five frame fields, the
+   contract-check totals, the red flags and the gaps as a checklist. Answer
+   gaps in a reply and drag back to `▶ Frame` to re-frame, or **lock the
+   contract by dragging to `▶ Slice`** (or straight to `▶ Ship` when it is
+   obviously one slice).
 3. **Slice** creates one sub-issue per slice; each is its own card in `Inbox`.
    Drag the first one to `▶ Ship`. Dependent slices wait for its merge.
 4. **Ship** opens the PR. CI, the diff-coverage, mutation and integration
@@ -73,37 +74,26 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 
 ## How it works
 
-- **Two modes, one contract.** _Personal mode_ (default): board, repository
-  and PAT all under the user account; the 5-minute sweep below is the
-  trigger, because GitHub delivers `projects_v2_item` webhooks for
-  organization-owned projects only (verified against the docs' webhook
-  schema, 2026-10). _Organization mode_: the board lives in an organization
-  the user owns and the relay below labels the card within seconds; the
-  sweep becomes the backstop. Switching is `project.owner` /
-  `project.ownerType` in `.github/kanban.json` plus the App install.
 - **`kanban-poll.yml`** (every 5 min, `workflow_dispatch` for an immediate or
   dry run) runs `scripts/kanban/board.cjs poll`: open issue · this repo ·
-  launch column · no `agent:*` label → `agent:<phase>`. In personal mode this
-  is the trigger; expect 5 to 10 minutes between the drag and `⏳ Running`,
-  which is noise on a run that lasts hours.
-- **`supabase/functions/github-kanban-relay`** (organization mode) — a GitHub
-  App subscribed to `projects_v2_item` posts every card change to this
-  Supabase Edge Function. The function verifies the `X-Hub-Signature-256` HMAC, keeps
-  only Status-field edits (and newly created items), resolves the card's issue
-  over GraphQL, applies the same rule as the sweep (open issue · this repo ·
-  launch column · no `agent:*` label) and applies `agent:<phase>` with the
-  PAT, so the drag fires `agent-dispatch.yml` within seconds. The contract is
-  read from `.github/kanban.json` on `dev` through the contents API (cached
-  5 min), so there is one source of truth. Core logic is runtime-agnostic
-  (`relay.ts`, unit-tested under vitest); `index.ts` is the Deno wrapper.
-  GitHub Actions itself has no event for a Projects v2 column move, which is
-  why the relay exists.
+  launch column · no `agent:*` label → `agent:<phase>`. This sweep is the
+  trigger. GitHub Actions has no event for a Projects v2 column move, and
+  `projects_v2_item` webhooks exist for organization-owned projects only
+  (verified against GitHub's webhook schema in `github/docs`, 2026-10), so
+  a board under a personal account has nothing to relay. Five to ten minutes
+  between the drag and `⏳ Running` is noise on a run that lasts hours; it was
+  judged not worth an organization, a GitHub App and an edge function.
+- **`kanban-intake.yml`** (on the `agent-task` / `release-card` label) adds
+  the issue to the board in `Inbox` with the PAT — deterministic intake that
+  does not depend on the board's built-in auto-add filter.
 - **`agent-dispatch.yml`** (on `issues: labeled`, `agent:*`) resolves the phase,
   checks out `dev`, moves the card to `⏳ Running`, composes the prompt
   (`.github/agent-prompts/_preamble.md` + `<phase>.md`), installs the plugin
   from the Softcom marketplace, runs Claude Code, reads `.agent/outcome`
   (`review` | `blocked` | `done`), moves the card, removes the label. One run
-  per card at a time (`concurrency` keyed on the issue number).
+  per card at a time (`concurrency` keyed on the issue number). It runs on a
+  **self-hosted runner** (§ Runner); the poll and intake jobs stay on hosted
+  runners since they take seconds.
 - **Card branch**: `feature/issue-<n>-<slug>`, created by the first phase and
   shared by all phases; the slice folder is
   `_bmad-output/implementation-artifacts/issue-<n>-<slug>/` (`frame.md`,
@@ -118,30 +108,26 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 
 ## Setup (once)
 
-1. **Board** — a Projects v2 board, board layout, column field = `Status`,
-   owner and number in `.github/kanban.json` (personal mode: the user's
-   project, e.g. `users/ch8ri0s/projects/1`). Organization mode only: create
-   the board under an organization you own, set `project.ownerType` to
-   `organization` and `project.owner` to the org; its built-in *auto-add*
-   cannot see a user-owned repo, which is what `kanban-intake.yml` is for
-   (it also works in personal mode and keeps intake deterministic).
-   Browser-driven setup prompts (Claude in Chrome):
-   `agentic-kanban-pipeline-browser-setup.md`.
+1. **Board** — a Projects v2 board under your account, board layout, column
+   field = `Status`, owner and number in `.github/kanban.json`
+   (`users/ch8ri0s/projects/1`). Browser-driven setup prompt (Claude in
+   Chrome): `agentic-kanban-pipeline-browser-setup.md`.
 2. **Secrets** (repository → Settings → Secrets):
    - `CLAUDE_CODE_OAUTH_TOKEN` — already used by the review workflow.
-   - `PROJECT_TOKEN` — personal mode: a **fine-grained** PAT, resource owner
-     = your account, repository access = this repo, repository permissions
-     Contents / Issues / Pull requests read-write, Metadata read, Workflows
-     read-write only if the agent may edit `.github/workflows`, and the
-     account permission **Projects: read-write**. Organization mode: a
-     **classic** PAT with scopes `repo` + `project` (a fine-grained PAT has
-     one resource owner and cannot write both an org board and a user repo).
-     Used for board writes, labels, pushes and `gh pr create` so that CI and
-     the review fire on agent PRs.
+   - `PROJECT_TOKEN` — a **fine-grained** PAT, resource owner = your account,
+     repository access = this repo, repository permissions Contents / Issues /
+     Pull requests read-write, Metadata read, Workflows read-write only if the
+     agent may edit `.github/workflows`, and the account permission
+     **Projects: read-write**. Used for board writes, labels, pushes and
+     `gh pr create` so that CI and the review fire on agent PRs (a label or a
+     PR made with the workflow's own `GITHUB_TOKEN` triggers nothing).
    - `SOFTCOM_PLUGINS_TOKEN` — PAT with Contents read on the Softcom marketplace
      repo (`Softcom-Technologies-Organization/claude-plugins`) if it is private.
      Override the repo with the variable `SOFTCOM_PLUGINS_REPO`.
-   - Variable `AGENT_MODEL` (optional) — pins the model passed to Claude Code.
+   - Variables (optional): `AGENT_MODEL` pins the model passed to Claude Code;
+     `AGENT_RUNNER` overrides the dispatch runner label (default
+     `self-hosted`; `ubuntu-latest` to fall back to hosted minutes);
+     `AGENT_TIMEOUT_MINUTES` overrides the dispatch job cap (default `120`).
 3. **Labels + columns** — from a machine with the PAT in the environment:
    ```bash
    PROJECT_TOKEN=… GITHUB_REPOSITORY=ch8ri0s/PersonalFlow \
@@ -152,54 +138,69 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 4. **Built-in board automations** (project → Workflows): *Item closed →
    ✅ Done*, *Pull request merged → ✅ Done*, *Item added → Inbox*. Intake is
    done by `kanban-intake.yml`; the built-in *Auto-add* may stay off.
-5. **Relay** (organization mode only; skip in personal mode) — deploy the
-   Edge Function and point a GitHub App at it:
-
-   ```bash
-   # from the repo root, Supabase CLI logged in and linked to the project
-   supabase secrets set \
-     GITHUB_TOKEN=<the PROJECT_TOKEN PAT> \
-     GITHUB_WEBHOOK_SECRET=<random 32+ chars> \
-     GITHUB_REPOSITORY=ch8ri0s/PersonalFlow \
-     KANBAN_CONFIG_REF=dev
-   supabase functions deploy github-kanban-relay --no-verify-jwt
-   # → https://<project-ref>.supabase.co/functions/v1/github-kanban-relay
-   ```
-
-   Then GitHub → Settings → Developer settings → GitHub Apps → *New GitHub
-   App* on the board's owner: webhook URL = the function URL, webhook secret
-   = `GITHUB_WEBHOOK_SECRET`, permissions **Projects: read** (organization) and
-   **Metadata: read**, subscribe to **Projects v2 item**, install the App on
-   the organization (and the repo). The *ping* delivery must show `200`.
-   `--no-verify-jwt` is required: GitHub signs with its own secret, not a
-   Supabase JWT; the function enforces the HMAC itself and answers `401`
-   otherwise. A failed delivery returns `500` and can be redelivered from the
-   App's *Recent deliveries*; the sweep covers the rest.
+5. **Runner** — see the next section. Without a registered runner, dispatch
+   runs queue forever (or set `AGENT_RUNNER=ubuntu-latest` to spend hosted
+   minutes).
 6. **Dry run** — Actions → *Kanban Poll* → *Run workflow* with `dry_run` to see
    which cards would launch without labelling them.
+
+## Runner (self-hosted, the cost decision)
+
+A ship phase is hours of Claude Code. GitHub's hosted quota is 2,000 minutes
+a month on Free and 3,000 on Pro for a private repository, so a handful of
+cards would exhaust it. A self-hosted runner costs no minutes, builds this
+repo's native modules and Swift helper where they are meant to build (macOS),
+and keeps the gate chain on hardware you own.
+
+**On a Mac (recommended — an always-on Mac mini is ideal):**
+
+1. Prerequisites on the machine: Xcode Command Line Tools, Node 22
+   (`.nvmrc`), `gh` (`brew install gh`), `git`, `uv` (BMAD skills), and a
+   user account that is not an admin. Sign nothing in: the workflow brings its
+   own tokens.
+2. GitHub → repo → Settings → Actions → Runners → *New self-hosted runner* →
+   macOS / ARM64. Follow the printed commands (`./config.sh --url
+   https://github.com/ch8ri0s/PersonalFlow --token …`), keep the default
+   labels (`self-hosted`, `macOS`, `ARM64`), name it e.g. `mac-mini-agent`.
+3. Install it as a service so it survives reboots:
+   `./svc.sh install && ./svc.sh start`. Settings → Runners must show it
+   *Idle*.
+4. Only ever register it on this **private** repository: a self-hosted runner
+   on a public repo executes code from any fork's PR.
+
+**On a Linux VM** (Infomaniak Public Cloud or Hetzner, 2 vCPU / 8 GB is
+enough): same registration flow with the Linux package; the workflow's
+`npm ci` + `npm run rebuild:node` build the natives for Linux. The macOS-only
+Apple Contacts helper is simply not built there, which the test suite
+tolerates.
+
+**Job cap.** The dispatch job is bounded at 120 min until the first ship
+phases have been observed end to end; raise `AGENT_TIMEOUT_MINUTES` (hosted
+cap: 360) once a full ship run has completed. Start with two or three cards
+through `▶ Frame` only — minutes each — to see where the plugin's headless
+mode leaves `> Gap:` markers before paying for a ship run.
 
 ## Operating notes
 
 - **Re-dispatch** = drag the card out and back into a `▶` column (the label is
   removed at the end of every run, so a new drop is a new launch).
-- **Relay health**: the GitHub App's *Recent deliveries* page is the log
-  (`200` with `{"outcome": …}` per card move). Supabase → Edge Functions →
-  logs show the same outcome line per delivery id. Rotate the PAT in both
-  places (`PROJECT_TOKEN` repository secret and the `GITHUB_TOKEN` function
-  secret) at the same time.
 - **A card in `⏳ Running` that stays there**: the run is at
-  `Actions → Agent Dispatch`; the job is capped at 350 min. If a run dies
-  before the routing step, move the card by hand or run
-  `node scripts/kanban/board.cjs status <n> review`.
+  `Actions → Agent Dispatch`. If a run dies before the routing step, move the
+  card by hand or run `node scripts/kanban/board.cjs status <n> review`. A
+  run that never starts means the self-hosted runner is offline.
 - **Direct labelling** still works: applying `agent:<phase>` by hand (or
   `/claude` mentions on issues via `claude.yml`) bypasses the board.
 - **Beads** (`bd`) is not on the runner. Beads stays the local ledger for
   humans and interactive sessions; the pipeline's ledger is the issue thread
   and `STATE.md`.
-- **Costs**: a ship phase is hours of Claude Code on a hosted runner; the
-  frame/slice/close phases are minutes. The board makes every launch a
-  deliberate act — there is no autonomous mode and none is planned until the
-  plugin's `vetoIf` predicates are calibrated (sfc-day v2).
+- **Costs**: Claude usage goes through `CLAUDE_CODE_OAUTH_TOKEN`, i.e. your
+  existing subscription; runner minutes are yours. The board makes every
+  launch a deliberate act — there is no autonomous mode and none is planned
+  until the plugin's `vetoIf` predicates are calibrated (sfc-day v2).
+- **Instant trigger, if ever needed**: an organization-owned board emits
+  `projects_v2_item` webhooks; a small relay (GitHub App → edge function →
+  `agent:<phase>` label) existed in this repo's history (commit `b22cb807`)
+  and was removed as not worth its moving parts for a solo setup.
 - The plugin 2.0.0 dropped the fourth sector pack; PersonalFLOW runs with the
   universal six no-gos mapped to repo-concrete checks in `_preamble.md`. The
   1.x copies still under `.claude/skills/` (`contract-check`,

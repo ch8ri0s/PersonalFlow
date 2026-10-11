@@ -6,9 +6,7 @@ name: Agent Dispatch
 # Trigger contract: an `agent:<phase>` label on an issue is the single,
 # auditable act that launches that phase. Humans never apply it by hand in
 # the normal flow — kanban-poll.yml applies it within ~5 minutes of a card
-# being dragged into the matching "▶ …" column of the board (personal mode),
-# or the GitHub App webhook relay (supabase/functions/github-kanban-relay)
-# applies it within seconds (organization mode). The label
+# being dragged into the matching "▶ …" column of the board. The label
 # is removed when the run ends, so dragging the card again re-dispatches it.
 #
 # Phases (each composes a softcom-dev-workflow skill, run headless):
@@ -40,9 +38,15 @@ env:
 jobs:
   dispatch:
     if: startsWith(github.event.label.name, 'agent:') && github.event.label.name != 'agent:epic'
-    runs-on: ubuntu-latest
-    # Hosted runners cap a job at 360 minutes. A ship phase is the long pole.
-    timeout-minutes: 350
+    # Self-hosted by default: a ship phase runs for hours and would burn the
+    # 2,000-3,000 hosted minutes a personal plan includes in a handful of
+    # cards. Register a runner on a Mac or a small VM (runbook § Runner); set
+    # the repository variable AGENT_RUNNER to a label or to `ubuntu-latest`
+    # to override.
+    runs-on: ${{ vars.AGENT_RUNNER || 'self-hosted' }}
+    # Bounded at 2 h until the first ship runs have been observed; raise
+    # towards 350 (the hosted cap is 360) once a full ship phase has completed.
+    timeout-minutes: ${{ fromJSON(vars.AGENT_TIMEOUT_MINUTES || '120') }}
     permissions:
       contents: write
       pull-requests: write

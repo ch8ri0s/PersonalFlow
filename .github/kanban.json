@@ -1,5 +1,5 @@
 {
-  "$comment": "Kanban → agent pipeline contract. Read by scripts/kanban/board.cjs (sweep + status writer) and, over the GitHub contents API, by the Supabase Edge Function supabase/functions/github-kanban-relay (event-driven trigger). Documented in docs/05-implementation/agentic-kanban-pipeline.md. Column names must match the project's Status single-select options exactly.",
+  "$comment": "Kanban → agent pipeline contract. Read by scripts/kanban/board.cjs (sweep + status writer); documented in docs/05-implementation/agentic-kanban-pipeline.md. Column names must match the project's Status single-select options exactly.",
   "project": { "owner": "ch8ri0s", "ownerType": "user", "number": 1 },
   "statusField": "Status",
   "labelPrefix": "agent:",

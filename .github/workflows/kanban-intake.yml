@@ -2,11 +2,10 @@ name: Kanban Intake
 
 # Puts a new card on the board (docs/05-implementation/agentic-kanban-pipeline.md).
 #
-# The board is organization-owned (Projects v2 webhooks need that) while this
-# repository is user-owned, so the board's built-in "auto-add" workflow cannot
-# see it. This job does the same thing with the PAT: when an issue gets the
-# `agent-task` or `release-card` label (the issue templates apply them), add it
-# to the project and set its Status to Inbox. It never launches anything.
+# When an issue gets the `agent-task` or `release-card` label (the issue
+# templates apply them), add it to the project and set its Status to Inbox,
+# with the PAT. Deterministic intake that does not depend on the board's
+# built-in auto-add filter. It never launches anything.
 
 on:
   issues:

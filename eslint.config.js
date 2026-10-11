@@ -535,10 +535,6 @@ export default [
       'public/',
       'scripts/',
       'tests/',
-      // Supabase Edge Functions run on Deno (Deno.serve, `.ts` import
-      // specifiers) and are outside every tsconfig project here; their logic
-      // is unit-tested through tests/unit/scripts/kanban-relay.test.ts.
-      'supabase/functions/',
       '**/__tests__/**',
       '**/*.test.*',
       '**/*.js',

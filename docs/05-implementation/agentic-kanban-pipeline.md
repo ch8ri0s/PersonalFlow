@@ -1,7 +1,8 @@
 # Agentic Kanban pipeline — board-driven, softcom-dev-workflow-based
 
 > Status: implemented 2026-10-09 (workflows, board bridge, phase prompts);
-> 2026-10-11 event-driven trigger (Supabase Edge Function relay, hourly sweep as backstop).
+> 2026-10-11 two modes: personal (5-minute sweep is the trigger) and organization
+> (Supabase Edge Function relay, sweep as backstop).
 > Supersedes the v1 `agent:go` single-shot dispatch described in the
 > `agent-task` issue template's earlier revision.
 > Engine: **softcom-dev-workflow 2.0.0** (Softcom Claude plugin — DEFINITION ·
@@ -72,9 +73,22 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 
 ## How it works
 
-- **`supabase/functions/github-kanban-relay`** (the trigger) — a GitHub App
-  subscribed to `projects_v2_item` posts every card change to this Supabase
-  Edge Function. The function verifies the `X-Hub-Signature-256` HMAC, keeps
+- **Two modes, one contract.** _Personal mode_ (default): board, repository
+  and PAT all under the user account; the 5-minute sweep below is the
+  trigger, because GitHub delivers `projects_v2_item` webhooks for
+  organization-owned projects only (verified against the docs' webhook
+  schema, 2026-10). _Organization mode_: the board lives in an organization
+  the user owns and the relay below labels the card within seconds; the
+  sweep becomes the backstop. Switching is `project.owner` /
+  `project.ownerType` in `.github/kanban.json` plus the App install.
+- **`kanban-poll.yml`** (every 5 min, `workflow_dispatch` for an immediate or
+  dry run) runs `scripts/kanban/board.cjs poll`: open issue · this repo ·
+  launch column · no `agent:*` label → `agent:<phase>`. In personal mode this
+  is the trigger; expect 5 to 10 minutes between the drag and `⏳ Running`,
+  which is noise on a run that lasts hours.
+- **`supabase/functions/github-kanban-relay`** (organization mode) — a GitHub
+  App subscribed to `projects_v2_item` posts every card change to this
+  Supabase Edge Function. The function verifies the `X-Hub-Signature-256` HMAC, keeps
   only Status-field edits (and newly created items), resolves the card's issue
   over GraphQL, applies the same rule as the sweep (open issue · this repo ·
   launch column · no `agent:*` label) and applies `agent:<phase>` with the
@@ -84,10 +98,6 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
   (`relay.ts`, unit-tested under vitest); `index.ts` is the Deno wrapper.
   GitHub Actions itself has no event for a Projects v2 column move, which is
   why the relay exists.
-- **`kanban-poll.yml`** (hourly sweep, `workflow_dispatch` for an immediate or
-  dry run) runs `scripts/kanban/board.cjs poll` with the identical rule. It is
-  the backstop for a lost delivery or a relay outage, and the only path if the
-  board stays user-owned (see the setup note below).
 - **`agent-dispatch.yml`** (on `issues: labeled`, `agent:*`) resolves the phase,
   checks out `dev`, moves the card to `⏳ Running`, composes the prompt
   (`.github/agent-prompts/_preamble.md` + `<phase>.md`), installs the plugin
@@ -109,27 +119,25 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 ## Setup (once)
 
 1. **Board** — a Projects v2 board, board layout, column field = `Status`,
-   owner and number in `.github/kanban.json`. **Webhooks for Projects v2 are
-   delivered for organization-owned projects**; a user-owned board gets no
-   `projects_v2_item` deliveries, so the relay stays silent and only the
-   hourly sweep launches cards. For instant drag-to-run, create the board
-   under an organization (e.g. `SwAIss-Impact`, which already holds a fork)
-   and set `project.ownerType` to `organization` and `project.owner` to the
-   org. The board's built-in *auto-add* only sees the org's own repositories,
-   so this user-owned repo is added card by card by `kanban-intake.yml`
-   (on the `agent-task` / `release-card` label, via the PAT). Verify by
-   dragging a card and checking the App's *Recent deliveries*.
+   owner and number in `.github/kanban.json` (personal mode: the user's
+   project, e.g. `users/ch8ri0s/projects/1`). Organization mode only: create
+   the board under an organization you own, set `project.ownerType` to
+   `organization` and `project.owner` to the org; its built-in *auto-add*
+   cannot see a user-owned repo, which is what `kanban-intake.yml` is for
+   (it also works in personal mode and keeps intake deterministic).
    Browser-driven setup prompts (Claude in Chrome):
    `agentic-kanban-pipeline-browser-setup.md`.
 2. **Secrets** (repository → Settings → Secrets):
    - `CLAUDE_CODE_OAUTH_TOKEN` — already used by the review workflow.
-   - `PROJECT_TOKEN` — **classic** PAT of the repo owner with scopes `repo`,
-     `project` (and `workflow` only if the agent may edit
-     `.github/workflows`). Classic, not fine-grained: a fine-grained PAT has
-     one resource owner, and this token must write both the org-owned board
-     and the user-owned repository. Used for board writes, labels, pushes
-     and `gh pr create` so that CI and the review fire on agent PRs. The
-     owner must be a member of the board's organization.
+   - `PROJECT_TOKEN` — personal mode: a **fine-grained** PAT, resource owner
+     = your account, repository access = this repo, repository permissions
+     Contents / Issues / Pull requests read-write, Metadata read, Workflows
+     read-write only if the agent may edit `.github/workflows`, and the
+     account permission **Projects: read-write**. Organization mode: a
+     **classic** PAT with scopes `repo` + `project` (a fine-grained PAT has
+     one resource owner and cannot write both an org board and a user repo).
+     Used for board writes, labels, pushes and `gh pr create` so that CI and
+     the review fire on agent PRs.
    - `SOFTCOM_PLUGINS_TOKEN` — PAT with Contents read on the Softcom marketplace
      repo (`Softcom-Technologies-Organization/claude-plugins`) if it is private.
      Override the repo with the variable `SOFTCOM_PLUGINS_REPO`.
@@ -142,10 +150,10 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
    Creates the labels in `.github/kanban.json` and appends the missing
    `Status` options (existing options are kept verbatim). Re-run any time.
 4. **Built-in board automations** (project → Workflows): *Item closed →
-   ✅ Done*, *Pull request merged → ✅ Done*, *Item added → Inbox*. Leave
-   *Auto-add* off (it cannot see this repo); `kanban-intake.yml` does it.
-5. **Relay** (instant drag-to-run) — deploy the Edge Function and point a
-   GitHub App at it:
+   ✅ Done*, *Pull request merged → ✅ Done*, *Item added → Inbox*. Intake is
+   done by `kanban-intake.yml`; the built-in *Auto-add* may stay off.
+5. **Relay** (organization mode only; skip in personal mode) — deploy the
+   Edge Function and point a GitHub App at it:
 
    ```bash
    # from the repo root, Supabase CLI logged in and linked to the project

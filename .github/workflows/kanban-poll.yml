@@ -1,24 +1,27 @@
 name: Kanban Poll
 
-# Safety-net sweep for the board → pipeline bridge
-# (docs/05-implementation/agentic-kanban-pipeline.md).
+# The board → pipeline bridge (docs/05-implementation/agentic-kanban-pipeline.md).
 #
-# The primary trigger is event-driven: the GitHub App webhook relayed by the
-# Supabase Edge Function `supabase/functions/github-kanban-relay` labels the
-# issue the instant a card is dragged into a "▶ …" column. This hourly sweep
-# only catches what the relay missed (a lost delivery, a relay outage, a card
-# moved while the function was being redeployed) by applying the same rule:
-# open issue in a launch column with no `agent:*` label → `agent:<phase>`.
-# Nothing is launched that a human did not drag. Run it by hand (optionally
-# as a dry run) to see the board's launch candidates.
+# Every 5 minutes (GitHub's minimum schedule; runs can lag a few minutes under
+# load) this job reads the board and, for each open issue that a human dropped
+# into a "▶ …" launch column and that carries no `agent:*` label yet, applies
+# the matching `agent:<phase>` label — the single, auditable trigger of
+# agent-dispatch.yml. Nothing is launched that a human did not drag.
 #
-# The label MUST be written with PROJECT_TOKEN (a fine-grained PAT): a label
-# applied with the workflow's own GITHUB_TOKEN never triggers another workflow,
-# and GITHUB_TOKEN cannot read a user-owned project at all.
+# Personal mode (default — board, repo and PAT all under the user account):
+# this sweep IS the trigger. GitHub delivers `projects_v2_item` webhooks for
+# organization-owned projects only, so a user-owned board has no event to
+# relay. Organization mode: the Supabase relay
+# (supabase/functions/github-kanban-relay) labels the card within seconds and
+# this sweep is the backstop for lost deliveries.
+#
+# The label MUST be written with PROJECT_TOKEN (a PAT): a label applied with
+# the workflow's own GITHUB_TOKEN never triggers another workflow, and
+# GITHUB_TOKEN cannot read a user-owned project at all.
 
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:

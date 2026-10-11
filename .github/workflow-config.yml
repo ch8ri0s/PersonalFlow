@@ -36,7 +36,7 @@ active_workflows:
   # Agentic Kanban pipeline (docs/05-implementation/agentic-kanban-pipeline.md)
   agentic_pipeline:
     - kanban-intake.yml # ✅ ACTIVE - agent-task / release-card label → card in Inbox
-    - kanban-poll.yml # ✅ ACTIVE - hourly safety-net sweep (the Supabase relay is the trigger)
+    - kanban-poll.yml # ✅ ACTIVE - 5-min board sweep: the trigger in personal mode, backstop in org mode
     - agent-dispatch.yml # ✅ ACTIVE - agent:<phase> label → one softcom-dev-workflow phase
 
 disabled_workflows:

@@ -50,7 +50,7 @@ Deno.serve(async (request: Request) => {
       err instanceof Error ? err.message : err
     );
     // 500 makes the failed delivery visible (and redeliverable) in the GitHub
-    // App's "Recent deliveries"; the hourly kanban-poll sweep is the backstop.
+    // App's "Recent deliveries"; the kanban-poll sweep is the backstop.
     return new Response(JSON.stringify({ error: 'relay failure' }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' },

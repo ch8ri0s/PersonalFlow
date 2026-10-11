@@ -1,6 +1,12 @@
 # Story 49.1: GapAnalysisService — Deterministic Per-Contact Gap Signals
 
-Status: ready-for-dev
+Status: review
+
+<!-- Implemented via PR #933: GapAnalysisService(db, entityService, relationshipService),
+     reusing RECENCY_HALF_LIFE_DAYS (shared recencyConstants) for stale_interaction;
+     GapSignal/GapType/GapAnalysisOptions added to IntelligenceService.types; delegated
+     from InsightsService.gapAnalysis + IntelligenceServiceFacade. Tests in
+     tests/unit/services/kg/intelligence/GapAnalysisService.test.ts. -->
 
 ## Story
 

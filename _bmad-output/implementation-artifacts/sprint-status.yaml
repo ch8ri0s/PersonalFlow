@@ -453,7 +453,7 @@ development_status:
 
   # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — Insight layer (post-ARR)
   epic-49: backlog # spec-complete, never started; gap analysis for contacts (post-ARR)
-  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: ready-for-dev
+  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: review # implemented via PR #933 (GapAnalysisService)
   49-2-graph-wide-gap-rollup: ready-for-dev
   49-3-profile-gaps-panel-in-the-contact-profile: ready-for-dev
   49-4-dismiss-snooze-gaps: ready-for-dev

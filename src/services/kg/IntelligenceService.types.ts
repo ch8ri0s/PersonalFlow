@@ -79,6 +79,43 @@ export interface InsightGeneration {
   recommendations?: string[];
 }
 
+/**
+ * Profile Gap Analysis (Epic 49) taxonomy. The string values are a stable
+ * contract: downstream surfaces key off them (Story 49.3 maps each to an i18n
+ * key; the MCP `gap-analysis` tool — Story 32.8 — returns them verbatim).
+ */
+export type GapType =
+  | 'missing_email'
+  | 'missing_phone'
+  | 'missing_company_relation'
+  | 'missing_linkedin'
+  | 'stale_interaction'
+  | 'orphan'
+  | 'incomplete_role';
+
+/**
+ * Honest-absence contract (Epic 49). Names what the graph does NOT know for an
+ * entity. Computed deterministically — no LLM. Never carries an invented value;
+ * only points to where a value should exist.
+ *
+ * snake_case per NFR-GA4 (backend/DB-facing contract; the renderer transforms
+ * to camelCase at the IPC boundary in Story 49.3). `confidence` is `1.0` for
+ * these deterministic signals.
+ */
+export interface GapSignal {
+  entity_id: string;
+  gap_type: GapType;
+  severity: 'low' | 'medium' | 'high';
+  description: string;
+  recommended_action: string;
+  confidence: number;
+}
+
+/** Options for `gapAnalysis`. `staleness_days` overrides the default 90-day window. */
+export interface GapAnalysisOptions {
+  staleness_days?: number;
+}
+
 // Re-export ServiceResult for convenience
 export type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
@@ -133,4 +170,10 @@ export interface IntelligenceService {
     insight: InsightGeneration,
     userId?: string
   ): Promise<ServiceResult<void>>;
+
+  // Gap analysis (Epic 49) — deterministic per-contact missing-data signals
+  gapAnalysis(
+    entityId: string,
+    options?: GapAnalysisOptions
+  ): Promise<ServiceResult<GapSignal[]>>;
 }

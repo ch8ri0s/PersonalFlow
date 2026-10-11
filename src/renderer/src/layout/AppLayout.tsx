@@ -56,6 +56,7 @@ import { logger } from '../utils/logger';
 import {
   isContactDetailPage,
   isCompaniesPage,
+  getContactDetailId,
   getSidebarVariant,
 } from '../utils/routeMetadata';
 
@@ -71,6 +72,9 @@ interface AppLayoutProps {
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
   const { tAccessibility } = useTranslation();
+  // Story 38.5 AC #6: chat panel returns focus to its TopBar trigger
+  // on close.
+  const aiChatTriggerRef = React.useRef<HTMLButtonElement>(null);
 
   // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
   const { themeMode, setThemeMode } = useTheme();
@@ -125,6 +129,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Route-based flags (needed before useEffect)
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
+  // Story 38.5 AC #3 (Epic 38 close-out): derive the contact id from
+  // the route. `uiStore.selectedEntityId` is only set by the drawer
+  // flow and stays null on /contacts/:id, which left the chat panel's
+  // enrichment targeting permanently inert.
+  const contactDetailId = getContactDetailId(location.pathname);
 
   // Sonar: extract nested ternary into a single readable expression
   // for the AI chat panel's currentPage prop.
@@ -161,61 +170,23 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   }, [isContactDetail, enhancementSidebarOpen]);
 
   /**
-   * Handle global contact creation
-   * Uses UnifiedDataService for consistency with Contacts page workflow
+   * Global contact creation callback (topbar / command-palette modal).
+   *
+   * FormVariant's useFormSubmitHandler has ALREADY created the contact
+   * (useStreamlinedWorkflow.createContact) by the time this fires — this is
+   * a post-create notification, mirroring ContactModals.handleCreateSubmit
+   * (pages/contacts). Just close the modal: the kg:change broadcast from the
+   * workflow create invalidates the dataService cache and live views refresh
+   * themselves. Fix: the legacy dataService re-create that used to live here
+   * double-submitted every global create (its raw-shape payload only failed
+   * backend Zod by luck when an empty email row was present).
    */
-
-  const handleContactCreated = async (data: ContactSubmissionData) => {
-    logger.info('Creating contact from topbar', {
-      data,
+  const handleContactCreated = (data: ContactSubmissionData) => {
+    logger.info('Contact created from topbar', {
       hasStreamlinedData: !!data?.streamlinedData,
       hasWorkflowOptions: !!data?.workflowOptions,
     });
-
-    try {
-      // Use UnifiedDataService for consistency (same as Contacts page)
-      const { dataService } = await import('../services/UnifiedDataService');
-
-      logger.debug('Routing through UnifiedDataService', {
-        streamlinedData: data.streamlinedData,
-        workflowOptions: data.workflowOptions,
-        phones: data.streamlinedData?.phones,
-        company: data.streamlinedData?.company,
-        emails: data.streamlinedData?.emails,
-      });
-
-      const result = await dataService.query({
-        entityType: 'contact',
-        operation: 'create',
-        data: data, // Already in streamlinedData format from ContactModal
-      });
-
-      logger.info('Contact creation result', {
-        success: result.success,
-        contactId: result.data?.contactId,
-        error: result.error,
-      });
-
-      if (!result.success) {
-        logger.error('Failed to create contact', { error: result.error });
-        throw new Error(result.error || 'Failed to create contact');
-      }
-
-      // Success - close modal (cache already cleared by UnifiedDataService)
-      setShowGlobalAddModal(false);
-
-      logger.info('Contact created successfully from topbar', {
-        contactId: result.data?.contactId,
-      });
-    } catch (error) {
-      logger.error('Error creating contact from topbar', {
-        error,
-        errorMessage: error instanceof Error ? error.message : 'Unknown error',
-        data,
-      });
-      // Re-throw to let ContactModal handle the error display
-      throw error;
-    }
+    setShowGlobalAddModal(false);
   };
 
   return (
@@ -243,6 +214,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           onToggleSidebar={toggleSidebar}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
+          aiToggleRef={aiChatTriggerRef}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
         />
@@ -305,10 +277,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <AiChatSidebar
               onClose={() => setAiAssistantOpen(false)}
               currentPage={aiChatCurrentPage}
+              triggerRef={aiChatTriggerRef}
               selectedData={
-                isContactDetail && selectedEntityId
-                  ? { entity_id: selectedEntityId }
-                  : undefined
+                contactDetailId ? { entity_id: contactDetailId } : undefined
               }
             />
           )}

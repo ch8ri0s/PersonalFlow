@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   IDataConnector,
   ConnectorMetadata,
@@ -104,6 +104,47 @@ export abstract class BaseDataConnector implements IDataConnector {
       if (!allCredentials.includes(key)) {
         warnings.push(`Unexpected credential: ${key}`);
       }
+    }
+  }
+
+  /**
+   * Helper: wrap an OAuth start-flow call into the connector AuthState
+   * shape. The browser round-trip has not completed at this point, so the
+   * returned state is `authenticated: false` with the auth handoff data in
+   * `metadata`.
+   */
+  protected async authenticateViaOAuthStart(
+    startFlow: () => Promise<
+      ServiceResult<{ auth_url: string; state: string; integration_id: string }>
+    >,
+    fallbackError: string
+  ): Promise<ServiceResult<AuthState>> {
+    try {
+      const result = await startFlow();
+      if (!result.success || !result.data) {
+        return {
+          success: false,
+          error: result.error || fallbackError,
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          authenticated: false, // Not fully authenticated until callback completes
+          metadata: {
+            auth_url: result.data.auth_url,
+            state: result.data.state,
+            integration_id: result.data.integration_id,
+          },
+        },
+      };
+    } catch (error) {
+      this.logError(error as Error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Authentication failed',
+      };
     }
   }
 

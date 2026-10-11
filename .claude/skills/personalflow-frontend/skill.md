@@ -310,4 +310,4 @@ For complex components (multi-step wizards, data grids, advanced forms):
 
 ## Full Reference
 
-→ [frontend/CLAUDE.md](frontend/CLAUDE.md) - Complete frontend documentation
+→ `src/renderer/CLAUDE.md` - Frontend guide (auto-loaded when editing under src/renderer/)

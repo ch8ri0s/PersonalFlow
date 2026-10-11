@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * Outlook IPC handlers — Story 54.1 (connect / status / disconnect).
+ *
+ * Registered through `ctx.ipcFactory` (Zod schema + rate limit per channel).
+ * Payloads are snake_case. There is deliberately no `outlook:completeOAuth`:
+ * the loopback callback finishes the flow in the main process and the plugin
+ * broadcasts `outlook:oauth:completed` instead.
+ */
+import { z } from 'zod';
+import { logger } from '../../../utils/logger';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { PluginContext } from '../../core/types';
+import type {
+  OutlookOAuthService,
+  OutlookOAuthStartData,
+} from '../services/oauth/OutlookOAuthService';
+
+/** The slice of the OAuth service the handlers drive. */
+export type OutlookHandlerOAuth = Pick<
+  OutlookOAuthService,
+  | 'startOAuthFlow'
+  | 'isConfigured'
+  | 'getIntegration'
+  | 'hasStoredCredentials'
+  | 'isAuthenticated'
+  | 'reconcileMissingCredentials'
+  | 'disconnect'
+>;
+
+export interface OutlookHandlerServices {
+  outlookOAuthService: OutlookHandlerOAuth | null;
+}
+
+export interface OutlookStatusData {
+  /**
+   * False when `MICROSOFT_CLIENT_ID` is unset (packaged builds do not inject
+   * it today) — the renderer then shows no Outlook card at all.
+   */
+  configured: boolean;
+  connected: boolean;
+  authenticated: boolean;
+  reason?: string;
+  integration_id?: string;
+  email?: string;
+}
+
+export interface OutlookDisconnectData {
+  disconnected: boolean;
+  reason?: string;
+  integration_id?: string;
+}
+
+const emptyPayloadSchema = z.object({});
+const SERVICE_UNAVAILABLE = 'Outlook service not available';
+
+function notConnected(
+  reason: string,
+  extra: Partial<OutlookStatusData> & { configured: boolean }
+): ServiceResult<OutlookStatusData> {
+  return {
+    success: true,
+    data: { connected: false, authenticated: false, reason, ...extra },
+  };
+}
+
+/**
+ * Status ladder: no service → no integration → entity not `connected` →
+ * keychain blob gone (reconcile, "Reconnect required") → connected. Every
+ * branch carries `configured`.
+ */
+async function getOutlookStatus(
+  service: OutlookHandlerOAuth | null
+): Promise<ServiceResult<OutlookStatusData>> {
+  if (!service) {
+    return notConnected('Service not available', { configured: false });
+  }
+
+  const configured = await service.isConfigured();
+  const integration = await service.getIntegration();
+  if (!integration) {
+    return notConnected('No integration configured', { configured });
+  }
+
+  const status = integration.properties?.status;
+  if (status !== 'connected') {
+    return notConnected(`OAuth ${status ?? 'pending'}`, {
+      configured,
+      integration_id: integration.id,
+    });
+  }
+
+  const email = integration.properties?.user_email as string | undefined;
+  if (!(await service.hasStoredCredentials(integration.id))) {
+    await service.reconcileMissingCredentials(integration.id);
+    return notConnected('Reconnect required', {
+      configured,
+      integration_id: integration.id,
+      email,
+    });
+  }
+
+  return {
+    success: true,
+    data: {
+      configured,
+      connected: true,
+      authenticated: await service.isAuthenticated(integration.id),
+      integration_id: integration.id,
+      email,
+    },
+  };
+}
+
+async function disconnectOutlook(
+  service: OutlookHandlerOAuth | null
+): Promise<ServiceResult<OutlookDisconnectData>> {
+  if (!service) return { success: false, error: SERVICE_UNAVAILABLE };
+
+  const integration = await service.getIntegration();
+  if (!integration) {
+    return {
+      success: true,
+      data: { disconnected: false, reason: 'No integration configured' },
+    };
+  }
+
+  const result = await service.disconnect(integration.id);
+  if (!result.success) {
+    return {
+      success: false,
+      error: result.error || 'Failed to disconnect Outlook',
+    };
+  }
+  return {
+    success: true,
+    data: { disconnected: true, integration_id: integration.id },
+  };
+}
+
+function registerAll(
+  factory: PluginContext['ipcFactory'],
+  services: OutlookHandlerServices,
+  registered: string[]
+): void {
+  factory.register({
+    channel: 'outlook:getStatus',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: () => getOutlookStatus(services.outlookOAuthService),
+  });
+  registered.push('outlook:getStatus');
+
+  factory.register({
+    channel: 'outlook:startOAuth',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
+    // A consent refusal comes back as `{success:false, code, error}` with
+    // `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` — passed through unchanged.
+    handler: async (): Promise<ServiceResult<OutlookOAuthStartData>> => {
+      const service = services.outlookOAuthService;
+      if (!service) return { success: false, error: SERVICE_UNAVAILABLE };
+      return service.startOAuthFlow();
+    },
+  });
+  registered.push('outlook:startOAuth');
+
+  factory.register({
+    channel: 'outlook:disconnect',
+    schema: emptyPayloadSchema,
+    rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
+    handler: () => disconnectOutlook(services.outlookOAuthService),
+  });
+  registered.push('outlook:disconnect');
+}
+
+/**
+ * Register the Outlook channels; returns the registered channel names. If a
+ * registration throws, the channels registered so far are unregistered
+ * before rethrowing, so a partial load never leaves a live channel behind.
+ */
+export function registerOutlookHandlers(
+  factory: PluginContext['ipcFactory'],
+  services: OutlookHandlerServices
+): string[] {
+  const registered: string[] = [];
+  try {
+    registerAll(factory, services, registered);
+  } catch (error) {
+    for (const channel of registered) factory.unregister(channel);
+    throw error;
+  }
+  logger.info('Outlook handlers registered with factory', {
+    count: registered.length,
+  });
+  return registered;
+}

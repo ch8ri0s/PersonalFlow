@@ -10,17 +10,28 @@ vi.mock('../../../../../src/utils/logger', () => ({
 }));
 
 import { DataSourceScanOrchestrator } from '../../../../../src/services/kg/integrations/scanning/DataSourceScanOrchestrator';
-import type { DataSourceScanAdapter, ScanPage } from '../../../../../src/services/kg/integrations/scanning/DataSourceScanAdapter';
+import type {
+  DataSourceScanAdapter,
+  ScanPage,
+} from '../../../../../src/services/kg/integrations/scanning/DataSourceScanAdapter';
 import type { DiscoveredContact } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+import {
+  ConsentGatedError,
+  CONSENT_REQUIRED_CODE,
+} from '../../../../../src/services/kg/privacy/consentInterlock';
 
 /** Create a mock adapter with sensible defaults */
-function createMockAdapter(overrides: Partial<DataSourceScanAdapter<string>> = {}): DataSourceScanAdapter<string> {
+function createMockAdapter(
+  overrides: Partial<DataSourceScanAdapter<string>> = {}
+): DataSourceScanAdapter<string> {
   return {
     source_id: 'test',
     source_context: 'test_scan',
     isReady: vi.fn().mockResolvedValue(true),
     getUserIdentifier: vi.fn().mockResolvedValue('user@test.com'),
-    fetchPage: vi.fn().mockResolvedValue({ items: [], next_page_token: undefined }),
+    fetchPage: vi
+      .fn()
+      .mockResolvedValue({ items: [], next_page_token: undefined }),
     extractContacts: vi.fn().mockReturnValue([]),
     classifyError: vi.fn().mockReturnValue('fatal'),
     refreshAuth: vi.fn().mockResolvedValue(false),
@@ -51,7 +62,11 @@ function createMockSkipCache() {
 
 /** Create a mock DatabaseService */
 function createMockDbService() {
-  const mockStmt = { run: vi.fn(), all: vi.fn().mockReturnValue([]), get: vi.fn() };
+  const mockStmt = {
+    run: vi.fn(),
+    all: vi.fn().mockReturnValue([]),
+    get: vi.fn(),
+  };
   return {
     prepare: vi.fn().mockReturnValue(mockStmt),
     db: { prepare: vi.fn().mockReturnValue(mockStmt) },
@@ -70,7 +85,9 @@ describe('DataSourceScanOrchestrator', () => {
 
   describe('startScan()', () => {
     it('returns error if adapter is not ready', async () => {
-      mockAdapter = createMockAdapter({ isReady: vi.fn().mockResolvedValue(false) });
+      mockAdapter = createMockAdapter({
+        isReady: vi.fn().mockResolvedValue(false),
+      });
       orchestrator = new DataSourceScanOrchestrator(mockAdapter);
 
       const result = await orchestrator.startScan();
@@ -107,10 +124,13 @@ describe('DataSourceScanOrchestrator', () => {
     it('calls getUserIdentifier to get self-email', async () => {
       await orchestrator.startScan();
       // Wait for background scan
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(['completed', 'idle']).toContain(progress.data?.status);
-      }, { timeout: 2000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(['completed', 'idle']).toContain(progress.data?.status);
+        },
+        { timeout: 2000 }
+      );
 
       expect(mockAdapter.getUserIdentifier).toHaveBeenCalled();
     });
@@ -125,12 +145,17 @@ describe('DataSourceScanOrchestrator', () => {
         items: ['msg3', 'msg4'],
       };
 
-      const fetchPage = vi.fn()
+      const fetchPage = vi
+        .fn()
         .mockResolvedValueOnce(page1)
         .mockResolvedValueOnce(page2);
 
-      const extractContacts = vi.fn()
-        .mockReturnValueOnce([makeContact('a@test.com'), makeContact('b@test.com')])
+      const extractContacts = vi
+        .fn()
+        .mockReturnValueOnce([
+          makeContact('a@test.com'),
+          makeContact('b@test.com'),
+        ])
         .mockReturnValueOnce([makeContact('c@test.com')]);
 
       mockAdapter = createMockAdapter({ fetchPage, extractContacts });
@@ -138,10 +163,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
 
       expect(fetchPage).toHaveBeenCalledTimes(2);
       expect(extractContacts).toHaveBeenCalledTimes(2);
@@ -170,10 +198,13 @@ describe('DataSourceScanOrchestrator', () => {
       const result = await orch.cancelScan();
       expect(result.success).toBe(true);
 
-      await vi.waitFor(() => {
-        const progress = orch.getProgress();
-        expect(progress.data?.status).toBe('cancelled');
-      }, { timeout: 2000 });
+      await vi.waitFor(
+        () => {
+          const progress = orch.getProgress();
+          expect(progress.data?.status).toBe('cancelled');
+        },
+        { timeout: 2000 }
+      );
     });
 
     it('returns error if no scan is running', async () => {
@@ -202,10 +233,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 5000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 5000 }
+      );
 
       expect(fetchPage).toHaveBeenCalledTimes(2);
     });
@@ -227,10 +261,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 5000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 5000 }
+      );
 
       expect(mockAdapter.refreshAuth).toHaveBeenCalled();
       expect(fetchPage).toHaveBeenCalledTimes(2);
@@ -245,12 +282,38 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('error');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('error');
+        },
+        { timeout: 3000 }
+      );
 
-      expect(orchestrator.getProgress().data?.error_message).toContain('fatal crash');
+      expect(orchestrator.getProgress().data?.error_message).toContain(
+        'fatal crash'
+      );
+    });
+
+    it('preserves consent refusal codes in progress', async () => {
+      const error = new ConsentGatedError(
+        CONSENT_REQUIRED_CODE,
+        'Consent required'
+      );
+      mockAdapter = createMockAdapter({
+        fetchPage: vi.fn().mockRejectedValue(error),
+        classifyError: vi.fn().mockReturnValue(CONSENT_REQUIRED_CODE),
+      });
+      orchestrator = new DataSourceScanOrchestrator(mockAdapter);
+
+      await orchestrator.startScan();
+
+      await vi.waitFor(() => {
+        expect(orchestrator.getProgress().data?.status).toBe('error');
+      });
+      expect(orchestrator.getProgress().data?.error_code).toBe(
+        CONSENT_REQUIRED_CODE
+      );
     });
 
     it('applies backoff on rate_limited errors', async () => {
@@ -273,10 +336,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 5000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 5000 }
+      );
 
       expect(fetchPage).toHaveBeenCalledTimes(2);
     });
@@ -295,10 +361,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('error');
-      }, { timeout: 5000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('error');
+        },
+        { timeout: 5000 }
+      );
 
       expect(orchestrator.getProgress().data?.error_message).toBeDefined();
     });
@@ -313,10 +382,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('error');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('error');
+        },
+        { timeout: 3000 }
+      );
     });
   });
 
@@ -338,10 +410,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
 
       // Should have at least scanning and completed status
       const statuses = progressUpdates.map((p) => p.status);
@@ -381,10 +456,13 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
 
       const contacts = orchestrator.getDiscoveredContacts();
       expect(contacts.data![0].email).toBe('common@t.com');
@@ -402,14 +480,17 @@ describe('DataSourceScanOrchestrator', () => {
 
       await orchestrator.startScan({ incremental: true });
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(['completed', 'idle']).toContain(progress.data?.status);
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(['completed', 'idle']).toContain(progress.data?.status);
+        },
+        { timeout: 3000 }
+      );
 
       expect(mockAdapter.fetchPage).toHaveBeenCalledWith(
         undefined,
-        '2026-01-15T00:00:00Z',
+        '2026-01-15T00:00:00Z'
       );
     });
   });
@@ -418,7 +499,7 @@ describe('DataSourceScanOrchestrator', () => {
     it('skips contacts already in KG or pending suggestions', async () => {
       const skipCache = createMockSkipCache();
       skipCache.getSkipReason
-        .mockReturnValueOnce(null)       // a@test.com — new
+        .mockReturnValueOnce(null) // a@test.com — new
         .mockReturnValueOnce('kg_contact'); // b@test.com — already in KG
 
       mockAdapter = createMockAdapter({
@@ -426,20 +507,27 @@ describe('DataSourceScanOrchestrator', () => {
           items: ['msg'],
           total_estimate: 1,
         }),
-        extractContacts: vi.fn().mockReturnValue([
-          makeContact('a@test.com'),
-          makeContact('b@test.com'),
-        ]),
+        extractContacts: vi
+          .fn()
+          .mockReturnValue([
+            makeContact('a@test.com'),
+            makeContact('b@test.com'),
+          ]),
       });
 
-      orchestrator = new DataSourceScanOrchestrator(mockAdapter, { skipCache: skipCache as any });
+      orchestrator = new DataSourceScanOrchestrator(mockAdapter, {
+        skipCache: skipCache as any,
+      });
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
 
       const contacts = orchestrator.getDiscoveredContacts();
       expect(contacts.data).toHaveLength(1);
@@ -455,19 +543,24 @@ describe('DataSourceScanOrchestrator', () => {
           items: ['msg'],
           total_estimate: 1,
         }),
-        extractContacts: vi.fn().mockReturnValue([
-          makeContact('me@test.com'),
-          makeContact('other@test.com'),
-        ]),
+        extractContacts: vi
+          .fn()
+          .mockReturnValue([
+            makeContact('me@test.com'),
+            makeContact('other@test.com'),
+          ]),
       });
       orchestrator = new DataSourceScanOrchestrator(mockAdapter);
 
       await orchestrator.startScan();
 
-      await vi.waitFor(() => {
-        const progress = orchestrator.getProgress();
-        expect(progress.data?.status).toBe('completed');
-      }, { timeout: 3000 });
+      await vi.waitFor(
+        () => {
+          const progress = orchestrator.getProgress();
+          expect(progress.data?.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
 
       const contacts = orchestrator.getDiscoveredContacts();
       expect(contacts.data).toHaveLength(1);

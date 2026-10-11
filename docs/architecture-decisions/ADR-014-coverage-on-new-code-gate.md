@@ -92,8 +92,13 @@ bugs/smells/duplication/security. Coverage-on-new-code lives in CI.
   coverage trend graph). Two surfaces: Sonar = smells, CI = coverage.
 - **−/known limitation:** the gate consumes the **unit-suite** lcov. A file
   covered only by integration/e2e tests appears as a non-blocking ⚠️ warning
-  (or fails under `DIFF_COVERAGE_STRICT=1`). Tightening = combined-suite
-  coverage, a later iteration.
+  locally, and **fails in CI** under `DIFF_COVERAGE_STRICT=1` (Phase 3,
+  2026-09-07). An empty measurement set (all changed files absent from lcov)
+  is never reported as 100%. Tightening further = combined-suite coverage.
+
+> **Update (2026-09-07): Phase 3 — STRICT in CI.** Both coverage-gate steps set
+> `DIFF_COVERAGE_STRICT: '1'`. `evaluatePatchCoverage` refuses the
+> `totalExec === 0 → 100%` false green when unmeasured files exist.
 
 ## Validation
 

@@ -95,7 +95,13 @@ export interface GmailUpcomingEvent {
  */
 export interface GmailOperations {
   getStatus: () => Promise<ServiceResult<GmailStatus>>;
-  startOAuth: () => Promise<ServiceResult<{ url?: string }>>;
+  startOAuth: () => Promise<
+    ServiceResult<{
+      auth_url: string;
+      state: string;
+      integration_id: string;
+    }>
+  >;
   completeOAuth: (params: {
     code: string;
     state?: string;
@@ -114,6 +120,7 @@ export interface GmailOperations {
   }) => Promise<ServiceResult<GmailContactSuggestion[]>>;
   rejectSuggestion: (params: {
     suggestionId: string;
+    reason?: string;
   }) => Promise<ServiceResult<void>>;
   getRecentEmails: (params?: {
     limit?: number;

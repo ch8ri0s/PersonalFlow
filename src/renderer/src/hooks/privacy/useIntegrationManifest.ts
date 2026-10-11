@@ -3,9 +3,9 @@
  * useIntegrationManifest - Hook for fetching integration data access manifests
  * Story 6-5: View Integration Data Access Descriptions
  *
- * Fetches manifest data from backend (snake_case) and transforms to camelCase.
+ * Fetches manifest data from the typed IPC client (already camelCase).
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { privacyClient } from '../../ipc/clients';
 
 /** Frontend (camelCase) representation of a data access field */
@@ -27,35 +27,34 @@ export interface IntegrationManifestFrontend {
   learnMoreContentKey: string;
 }
 
-/** Transform snake_case backend manifest to camelCase frontend */
-function transformManifest(data: {
-  integration_type: string;
-  display_name_key: string;
-  summary_key: string;
-  sync_direction: string;
-  sync_direction_key: string;
-  accessed_data: { label_key: string; description_key: string }[];
-  not_accessed_data: { label_key: string; description_key: string }[];
-  data_flow_description_key: string;
-  learn_more_content_key: string;
-}): IntegrationManifestFrontend {
-  return {
-    integrationType: data.integration_type,
-    displayNameKey: data.display_name_key,
-    summaryKey: data.summary_key,
-    syncDirection: data.sync_direction,
-    syncDirectionKey: data.sync_direction_key,
-    accessedData: data.accessed_data.map((f) => ({
-      labelKey: f.label_key,
-      descriptionKey: f.description_key,
-    })),
-    notAccessedData: data.not_accessed_data.map((f) => ({
-      labelKey: f.label_key,
-      descriptionKey: f.description_key,
-    })),
-    dataFlowDescriptionKey: data.data_flow_description_key,
-    learnMoreContentKey: data.learn_more_content_key,
-  };
+function isDataAccessField(value: unknown): value is DataAccessFieldFrontend {
+  if (!value || typeof value !== 'object') return false;
+  const field = value as Record<string, unknown>;
+  return (
+    typeof field.labelKey === 'string' &&
+    typeof field.descriptionKey === 'string'
+  );
+}
+
+/** Runtime guard: disclosure must never authorize from malformed IPC data. */
+function isIntegrationManifest(
+  value: unknown
+): value is IntegrationManifestFrontend {
+  if (!value || typeof value !== 'object') return false;
+  const manifest = value as Record<string, unknown>;
+  return (
+    typeof manifest.integrationType === 'string' &&
+    typeof manifest.displayNameKey === 'string' &&
+    typeof manifest.summaryKey === 'string' &&
+    typeof manifest.syncDirection === 'string' &&
+    typeof manifest.syncDirectionKey === 'string' &&
+    Array.isArray(manifest.accessedData) &&
+    manifest.accessedData.every(isDataAccessField) &&
+    Array.isArray(manifest.notAccessedData) &&
+    manifest.notAccessedData.every(isDataAccessField) &&
+    typeof manifest.dataFlowDescriptionKey === 'string' &&
+    typeof manifest.learnMoreContentKey === 'string'
+  );
 }
 
 export interface UseIntegrationManifestReturn {
@@ -79,29 +78,47 @@ export function useIntegrationManifest(
   const [manifest, setManifest] = useState<IntegrationManifestFrontend | null>(
     null
   );
+  const [loadedIntegrationType, setLoadedIntegrationType] = useState<
+    string | null
+  >(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
 
   const fetchManifest = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
     try {
       const result = await privacyClient.getIntegrationManifest({
         integrationType,
       });
-      if (result?.success && result.data) {
-        setManifest(transformManifest(result.data as any));
+      if (requestId !== requestIdRef.current) return;
+      if (
+        result?.success &&
+        isIntegrationManifest(result.data) &&
+        result.data.integrationType === integrationType
+      ) {
+        setManifest(result.data);
+        setLoadedIntegrationType(integrationType);
       } else {
+        setManifest(null);
+        setLoadedIntegrationType(integrationType);
         setError(result?.error || 'Failed to load integration manifest');
       }
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
+      setManifest(null);
+      setLoadedIntegrationType(integrationType);
       setError(
         err instanceof Error
           ? err.message
           : 'Failed to load integration manifest'
       );
     } finally {
-      setIsLoading(false);
+      if (requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [integrationType]);
 
@@ -109,7 +126,12 @@ export function useIntegrationManifest(
     fetchManifest();
   }, [fetchManifest]);
 
-  return { manifest, isLoading, error };
+  const isCurrent = loadedIntegrationType === integrationType;
+  return {
+    manifest: isCurrent ? manifest : null,
+    isLoading: isLoading || !isCurrent,
+    error: isCurrent ? error : null,
+  };
 }
 
 /**
@@ -125,8 +147,13 @@ export function useIntegrationManifests(): UseIntegrationManifestsReturn {
     setError(null);
     try {
       const result = await privacyClient.getIntegrationManifests();
-      if (result?.success && result.data) {
-        setManifests((result.data as any[]).map(transformManifest));
+      if (result?.success && Array.isArray(result.data)) {
+        const validManifests = result.data.filter(isIntegrationManifest);
+        if (validManifests.length !== result.data.length) {
+          setError('Failed to load integration manifests');
+          return;
+        }
+        setManifests(validManifests);
       } else {
         setError(result?.error || 'Failed to load integration manifests');
       }

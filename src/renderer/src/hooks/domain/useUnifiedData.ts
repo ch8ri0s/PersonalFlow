@@ -42,11 +42,6 @@ interface UseUnifiedDataOptions {
    * Refetch interval in milliseconds
    */
   refetchInterval?: number;
-
-  /**
-   * Block and wait for services (default: false for non-blocking)
-   */
-  blockOnServices?: boolean;
 }
 
 interface PaginationMeta {
@@ -115,34 +110,6 @@ function getCachedDataIfAvailable<T>(
     }
   }
   return null;
-}
-
-/**
- * Helper to wait for services to be ready
- */
-async function waitForServicesReady(
-  servicesReady: boolean,
-  blockOnServices: boolean,
-  checkServicesReady: () => Promise<void>
-): Promise<void> {
-  if (!servicesReady && blockOnServices) {
-    logger.debug('Waiting for services (blocking mode)...');
-
-    await new Promise<void>((resolve) => {
-      const checkInterval = setInterval(async () => {
-        await checkServicesReady();
-        if (servicesReady) {
-          clearInterval(checkInterval);
-          resolve();
-        }
-      }, 500);
-
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        resolve();
-      }, 5000);
-    });
-  }
 }
 
 /**
@@ -335,7 +302,6 @@ export function useUnifiedData<T = any>(
     realtime = true,
     useCache = true,
     refetchInterval,
-    blockOnServices = false, // Default to non-blocking
   } = options;
 
   const [data, setData] = useState<T | null>(null);
@@ -350,7 +316,7 @@ export function useUnifiedData<T = any>(
   const dataRef = useRef<T | null>(null);
   dataRef.current = data;
 
-  const { ready: servicesReady, checkServicesReady } = useServiceReadiness();
+  const { ready: servicesReady } = useServiceReadiness();
   const fetchIdRef = useRef(
     `${query.entityType}-${query.operation}-${Date.now()}`
   );
@@ -383,13 +349,6 @@ export function useUnifiedData<T = any>(
         logger.debug('Using cached data for query:', stableQuery);
         return;
       }
-
-      // Check service readiness but don't block by default
-      await waitForServicesReady(
-        servicesReady,
-        blockOnServices,
-        checkServicesReady
-      );
 
       // Show loading state only when there's no data yet
       if (!dataRef.current) {
@@ -446,8 +405,6 @@ export function useUnifiedData<T = any>(
     skip,
     servicesReady,
     useCache,
-    blockOnServices,
-    checkServicesReady,
     // NOTE: `data` intentionally excluded — adding it causes infinite re-fetch loop.
     // Use dataRef.current instead to check current data without triggering re-renders.
   ]);

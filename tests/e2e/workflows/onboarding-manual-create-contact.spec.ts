@@ -20,7 +20,7 @@
  * Anti-OAuth assertion: the same one as the skip-path test — no requests
  * to OAuth hosts during the entire flow.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test.describe('Onboarding manual create-contact full path @regression @workflows @onboarding @manual @contact', () => {
   test('Welcome → manual → fill form → save → success → main app shell + contact persisted', async ({

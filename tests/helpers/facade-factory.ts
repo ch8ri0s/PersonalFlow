@@ -12,6 +12,7 @@ import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceServiceFacade } from '../../src/services/kg/IntelligenceServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 
 // Import specialized services for EntityServiceFacade
 import {
@@ -49,10 +50,138 @@ import type { TransformersService } from '../../src/services/kg/TransformersServ
 import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
 
 /**
+ * Test fixture for the contact_list_cache table in its MIGRATED shape
+ * (migration 20251008000000-add-contact-list-cache — note: no updated_at
+ * column). EntityCacheService/ContactListService no longer create the table
+ * themselves (they fail loudly if migrations haven't run), so test databases
+ * need this fixture. Triggers and FKs are intentionally omitted — unit tests
+ * exercise the services' own SQL, not the trigger machinery (covered by
+ * tests/integration/ContactListCache.test.ts against the real migration).
+ */
+export function ensureMigratedContactListCacheTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_list_cache (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      first_name TEXT,
+      last_name TEXT,
+      primary_email TEXT,
+      primary_phone TEXT,
+      email_count INTEGER DEFAULT 0,
+      phone_count INTEGER DEFAULT 0,
+      current_company TEXT,
+      current_company_id TEXT,
+      current_position TEXT,
+      linkedin_url TEXT,
+      tags TEXT,
+      tag_count INTEGER DEFAULT 0,
+      last_interaction_date TEXT,
+      last_interaction_type TEXT,
+      note_count INTEGER DEFAULT 0,
+      meeting_count INTEGER DEFAULT 0,
+      confidence REAL DEFAULT 1.0,
+      created_at TEXT,
+      cached_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Tolerate unusable handles (e.g. tests that deliberately pass a CLOSED
+    // database to assert graceful service-level error handling). The service
+    // under test then surfaces its own error, which is what those tests pin.
+  }
+}
+
+/**
+ * Test fixture for the contact_source_records table in its MIGRATED shape
+ * (20260707000000-add-contact-source-records, re-keyed on `source` by
+ * 20260920000000-add-source-to-contact-source-records).
+ *
+ * `EntityMergeService` re-homes a merge loser's source records onto the
+ * representative before soft-deleting it — otherwise Apple write-back still
+ * sees the loser's `apple` row on the `deleted` event and the engine
+ * `DELETE_REMOTE`s the user's live macOS Contacts card. That UPDATE runs on
+ * the same handle as the merge, so every test database that exercises a
+ * merge needs this table or the merge transaction rolls back with
+ * "no such table: contact_source_records".
+ *
+ * The `entity_id` FK to `entities(id)` is intentionally omitted: some test
+ * handles enable `PRAGMA foreign_keys = ON` and seed source records for
+ * entities these fixtures never create. The real constraint is covered
+ * against the migration itself.
+ */
+export function ensureMigratedContactSourceRecordsTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_source_records (
+      id           TEXT PRIMARY KEY,
+      entity_id    TEXT NOT NULL,
+      connector    TEXT NOT NULL,
+      source       TEXT NOT NULL,
+      remote_id    TEXT,
+      payload      TEXT NOT NULL,
+      provenance   TEXT NOT NULL,
+      observed_at  INTEGER NOT NULL,
+      created_at   INTEGER NOT NULL,
+      updated_at   INTEGER NOT NULL,
+      UNIQUE (source, remote_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_entity
+      ON contact_source_records(entity_id);
+    CREATE INDEX IF NOT EXISTS idx_contact_source_records_conn_remote
+      ON contact_source_records(connector, remote_id);
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above: a deliberately-closed handle must surface the
+    // service's own error, not a fixture-setup failure.
+  }
+}
+
+/**
+ * Test fixture for the contact_field_pins table in its MIGRATED shape
+ * (migration 20260710000000-add-contact-field-pins).
+ *
+ * A successful merge pins every field survivorship changed, so a later
+ * re-derivation cannot silently discard the merge's picks. That write shares
+ * the merge's handle, so a test database without this table fails the whole
+ * merge with "no such table: contact_field_pins".
+ *
+ * The `entity_id` FK to `entities(id)` is omitted for the same reason as
+ * contact_source_records above.
+ */
+export function ensureMigratedContactFieldPinsTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_field_pins (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      value      TEXT,
+      pinned_at  INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field)
+    )
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
-export function createDatabaseWrapper(db: Database): any {
+export function createDatabaseWrapper(db: Database.Database): any {
+  ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -99,7 +228,12 @@ export function createDatabaseWrapper(db: Database): any {
  * @param db - The better-sqlite3 Database instance
  * @returns A DatabaseService-compatible wrapper with nested transaction support
  */
-export function createTransactionEnabledDatabaseWrapper(db: Database): any {
+export function createTransactionEnabledDatabaseWrapper(
+  db: Database.Database
+): any {
+  ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 
@@ -174,7 +308,9 @@ export function createTransactionEnabledDatabaseWrapper(db: Database): any {
 /**
  * Create EntityServiceFacade with all specialized services
  */
-export function createEntityServiceFacade(db: Database): EntityServiceFacade {
+export function createEntityServiceFacade(
+  db: Database.Database
+): EntityServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
   const transactionManager = new TransactionManager(dbWrapper);
 
@@ -222,7 +358,8 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
     entityQuery,
     entityCache,
     contactList,
-    entityValidation
+    entityValidation,
+    { entityRepository: new EntityRepository(dbWrapper) }
   );
 }
 
@@ -230,7 +367,7 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
  * Create RelationshipServiceFacade with all specialized services
  */
 export function createRelationshipServiceFacade(
-  db: Database
+  db: Database.Database
 ): RelationshipServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
@@ -247,7 +384,7 @@ export function createRelationshipServiceFacade(
  * tests.
  */
 export function createSearchServiceFacade(
-  db: Database,
+  db: Database.Database,
   transformersService?: TransformersService,
   vectorRepository?: IVectorRepository
 ): SearchServiceFacade {
@@ -266,7 +403,7 @@ export function createSearchServiceFacade(
  * Create IntelligenceServiceFacade with all specialized services
  */
 export function createIntelligenceServiceFacade(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade,
@@ -276,6 +413,13 @@ export function createIntelligenceServiceFacade(
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
+  // EmbeddingService persists embeddings through the canonical repository
+  // layer (no direct-SQL fallback), so the facade now requires a real
+  // EntityRepository wired to the same test database. Construct it from the
+  // shared dbWrapper so entity reads/writes and embedding persistence hit the
+  // same underlying better-sqlite3 handle.
+  const entityRepository = new EntityRepository(dbWrapper);
+
   // Create facade (it will create specialized services internally)
   return new IntelligenceServiceFacade(
     dbWrapper,
@@ -284,7 +428,10 @@ export function createIntelligenceServiceFacade(
     searchService,
     aiProvider,
     htmlParserService,
-    validatorService
+    validatorService,
+    /* suggestionService */ undefined,
+    /* auditLogService */ undefined,
+    entityRepository
   );
 }
 
@@ -292,7 +439,7 @@ export function createIntelligenceServiceFacade(
  * Create ContactWorkflowService with all required dependencies
  */
 export function createContactWorkflowService(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade
@@ -328,7 +475,7 @@ export function createContactWorkflowService(
  * Create all facades for comprehensive integration testing
  */
 export function createAllFacades(
-  db: Database,
+  db: Database.Database,
   aiProvider?: AIProviderManager,
   htmlParserService?: HTMLParserService,
   validatorService?: StructuredOutputValidator

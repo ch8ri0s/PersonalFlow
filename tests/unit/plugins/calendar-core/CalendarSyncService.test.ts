@@ -4,7 +4,8 @@
  *
  * The service orchestrates:
  *   load cursor -> connector.pullEvents -> eventToMeeting / linkAttendees
- *   -> upsert Meeting entities -> create participated_in relations
+ *   -> upsert Meeting entities -> create participated_in relations in the
+ *      canonical Contact -> Meeting direction (#589)
  *   -> persist cursor + sync metadata
  *
  * Real-world dependencies (EntityService, RelationshipService, SearchService,
@@ -437,20 +438,21 @@ describe('CalendarSyncService', () => {
         calendarExternalId: 'cal-primary',
       });
 
-      // Expect two participated_in relations: Meeting -> Contact (alice, bob)
+      // Expect two participated_in relations in the canonical
+      // Contact -> Meeting direction (#589): contact = from, meeting = to.
       const participated = relSvc.relations.filter(
         (r) => r.relation_type === 'participated_in'
       );
       expect(participated).toHaveLength(2);
       const contactIds = participated
-        .map((r) => r.to_entity_id)
+        .map((r) => r.from_entity_id)
         .sort((a, b) => a.localeCompare(b));
       expect(contactIds).toEqual(['contact-alice', 'contact-bob']);
-      // Relations should originate from the newly created Meeting.
+      // Relations should point at the newly created Meeting.
       const meetings = entitySvc.entities.filter((e) => e.type === 'Meeting');
       expect(meetings).toHaveLength(1);
       for (const r of participated) {
-        expect(r.from_entity_id).toBe(meetings[0].id);
+        expect(r.to_entity_id).toBe(meetings[0].id);
       }
       expect(result.attendeesLinked).toBe(2);
     });
@@ -476,6 +478,60 @@ describe('CalendarSyncService', () => {
       expect(data.properties.unmatchedAttendees).toEqual([
         { email: 'stranger@example.com', name: 'Stranger' },
       ]);
+    });
+
+    it('clears stale unmatched/ambiguous lists once attendees get matched', async () => {
+      // Seed an existing Meeting whose earlier sync left stale attendee lists.
+      entitySvc = makeEntityService([
+        {
+          id: 'meeting-1',
+          type: 'Meeting',
+          name: 'Design review',
+          properties: {
+            externalId: 'evt-1',
+            calendarAccountId: 'acct-1',
+            calendarExternalId: 'cal-primary',
+            provider: 'google',
+            startAt: '2026-05-01T10:00:00Z',
+            endAt: '2026-05-01T11:00:00Z',
+            isAllDay: false,
+            unmatchedAttendees: [{ email: 'alice@example.com' }],
+            ambiguousAttendees: { 'bob@example.com': ['c1', 'c2'] },
+          },
+        },
+      ]);
+      // This pass: alice now matches a single contact, bob left the event.
+      relSvc.relations.push({
+        id: 'r1',
+        from_entity_id: 'contact-alice',
+        to_entity_id: 'email-alice',
+        relation_type: 'has_email',
+        properties: {},
+        is_current: 1,
+        confidence: 1,
+        created_at: '',
+        updated_at: '',
+        deleted_at: null,
+      });
+      searchSvc = makeSearchService({ 'alice@example.com': ['email-alice'] });
+
+      const connector = makeConnector({
+        events: [makeEvent({ attendees: [{ email: 'alice@example.com' }] })],
+        nextCursor: { kind: 'google-sync-token', token: 't' },
+        isFullResync: false,
+      });
+
+      await makeService(connector).syncCalendar({
+        accountId: 'acct-1',
+        calendarExternalId: 'cal-primary',
+      });
+
+      // Both keys must be written EVERY pass (empty when resolved) — the
+      // entity update merge retains absent keys, so omitting them would leave
+      // the stale lists behind forever.
+      const [, updates] = entitySvc.updateEntity.mock.calls[0];
+      expect(updates.properties.unmatchedAttendees).toEqual([]);
+      expect(updates.properties.ambiguousAttendees).toEqual({});
     });
 
     it('does not create duplicate participated_in relations on re-sync', async () => {
@@ -511,8 +567,8 @@ describe('CalendarSyncService', () => {
         },
         {
           id: 'participated-1',
-          from_entity_id: 'meeting-1',
-          to_entity_id: 'contact-alice',
+          from_entity_id: 'contact-alice',
+          to_entity_id: 'meeting-1',
           relation_type: 'participated_in',
           properties: {},
           is_current: 1,
@@ -641,6 +697,29 @@ describe('CalendarSyncService', () => {
       });
 
       expect(result.isFullResync).toBe(true);
+    });
+
+    it('resets the stored cursor when the connector reports a full resync (410)', async () => {
+      store = makeStore({ kind: 'google-sync-token', token: 'stale-token' });
+      // A 410-Gone pull: the connector returns the empty cursor + the
+      // full-resync flag — the ONE case where overwriting the cursor is right.
+      const connector = makeConnector({
+        events: [],
+        nextCursor: { kind: 'google-sync-token', token: '' },
+        isFullResync: true,
+      });
+
+      await makeService(connector).syncCalendar({
+        accountId: 'acct-1',
+        calendarExternalId: 'cal-primary',
+      });
+
+      expect(store.saved).toHaveLength(1);
+      expect(store.saved[0].cursor).toEqual({
+        kind: 'google-sync-token',
+        token: '',
+      });
+      expect(store.failures).toHaveLength(0);
     });
   });
 });

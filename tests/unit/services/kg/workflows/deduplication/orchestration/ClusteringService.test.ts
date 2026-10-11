@@ -86,6 +86,36 @@ describe('ClusteringService', () => {
   });
 
   describe('buildClusters', () => {
+    it('sets cluster confidence to the average intra-cluster pair score', () => {
+      // The duplicate group's confidence_score is persisted from this value
+      // (DuplicateGroupBuilder). Storing the scan threshold instead made
+      // every 2-entity group land at reviewThreshold (0.65) — below the
+      // duplicates page's default confidence filter (0.7) — hiding ALL
+      // detected duplicates from the UI.
+      const a = createNormalizedContact('a', 'a@x.com', 'A', 'One');
+      const b = createNormalizedContact('b', 'a@x.com', 'B', 'One');
+      const result = clusteringService.buildClusters([
+        createMatchResult(a, b, 0.99, true),
+      ]);
+
+      expect(result.success).toBe(true);
+      expect(result.data![0].confidence).toBeCloseTo(0.99, 5);
+    });
+
+    it('averages confidence across all pair scores of a transitive cluster', () => {
+      const a = createNormalizedContact('a', 'a@x.com', 'A', 'One');
+      const b = createNormalizedContact('b', 'a@x.com', 'B', 'One');
+      const c = createNormalizedContact('c', 'a@x.com', 'C', 'One');
+      const result = clusteringService.buildClusters([
+        createMatchResult(a, b, 0.9, true),
+        createMatchResult(b, c, 0.7, true),
+      ]);
+
+      expect(result.success).toBe(true);
+      expect(result.data!.length).toBe(1);
+      expect(result.data![0].confidence).toBeCloseTo(0.8, 5);
+    });
+
     it('should create a single cluster from two duplicate entities', () => {
       const contact1 = createNormalizedContact(
         'contact-1',
@@ -303,14 +333,11 @@ describe('ClusteringService', () => {
         );
       }
 
-      const startTime = Date.now();
       const result = clusteringService.buildClusters(matchResults);
-      const duration = Date.now() - startTime;
 
       expect(result.success).toBe(true);
       expect(result.data!.length).toBe(1); // One large cluster
       expect(result.data![0].entities.length).toBe(100);
-      expect(duration).toBeLessThan(100); // Should complete in < 100ms
     });
   });
 

@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useToast } from '../../hooks/app/useToast';
 import { logger } from '../../utils/logger';
 import { contactClient } from '../../ipc/clients';
-import type { EmploymentData } from './EmploymentHistoryCard';
+import type { EmploymentData } from './employmentTypes';
 
 interface UseEmploymentEditFormProps {
   employment: EmploymentData;

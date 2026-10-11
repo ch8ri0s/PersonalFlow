@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 /**
  * Opik Observability Service for Knowledge Graph
  * LLM observability and tracing integrated with KG architecture
+ *
+ * Internals are split across the ./opik subdirectory:
+ *   - OpikService.types.ts : shared trace/span/payload type definitions
+ *   - OpikTraceSender.ts    : HTTP transport + retry/backoff machinery
+ * This module owns the public API surface, consent lifecycle and in-memory
+ * trace/span bookkeeping, delegating network transmission to OpikTraceSender.
  */
 
 import { logger } from '../../../utils/logger';
@@ -10,84 +15,40 @@ import type { EntityType, EntityService } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { SecureConfigService } from '../SecureConfigService';
+import { OpikTraceSender } from './opik/OpikTraceSender';
+import type { OpikSpan, OpikTrace } from './opik/OpikService.types';
 
-interface OpikTrace {
-  id: string;
-  name: string;
-  input: any;
-  output?: any;
-  metadata?: Record<string, any>;
-  startTime: Date;
-  endTime?: Date;
-  error?: string;
-  tags?: string[];
-}
+// Re-export public-facing types so existing importers stay untouched.
+export type {
+  LLMCallConfig,
+  OpikApiError,
+  OpikApiTracePayload,
+  OpikSpan,
+  OpikTrace,
+} from './opik/OpikService.types';
 
-interface OpikSpan {
-  id: string;
-  traceId: string;
-  name: string;
-  startTime: Date;
-  endTime?: Date;
-  metadata?: Record<string, any>;
-}
+import type { LLMCallConfig } from './opik/OpikService.types';
 
 /**
- * Opik API trace payload format
- * Based on Opik REST API specification
+ * Explicit opt-in setting for Opik trace transmission.
+ * Seeded to `false` by AppSettingsService.defaultPrivacySettings.
  */
-interface OpikApiTracePayload {
-  id: string;
-  project_name?: string;
-  name: string;
-  start_time: string; // ISO timestamp
-  end_time?: string; // ISO timestamp
-  input: any;
-  output?: any;
-  metadata?: Record<string, any>;
-  tags?: string[];
-  error_info?: string;
-}
-
-/**
- * Opik API error response
- */
-interface OpikApiError {
-  error: string;
-  message?: string;
-  status?: number;
-}
-
-/**
- * Configuration for tracking LLM calls
- */
-export interface LLMCallConfig {
-  operation: string;
-  provider: string;
-  model: string;
-  input: any;
-  output: any;
-  metadata?: Record<string, any>;
-}
+const OPIK_OPT_IN_SETTING = 'privacy.opikEnabled';
 
 export class OpikService {
   private enabled: boolean = false;
-  private traces: Map<string, OpikTrace> = new Map();
-  private spans: Map<string, OpikSpan> = new Map();
+  private readonly traces: Map<string, OpikTrace> = new Map();
+  private readonly spans: Map<string, OpikSpan> = new Map();
   private apiKey: string | null = null;
   private endpoint: string;
-  private projectName: string = 'PersonalFlow_CRM';
-  private entityService: EntityService;
-  private settingsService: SettingsService;
-  private secureConfigService: SecureConfigService;
+  private readonly projectName: string = 'PersonalFlow_CRM';
+  private readonly entityService: EntityService;
+  private readonly settingsService: SettingsService;
+  private readonly secureConfigService: SecureConfigService;
   private consentChecked: boolean = false;
   private loggingStartedAt: Date | null = null;
   private initialized: boolean = false;
-
-  // Retry configuration for API calls
-  private readonly MAX_RETRIES = 3;
-  private readonly INITIAL_RETRY_DELAY_MS = 1000;
-  private readonly MAX_RETRY_DELAY_MS = 10000;
+  private readonly traceSender: OpikTraceSender;
 
   constructor(
     entityService: EntityService,
@@ -106,6 +67,12 @@ export class OpikService {
     // through the sibling entityService's protected field.
     this.secureConfigService = new SecureConfigService(db);
     this.endpoint = 'http://localhost:5173'; // Default endpoint
+    // Sender reads credentials lazily so initialize() can populate them later.
+    this.traceSender = new OpikTraceSender(() => ({
+      apiKey: this.apiKey,
+      endpoint: this.endpoint,
+      projectName: this.projectName,
+    }));
     // DO NOT call initialize() here - must be called explicitly
   }
 
@@ -121,14 +88,21 @@ export class OpikService {
     this.endpoint =
       (await this.secureConfigService.getOAuthCredential('opik', 'endpoint')) ||
       'http://localhost:5173';
-    this.enabled = !!this.apiKey;
+
+    // An API key is necessary but NOT sufficient. Opik traces carry LLM inputs
+    // and outputs (i.e. contact data), so transmission requires an explicit
+    // user opt-in via the `privacy.opikEnabled` setting, which is seeded false.
+    // Story 6-10: nothing leaves the app until the user turns it on.
+    const optedIn = await this.isOptedIn();
+    this.enabled = !!this.apiKey && optedIn;
 
     if (this.enabled) {
-      // Check for consent if services are available
-      if (this.entityService && this.settingsService) {
-        await this.checkOrCreateConsent();
-      }
-      logger.info('Opik observability initialized');
+      await this.recordConsent();
+      logger.info('Opik observability initialized (user opted in)');
+    } else if (this.apiKey && !optedIn) {
+      logger.info(
+        'Opik observability disabled (privacy.opikEnabled is off — no traces sent)'
+      );
     } else {
       logger.info('Opik observability disabled (no API key)');
     }
@@ -137,9 +111,30 @@ export class OpikService {
   }
 
   /**
-   * Check for existing consent or create new one
+   * Read the explicit opt-in setting. Fails closed: any missing service,
+   * missing setting, or read error means "not opted in".
    */
-  private async checkOrCreateConsent(): Promise<void> {
+  private async isOptedIn(): Promise<boolean> {
+    if (!this.settingsService) return false;
+
+    try {
+      const result = await this.settingsService.getSetting(OPIK_OPT_IN_SETTING);
+      return result.success && result.data === true;
+    } catch (error) {
+      logger.warn('Failed to read Opik opt-in setting; assuming disabled', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Record the consent entity that documents an opt-in that already happened.
+   *
+   * Only ever called once `privacy.opikEnabled` is true — this writes down the
+   * user's decision, it does not manufacture one.
+   */
+  private async recordConsent(): Promise<void> {
     if (!this.entityService || this.consentChecked) return;
 
     try {
@@ -149,7 +144,7 @@ export class OpikService {
       }
       this.consentChecked = true;
     } catch (error) {
-      logger.error('Failed to check/create Opik consent:', {
+      logger.error('Failed to record Opik consent:', {
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -186,7 +181,8 @@ export class OpikService {
       granted_at: new Date(),
       revocable: true,
       integration_name: 'Opik',
-      auto_granted: true,
+      auto_granted: false,
+      granted_via: OPIK_OPT_IN_SETTING,
       notice: 'Opik observability enabled for development and debugging',
     });
     logger.info('Created Opik observability consent entity');
@@ -293,7 +289,7 @@ export class OpikService {
     // In production, send to Opik server
     if (this.apiKey && this.endpoint) {
       try {
-        await this.sendToOpik(trace);
+        await this.traceSender.sendToOpik(trace);
       } catch (error) {
         logger.error('Failed to send trace to Opik', error as Error);
       }
@@ -387,272 +383,6 @@ export class OpikService {
     await this.endTrace(traceId, { result_count: resultCount });
   }
 
-  /**
-   * Send trace to Opik server via REST API
-   * Implements retry logic with exponential backoff for transient failures
-   */
-  private async sendToOpik(trace: OpikTrace): Promise<void> {
-    if (!this.apiKey || !this.endpoint) {
-      logger.warn('Cannot send trace to Opik: missing API key or endpoint');
-      return;
-    }
-
-    const payload = this.transformTraceToApiPayload(trace);
-    let lastError: Error | null = null;
-
-    for (let attempt = 0; attempt < this.MAX_RETRIES; attempt++) {
-      const result = await this.attemptTraceSend(trace, payload, attempt);
-      if (result.success) {
-        return;
-      }
-      if (result.shouldThrow) {
-        throw result.error;
-      }
-      lastError = result.error || null;
-    }
-
-    this.throwAfterRetriesExhausted(trace.id, lastError);
-  }
-
-  /**
-   * Attempt a single trace transmission
-   */
-  private async attemptTraceSend(
-    trace: OpikTrace,
-    payload: OpikApiTracePayload,
-    attempt: number
-  ): Promise<{ success: boolean; shouldThrow?: boolean; error?: Error }> {
-    const url = `${this.endpoint}/v1/traces`;
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (response.ok) {
-        this.logSuccessfulTrace(trace, attempt);
-        return { success: true };
-      }
-
-      return this.processHttpError(response, attempt);
-    } catch (error) {
-      return this.processNetworkError(error as Error, attempt);
-    }
-  }
-
-  /**
-   * Process HTTP error and determine action
-   */
-  private async processHttpError(
-    response: Response,
-    attempt: number
-  ): Promise<{ success: boolean; shouldThrow?: boolean; error?: Error }> {
-    const action = await this.handleHttpError(response, attempt);
-    if (action.type === 'throw') {
-      return { success: false, shouldThrow: true, error: action.error };
-    }
-    await this.sleep(action.delay);
-    return { success: false, error: action.error };
-  }
-
-  /**
-   * Process network error and determine action
-   */
-  private async processNetworkError(
-    error: Error,
-    attempt: number
-  ): Promise<{ success: boolean; shouldThrow?: boolean; error?: Error }> {
-    const result = await this.handleNetworkError(error, attempt);
-    if (result.shouldThrow) {
-      return { success: false, shouldThrow: true, error };
-    }
-    return { success: false, error: result.error };
-  }
-
-  /**
-   * Handle network errors during trace transmission
-   */
-  private async handleNetworkError(
-    error: Error,
-    attempt: number
-  ): Promise<{ shouldThrow: boolean; shouldContinue: boolean; error: Error }> {
-    if (this.isNonRetryableError(error)) {
-      return { shouldThrow: true, shouldContinue: false, error };
-    }
-
-    if (attempt < this.MAX_RETRIES - 1) {
-      const delay = this.calculateBackoffDelay(attempt);
-      logger.warn('Failed to send trace to Opik, retrying...', {
-        attempt: attempt + 1,
-        error: error.message,
-        retryAfterMs: delay,
-      });
-      await this.sleep(delay);
-      return { shouldThrow: false, shouldContinue: true, error };
-    }
-
-    return { shouldThrow: false, shouldContinue: false, error };
-  }
-
-  /**
-   * Throw error after all retries exhausted
-   */
-  private throwAfterRetriesExhausted(
-    traceId: string,
-    lastError: Error | null
-  ): never {
-    logger.error('Failed to send trace to Opik after all retries', {
-      traceId,
-      attempts: this.MAX_RETRIES,
-      lastError: lastError?.message,
-    });
-    throw lastError || new Error('Unknown error sending trace to Opik');
-  }
-
-  /**
-   * Log successful trace transmission
-   */
-  private logSuccessfulTrace(trace: OpikTrace, attempt: number): void {
-    logger.debug('Successfully sent trace to Opik', {
-      traceId: trace.id,
-      duration: trace.endTime
-        ? trace.endTime.getTime() - trace.startTime.getTime()
-        : 0,
-      attempt: attempt + 1,
-    });
-  }
-
-  /**
-   * Handle HTTP error responses and determine retry action
-   */
-  private async handleHttpError(
-    response: Response,
-    attempt: number
-  ): Promise<
-    | { type: 'throw'; error: Error }
-    | { type: 'retry'; delay: number; error?: Error }
-  > {
-    // Authentication errors - don't retry
-    if (response.status === 401 || response.status === 403) {
-      const errorData = await this.parseErrorResponse(response);
-      return {
-        type: 'throw',
-        error: new Error(
-          `Opik authentication failed: ${errorData.message || 'Unauthorized'}`
-        ),
-      };
-    }
-
-    // Rate limit - use retry-after header if available
-    if (response.status === 429) {
-      const retryAfter = response.headers.get('retry-after');
-      const delay = retryAfter
-        ? parseInt(retryAfter, 10) * 1000
-        : this.calculateBackoffDelay(attempt);
-      logger.warn('Opik rate limit exceeded, retrying...', {
-        attempt: attempt + 1,
-        retryAfterMs: delay,
-      });
-      return { type: 'retry', delay };
-    }
-
-    // Server error - retry with backoff
-    if (response.status >= 500 && attempt < this.MAX_RETRIES - 1) {
-      const errorData = await this.parseErrorResponse(response);
-      const error = new Error(
-        `Opik server error: ${errorData.message || response.statusText}`
-      );
-      const delay = this.calculateBackoffDelay(attempt);
-      logger.warn('Opik server error, retrying...', {
-        attempt: attempt + 1,
-        error: error.message,
-        retryAfterMs: delay,
-      });
-      return { type: 'retry', delay, error };
-    }
-
-    // Client error (4xx) or final server error - don't retry
-    const errorData = await this.parseErrorResponse(response);
-    return {
-      type: 'throw',
-      error: new Error(
-        `Opik API error (${response.status}): ${errorData.message || response.statusText}`
-      ),
-    };
-  }
-
-  /**
-   * Check if an error is non-retryable
-   */
-  private isNonRetryableError(error: Error): boolean {
-    return (
-      error instanceof TypeError || error.message.includes('authentication')
-    );
-  }
-
-  /**
-   * Transform internal OpikTrace to Opik API payload format
-   */
-  private transformTraceToApiPayload(trace: OpikTrace): OpikApiTracePayload {
-    return {
-      id: trace.id,
-      project_name: this.projectName,
-      name: trace.name,
-      start_time: trace.startTime.toISOString(),
-      end_time: trace.endTime?.toISOString(),
-      input: trace.input,
-      output: trace.output,
-      metadata: trace.metadata,
-      tags: trace.tags,
-      error_info: trace.error,
-    };
-  }
-
-  /**
-   * Parse error response from Opik API
-   */
-  private async parseErrorResponse(response: Response): Promise<OpikApiError> {
-    try {
-      const data = await response.json();
-      return {
-        error: data.error || 'Unknown error',
-        message: data.message || data.error || response.statusText,
-        status: response.status,
-      };
-    } catch {
-      return {
-        error: 'Failed to parse error response',
-        message: response.statusText,
-        status: response.status,
-      };
-    }
-  }
-
-  /**
-   * Calculate exponential backoff delay with jitter
-   */
-  private calculateBackoffDelay(attempt: number): number {
-    const exponentialDelay = Math.min(
-      this.INITIAL_RETRY_DELAY_MS * Math.pow(2, attempt),
-      this.MAX_RETRY_DELAY_MS
-    );
-    // Add jitter (±25%) to avoid thundering herd
-    const jitter = exponentialDelay * 0.25 * (Math.random() * 2 - 1);
-    return Math.floor(exponentialDelay + jitter);
-  }
-
-  /**
-   * Sleep for specified milliseconds
-   */
-  private sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   // Get metrics summary
   getMetrics(): Record<string, any> {
     return {
@@ -675,7 +405,8 @@ export class OpikService {
    * Check if Opik consent is granted
    */
   private async hasOpikConsent(): Promise<boolean> {
-    if (!this.entityService) return this.enabled;
+    // Fail closed: with no way to verify consent, assume there is none.
+    if (!this.entityService) return false;
 
     try {
       const consents = await this.entityService.queryEntities({

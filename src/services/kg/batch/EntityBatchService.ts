@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { DatabaseService as BaseDatabaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { boolToSqlite } from '../../../utils/sqliteBooleans';
@@ -13,6 +13,7 @@ import type {
 } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 import { EntityEventEmitter } from '../events/EntityEventEmitter';
+import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
 
 export interface BatchCreateResult {
   total: number;
@@ -38,8 +39,16 @@ export interface BatchDeleteResult {
 }
 
 export class EntityBatchService extends BaseDatabaseService {
-  private validationService: ValidationService;
+  private readonly validationService: ValidationService;
   private readonly entityEventEmitter: EntityEventEmitter;
+  /**
+   * Cheap, absence-tolerant handle used only to keep vec_entities.is_current
+   * in step with entities.is_current after deleteSingleEntity's soft-delete
+   * (contract §B3b index hygiene). See EntityLifecycleService for the same
+   * pattern — EntityEmbeddingRepository wraps nothing but `db`, so a private
+   * instance here is the least invasive DI path.
+   */
+  private readonly embeddingRepo: EntityEmbeddingRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -48,6 +57,7 @@ export class EntityBatchService extends BaseDatabaseService {
     super('EntityBatchService', db as any);
     this.validationService = new ValidationService();
     this.entityEventEmitter = entityEventEmitter;
+    this.embeddingRepo = new EntityEmbeddingRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -67,13 +77,16 @@ export class EntityBatchService extends BaseDatabaseService {
           entities: [],
         };
 
-        // Validate ALL entities BEFORE transaction
+        // Validate ALL entities BEFORE transaction; entities that fail
+        // validation must be skipped by the insert loop below, not persisted.
+        const failedIndices = new Set<number>();
         for (let i = 0; i < entities.length; i++) {
           const validationResult = await this.validationService.validateEntity(
             entities[i].type,
             entities[i].data
           );
           if (!validationResult.success) {
+            failedIndices.add(i);
             result.failed++;
             result.errors.push({
               index: i,
@@ -90,6 +103,9 @@ export class EntityBatchService extends BaseDatabaseService {
         const idb = this.db as IDatabaseAccess;
         idb.withTransaction(() => {
           for (let i = 0; i < entities.length; i++) {
+            if (failedIndices.has(i)) {
+              continue; // already counted as failed during validation
+            }
             try {
               const entityData = entities[i];
               const entity = this.createSingleEntity(entityData);
@@ -295,7 +311,7 @@ export class EntityBatchService extends BaseDatabaseService {
       type: existing.type,
       name: updatedName,
       properties: updatedProperties,
-      confidence: existing.confidence ?? existing.confidence,
+      confidence: confidence ?? existing.confidence,
       source: existing.source,
       is_current: 1,
       created_at: existing.created_at,
@@ -352,16 +368,40 @@ export class EntityBatchService extends BaseDatabaseService {
   }
 
   private deleteSingleEntity(id: string): boolean {
+    // Mirror EntityLifecycleService.delete: write the full tombstone and
+    // cascade to relations. Setting only is_current used to leave the entity
+    // visible to reads filtering on deleted_at (e.g. EntityReadService.getById)
+    // and its relations dangling as active.
+    const now = new Date().toISOString();
+
     const result = this.executeStatement(
       `
       UPDATE entities
-      SET is_current = 0, valid_to = CURRENT_TIMESTAMP
-      WHERE id = ? AND is_current = 1
+      SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL
     `,
-      [id]
+      [now, now, now, id]
     );
 
-    return result.changes > 0;
+    if (result.changes === 0) {
+      return false;
+    }
+
+    this.executeStatement(
+      `
+      UPDATE relations
+      SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+      WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL
+    `,
+      [now, now, now, id, id]
+    );
+
+    // Index hygiene (contract §B3b): keep vec_entities.is_current in step
+    // with the entity. No-op if the entity was never embedded/synced, or if
+    // vec_entities/sqlite-vec is unavailable.
+    this.embeddingRepo.syncVecCurrentFlag(id);
+
+    return true;
   }
 
   async batchGet(ids: string[]): Promise<ServiceResult<Entity[]>> {
@@ -390,7 +430,7 @@ export class EntityBatchService extends BaseDatabaseService {
           embedding: row.embedding,
           confidence: row.confidence,
           source: row.source,
-          valid_from: row.valid_from,
+          // valid_from column dropped by migration 20260712000000 (Story 56.1).
           valid_to: row.valid_to,
           is_current: row.is_current,
           created_at: row.created_at,

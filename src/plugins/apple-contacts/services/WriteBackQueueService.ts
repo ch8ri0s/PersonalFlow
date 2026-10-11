@@ -8,7 +8,7 @@
  * @module WriteBackQueueService
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type {
   WriteBackQueueRepository,
@@ -16,6 +16,8 @@ import type {
   WriteBackEntry,
 } from '../repositories/WriteBackQueueRepository';
 import type { AppleSyncStateRepository } from '../repositories/AppleSyncStateRepository';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { isAppleSourceRecordTombstoned } from '../sync/AppleLocalStore';
 
 /**
  * Write-Back Queue Service
@@ -24,8 +26,16 @@ import type { AppleSyncStateRepository } from '../repositories/AppleSyncStateRep
  */
 export class WriteBackQueueService {
   constructor(
-    private writeBackRepo: WriteBackQueueRepository,
-    private syncStateRepo: AppleSyncStateRepository
+    private readonly writeBackRepo: WriteBackQueueRepository,
+    private readonly syncStateRepo: AppleSyncStateRepository,
+    /**
+     * Story 53.6 (AC3): resolves the live per-container Apple ident for a
+     * contact synced only through the engine (no `apple_sync_state` row).
+     * Optional so existing 2-arg construction sites keep compiling —
+     * `enqueue()` falls back to the legacy `apple_sync_state` lookup alone
+     * when omitted.
+     */
+    private readonly sourceRecordRepo?: ContactSourceRecordRepository
   ) {}
 
   /**
@@ -37,9 +47,13 @@ export class WriteBackQueueService {
     oldValue: string | null,
     newValue: string | null
   ): Promise<string> {
-    // Look up the apple_identifier from sync state
-    const syncState = await this.syncStateRepo.findByContactId(contactId);
-    if (!syncState) {
+    // Story 53.6 (AC3): after cutover, resolve the Apple ident from the
+    // engine's live 52.1 source record first — a contact synced only
+    // through the engine never gets an `apple_sync_state` row. Falls back
+    // to the legacy sync-state lookup for contacts the engine hasn't
+    // resynced yet.
+    const appleIdentifier = await this.resolveAppleIdentifier(contactId);
+    if (!appleIdentifier) {
       throw new Error(
         `No sync state found for contact ${contactId}. Contact must be synced from Apple Contacts first.`
       );
@@ -50,7 +64,7 @@ export class WriteBackQueueService {
     await this.writeBackRepo.enqueue({
       id: entryId,
       contact_id: contactId,
-      apple_identifier: syncState.apple_identifier,
+      apple_identifier: appleIdentifier,
       field_name: fieldName,
       old_value: oldValue,
       new_value: newValue,
@@ -68,6 +82,33 @@ export class WriteBackQueueService {
     });
 
     return entryId;
+  }
+
+  /** Resolve the Apple ident for a contact: engine source record first
+   * (Story 53.6 AC3), legacy `apple_sync_state` as fallback. `undefined`
+   * when neither exists — the contact has never been synced from Apple. */
+  private async resolveAppleIdentifier(
+    contactId: string
+  ): Promise<string | undefined> {
+    const sourceRecord = this.sourceRecordRepo
+      ?.getByEntity(contactId)
+      .find(
+        (r) => r.connector === 'apple' && !isAppleSourceRecordTombstoned(r)
+      );
+    if (sourceRecord?.remoteId) return sourceRecord.remoteId;
+
+    const syncState = await this.syncStateRepo.findByContactId(contactId);
+    return syncState?.apple_identifier;
+  }
+
+  /**
+   * Whether this contact has ever been synced from Apple Contacts (engine
+   * source record or legacy sync state) -- used by the write-back trigger to
+   * skip contacts write-back doesn't apply to, without duplicating
+   * {@link resolveAppleIdentifier}'s lookup logic.
+   */
+  async hasAppleSyncRecord(contactId: string): Promise<boolean> {
+    return (await this.resolveAppleIdentifier(contactId)) !== undefined;
   }
 
   /**

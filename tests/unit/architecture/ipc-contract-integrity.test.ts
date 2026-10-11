@@ -22,6 +22,10 @@ import {
   isChannelAllowedBySecurity,
 } from '../../../src/electron/handlers/channelRegistry';
 import { defaultIPCSecurityConfig } from '../../../src/electron/handlers/securityConfig';
+import {
+  IPC_CHANNEL_PREFIXES,
+  IPC_EVENT_CHANNELS,
+} from '../../../src/shared/ipcChannelAllowlist';
 
 // ---------------------------------------------------------------------------
 // Static extraction helpers
@@ -71,21 +75,6 @@ function extractPreloadChannelsFromSource(preloadPath: string): string[] {
   return [...new Set(channels)].sort((a, b) => a.localeCompare(b));
 }
 
-function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
-  const content = readFileSync(preloadPath, 'utf-8');
-  const blockMatch = content.match(
-    /ALLOWED_CHANNEL_PREFIXES\s*=\s*\[([\s\S]*?)\]\s*as\s*const/
-  );
-  if (!blockMatch) return [];
-  const prefixes: string[] = [];
-  const stringRegex = /'([^']+)'/g;
-  let match: RegExpExecArray | null;
-  while ((match = stringRegex.exec(blockMatch[1])) !== null) {
-    prefixes.push(match[1]);
-  }
-  return prefixes.sort((a, b) => a.localeCompare(b));
-}
-
 /**
  * Extract channels registered directly via ipcMain.handle() in a file.
  * Matches: ipcMain.handle('channel-name', ...)
@@ -110,10 +99,6 @@ const HANDLER_DIR = join(ROOT, 'src/electron/handlers/migrated');
 const PLUGIN_HANDLER_DIR = join(ROOT, 'src/plugins');
 const MAIN_INDEX_PATH = join(ROOT, 'src/main/index.ts');
 const PRELOAD_PATH = join(ROOT, 'src/main/preload.ts');
-const PRELOAD_CHANNELS_HELPER_PATH = join(
-  ROOT,
-  'src/main/preload/helpers/channels.ts'
-);
 
 // Merge factory-registered channels + plugin channels + main-process channels
 const factoryChannels = extractHandlerChannels(HANDLER_DIR);
@@ -223,7 +208,9 @@ describe('IPC Contract Integrity', () => {
         'intelligence:',
         'sync:',
         'migration:',
-        'relationship:',
+        // 'relationship:' removed (Story 55.2): the prefix now has a live
+        // handler (relationship:getEngagementSuggestions), so it must satisfy
+        // the "no dead preload prefixes" check rather than be exempted.
         'data:',
         'note:',
         'reminder:',
@@ -245,16 +232,13 @@ describe('IPC Contract Integrity', () => {
     });
   });
 
-  describe('registry mirrors preload source', () => {
-    it('channel registry prefixes match preload.ts ALLOWED_CHANNEL_PREFIXES', () => {
-      const sourcePrefixes = extractPreloadPrefixesFromSource(
-        PRELOAD_CHANNELS_HELPER_PATH
-      );
-      const registryPrefixes = [...PRELOAD_PREFIXES].sort((a, b) =>
-        a.localeCompare(b)
-      );
+  describe('registry mirrors shared allowlist', () => {
+    it('channel registry prefixes are the shared IPC_CHANNEL_PREFIXES list', () => {
+      expect(PRELOAD_PREFIXES).toBe(IPC_CHANNEL_PREFIXES);
+    });
 
-      expect(registryPrefixes).toEqual(sourcePrefixes);
+    it('channel registry events are the shared IPC_EVENT_CHANNELS list', () => {
+      expect(PRELOAD_EVENT_CHANNELS).toBe(IPC_EVENT_CHANNELS);
     });
   });
 

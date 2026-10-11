@@ -51,8 +51,16 @@ vi.mock(
   })
 );
 
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert bulk mutation handlers emit the correct kg:change payload —
+// the signal the renderer's cache invalidator relies on to refresh live views.
+vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
+
 import { sanitizeTagList } from '../../../../src/services/kg/utils/tagUtils';
 import { logger } from '../../../../src/utils/logger';
+import { broadcastKgChange } from '../../../../src/electron/handlers/utils/kgChangeBroadcast';
 
 describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
   let factory: IPCHandlerFactory;
@@ -88,6 +96,7 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
         updateEntity: vi.fn(),
         deleteEntity: vi.fn(),
         createEntity: vi.fn(),
+        restoreEntity: vi.fn(),
       } as any,
       kgRelationshipService: {
         queryRelations: vi.fn(),
@@ -625,6 +634,298 @@ describe('contactBulkOperationsHandlers - dual-write tag scenarios', () => {
 
       // Only 'client' should remain
       expect(appliedTags).toEqual(['client']);
+    });
+  });
+
+  // ─── Bulk tag update: kg:change broadcast (live list refresh) ───────────────
+
+  describe('contact:bulkUpdateTags kg:change broadcast', () => {
+    it('should broadcast one updated event per successfully updated contact — and only for selected ids', async () => {
+      const handler = registeredHandlers.get('contact:bulkUpdateTags');
+
+      const contacts = [makeContact('c1', []), makeContact('c2', [])];
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockImplementation((id: string) => {
+          const contact = contacts.find((c) => c.id === id);
+          return Promise.resolve({ success: true, data: contact });
+        });
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: {},
+      });
+
+      const result = await handler.handler({
+        contact_ids: ['c1', 'c2'],
+        tags: ['live'],
+        operation: 'add',
+      });
+
+      expect(result.success).toBe(true);
+      // Exactly one event per selected contact — payload shape mirrors the
+      // bulkDelete broadcast the renderer's cache invalidator consumes.
+      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'c1',
+      });
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'c2',
+      });
+    });
+
+    it('should broadcast after a remove operation too (graph/list stay in sync live)', async () => {
+      const handler = registeredHandlers.get('contact:bulkUpdateTags');
+      const contact = makeContact('c1', ['stale']);
+
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: {},
+      });
+
+      await handler.handler({
+        contact_ids: ['c1'],
+        tags: ['stale'],
+        operation: 'remove',
+      });
+
+      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'c1',
+      });
+    });
+
+    it('should not broadcast for contacts whose tag update failed', async () => {
+      const handler = registeredHandlers.get('contact:bulkUpdateTags');
+
+      // c1 succeeds, c2 not found, c3 succeeds
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: makeContact('c1', []) })
+        .mockResolvedValueOnce({ success: true, data: null })
+        .mockResolvedValueOnce({ success: true, data: makeContact('c3', []) });
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: {},
+      });
+
+      const result = await handler.handler({
+        contact_ids: ['c1', 'c2', 'c3'],
+        tags: ['x'],
+        operation: 'add',
+      });
+
+      expect(result.data.successful).toBe(2);
+      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
+      expect(broadcastKgChange).not.toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'c2' })
+      );
+    });
+
+    it('should not broadcast when the entity service is unavailable or no contacts were selected', async () => {
+      registerContactBulkOperationsHandlers(factory, {} as Services);
+      const noServiceHandler = registeredHandlers.get('contact:bulkUpdateTags');
+      const noServiceResult = await noServiceHandler.handler({
+        contact_ids: ['c1'],
+        tags: ['x'],
+        operation: 'add',
+      });
+      expect(noServiceResult.success).toBe(false);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+
+      registerContactBulkOperationsHandlers(factory, mockServices as Services);
+      const handler = registeredHandlers.get('contact:bulkUpdateTags');
+      const emptyResult = await handler.handler({
+        contact_ids: [],
+        tags: ['x'],
+        operation: 'add',
+      });
+      expect(emptyResult.success).toBe(true);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Bulk delete: snapshots + kg:change broadcast ───────────────────────────
+
+  describe('contact:bulkDelete', () => {
+    it('should capture snake_case (id, deleted_at) snapshots and broadcast kg:change per deleted contact', async () => {
+      const handler = registeredHandlers.get('contact:bulkDelete');
+
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockImplementation((id: string) =>
+          Promise.resolve({
+            success: true,
+            data: { deletedAt: `2026-08-08T10:00:00.00${id.slice(-1)}Z` },
+          })
+        );
+
+      const result = await handler.handler({
+        contact_ids: ['c1', 'c2'],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.successful).toBe(2);
+      // Snapshots use backend snake_case so the raw IPC round-trip into
+      // contact:bulkRestore (schema: deleted_at) is shape-consistent.
+      expect(result.data.snapshots).toEqual(
+        expect.arrayContaining([
+          { id: 'c1', deleted_at: '2026-08-08T10:00:00.001Z' },
+          { id: 'c2', deleted_at: '2026-08-08T10:00:00.002Z' },
+        ])
+      );
+
+      // Live list views refresh via kg:change — one event per deleted row.
+      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'deleted',
+        entityId: 'c1',
+      });
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'deleted',
+        entityId: 'c2',
+      });
+    });
+
+    it('should not broadcast kg:change for contacts whose delete failed', async () => {
+      const handler = registeredHandlers.get('contact:bulkDelete');
+
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockImplementation((id: string) =>
+          id === 'c2'
+            ? Promise.resolve({ success: false, error: 'Not found' })
+            : Promise.resolve({
+                success: true,
+                data: { deletedAt: '2026-08-08T10:00:00.000Z' },
+              })
+        );
+
+      const result = await handler.handler({
+        contact_ids: ['c1', 'c2', 'c3'],
+      });
+
+      expect(result.data.successful).toBe(2);
+      expect(result.data.failed).toBe(1);
+      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
+      expect(broadcastKgChange).not.toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'c2' })
+      );
+    });
+
+    it('should not broadcast when the entity service is unavailable', async () => {
+      registerContactBulkOperationsHandlers(factory, {} as Services);
+      const handler = registeredHandlers.get('contact:bulkDelete');
+
+      const result = await handler.handler({ contact_ids: ['c1'] });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── Bulk restore: (id, deleted_at) matching + kg:change broadcast ──────────
+
+  describe('contact:bulkRestore', () => {
+    it('should restore each snapshot by (id, deleted_at) and broadcast kg:change per restored contact', async () => {
+      const handler = registeredHandlers.get('contact:bulkRestore');
+
+      mockServices.kgEntityService!.restoreEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { restored: true } });
+
+      const result = await handler.handler({
+        snapshots: [
+          { id: 'c1', deleted_at: '2026-08-08T10:00:00.001Z' },
+          { id: 'c2', deleted_at: '2026-08-08T10:00:00.002Z' },
+        ],
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data.successful).toBe(2);
+      expect(result.data.failed).toBe(0);
+
+      // restoreEntity must be matched on the exact recorded deletion
+      // timestamp, not just the id.
+      expect(mockServices.kgEntityService!.restoreEntity).toHaveBeenCalledWith(
+        'c1',
+        '2026-08-08T10:00:00.001Z'
+      );
+      expect(mockServices.kgEntityService!.restoreEntity).toHaveBeenCalledWith(
+        'c2',
+        '2026-08-08T10:00:00.002Z'
+      );
+
+      expect(broadcastKgChange).toHaveBeenCalledTimes(2);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'created',
+        entityId: 'c1',
+      });
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'created',
+        entityId: 'c2',
+      });
+    });
+
+    it('should isolate per-snapshot failures and only broadcast for restored contacts', async () => {
+      const handler = registeredHandlers.get('contact:bulkRestore');
+
+      mockServices.kgEntityService!.restoreEntity = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true })
+        .mockResolvedValueOnce({ success: false, error: 'No matching delete' })
+        .mockRejectedValueOnce(new Error('Connection lost'));
+
+      const result = await handler.handler({
+        snapshots: [
+          { id: 'c1', deleted_at: '2026-08-08T10:00:00.001Z' },
+          { id: 'c2', deleted_at: '2026-08-08T10:00:00.002Z' },
+          { id: 'c3', deleted_at: '2026-08-08T10:00:00.003Z' },
+        ],
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.data.successful).toBe(1);
+      expect(result.data.failed).toBe(2);
+      expect(result.data.results).toEqual([
+        { id: 'c1', success: true, error: undefined },
+        { id: 'c2', success: false, error: 'No matching delete' },
+        { id: 'c3', success: false, error: 'Connection lost' },
+      ]);
+
+      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'contact',
+        operation: 'created',
+        entityId: 'c1',
+      });
+    });
+
+    it('should return error when entity service is not available', async () => {
+      registerContactBulkOperationsHandlers(factory, {} as Services);
+      const handler = registeredHandlers.get('contact:bulkRestore');
+
+      const result = await handler.handler({
+        snapshots: [{ id: 'c1', deleted_at: '2026-08-08T10:00:00.001Z' }],
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Entity service not available');
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
   });
 

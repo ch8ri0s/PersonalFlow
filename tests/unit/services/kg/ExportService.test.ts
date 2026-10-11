@@ -436,6 +436,131 @@ describe('ExportService', () => {
       expect(dataLine).toContain('Engineer');
     });
 
+    it('reads the canonical works_at title key (with legacy fallbacks) and properties-based currency', async () => {
+      const company2 = createMockCompany('co2', 'Old Corp');
+      mockEntityService.batchGet.mockImplementation(async (ids: string[]) => {
+        const entities: Record<string, any> = {
+          c1: contact1,
+          co1: company1,
+          co2: company2,
+        };
+        return {
+          success: true,
+          data: ids.map((id: string) => entities[id]).filter(Boolean),
+        };
+      });
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: {
+          c1: [
+            {
+              id: 'r-past',
+              from_entity_id: 'c1',
+              to_entity_id: 'co2',
+              relation_type: 'works_at',
+              // Row flag TRUE (not soft-deleted) but employment currency
+              // FALSE in properties: must NOT export as current company.
+              is_current: true,
+              properties: { title: 'Old Role', is_current: false },
+            },
+            {
+              id: 'r-current',
+              from_entity_id: 'c1',
+              to_entity_id: 'co1',
+              relation_type: 'works_at',
+              is_current: true,
+              // Canonical writer shape: title + properties.is_current, plus a
+              // stale legacy key that must LOSE to the canonical `title`.
+              properties: {
+                title: 'Chief Rocketeer',
+                job_title: 'Stale Legacy Title',
+                is_current: true,
+              },
+            },
+          ],
+        },
+      });
+
+      await exportService.exportToCsv(
+        ['c1'],
+        ['company', 'job_title'],
+        '/tmp/export.csv'
+      );
+
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      const dataLine = content.split('\n')[1];
+      expect(dataLine).toContain('Acme Corp');
+      expect(dataLine).toContain('Chief Rocketeer');
+      expect(dataLine).not.toContain('Old Corp');
+      expect(dataLine).not.toContain('Stale Legacy Title');
+    });
+
+    it('falls back to legacy position key and empty canonical title falls through', async () => {
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: {
+          c1: [
+            {
+              id: 'r3',
+              from_entity_id: 'c1',
+              to_entity_id: 'co1',
+              relation_type: 'works_at',
+              is_current: true,
+              // Canonical writer stores '' when no title given; legacy row
+              // carries `position` — the empty string must fall through.
+              properties: { title: '', position: 'CTO', is_current: true },
+            },
+          ],
+        },
+      });
+
+      await exportService.exportToCsv(['c1'], ['job_title'], '/tmp/export.csv');
+
+      const content = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      expect(content.split('\n')[1]).toContain('CTO');
+    });
+
+    it('exports past-only employment as empty company (vCard emits no ORG line)', async () => {
+      mockRelationshipService.getBatchRelationships.mockResolvedValue({
+        success: true,
+        data: {
+          c1: [
+            {
+              id: 'r-past',
+              from_entity_id: 'c1',
+              to_entity_id: 'co1',
+              relation_type: 'works_at',
+              is_current: true,
+              properties: {
+                title: 'Former Analyst',
+                is_current: false,
+                end_date: '2022-06-30',
+              },
+            },
+          ],
+        },
+      });
+
+      await exportService.exportToCsv(
+        ['c1'],
+        ['first_name', 'company', 'job_title'],
+        '/tmp/export.csv'
+      );
+      const csvContent = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      const dataLine = csvContent.replace(/^\uFEFF/, '').split('\r\n')[1];
+      expect(dataLine).toBe('John,,');
+
+      vi.mocked(fs.promises.writeFile).mockClear();
+      await exportService.exportToVCard(['c1'], '/tmp/export.vcf');
+      const vcfContent = vi.mocked(fs.promises.writeFile).mock
+        .calls[0][1] as string;
+      expect(vcfContent).not.toContain('ORG:');
+      expect(vcfContent).not.toContain('TITLE:');
+    });
+
     it('should escape CSV values with commas', async () => {
       const commaContact = {
         ...contact1,

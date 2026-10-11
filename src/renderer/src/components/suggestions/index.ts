@@ -10,3 +10,11 @@ export {
   SuggestionsInbox,
   type SuggestionsInboxProps,
 } from './SuggestionsInbox';
+export {
+  SyncConflictCard,
+  type SyncConflictCardProps,
+} from './SyncConflictCard';
+export {
+  SyncConflictsSection,
+  type SyncConflictsSectionProps,
+} from './SyncConflictsSection';

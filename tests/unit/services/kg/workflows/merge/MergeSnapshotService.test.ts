@@ -8,16 +8,22 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as fc from 'fast-check';
 import {
   MergeSnapshotService,
+  buildRevertPropertyPatch,
   type SnapshotRelation,
 } from '../../../../../../src/services/kg/workflows/merge/MergeSnapshotService';
+import { EntityValidationService } from '../../../../../../src/services/kg/validation/EntityValidationService';
+import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import type { Entity } from '../../../../../../src/types/kg';
 import type { ContactSnapshotRepository } from '../../../../../../src/repositories/ContactSnapshotRepository';
 
 // Typed mock shapes matching the interfaces in MergeSnapshotService
 type MockEntityService = {
   createEntity: ReturnType<typeof vi.fn>;
+  getEntity: ReturnType<typeof vi.fn>;
+  updateEntity: ReturnType<typeof vi.fn>;
 };
 
 type MockRelationshipService = {
@@ -56,6 +62,8 @@ describe('MergeSnapshotService - TDD', () => {
   beforeEach(() => {
     mockEntityService = {
       createEntity: vi.fn(),
+      getEntity: vi.fn(),
+      updateEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
     };
 
     mockRelationshipService = {
@@ -264,6 +272,164 @@ describe('MergeSnapshotService - TDD', () => {
       const snapshot = mockSnapshotRepo.create.mock.calls[0][0];
       expect(snapshot.snapshot_relationships.has_email).toHaveLength(2);
       expect(snapshot.snapshot_relationships.works_at).toHaveLength(1);
+    });
+  });
+
+  describe('buildRevertPropertyPatch', () => {
+    it('nulls merge-filled fields the snapshot never had', () => {
+      const patch = buildRevertPropertyPatch(
+        {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company: 'Acme',
+          linkedin_url: 'https://linkedin.com/in/ada',
+        },
+        { first_name: 'Ada', last_name: 'Lovelace' }
+      );
+
+      expect(patch).toEqual({
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+        company: null,
+        linkedin_url: null,
+      });
+    });
+
+    it('keeps an explicit snapshot value, including null clears', () => {
+      const patch = buildRevertPropertyPatch(
+        { first_name: 'Ada', company: 'Acme' },
+        { first_name: 'Ada', company: null }
+      );
+
+      expect(patch).toEqual({ first_name: 'Ada', company: null });
+    });
+
+    it('nulls nested keys merge filled onto a shared object', () => {
+      const patch = buildRevertPropertyPatch(
+        {
+          dedupe_keys: {
+            email_keys: ['ada-hash'],
+            linkedin_url_key: 'ada-li-hash',
+          },
+        },
+        { dedupe_keys: { email_keys: ['ada-hash'] } }
+      );
+
+      expect(patch).toEqual({
+        dedupe_keys: {
+          email_keys: ['ada-hash'],
+          linkedin_url_key: null,
+        },
+      });
+    });
+
+    it('applying the nested patch through mergeEntityData drops merge-filled keys', () => {
+      const validation = new EntityValidationService({} as IDatabaseAccess);
+      const current = {
+        dedupe_keys: {
+          email_keys: ['ada-hash'],
+          linkedin_url_key: 'ada-li-hash',
+        },
+      };
+      const snapshot = { dedupe_keys: { email_keys: ['ada-hash'] } };
+      const merged = validation.mergeEntityData(
+        current,
+        buildRevertPropertyPatch(current, snapshot)
+      );
+      expect(merged.dedupe_keys).toEqual({ email_keys: ['ada-hash'] });
+    });
+
+    it('property: applying the patch through mergeEntityData drops extras and restores snapshot scalars', () => {
+      const validation = new EntityValidationService({} as IDatabaseAccess);
+      const scalar = fc.oneof(
+        fc.string(),
+        fc.integer(),
+        fc.boolean(),
+        fc.constant(null)
+      );
+      const key = fc
+        .stringMatching(/^[A-Za-z_][A-Za-z0-9_]{0,15}$/)
+        .filter((name) => name !== '__proto__' && name !== 'constructor');
+
+      fc.assert(
+        fc.property(
+          fc.dictionary(key, scalar),
+          fc.dictionary(key, scalar),
+          (current, snapshot) => {
+            const merged = validation.mergeEntityData(
+              current,
+              buildRevertPropertyPatch(current, snapshot)
+            );
+            for (const extra of Object.keys(current)) {
+              if (!Object.hasOwn(snapshot, extra)) {
+                expect(merged[extra]).toBeUndefined();
+              }
+            }
+            for (const [field, value] of Object.entries(snapshot)) {
+              if (value === null) {
+                expect(merged[field]).toBeUndefined();
+              } else {
+                expect(merged[field]).toEqual(value);
+              }
+            }
+          }
+        )
+      );
+    });
+  });
+
+  describe('revertTargetPropertiesFromSnapshot', () => {
+    const snapshot = {
+      id: 'snap-primary',
+      entity_id: 'primary-1',
+      snapshot_data: { first_name: 'Ada', last_name: 'Lovelace' },
+    };
+
+    it('nulls merge-filled company and linkedin_url so undo cannot leave them fused', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('primary-1', 'Ada Lovelace', {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          company: 'Acme',
+          linkedin_url: 'https://linkedin.com/in/ada',
+        }),
+      });
+
+      await service.revertTargetPropertiesFromSnapshot(
+        'primary-1',
+        [snapshot as never],
+        'user-1'
+      );
+
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith({
+        id: 'primary-1',
+        data: {
+          properties: {
+            first_name: 'Ada',
+            last_name: 'Lovelace',
+            company: null,
+            linkedin_url: null,
+          },
+        },
+        userId: 'user-1',
+      });
+    });
+
+    it('fails the undo when the live target cannot be read', async () => {
+      mockEntityService.getEntity.mockResolvedValue({
+        success: false,
+        error: 'not found',
+      });
+
+      await expect(
+        service.revertTargetPropertiesFromSnapshot(
+          'primary-1',
+          [snapshot as never],
+          'user-1'
+        )
+      ).rejects.toThrow(/Failed to load merge target/);
+      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
     });
   });
 });

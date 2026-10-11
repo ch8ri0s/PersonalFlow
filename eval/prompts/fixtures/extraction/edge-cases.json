@@ -1,0 +1,24 @@
+[
+  {
+    "id": "edge-no-entities",
+    "text": "The weather was lovely and we spent the afternoon talking about hiking trails in the mountains.",
+    "expected_entities": []
+  },
+  {
+    "id": "edge-nordic",
+    "text": "Vänliga hälsningar,\nÅsa Sjöberg\nEkonomichef, Björk & Åström AB\nasa.sjoberg@bjork-astrom.se",
+    "expected_entities": [
+      { "type": "Contact", "name": "Åsa Sjöberg" },
+      { "type": "Company", "name": "Björk & Åström AB" },
+      { "type": "Email", "name": "asa.sjoberg@bjork-astrom.se" }
+    ]
+  },
+  {
+    "id": "edge-title-only",
+    "text": "Please loop in the CFO of Northwind Traders, Maria Fenwick, before Friday.",
+    "expected_entities": [
+      { "type": "Contact", "name": "Maria Fenwick" },
+      { "type": "Company", "name": "Northwind Traders" }
+    ]
+  }
+]

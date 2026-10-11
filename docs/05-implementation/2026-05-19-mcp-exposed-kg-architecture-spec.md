@@ -3,6 +3,7 @@
 > **Document type**: Architecture integration spec — layer naming, sequencing, ADR rationale
 > **Date**: 2026-05-19
 > **Status**: Draft (companion to ADR-013)
+> **2026-10-04 update**: two things have changed since this snapshot. (1) `merge-contacts` has been removed: it never completed a merge, because it passed the wrong argument shape to `mergeEntities`. (2) The MCP server now opens the database read-only while another process holds the writer lock. See ADR-013, Amendment 2026-10-04. The tool counts and lists below are as of 2026-05-19.
 > **Companion docs**: `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md` (strategic discovery), `docs/05-implementation/2026-05-19-mcp-exposed-kg-implementation-plan.md` (technical impl), `docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md` (threat model + mitigations), `docs/architecture-decisions/ADR-013-external-agent-surface.md` (ADR draft)
 
 ---

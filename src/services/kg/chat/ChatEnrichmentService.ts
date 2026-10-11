@@ -14,27 +14,15 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 // -- Types --
 
-export interface FieldUpdate {
-  field: string; // snake_case: 'title', 'email', 'phone'
-  current_value?: string;
-  proposed_value: string;
-}
+import type {
+  FieldUpdate,
+  RelationProposal,
+  EnrichmentResult,
+} from './ChatEnrichmentTypes';
 
-export interface RelationProposal {
-  relation_type: string; // e.g. 'works_at'
-  target_entity_type: string;
-  target_entity_name: string;
-  target_entity_id?: string; // set if existing entity found
-  action: 'create-relation' | 'update-relation';
-}
-
-export interface EnrichmentResult {
-  enrichment_id: string;
-  target_entity_id: string;
-  target_entity_name?: string;
-  updates: FieldUpdate[];
-  relations: RelationProposal[];
-}
+// Re-exported for backward compatibility — these shapes moved to a leaf module
+// (ChatEnrichmentTypes) to break an import cycle with the helper modules.
+export type { FieldUpdate, RelationProposal, EnrichmentResult };
 
 // -- Extraction patterns --
 
@@ -433,7 +421,14 @@ export class ChatEnrichmentService {
     targetEntityId: string,
     sessionId?: string,
     ownership?: { user_id?: string | null }
-  ): Promise<ServiceResult<void> & { drift?: EnrichmentDriftDetail[] }> {
+  ): Promise<
+    ServiceResult<void> & {
+      drift?: EnrichmentDriftDetail[];
+      /** Newly-created relation targets (e.g. Company entities) — lets
+       * the IPC handler broadcast kg:change for them. */
+      created_entities?: Array<{ entity_id: string; name: string }>;
+    }
+  > {
     try {
       // Finding #13: when the caller supplies a session_id OR user_id
       // we enforce the composite owner key (session + user + target).
@@ -508,7 +503,12 @@ export class ChatEnrichmentService {
       // Falls back to targetEntityId when ownership wasn't enforced,
       // matching the pre-review clear contract.
       clearStagedEnrichment(enrichmentId, ownerKey ?? targetEntityId);
-      return { success: true };
+      // Epic 38 close-out: surface newly-created relation targets
+      // (companies) so the handler can broadcast kg:change for them.
+      return {
+        success: true,
+        created_entities: relResult.newlyCreated,
+      };
     } catch (error) {
       logger.error('ChatEnrichmentService: applyEnrichment failed', {
         error: error instanceof Error ? error.message : String(error),

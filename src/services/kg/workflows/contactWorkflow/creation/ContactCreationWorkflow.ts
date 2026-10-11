@@ -23,6 +23,8 @@ import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
+import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import type {
@@ -32,6 +34,11 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
+import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
+import {
+  reconcileMergeFields,
+  buildReconcileIncoming,
+} from './reconcileMergeFields';
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -67,6 +74,7 @@ export class ContactCreationWorkflow {
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
   private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  private readonly unifiedMatcher?: UnifiedDedupMatcher;
 
   constructor(services: ContactCreationWorkflowServices) {
     this.entityService = services.entityService;
@@ -77,6 +85,7 @@ export class ContactCreationWorkflow {
     this.opikService = services.opikService;
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
+    this.unifiedMatcher = services.unifiedMatcher;
   }
 
   /**
@@ -388,7 +397,9 @@ export class ContactCreationWorkflow {
   /**
    * Stage 1b: Slower similarity-based duplicate search via
    * `searchService.findDuplicates`. Only runs when the hash lookup
-   * found nothing; the highest-similarity match wins for auto-merge.
+   * found nothing; the highest-similarity match wins for auto-merge
+   * candidacy — the FINAL decision to auto-merge is then routed through
+   * `UnifiedDedupMatcher` (Story 52.4 Phase 3) when wired.
    */
   private async trySimilarityDedup(
     traceId: string | undefined,
@@ -403,10 +414,15 @@ export class ContactCreationWorkflow {
       phones: ctx.contactData.phones,
     };
 
+    // Story 52.4 Phase 3: candidate GENERATION stays a lenient recall
+    // step — the review threshold (not the old hardcoded 0.7) is the
+    // floor for what's worth considering at all. The precise auto-merge
+    // vs. review decision is made below by `UnifiedDedupMatcher`'s band,
+    // not by this raw similarity score.
     const duplicateSearch = await this.searchService.findDuplicates({
       entity_type: 'Contact',
       properties: duplicateSearchData,
-      similarity_threshold: 0.7,
+      similarity_threshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
       max_results: 10,
     });
 
@@ -438,6 +454,26 @@ export class ContactCreationWorkflow {
       duplicateSearch.data[0]
     );
 
+    // Story 52.4 Phase 3: route the final auto-merge decision through
+    // UnifiedDedupMatcher's band (null when no matcher is wired → pre-52.4
+    // unconditional-merge fallback).
+    const scored = scoreBestMatchCandidate(
+      this.unifiedMatcher,
+      ctx.contactData,
+      bestMatch.entity
+    );
+
+    // AC5 / UU-2: when the adapter is wired and doesn't classify this as
+    // an auto-band match (same-source recaptures are downgraded to
+    // `review` by the matcher, regardless of score), never auto-merge —
+    // surface it as a warning instead, same as the `!ctx.autoMerge` path.
+    if (scored && scored.band !== 'auto') {
+      ctx.result.warnings.push(
+        `Found ${duplicateSearch.data.length} potential duplicate(s)`
+      );
+      return null;
+    }
+
     return await this.applyAutoMerge(
       traceId,
       ctx,
@@ -464,15 +500,46 @@ export class ContactCreationWorkflow {
   ): Promise<ContactCreationResult | null> {
     const mergeSpan = await this.opikStartSpan(traceId, spanName);
 
-    const mergeResult = await this.entityService.updateEntity({
-      id: bestMatchEntity.id,
-      data: { ...ctx.contactData, ...bestMatchProperties },
-      userId: ctx.userId,
-    });
+    // Story 50.6 (FR-AR8 / UU-3): explicit per-field reconcile replaces the
+    // stale-wins spread `{ ...incoming, ...stored }` (stored won every
+    // populated field, silently dropping the fresher capture value). Fills
+    // apply; conflicts are surfaced (warnings + the matched pair already in
+    // `duplicates_found`) — never dropped, never blindly overwritten.
+    // `buildReconcileIncoming` flattens contactData and restricts it to the
+    // 50.6 scalar allowlist so no control-plane/array field is ever filled.
+    const { fills, conflicts } = reconcileMergeFields(
+      bestMatchProperties,
+      buildReconcileIncoming(ctx.contactData)
+    );
+
+    // Skip the update entirely when there is nothing to fill — an empty
+    // `properties` write is a pointless mutation (and would broadcast a
+    // no-op change downstream).
+    const mergeResult =
+      Object.keys(fills).length > 0
+        ? await this.entityService.updateEntity({
+            id: bestMatchEntity.id,
+            // Fills only: EntityUpdateService deep-merges into the stored
+            // props, so untouched fields survive and no conflicting field is
+            // overwritten.
+            data: { properties: fills },
+            userId: ctx.userId,
+          })
+        : { data: bestMatchEntity };
 
     await this.opikEndSpan(mergeSpan);
 
     if (!mergeResult.data) return null;
+
+    for (const conflict of conflicts) {
+      ctx.result.warnings.push(
+        `Auto-merge conflict on "${conflict.field}": stored "${String(
+          conflict.prior
+        )}" vs incoming "${String(
+          conflict.next
+        )}" — kept stored value, review required`
+      );
+    }
 
     ctx.result.contact = mergeResult.data;
     ctx.result.was_merged = true;

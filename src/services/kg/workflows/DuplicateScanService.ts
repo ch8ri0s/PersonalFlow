@@ -9,7 +9,6 @@ import type {
   DuplicateScanResult,
   DuplicateSuggestion,
   MatchReason,
-  MatchReasonType,
   SingleContactCheckOptions,
   SingleContactCheckResult,
 } from '../../../types/duplicate';
@@ -17,16 +16,20 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import {
-  checkEmailExactMatch,
-  checkNameFuzzyMatch,
-  checkPhoneMatch,
-  checkEmbeddingSimilar,
-  calculateMultiStrategyConfidence,
+  entityToFsRecord,
+  buildMatchReasonsFromBreakdown,
 } from './duplicateMatchStrategies';
+import { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
+import type { FsBand } from './deduplication/scoring/FellegiSunterMatcher';
+import { DEFAULT_DEDUP_CONFIG } from './deduplication/config';
 import {
   maybeRunDeepGmailScan,
   type DeepScanDeps,
 } from './DuplicateScanDeepGmail';
+import {
+  abortIfRequested,
+  cancelledPipelineResult,
+} from './deduplication/orchestration/DeduplicationOrchestratorHelpers';
 
 // Story 5.14: re-export so call sites can import DeepScanDeps from the
 // service without reaching into the helper module.
@@ -59,8 +62,23 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private deepScanDeps: DeepScanDeps | null = null;
 
-  constructor(db: DatabaseService) {
+  /**
+   * Story 52.4 Phase 3: the single scoring engine every pair comparison in
+   * this service now routes through — replaces the old per-strategy
+   * `findMatchReasons` switch + `calculateMultiStrategyConfidence` weighted
+   * average. Optional constructor injection lets the composition root wire
+   * one built with real `ContactSourceRecordRepository`/
+   * `AggregationRuleService` deps (so `sameSource`/`keepSeparate` resolve);
+   * when omitted (e.g. existing unit tests that construct this service
+   * directly with just a db), a bare instance is built with no such deps —
+   * `sameSource`/`keepSeparate` then simply default to `false`, matching
+   * `UnifiedDedupMatcher`'s own documented fallback behavior.
+   */
+  private readonly unifiedMatcher: UnifiedDedupMatcher;
+
+  constructor(db: DatabaseService, unifiedMatcher?: UnifiedDedupMatcher) {
     super('DuplicateScanService', db);
+    this.unifiedMatcher = unifiedMatcher ?? new UnifiedDedupMatcher();
   }
 
   protected async initializeService(): Promise<void> {
@@ -91,7 +109,11 @@ export class DuplicateScanService extends DatabaseServiceBase {
     // dedup runs against the now-complete contact graph (AC2-AC6, AC8).
     await maybeRunDeepGmailScan(this.deepScanDeps);
 
-    return safeExecute(
+    // PERF-02 — honour AbortSignal before entering the block walk
+    const earlyAbort = abortIfRequested(options.signal);
+    if (earlyAbort) return earlyAbort;
+
+    const result = await safeExecute(
       async () => {
         const startTime = Date.now();
         const scanId = uuidv4();
@@ -99,21 +121,30 @@ export class DuplicateScanService extends DatabaseServiceBase {
         const {
           entity_types = ['Contact'],
           timeout_ms = 30000,
-          similarity_threshold = 0.7,
-          strategies = ['email_exact', 'name_fuzzy', 'embedding_similar'],
+          // Story 52.4 Phase 3: was a hardcoded 0.7 — now the canonical
+          // review-threshold floor from DeduplicationConfig. `strategies`
+          // is no longer read: every pair now goes through the single
+          // UnifiedDedupMatcher (Fellegi-Sunter) score, which fuses all
+          // configured fields rather than gating on a caller-selected
+          // strategy subset.
+          similarity_threshold = DEFAULT_DEDUP_CONFIG.thresholds
+            .reviewThreshold,
+          persist = true,
         } = options;
 
         const contacts = await this.getAllContacts(entity_types);
         const blocks = this.createBlocks(contacts);
         const suggestions = await this.processBlocks(
           blocks,
-          strategies,
           similarity_threshold,
           startTime,
-          timeout_ms
+          timeout_ms,
+          options.signal
         );
 
-        await this.storeDuplicateSuggestions(suggestions);
+        if (persist) {
+          await this.storeDuplicateSuggestions(suggestions);
+        }
 
         const elapsed = Date.now() - startTime;
 
@@ -133,6 +164,13 @@ export class DuplicateScanService extends DatabaseServiceBase {
         context: 'runFullScan',
       }
     );
+
+    // safeExecute maps thrown cancel errors to a plain failure — restore
+    // the CANCELLED code so IPC/UI can distinguish abort from hard errors.
+    if (!result.success && result.error === 'Deduplication cancelled') {
+      return cancelledPipelineResult();
+    }
+    return result;
   }
 
   /**
@@ -140,23 +178,25 @@ export class DuplicateScanService extends DatabaseServiceBase {
    */
   private async processBlocks(
     blocks: Map<string, Entity[]>,
-    strategies: MatchReasonType[],
     similarityThreshold: number,
     startTime: number,
-    timeoutMs: number
+    timeoutMs: number,
+    signal?: AbortSignal
   ): Promise<DuplicateSuggestion[]> {
     const suggestions: DuplicateSuggestion[] = [];
     const processedPairs = new Set<string>();
 
     for (const [, blockContacts] of blocks.entries()) {
+      if (signal?.aborted) {
+        throw new Error('Deduplication cancelled');
+      }
       if (Date.now() - startTime > timeoutMs) {
         logger.warn('Full scan timeout reached, stopping early');
         break;
       }
 
-      await this.processBlockPairs(
+      this.processBlockPairs(
         blockContacts,
-        strategies,
         similarityThreshold,
         processedPairs,
         suggestions
@@ -167,15 +207,53 @@ export class DuplicateScanService extends DatabaseServiceBase {
   }
 
   /**
+   * Story 52.4 Phase 3: scores a contact pair through the single
+   * `UnifiedDedupMatcher` (Fellegi-Sunter) engine — replaces the old
+   * per-strategy `findMatchReasons` switch + `calculateMultiStrategyConfidence`
+   * weighted average. Both contacts here always have real entity ids, so
+   * `sameSource`/`keepSeparate` resolve fully (unlike the creation-time
+   * caller, which scores an unpersisted contact).
+   */
+  private scoreContactPair(
+    contact1: Entity,
+    contact2: Entity
+  ): {
+    confidence: number;
+    matchReasons: MatchReason[];
+    band: FsBand;
+    keepSeparate: boolean;
+  } {
+    const record1 = entityToFsRecord(contact1);
+    const record2 = entityToFsRecord(contact2);
+    const source1 =
+      (contact1.properties?.source as string | undefined) ?? contact1.source;
+    const source2 =
+      (contact2.properties?.source as string | undefined) ?? contact2.source;
+
+    const scored = this.unifiedMatcher.scorePair(record1, record2, {
+      aId: contact1.id,
+      bId: contact2.id,
+      aSource: source1,
+      bSource: source2,
+    });
+
+    return {
+      confidence: scored.overall,
+      matchReasons: buildMatchReasonsFromBreakdown(scored.fieldBreakdown),
+      band: scored.band,
+      keepSeparate: scored.keepSeparate,
+    };
+  }
+
+  /**
    * Process all pairs within a single block
    */
-  private async processBlockPairs(
+  private processBlockPairs(
     blockContacts: Entity[],
-    strategies: MatchReasonType[],
     similarityThreshold: number,
     processedPairs: Set<string>,
     suggestions: DuplicateSuggestion[]
-  ): Promise<void> {
+  ): void {
     for (let i = 0; i < blockContacts.length; i++) {
       for (let j = i + 1; j < blockContacts.length; j++) {
         const contact1 = blockContacts[i];
@@ -185,26 +263,25 @@ export class DuplicateScanService extends DatabaseServiceBase {
         if (processedPairs.has(pairKey)) continue;
         processedPairs.add(pairKey);
 
-        const matchReasons = await this.findMatchReasons(
-          contact1,
-          contact2,
-          strategies
+        const { confidence, matchReasons, keepSeparate } =
+          this.scoreContactPair(contact1, contact2);
+
+        // A `keepSeparate` aggregation rule is a hard negative — always skip.
+        // Otherwise the caller's `similarity_threshold` is the surfacing floor
+        // (not the fixed review band), so a caller who lowers it genuinely
+        // sees more candidates. (Story 52.4 review)
+        if (keepSeparate) continue;
+        if (confidence < similarityThreshold) continue;
+        if (matchReasons.length === 0) continue;
+
+        suggestions.push(
+          this.createDuplicateSuggestion(
+            contact1.id,
+            contact2.id,
+            confidence,
+            matchReasons
+          )
         );
-
-        if (matchReasons.length > 0) {
-          const confidence = calculateMultiStrategyConfidence(matchReasons);
-
-          if (confidence >= similarityThreshold) {
-            suggestions.push(
-              this.createDuplicateSuggestion(
-                contact1.id,
-                contact2.id,
-                confidence,
-                matchReasons
-              )
-            );
-          }
-        }
       }
     }
   }
@@ -294,34 +371,6 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
   private createPairKey(id1: string, id2: string): string {
     return id1 < id2 ? `${id1}:${id2}` : `${id2}:${id1}`;
-  }
-
-  /**
-   * Find match reasons using multiple strategies
-   */
-  private async findMatchReasons(
-    contact1: Entity,
-    contact2: Entity,
-    strategies: MatchReasonType[]
-  ): Promise<MatchReason[]> {
-    const reasons: MatchReason[] = [];
-    for (const strategy of strategies) {
-      switch (strategy) {
-        case 'email_exact':
-          checkEmailExactMatch(contact1, contact2, reasons);
-          break;
-        case 'name_fuzzy':
-          checkNameFuzzyMatch(contact1, contact2, reasons);
-          break;
-        case 'phone_match':
-          checkPhoneMatch(contact1, contact2, reasons);
-          break;
-        case 'embedding_similar':
-          checkEmbeddingSimilar(contact1, contact2, reasons);
-          break;
-      }
-    }
-    return reasons;
   }
 
   private createDuplicateSuggestion(
@@ -425,8 +474,11 @@ export class DuplicateScanService extends DatabaseServiceBase {
       async () => {
         const {
           contact_id,
-          similarity_threshold = 0.7,
-          strategies = ['email_exact', 'name_fuzzy'],
+          // Story 52.4 Phase 3: was a hardcoded 0.7 — now the canonical
+          // review-threshold floor. `strategies` is no longer read (see
+          // `scoreContactPair`).
+          similarity_threshold = DEFAULT_DEDUP_CONFIG.thresholds
+            .reviewThreshold,
           skip_recent_check = false,
           time_window_days = 90,
         } = options;
@@ -453,10 +505,9 @@ export class DuplicateScanService extends DatabaseServiceBase {
           contact_id,
           time_window_days
         );
-        const suggestions = await this.compareAgainstContacts(
+        const suggestions = this.compareAgainstContacts(
           parsedContact,
           otherContacts,
-          strategies,
           similarity_threshold
         );
 
@@ -510,36 +561,34 @@ export class DuplicateScanService extends DatabaseServiceBase {
     );
   }
 
-  private async compareAgainstContacts(
+  private compareAgainstContacts(
     parsedContact: Entity,
     otherContacts: Entity[],
-    strategies: MatchReasonType[],
     similarityThreshold: number
-  ): Promise<DuplicateSuggestion[]> {
+  ): DuplicateSuggestion[] {
     const suggestions: DuplicateSuggestion[] = [];
 
     for (const other of otherContacts) {
       const parsedOther = this.parseEntityProperties(other);
-      const matchReasons = await this.findMatchReasons(
+      const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
-        parsedOther,
-        strategies
+        parsedOther
       );
 
-      if (matchReasons.length > 0) {
-        const confidence = calculateMultiStrategyConfidence(matchReasons);
+      // keepSeparate is a hard negative; otherwise the caller's threshold is
+      // the surfacing floor (see processBlockPairs). (Story 52.4 review)
+      if (keepSeparate) continue;
+      if (confidence < similarityThreshold) continue;
+      if (matchReasons.length === 0) continue;
 
-        if (confidence >= similarityThreshold) {
-          suggestions.push(
-            this.createDuplicateSuggestion(
-              parsedContact.id,
-              parsedOther.id,
-              confidence,
-              matchReasons
-            )
-          );
-        }
-      }
+      suggestions.push(
+        this.createDuplicateSuggestion(
+          parsedContact.id,
+          parsedOther.id,
+          confidence,
+          matchReasons
+        )
+      );
     }
 
     return suggestions;

@@ -6,6 +6,7 @@
 
 import type { Entity } from '../../types/kg/entity.types';
 import { logger } from '../../utils/logger';
+import { parseEntityProperties } from './parseEntityProperties';
 
 /**
  * Safely parse tags from any format into a string array.
@@ -74,6 +75,12 @@ interface Contact {
   userId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Story 55.1: last real verification event; null = never verified. */
+  lastVerifiedAt?: string | null;
+  /** Story 55.5: most-recent interaction timestamp; null = never interacted. */
+  lastInteractionAt?: string | null;
+  /** Story 55.5: type of the most-recent interaction (`'email'` / `'meeting'`). */
+  lastInteractionType?: string | null;
   emails?: ContactEmail[];
   phones?: ContactPhone[];
 }
@@ -82,23 +89,12 @@ interface Contact {
  * Transform a Contact entity with its relationships into a frontend Contact object
  * Backend uses snake_case, frontend uses camelCase
  */
-// eslint-disable-next-line complexity
+// eslint-disable-next-line complexity -- large camelCase projection surface
 export async function transformEntityToContact(
   entity: Entity,
   db: DatabaseService
 ): Promise<Contact> {
-  // Parse properties if it's a JSON string (EntityService returns string, not object)
-  let properties: any = {};
-  if (typeof entity.properties === 'string') {
-    try {
-      properties = JSON.parse(entity.properties);
-    } catch (error) {
-      logger.error('Failed to parse entity properties:', error as Error);
-      properties = {};
-    }
-  } else {
-    properties = (entity.properties as any) || {};
-  }
+  const properties = parseEntityProperties(entity.properties);
 
   // Check for pre-hydrated emails/phones from ContactHydrationService
   // If present, use them; otherwise fall back to database fetch
@@ -160,6 +156,15 @@ export async function transformEntityToContact(
     userId: properties.user_id || null,
     createdAt: entity.created_at || new Date().toISOString(),
     updatedAt: entity.updated_at || new Date().toISOString(),
+    // Story 55.1: verification timestamp (audit column, not a property).
+    // null = never verified — the whole point is that it stays independent
+    // of updatedAt.
+    lastVerifiedAt: entity.last_verified_at ?? null,
+    // Story 55.5: denormalized interaction recency (audit columns on `entities`,
+    // not properties). `EntityQueryBuilder` does raw `SELECT *`, so these flow
+    // through on the row. null = never interacted.
+    lastInteractionAt: entity.last_interaction_at ?? null,
+    lastInteractionType: entity.last_interaction_type ?? null,
   };
 
   // Transform emails from snake_case to camelCase

@@ -334,9 +334,7 @@ describe('RelationshipInferenceService.inferConnections', () => {
       .build()
       .inferConnections({ contact_id: 'c-mara', floor: 0 });
     // Only Q3 Planning counts now → one connection, one shared meeting.
-    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(
-      1
-    );
+    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(1);
   });
 
   it('does not count an attendee who declined', async () => {
@@ -346,9 +344,7 @@ describe('RelationshipInferenceService.inferConnections', () => {
     const result = await fx
       .build()
       .inferConnections({ contact_id: 'c-mara', floor: 0 });
-    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(
-      1
-    );
+    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(1);
   });
 
   it('suppresses a previously dismissed pair', async () => {
@@ -371,9 +367,7 @@ describe('RelationshipInferenceService.inferConnections', () => {
     expect(fromMara.data[0].from_entity_id).toBe(
       fromTomas.data[0].from_entity_id
     );
-    expect(fromMara.data[0].to_entity_id).toBe(
-      fromTomas.data[0].to_entity_id
-    );
+    expect(fromMara.data[0].to_entity_id).toBe(fromTomas.data[0].to_entity_id);
   });
 });
 

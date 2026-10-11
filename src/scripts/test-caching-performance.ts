@@ -6,7 +6,7 @@
 
 // Console statements are appropriate for this benchmark script output
 
-import { performance } from 'perf_hooks';
+import { performance } from 'node:perf_hooks';
 import { MainDatabaseService } from '../main/db/MainDatabaseService';
 import { EntityService } from '../services/kg/EntityService.types';
 import { SearchServiceFacade as SearchService } from '../services/kg/SearchServiceFacade';

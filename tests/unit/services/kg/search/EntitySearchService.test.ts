@@ -59,7 +59,11 @@ describe('EntitySearchService', () => {
 
   describe('Property Search', () => {
     it('should find by property', async () => {
-      const result = await service.findByProperty('Contact', 'email', 'john@example.com');
+      const result = await service.findByProperty(
+        'Contact',
+        'email',
+        'john@example.com'
+      );
       expect(result.success).toBe(true);
     });
 

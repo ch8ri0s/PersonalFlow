@@ -32,6 +32,10 @@ import {
 } from './helpers/assertions';
 import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRepository';
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
+import { applyEmploymentConflict } from '../../../src/electron/handlers/migrated/suggestionHandlers';
+import { CompanyRelationManager } from '../../../src/services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import { ObservationRepository } from '../../../src/repositories/ObservationRepository';
+import { createDatabaseWrapper } from '../../helpers/facade-factory';
 
 // ---------------------------------------------------------------------------
 // AI Suggestions DDL (from migrations 20260210 + 20260211)
@@ -1931,6 +1935,163 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(counts.dismissed).toBe(1);
       expect(counts.deferred).toBe(1);
       expect(counts.total).toBe(4);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Story 56.3 — employment_conflict approval routing
+  // -------------------------------------------------------------------------
+  describe('Story 56.3: employment_conflict approval routing', () => {
+    const conflictPayload = {
+      kind: 'employment_conflict',
+      contact_id: 'jane',
+      extracted_company_id: 'co-globex',
+      extracted_company_name: 'Globex',
+      period_start: '2021',
+      period_end: '2021',
+    };
+
+    it('approving calls the employmentConflictApplier and marks the suggestion approved', async () => {
+      const applier = vi.fn().mockResolvedValue({ success: true });
+      const svc = new SuggestionApprovalService(approvalDbService, {
+        entityService: env.entityService,
+        relationshipService: env.relationshipService,
+        employmentConflictApplier: applier,
+      });
+      const suggestion = await repo.create({
+        suggestionType: 'relationship',
+        payload: conflictPayload,
+        confidence: 0.8,
+        sourceContext: 'career_history_backfill',
+      });
+
+      const result = await svc.approveSuggestion(suggestion.id, 'user-1');
+
+      expect(result.success).toBe(true);
+      expect(applier).toHaveBeenCalledTimes(1);
+      expect(applier.mock.calls[0][0]).toMatchObject({
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+      });
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as { status: string };
+      expect(row.status).toBe('approved');
+    });
+
+    it('approving without an applier leaves the suggestion pending (data-safe)', async () => {
+      // approvalService (beforeEach) is wired WITHOUT an employmentConflictApplier.
+      const suggestion = await repo.create({
+        suggestionType: 'relationship',
+        payload: conflictPayload,
+        confidence: 0.8,
+      });
+
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as { status: string };
+      expect(row.status).toBe('pending');
+    });
+
+    it('review D2/D3/AC3: the REAL applier writes a full-ISO padded works_at + provenance observation and is idempotent', async () => {
+      // Real Contact + Company so the canonical writer + relation validator run.
+      const contactRes = await env.entityService.createEntity('Contact', {
+        first_name: 'Ada',
+        name: 'Ada Lovelace',
+      });
+      const companyRes = await env.entityService.createEntity('Company', {
+        name: 'Globex',
+      });
+      const contactId = contactRes.data!.id;
+      const companyId = companyRes.data!.id;
+
+      const realPayload = {
+        kind: 'employment_conflict',
+        entity_id: contactId,
+        contact_id: contactId,
+        extracted_company_id: companyId,
+        extracted_company_name: 'Globex',
+        extracted_title: 'Engineer',
+        // Year-only, exactly the case the raw createRelation path could not
+        // persist (the validator rejects "2019").
+        period_start: '2019',
+        period_end: '2019',
+        source: 'linkedin_enrichment',
+        confidence: 0.8,
+      };
+
+      const companyRelationManager = new CompanyRelationManager({
+        entityService: env.entityService,
+        relationshipService: env.relationshipService,
+        searchService: env.searchService,
+      });
+      const observationRepo = new ObservationRepository(
+        createDatabaseWrapper(env.db)
+      );
+      const applier = (payload: Record<string, unknown>) =>
+        applyEmploymentConflict(payload, {
+          companyRelationManager,
+          relationService: env.relationshipService,
+          observationRepo,
+        });
+
+      const svc = new SuggestionApprovalService(approvalDbService, {
+        entityService: env.entityService,
+        relationshipService: env.relationshipService,
+        employmentConflictApplier: applier,
+      });
+      const suggestion = await repo.create({
+        suggestionType: 'relationship',
+        payload: realPayload,
+        confidence: 0.8,
+        sourceContext: 'career_history_backfill',
+      });
+
+      const result = await svc.approveSuggestion(suggestion.id, 'user-1');
+      expect(result.success).toBe(true);
+
+      // Exactly one ended works_at, stored with full-ISO boundary-padded dates.
+      const rels = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'works_at',
+      });
+      expect(rels.data).toHaveLength(1);
+      const props = (rels.data![0] as { properties: Record<string, unknown> })
+        .properties;
+      expect(props.start_date).toBe('2019-01-01');
+      expect(props.end_date).toBe('2019-12-31');
+      expect(props.is_current).toBe(false);
+
+      // AC3: a provenance observation was written on the contact.
+      const obs = env.db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM observations WHERE entity_id = ? AND observation_type = 'career_history_backfilled'"
+        )
+        .get(contactId) as { n: number };
+      expect(obs.n).toBe(1);
+
+      // Idempotency: re-applying the same confirmed conflict neither duplicates
+      // the relation nor re-writes provenance (company + overlapping period).
+      const again = await applier(realPayload);
+      expect(again.success).toBe(true);
+      const relsAfter = await env.relationshipService.queryRelations({
+        from_entity_id: contactId,
+        relation_type: 'works_at',
+      });
+      expect(relsAfter.data).toHaveLength(1);
+      const obsAfter = env.db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM observations WHERE entity_id = ? AND observation_type = 'career_history_backfilled'"
+        )
+        .get(contactId) as { n: number };
+      expect(obsAfter.n).toBe(1);
     });
   });
 });

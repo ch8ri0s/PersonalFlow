@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * EntityServiceFacade - Backward Compatibility Layer
+ * EntityServiceFacade — the EntityService implementation.
  *
- * Maintains the same API as the original EntityService while delegating
- * to specialized services following SOLID principles.
- *
- * This facade allows gradual migration without breaking existing code.
+ * Delegates CRUD, batch, query, cache, contact-list, and validation to
+ * specialized services. Persistence for version history is injected
+ * (`entityRepository`); this class must not construct repositories.
+ * Add new public methods on a specialist, not here.
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   Entity,
@@ -25,6 +25,7 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
+import type { EntityService } from './EntityService.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
@@ -42,7 +43,19 @@ import { EntityQueryBuilder } from './query/EntityQueryBuilder';
 import { EntityCacheService } from './cache/EntityCacheService';
 import { ContactListService } from './contacts/ContactListService';
 import { EntityValidationService } from './validation/EntityValidationService';
-import { EntityRepository } from '../../repositories/EntityRepository';
+
+/**
+ * Version-history persistence used by getEntityHistory.
+ * Satisfied by EntityRepository at the composition root.
+ */
+export interface EntityHistoryStore {
+  getEntityHistory(id: string): Promise<Entity[]>;
+}
+
+export interface EntityServiceFacadeOptions {
+  entityRepository: EntityHistoryStore;
+  entityEventEmitter?: EntityEventEmitter;
+}
 
 /**
  * EntityServiceFacade
@@ -56,24 +69,25 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  * - EntityValidationService: Validation
  */
 
-export class EntityServiceFacade extends BaseService {
-  private entityRepository: EntityRepository;
+export class EntityServiceFacade extends BaseService implements EntityService {
+  private readonly entityRepository: EntityHistoryStore;
   private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: IDatabaseAccess,
-    private entityCRUD: EntityCRUDFacade,
-    private entityBatch: EntityBatchService,
-    private entityQuery: EntityQueryBuilder,
-    private entityCache: EntityCacheService,
-    private contactList: ContactListService,
+    private readonly entityCRUD: EntityCRUDFacade,
+    private readonly entityBatch: EntityBatchService,
+    private readonly entityQuery: EntityQueryBuilder,
+    private readonly entityCache: EntityCacheService,
+    private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
-    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
+    options: EntityServiceFacadeOptions
   ) {
     super('EntityServiceFacade', db as any);
-    this.entityRepository = new EntityRepository(db);
-    this.entityEventEmitter = entityEventEmitter;
+    this.entityRepository = options.entityRepository;
+    this.entityEventEmitter =
+      options.entityEventEmitter ?? new EntityEventEmitter();
   }
 
   /**
@@ -82,6 +96,11 @@ export class EntityServiceFacade extends BaseService {
    */
   onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
     this.entityEventEmitter.on(event, handler);
+  }
+
+  /** Remove a handler previously registered via {@link onEntityEvent}. */
+  offEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.off(event, handler);
   }
 
   protected async initializeService(): Promise<void> {
@@ -267,11 +286,57 @@ export class EntityServiceFacade extends BaseService {
     return result;
   }
 
+  /**
+   * Story 55.1: mark an entity verified — stamp `last_verified_at = at`
+   * (defaults to now) via the dedicated write path, leaving `updated_at`
+   * untouched. Used by explicit "mark verified" actions and by the LinkedIn
+   * embedded-tab/capture apply paths. Does NOT emit an edit event or write an
+   * audit observation of an edit — verification is not a field change.
+   */
+  async markVerified(
+    id: string,
+    at?: string
+  ): Promise<ServiceResult<{ lastVerifiedAt: string }>> {
+    const when = at ?? new Date().toISOString();
+    const changed = this.entityCRUD.markVerified(id, when);
+    if (!changed) {
+      return {
+        success: false,
+        error: `Entity ${id} not found`,
+        code: 'ENTITY_NOT_FOUND',
+      };
+    }
+    return { success: true, data: { lastVerifiedAt: when } };
+  }
+
   async deleteEntity(
     id: string,
     userId?: string
   ): Promise<ServiceResult<DeleteEntityResult>> {
-    return this.entityCRUD.delete(id, { userId });
+    // Snapshot the pre-delete entity so the 'deleted' event can carry the
+    // last-known state (the EntityEventType contract has always declared
+    // 'deleted'; it was simply never emitted — Story 53.7 completes it so the
+    // Apple write-back tap's soft-delete → tombstone path is reachable, not
+    // dead code). Fetched before delegating, mirroring updateEntity's snapshot.
+    const beforeResult = await this.getEntity(id);
+    const oldEntity =
+      beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
+
+    const result = await this.entityCRUD.delete(id, { userId });
+
+    // Emit after successful soft-delete (Story 45.1 post-commit semantics).
+    // Use void — emit must not block the IPC response (NFR-SE1). `oldEntity`
+    // may be undefined if the row was already gone; subscribers guard on it.
+    if (result.success && oldEntity) {
+      void this.entityEventEmitter.emitAsync('deleted', {
+        entity: oldEntity,
+        oldEntity,
+        userId,
+        timestamp: new Date(),
+      });
+    }
+
+    return result;
   }
 
   async getCascadeImpact(
@@ -287,7 +352,11 @@ export class EntityServiceFacade extends BaseService {
     deletedAt: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restore(id, deletedAt, { userId });
+    const result = await this.entityCRUD.restore(id, deletedAt, { userId });
+    if (result.success) {
+      this.emitRestoreAsUpdate(id, userId);
+    }
+    return result;
   }
 
   /**
@@ -300,7 +369,28 @@ export class EntityServiceFacade extends BaseService {
     id: string,
     userId?: string
   ): Promise<ServiceResult<boolean>> {
-    return this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    const result = await this.entityCRUD.restoreSoftDeletedById(id, { userId });
+    if (result.success) {
+      this.emitRestoreAsUpdate(id, userId);
+    }
+    return result;
+  }
+
+  /** Undo must reach write-back taps the same way delete does. Soft-delete
+   * emits `deleted` (Story 53.7); restore has no dedicated event kind, so
+   * reuse `updated` with the revived entity. AppleWriteBackTap treats that
+   * as a revive of a tombstoned apple source record. */
+  private emitRestoreAsUpdate(id: string, userId?: string): void {
+    void this.getEntity(id)
+      .then((after) => {
+        if (!after.success || !after.data) return;
+        void this.entityEventEmitter.emitAsync('updated', {
+          entity: after.data,
+          userId,
+          timestamp: new Date(),
+        });
+      })
+      .catch(() => undefined);
   }
 
   async entityExists(id: string): Promise<ServiceResult<boolean>> {
@@ -316,6 +406,12 @@ export class EntityServiceFacade extends BaseService {
     return this.entityQuery.buildEntityQuery(filters, options);
   }
 
+  /**
+   * Search entities — convenience wrapper around queryEntities that returns
+   * the entity array. Uses the default list projection (embedding BLOB
+   * omitted). Callers that score on `entity.embedding` (review-time
+   * DetectionPipeline) must pass `{ include_embedding: true }`.
+   */
   async searchEntities(
     filters: EntityQueryFilter,
     options?: EntityQueryOptions
@@ -431,7 +527,15 @@ export class EntityServiceFacade extends BaseService {
     type: EntityType,
     limit?: number
   ): Promise<ServiceResult<Entity[]>> {
-    const result = await this.queryEntities({ type }, { limit });
+    // Full entities, embedding included: the merge/intelligence candidate
+    // pool (EntityMergeService, DuplicationIntelligenceService) scores on
+    // `entity.embedding`. Review-time DetectionPipeline uses searchEntities
+    // with the same opt-in. List/paging callers use queryEntities, which
+    // projects the BLOB away by default.
+    const result = await this.queryEntities(
+      { type },
+      { limit, include_embedding: true }
+    );
     if (!result.success) {
       return result as unknown as ServiceResult<Entity[]>;
     }

@@ -23,7 +23,7 @@ import {
   type CreateSuggestionInput,
   type SuggestionQueryOptions,
 } from '../../../../repositories/AISuggestionRepository';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { SuggestionAuditService } from './SuggestionAuditService';
 import { SuggestionBlocklistService } from './SuggestionBlocklistService';
 import { SuggestionQueryService } from './SuggestionQueryService';

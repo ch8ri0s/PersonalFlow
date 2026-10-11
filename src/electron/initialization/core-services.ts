@@ -26,13 +26,15 @@ import { ContactListService } from '../../services/kg/contacts/ContactListServic
 import { RelationshipServiceFacade } from '../../services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../services/kg/TransactionManager';
+import { EntityRepository } from '../../repositories/EntityRepository';
 
 /**
  * Initialize core KG services (Entity, Relationship, Search)
  */
 export async function initializeCoreKgServices(
   db: IDatabaseAccess,
-  transactionManager: TransactionManager
+  transactionManager: TransactionManager,
+  entityRepository: EntityRepository
 ): Promise<{
   kgEntityService: EntityService;
   kgRelationshipService: RelationshipService;
@@ -117,7 +119,8 @@ export async function initializeCoreKgServices(
     entityQueryBuilder,
     entityCacheService,
     contactListService,
-    entityValidationService
+    entityValidationService,
+    { entityRepository }
   );
   await kgEntityService.initialize();
   logger.info(

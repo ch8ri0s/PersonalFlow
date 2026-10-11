@@ -8,6 +8,15 @@
 import { useState, useCallback, useEffect } from 'react';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
+import { connectorClient, pluginDisconnectClient } from '../../ipc/clients';
+import {
+  parseConnectorAuthPayload,
+  setConnectorStatusFlags,
+  isHealthyConnectionResult,
+  type ConnectorStatus,
+} from './useConnectors.helpers';
+
+export type { ConnectorStatus } from './useConnectors.helpers';
 
 export interface ConnectorMetadata {
   name: string;
@@ -27,16 +36,6 @@ export interface ConnectorMetadata {
   };
   version: string;
   icon?: string;
-}
-
-export interface ConnectorStatus {
-  connectorName: string;
-  connected: boolean;
-  integrationId?: string;
-  userEmail?: string;
-  lastSync?: Date;
-  error?: string;
-  isLoading?: boolean;
 }
 
 export interface ConnectorStats {
@@ -110,16 +109,15 @@ export const useConnectors = (): UseConnectorsReturn => {
   const loadConnectors = useCallback(async () => {
     try {
       logger.info('[useConnectors] Loading available connectors...');
-      const result = await window.electron.invoke('connector:list', {});
+      const result = await connectorClient.list();
 
-      if (result.success && result.data) {
+      if (result.success && Array.isArray(result.data)) {
         logger.info('[useConnectors] Loaded connectors:', result.data);
-        setConnectors(result.data);
+        setConnectors(result.data as ConnectorMetadata[]);
       } else {
-        logger.error(
-          '[useConnectors] Failed to load connectors:',
-          result.error
-        );
+        logger.error('[useConnectors] Failed to load connectors:', {
+          error: result.error,
+        });
       }
     } catch (error) {
       logger.error('[useConnectors] Error loading connectors:', error as Error);
@@ -131,10 +129,10 @@ export const useConnectors = (): UseConnectorsReturn => {
    */
   const loadStats = useCallback(async () => {
     try {
-      const result = await window.electron.invoke('connector:stats', {});
+      const result = await connectorClient.stats();
 
-      if (result.success && result.data) {
-        setStats(result.data);
+      if (result.success && result.data && typeof result.data === 'object') {
+        setStats(result.data as ConnectorStats);
       }
     } catch (error) {
       logger.error('[useConnectors] Error loading stats:', error as Error);
@@ -155,25 +153,24 @@ export const useConnectors = (): UseConnectorsReturn => {
           return;
         }
 
-        const result = await window.electron.invoke(
-          'connector:is-authenticated',
-          {
-            name: connectorName,
-            integrationId,
-          }
-        );
+        const result = await connectorClient['is-authenticated']({
+          name: connectorName,
+          integrationId,
+        });
 
-        if (result && result.success) {
-          const status: ConnectorStatus = {
+        if (result?.success) {
+          const status = parseConnectorAuthPayload(
             connectorName,
-            connected: result.data?.connected || result.data === true,
             integrationId,
-            userEmail: result.data?.email,
-            lastSync: result.data?.lastSync
-              ? new Date(result.data.lastSync)
-              : undefined,
-          };
-
+            result.data as
+              | {
+                  connected?: boolean;
+                  email?: string;
+                  lastSync?: string;
+                }
+              | boolean
+              | undefined
+          );
           setStatuses((prev) => new Map(prev).set(connectorName, status));
         }
       } catch (error) {
@@ -191,12 +188,14 @@ export const useConnectors = (): UseConnectorsReturn => {
    */
   const loadAnalytics = useCallback(async (connectorName: string) => {
     try {
-      const result = await window.electron.invoke('connector:get-analytics', {
+      const result = await connectorClient['get-analytics']({
         name: connectorName,
       });
 
       if (result.success && result.data) {
-        setAnalytics((prev) => new Map(prev).set(connectorName, result.data));
+        setAnalytics((prev) =>
+          new Map(prev).set(connectorName, result.data as ConnectorAnalytics)
+        );
       }
     } catch {
       logger.debug(
@@ -237,28 +236,24 @@ export const useConnectors = (): UseConnectorsReturn => {
       try {
         logger.info(`[useConnectors] Connecting to ${connectorName}...`);
 
-        // Update loading state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName) || {
-            connectorName,
-            connected: false,
-          };
-          updated.set(connectorName, { ...current, isLoading: true });
-          return updated;
-        });
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, { isLoading: true })
+        );
 
-        // Use unified connector API for all connectors
-        const result = await window.electron.invoke('connector:authenticate', {
+        const result = await connectorClient.authenticate({
           name: connectorName,
-          credentials,
+          credentials: credentials ?? {},
         });
 
-        if (result && result.success) {
+        if (result?.success) {
           logger.info(
             `[useConnectors] ${connectorName} connected successfully`
           );
-          await loadStatus(connectorName, result.data?.integration_id);
+          await loadStatus(
+            connectorName,
+            (result.data as { integration_id?: string } | undefined)
+              ?.integration_id
+          );
 
           toast.success(`${connectorName} connected`, {
             description: 'Your integration has been set up successfully',
@@ -272,20 +267,12 @@ export const useConnectors = (): UseConnectorsReturn => {
           error as Error
         );
 
-        // Update error state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName) || {
-            connectorName,
-            connected: false,
-          };
-          updated.set(connectorName, {
-            ...current,
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, {
             isLoading: false,
             error: error instanceof Error ? error.message : 'Connection failed',
-          });
-          return updated;
-        });
+          })
+        );
 
         toast.error(`Failed to connect ${connectorName}`, {
           description:
@@ -296,15 +283,9 @@ export const useConnectors = (): UseConnectorsReturn => {
 
         throw error;
       } finally {
-        // Clear loading state
-        setStatuses((prev) => {
-          const updated = new Map(prev);
-          const current = updated.get(connectorName);
-          if (current) {
-            updated.set(connectorName, { ...current, isLoading: false });
-          }
-          return updated;
-        });
+        setStatuses((prev) =>
+          setConnectorStatusFlags(prev, connectorName, { isLoading: false })
+        );
       }
     },
     [loadStatus, toast]
@@ -322,17 +303,15 @@ export const useConnectors = (): UseConnectorsReturn => {
         let result;
 
         if (status?.integrationId) {
-          result = await window.electron.invoke('connector:disconnect', {
+          result = await connectorClient.disconnect({
             name: connectorName,
             integrationId: status.integrationId,
           });
         } else {
-          // Use legacy handler
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-          result = await window.kg.invoke(`${connectorName}:disconnect`, {});
+          result = await pluginDisconnectClient(connectorName).disconnect();
         }
 
-        if (result && result.success) {
+        if (result?.success) {
           setStatuses((prev) => {
             const updated = new Map(prev);
             updated.set(connectorName, { connectorName, connected: false });
@@ -373,15 +352,12 @@ export const useConnectors = (): UseConnectorsReturn => {
           return false;
         }
 
-        const result = await window.electron.invoke(
-          'connector:test-connection',
-          {
-            name: connectorName,
-            integrationId: status.integrationId,
-          }
-        );
+        const result = await connectorClient['test-connection']({
+          name: connectorName,
+          integrationId: status.integrationId,
+        });
 
-        return result.success && result.data?.healthy;
+        return isHealthyConnectionResult(result);
       } catch (error) {
         logger.error(
           `[useConnectors] Connection test failed for ${connectorName}:`,

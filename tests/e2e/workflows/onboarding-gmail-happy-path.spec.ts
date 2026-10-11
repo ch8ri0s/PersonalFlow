@@ -26,7 +26,27 @@
  * Validates AC1 + AC4 (Story 5.12 — lite scan invocation), the renderer-side
  * counter wiring fixed in PR #262, and the end-to-end Welcome-path UX.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
+
+/**
+ * Epic 62 (Story 62.2 AC13): first-run Gmail activation goes through the
+ * consent disclosure dialog. Each test gets a fresh app with no consent
+ * record, so the first Connect click opens the dialog; "Allow and connect"
+ * grants consent and only then starts gmail:startOAuth.
+ */
+async function clickConnectAndAllowConsent(
+  mainWindow: import('@playwright/test').Page
+): Promise<void> {
+  await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+  const consentDialog = mainWindow.locator(
+    '[data-testid="integration-consent-dialog"]'
+  );
+  await expect(consentDialog).toBeVisible({ timeout: 5_000 });
+  await consentDialog
+    .locator('[data-testid="integration-consent-allow"]')
+    .click();
+  await expect(consentDialog).toBeHidden({ timeout: 5_000 });
+}
 
 test.describe('Onboarding Gmail happy path with 100-email mock @regression @workflows @onboarding @gmail', () => {
   test('Welcome → Gmail → discovery (100 emails / 50 senders) → summary', async ({
@@ -174,7 +194,7 @@ test.describe('Onboarding Gmail happy path with 100-email mock @regression @work
     await expect(
       mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
-    await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
+    await clickConnectAndAllowConsent(mainWindow);
 
     // The wizard transitions to connecting → discovery. The renderer polls
     // gmail:getStatus every 2s; with our mock returning `connected: true`

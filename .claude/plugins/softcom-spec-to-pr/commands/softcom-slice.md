@@ -27,8 +27,8 @@ slice list.
 ## A candidate is a slice only if ALL FIVE hold
 
 1. **One outcome** (one role, present tense). 2. **Vertical** (cuts every layer it
-needs). 3. **Owns ≥1 acceptance scenario**. 4. **Mergeable green on its own**.
-5. **Fits the appetite** (RED→GREEN→PR, reviewable fast).
+   needs). 3. **Owns ≥1 acceptance scenario**. 4. **Mergeable green on its own**.
+2. **Fits the appetite** (RED→GREEN→PR, reviewable fast).
 
 Too big → split again. Too trivial (no scenario) → merge into a neighbour.
 

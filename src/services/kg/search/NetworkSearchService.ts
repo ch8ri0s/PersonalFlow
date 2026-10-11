@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
+import type { PathResult } from '../SearchService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { EntityRepository } from '../../../repositories/EntityRepository';
 import { RelationRepository } from '../../../repositories/RelationRepository';
@@ -26,11 +27,9 @@ export type {
 /**
  * Path finding result type
  */
-export interface PathResult {
-  path: string[];
-  relations: Relation[];
-  found: boolean;
-}
+// PathResult is defined in SearchService.types (canonical leaf home) and
+// re-exported here for backward compatibility.
+export type { PathResult };
 
 /**
  * Cache configuration constants

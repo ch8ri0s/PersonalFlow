@@ -4,6 +4,8 @@
  * Defines security policies for IPC communication
  */
 
+import { buildIpcSecurityWhitelist } from '../../shared/ipcChannelAllowlist';
+
 export interface IPCSecurityConfig {
   maxPayloadSize: number; // Maximum request payload size in bytes
   channelWhitelist: string[]; // Allowed IPC channel patterns
@@ -18,73 +20,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
   // Max payload size: 10MB (prevent DoS via large payloads)
   maxPayloadSize: 10 * 1024 * 1024,
 
-  // Allowed channel patterns (use wildcards for pattern matching)
-  channelWhitelist: [
-    // System channels
-    'system:*',
-    'app:*',
-    'kg:system:*',
-
-    // Knowledge Graph operations (all KG handlers use kg: prefix)
-    'kg:*',
-
-    // Legacy entity operations (for backward compatibility)
-    'entity:*',
-    'relation:*',
-    'search:*',
-
-    // Contact and company operations
-    'contact:*',
-    'company:*',
-
-    // Workflow operations
-    'workflow:*',
-    'contact-workflow:*',
-    'merge-workflow:*',
-    'import-workflow:*',
-
-    // Bulk Import operations (CSV import feature)
-    'bulk-import:*',
-
-    // Duplicate detection and merge operations
-    'duplicate:*',
-    'merge:*',
-
-    // Integration channels
-    'datasource:*',
-    'gmail:*',
-    'linkedin:*',
-    'mac-contacts:*',
-    'macContacts:*',
-    'calendar:*',
-    'analytics:*',
-    'connector:*',
-
-    // Navigation and bookmark channels (Story 3.8 & 3.9)
-    'navigation:*',
-    'bookmark:*',
-
-    // Export operations (Story 6-7)
-    'export:*',
-
-    // Settings and user management
-    'settings:*',
-    'user:*',
-
-    // AI/Intelligence operations
-    'intelligence:*',
-    'ai:*',
-    'suggestion:*',
-
-    // Update channels
-    'update:*',
-    'version:*',
-
-    // Activity, metrics, and tag channels
-    'activity:*',
-    'metrics:*',
-    'tag:*',
-  ],
+  // Derived from src/shared/ipcChannelAllowlist.ts (same prefixes as preload)
+  channelWhitelist: buildIpcSecurityWhitelist(),
 
   // Trusted renderer origins (for Electron main window)
   trustedOrigins: [
@@ -108,6 +45,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'gmail:completeOAuth',
     'gmail:disconnect',
     'gmail:forceReloadCredentials',
+    'outlook:startOAuth',
+    'outlook:disconnect',
     'suggestion:approve',
     'suggestion:bulkApprove',
     'suggestion:bulkDismiss',
@@ -116,6 +55,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'analytics:track-event',
     'kg:privacy:grantConsent',
     'kg:privacy:revokeConsent',
+    'kg:privacy:declineConsent',
     'kg:privacy:setTelemetryEnabled',
     'kg:privacy:exportAuditLog',
     'kg:settings:exportDatabase',
@@ -136,6 +76,23 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
  * isChannelWhitelisted('entity:create', ['entity:*']) // true
  * isChannelWhitelisted('malicious:hack', ['entity:*']) // false
  */
+// Compiled wildcard patterns, memoized by pattern string. This function runs
+// on every IPC invocation across ~40 whitelist patterns; rebuilding each
+// RegExp per call was measurable overhead on the hottest path in the app.
+const compiledWhitelistPatterns = new Map<string, RegExp>();
+
+function getWhitelistRegex(pattern: string): RegExp {
+  let regex = compiledWhitelistPatterns.get(pattern);
+  if (!regex) {
+    const regexPattern = pattern
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
+    regex = new RegExp(`^${regexPattern}$`);
+    compiledWhitelistPatterns.set(pattern, regex);
+  }
+  return regex;
+}
+
 export function isChannelWhitelisted(
   channel: string,
   whitelist: string[]
@@ -145,14 +102,7 @@ export function isChannelWhitelisted(
   }
 
   for (const pattern of whitelist) {
-    // Convert wildcard pattern to regex
-    const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
-
-    const regex = new RegExp(`^${regexPattern}$`);
-
-    if (regex.test(channel)) {
+    if (getWhitelistRegex(pattern).test(channel)) {
       return true;
     }
   }
@@ -180,8 +130,8 @@ export function isOriginTrusted(
   for (const pattern of trustedOrigins) {
     // Convert wildcard pattern to regex
     const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
 
     const regex = new RegExp(`^${regexPattern}$`);
 
@@ -207,8 +157,10 @@ export function calculatePayloadSize(payload: unknown): number {
   try {
     // Serialize to JSON to get approximate size
     const serialized = JSON.stringify(payload);
-    // Calculate byte size (UTF-8 encoding)
-    return new Blob([serialized]).size;
+    // Byte size in UTF-8 without materializing a second copy of the payload
+    // (the previous new Blob([serialized]) duplicated up to maxPayloadSize
+    // bytes on every IPC call)
+    return Buffer.byteLength(serialized, 'utf8');
   } catch {
     // If serialization fails, estimate based on string representation
     return String(payload).length * 2; // Approximate UTF-8 byte size

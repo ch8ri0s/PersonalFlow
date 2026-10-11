@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-/* eslint-disable max-lines -- this orchestrator wires together scan
-   lifecycle, classifier, LLM fallback, activity registry, skip cache,
-   suggestion pipeline, and progress emission; splitting would require
-   exposing private state across files. */
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GmailService } from './GmailService';
 import type { EntityService } from '../../../services/kg/EntityService.types';
@@ -16,9 +12,8 @@ import type {
   ScanOptions,
   DiscoveredContact,
 } from './GmailScanService.types';
-import { GMAIL_SCAN_CONFIG } from './GmailScanService.types';
 import type { TransformersService } from '../../../services/kg/TransformersService';
-import { fetchMessageList, fetchBatchMetadata } from './gmailApiClient';
+import { fetchMessageList } from './gmailApiClient';
 import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
 import {
@@ -26,15 +21,9 @@ import {
   saveScanHistory,
   storeLastScanTimestamp,
   getLastScanTimestamp,
-  updateProgressMetrics,
   logGmailAuditEvent,
-  handleGmailBatchError,
   applyGmailScanError,
 } from './GmailScanHelpers';
-import {
-  extractContactsFromMessage,
-  type ContactExtractionContext,
-} from './GmailContactExtractor';
 import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import {
@@ -45,21 +34,24 @@ import {
   buildLlmFallback,
   type LlmFallbackState,
 } from './GmailScanLlmFallback';
+import { processAllMessages } from './gmailScan/messageProcessor';
+import type { MessageProcessorContext } from './gmailScan/messageProcessor';
+import { resolveGmailAccessTokenOrThrow } from './resolveGmailAccessToken';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
 
 export class GmailScanService {
-  private companyExtractionService: CompanyExtractionService;
+  private readonly companyExtractionService: CompanyExtractionService;
   private scanProgress: ScanProgress | null = null;
   private cancelled = false;
   private scanLock = false;
-  private discoveredContacts = new Map<string, DiscoveredContact>();
+  private readonly discoveredContacts = new Map<string, DiscoveredContact>();
   private progressCallbacks: ScanProgressCallback[] = [];
   private userEmail: string | null = null;
   private suggestionRepository: AISuggestionRepository | null = null;
   private dbService: IDatabaseAccess | null = null;
-  private skipCache = new GmailScanSkipCache();
+  private readonly skipCache = new GmailScanSkipCache();
   private auditLogService: AuditLogService | null = null;
   private activityRegistryService: ActivityRegistryService | null = null;
   private activityId: string | null = null;
@@ -70,11 +62,14 @@ export class GmailScanService {
    * `setLlmFallback` wires a `TransformersService`.
    */
   private contactClassifier = new ContactClassifier();
-  private senderClassificationCache = new Map<string, ClassificationResult>();
+  private readonly senderClassificationCache = new Map<
+    string,
+    ClassificationResult
+  >();
   /** Story 5.13: optional Gemma fallback for ambiguous senders. */
   private transformersService: TransformersService | null = null;
   /** Story 5.13: per-scan LLM call accounting (managed by the helper). */
-  private llmFallbackState: LlmFallbackState = {
+  private readonly llmFallbackState: LlmFallbackState = {
     callsMade: 0,
     capWarned: false,
   };
@@ -88,8 +83,8 @@ export class GmailScanService {
   private readonly processedMessageIds = new Set<string>();
 
   constructor(
-    private gmailService: GmailService,
-    private entityService: EntityService
+    private readonly gmailService: GmailService,
+    private readonly entityService: EntityService
   ) {
     this.companyExtractionService = new CompanyExtractionService();
   }
@@ -240,7 +235,7 @@ export class GmailScanService {
 
   /** Cancel an in-progress scan */
   async cancelScan(): Promise<ServiceResult<void>> {
-    if (!this.scanProgress || this.scanProgress.status !== 'scanning') {
+    if (this.scanProgress?.status !== 'scanning') {
       return { success: false, error: 'No scan is currently in progress' };
     }
 
@@ -306,6 +301,11 @@ export class GmailScanService {
     return getLastScanTimestamp(this.entityService);
   }
 
+  /** Story 5.6 Task 2.5: Check if email should be skipped */
+  getSkipReason(email: string): SkipReason | null {
+    return this.skipCache.getSkipReason(email);
+  }
+
   // ---- Private methods ----
 
   private emitProgress(): void {
@@ -325,6 +325,38 @@ export class GmailScanService {
         progress_percent: t > 0 ? Math.round((s / t) * 100) : 0,
       });
     }
+  }
+
+  /**
+   * Build the context handed to the extracted message-processing loop. The
+   * loop reads live service state through these accessors so its behavior is
+   * identical to the previously-inlined methods.
+   */
+  private buildProcessorContext(): MessageProcessorContext {
+    return {
+      gmailService: this.gmailService,
+      skipCache: this.skipCache,
+      companyExtractionService: this.companyExtractionService,
+      discoveredContacts: this.discoveredContacts,
+      senderClassificationCache: this.senderClassificationCache,
+      processedMessageIds: this.processedMessageIds,
+      isCancelled: () => this.cancelled,
+      getScanProgress: () => this.scanProgress,
+      getUserEmail: () => this.userEmail,
+      getContactClassifier: () => this.contactClassifier,
+      requireAccessToken: (integrationId) =>
+        this.requireAccessToken(integrationId),
+      emitProgress: () => this.emitProgress(),
+      // Story 5.13: track cache hits so we can surface `llm_cache_hits` on
+      // progress events. The counter increments even for stage-1-only hits
+      // because the cache covers both stages — the field name is loose.
+      onClassificationCacheHit: () => {
+        this.llmCacheHits++;
+        if (this.scanProgress) {
+          this.scanProgress.llm_cache_hits = this.llmCacheHits;
+        }
+      },
+    };
   }
 
   /** Execute the actual scan process (orchestrator) */
@@ -368,7 +400,8 @@ export class GmailScanService {
           completed_stages: 1,
         });
       }
-      await this.processAllMessages(integrationId, options, {
+      const processorCtx = this.buildProcessorContext();
+      await processAllMessages(processorCtx, integrationId, options, {
         afterTimestamp,
       });
       // Story 5.14: explicit SENT-folder pass so `to_count` reflects the
@@ -377,7 +410,7 @@ export class GmailScanService {
       // `this.processedMessageIds` prevents double-incrementing counts on
       // messages both passes see. Skipped on cancel / cap-hit.
       if (!this.cancelled && !this.isScanComplete()) {
-        await this.processAllMessages(integrationId, options, {
+        await processAllMessages(processorCtx, integrationId, options, {
           afterTimestamp,
           labelIds: ['SENT'],
         });
@@ -395,24 +428,30 @@ export class GmailScanService {
     }
   }
 
-  /** Story 5.6 Task 2.5: Check if email should be skipped */
-  getSkipReason(email: string): SkipReason | null {
-    return this.skipCache.getSkipReason(email);
-  }
-
   private async requireAccessToken(integrationId: string): Promise<string> {
     const tokenResult =
       await this.gmailService.getValidAccessToken(integrationId);
-    if (!tokenResult.success || !tokenResult.data) {
-      throw new Error('Failed to get access token for Gmail API');
-    }
-    return tokenResult.data;
+    return resolveGmailAccessTokenOrThrow(tokenResult);
   }
 
   private async initializeScanProgress(
     integrationId: string,
     afterTimestamp: string | null
   ): Promise<void> {
+    // An incremental scan has no server-side count available: the
+    // `gmail.metadata` scope forbids `q=after:`, so `resultSizeEstimate` would
+    // report the whole mailbox rather than the window we are about to walk.
+    // Publishing that as the total would peg the progress bar near zero for
+    // the entire scan, so leave `total_emails` unset and let the bar run
+    // indeterminate — a missing total is honest; a wrong one is not.
+    if (afterTimestamp) {
+      logger.info(
+        'GmailScanService: incremental scan, skipping pre-count (no server-side filter under gmail.metadata)',
+        { afterTimestamp }
+      );
+      return;
+    }
+
     const accessToken = await this.requireAccessToken(integrationId);
     // Note: this estimate covers the unlabeled (INBOX + archived) pass only.
     // The Story 5.14 SENT pass adds to `scanned_emails` as it runs but is
@@ -421,7 +460,6 @@ export class GmailScanService {
     // pass. `scanned_emails` in the final log is still accurate.
     const countResult = await fetchMessageList(accessToken, {
       maxResults: 1,
-      afterTimestamp,
     });
 
     if (countResult.resultSizeEstimate !== undefined && this.scanProgress) {
@@ -430,189 +468,13 @@ export class GmailScanService {
     }
   }
 
-  private async processAllMessages(
-    integrationId: string,
-    options: ScanOptions | undefined,
-    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
-  ): Promise<void> {
-    const state = {
-      pageToken: undefined as string | undefined,
-      totalProcessed: 0,
-      retryCount: 0,
-      done: false,
-    };
-
-    do {
-      if (this.cancelled) break;
-      // Story 5.12: stop early when the cap was hit inside the previous batch.
-      if (this.isScanComplete()) break;
-
-      await this.runBatchIteration(integrationId, options, state, pageQuery);
-    } while (
-      !state.done &&
-      state.pageToken &&
-      !this.cancelled &&
-      !this.isScanComplete()
-    );
-  }
-
-  /** Story 5.12: single iteration of the page-fetch loop, extracted to keep
-   * `processAllMessages` under the cognitive-complexity ceiling. */
-  private async runBatchIteration(
-    integrationId: string,
-    options: ScanOptions | undefined,
-    state: {
-      pageToken: string | undefined;
-      totalProcessed: number;
-      retryCount: number;
-      done: boolean;
-    },
-    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
-  ): Promise<void> {
-    try {
-      const processed = await this.processMessageBatch(
-        integrationId,
-        state.pageToken,
-        state.totalProcessed,
-        options,
-        pageQuery
-      );
-
-      state.totalProcessed += processed.count;
-      state.pageToken = processed.nextPageToken;
-      state.retryCount = 0;
-
-      // Story 5.12: cap hit inside the batch — do not fetch the next page.
-      if (this.isScanComplete()) {
-        state.done = true;
-        return;
-      }
-
-      if (options?.max_emails && state.totalProcessed >= options.max_emails) {
-        state.done = true;
-      }
-    } catch (error) {
-      const shouldRetry = await handleGmailBatchError({
-        error,
-        retryCount: state.retryCount,
-        integrationId,
-        gmailService: this.gmailService,
-        scanProgress: this.scanProgress,
-        emitProgress: () => this.emitProgress(),
-      });
-      if (!shouldRetry) throw error;
-      state.retryCount++;
-    }
-  }
-
   /**
    * Story 5.12: Returns true once the cap-hit path has flipped status to
-   * 'completed' inside `processMessageBatch`. Wrapped in a method so TypeScript
-   * doesn't narrow `scanProgress.status` across await boundaries.
+   * 'completed' inside the message processor. Wrapped in a method so
+   * TypeScript doesn't narrow `scanProgress.status` across await boundaries.
    */
   private isScanComplete(): boolean {
     return this.scanProgress?.status === 'completed';
-  }
-
-  private async processMessageBatch(
-    integrationId: string,
-    pageToken: string | undefined,
-    totalProcessed: number,
-    options: ScanOptions | undefined,
-    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
-  ): Promise<{ count: number; nextPageToken?: string }> {
-    const accessToken = await this.requireAccessToken(integrationId);
-
-    const listResult = await fetchMessageList(accessToken, {
-      pageToken,
-      maxResults: GMAIL_SCAN_CONFIG.max_results,
-      afterTimestamp: pageQuery.afterTimestamp,
-      labelIds: pageQuery.labelIds,
-    });
-
-    if (!listResult.messages || listResult.messages.length === 0) {
-      logger.info('GmailScanService: no messages found in batch', {
-        pageToken,
-        afterTimestamp: pageQuery.afterTimestamp,
-        labelIds: pageQuery.labelIds,
-      });
-      return { count: 0 };
-    }
-
-    logger.info('GmailScanService: processing batch', {
-      messageCount: listResult.messages.length,
-      nextPageToken: !!listResult.nextPageToken,
-    });
-
-    const batchMetadata = await fetchBatchMetadata(
-      accessToken,
-      listResult.messages.map((m) => m.id),
-      () => this.cancelled
-    );
-
-    const ctx: ContactExtractionContext = {
-      userEmail: this.userEmail,
-      scanProgress: this.scanProgress,
-      discoveredContacts: this.discoveredContacts,
-      skipCache: this.skipCache,
-      companyExtractionService: this.companyExtractionService,
-      // Story 5.12: inline classifier filters noise senders before they enter
-      // `discoveredContacts`. Cache is reused across batches to avoid
-      // re-classifying the same sender.
-      classifier: this.contactClassifier,
-      senderClassificationCache: this.senderClassificationCache,
-      // Story 5.13: track cache hits so we can surface `llm_cache_hits` on
-      // progress events. The counter increments even for stage-1-only hits
-      // because the cache covers both stages — the field name is loose.
-      onClassificationCacheHit: () => {
-        this.llmCacheHits++;
-        if (this.scanProgress) {
-          this.scanProgress.llm_cache_hits = this.llmCacheHits;
-        }
-      },
-      // Story 5.14: dedupe across the unlabeled + SENT passes.
-      processedMessageIds: this.processedMessageIds,
-    };
-    for (const metadata of batchMetadata) {
-      if (this.cancelled) break;
-      await extractContactsFromMessage(metadata, ctx);
-    }
-
-    if (this.scanProgress) {
-      updateProgressMetrics(
-        this.scanProgress,
-        totalProcessed + listResult.messages.length,
-        this.discoveredContacts
-      );
-      this.emitProgress();
-    }
-
-    // Story 5.12: honor the unique-sender cap. Once the cap is reached, flip
-    // status to 'completed' and emit one final progress event. The outer loop
-    // observes the status change and breaks before fetching the next page.
-    if (
-      options?.max_unique_senders &&
-      this.scanProgress &&
-      this.scanProgress.status === 'scanning' &&
-      this.discoveredContacts.size >= options.max_unique_senders
-    ) {
-      this.scanProgress.status = 'completed';
-      this.emitProgress();
-      logger.info('GmailScanService: cap reached', {
-        reason: 'unique_senders_cap',
-        cap: options.max_unique_senders,
-        discovered: this.discoveredContacts.size,
-      });
-      return {
-        count: listResult.messages.length,
-        nextPageToken: undefined,
-      };
-    }
-
-    return {
-      count: listResult.messages.length,
-      nextPageToken: listResult.nextPageToken,
-    };
   }
 
   private async finalizeScan(): Promise<void> {

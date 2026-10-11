@@ -5,7 +5,7 @@
  * Inspired by AnythingLLM's connector system
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 /**
  * Connector source type categories

@@ -1,238 +1,47 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { contactClient, workflowContactClient } from '../../ipc/clients';
+import { workflowContactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
 import {
-  detectCountry,
-  getRendererDefaultCountry,
-} from '../../utils/phoneFormatter';
+  toBackendStreamlinedData,
+  buildWorkflowUpdateContactData,
+  sparseContactMethodDiffs,
+} from './useStreamlinedWorkflow.transforms';
+import {
+  routeCreateConfirmation,
+  type CreateConfirmationPayload,
+} from './useStreamlinedWorkflow.confirmation';
+import { createContactSkippingDuplicates } from './useStreamlinedWorkflow.create';
+import { changeCompanyIfNeeded } from './useStreamlinedWorkflow.update';
+import type {
+  CompanyExtractionData,
+  UseStreamlinedWorkflowReturn,
+  WorkflowResult,
+} from './useStreamlinedWorkflow.types';
+
+export type {
+  CompanyExtractionData,
+  UseStreamlinedWorkflowReturn,
+  WorkflowResult,
+} from './useStreamlinedWorkflow.types';
+
+export {
+  computeEmailDiff,
+  computePhoneDiff,
+  toBackendStreamlinedData,
+} from './useStreamlinedWorkflow.transforms';
 import type {
   StreamlinedContactData,
   WorkflowOptions,
   DuplicateContact,
   ConfirmationData,
 } from '../../types/streamlinedContact';
-import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
-
-// =============================================================================
-// Contact Method Diff Utilities
-// =============================================================================
-
-interface EmailDiff {
-  add: Array<{ address: string; is_primary: boolean; type: string }>;
-  remove: string[];
-  update: Array<{
-    id: string;
-    address: string;
-    is_primary: boolean;
-    type: string;
-  }>;
-}
-
-interface PhoneDiff {
-  add: Array<{
-    number: string;
-    is_primary: boolean;
-    type: string;
-    country_code: string;
-  }>;
-  remove: string[];
-  update: Array<{
-    id: string;
-    number: string;
-    is_primary: boolean;
-    type: string;
-  }>;
-}
-
-/**
- * Compute diff between original and current email arrays.
- * - Items with id in original but not current → remove
- * - Items without id (new) → add
- * - Items with id in both, with changes → update
- */
-export function computeEmailDiff(
-  original: EmailEntry[],
-  current: EmailEntry[]
-): EmailDiff {
-  const origById = new Map(original.filter((e) => e.id).map((e) => [e.id!, e]));
-  const currById = new Map(current.filter((e) => e.id).map((e) => [e.id!, e]));
-
-  const add = current
-    .filter((e) => !e.id)
-    .filter((e) => e.value)
-    .map((e) => ({
-      address: e.value,
-      is_primary: e.isPrimary || false,
-      type: e.type || 'work',
-    }));
-
-  const remove = original
-    .filter((e) => e.id && !currById.has(e.id!))
-    .map((e) => e.id!);
-
-  const update = current
-    .filter((e) => e.id && origById.has(e.id!))
-    .filter((e) => {
-      const orig = origById.get(e.id!)!;
-      return (
-        e.value !== orig.value ||
-        e.isPrimary !== orig.isPrimary ||
-        e.type !== orig.type
-      );
-    })
-    .map((e) => ({
-      id: e.id!,
-      address: e.value,
-      is_primary: e.isPrimary || false,
-      type: e.type || 'work',
-    }));
-
-  return { add, remove, update };
-}
-
-/**
- * Compute diff between original and current phone arrays.
- * Same logic as computeEmailDiff but uses 'number' instead of 'address'.
- */
-export function computePhoneDiff(
-  original: PhoneEntry[],
-  current: PhoneEntry[]
-): PhoneDiff {
-  const origById = new Map(original.filter((p) => p.id).map((p) => [p.id!, p]));
-  const currById = new Map(current.filter((p) => p.id).map((p) => [p.id!, p]));
-
-  // For brand-new phone rows the form doesn't stamp countryCode onto
-  // the entry, so fall back to a best-effort detection from the typed
-  // value (respects the + prefix) and ultimately to the user's
-  // preferred region set on the formatter.
-  const add = current
-    .filter((p) => !p.id)
-    .filter((p) => p.value)
-    .map((p) => {
-      const country =
-        p.countryCode ||
-        detectCountry(p.value || '') ||
-        getRendererDefaultCountry();
-      return {
-        number: p.value,
-        is_primary: p.isPrimary || false,
-        type: p.type || 'mobile',
-        country_code: country || '',
-      };
-    });
-
-  const remove = original
-    .filter((p) => p.id && !currById.has(p.id!))
-    .map((p) => p.id!);
-
-  const update = current
-    .filter((p) => p.id && origById.has(p.id!))
-    .filter((p) => {
-      const orig = origById.get(p.id!)!;
-      return (
-        p.value !== orig.value ||
-        p.isPrimary !== orig.isPrimary ||
-        p.type !== orig.type
-      );
-    })
-    .map((p) => ({
-      id: p.id!,
-      number: p.value,
-      is_primary: p.isPrimary || false,
-      type: p.type || 'mobile',
-    }));
-
-  return { add, remove, update };
-}
-
-export interface WorkflowResult {
-  success: boolean;
-  contactId?: string;
-  requiresConfirmation?: boolean;
-  confirmationData?: ConfirmationData;
-  error?: string;
-}
-
-export interface CompanyExtractionData {
-  extractedCompanies: Array<{
-    id?: string;
-    name: string;
-    domain?: string;
-    confidence: number;
-    source: 'domain' | 'signature' | 'ai_inference';
-    isExisting: boolean;
-  }>;
-  selectedCompany?: {
-    id?: string;
-    name: string;
-    isNew: boolean;
-  };
-}
-
-export interface UseStreamlinedWorkflowReturn {
-  // State
-  isSubmitting: boolean;
-  showConfirmation: boolean;
-  showMergeDialog: boolean;
-  showCompanyDialog: boolean;
-  confirmationData: ConfirmationData | null;
-  selectedDuplicate: DuplicateContact | null;
-  companyExtractionData: CompanyExtractionData | null;
-  confirmationTimer: number | null;
-
-  // Actions
-  createContact: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<WorkflowResult>;
-  updateContact: (
-    contactId: string,
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions,
-    originalData?: Partial<StreamlinedContactData>
-  ) => Promise<WorkflowResult>;
-  handleConfirmationProceed: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleMergeComplete: (
-    mergedData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleMergeSkip: (
-    formData: StreamlinedContactData,
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-  handleCompanyConfirmation: (
-    formData: StreamlinedContactData,
-    companyDecision: {
-      action: 'create' | 'select' | 'skip';
-      companyId?: string;
-      companyName?: string;
-    },
-    workflowOptions: WorkflowOptions
-  ) => Promise<void>;
-
-  // State management
-  setShowConfirmation: (show: boolean) => void;
-  setShowMergeDialog: (show: boolean) => void;
-  setShowCompanyDialog: (show: boolean) => void;
-  setSelectedDuplicate: (duplicate: DuplicateContact | null) => void;
-  setCompanyExtractionData: (data: CompanyExtractionData | null) => void;
-  startConfirmationTimer: () => void;
-  stopConfirmationTimer: () => void;
-
-  // Cleanup
-  resetWorkflow: () => void;
-}
 
 export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const { t } = useTranslation();
 
-  // State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const [showMergeDialog, setShowMergeDialog] = useState(false);
@@ -251,375 +60,197 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   const createContactMutationHook = useUnifiedMutation();
   const companyConfirmationMutationHook = useUnifiedMutation();
 
-  // Create contact through streamlined workflow
+  const applyConfirmationRoute = useCallback(
+    (
+      data: CreateConfirmationPayload | undefined,
+      workflowOptions: WorkflowOptions
+    ) => {
+      const route = routeCreateConfirmation(data, workflowOptions);
+      if (route.showCompanyDialog) {
+        setCompanyExtractionData(route.companyExtraction);
+        setShowCompanyDialog(true);
+      } else if (route.showMergeDialog) {
+        setSelectedDuplicate(route.selectedDuplicate as DuplicateContact);
+        setShowMergeDialog(true);
+      } else if (route.showConfirmation) {
+        setShowConfirmation(true);
+        if (route.startTimer) startConfirmationTimer();
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- startConfirmationTimer below
+    []
+  );
+
   const createContact = useCallback(
     async (
       formData: StreamlinedContactData,
       workflowOptions: WorkflowOptions
     ): Promise<WorkflowResult> => {
       setIsSubmitting(true);
-
       try {
         logger.info('useStreamlinedWorkflow: Creating contact', {
           name: `${formData.firstName} ${formData.lastName}`,
           options: workflowOptions,
         });
-
-        // Transform frontend camelCase to backend snake_case
-        // Schema expects: address (not value), number (not value), company (not company_name)
-        const backendData = {
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          job_title: formData.jobTitle || '',
-          company: formData.companyName || '',
-          notes: formData.notes || '',
-          linkedin_url: formData.linkedinUrl || '',
-          emails: (formData.emails || [])
-            .filter((e) => e.value)
-            .map((e) => ({
-              address: e.value,
-              is_primary: e.isPrimary || false,
-              type: e.type || 'work',
-              is_verified: false,
-            })),
-          phones: (formData.phones || [])
-            .filter((p) => p.value)
-            .map((p) => ({
-              number: p.value,
-              is_primary: p.isPrimary || false,
-              type: p.type || 'mobile',
-              country_code: '',
-            })),
-        };
-
         const result = await createContactMutationHook.mutate({
           entityType: 'contact',
           operation: 'create',
           data: {
-            streamlinedData: backendData,
-            workflowOptions: workflowOptions,
+            streamlinedData: toBackendStreamlinedData(formData),
+            workflowOptions,
           },
         });
-
-        if (result) {
-          // Check if confirmation is required
-          if (result.requiresConfirmation && result.confirmationData) {
-            setConfirmationData(result.confirmationData);
-
-            // If company extraction requires confirmation, show company dialog
-            if (
-              result.confirmationData.companyExtraction?.extractedCompanies
-                ?.length
-            ) {
-              setCompanyExtractionData(
-                result.confirmationData.companyExtraction
-              );
-              setShowCompanyDialog(true);
-            }
-            // If duplicates found, show merge dialog instead of simple confirmation
-            else if (result.confirmationData.duplicates?.length) {
-              const bestDuplicate = result.confirmationData.duplicates.reduce(
-                (best: any, current: any) =>
-                  current.confidence > best.confidence ? current : best
-              );
-              setSelectedDuplicate(bestDuplicate);
-              setShowMergeDialog(true);
-            }
-            // Show general confirmation dialog
-            else {
-              setShowConfirmation(true);
-
-              // Start confirmation timer if in background mode
-              if (workflowOptions.backgroundMode) {
-                startConfirmationTimer();
-              }
-            }
-          }
-
-          return {
-            success: true,
-            contactId: result.contactId,
-            requiresConfirmation: result.requiresConfirmation,
-            confirmationData: result.confirmationData,
-          };
-        } else {
+        if (!result) {
           throw new Error(t('contacts.workflow.failedToCreate'));
         }
-      } catch (error: any) {
+        if (result.requiresConfirmation && result.confirmationData) {
+          setConfirmationData(result.confirmationData);
+          applyConfirmationRoute(
+            result.confirmationData as CreateConfirmationPayload,
+            workflowOptions
+          );
+        }
+        return {
+          success: true,
+          contactId: result.contactId,
+          requiresConfirmation: result.requiresConfirmation,
+          confirmationData: result.confirmationData,
+        };
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : t('contacts.workflow.failedToCreate');
         logger.error('useStreamlinedWorkflow: Contact creation failed', {
           error,
         });
-        return {
-          success: false,
-          error: error.message || t('contacts.workflow.failedToCreate'),
-        };
+        return { success: false, error: message };
       } finally {
         setIsSubmitting(false);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, startConfirmationTimer defined below
-    [createContactMutationHook.mutate]
+    [createContactMutationHook, applyConfirmationRoute, t]
   );
 
-  // Update contact through streamlined workflow
   const updateContact = useCallback(
     async (
       contactId: string,
       formData: StreamlinedContactData,
-      workflowOptions: WorkflowOptions,
+      _workflowOptions: WorkflowOptions,
       originalData?: Partial<StreamlinedContactData>
     ): Promise<WorkflowResult> => {
       setIsSubmitting(true);
-
       try {
-        logger.info('useStreamlinedWorkflow: Updating contact', {
-          contactId,
-          name: `${formData.firstName} ${formData.lastName}`,
-          options: workflowOptions,
-        });
-
-        // Convert camelCase formData to snake_case contact_data for the workflow API
-        const contactData: Record<string, any> = {};
-        if (formData.firstName !== undefined)
-          contactData.first_name = formData.firstName;
-        if (formData.lastName !== undefined)
-          contactData.last_name = formData.lastName;
-        if (formData.jobTitle !== undefined)
-          contactData.job_title = formData.jobTitle;
-        if (formData.companyName !== undefined)
-          contactData.company = formData.companyName;
-        if (formData.notes !== undefined) contactData.notes = formData.notes;
-        if (formData.linkedinUrl !== undefined)
-          contactData.linkedin_url = formData.linkedinUrl;
-
-        // Compute email/phone diffs if original data is available
-        const emailDiff = originalData
-          ? computeEmailDiff(originalData.emails || [], formData.emails || [])
-          : { add: [], remove: [], update: [] };
-        const phoneDiff = originalData
-          ? computePhoneDiff(originalData.phones || [], formData.phones || [])
-          : { add: [], remove: [], update: [] };
-
-        // Call the workflow update contact API which properly handles all updates
+        const { emails, phones } = sparseContactMethodDiffs(
+          formData,
+          originalData
+        );
         const result = await workflowContactClient.updateContact({
           contactId,
-          contactData,
-          addEmails: emailDiff.add.length ? emailDiff.add : undefined,
-          removeEmails: emailDiff.remove.length ? emailDiff.remove : undefined,
-          updateEmails: emailDiff.update.length ? emailDiff.update : undefined,
-          addPhones: phoneDiff.add.length ? phoneDiff.add : undefined,
-          removePhones: phoneDiff.remove.length ? phoneDiff.remove : undefined,
-          updatePhones: phoneDiff.update.length ? phoneDiff.update : undefined,
+          contactData: buildWorkflowUpdateContactData(formData),
+          addEmails: emails.add,
+          removeEmails: emails.remove,
+          updateEmails: emails.update,
+          addPhones: phones.add,
+          removePhones: phones.remove,
+          updatePhones: phones.update,
         });
-
         if (!result.success) {
           throw new Error(
             result.error || t('contacts.workflow.failedToUpdate')
           );
         }
-
-        // If company changed, trigger the changeCompany workflow
-        // This closes previous employment (worked_at) and creates new (works_at)
-        const companyChanged =
-          originalData &&
-          (formData.companyName !== originalData.companyName ||
-            formData.companyId !== originalData.companyId);
-
-        if (companyChanged && formData.companyName?.trim()) {
-          try {
-            await contactClient.changeCompany({
-              contactId,
-              companyId: formData.companyId || undefined,
-              companyName: !formData.companyId
-                ? formData.companyName
-                : undefined,
-            });
-            logger.info('useStreamlinedWorkflow: Company change processed', {
-              contactId,
-              newCompany: formData.companyName,
-              newCompanyId: formData.companyId,
-            });
-          } catch (companyError: any) {
-            logger.error('useStreamlinedWorkflow: Company change failed', {
-              contactId,
-              error: companyError.message,
-            });
-            // Don't fail the entire update — contact data was saved successfully
-          }
-        }
-
-        return {
-          success: true,
-          contactId: contactId,
-        };
-      } catch (error: any) {
+        await changeCompanyIfNeeded(contactId, formData, originalData);
+        return { success: true, contactId };
+      } catch (error: unknown) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : t('contacts.workflow.failedToUpdate');
         logger.error('useStreamlinedWorkflow: Contact update failed', {
           error,
         });
-        return {
-          success: false,
-          error: error.message || t('contacts.workflow.failedToUpdate'),
-        };
+        return { success: false, error: message };
       } finally {
         setIsSubmitting(false);
       }
     },
-
     [t]
   );
 
-  // Handle confirmation proceed (create anyway, ignoring duplicates)
+  const runSkipDuplicateCreate = useCallback(
+    async (
+      formData: StreamlinedContactData,
+      workflowOptions: WorkflowOptions,
+      successLog: string,
+      failKey: string
+    ) => {
+      setIsSubmitting(true);
+      try {
+        const result = await createContactSkippingDuplicates({
+          mutate: createContactMutationHook.mutate,
+          formData,
+          workflowOptions,
+          successLog,
+          failMessage: t(failKey),
+        });
+        resetWorkflow();
+        return result;
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resetWorkflow below
+    [createContactMutationHook.mutate, t]
+  );
+
   const handleConfirmationProceed = useCallback(
     async (
       formData: StreamlinedContactData,
       workflowOptions: WorkflowOptions
     ) => {
-      setIsSubmitting(true);
-
-      try {
-        stopConfirmationTimer();
-
-        const result = await createContactMutationHook.mutate({
-          entityType: 'contact',
-          operation: 'create',
-          data: {
-            streamlinedData: formData,
-            workflowOptions: {
-              ...workflowOptions,
-              skipDuplicateCheck: true, // Skip duplicate check this time
-            },
-          },
-        });
-
-        if (result) {
-          logger.info(
-            'useStreamlinedWorkflow: Contact created after confirmation',
-            {
-              contactId: result.contactId,
-            }
-          );
-          resetWorkflow();
-          return result;
-        } else {
-          throw new Error(
-            t('contacts.workflow.failedToCreateAfterConfirmation')
-          );
-        }
-      } catch (error: any) {
-        logger.error(
-          'useStreamlinedWorkflow: Contact creation failed after confirmation',
-          { error }
-        );
-        throw error;
-      } finally {
-        setIsSubmitting(false);
-      }
+      stopConfirmationTimer();
+      await runSkipDuplicateCreate(
+        formData,
+        workflowOptions,
+        'useStreamlinedWorkflow: Contact created after confirmation',
+        'contacts.workflow.failedToCreateAfterConfirmation'
+      );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, stopConfirmationTimer and resetWorkflow defined below
-    [createContactMutationHook.mutate]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [runSkipDuplicateCreate]
   );
 
-  // Handle merge completion (create with merged data)
   const handleMergeComplete = useCallback(
     async (
       mergedData: StreamlinedContactData,
       workflowOptions: WorkflowOptions
     ) => {
-      setIsSubmitting(true);
-
-      try {
-        logger.info(
-          'useStreamlinedWorkflow: Creating contact with merged data',
-          {
-            mergedContact: `${mergedData.firstName} ${mergedData.lastName}`,
-          }
-        );
-
-        const result = await createContactMutationHook.mutate({
-          entityType: 'contact',
-          operation: 'create',
-          data: {
-            streamlinedData: mergedData,
-            workflowOptions: {
-              ...workflowOptions,
-              skipDuplicateCheck: true, // Skip since we already handled duplicates
-            },
-          },
-        });
-
-        if (result) {
-          logger.info(
-            'useStreamlinedWorkflow: Merged contact created successfully',
-            {
-              contactId: result.contactId,
-            }
-          );
-          resetWorkflow();
-          return result;
-        } else {
-          throw new Error(t('contacts.workflow.failedToCreateMerged'));
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedWorkflow: Merged contact creation failed', {
-          error,
-        });
-        throw error;
-      } finally {
-        setIsSubmitting(false);
-      }
+      await runSkipDuplicateCreate(
+        mergedData,
+        workflowOptions,
+        'useStreamlinedWorkflow: Merged contact created successfully',
+        'contacts.workflow.failedToCreateMerged'
+      );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
-    [createContactMutationHook.mutate]
+    [runSkipDuplicateCreate]
   );
 
-  // Handle merge skip (create new anyway)
   const handleMergeSkip = useCallback(
     async (
       formData: StreamlinedContactData,
       workflowOptions: WorkflowOptions
     ) => {
-      setIsSubmitting(true);
-
-      try {
-        const result = await createContactMutationHook.mutate({
-          entityType: 'contact',
-          operation: 'create',
-          data: {
-            streamlinedData: formData,
-            workflowOptions: {
-              ...workflowOptions,
-              skipDuplicateCheck: true,
-            },
-          },
-        });
-
-        if (result) {
-          logger.info(
-            'useStreamlinedWorkflow: Contact created, skipping duplicates',
-            {
-              contactId: result.contactId,
-            }
-          );
-          resetWorkflow();
-          return result;
-        } else {
-          throw new Error(t('contacts.workflow.failedToCreate'));
-        }
-      } catch (error: any) {
-        logger.error(
-          'useStreamlinedWorkflow: Contact creation failed after skipping duplicates',
-          { error }
-        );
-        throw error;
-      } finally {
-        setIsSubmitting(false);
-      }
+      await runSkipDuplicateCreate(
+        formData,
+        workflowOptions,
+        'useStreamlinedWorkflow: Contact created, skipping duplicates',
+        'contacts.workflow.failedToCreate'
+      );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
-    [createContactMutationHook.mutate]
+    [runSkipDuplicateCreate]
   );
 
-  // Handle company confirmation (create/select/skip company)
   const handleCompanyConfirmation = useCallback(
     async (
       formData: StreamlinedContactData,
@@ -631,54 +262,31 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
       workflowOptions: WorkflowOptions
     ) => {
       setIsSubmitting(true);
-
       try {
-        logger.info('useStreamlinedWorkflow: Processing company confirmation', {
-          companyAction: companyDecision.action,
-          companyName: companyDecision.companyName,
-        });
-
         const result = await companyConfirmationMutationHook.mutate({
           entityType: 'contact',
           operation: 'companyConfirmation',
           data: {
-            contactData: formData,
+            contactData: toBackendStreamlinedData(formData),
             companyDecision,
             workflowOptions,
           },
         });
-
-        if (result) {
-          logger.info(
-            'useStreamlinedWorkflow: Contact created with company confirmation',
-            {
-              contactId: result.contactId,
-              companyAction: companyDecision.action,
-            }
-          );
-          resetWorkflow();
-          return result;
-        } else {
+        if (!result) {
           throw new Error(t('contacts.workflow.failedToCreateWithCompany'));
         }
-      } catch (error: any) {
-        logger.error('useStreamlinedWorkflow: Company confirmation failed', {
-          error,
-        });
-        throw error;
+        resetWorkflow();
       } finally {
         setIsSubmitting(false);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mutation hook is stable, resetWorkflow defined below
-    [companyConfirmationMutationHook.mutate]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [companyConfirmationMutationHook.mutate, t]
   );
 
-  // Timer management
   const startConfirmationTimer = useCallback(() => {
-    stopConfirmationTimer(); // Clear any existing timer
+    stopConfirmationTimer();
     setConfirmationTimer(5);
-
     const interval = window.setInterval(() => {
       setConfirmationTimer((prev) => {
         if (prev === null || prev <= 1) {
@@ -689,9 +297,8 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
         return prev - 1;
       });
     }, 1000);
-
     setTimerRef(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopConfirmationTimer defined below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const stopConfirmationTimer = useCallback(() => {
@@ -702,7 +309,6 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     setConfirmationTimer(null);
   }, [timerRef]);
 
-  // Reset all workflow state
   const resetWorkflow = useCallback(() => {
     setShowConfirmation(false);
     setShowMergeDialog(false);
@@ -714,7 +320,6 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
   }, [stopConfirmationTimer]);
 
   return {
-    // State
     isSubmitting,
     showConfirmation,
     showMergeDialog,
@@ -723,16 +328,12 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     selectedDuplicate,
     companyExtractionData,
     confirmationTimer,
-
-    // Actions
     createContact,
     updateContact,
     handleConfirmationProceed,
     handleMergeComplete,
     handleMergeSkip,
     handleCompanyConfirmation,
-
-    // State management
     setShowConfirmation,
     setShowMergeDialog,
     setShowCompanyDialog,
@@ -740,8 +341,6 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
     setCompanyExtractionData,
     startConfirmationTimer,
     stopConfirmationTimer,
-
-    // Cleanup
     resetWorkflow,
   };
 };

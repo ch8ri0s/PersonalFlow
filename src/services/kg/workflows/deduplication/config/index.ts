@@ -5,22 +5,34 @@
  * @module deduplication/config
  */
 
+export type {
+  ThresholdConfig,
+  ContactWeightsConfig,
+  CompanyWeightsConfig,
+  PerformanceConfig,
+  NormalizationConfig,
+  MergeConfig,
+  BlockingConfig,
+  SimilarityConfig,
+  ClusteringConfig,
+  FsFieldWeights,
+  FsEmbeddingField,
+  FellegiSunterConfig,
+  SurvivorshipConfig,
+  DeduplicationConfig,
+} from './types';
+
+export { DEFAULT_DEDUP_CONFIG } from './defaults';
+
 export {
-  type ThresholdConfig,
-  type ContactWeightsConfig,
-  type CompanyWeightsConfig,
-  type PerformanceConfig,
-  type NormalizationConfig,
-  type MergeConfig,
-  type BlockingConfig,
-  type SimilarityConfig,
-  type EmbeddingConfig,
-  type ClusteringConfig,
-  type DeduplicationConfig,
-  DEFAULT_DEDUP_CONFIG,
   validateWeightsSum,
   validateDeduplicationConfig,
+  validateFellegiSunterWeights,
+  validateFellegiSunterEmbedding,
+} from './validators';
+
+export {
   mergeWithDefaults,
   createFastConfig,
   createThoroughConfig,
-} from './DeduplicationConfig';
+} from './merge';

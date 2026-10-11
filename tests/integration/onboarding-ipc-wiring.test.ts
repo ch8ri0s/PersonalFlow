@@ -24,6 +24,14 @@ const mockContextBridge = {
 vi.mock('electron', () => ({
   contextBridge: mockContextBridge,
   ipcRenderer: mockIpcRenderer,
+  // Complete-enough app export: under isolate:false this per-file mock is
+  // shared registry-wide, and electronLogger.ts calls app.isReady() at
+  // import (see PreloadAPI.test.ts for the full story).
+  app: {
+    isPackaged: false,
+    isReady: vi.fn(() => false),
+    getPath: vi.fn(() => '/mock-path'),
+  },
 }));
 
 /** Helper to get the 'kg' API object from contextBridge mock */

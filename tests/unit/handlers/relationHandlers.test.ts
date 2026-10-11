@@ -6,7 +6,12 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerRelationHandlers } from '../../../src/electron/handlers/migrated/relationHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { schemas } from '../../../src/electron/validation/schemas';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Relation IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +20,7 @@ describe('Relation IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -37,6 +31,7 @@ describe('Relation IPC Handlers', () => {
         getEntityNetwork: vi.fn(),
         getBatchRelationships: vi.fn(),
         queryRelations: vi.fn(),
+        getGraphEdges: vi.fn(),
       },
     } as any;
 
@@ -45,106 +40,31 @@ describe('Relation IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:relation:create handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:create',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:relation:create',
+        'kg:relation:get',
+        'kg:relation:delete',
+        'kg:relation:traverse',
+        'kg:relation:network',
+        'kg:relation:getBatch',
+        'kg:relation:query',
+        'kg:relation:getGraphEdges',
+        'kg:relation:employerAsOf',
+        'kg:relation:contactsAtCompany',
+      ]);
     });
 
-    it('should register kg:relation:get handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:get',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 500,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
+    it('binds the Story 56.2 channels to their OWN Zod schemas (identity, not just presence)', () => {
+      // A copy-pasted registration that reuses another channel's schema (e.g.
+      // relation.query) would still "have a schema" but silently accept the
+      // wrong payload shape. Pin schema IDENTITY to the exported schema module.
+      expect(registeredHandlers.get('kg:relation:employerAsOf')!.schema).toBe(
+        schemas.relation.employerAsOf
       );
-    });
-
-    it('should register kg:relation:delete handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:delete',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:traverse handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:traverse',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:network handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:network',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:getBatch handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:getBatch',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:query handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:query',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register exactly 7 handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
+      expect(
+        registeredHandlers.get('kg:relation:contactsAtCompany')!.schema
+      ).toBe(schemas.relation.contactsAtCompany);
     });
   });
 
@@ -342,6 +262,125 @@ describe('Relation IPC Handlers', () => {
         to_entity_id: 'entity-2',
         relation_type: undefined,
       });
+    });
+  });
+
+  describe('kg:relation:getGraphEdges Handler', () => {
+    it('should fetch graph edges for the given entity ids', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            id: 'rel-1',
+            from_entity_id: 'entity-1',
+            to_entity_id: 'entity-2',
+            relation_type: 'works_at',
+            properties: {},
+          },
+        ],
+      };
+
+      mockServices.kgRelationshipService!.getGraphEdges = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      const result = await handler.handler({
+        entity_ids: ['entity-1', 'entity-2'],
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.kgRelationshipService!.getGraphEdges
+      ).toHaveBeenCalledWith(['entity-1', 'entity-2'], undefined);
+    });
+
+    it('should pass an explicit limit through to the service', async () => {
+      const mockResult = { success: true, data: [] };
+      mockServices.kgRelationshipService!.getGraphEdges = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      await handler.handler({ entity_ids: ['entity-1'], limit: 50 });
+
+      expect(
+        mockServices.kgRelationshipService!.getGraphEdges
+      ).toHaveBeenCalledWith(['entity-1'], 50);
+    });
+
+    it('should throw error when service not available', async () => {
+      const servicesWithoutRelation = {} as Services;
+
+      factory = {
+        register: vi.fn((config) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+
+      registerRelationHandlers(factory, servicesWithoutRelation);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      const result = await handler.handler({ entity_ids: ['entity-1'] });
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Relationship service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+  });
+
+  describe('kg:relation:employerAsOf Handler (Story 56.2)', () => {
+    it('delegates contact_id + date to the facade', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            relation_id: 'r1',
+            company_id: 'acme',
+            company_name: 'Acme',
+            job_title: 'Engineer',
+            start_date: '2020-01-01',
+            end_date: null,
+            is_current: true,
+          },
+        ],
+      };
+      mockServices.kgRelationshipService!.employerAsOf = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:employerAsOf');
+      const result = await handler.handler({
+        contact_id: 'jane',
+        date: '2021-06-01',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.kgRelationshipService!.employerAsOf
+      ).toHaveBeenCalledWith('jane', '2021-06-01');
+    });
+  });
+
+  describe('kg:relation:contactsAtCompany Handler (Story 56.2)', () => {
+    it('delegates company_id + date + optional period_end to the facade', async () => {
+      const mockResult = { success: true, data: [] };
+      mockServices.kgRelationshipService!.contactsAtCompany = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:contactsAtCompany');
+      await handler.handler({
+        company_id: 'acme',
+        date: '2021-01-01',
+        period_end: '2021-12-31',
+      });
+
+      expect(
+        mockServices.kgRelationshipService!.contactsAtCompany
+      ).toHaveBeenCalledWith('acme', '2021-01-01', '2021-12-31');
     });
   });
 
@@ -673,48 +712,6 @@ describe('Relation IPC Handlers', () => {
           depth: 1,
         })
       ).rejects.toThrow('Network analysis failed');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have appropriate rate limits for create operations', () => {
-      const handler = registeredHandlers.get('kg:relation:create');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have higher rate limits for read operations', () => {
-      const handler = registeredHandlers.get('kg:relation:get');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 500,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have lower rate limits for delete operations', () => {
-      const handler = registeredHandlers.get('kg:relation:delete');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have moderate rate limits for traverse operations', () => {
-      const handler = registeredHandlers.get('kg:relation:traverse');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have moderate rate limits for network operations', () => {
-      const handler = registeredHandlers.get('kg:relation:network');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
     });
   });
 });

@@ -4,6 +4,8 @@
 >
 > The strategic framing below is still useful as the **product positioning** rationale ("PersonalFLOW as the memory layer for AI agents"). The technical "should we build it" question is moot — we already did. The actual work is **reform**: name the layer (`External Agent Surface` — see ADR-013), contract the tool scope (freeze write tools behind per-tool consent flags, default off), wire into PR #466 / #467 once they land, harden the security posture.
 >
+> **2026-10-04 update.** `merge-contacts` has been removed: it never completed a merge. While the app is open, the MCP server now opens the database read-only. See ADR-013, Amendment 2026-10-04.
+>
 > See companion artefacts produced from this discovery:
 > - `docs/architecture-decisions/ADR-013-external-agent-surface.md` — layer naming + governance
 > - `docs/05-implementation/2026-05-19-mcp-exposed-kg-architecture-spec.md` — architecture integration (sequencing, risks, layer model)

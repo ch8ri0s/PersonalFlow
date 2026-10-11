@@ -6,6 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import security from 'eslint-plugin-security';
 import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
+import unicorn from 'eslint-plugin-unicorn';
 
 export default [
   // Global ignores — directories outside the main TypeScript project
@@ -196,6 +197,77 @@ export default [
     },
   },
 
+  // Node.js built-in modules must use the `node:` protocol specifier
+  // (Sonar typescript:S7772). Scoped to src/ — the src/ tree was codemodded;
+  // tests/ and scripts/ are intentionally out of scope for now. This block
+  // repeats the base no-restricted-imports patterns because flat config
+  // replaces — not merges — the same rule key (see the plugin block below,
+  // which carries its own copy of the builtin regex for src/plugins/**).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              group: [
+                '**/IEntityRepository',
+                '**/repositories/interfaces/IEntityRepository',
+              ],
+              importNames: ['Entity'],
+              message:
+                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
+            },
+            {
+              regex:
+                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+              message:
+                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Local parity with the SonarCloud quality profile — rules that repeatedly
+  // surfaced as Sonar "new issues" on PRs (S2933 prefer-readonly, S6582
+  // prefer-optional-chain, S6571 redundant union members, S7781 replaceAll,
+  // S7780 String.raw). Pre-existing violations are baselined in
+  // eslint-suppressions.json (ESLint bulk suppressions): new code fails,
+  // legacy debt is tolerated until touched. Most of the debt is
+  // auto-fixable — pay it down in a dedicated hygiene PR with
+  // `npx eslint src --fix` + `npm run lint:prune` (kept out of feature PRs
+  // so the churn doesn't drag the diff-coverage gate). Deliberately NOT
+  // mirrored: S7764 prefer-global-this (unicorn's autofix rewrites
+  // `window.kg` → `globalThis.kg`, which breaks both the renderer IPC-gate
+  // selector below and the preload typing) and the test-assertion rules
+  // (tests/ is intentionally outside ESLint scope; Sonar remains the gate
+  // there).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/renderer/src/ui/shadcn/**/*'],
+    plugins: {
+      unicorn,
+    },
+    rules: {
+      '@typescript-eslint/prefer-readonly': 'error',
+      '@typescript-eslint/prefer-optional-chain': 'error',
+      '@typescript-eslint/no-redundant-type-constituents': 'error',
+      'unicorn/prefer-string-replace-all': 'error',
+      'unicorn/prefer-string-raw': 'error',
+    },
+  },
+
   // Renderer IPC gate — renderer code must go through typed clients in
   // `src/renderer/src/ipc/*` instead of touching the preload-injected
   // `window.kg` API directly. Every call site (including the raw
@@ -308,7 +380,7 @@ export default [
       'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 40 }],
-      'sonarjs/cognitive-complexity': ['error', 40],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 40)
     },
   },
 
@@ -355,6 +427,12 @@ export default [
               message:
                 'Plugins must use ctx.secureStorage instead of importing keychain directly.',
             },
+            {
+              regex:
+                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+              message:
+                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). (Sonar typescript:S7772)",
+            },
           ],
         },
       ],
@@ -370,7 +448,7 @@ export default [
     rules: {
       'max-lines-per-function': ['error', { max: 200, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 20 }],
-      'sonarjs/cognitive-complexity': ['error', 20],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 20)
       'no-console': 'off',
     },
   },
@@ -405,13 +483,14 @@ export default [
       'src/renderer/src/ui/VirtualizedDataTable/**/*',
       'src/services/kg/crud/**/*',
       'src/services/kg/workflows/deduplication/orchestration/**/*',
+      'src/services/kg/workflows/deduplication/DedupeKeyService.ts',
       'src/services/kg/workflows/ContactWorkflowService.ts',
     ],
     rules: {
       'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 45 }],
-      'sonarjs/cognitive-complexity': ['error', 35],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 35)
       'max-nested-callbacks': ['error', { max: 4 }],
       'max-depth': ['error', { max: 7 }],
       'react/jsx-max-depth': 'off',

@@ -33,12 +33,10 @@ export function setupKGMocks() {
               data: {},
             },
           }),
-          update: vi
-            .fn()
-            .mockResolvedValue({
-              success: true,
-              data: { id: 'mock-entity-id' },
-            }),
+          update: vi.fn().mockResolvedValue({
+            success: true,
+            data: { id: 'mock-entity-id' },
+          }),
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
           search: vi.fn().mockResolvedValue({ success: true, data: [] }),
           getByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
@@ -62,6 +60,7 @@ export function setupKGMocks() {
           delete: vi.fn().mockResolvedValue({ success: true, data: true }),
           traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
           network: vi.fn().mockResolvedValue({ success: true, data: [] }),
+          getBatch: vi.fn().mockResolvedValue({ success: true, data: {} }),
         },
 
         // Unified search across all entities

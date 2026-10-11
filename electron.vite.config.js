@@ -59,7 +59,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
-          'ai-worker': resolve(__dirname, 'src/electron/ai-worker/index.ts'),
+          aiProcess: resolve(__dirname, 'src/main/aiProcess.ts'),
         },
         external: [
           'better-sqlite3',
@@ -76,7 +76,6 @@ export default defineConfig({
         ],
         output: {
           format: 'cjs',
-          // Allow code splitting for ai-worker to be separate
           inlineDynamicImports: false,
           entryFileNames: '[name].js',
           chunkFileNames: 'chunks/[name].js',
@@ -103,6 +102,10 @@ export default defineConfig({
       'process.env.GOOGLE_CLIENT_ID': JSON.stringify(process.env.GOOGLE_CLIENT_ID || ''),
       'process.env.GOOGLE_CLIENT_SECRET': JSON.stringify(process.env.GOOGLE_CLIENT_SECRET || ''),
       'process.env.GOOGLE_REDIRECT_URI': JSON.stringify(process.env.GOOGLE_REDIRECT_URI || ''),
+      // Story 54.1 — Outlook (Microsoft 365) public-client OAuth. No secret:
+      // the Outlook plugin uses PKCE only.
+      'process.env.MICROSOFT_CLIENT_ID': JSON.stringify(process.env.MICROSOFT_CLIENT_ID || ''),
+      'process.env.MICROSOFT_TENANT': JSON.stringify(process.env.MICROSOFT_TENANT || ''),
     },
     resolve: {
       alias: {
@@ -174,13 +177,23 @@ export default defineConfig({
     build: {
       outDir: 'dist',
       emptyOutDir: true,
-      sourcemap: true,
+      sourcemap: process.env.NODE_ENV !== 'production',
+      minify: 'terser',
+      terserOptions: {
+        compress: { drop_console: false },
+        format: { comments: false },
+      },
       // Explicitly disable SSR for Electron app
       ssr: false,
       // Optimize for SPA (Single Page Application)
       rollupOptions: {
         output: {
-          manualChunks: undefined,
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', 'lucide-react'],
+            'vendor-graph': ['sigma', 'graphology', '@react-sigma/core'],
+            'vendor-table': ['@tanstack/react-table', '@tanstack/react-virtual'],
+          },
         },
       },
     },
@@ -277,22 +290,17 @@ export default defineConfig({
         'react-router',
         'react-router-dom',
 
-        // External store sync (needed by zustand, react-i18next, @xyflow/react)
+        // External store sync (needed by zustand, react-i18next)
         // These are CJS modules that MUST be pre-bundled for ESM compatibility
         'use-sync-external-store',
         'use-sync-external-store/shim',
         'use-sync-external-store/shim/with-selector',
 
-        // Zustand modules (dependencies of @xyflow/react)
+        // Zustand modules
         // Must be pre-bundled to fix CJS/ESM compatibility with use-sync-external-store
         'zustand',
         'zustand/vanilla',
         'zustand/traditional',
-
-        // @xyflow/react and dependencies - MUST be pre-bundled for zustand CJS/ESM interop
-        // Cannot be in exclude list when zustand/traditional is used
-        '@xyflow/react',
-        '@xyflow/system',
 
         // i18n (loaded synchronously in App.tsx)
         'i18next',
@@ -323,7 +331,7 @@ export default defineConfig({
         '@tanstack/react-table',
         '@tanstack/react-virtual',
         'lucide-react', // Large icon library - loads with first component using it
-        // NOTE: @xyflow/react and @xyflow/system moved to include for zustand CJS/ESM interop
+        // @xyflow/react removed — Sigma.js is the sole graph renderer
 
         // Development dependencies - never load in dev mode
         'vitest',

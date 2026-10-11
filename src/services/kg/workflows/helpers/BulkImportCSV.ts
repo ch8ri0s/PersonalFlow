@@ -5,10 +5,10 @@
  */
 
 import { safeExecute } from '../../../../utils/modernErrorHandling';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem, BulkImportOptions } from './types';
-import type { BulkImportResult } from '../BulkImportService';
+import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
 
 export interface CSVImportSummary {
   session_id: string;
@@ -22,9 +22,9 @@ export interface CSVImportSummary {
 
 export class BulkImportCSV {
   constructor(
-    private serviceName: string,
-    private entityService: any,
-    private bulkImportFn: (
+    private readonly serviceName: string,
+    private readonly entityService: any,
+    private readonly bulkImportFn: (
       options: BulkImportOptions
     ) => Promise<ServiceResult<BulkImportResult>>
   ) {}
@@ -134,11 +134,14 @@ export class BulkImportCSV {
           filters.status = options.status;
         }
 
-        const sessions = await this.entityService.findEntities(filters, {
+        // NOTE: was `findEntities` — a method that has never existed on the
+        // EntityService facade, so get-history threw INTERNAL_ERROR since
+        // the day it shipped (caught 2026-08-08 by the import e2e).
+        const sessions = await this.entityService.searchEntities(filters, {
           limit: options.limit || 50,
           offset: options.offset || 0,
           order_by: 'created_at',
-          order_dir: 'DESC',
+          order_direction: 'DESC',
         });
 
         if (!sessions.success || !sessions.data) {
@@ -279,7 +282,7 @@ export class BulkImportCSV {
         }
 
         const Papa = await import('papaparse');
-        const fs = await import('fs');
+        const fs = await import('node:fs');
         const fileContent = fs.readFileSync(filePath, 'utf8');
         const fullParseResult = Papa.parse<Record<string, string>>(
           fileContent,
@@ -308,6 +311,12 @@ export class BulkImportCSV {
           batch_size: 100,
           auto_deduplicate:
             importOptions.duplicate_handling !== 'create_anyway',
+          duplicate_handling:
+            importOptions.duplicate_handling === 'skip' ||
+            importOptions.duplicate_handling === 'update' ||
+            importOptions.duplicate_handling === 'create_anyway'
+              ? importOptions.duplicate_handling
+              : undefined,
           create_relations: importOptions.create_companies,
           user_id: importOptions.user_id,
           source: `csv_import_${sessionId}`,

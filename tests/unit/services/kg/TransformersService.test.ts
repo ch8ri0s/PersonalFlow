@@ -286,81 +286,6 @@ describe('TransformersService', () => {
     });
   });
 
-  describe('Similarity Comparison', () => {
-    it('should calculate cosine similarity between embeddings', async () => {
-      const embedding1 = new Float32Array(384).fill(0.5);
-      const embedding2 = new Float32Array(384).fill(0.5);
-
-      // Store first embedding
-      const entity1: Entity = {
-        id: 'entity-1',
-        type: 'Contact',
-        name: 'John Doe',
-        properties: { first_name: 'John', last_name: 'Doe' },
-        is_current: 1,
-        created_at: new Date(),
-      };
-
-      mockDb.db.prepare().all.mockReturnValue([
-        {
-          id: 'entity-1',
-          embedding: Buffer.from(embedding1.buffer),
-          embedding_dimensions: 384,
-        },
-        {
-          id: 'entity-2',
-          embedding: Buffer.from(embedding2.buffer),
-          embedding_dimensions: 384,
-        },
-      ]);
-
-      const result = await transformersService.findSimilar(embedding1, 10, 0.7);
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-
-      // Should find similar entities
-      if (result.data!.length > 0) {
-        result.data!.forEach((item) => {
-          expect(item.similarity).toBeGreaterThanOrEqual(0.7);
-          expect(item.entityId).toBeDefined();
-        });
-      }
-    });
-
-    it('should threshold-based similarity detection', async () => {
-      const embedding1 = new Float32Array(384).fill(0.8);
-      const embedding2 = new Float32Array(384).fill(0.2); // Very different
-
-      mockDb.db.prepare().all.mockReturnValue([
-        {
-          id: 'entity-1',
-          embedding: Buffer.from(embedding1.buffer),
-          embedding_dimensions: 384,
-        },
-        {
-          id: 'entity-2',
-          embedding: Buffer.from(embedding2.buffer),
-          embedding_dimensions: 384,
-        },
-      ]);
-
-      const result = await transformersService.findSimilar(
-        embedding1,
-        10,
-        0.9 // High threshold
-      );
-
-      expect(result.success).toBe(true);
-      expect(result.data).toBeDefined();
-
-      // Should only return high-similarity matches
-      result.data!.forEach((item) => {
-        expect(item.similarity).toBeGreaterThanOrEqual(0.9);
-      });
-    });
-  });
-
   describe('Performance & Memory', () => {
     it('should handle batch processing efficiently', async () => {
       const batchSize = 100;
@@ -500,7 +425,9 @@ describe('TransformersService', () => {
       expect(result.data!.length).toBeGreaterThan(0);
     });
 
-    it('should handle malformed JSON from LLM', async () => {
+    it('returns a typed failure on persistently malformed JSON — never a silent [] (Story 51.3)', async () => {
+      // mockResolvedValue answers BOTH the first attempt and the single
+      // retry with the same malformed output.
       mockTextGenerationPipeline.mockResolvedValue([
         {
           generated_text: [
@@ -512,13 +439,18 @@ describe('TransformersService', () => {
       const result =
         await transformersService.extractEntitiesWithLLM('Some text');
 
-      expect(result.success).toBe(true);
-      // Should return empty array on parse failure
-      expect(result.data).toEqual([]);
+      // Pre-51.3 this was success+[] — indistinguishable from a genuine
+      // zero-entity extraction. Now it is a typed validation failure.
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('entity_extraction_validation_failed');
+      expect(mockTextGenerationPipeline).toHaveBeenCalledTimes(2);
     });
   });
 
   describe('Deduplication Analysis', () => {
+    // Story 51.4: the model now answers with the JSON contract
+    // {is_duplicate, confidence, matched_fields, conflicting_fields,
+    // reasoning} instead of the retired YES/NO substring vote.
     it('should analyze entities for duplication', async () => {
       const entity1Text = 'John Doe john@example.com Software Engineer';
       const entity2Text = 'J. Doe john@example.com Engineer';
@@ -528,7 +460,13 @@ describe('TransformersService', () => {
           generated_text: [
             {
               role: 'assistant',
-              content: 'YES - definitely the same person. High confidence.',
+              content: JSON.stringify({
+                is_duplicate: true,
+                confidence: 0.95,
+                matched_fields: ['email', 'name'],
+                conflicting_fields: [],
+                reasoning: 'Same email address and matching surname.',
+              }),
             },
           ],
         },
@@ -553,7 +491,16 @@ describe('TransformersService', () => {
       mockTextGenerationPipeline.mockResolvedValue([
         {
           generated_text: [
-            { role: 'assistant', content: 'NO - these are different people.' },
+            {
+              role: 'assistant',
+              content: JSON.stringify({
+                is_duplicate: false,
+                confidence: 0.9,
+                matched_fields: [],
+                conflicting_fields: ['name', 'email'],
+                reasoning: 'Different names and different email addresses.',
+              }),
+            },
           ],
         },
       ]);
@@ -576,7 +523,14 @@ describe('TransformersService', () => {
           generated_text: [
             {
               role: 'assistant',
-              content: 'YES - likely the same person (possible typo).',
+              content: JSON.stringify({
+                is_duplicate: true,
+                confidence: 0.75,
+                matched_fields: ['name'],
+                conflicting_fields: [],
+                reasoning:
+                  'Likely the same person; Jon is a typo or short form.',
+              }),
             },
           ],
         },

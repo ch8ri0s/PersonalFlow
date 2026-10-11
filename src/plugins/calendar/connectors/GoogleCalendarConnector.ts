@@ -3,10 +3,12 @@
  * Google Calendar connector for the calendar plugin.
  *
  * Reuses the Gmail/Google OAuth integration entity (single Google grant covers
- * both Gmail and Calendar v3 read scopes — no separate consent needed).
+ * both Gmail and Calendar v3 read scopes). Gmail consent is the consent —
+ * CalendarPlugin wraps this connector's token provider with
+ * `createGmailConsentGate` so withdrawal stops Calendar API calls too.
  */
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   CalendarAttendee,
   CalendarEvent,
@@ -21,22 +23,15 @@ interface GoogleOAuthServiceLike {
   getValidAccessToken(integration_id: string): Promise<ServiceResult<string>>;
 }
 
-import type { EntityType } from '../../../types/kg/entity.types';
-
-interface GoogleEntityServiceLike {
-  queryEntities(
-    filter: {
-      type: EntityType;
-      is_current?: boolean;
-      properties?: Record<string, unknown>;
-    },
-    opts?: { limit?: number }
-  ): Promise<ServiceResult<{ entities: Array<{ id: string }> }>>;
-}
-
 export interface GoogleCalendarConnectorDeps {
+  /**
+   * Resolves a valid access token for a given account id. In v1 this is an
+   * oauth-core `OAuthTokenProvider` reading the shared Google grant blob, but
+   * the connector only depends on the `getValidAccessToken` seam. Account
+   * discovery is the caller's job (CalendarAccountResolver) — the connector
+   * honours whatever `accountId` it is handed rather than looking one up.
+   */
   oauthService: GoogleOAuthServiceLike;
-  entityService: GoogleEntityServiceLike;
 }
 
 interface GoogleCalendarListItem {
@@ -131,14 +126,50 @@ function mapAttendees(
   return result;
 }
 
+/**
+ * Cancellation stubs carry no start/end, so they are surfaced BEFORE the
+ * start/end guard (mirrors the Microsoft '@removed' path) — the sync
+ * service only needs externalId + isCancelled to soft-delete the Meeting.
+ */
+function mapCancelledEvent(
+  item: GoogleEventItem & { id: string },
+  calendarExternalId: string
+): CalendarEvent {
+  return {
+    externalId: item.id,
+    calendarExternalId,
+    title: item.summary ?? '',
+    startAt: item.start?.dateTime ?? item.start?.date ?? '',
+    endAt: item.end?.dateTime ?? item.end?.date ?? '',
+    isAllDay: false,
+    attendees: [],
+    isCancelled: true,
+    raw: item,
+  };
+}
+
+function eventTimeSources(
+  item: GoogleEventItem
+): { startSource: string; endSource: string } | null {
+  const startSource = item.start?.dateTime ?? item.start?.date;
+  const endSource = item.end?.dateTime ?? item.end?.date;
+  if (!startSource || !endSource) return null;
+  return { startSource, endSource };
+}
+
 function mapEvent(
   item: GoogleEventItem,
   calendarExternalId: string
 ): CalendarEvent | null {
   if (!item.id) return null;
-  const startSource = item.start?.dateTime ?? item.start?.date;
-  const endSource = item.end?.dateTime ?? item.end?.date;
-  if (!startSource || !endSource) return null;
+
+  if (item.status === 'cancelled') {
+    return mapCancelledEvent({ ...item, id: item.id }, calendarExternalId);
+  }
+
+  const times = eventTimeSources(item);
+  if (!times) return null;
+  const { startSource, endSource } = times;
   const organizerEmail = item.organizer?.email?.toLowerCase();
   return {
     externalId: item.id,
@@ -153,7 +184,7 @@ function mapEvent(
     attendees: mapAttendees(item, organizerEmail),
     organizerEmail,
     recurrenceId: item.recurringEventId,
-    isCancelled: item.status === 'cancelled',
+    isCancelled: false,
     raw: item,
   };
 }
@@ -163,9 +194,9 @@ export class GoogleCalendarConnector implements ICalendarConnector {
 
   constructor(private readonly deps: GoogleCalendarConnectorDeps) {}
 
-  async listCalendars(_accountId: string): Promise<CalendarList[]> {
+  async listCalendars(accountId: string): Promise<CalendarList[]> {
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) return [];
 
       const params = new URLSearchParams({
@@ -205,14 +236,18 @@ export class GoogleCalendarConnector implements ICalendarConnector {
   }
 
   async pullEvents(
-    _accountId: string,
+    accountId: string,
     calendarExternalId: string,
     cursor: SyncCursor | null
   ): Promise<PullEventsResult> {
+    // Failures MUST propagate: returning a fake-success empty result would let
+    // CalendarSyncService.saveCursor overwrite a valid cursor with the empty
+    // one and record a bogus successful sync. The caller's recordFailure path
+    // owns error bookkeeping.
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+        throw new Error('Google Calendar pullEvents: no valid access token');
       }
       return await this.collectEvents(calendarExternalId, cursor, token);
     } catch (error) {
@@ -220,7 +255,7 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         error: error instanceof Error ? error.message : String(error),
         calendarExternalId,
       });
-      return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+      throw error;
     }
   }
 
@@ -251,9 +286,6 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       if (page.status === 'full_resync') {
         return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: true };
       }
-      if (page.status === 'error') {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
-      }
       events.push(...page.events);
       pageToken = page.nextPageToken;
       if (page.nextSyncToken) nextSyncToken = page.nextSyncToken;
@@ -277,7 +309,6 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         nextSyncToken?: string;
       }
     | { status: 'full_resync' }
-    | { status: 'error' }
   > {
     const params = this.buildEventsQuery(opts);
     const url = `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(
@@ -293,7 +324,9 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         statusText: response.statusText,
         calendarExternalId,
       });
-      return { status: 'error' };
+      throw new Error(
+        `Google Calendar pullEvents failed: ${response.status} ${response.statusText}`
+      );
     }
     const data = (await response.json()) as GoogleEventsResponse;
     const pageEvents: CalendarEvent[] = [];
@@ -310,10 +343,10 @@ export class GoogleCalendarConnector implements ICalendarConnector {
   }
 
   async testConnection(
-    _accountId: string
+    accountId: string
   ): Promise<{ ok: boolean; message?: string }> {
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) return { ok: false, message: 'No valid access token' };
       const response = await fetch(
         `${CALENDAR_API_BASE}/users/me/calendarList?maxResults=1&fields=items(id)`,
@@ -339,9 +372,14 @@ export class GoogleCalendarConnector implements ICalendarConnector {
     syncToken?: string;
     pageToken?: string;
   }): URLSearchParams {
+    // showDeleted so cancelled events are delivered (the sync service turns
+    // them into Meeting soft-deletes). NEVER add orderBy here: per the Google
+    // Calendar API, orderBy=startTime suppresses nextSyncToken in the
+    // response, which permanently disables incremental sync.
     const params = new URLSearchParams({
       maxResults: String(PAGE_SIZE),
       singleEvents: 'true',
+      showDeleted: 'true',
       fields:
         'items(id,status,summary,description,location,start,end,attendees,organizer,recurringEventId),nextPageToken,nextSyncToken',
     });
@@ -352,44 +390,20 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         Date.now() - INITIAL_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
       ).toISOString();
       params.set('timeMin', since);
-      params.set('orderBy', 'startTime');
     }
     if (opts.pageToken) params.set('pageToken', opts.pageToken);
     return params;
   }
 
-  private async resolveAccessToken(): Promise<string | null> {
-    const integrationId = await this.resolveIntegrationId();
-    if (!integrationId) return null;
+  private async resolveAccessToken(accountId: string): Promise<string | null> {
     const tokenResult =
-      await this.deps.oauthService.getValidAccessToken(integrationId);
+      await this.deps.oauthService.getValidAccessToken(accountId);
     if (!tokenResult.success || !tokenResult.data) {
       logger.error('Google Calendar: failed to obtain access token', {
-        integrationId,
+        accountId,
       });
       return null;
     }
     return tokenResult.data;
-  }
-
-  private async resolveIntegrationId(): Promise<string | null> {
-    const result = await this.deps.entityService.queryEntities(
-      {
-        type: 'Integration',
-        is_current: true,
-        properties: { provider: 'gmail' },
-      },
-      { limit: 1 }
-    );
-    if (!result.success || !result.data) {
-      logger.error('Google Calendar: integration lookup failed');
-      return null;
-    }
-    const entity = result.data.entities[0];
-    if (!entity) {
-      logger.error('Google Calendar: no active Google integration found');
-      return null;
-    }
-    return entity.id;
   }
 }

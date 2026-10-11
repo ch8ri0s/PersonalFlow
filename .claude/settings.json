@@ -18,7 +18,9 @@
       "Bash(* --no-verify*)"
     ]
   },
-  "env": { "ENABLE_LSP_TOOL": "1" },
+  "env": {
+    "ENABLE_LSP_TOOL": "1"
+  },
   "hooks": {
     "PostToolUse": [
       {
@@ -29,6 +31,56 @@
             "if": "Bash(gh pr create*)",
             "command": "bash /Users/olivier/Projects/PersonalFlow/.claude/hooks/lessons-learned.sh",
             "async": true
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionStart"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Stop"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay SessionEnd"
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay PreCompact"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/Users/olivier/.local/bin/bmad-loop relay Notification"
           }
         ]
       }

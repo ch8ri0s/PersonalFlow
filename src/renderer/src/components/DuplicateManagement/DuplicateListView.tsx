@@ -147,10 +147,12 @@ export const DuplicateListView: React.FC<DuplicateListViewProps> = ({
         confidenceMin={state.confidenceMin}
         isLoading={state.isLoading}
         totalCount={state.totalCount}
+        scanProgress={state.scanProgress}
         onStatusFilterChange={state.handleStatusFilterChange}
         onEntityTypeFilterChange={state.handleEntityTypeFilterChange}
         onConfidenceChange={state.handleConfidenceChange}
         onScan={state.handleScanForDuplicates}
+        onCancelScan={state.handleCancelScan}
       />
 
       {/* Loading State */}

@@ -9,12 +9,20 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-  isAuthError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   parseEmailHeader: vi.fn((value: string) => {
@@ -54,6 +62,10 @@ import {
   isAuthError,
 } from '../../../../../src/plugins/gmail/services/gmailApiClient';
 import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
+import {
+  ConsentGatedError,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../../../src/services/kg/privacy/consentInterlock';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
@@ -266,6 +278,15 @@ describe('GmailScanAdapter', () => {
       mockIsAuthError.mockReturnValue(false);
       mockIsRateLimitError.mockReturnValue(false);
       expect(adapter.classifyError(new Error('unknown'))).toBe('fatal');
+    });
+
+    it('preserves a consent refusal category', () => {
+      const error = new ConsentGatedError(
+        CONSENT_UNAVAILABLE_CODE,
+        'Consent store unavailable'
+      );
+
+      expect(adapter.classifyError(error)).toBe(CONSENT_UNAVAILABLE_CODE);
     });
   });
 

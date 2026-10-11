@@ -20,6 +20,9 @@ export const entityAPI = {
     };
   }) => ipcRenderer.invoke('kg:entity:createWithDuplicateCheck', params),
   get: (params: { id: string }) => ipcRenderer.invoke('kg:entity:get', params),
+  // Story 55.1: stamp last_verified_at without changing any field.
+  markVerified: (params: { id: string }) =>
+    ipcRenderer.invoke('kg:entity:markVerified', params),
   update: (params: { id: string; updates: any }) =>
     ipcRenderer.invoke('kg:entity:update', {
       id: params.id,

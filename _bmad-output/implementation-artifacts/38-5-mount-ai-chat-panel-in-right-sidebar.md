@@ -1,6 +1,6 @@
 # Story 38.5: Mount AI Chat Panel in Right Sidebar
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 
@@ -154,8 +154,29 @@ Today `src/renderer/src/components/AiChatSidebar.tsx` is a **placeholder shell**
 
 ### Agent Model Used
 
+claude-fable-5 (Epic 38 completion pass, 2026-07-06)
+
 ### Debug Log References
+
+- Audit: most of 38.5 landed on dev via PR #245 (AiChatSidebar mounts AIContextualChat, ⌘⇧A shortcut, width persistence, e2e spec, docs, preload #242 note).
+- Stale branches `feature/epic38-story-5-mount-chat-panel` / `fix/epic38-review-patches` verified fully absorbed by PRs #244/#245/#248 — nothing cherry-picked; dev supersedes them (e.g. Set-based ChatIntentClassifier).
 
 ### Completion Notes List
 
+- AC #3 (contact-detail contextual open) was inert on dev: `AppLayout` read `uiStore.selectedEntityId`, which nothing sets on `/contacts/:id`. Fixed by deriving the id from the route (`getContactDetailId` in `routeMetadata.ts`).
+- AC #6 (focus-return-to-trigger) was unwired: `AiChatSidebar.triggerRef` existed but no caller passed it. `TopBar` now exposes `aiToggleRef`; `AppLayout` and `GraphLayout` thread the ref through.
+- AC #2 (session continuity): session id is now window-lifetime (module-scoped in `useChatMessages`), the `latest()` lookup runs only on the first mount per window, `sendMessage` awaits the restore promise (fixes the send-before-restore session-split race), and the welcome-message gate is state-based (fresh installs no longer show an empty panel).
+- Added `tests/unit/renderer/components/AiChatSidebar.test.tsx` (8 tests: landmark a11y, close button, Escape, width persistence, focus on open, focus-return on close).
+- Docs drift fixed in `docs/05-implementation/ai-chat-entry-points.md` (AIContextualChat, `/contacts/:id`).
+- Known gap (surfaced, not expanded per story scope rule): the e2e spec drives `kg.chat.extract` via IPC rather than the full type→preview→confirm UI journey, and references a `__PF_TEST_HOOK__.openChat` hook that doesn't exist in the renderer (dead branch; the ⌘⇧A fallback is what runs).
+
 ### File List
+
+- src/renderer/src/layout/AppLayout.tsx (route-derived contact id, triggerRef)
+- src/renderer/src/graph-mode/GraphLayout.tsx (triggerRef)
+- src/renderer/src/components/TopBar/TopBar.tsx (aiToggleRef prop)
+- src/renderer/src/components/AiChatSidebar.tsx (triggerRef type widened)
+- src/renderer/src/utils/routeMetadata.ts (getContactDetailId)
+- src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts (window-lifetime session, restore race, welcome gate)
+- tests/unit/renderer/components/AiChatSidebar.test.tsx (new)
+- docs/05-implementation/ai-chat-entry-points.md (drift fixes)

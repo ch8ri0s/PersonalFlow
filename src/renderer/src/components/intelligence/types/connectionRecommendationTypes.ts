@@ -2,8 +2,16 @@
 /**
  * Types for the Connection Recommendations feature.
  *
- * Shared across ConnectionRecommendationsPanel, RecommendationCard,
- * EngagementSuggestionsTab, and the useConnectionRecommendations hook.
+ * Only `EngagementSuggestion` is live today: it types the
+ * `relationship:getEngagementSuggestions` operation in
+ * `src/renderer/src/ipc/operations/intelligenceOperations.ts`, which is the
+ * one channel of this family that a main-process handler actually serves
+ * (`relationshipHandlers.ts`).
+ *
+ * The remaining types describe the not-yet-built recommendations UI. The
+ * components this file previously claimed to be shared with
+ * (ConnectionRecommendationsPanel, RecommendationCard, EngagementSuggestionsTab)
+ * have never existed — see issue #741 for the surfacing work.
  *
  * Field names use snake_case to match backend convention (IPC returns snake_case).
  */
@@ -50,29 +58,43 @@ export interface ConnectionRecommendation {
 }
 
 /**
- * Engagement suggestion data
+ * Engagement suggestion data.
+ *
+ * camelCase — the backend emits snake_case, and `relationshipClient` applies the
+ * standard camelCase response transform (Story 55.2, app-wide convention). No
+ * localized prose: the backend supplies i18n keys + params (`titleKey`,
+ * `descriptionKey`, `descriptionParams`, `actionKey`) and the renderer
+ * localizes them via `useTranslation()`.
  */
 export interface EngagementSuggestion {
   id: string;
-  contact_id: string;
-  contact_name: string;
-  suggestion_type:
+  contactId: string;
+  contactName: string | null;
+  suggestionType:
     | 'follow_up'
     | 'reconnect'
     | 'introduction'
     | 'event_invite'
     | 'content_share';
   urgency: 'high' | 'medium' | 'low';
-  title: string;
-  description: string;
+  /** i18n key for the title; interpolate with {@link descriptionParams}. */
+  titleKey: string;
+  /** i18n key for the body. */
+  descriptionKey: string;
+  /** Interpolation params shared by the title/description keys. */
+  descriptionParams: { name: string | null; days: number };
   context: {
-    last_interaction?: string;
-    days_since_contact?: number;
-    trigger_event?: string;
-    relevant_content?: string;
+    /** Actual last interaction timestamp (ISO); null when never interacted. */
+    lastInteraction?: string | null;
+    daysSinceContact?: number;
+    /** Which signal drove the score ('verification' | 'interaction'). */
+    recencySource?: 'verification' | 'interaction';
+    triggerEvent?: string;
+    relevantContent?: string;
   };
-  recommended_actions: Array<{
-    action: string;
+  recommendedActions: Array<{
+    /** i18n key for the action label. */
+    actionKey: string;
     channel: 'email' | 'phone' | 'linkedin' | 'meeting';
     template?: string;
   }>;

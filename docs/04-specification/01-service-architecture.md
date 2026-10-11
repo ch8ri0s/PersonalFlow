@@ -1,5 +1,7 @@
 # PersonalFLOW - Knowledge Graph Service Architecture
 
+> **SUPERSEDED (2026-07; spine 2026-09-02).** This document describes the original "7 services / 3 tables" design, which is NOT what was built. Binding architecture: [`_bmad-output/planning-artifacts/architecture.md`](../../_bmad-output/planning-artifacts/architecture.md). Implemented layout: facades + factory IPC handlers + repositories — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, and `src/repositories/`. Kept for historical context; do not implement from it.
+
 ## Overview
 
 PersonalFLOW adopts a **Knowledge Graph-first architecture** with a streamlined service architecture. The core business logic is organized into primary services with supporting utilities for specialized functionality like AI/ML processing, HTML parsing, and validation.

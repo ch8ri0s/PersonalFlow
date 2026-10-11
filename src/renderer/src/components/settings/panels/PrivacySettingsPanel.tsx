@@ -2,7 +2,6 @@
 import React, { FC, useState } from 'react';
 import {
   HardDrive,
-  ShieldCheck,
   BarChart3,
   ClipboardList,
   ChevronRight,
@@ -14,7 +13,6 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import DataStoragePanel from './DataStoragePanel';
-import ConsentToggle from '../privacy/ConsentToggle';
 import TelemetrySettings from '../privacy/TelemetrySettings';
 import AuditLogView from '../privacy/AuditLogView';
 
@@ -44,12 +42,6 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
       icon: HardDrive,
       labelKey: 'dataStorage',
       content: <DataStoragePanel />,
-    },
-    {
-      id: 'consent',
-      icon: ShieldCheck,
-      labelKey: 'consentManagement',
-      content: <ConsentToggle />,
     },
     {
       id: 'analytics',

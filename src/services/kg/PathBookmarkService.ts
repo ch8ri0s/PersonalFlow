@@ -17,7 +17,7 @@ import type {
   SavedPathProperties,
   PathValidationResult,
 } from '../../types/domain/savedPath';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { Entity } from '../../types/kg/entity.types';
 import { logger } from '../../utils/logger';
 

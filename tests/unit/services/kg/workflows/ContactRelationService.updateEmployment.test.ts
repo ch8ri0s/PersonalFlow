@@ -34,6 +34,7 @@ import { EntityValidationService } from '../../../../../src/services/kg/validati
 import { RelationshipServiceFacade as RelationshipService } from '../../../../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade as SearchService } from '../../../../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../../../../src/services/kg/TransactionManager';
+import { EntityRepository } from '../../../../../src/repositories/EntityRepository';
 import { createTransactionEnabledDatabaseWrapper } from '../../../../helpers/facade-factory';
 import { KG_SCHEMA } from '../../../../setup/testSchema';
 import type { DatabaseService } from '../../../../../src/types/services';
@@ -118,7 +119,8 @@ describe.sequential('ContactRelationService - updateWorksAtRelation', () => {
       entityQuery,
       entityCache,
       contactList,
-      entityValidation
+      entityValidation,
+      { entityRepository: new EntityRepository(dbService) }
     );
     await entityService.initialize();
 

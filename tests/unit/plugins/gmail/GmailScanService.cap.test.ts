@@ -14,11 +14,20 @@ import type { GmailMessageMetadata } from '../../../../src/plugins/gmail/service
 
 // ── Mocks ──────────────────────────────────────────────────────────────────────
 
-vi.mock('../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+// Keeps the REAL `selectMessagesAfter`: it is the pure function that now
+// enforces the incremental window (the `gmail.metadata` scope forbids
+// `q=after:`), so stubbing it would make the `since` tests tautological.
+vi.mock(
+  '../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+  })
+);
 
 // Capture logger calls to assert on `reason: 'unique_senders_cap'`.
 const loggerInfoSpy = vi.fn();
@@ -279,7 +288,7 @@ describe('GmailScanService — Story 5.12 cap + since', () => {
 
   // ── since option ─────────────────────────────────────────────────────────────
 
-  it('passes `since` through to gmailApiClient.fetchMessageList as afterTimestamp', async () => {
+  it('never sends `since` to the API — gmail.metadata forbids the `q` param', async () => {
     mockFetchMessageList.mockResolvedValue({
       messages: [],
       resultSizeEstimate: 0,
@@ -294,11 +303,72 @@ describe('GmailScanService — Story 5.12 cap + since', () => {
       expect(p.data!.status).toBe('completed');
     });
 
-    // Both init and the per-page calls receive afterTimestamp.
-    const allCalls = mockFetchMessageList.mock.calls;
-    expect(allCalls.length).toBeGreaterThan(0);
-    for (const [, opts] of allCalls) {
-      expect(opts).toMatchObject({ afterTimestamp: sinceIso });
+    // The window is applied client-side; sending it as `q=after:` 400s under
+    // the `gmail.metadata` scope, so no request option may carry it.
+    for (const [, opts] of mockFetchMessageList.mock.calls) {
+      expect(opts).not.toHaveProperty('afterTimestamp');
+      expect(opts).not.toHaveProperty('q');
+    }
+  });
+
+  it('applies `since` client-side: drops messages older than the cutoff', async () => {
+    const sinceIso = '2025-11-01T00:00:00.000Z';
+    const sinceMs = Date.parse(sinceIso);
+
+    const inWindow = generateBatch(0, 2, 'fresh');
+    inWindow.forEach((m) => {
+      m.internal_date = String(sinceMs + 60_000);
+    });
+    const outOfWindow = generateBatch(50, 2, 'stale');
+    outOfWindow.forEach((m) => {
+      m.internal_date = String(sinceMs - 60_000);
+    });
+
+    mockFetchMessageList
+      .mockResolvedValueOnce({ messages: [], resultSizeEstimate: 4 })
+      .mockResolvedValueOnce({
+        messages: [...inWindow, ...outOfWindow].map((m) => ({ id: m.id })),
+        resultSizeEstimate: 4,
+        nextPageToken: undefined,
+      });
+    mockFetchBatchMetadata.mockResolvedValueOnce([...inWindow, ...outOfWindow]);
+
+    await service.startScan({ since: sinceIso });
+    await waitForCompleted(service);
+
+    // Only the two in-window senders may surface as discovered contacts.
+    const contacts = service.getDiscoveredContacts();
+    expect(contacts.success).toBe(true);
+    const emails = (contacts.data ?? []).map((c) => c.email).join(' ');
+    expect(emails).toContain('fresh');
+    expect(emails).not.toContain('stale');
+  });
+
+  it('stops paginating once a whole page predates the cutoff', async () => {
+    const sinceIso = '2025-11-01T00:00:00.000Z';
+    const sinceMs = Date.parse(sinceIso);
+
+    const stale = generateBatch(0, 3, 'old');
+    stale.forEach((m) => {
+      m.internal_date = String(sinceMs - 60_000);
+    });
+
+    mockFetchMessageList
+      .mockResolvedValueOnce({ messages: [], resultSizeEstimate: 3 })
+      // A page that is entirely out of window, yet still advertises a next page.
+      .mockResolvedValueOnce({
+        messages: stale.map((m) => ({ id: m.id })),
+        resultSizeEstimate: 3,
+        nextPageToken: 'should-never-be-followed',
+      });
+    mockFetchBatchMetadata.mockResolvedValueOnce(stale);
+
+    await service.startScan({ since: sinceIso });
+    await waitForCompleted(service);
+
+    // Without the early stop this would page on forever through the mailbox.
+    for (const [, opts] of mockFetchMessageList.mock.calls) {
+      expect(opts?.pageToken).not.toBe('should-never-be-followed');
     }
   });
 

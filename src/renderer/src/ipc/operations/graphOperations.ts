@@ -9,6 +9,10 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type {
+  EmploymentAsOfView,
+  ContactAtCompanyView,
+} from '../../types/kg-api-core';
 
 // =============================================================================
 // Navigation Direct Operations (window.kg.navigation.*)
@@ -131,4 +135,29 @@ export interface RelationDirectOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<any>>;
+
+  /**
+   * Lean edge-list query for the "show all" graph view: relations touching
+   * any of the given entity ids (either direction), projected to only the
+   * fields the graph renderer consumes (id, endpoints, type, properties).
+   * is_current is filtered server-side; capped at `limit`
+   * (server default: RelationQueryRepository.GRAPH_EDGE_DEFAULT_LIMIT).
+   */
+  getGraphEdges: (params: {
+    entity_ids: string[];
+    limit?: number;
+  }) => Promise<ServiceResult<any>>;
+
+  /** Story 56.2 — the employer(s) a contact worked at on a given date. */
+  employerAsOf: (params: {
+    contactId: string;
+    date: string;
+  }) => Promise<ServiceResult<EmploymentAsOfView[]>>;
+
+  /** Story 56.2 — contacts at a company on a date (or [date, periodEnd]). */
+  contactsAtCompany: (params: {
+    companyId: string;
+    date: string;
+    periodEnd?: string;
+  }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
 }

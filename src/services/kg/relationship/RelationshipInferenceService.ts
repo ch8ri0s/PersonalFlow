@@ -12,7 +12,7 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg/entity.types';
 import type { Relation } from '../RelationshipService.types';
 import {

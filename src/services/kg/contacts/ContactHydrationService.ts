@@ -26,7 +26,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../../../types/kg';
 import { logger } from '../../../utils/logger';
@@ -472,9 +472,12 @@ export class ContactHydrationService extends BaseService {
       contactRelations.company = {
         id: row.entity_id,
         name: (row.entity_name || entityProps.name || '') as string,
-        position: (relationProps.position || relationProps.job_title) as
-          | string
-          | undefined,
+        // Fix (export-drift train): the canonical writer stores the job
+        // title under `title` (CompanyRelationManager); `position` and
+        // `job_title` are legacy keys kept as fallbacks for old rows.
+        position: (relationProps.title ||
+          relationProps.position ||
+          relationProps.job_title) as string | undefined,
         is_current: true,
       };
     }

@@ -21,6 +21,13 @@ export interface RelationData {
 export interface Relation extends Required<Omit<RelationData, 'id'>> {
   id: string;
   is_current: boolean;
+  /**
+   * Lifecycle-end / tombstone timestamp COLUMN (set by
+   * `RelationshipCRUDService.endRelation`). Undefined while the relation is
+   * still current. Not mirrored into `properties` JSON — read it here for a
+   * relation's genuine tenure end (career-history dedup, asOf).
+   */
+  valid_to?: Date;
   created_at: Date;
   updated_at: Date;
 }
@@ -57,6 +64,22 @@ export interface EntityWithRelations {
   related_entity_type: string;
   related_entity_name: string;
   related_entity_properties: Record<string, any>;
+}
+
+/**
+ * Lean edge projection for graph-rendering consumers (e.g. the "show all"
+ * relationship graph view). Deliberately omits confidence/source/audit/
+ * timestamp columns that graph renderers never read — only the fields
+ * needed to draw an edge: endpoints, type, and the properties bag (which
+ * carries job_title/is_current/start_date/end_date/strength for
+ * employment edges).
+ */
+export interface RelationEdge {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string;
+  properties: Record<string, any>;
 }
 
 export interface IRelationRepository extends IRepository<

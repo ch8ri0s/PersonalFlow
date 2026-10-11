@@ -26,7 +26,10 @@ vi.mock('../../../../utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { kgRelationClient, settingsDirectClient } from '../../../../ipc/clients';
+import {
+  kgRelationClient,
+  settingsDirectClient,
+} from '../../../../ipc/clients';
 
 const flagOn = () =>
   (settingsDirectClient.get as any).mockResolvedValue({
@@ -64,9 +67,7 @@ describe('useInferredConnections', () => {
   it('does not fetch when the flag is off', async () => {
     flagOff();
     const { result } = renderHook(() => useInferredConnections('c-mara'));
-    await waitFor(() =>
-      expect(settingsDirectClient.get).toHaveBeenCalled()
-    );
+    await waitFor(() => expect(settingsDirectClient.get).toHaveBeenCalled());
     expect(kgRelationClient.inferConnections).not.toHaveBeenCalled();
     expect(result.current.connections).toBeUndefined();
   });
@@ -78,9 +79,7 @@ describe('useInferredConnections', () => {
       data: [conn()],
     });
     const { result } = renderHook(() => useInferredConnections('c-mara'));
-    await waitFor(() =>
-      expect(result.current.connections).toHaveLength(1)
-    );
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
     expect(kgRelationClient.inferConnections).toHaveBeenCalledWith({
       contactId: 'c-mara',
     });
@@ -146,11 +145,8 @@ describe('mergeInferredConnections', () => {
   });
 
   it('adds a dashed edge and a stub node for a new endpoint', () => {
-    const merged = mergeInferredConnections(
-      base,
-      [conn()],
-      'c-mara',
-      (id) => (id === 'c-tomas' ? 'Tomas Frei' : undefined)
+    const merged = mergeInferredConnections(base, [conn()], 'c-mara', (id) =>
+      id === 'c-tomas' ? 'Tomas Frei' : undefined
     );
     expect(merged.edges).toHaveLength(1);
     expect(merged.edges[0].type).toBe(INFERRED_EDGE_TYPE);

@@ -103,7 +103,9 @@ So that I can understand the history of our relationship.
 
 ---
 
-### Story 11.4: Network Visualization
+### Story 11.4: Network Visualization — SUPERSEDED (2026-07-06)
+
+> Delivered by Epic 16 (graph mode: typed nodes, employment edges, sidebar filters/stats) and the in-flight Epic 30 Sigma.js renderer. Residual refinements if still wanted (node summary panel on click, double-click-to-profile, <500ms/1,000-node SLA) should be filed as small follow-ups on the existing graph, not built from this story.
 
 As a user,
 I want to see a visual graph showing how my contacts are connected,

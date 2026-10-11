@@ -33,7 +33,7 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity, EntityType } from '../../../../types/kg';
 import {
   DeduplicationOrchestrator,
@@ -48,6 +48,8 @@ import {
 } from './orchestration';
 import { ContactDeduplicationStrategy } from './ContactDeduplicationStrategy';
 import { CompanyDeduplicationStrategy } from './CompanyDeduplicationStrategy';
+import { DEFAULT_DEDUP_CONFIG } from './config/DeduplicationConfig';
+import type { UnifiedDedupMatcher } from './scoring/UnifiedDedupMatcher';
 
 /**
  * Configuration for entity-specific deduplication
@@ -104,6 +106,9 @@ export interface FindDuplicatesOptions {
 
   /** Maximum candidates to check (optional) */
   maxCandidates?: number;
+
+  /** Optional abort signal forwarded to the pipeline (PERF-02) */
+  signal?: AbortSignal;
 }
 
 /**
@@ -127,26 +132,35 @@ export interface FindDuplicatesResult {
     totalComparisons: number;
     executionTimeMs: number;
     blockingReduction?: number;
+    /** True when candidate pairs were dropped due to the maxCandidates cap. */
+    truncated: boolean;
+    /** Number of candidate pairs dropped by the maxCandidates cap. */
+    droppedPairs: number;
   };
 }
 
 /**
  * Default configuration
+ *
+ * Story 52.4 Phase 2 (AC2): all three thresholds trace to the single
+ * `DeduplicationConfig.thresholds.reviewThreshold` source — no divergent
+ * 0.8/0.85 literals remain. Company no longer gets its own stricter default;
+ * both entity types and the global fallback share the one canonical value.
  */
 const DEFAULT_CONFIG: DeduplicationServiceConfig = {
   entityConfigs: {
     Contact: {
-      defaultThreshold: 0.8,
+      defaultThreshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
       useBlocking: true,
       maxCandidates: 1000,
     },
     Company: {
-      defaultThreshold: 0.85,
+      defaultThreshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
       useBlocking: true,
       maxCandidates: 1000,
     },
   },
-  globalDefaultThreshold: 0.8,
+  globalDefaultThreshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
   enableEvents: true,
 };
 
@@ -159,7 +173,18 @@ export class DeduplicationService extends BaseService {
   private readonly contactStrategy: ContactDeduplicationStrategy;
   private readonly companyStrategy: CompanyDeduplicationStrategy;
 
-  constructor(db: any, config: Partial<DeduplicationServiceConfig> = {}) {
+  /**
+   * @param unifiedMatcher - Story 52.4 Phase 2: optional `UnifiedDedupMatcher`
+   * forwarded to the internal `ComparisonService`. When provided, Contact
+   * comparisons route through it (Fellegi-Sunter); Company comparisons are
+   * unaffected either way. Composition roots wire a real instance in
+   * production; tests that omit it keep the legacy strategy-based scoring.
+   */
+  constructor(
+    db: any,
+    config: Partial<DeduplicationServiceConfig> = {},
+    unifiedMatcher?: UnifiedDedupMatcher
+  ) {
     super('DeduplicationService', db);
 
     // Merge with defaults
@@ -190,7 +215,8 @@ export class DeduplicationService extends BaseService {
     const blockingService = new BlockingService();
     const comparisonService = new ComparisonService(
       this.contactStrategy,
-      this.companyStrategy
+      this.companyStrategy,
+      unifiedMatcher
     );
     const matchingService = new MatchingService();
     const clusteringService = new ClusteringService();
@@ -266,7 +292,7 @@ export class DeduplicationService extends BaseService {
         return {
           success: false,
           error: `Deduplication failed: ${pipelineResult.error}`,
-          code: 500,
+          code: pipelineResult.code === 'CANCELLED' ? 'CANCELLED' : 500,
         };
       }
 
@@ -316,6 +342,7 @@ export class DeduplicationService extends BaseService {
       maxCandidates,
       fieldWeights: entityConfig.fieldWeights,
       emitEvents: this.config.enableEvents,
+      signal: options.signal,
     };
 
     return { pipelineConfig, entitiesToCheck };
@@ -348,6 +375,8 @@ export class DeduplicationService extends BaseService {
         totalComparisons: pipeline.totalComparisons,
         executionTimeMs: Date.now() - startTime,
         blockingReduction: pipeline.stageMetrics.blocking.reductionRate,
+        truncated: pipeline.truncated,
+        droppedPairs: pipeline.droppedPairs,
       },
     };
 
@@ -439,7 +468,8 @@ export class DeduplicationService extends BaseService {
   async findAllDuplicates(
     entities: Entity[],
     entityType: EntityType,
-    threshold?: number
+    threshold?: number,
+    signal?: AbortSignal
   ): Promise<ServiceResult<DeduplicationPipelineResult>> {
     try {
       // Get configuration
@@ -456,9 +486,24 @@ export class DeduplicationService extends BaseService {
         maxCandidates: entityConfig.maxCandidates,
         fieldWeights: entityConfig.fieldWeights,
         emitEvents: this.config.enableEvents,
+        signal,
       };
 
-      return await this.orchestrator.deduplicate(entities, entityType, config);
+      const pipelineResult = await this.orchestrator.deduplicate(
+        entities,
+        entityType,
+        config
+      );
+
+      if (!pipelineResult.success && pipelineResult.code === 'CANCELLED') {
+        return {
+          success: false,
+          error: pipelineResult.error ?? 'Deduplication cancelled',
+          code: 'CANCELLED',
+        };
+      }
+
+      return pipelineResult;
     } catch (error) {
       return {
         success: false,

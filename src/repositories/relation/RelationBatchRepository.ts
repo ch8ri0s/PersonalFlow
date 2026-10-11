@@ -12,7 +12,6 @@ import type { Relation } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationMapperHelper';
-import { filterCurrentRows } from '../helpers/CurrentStateFilterHelper';
 
 export class RelationBatchRepository extends BaseRelationSliceRepository {
   // Each entity ID appears twice in params (once per UNION branch),
@@ -74,8 +73,6 @@ export class RelationBatchRepository extends BaseRelationSliceRepository {
   /**
    * Fetch relations for a chunk of entity IDs, grouped by from_entity_id.
    * Migrated from BatchOperationsHelper.fetchRelationChunk.
-   *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
    */
   fetchRelationChunk(
     entityIds: string[],
@@ -84,7 +81,7 @@ export class RelationBatchRepository extends BaseRelationSliceRepository {
     if (entityIds.length === 0) return {};
 
     const placeholders = entityIds.map(() => '?').join(',');
-    let sql = `SELECT * FROM relations WHERE from_entity_id IN (${placeholders})`;
+    let sql = `SELECT * FROM relations WHERE from_entity_id IN (${placeholders}) AND is_current = 1`;
     const params: any[] = [...entityIds];
 
     if (relationTypes && relationTypes.length > 0) {
@@ -97,15 +94,12 @@ export class RelationBatchRepository extends BaseRelationSliceRepository {
 
     const rows = this.executeQuery<any>(sql, params);
 
-    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-    const filteredRows = filterCurrentRows(rows);
-
     // Group results by entity ID
     const grouped: Record<string, Relation[]> = {};
     for (const entityId of entityIds) {
       grouped[entityId] = [];
     }
-    for (const row of filteredRows) {
+    for (const row of rows) {
       const relation = mapRowToRelationHelper(row);
       if (!grouped[relation.from_entity_id]) {
         grouped[relation.from_entity_id] = [];
@@ -119,14 +113,15 @@ export class RelationBatchRepository extends BaseRelationSliceRepository {
   /**
    * Batch fetch relations for multiple entity IDs (both directions).
    * Returns a Map keyed by entity ID with an array of relations for each.
-   *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
    */
   batchGetRelationsForEntities(entityIds: string[]): Map<string, Relation[]> {
     const map = new Map<string, Relation[]>();
     if (entityIds.length === 0) return map;
 
     const uniqueIds = Array.from(new Set(entityIds));
+    // Set lookup: the per-row `uniqueIds.includes(id)` scan was O(rows × ids)
+    // — millions of comparisons for the thousands of ids SemanticSearch passes
+    const uniqueIdSet = new Set(uniqueIds);
     const chunkSize = 499; // Stay under SQLite's 999-param limit (each id appears twice)
 
     for (let i = 0; i < uniqueIds.length; i += chunkSize) {
@@ -136,21 +131,19 @@ export class RelationBatchRepository extends BaseRelationSliceRepository {
       const sql = `
         SELECT * FROM relations
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
+          AND is_current = 1
         ORDER BY created_at DESC
       `;
 
       const rows = this.executeQuery<any>(sql, [...chunk, ...chunk]);
 
-      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-      const filtered = filterCurrentRows(rows);
-
-      for (const row of filtered) {
+      for (const row of rows) {
         const relation = mapRowToRelationHelper(row);
         for (const id of [
           row.from_entity_id as string,
           row.to_entity_id as string,
         ]) {
-          if (!uniqueIds.includes(id)) continue;
+          if (!uniqueIdSet.has(id)) continue;
           if (!map.has(id)) map.set(id, []);
           map.get(id)!.push(relation);
         }

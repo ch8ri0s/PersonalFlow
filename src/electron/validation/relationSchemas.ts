@@ -65,6 +65,98 @@ export const relationQuerySchema = z.object({
   offset: z.number().int().nonnegative().optional(),
 });
 
+/**
+ * Lean edge-list query for the "show all" relationship graph view — see
+ * `RelationQueryRepository.getGraphEdgesForEntities`. `entity_ids` is
+ * capped generously (10000) since it carries the full set of currently
+ * loaded contacts/companies/tags (not just the 200-contact render cap);
+ * the repository chunks the IN-clause internally regardless of size.
+ */
+export const relationGraphEdgesSchema = z.object({
+  entity_ids: z.array(uuidSchema).min(1).max(10000),
+  limit: z.number().int().positive().max(20000).optional(),
+});
+
+// ── Point-in-time employment queries (Story 56.2) ──────────────────────────
+
+/**
+ * Rejects calendar-invalid dates (e.g. "9999-99-99", "2024-13-40",
+ * "2024-02-30") that pass the shape regex but don't resolve to a real day.
+ * Downstream comparison is purely lexicographic, so a well-shaped-but-invalid
+ * date would otherwise silently produce nonsensical/empty results instead of
+ * a clear rejection.
+ *
+ * Round-trips the date part through `Date.UTC` and confirms it didn't roll
+ * over (e.g. month 13 rolling into the next year). `setUTCFullYear` after
+ * construction sidesteps `Date.UTC`'s two-digit-year-to-1900s quirk so the
+ * year comparison itself stays correct.
+ */
+function isValidCalendarDate(value: string): boolean {
+  const year = Number(value.slice(0, 4));
+  const month = Number(value.slice(5, 7));
+  const day = Number(value.slice(8, 10));
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  parsed.setUTCFullYear(year);
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
+}
+
+/**
+ * Rejects a malformed time suffix (e.g. "T+++", "T-----"). The shape regex's
+ * flat char class accepts a leading `+`/`-` there, which sorts below digits
+ * and would weaken `>=` lexicographic boundary comparisons downstream. A
+ * plausible time suffix must start with a digit right after `T`.
+ */
+function hasPlausibleTimeSuffix(value: string): boolean {
+  const timeSuffix = value.slice(11);
+  return timeSuffix.length === 0 || /^\d/.test(timeSuffix);
+}
+
+/**
+ * Full ISO date or timestamp string: a complete `YYYY-MM-DD`, optionally with a
+ * time suffix (e.g. "2024-01-01" or "2024-01-01T09:12:34.567Z").
+ *
+ * MUST be day-precision: a bare year ("2024") or year-month ("2024-06") is
+ * REJECTED at the IPC boundary. `RelationshipQueryService.endOfDay` only pads
+ * exactly-10-char strings to end-of-day, so a sub-day query date would skip that
+ * padding and silently produce wrong/empty asOf results — better to reject it
+ * here than mishandle it downstream.
+ */
+const isoDateSchema = z
+  .string()
+  .regex(
+    // Strict day-precision date; optional time suffix validated as a flat
+    // char class (digits/`:`/`.`/`Z`/`+`/`-`) rather than nested alternating
+    // groups — same accepted set, far lower regex complexity (Sonar S5843).
+    /^\d{4}-\d{2}-\d{2}(T[\d:.+Z-]+)?$/,
+    'must be a full YYYY-MM-DD date (optionally with a time suffix)'
+  )
+  .max(40)
+  .refine(isValidCalendarDate, 'must be a real calendar date')
+  .refine(
+    hasPlausibleTimeSuffix,
+    'time suffix must start with a digit after T'
+  );
+
+export const employerAsOfSchema = z.object({
+  contact_id: uuidSchema,
+  date: isoDateSchema,
+});
+
+export const contactsAtCompanySchema = z
+  .object({
+    company_id: uuidSchema,
+    date: isoDateSchema,
+    period_end: isoDateSchema.optional(),
+  })
+  .refine((data) => !data.period_end || data.period_end >= data.date, {
+    message: 'period_end must be >= date',
+    path: ['period_end'],
+  });
+
 // ── Inferred connections (co-attendance, slice 1) ──────────────────────────
 
 /** Single inference signal in slice 1. */
@@ -98,6 +190,9 @@ export const relationSchemas = {
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,
+  graphEdges: relationGraphEdgesSchema,
+  employerAsOf: employerAsOfSchema,
+  contactsAtCompany: contactsAtCompanySchema,
   inferConnections: inferConnectionsSchema,
   promoteInferred: promoteInferredSchema,
   dismissInferred: dismissInferredSchema,

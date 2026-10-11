@@ -2,7 +2,7 @@
  * Settings General Tab Tests
  * Verifies the general settings panel content and behavior.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 
 test.describe('Settings General @regression @settings', () => {
@@ -24,94 +24,44 @@ test.describe('Settings General @regression @settings', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display general settings panel', async () => {
-    await settingsPage.assertTabActive('general');
-    const generalPanel = settingsPage.getPanel('general');
-    await expect(generalPanel).toBeVisible();
-    await expect(generalPanel).not.toBeEmpty();
-  });
-
-  test('should show language or appearance options', async ({ mainWindow }) => {
-    const generalPanel = settingsPage.getPanel('general');
-
-    // Look for language selector or theme/appearance options
-    const languageOption = generalPanel
-      .locator(
-        'select, [data-testid*="language"], [data-testid*="locale"], [role="combobox"]'
-      )
-      .first();
-    const themeOption = generalPanel
-      .locator(
-        '[data-testid*="theme"], [data-testid*="appearance"], [data-testid*="dark-mode"]'
-      )
-      .first();
-
-    const hasLanguageOption = await languageOption
-      .isVisible()
-      .catch(() => false);
-    const hasThemeOption = await themeOption.isVisible().catch(() => false);
-
-    // At least one of language or theme should be present in general settings
-    expect(hasLanguageOption || hasThemeOption).toBe(true);
-  });
-
-  test('should persist settings changes', async ({ mainWindow }) => {
-    const generalPanel = settingsPage.getPanel('general');
-
-    // Find a toggle or select to change
-    const toggles = generalPanel.locator(
-      'button[role="switch"], input[type="checkbox"], [data-testid*="toggle"]'
+  test('auto-update toggle persists across a renderer reload', async ({
+    mainWindow,
+  }) => {
+    // GeneralSettingsPanel.tsx renders the auto-update Switch with this
+    // exact testid; the setting is persisted via settingsClient.update
+    // (useSettings.updateSetting → 'app.autoUpdate').
+    const toggle = mainWindow.locator(
+      '[data-testid="general-settings-panel-auto-update-switch"]'
     );
-    const toggleCount = await toggles.count();
+    await expect(toggle).toBeVisible();
 
-    if (toggleCount > 0) {
-      const firstToggle = toggles.first();
+    const initialChecked = await toggle.getAttribute('aria-checked');
+    const flippedChecked = initialChecked === 'true' ? 'false' : 'true';
 
-      // Get initial state
-      const initialChecked = await firstToggle.evaluate((el) => {
-        if (el instanceof HTMLInputElement) return el.checked;
-        return (
-          el.getAttribute('aria-checked') === 'true' ||
-          el.getAttribute('data-state') === 'checked'
-        );
-      });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', flippedChecked);
 
-      // Toggle it
-      await firstToggle.click();
-      await mainWindow.waitForTimeout(500);
+    // updateSetting flips the UI optimistically and saves via IPC in the
+    // background; the success toast is the observable signal that the
+    // write reached the settings service before we tear the renderer down.
+    await expect(mainWindow.getByText('Settings saved').first()).toBeVisible({
+      timeout: 5000,
+    });
 
-      // Verify state changed
-      const newChecked = await firstToggle.evaluate((el) => {
-        if (el instanceof HTMLInputElement) return el.checked;
-        return (
-          el.getAttribute('aria-checked') === 'true' ||
-          el.getAttribute('data-state') === 'checked'
-        );
-      });
+    // Persistence = database: the Electron main process and SQLite survive
+    // a renderer reload, so a state that survives reload is genuinely
+    // stored, not just React state.
+    await mainWindow.reload();
+    await settingsPage.navigate();
+    await settingsPage.assertLoaded();
+    await settingsPage.clickTab('general');
+    await expect(toggle).toHaveAttribute('aria-checked', flippedChecked);
 
-      expect(newChecked).not.toBe(initialChecked);
-
-      // Navigate away and come back to verify persistence
-      await settingsPage.clickTab('profile');
-      await settingsPage.clickTab('general');
-      await mainWindow.waitForTimeout(500);
-
-      const persistedChecked = await firstToggle.evaluate((el) => {
-        if (el instanceof HTMLInputElement) return el.checked;
-        return (
-          el.getAttribute('aria-checked') === 'true' ||
-          el.getAttribute('data-state') === 'checked'
-        );
-      });
-
-      expect(persistedChecked).toBe(newChecked);
-
-      // Restore original state
-      if (persistedChecked !== initialChecked) {
-        await firstToggle.click();
-        await mainWindow.waitForTimeout(500);
-      }
-    }
-    // If no toggles found, settings may not have interactive controls yet
+    // Restore the original value so the suite leaves settings untouched.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute(
+      'aria-checked',
+      initialChecked ?? 'true'
+    );
   });
 });

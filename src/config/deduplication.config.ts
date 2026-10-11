@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Centralized configuration for contact deduplication
- * All threshold values and settings in one place for easy tuning
+ * Vector / LLM tri-state decision thresholds for DuplicateDecisionEngine and
+ * `contact:getDeduplicationConfig` IPC.
+ *
+ * NOT the KG pipeline SoT. Canonical auto-merge / review thresholds (0.93 /
+ * 0.65) live in
+ * `src/services/kg/workflows/deduplication/config/` (DEFAULT_DEDUP_CONFIG).
+ * Do not copy magic numbers between these files without an explicit migration.
  *
  * @module DeduplicationConfig
- * @description This configuration controls the tri-state deduplication system:
+ * @description Tri-state bands for the older vector+LLM decision path:
  * - HIGH CONFIDENCE (>= upperThreshold): Direct match, no LLM verification needed
  * - BORDERLINE (lowerThreshold to upperThreshold): LLM verification for accuracy
  * - LOW CONFIDENCE (< lowerThreshold): No duplicate detected

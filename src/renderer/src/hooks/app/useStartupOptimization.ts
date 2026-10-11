@@ -2,6 +2,40 @@
 import { useEffect, useRef } from 'react';
 import { logger } from '../../utils/logger';
 
+function deferredAction(action: () => void, delay: number = 100): () => void {
+  const timer = setTimeout(() => {
+    try {
+      action();
+    } catch (error) {
+      logger.error('Deferred action failed:', { error });
+    }
+  }, delay);
+  return () => clearTimeout(timer);
+}
+
+function deferredAsyncAction(
+  action: () => Promise<void>,
+  delay: number = 200
+): () => void {
+  const timer = setTimeout(async () => {
+    try {
+      await action();
+    } catch (error) {
+      logger.error('Deferred async action failed:', { error });
+    }
+  }, delay);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * Module-level and therefore referentially stable. Callers put these in effect
+ * dependency arrays (App's language init does); returning fresh closures on
+ * every render re-ran those effects on every render, which — once App also
+ * subscribed to i18n — became a languageChanged → re-render → changeLanguage
+ * loop that kept remounting the settings page.
+ */
+const DEFERRED_ACTIONS = { deferredAction, deferredAsyncAction };
+
 /**
  * Hook to optimize application startup by deferring non-critical operations
  */
@@ -22,28 +56,5 @@ export function useStartupOptimization() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Return utility functions for deferred operations
-  return {
-    deferredAction: (action: () => void, delay: number = 100) => {
-      const timer = setTimeout(() => {
-        try {
-          action();
-        } catch (error) {
-          logger.error('Deferred action failed:', { error });
-        }
-      }, delay);
-      return () => clearTimeout(timer);
-    },
-
-    deferredAsyncAction: (action: () => Promise<void>, delay: number = 200) => {
-      const timer = setTimeout(async () => {
-        try {
-          await action();
-        } catch (error) {
-          logger.error('Deferred async action failed:', { error });
-        }
-      }, delay);
-      return () => clearTimeout(timer);
-    },
-  };
+  return DEFERRED_ACTIONS;
 }

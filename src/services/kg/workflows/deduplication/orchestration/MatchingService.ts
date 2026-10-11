@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { EntityType } from '../../../../../types/kg';
-import type { ServiceResult } from '../../../../../types/services';
-import type { NormalizedEntity, SimilarityScore } from '../interfaces';
-import type { ComparisonResult } from './ComparisonService';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
+import type {
+  ComparisonResult,
+  MatchResult,
+} from './DeduplicationOrchestrator.types';
+import { DEFAULT_DEDUP_CONFIG } from '../config/DeduplicationConfig';
 
 /**
  * MatchingService - Phase 3: Threshold-based Duplicate Identification
@@ -47,19 +50,9 @@ import type { ComparisonResult } from './ComparisonService';
  * ```
  */
 
-/**
- * Result of matching a single entity pair against threshold
- */
-export interface MatchResult {
-  /** The entity pair that was matched */
-  pair: [NormalizedEntity, NormalizedEntity];
-  /** The overall similarity score (for backward compatibility) */
-  score: number;
-  /** The complete similarity score with field-level breakdown */
-  similarityScore: SimilarityScore;
-  /** Whether the pair is a duplicate (score >= threshold) */
-  isDuplicate: boolean;
-}
+// MatchResult is defined in DeduplicationOrchestrator.types (relocated to break
+// an import cycle) and re-exported here for backward compatibility.
+export type { MatchResult };
 
 /**
  * Options for batch matching operations
@@ -70,10 +63,13 @@ export interface BatchMatchOptions {
 }
 
 /**
- * Default similarity threshold for duplicate identification
- * Score >= 0.8 is considered a duplicate
+ * Default similarity threshold for duplicate identification.
+ *
+ * Story 52.4 Phase 2 (AC2): single source of truth — traces to
+ * `DeduplicationConfig.thresholds.reviewThreshold`, never a hardcoded
+ * literal duplicated here.
  */
-const DEFAULT_THRESHOLD = 0.8;
+const DEFAULT_THRESHOLD = DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold;
 
 export class MatchingService {
   /**

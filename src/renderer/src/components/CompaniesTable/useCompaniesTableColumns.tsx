@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { useMemo } from 'react';
+import { ColumnDef } from '@tanstack/react-table';
+
+import type { DisplayCompany } from './normalizeCompany';
+import { SelectCell } from './cells/SelectCell';
+import { NameCell } from './cells/NameCell';
+import { IndustryCell } from './cells/IndustryCell';
+import { ContactCountCell } from './cells/ContactCountCell';
+import { WebsiteCell } from './cells/WebsiteCell';
+import { ActionsCell } from './cells/ActionsCell';
+
+interface UseCompaniesTableColumnsOptions {
+  selectedIds: string[];
+  onToggleSelection: (companyId: string) => void;
+  onNavigate: (companyId: string) => void;
+  onViewContacts: (company: { id: string; name: string }) => void;
+  tCompanies: (key: string) => string;
+  tContacts: (key: string) => string;
+}
+
+/**
+ * Build the column definitions for the companies VirtualizedDataTable.
+ * Cell rendering is delegated to dedicated presentational components so this
+ * hook only wires data + callbacks into each column.
+ */
+export function useCompaniesTableColumns({
+  selectedIds,
+  onToggleSelection,
+  onNavigate,
+  onViewContacts,
+  tCompanies,
+  tContacts,
+}: UseCompaniesTableColumnsOptions): ColumnDef<DisplayCompany>[] {
+  return useMemo<ColumnDef<DisplayCompany>[]>(
+    () => [
+      {
+        id: 'select',
+        header: '',
+        cell: ({ row }) => (
+          <SelectCell
+            company={row.original}
+            checked={selectedIds.includes(row.original.id)}
+            onToggle={onToggleSelection}
+          />
+        ),
+        enableSorting: false,
+      },
+      {
+        id: 'name',
+        accessorKey: 'name',
+        header: tContacts('company'),
+        cell: ({ row }) => (
+          <NameCell company={row.original} onNavigate={onNavigate} />
+        ),
+      },
+      {
+        id: 'industry',
+        accessorKey: 'industry',
+        header: tCompanies('industry'),
+        cell: ({ row }) => <IndustryCell company={row.original} />,
+      },
+      {
+        id: 'contact_count',
+        accessorKey: 'contact_count',
+        header: tCompanies('contactsTab'),
+        cell: ({ row }) => (
+          <ContactCountCell
+            company={row.original}
+            onViewContacts={onViewContacts}
+          />
+        ),
+      },
+      {
+        id: 'website',
+        accessorKey: 'website',
+        header: tCompanies('website'),
+        cell: ({ row }) => <WebsiteCell company={row.original} />,
+      },
+      {
+        id: 'actions',
+        header: '',
+        cell: ({ row }) => (
+          <ActionsCell
+            company={row.original}
+            onNavigate={onNavigate}
+            onViewContacts={onViewContacts}
+          />
+        ),
+        enableSorting: false,
+      },
+    ],
+    [
+      selectedIds,
+      onToggleSelection,
+      onNavigate,
+      onViewContacts,
+      tCompanies,
+      tContacts,
+    ]
+  );
+}

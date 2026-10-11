@@ -7,9 +7,14 @@
  * - Deletes OAuth tokens via GmailService
  * - Updates integration entity status
  * - Handles partial failures gracefully
+ * - Deletes OAuth tokens from keychain in fallback path
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { GmailOAuthTokenStore } from '../../../src/plugins/gmail/services/oauth/GmailOAuthTokenStore';
+
+// Mock the token store
+vi.mock('../../../src/plugins/gmail/services/oauth/GmailOAuthTokenStore');
 
 // We test the handler logic directly since the factory pattern
 // makes it hard to invoke handlers in isolation. Instead we test
@@ -20,6 +25,8 @@ describe('Gmail Disconnect Handler Logic', () => {
   let mockScanService: any;
   let mockSuggestionRepo: any;
   let mockEntityService: any;
+  let mockSecureStorage: any;
+  let mockTokenStore: any;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -40,14 +47,26 @@ describe('Gmail Disconnect Handler Logic', () => {
       clearBySource: vi.fn().mockResolvedValue(5),
     };
 
+    mockSecureStorage = {
+      setPassword: vi.fn().mockResolvedValue(undefined),
+      getPassword: vi.fn().mockResolvedValue(null),
+      deletePassword: vi.fn().mockResolvedValue(true),
+    };
+
+    mockTokenStore = {
+      delete: vi.fn().mockResolvedValue(undefined),
+    };
+
     mockEntityService = {
       queryEntities: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          entities: [{
-            id: 'int-123',
-            properties: { provider: 'gmail', status: 'connected' },
-          }],
+          entities: [
+            {
+              id: 'int-123',
+              properties: { provider: 'gmail', status: 'connected' },
+            },
+          ],
           total: 1,
           limit: 50,
           offset: 0,
@@ -56,6 +75,10 @@ describe('Gmail Disconnect Handler Logic', () => {
       updateEntity: vi.fn().mockResolvedValue({ success: true }),
       deleteEntity: vi.fn().mockResolvedValue({ success: true }),
     };
+
+    // Mock GmailOAuthTokenStore constructor (must be after clearAllMocks)
+    const MockTokenStoreClass = vi.mocked(GmailOAuthTokenStore);
+    MockTokenStoreClass.mockImplementation(() => mockTokenStore as any);
   });
 
   // Simulate the disconnect handler logic
@@ -64,16 +87,29 @@ describe('Gmail Disconnect Handler Logic', () => {
     gmailScanService?: any;
     suggestionRepository?: any;
     kgEntityService?: any;
+    secureStorage?: any;
   }) {
-    const { gmailService, gmailScanService, suggestionRepository, kgEntityService } = services;
+    const {
+      gmailService,
+      gmailScanService,
+      suggestionRepository,
+      kgEntityService,
+      secureStorage,
+    } = services;
 
     const integrationResult = await kgEntityService?.queryEntities({
       type: 'Integration',
       properties: { provider: 'gmail' },
     });
 
-    if (!integrationResult?.success || !integrationResult.data?.entities?.length) {
-      return { success: true, data: { disconnected: false, reason: 'No integration found' } };
+    if (
+      !integrationResult?.success ||
+      !integrationResult.data?.entities?.length
+    ) {
+      return {
+        success: true,
+        data: { disconnected: false, reason: 'No integration found' },
+      };
     }
 
     const integration = integrationResult.data.entities[0];
@@ -91,13 +127,24 @@ describe('Gmail Disconnect Handler Logic', () => {
 
     // 2. Clear pending suggestions
     if (suggestionRepository) {
-      suggestionsCleared = await suggestionRepository.clearBySource('gmail_scan');
+      suggestionsCleared =
+        await suggestionRepository.clearBySource('gmail_scan');
     }
 
     // 3. Disconnect via GmailService
     if (gmailService) {
       await gmailService.disconnect(integration.id);
     } else {
+      // Fallback path: delete OAuth tokens from keychain (best-effort)
+      if (secureStorage) {
+        try {
+          const tokenStore = new GmailOAuthTokenStore(secureStorage);
+          await tokenStore.delete(integration.id);
+        } catch (error) {
+          // Best-effort: don't block disconnect if token deletion fails
+        }
+      }
+
       await kgEntityService?.updateEntity(integration.id, {
         status: 'disconnected',
         disconnected_at: new Date(),
@@ -172,13 +219,67 @@ describe('Gmail Disconnect Handler Logic', () => {
       gmailScanService: mockScanService,
       suggestionRepository: mockSuggestionRepo,
       kgEntityService: mockEntityService,
+      secureStorage: mockSecureStorage,
     });
 
     expect(result.success).toBe(true);
     expect(result.data.disconnected).toBe(true);
-    expect(mockEntityService.updateEntity).toHaveBeenCalledWith('int-123', expect.objectContaining({
-      status: 'disconnected',
-    }));
+    expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+      'int-123',
+      expect.objectContaining({
+        status: 'disconnected',
+      })
+    );
+  });
+
+  it('deletes OAuth tokens from keychain in fallback path', async () => {
+    // Reset the delete mock for this test
+    mockTokenStore.delete.mockClear();
+    mockTokenStore.delete.mockResolvedValue(undefined);
+
+    const result = await simulateDisconnect({
+      gmailService: null,
+      gmailScanService: mockScanService,
+      suggestionRepository: mockSuggestionRepo,
+      kgEntityService: mockEntityService,
+      secureStorage: mockSecureStorage,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.data.disconnected).toBe(true);
+    // Verify that GmailOAuthTokenStore constructor was called
+    expect(GmailOAuthTokenStore).toHaveBeenCalled();
+    // Verify that the constructor was called with secureStorage
+    const lastCall = (GmailOAuthTokenStore as any).mock.calls[
+      (GmailOAuthTokenStore as any).mock.calls.length - 1
+    ];
+    expect(lastCall[0]).toBe(mockSecureStorage);
+  });
+
+  it('succeeds with fallback disconnect even if token deletion fails', async () => {
+    // Make token store deletion throw an error
+    mockTokenStore.delete.mockRejectedValueOnce(
+      new Error('Keychain access denied')
+    );
+
+    const result = await simulateDisconnect({
+      gmailService: null,
+      gmailScanService: mockScanService,
+      suggestionRepository: mockSuggestionRepo,
+      kgEntityService: mockEntityService,
+      secureStorage: mockSecureStorage,
+    });
+
+    // Disconnect should still succeed even though token deletion failed
+    expect(result.success).toBe(true);
+    expect(result.data.disconnected).toBe(true);
+    // Entity status should still be updated
+    expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+      'int-123',
+      expect.objectContaining({
+        status: 'disconnected',
+      })
+    );
   });
 
   it('handles disconnect when suggestion repository is unavailable', async () => {

@@ -10,9 +10,11 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { logger } from '../../../utils/logger';
+import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import type {
   Entity,
   EntityType,
@@ -22,7 +24,7 @@ import type {
 } from '../../../types/kg';
 
 export class EntityQueryBuilder extends BaseServiceDB {
-  private statementCache: Map<string, any> = new Map();
+  private readonly statementCache: Map<string, any> = new Map();
 
   // Security allowlists
   private readonly ALLOWED_JSON_PATHS = new Set([
@@ -52,6 +54,28 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'source',
     'provider',
     'status',
+    // Calendar sync — Meeting entities store these camelCase (meetingEntity.ts);
+    // findExistingMeeting dedups on the pair. Absent here, the filter was
+    // silently dropped and every synced event matched the first Meeting row.
+    'externalId',
+    'calendarAccountId',
+    // Story 62.1 — Consent discriminators. `Consent` is two stores wearing one
+    // entity type: ConsentService keys on `integration_type`, six other
+    // production paths (gmailOAuthEntities, extensionCaptureConsent,
+    // dmaConsent, LinkedInService, OpikService, and GdprConsentService via
+    // UserServiceHelpers.recordConsent) key on `consent_type`. Absent here,
+    // every Consent lookup read across ALL Consent rows of ALL purposes and
+    // took the newest — so `getExtensionCaptureConsent`, the sole
+    // authorisation for the LinkedIn extension's local HTTP capture routes,
+    // returned its hardcoded `granted: true` for any Consent row at all.
+    'integration_type',
+    'consent_type',
+    'granted',
+    // Story 62.6 AC7 — AuditLog filters used by ConsentService.getConsentHistory
+    // and AuditLogService.getAuditLog / countEntities. Absent here, both were
+    // silently dropped and every AuditLog row was returned (filters decorative).
+    'event_type',
+    'integration',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([
@@ -62,6 +86,16 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'updated_at',
     'confidence',
     'is_current',
+    // Story 55.3: verification-staleness sort. `last_verified_at` is the raw
+    // column; `verification_staleness` is a synthetic key handled by a
+    // dedicated branch in buildOrderClause (never-verified NULL first — most
+    // stale).
+    'last_verified_at',
+    'verification_staleness',
+    // Story 55.5: interaction-recency sort. `last_interaction` is a synthetic
+    // key handled by a dedicated branch in buildOrderClause (most-recent first,
+    // never-interacted NULL LAST — the mirror of verification_staleness).
+    'last_interaction',
   ]);
 
   // Maps sortable field names to SQL expressions for JSON properties
@@ -81,6 +115,31 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // No initialization required
   }
 
+  /** Column list for list rows — every column but `embedding`; resolved once. */
+  private listColumnsSql: string | null = null;
+
+  /**
+   * PERF — list rows never carry the `embedding` BLOB (~3 KB/row) unless the
+   * caller opts in via `include_embedding`. The projection is discovered from
+   * the live schema (`PRAGMA table_xinfo`, which — unlike `table_info` — also
+   * lists generated columns) so a migration that adds a column keeps flowing
+   * through, exactly as `SELECT *` did. Falls back to `*` when the schema
+   * cannot be read.
+   */
+  private selectColumns(includeEmbedding: boolean): string {
+    if (includeEmbedding) return '*';
+    if (this.listColumnsSql === null) {
+      const names = this.executeQuery<{ name: string }>(
+        'PRAGMA table_xinfo(entities)'
+      )
+        .map((c) => c.name)
+        .filter((name) => name !== 'embedding');
+      this.listColumnsSql =
+        names.length > 0 ? names.map((n) => `"${n}"`).join(', ') : '*';
+    }
+    return this.listColumnsSql;
+  }
+
   /**
    * Build and execute entity query
    */
@@ -97,7 +156,8 @@ export class EntityQueryBuilder extends BaseServiceDB {
         const limitClause = this.buildLimitClause(options);
 
         const query = `
-          SELECT * FROM entities
+          SELECT ${this.selectColumns(options?.include_embedding === true)}
+          FROM entities
           ${whereClause}
           ${orderClause}
           ${limitClause}
@@ -156,7 +216,6 @@ export class EntityQueryBuilder extends BaseServiceDB {
   /**
    * Build WHERE clause from filters
    */
-  // eslint-disable-next-line sonarjs/cognitive-complexity -- Complex filtering logic requires multiple conditions
   private buildWhereClause(filters: EntityQueryFilter): {
     sql: string;
     params: any[];
@@ -178,21 +237,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
       }
     }
 
-    if (filters.properties) {
-      for (const [key, value] of Object.entries(filters.properties)) {
-        if (!this.validateJsonPath(key)) continue;
-
-        if (value === null) {
-          conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
-        } else if (typeof value === 'string' && value.includes('%')) {
-          conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
-          params.push(value);
-        } else {
-          conditions.push(`json_extract(properties, '$.${key}') = ?`);
-          params.push(value);
-        }
-      }
-    }
+    this.appendPropertyConditions(filters, conditions, params);
 
     if (filters.created_after) {
       conditions.push('created_at >= ?');
@@ -214,14 +259,130 @@ export class EntityQueryBuilder extends BaseServiceDB {
       params.push(filters.confidence_max);
     }
 
+    this.appendStalenessCondition(filters, conditions, params);
+    this.appendCompanyCondition(filters, conditions, params);
+
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     return { sql, params };
   }
 
+  /**
+   * Append the `properties` JSON filters. Extracted from buildWhereClause to
+   * keep that method inside the complexity budget.
+   *
+   * Keys outside ALLOWED_JSON_PATHS are dropped with a warning — a dropped
+   * filter WIDENS the result set, so callers relying on it silently match the
+   * wrong rows (calendar meeting dedup, and every `Consent` lookup before
+   * Story 62.1 allowlisted the consent discriminators).
+   */
+  private appendPropertyConditions(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.properties) return;
+
+    for (const [key, value] of Object.entries(filters.properties)) {
+      if (!this.validateJsonPath(key)) {
+        logger.warn(
+          `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
+        );
+        continue;
+      }
+
+      if (value === null) {
+        conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
+        continue;
+      }
+
+      if (typeof value === 'string' && value.includes('%')) {
+        conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
+        params.push(value);
+        continue;
+      }
+
+      conditions.push(`json_extract(properties, '$.${key}') = ?`);
+      // SQLite cannot bind a JS boolean, and `json_extract` surfaces JSON
+      // `true`/`false` as integer 1/0 — so booleans (e.g. the Consent
+      // `granted` flag) must be bound as integers or the query throws at
+      // bind time.
+      params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
+    }
+  }
+
+  /**
+   * Story 55.3: append the "unverified ≥ 6 months (incl. never-verified NULL)"
+   * predicate. The cutoff is a BOUND parameter (never interpolated); NULL
+   * `last_verified_at` = most-stale, so it is INCLUDED in the stale set.
+   * Extracted from buildWhereClause to keep that method under the complexity
+   * budget.
+   */
+  private appendStalenessCondition(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.verification_stale) return;
+    conditions.push('(last_verified_at IS NULL OR last_verified_at < ?)');
+    params.push(
+      filters.verification_stale_before ?? stalenessCutoffIso(new Date())
+    );
+  }
+
+  /**
+   * Contacts-page company filter (`?company=` URL param): keep entities that
+   * have a `works_at` relation ROW (relation `is_current = 1`, i.e. not
+   * soft-deleted) pointing at the company. Reuses the "works at company X"
+   * semantics of `company:getContacts` / `queryRelations` — employment
+   * CURRENCY (relation `properties.is_current`) is intentionally NOT
+   * consulted, so former employees whose relation row is still current match,
+   * mirroring the company detail Contacts tab default (include_former=true).
+   * The company id is a BOUND parameter (never interpolated). Applied by both
+   * buildEntityQuery and countEntities, so pagination `total` reflects the
+   * filtered count.
+   */
+  private appendCompanyCondition(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.company_id) return;
+    conditions.push(
+      `EXISTS (SELECT 1 FROM relations r
+        WHERE r.relation_type = 'works_at'
+          AND r.is_current = 1
+          AND r.from_entity_id = entities.id
+          AND r.to_entity_id = ?)`
+    );
+    params.push(filters.company_id);
+  }
+
   private buildOrderClause(options?: EntityQueryOptions): string {
     if (!options?.order_by || !this.validateOrderColumn(options.order_by)) {
       return 'ORDER BY created_at DESC';
+    }
+
+    // Story 55.3: verification-staleness sort — stalest-first with
+    // never-verified (NULL) FIRST (most stale — consistent with the
+    // filter/tile/insight, which all treat NULL as most-stale), tie-broken by
+    // name. Dedicated branch (NOT a SORT_FIELD_MAP entry, which always appends
+    // a direction). The CASE form is version-safe — no reliance on `NULLS
+    // FIRST`. Direction is ignored: this ordering is inherently stalest-first
+    // regardless of the header toggle.
+    if (options.order_by === 'verification_staleness') {
+      return 'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 0 ELSE 1 END), last_verified_at ASC, name ASC';
+    }
+
+    // Story 55.5: interaction-recency sort — most-recent first with
+    // never-interacted (NULL) LAST (least recent), tie-broken by name. The
+    // mirror of the verification_staleness branch, flipped: NULL sorts to the
+    // END and the timestamp is DESC. Dedicated branch (NOT a SORT_FIELD_MAP
+    // entry, which always appends a direction). Portable CASE form — no
+    // reliance on `NULLS LAST`. Direction is ignored: this ordering is
+    // inherently most-recent-first regardless of the header toggle.
+    if (options.order_by === 'last_interaction') {
+      return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC';
     }
 
     const dir = (options.order_direction ?? 'DESC').toUpperCase();
@@ -239,7 +400,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
   }
 
   private validateJsonPath(path: string): boolean {
-    const basePath = path.replace(/\[\d+\]/g, '');
+    const basePath = path.replaceAll(/\[\d+\]/g, '');
     return this.ALLOWED_JSON_PATHS.has(basePath);
   }
 

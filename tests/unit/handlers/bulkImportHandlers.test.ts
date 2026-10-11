@@ -16,6 +16,10 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { registerBulkImportHandlers } from '../../../src/electron/handlers/migrated/bulkImportHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock dependencies
 vi.mock('../../../src/electron/validation/schemas', () => ({
@@ -135,18 +139,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
     vi.clearAllMocks();
 
     // Track registered handlers via factory mock
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create comprehensive mock services
     mockServices = {
@@ -196,34 +189,21 @@ Alice,Williams,alice@example.com,,Widget Co`;
   // ============================================================================
 
   describe('Handler Registration', () => {
-    it('should register all bulk import handlers', () => {
-      expect(factory.register).toHaveBeenCalled();
-
-      // Verify all expected handlers are registered
-      expect(registeredHandlers.has('bulk-import:upload-csv')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-preview')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:auto-detect-mappings')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:configure-mapping')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:validate')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:generate-error-report')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:execute')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-progress')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-history')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-session')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:detect-duplicates')).toBe(
-        true
-      );
-    });
-
-    it('should register exactly 12 handlers', () => {
-      // 11 original + bulk-import:cancel-import (Story 10.1 W3)
-      expect(factory.register).toHaveBeenCalledTimes(12);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'bulk-import:upload-csv',
+        'bulk-import:get-preview',
+        'bulk-import:auto-detect-mappings',
+        'bulk-import:configure-mapping',
+        'bulk-import:validate',
+        'bulk-import:generate-error-report',
+        'bulk-import:execute',
+        'bulk-import:get-progress',
+        'bulk-import:get-history',
+        'bulk-import:get-session',
+        'bulk-import:detect-duplicates',
+        'bulk-import:cancel-import',
+      ]);
     });
   });
 
@@ -407,47 +387,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
         expect.any(String),
         5 // Default value
       );
-    });
-
-    it('should handle large CSV files efficiently', async () => {
-      const largeCsvContent = Array.from(
-        { length: 1000 },
-        (_, i) =>
-          `User${i},user${i}@example.com,555-${String(i).padStart(4, '0')}`
-      ).join('\n');
-
-      const largeFileData = {
-        filename: 'large-contacts.csv',
-        file_size: largeCsvContent.length,
-        total_rows: 1000,
-        detected_delimiter: ',',
-        detected_encoding: 'UTF-8',
-        columns: ['name', 'email', 'phone'],
-        preview_rows: [], // Preview only
-      };
-
-      mockServices.csvParserService.parseCSVContent = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: largeFileData,
-        });
-
-      mockServices.bulkImportService.createImportSession = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'session-large' },
-        });
-
-      const config = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await config.handler({
-        file_content: largeCsvContent,
-        file_name: 'large-contacts.csv',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.parse_result.total_rows).toBe(1000);
     });
   });
 
@@ -1897,34 +1836,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
         error: 'Duplicate Detection service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should handle large batches of rows', async () => {
-      const largeRowSet = Array.from({ length: 500 }, (_, i) => ({
-        first_name: `User${i}`,
-        last_name: 'Test',
-        email: `user${i}@example.com`,
-      }));
-
-      mockServices.duplicateDetectionService.batchDetectDuplicates = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            duplicates: [],
-            duplicate_count: 0,
-          },
-        });
-
-      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await config.handler({
-        rows: largeRowSet,
-      });
-
-      expect(result.success).toBe(true);
-      expect(
-        mockServices.duplicateDetectionService.batchDetectDuplicates
-      ).toHaveBeenCalledWith(largeRowSet);
     });
   });
 

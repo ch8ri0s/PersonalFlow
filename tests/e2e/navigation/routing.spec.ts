@@ -23,9 +23,11 @@ test.describe('Routing @regression @navigation', () => {
     await mainWindow.waitForURL(/#\/dashboard/, { timeout: 5000 });
     expect(mainWindow.url()).toContain('#/dashboard');
 
-    // Content should be rendered
-    const root = mainWindow.locator('#root');
-    await expect(root).not.toBeEmpty();
+    // The dashboard page itself must render — assert one of its stat
+    // tiles (Dashboard.tsx), not just a non-empty #root.
+    await expect(
+      mainWindow.locator('[data-testid="stat-contacts"]')
+    ).toBeVisible({ timeout: 10000 });
   });
 
   test('should navigate to contacts via URL hash', async ({ mainWindow }) => {
@@ -119,17 +121,14 @@ test.describe('Routing @regression @navigation', () => {
 
     // Go back to companies
     await mainWindow.goBack();
-    await mainWindow.waitForTimeout(1000);
-    expect(mainWindow.url()).toContain('#/companies');
+    await mainWindow.waitForURL(/#\/companies(\b|$)/, { timeout: 5000 });
 
     // Go back to contacts
     await mainWindow.goBack();
-    await mainWindow.waitForTimeout(1000);
-    expect(mainWindow.url()).toContain('#/contacts');
+    await mainWindow.waitForURL(/#\/contacts(\b|$)/, { timeout: 5000 });
 
     // Go forward to companies
     await mainWindow.goForward();
-    await mainWindow.waitForTimeout(1000);
-    expect(mainWindow.url()).toContain('#/companies');
+    await mainWindow.waitForURL(/#\/companies(\b|$)/, { timeout: 5000 });
   });
 });

@@ -20,6 +20,11 @@ import { EntityEventEmitter } from '../../../../src/services/kg/events/EntityEve
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
+import {
+  ensureMigratedContactListCacheTable,
+  ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
+} from '../../../helpers/facade-factory';
 import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
 import {
   EntityCRUDFacade,
@@ -33,6 +38,7 @@ import { EntityQueryBuilder } from '../../../../src/services/kg/query/EntityQuer
 import { EntityCacheService } from '../../../../src/services/kg/cache/EntityCacheService';
 import { ContactListService } from '../../../../src/services/kg/contacts/ContactListService';
 import { EntityValidationService } from '../../../../src/services/kg/validation/EntityValidationService';
+import { EntityRepository } from '../../../../src/repositories/EntityRepository';
 import { TransactionManager } from '../../../../src/services/kg/TransactionManager';
 import type { DatabaseService } from '../../../../src/types/services';
 import type { EntityType } from '../../../../src/types/kg/entity.types';
@@ -49,6 +55,22 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
   let cacheService: EntityCacheService;
   let contactListService: ContactListService;
   let validationService: EntityValidationService;
+
+  function createFacade(emitter?: EntityEventEmitter): EntityServiceFacade {
+    return new EntityServiceFacade(
+      dbService,
+      crudService,
+      batchService,
+      queryBuilder,
+      cacheService,
+      contactListService,
+      validationService,
+      {
+        entityRepository: new EntityRepository(dbService),
+        entityEventEmitter: emitter,
+      }
+    );
+  }
 
   beforeEach(async () => {
     // Create in-memory SQLite database with full KG schema
@@ -73,7 +95,8 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         deleted_at DATETIME,
         created_by TEXT,
-        updated_by TEXT
+        updated_by TEXT,
+        last_verified_at DATETIME
       );
 
       CREATE INDEX idx_entities_type ON entities(type);
@@ -118,6 +141,12 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         FOREIGN KEY (relation_id) REFERENCES relations(id)
       );
     `);
+
+    // EntityCacheService/ContactListService no longer create the cache table
+    // (they require the migrated schema); provision the migrated shape here.
+    ensureMigratedContactListCacheTable(db);
+    ensureMigratedContactSourceRecordsTable(db);
+    ensureMigratedContactFieldPinsTable(db);
 
     // Wrap in DatabaseService
     dbService = {
@@ -195,15 +224,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     await contactListService.initialize();
 
     // Initialize facade with all specialized services
-    facade = new EntityServiceFacade(
-      dbService,
-      crudService,
-      batchService,
-      queryBuilder,
-      cacheService,
-      contactListService,
-      validationService
-    );
+    facade = createFacade();
     await facade.initialize();
   });
 
@@ -215,15 +236,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
   describe('Initialization', () => {
     it('should initialize facade successfully', async () => {
-      const freshFacade = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService
-      );
+      const freshFacade = createFacade();
 
       await freshFacade.initialize();
       expect(freshFacade.isInitialized()).toBe(true);
@@ -245,16 +258,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
     it('exposes onEntityEvent as a passthrough to the underlying emitter', () => {
       const emitter = new EntityEventEmitter();
-      const facadeWithEmitter = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService,
-        emitter
-      );
+      const facadeWithEmitter = createFacade(emitter);
 
       const handler = vi.fn();
       facadeWithEmitter.onEntityEvent('created', handler);
@@ -444,16 +448,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
     it('emits a "created" event after createEntity success with the new entity in the payload', async () => {
       const emitter = new EntityEventEmitter();
-      const facadeWithEmitter = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService,
-        emitter
-      );
+      const facadeWithEmitter = createFacade(emitter);
       const handler = vi.fn();
       facadeWithEmitter.onEntityEvent('created', handler);
 
@@ -474,16 +469,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
     it('does NOT emit "created" when createEntity fails (e.g., database error)', async () => {
       const emitter = new EntityEventEmitter();
-      const facadeWithEmitter = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService,
-        emitter
-      );
+      const facadeWithEmitter = createFacade(emitter);
       const handler = vi.fn();
       facadeWithEmitter.onEntityEvent('created', handler);
 
@@ -728,16 +714,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
     it('emits an "updated" event after updateEntity success with {entity, oldEntity} payload', async () => {
       const emitter = new EntityEventEmitter();
-      const facadeWithEmitter = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService,
-        emitter
-      );
+      const facadeWithEmitter = createFacade(emitter);
 
       // Seed an entity
       const created = await facadeWithEmitter.createEntity('Contact', {
@@ -772,16 +749,7 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
     it('does NOT emit "updated" when updateEntity fails', async () => {
       const emitter = new EntityEventEmitter();
-      const facadeWithEmitter = new EntityServiceFacade(
-        dbService,
-        crudService,
-        batchService,
-        queryBuilder,
-        cacheService,
-        contactListService,
-        validationService,
-        emitter
-      );
+      const facadeWithEmitter = createFacade(emitter);
       const handler = vi.fn();
       facadeWithEmitter.onEntityEvent('updated', handler);
 
@@ -859,6 +827,107 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');
+    });
+
+    it('emits "deleted" with the last-known entity after a successful soft-delete (Story 53.7)', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Gone',
+        last_name: 'Soon',
+      });
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('deleted', handler);
+
+      const result = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      expect(payload.oldEntity.id).toBe(created.data!.id);
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('emits "updated" after restoreEntity so write-back taps can revive tombstones', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Undo',
+        last_name: 'Me',
+      });
+      const deleted = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(deleted.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreEntity(
+        created.data!.id,
+        deleted.data!.deletedAt
+      );
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('emits "updated" after restoreSoftDeletedEntityById', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Undo',
+        last_name: 'ById',
+      });
+      const deleted = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(deleted.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreSoftDeletedEntityById(
+        created.data!.id
+      );
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0].entity.id).toBe(created.data!.id);
+    });
+
+    it('does NOT emit "updated" when restoreEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.restoreEntity(
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5',
+        new Date().toISOString()
+      );
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('does NOT emit "deleted" when deleteEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = createFacade(emitter);
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('deleted', handler);
+
+      const result = await facadeWithEmitter.deleteEntity(
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'
+      );
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
     });
 
     it('should be idempotent (deleting deleted entity should succeed)', async () => {
@@ -942,6 +1011,49 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
       expect(result.success).toBe(true);
       expect(result.data?.length).toBe(1);
+    });
+
+    it('getEntitiesByType hydrates the embedding (dedup candidate pool) while queryEntities projects it away', async () => {
+      const querySpy = vi.spyOn(facade, 'queryEntities');
+
+      await facade.getEntitiesByType('Contact');
+      expect(querySpy).toHaveBeenLastCalledWith(
+        { type: 'Contact' },
+        expect.objectContaining({ include_embedding: true })
+      );
+
+      const listed = await facade.queryEntities({ type: 'Contact' });
+      expect(listed.success).toBe(true);
+      for (const entity of listed.data!.entities) {
+        expect('embedding' in entity).toBe(false);
+      }
+      querySpy.mockRestore();
+    });
+
+    it('searchEntities hydrates the embedding only when the caller opts in', async () => {
+      const embedding = Buffer.from(new Float32Array([0.1, 0.2, 0.3]).buffer);
+      db.prepare('UPDATE entities SET embedding = ? WHERE type = ?').run(
+        embedding,
+        'Contact'
+      );
+
+      const defaulted = await facade.searchEntities({ type: 'Contact' });
+      expect(defaulted.success).toBe(true);
+      expect(defaulted.data!.length).toBe(3);
+      for (const entity of defaulted.data!) {
+        expect('embedding' in entity).toBe(false);
+      }
+
+      const optedIn = await facade.searchEntities(
+        { type: 'Contact' },
+        { include_embedding: true }
+      );
+      expect(optedIn.success).toBe(true);
+      expect(optedIn.data!.length).toBe(3);
+      for (const entity of optedIn.data!) {
+        expect(Buffer.isBuffer(entity.embedding)).toBe(true);
+        expect((entity.embedding as Buffer).byteLength).toBe(12);
+      }
     });
   });
 
@@ -1246,6 +1358,29 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.data?.[0].id).toBe(created.data!.id);
     });
 
+    it('delegates history reads to the injected store', async () => {
+      const versions = [{ id: 'hist-1' }];
+      const entityRepository = {
+        getEntityHistory: vi.fn().mockResolvedValue(versions),
+      };
+      const injected = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        { entityRepository }
+      );
+
+      const result = await injected.getEntityHistory('hist-1');
+
+      expect(entityRepository.getEntityHistory).toHaveBeenCalledWith('hist-1');
+      expect(result.success).toBe(true);
+      expect(result.data).toBe(versions);
+    });
+
     it('should return history ordered by created_at DESC', async () => {
       const created = await facade.createEntity('Contact', {
         first_name: 'History',
@@ -1394,6 +1529,97 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         expect(facade).toHaveProperty(method);
         expect(typeof (facade as any)[method]).toBe('function');
       }
+    });
+  });
+
+  // ==================== STORY 55.1: last_verified_at INDEPENDENCE ====================
+
+  describe('markVerified — last_verified_at independence (Story 55.1 AC6)', () => {
+    function readTimestamps(id: string): {
+      updated_at: string | null;
+      last_verified_at: string | null;
+    } {
+      return db
+        .prepare(
+          `SELECT updated_at, last_verified_at FROM entities WHERE id = ?`
+        )
+        .get(id) as {
+        updated_at: string | null;
+        last_verified_at: string | null;
+      };
+    }
+
+    it('a generic property update does NOT touch last_verified_at', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      expect(created.success).toBe(true);
+      const id = created.data!.id;
+
+      expect(readTimestamps(id).last_verified_at).toBeNull();
+
+      const updated = await facade.updateEntity(id, {
+        properties: { first_name: 'Ada', last_name: 'Byron' },
+      });
+      expect(updated.success).toBe(true);
+
+      // The whole point of the epic: editing a field is "last touched",
+      // never "last verified".
+      expect(readTimestamps(id).last_verified_at).toBeNull();
+    });
+
+    it('markVerified sets last_verified_at without bumping updated_at', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Grace',
+        last_name: 'Hopper',
+      });
+      const id = created.data!.id;
+
+      const beforeVerify = readTimestamps(id);
+      expect(beforeVerify.last_verified_at).toBeNull();
+
+      const at = '2026-07-12T09:00:00.000Z';
+      const result = await facade.markVerified(id, at);
+      expect(result.success).toBe(true);
+      expect(result.data?.lastVerifiedAt).toBe(at);
+
+      const afterVerify = readTimestamps(id);
+      // last_verified_at moved to the verification time...
+      expect(afterVerify.last_verified_at).toBe(at);
+      // ...and updated_at stayed exactly where it was (verify is not an edit).
+      expect(afterVerify.updated_at).toBe(beforeVerify.updated_at);
+    });
+
+    it('the two timestamps can hold different values on the same row', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Katherine',
+        last_name: 'Johnson',
+      });
+      const id = created.data!.id;
+
+      // Edit a field (moves updated_at, not last_verified_at)...
+      await facade.updateEntity(id, {
+        properties: { first_name: 'Katherine', last_name: 'Goble' },
+      });
+      const afterEdit = readTimestamps(id);
+
+      // ...then verify at a distinct timestamp.
+      const verifyAt = '2027-01-01T00:00:00.000Z';
+      await facade.markVerified(id, verifyAt);
+      const afterVerify = readTimestamps(id);
+
+      expect(afterVerify.updated_at).toBe(afterEdit.updated_at);
+      expect(afterVerify.last_verified_at).toBe(verifyAt);
+      expect(afterVerify.last_verified_at).not.toBe(afterVerify.updated_at);
+    });
+
+    it('markVerified on a missing entity returns ENTITY_NOT_FOUND', async () => {
+      const result = await facade.markVerified(
+        '00000000-0000-0000-0000-000000000000'
+      );
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('ENTITY_NOT_FOUND');
     });
   });
 });

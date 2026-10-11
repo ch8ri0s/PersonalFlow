@@ -205,12 +205,24 @@
     "description": "Your high-level overview and quick stats",
     "totalContacts": "Total Contacts",
     "totalCompanies": "Total Companies",
+    "unverifiedContacts": "Unverified 6+ Months",
+    "unverifiedContactsUnavailable": "Unverified count unavailable",
     "recentActivity": "Recent Activity",
     "loadingData": "Loading dashboard data..."
   },
   "suggestions": {
     "title": "AI Suggestions",
     "description": "Review and approve AI-extracted entities before adding them to your Knowledge Graph",
+    "reconnect": {
+      "title": "Reconnect with {{name}}",
+      "description": "It's been {{days}} days since you last connected with {{name}}."
+    },
+    "action": {
+      "email": "Send a follow-up email",
+      "phone": "Give them a call",
+      "linkedin": "Message on LinkedIn",
+      "meeting": "Schedule a meeting"
+    },
     "inbox": "Suggestions Inbox",
     "scanForTags": "Scan for tags",
     "scanningForTags": "Scanning…",
@@ -238,6 +250,12 @@
     "email": "Email",
     "phone": "Phone",
     "relationship": "Relationship",
+    "jobChange": "Job change",
+    "jobChangeTitle": "Possible job change — verify on LinkedIn",
+    "jobChangeLinkedInEvidence": "LinkedIn: {{oldCompany}} → {{newCompany}}",
+    "jobChangeLinkedInEvidencePosition": "LinkedIn: {{oldPosition}} → {{newPosition}}",
+    "present": "Present",
+    "employmentConflictEvidence": "{{extractedCompany}} ({{extractedPeriod}}) ↔ {{existingCompany}} ({{existingPeriod}})",
     "highConfidence": "High (>80%)",
     "mediumConfidence": "Medium (50-80%)",
     "lowConfidence": "Low (<50%)",
@@ -276,6 +294,7 @@
     "unknownEmail": "Unknown Email",
     "unknownPhone": "Unknown Phone",
     "newRelationship": "New Relationship",
+    "employmentConflict": "Employment conflict",
     "unknown": "Unknown",
     "approveDescription": "Entity has been created in your Knowledge Graph.",
     "approvalFailed": "Approval failed",
@@ -342,6 +361,16 @@
     "loadingNotes": "Loading notes...",
     "tags": "Tags",
     "lastContacted": "Last Contacted",
+    "lastVerified": "Last Verified",
+    "neverVerified": "Never verified",
+    "verifiedOn": "Verified {{date}}",
+    "verifiedStaleOn": "Last verified {{date}} — needs re-check",
+    "filterUnverified": "Unverified 6+ months",
+    "lastInteraction": "Last interaction",
+    "noInteraction": "No interaction",
+    "interactionEmailedOn": "Emailed {{date}}",
+    "interactionMetOn": "Met {{date}}",
+    "interactionOn": "Interacted {{date}}",
     "addNote": "Add Note",
     "addTag": "Add Tag",
     "contactsPerPage": "Contacts Per Page",
@@ -375,6 +404,9 @@
     "metadata": "Metadata",
     "created": "Created",
     "lastUpdated": "Last Updated",
+    "markVerified": "Mark verified",
+    "markVerifiedSuccess": "Contact marked as verified",
+    "markVerifiedError": "Could not mark contact verified",
     "loadingContacts": "Loading contacts...",
     "loadingDetails": "Loading contact details...",
     "notFound": "Contact not found",
@@ -408,6 +440,7 @@
     "cascadeImpactUnavailable": "Impact information unavailable",
     "companyDetails": "Company Details",
     "changeCompany": "Change Company",
+    "viewInGraph": "View in Graph",
     "viewFullProfile": "View Full Profile",
     "companyName": "Company Name",
     "position": "Position",
@@ -420,6 +453,13 @@
     "noContactMethods": "No contact methods available",
     "employmentHistory": "Employment History",
     "noEmploymentHistory": "No employment history available",
+    "asOfDateLabel": "Employer as of date",
+    "asOfLoading": "Looking up…",
+    "asOfNoEmployer": "No employer on this date",
+    "coworkers": "Coworkers",
+    "coworkersAt": "Coworkers at {{company}}",
+    "coworkersLoading": "Loading coworkers…",
+    "noCoworkers": "No other contacts recorded at this company yet",
     "current": "Current",
     "concurrent": "Concurrent",
     "deleteNote": "Delete note",
@@ -564,7 +604,10 @@
     "updateError": "Failed to update contact",
     "deleteSuccess": "Contact deleted successfully",
     "deleteError": "Failed to delete contact",
-    "videoPlatforms": "Video Platforms"
+    "videoPlatforms": "Video Platforms",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 contacts to merge",
+    "tagCenterUnavailable": "Could not centre the graph on this tag — showing all tagged contacts instead."
   },
   "companies": {
     "title": "Company Tracking AI Agent",
@@ -829,12 +872,19 @@
     "domainPlaceholder": "e.g. example.com",
     "selectIndustry": "Select industry",
     "locationPlaceholder": "e.g. New York, NY",
-    "duplicateWarning": "A company with a similar name already exists"
+    "duplicateWarning": "A company with a similar name already exists",
+    "selected": "selected",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 companies to merge",
+    "clearSelection": "Clear Selection"
   },
   "companyDuplicates": {
     "panelTitle": "Duplicate Companies",
     "scanForDuplicates": "Scan for Duplicates",
     "scanning": "Scanning...",
+    "cancelScan": "Cancel",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "loadingDuplicates": "Loading duplicate companies...",
     "scanningDescription": "Analyzing companies for potential duplicates...",
     "noDuplicatesFound": "No duplicate companies found",
@@ -857,6 +907,8 @@
     "aria": {
       "duplicatePanel": "Company duplicate detection panel",
       "scanButton": "Scan for duplicate companies",
+      "cancelScanButton": "Cancel the duplicate company scan",
+      "scanProgress": "Duplicate company scan progress",
       "groupCard": "Duplicate company group with {{count}} members, {{confidence}}% confidence",
       "mergeButton": "Merge duplicate companies in this group",
       "skipButton": "Skip this duplicate group for now",
@@ -932,11 +984,7 @@
       },
       "aiModel": {
         "title": "AI Model",
-        "description": "Choose your AI provider and model"
-      },
-      "apiKey": {
-        "title": "API Key",
-        "description": "Configure your external AI provider API key"
+        "description": "View the built-in local AI model"
       },
       "prompts": {
         "title": "Prompt Management",
@@ -953,6 +1001,14 @@
       "aiProviders": {
         "title": "AI Providers",
         "description": "Configure cloud AI providers, API keys, Ollama, and local model"
+      },
+      "captureHealth": {
+        "title": "Capture Health",
+        "description": "See how LinkedIn profile captures are performing and spot DOM drift"
+      },
+      "connectorSyncHealth": {
+        "title": "Connector Sync Health",
+        "description": "Review last sync, token state, and pending conflicts per connector"
       }
     },
     "integrationServices": {
@@ -971,6 +1027,11 @@
       "calendar": {
         "name": "Google Calendar",
         "description": "Track meetings with contacts and surface last-meeting dates"
+      },
+      "outlook": {
+        "name": "Outlook",
+        "description": "Microsoft 365 cloud connection with read-only access to your Outlook contacts",
+        "connectedToast": "Outlook connected as {{email}}"
       }
     },
     "general": "General",
@@ -1124,6 +1185,29 @@
         "resetFailed": "Failed to remove imported contacts",
         "autoSyncLabel": "Auto-sync",
         "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "autoSyncIntervalLabel": "Sync every",
+        "autoSyncIntervalUnit": "minutes",
+        "syncIntervalUpdateFailed": "Failed to update sync interval",
+        "syncHealth": {
+          "title": "Sync Health",
+          "lastSync": "Last sync: {{time}}",
+          "lastSyncNever": "Last sync: never",
+          "tokenStatePresent": "Up to date",
+          "tokenStateResyncPending": "Full resync pending",
+          "pendingConflicts": "{{count}} conflict needs review",
+          "pendingConflicts_other": "{{count}} conflicts need review",
+          "noConflicts": "No conflicts",
+          "quarantinedTitle": "Skipped contacts",
+          "quarantinedCount": "{{count}} contact skipped after repeated failures",
+          "quarantinedCount_other": "{{count}} contacts skipped after repeated failures",
+          "noQuarantined": "None skipped",
+          "retryQuarantined": "Retry",
+          "retryingQuarantined": "Retrying…",
+          "retryQuarantinedSuccess": "Cleared {{count}} contact; a full re-sync will run next",
+          "retryQuarantinedSuccess_other": "Cleared {{count}} contacts; a full re-sync will run next",
+          "retryQuarantinedNone": "No skipped contacts to retry",
+          "retryQuarantinedError": "Failed to retry skipped contacts"
+        },
         "conflict": {
           "title": "Resolve Sync Conflicts",
           "description": "Review and resolve conflicts between PersonalFLOW and Apple Contacts",
@@ -1156,7 +1240,7 @@
       "mcp": {
         "title": "AI Agent Access (MCP)",
         "description": "Allow AI agents to read and write your contact data through the Model Context Protocol.",
-        "dataAccess": "AI agents can create, read, update, and search contacts, companies, relationships, and observations in your Knowledge Graph.",
+        "dataAccess": "AI agents can search, read, create, and update contacts, companies, relationships, and observations in your Knowledge Graph. Deleting is a separate permission, off by default.",
         "enableConfirmation": "AI agents can now read and write contact data via MCP. Start the MCP server to connect AI tools.",
         "disableNote": "MCP access has been revoked. Any running MCP server process must be restarted for this to take effect.",
         "configTitle": "MCP Configuration",
@@ -1168,8 +1252,28 @@
         "copiedMessage": "Copied to clipboard",
         "enabled": "Enabled",
         "disabled": "Disabled",
-        "toggleLabel": "Enable AI agent access via MCP"
-      }
+        "toggleLabel": "Enable AI agent access via MCP",
+        "permissionsTitle": "Permissions",
+        "allowRead": {
+          "label": "Read graph",
+          "description": "Search and query contacts, companies, and relationships"
+        },
+        "allowWrite": {
+          "label": "Create & update",
+          "description": "Add or update contacts, notes, links, and merge duplicates"
+        },
+        "allowDelete": {
+          "label": "Delete",
+          "description": "Delete contacts and remove relationships (off by default)"
+        },
+        "permissionEnabledNote": "Restart the MCP server in your AI client for newly enabled permissions to take effect.",
+        "permissionDisabledNote": "Revoked immediately — a running MCP server will refuse this action from now on."
+      },
+      "consentBlockedLabel": "Blocked by consent",
+      "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
+      "consentUnavailableMessage": "Consent status could not be read, so access is paused until the store is available again.",
+      "manageConsent": "Manage consent",
+      "manageConsentAria": "Manage consent for {{name}}"
     },
     "privacy": "Privacy",
     "about": "About",
@@ -1202,13 +1306,11 @@
     },
     "enableAI": "Enable AI Features",
     "aiDescription": "Use AI to enhance your contact management",
-    "aiProvider": "AI Provider",
     "localModel": "Local Model",
     "openai": "OpenAI",
     "anthropic": "Anthropic Claude",
     "useLocalModel": "Use Local Model",
     "localModelDescription": "Run AI directly on your device with no data sharing",
-    "apiKey": "API Key",
     "apiKeyDescription": "Your API key is stored locally and never shared",
     "clearModelCache": "Clear Model Cache",
     "availableModels": "Available Models",
@@ -1219,8 +1321,77 @@
       "integrations": "Integrations",
       "ai": "AI & Automation",
       "aiProviders": "AI Providers",
+      "diagnostics": "Diagnostics",
       "sync": "Synchronization",
       "analytics": "Analytics"
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "description": "Local capture and sync health. Everything on this page stays on your device.",
+      "loading": "Loading diagnostics…",
+      "refresh": "Refresh diagnostics",
+      "lastReported": "Last reported {{time}}",
+      "error": {
+        "title": "Diagnostics unavailable",
+        "description": "The diagnostics data could not be read. Try refreshing."
+      },
+      "notReported": {
+        "title": "Not reported yet",
+        "description": "The LinkedIn browser extension has not reported any capture diagnostics yet. Install the extension and capture a profile, then refresh."
+      },
+      "empty": {
+        "title": "No captures recorded yet",
+        "description": "Diagnostics have been reported, but no profile captures have happened yet."
+      },
+      "captureHealth": {
+        "title": "Capture health",
+        "window": "Based on the last {{count}} of up to {{window}} captures",
+        "shareValue": "{{percent}}% ({{count}})",
+        "selectorFailureRate": "Selector failure rate",
+        "sources": {
+          "voyager": "Structured capture (Voyager)",
+          "dom": "Page fallback (DOM)",
+          "manualEdit": "Manually edited"
+        },
+        "driftWarning": {
+          "title": "LinkedIn may have changed",
+          "description": "Most recent captures used the page fallback instead of the structured path, so captures may degrade."
+        }
+      },
+      "queue": {
+        "title": "Offline queue",
+        "depth": "Captures waiting to sync",
+        "overflow": {
+          "title": "Some captures were dropped",
+          "description": "{{count}} queued captures were dropped because the offline queue was full. Last occurrence: {{time}}.",
+          "none": "No captures have been dropped.",
+          "unknownTime": "unknown"
+        }
+      },
+      "syncHealth": {
+        "title": "Connector sync health",
+        "description": "Shown per connector where the connector reports it.",
+        "notAvailable": "Sync health not available for this connector",
+        "lastSync": "Last sync",
+        "lastSyncNever": "Never",
+        "tokenState": "Sync token",
+        "tokenStatePresent": "Present",
+        "tokenStateResyncPending": "Full re-sync pending",
+        "pendingConflicts": "Pending conflicts",
+        "quarantined": "Quarantined items"
+      },
+      "connectors": {
+        "appleContacts": "Apple Contacts",
+        "gmail": "Gmail",
+        "linkedin": "LinkedIn",
+        "calendar": "Calendar"
+      },
+      "consentBackfill": {
+        "title": "Consent backfill failing",
+        "description": "The startup consent backfill has failed {{count}} times in a row. Existing consent decisions remain enforced, but integrations without a consent record may remain available until a run succeeds.",
+        "unavailableTitle": "Consent backfill status unavailable",
+        "unavailableDescription": "PersonalFLOW could not verify the startup consent backfill status. Refresh diagnostics to try again."
+      }
     },
     "profile": {
       "title": "User Profile",
@@ -1255,24 +1426,11 @@
     "customizePreferences": "Customize your application preferences",
     "aiSettings": "AI & Automation Settings",
     "modelSelection": "Model Selection",
-    "apiConfiguration": "API Configuration",
     "modelCache": "Model Cache",
     "clearCache": "Clear Cache",
     "cacheCleared": "Cache cleared successfully",
     "privacySettings": "Privacy Settings",
     "dataCollection": "Data Collection",
-    "consentManagement": "Consent Management",
-    "consentManagementDescription": "Control which integrations can access your data. Each integration requires explicit consent.",
-    "consentGmailLabel": "Gmail Integration",
-    "consentGmailDescription": "Allow PersonalFlow to access your Gmail data for contact discovery and email intelligence.",
-    "consentMacContactsLabel": "Mac Contacts",
-    "consentMacContactsDescription": "Allow PersonalFlow to sync with your macOS Contacts app.",
-    "consentLinkedInLabel": "LinkedIn Integration",
-    "consentLinkedInDescription": "Allow PersonalFlow to access your LinkedIn connections for professional network enrichment.",
-    "consentGrantedAt": "Enabled on {{date}}",
-    "consentRevokeTitle": "Revoke Integration Consent",
-    "consentRevokeDescription": "Are you sure you want to revoke consent for {{integration}}? Features that depend on this integration will stop working.",
-    "consentRevokeConfirm": "Revoke Consent",
     "consentRequiredTitle": "Integration Consent Required",
     "consentRequiredMessage": "This feature requires {{integration}} integration. Would you like to enable it?",
     "consentEnableNow": "Enable Now",
@@ -1290,7 +1448,55 @@
       "openFolderSuccess": "Folder opened — path copied",
       "openFolderSuccessTip": "Paste the path in Chrome's \"Load unpacked\" picker (⇧⌘G on Mac).",
       "openFolderError": "Could not open extension folder",
-      "openFolderErrorTip": "The path was copied — paste it manually into Chrome's \"Load unpacked\" picker."
+      "openFolderErrorTip": "The path was copied — paste it manually into Chrome's \"Load unpacked\" picker.",
+      "consentTitle": "Contact capture permission",
+      "consentAllowed": "Allowed",
+      "consentNotAllowed": "Not allowed",
+      "consentAllow": "Allow capture",
+      "consentRevoke": "Turn off capture",
+      "consentGrantedHint": "The extension may save contacts from LinkedIn profiles you open. You can turn this off at any time.",
+      "consentBlockedHint": "The extension cannot save anything yet. PersonalFLOW refuses every capture request until you allow it here.",
+      "consentDialogTitle": "Allow LinkedIn contact capture?",
+      "consentDisclosureIntro": "When you capture a profile, the extension reads only what is already on the LinkedIn page you are viewing:",
+      "consentReadsName": "Name",
+      "consentReadsHeadline": "Headline",
+      "consentReadsJobTitle": "Job title",
+      "consentReadsCompany": "Company",
+      "consentReadsLocation": "Location",
+      "consentReadsPhoto": "Profile photo",
+      "consentReadsContactInfo": "Email and phone number — only when LinkedIn's contact-info panel is open",
+      "consentDisclosureFooter": "Nothing is read in the background, and nothing leaves your device: captured contacts are written straight to your local PersonalFLOW database.",
+      "consentDialogConfirm": "Allow capture",
+      "consentDialogCancel": "Cancel",
+      "consentError": "Could not update the capture permission. Please try again."
+    },
+    "linkedinDma": {
+      "title": "LinkedIn Data Portability (DMA)",
+      "description": "Import your LinkedIn network and messages through the EU Digital Markets Act data-portability API.",
+      "optInCloudLabel": "Opt-in cloud connection",
+      "attestationLabel": "I am in the EEA or Switzerland",
+      "timezoneHint": "Your system timezone looks like it's in the EEA or Switzerland — you can confirm this below.",
+      "geoGateExplanation": "Available in the EEA and Switzerland because it relies on EU data-portability rights.",
+      "connect": "Connect",
+      "renewConsent": "Renew consent",
+      "statusDisconnected": "Not connected",
+      "statusConnectedUntil": "Connected — access until {{date}}",
+      "statusExpiringSoon": "Your consent is expiring soon. Renew it to keep this connection active.",
+      "statusExpired": "Consent expired. Renew it to reconnect.",
+      "statusPaused": "Automatic sync is paused. Turn it back on to keep this connection up to date.",
+      "statusRevoked": "Access was revoked on LinkedIn's side. Reconnect to restore it.",
+      "statusRegionBlocked": "LinkedIn refused this request (HTTP 403). This usually means your LinkedIn account isn't eligible for Data Portability in your region (it is available in the EEA and Switzerland), or the app's permission was withdrawn.",
+      "regionBlockedRemedies": "Review or clear your EEA/Switzerland confirmation below, then reconnect. We can't tell these two causes apart from LinkedIn's response.",
+      "pullTruncated": "Only the first {{count}} connections were synced.",
+      "disconnect": "Disconnect",
+      "confirmDisconnectTitle": "Disconnect LinkedIn Data Portability?",
+      "confirmDisconnectDescription": "This revokes PersonalFLOW's access to your LinkedIn data-portability export. You can reconnect at any time.",
+      "confirmDisconnectConfirm": "Disconnect",
+      "deleteSourceRecordsLabel": "Also delete the contact data imported by this connection",
+      "genericError": "Something went wrong. Please try again.",
+      "autoSyncLabel": "Automatically sync connections",
+      "cadenceLabel": "Sync frequency",
+      "cadenceDaysOption": "Every {{days}} days"
     },
     "gmailHelp": "Gmail connection guide",
     "connected": "Connected",
@@ -1311,17 +1517,7 @@
     "promptsReset": "All prompts have been reset to defaults",
     "failedToResetPrompts": "Failed to reset prompts",
     "installedLocalModel": "Installed Local Model:",
-    "enhancedLocalModel": "Enhanced Local Model",
     "builtInLocalModel": "Built-in local model for AI tasks",
-    "openaiApiExternal": "Use your own OpenAI API key (settings will be saved after a successful test)",
-    "enterApiKey": "Enter your API key",
-    "apiKeySavedNotVerified": "API key saved. Validation is not yet available — the key will be verified on first use.",
-    "apiKeySecureNote": "Required for external models. Your API key is stored securely and encrypted.",
-    "apiKeySaved": "API key saved",
-    "showApiKey": "Show API key",
-    "hideApiKey": "Hide API key",
-    "testingConnection": "Testing Connection...",
-    "testAndSave": "Test & Save",
     "customizeAiProcessing": "Customize how AI processes your data",
     "modifyPrompts": "Modify prompts for contact analysis, email classification, and other AI features",
     "managePrompts": "Manage Prompts",
@@ -1442,10 +1638,10 @@
     "manifest.gmail.notAccessed.attachmentsDesc": "We never download or read any email attachments",
     "manifest.gmail.notAccessed.drafts": "Draft emails",
     "manifest.gmail.notAccessed.draftsDesc": "We never access your draft emails",
-    "manifest.gmail.dataFlow": "Gmail data flows one-way into PersonalFlow. We use read-only access and never modify your Gmail data.",
-    "manifest.gmail.learnMore": "PersonalFlow connects to Gmail using OAuth 2.0 with the narrowest read-only scopes (gmail.metadata, contacts.readonly, calendar.events.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph; the gmail.metadata scope grants no access to email bodies, attachments, or drafts. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
+    "manifest.gmail.dataFlow": "Gmail data flows one-way into PersonalFLOW. We use read-only access and never modify your Gmail data.",
+    "manifest.gmail.learnMore": "PersonalFLOW connects to Gmail using OAuth 2.0 with the narrowest read-only scopes (gmail.metadata, contacts.readonly, calendar.events.readonly, calendar.calendarlist.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph; the gmail.metadata scope grants no access to email bodies, attachments, or drafts. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
     "manifest.macContacts.displayName": "Mac Contacts",
-    "manifest.macContacts.summary": "Syncs contacts between PersonalFlow and your macOS Contacts app",
+    "manifest.macContacts.summary": "Syncs contacts between PersonalFLOW and your macOS Contacts app",
     "manifest.macContacts.accessed.contactNames": "Contact names",
     "manifest.macContacts.accessed.contactNamesDesc": "First name, last name, and organization",
     "manifest.macContacts.accessed.emailAddresses": "Email addresses",
@@ -1458,8 +1654,8 @@
     "manifest.macContacts.notAccessed.photosDesc": "We do not sync or store contact photos",
     "manifest.macContacts.notAccessed.notes": "Contact notes",
     "manifest.macContacts.notAccessed.notesDesc": "Notes stored in Apple Contacts are not accessed",
-    "manifest.macContacts.dataFlow": "Mac Contacts supports two-way sync. Changes in PersonalFlow can be written back to Apple Contacts, and vice versa.",
-    "manifest.macContacts.learnMore": "PersonalFlow uses the macOS Contacts framework to read and optionally write contact data. Sync is performed locally on your device using Apple's native APIs. No contact data leaves your machine. Two-way sync means that if you update a contact in PersonalFlow, the change can be reflected in Apple Contacts (and vice versa). You can configure sync to be one-way (import only) in the integration settings. Sync conflict resolution follows a last-write-wins strategy with manual review for conflicting changes.",
+    "manifest.macContacts.dataFlow": "Mac Contacts supports two-way sync. Changes in PersonalFLOW can be written back to Apple Contacts, and vice versa.",
+    "manifest.macContacts.learnMore": "PersonalFLOW uses the macOS Contacts framework to read and optionally write contact data. Sync is performed locally on your device using Apple's native APIs. No contact data leaves your machine. Two-way sync means that if you update a contact in PersonalFLOW, the change can be reflected in Apple Contacts (and vice versa). You can configure sync to be one-way (import only) in the integration settings. Sync conflict resolution follows a last-write-wins strategy with manual review for conflicting changes.",
     "manifest.linkedin.displayName": "LinkedIn Integration",
     "manifest.linkedin.summary": "Enriches contact profiles with public LinkedIn data",
     "manifest.linkedin.accessed.publicProfile": "Public profile information",
@@ -1472,6 +1668,64 @@
     "manifest.linkedin.notAccessed.activityFeedDesc": "We do not read your feed, posts, likes, or comments",
     "manifest.linkedin.dataFlow": "LinkedIn data flows one-way into PersonalFlow. We only read public profile data and never post or modify anything.",
     "manifest.linkedin.learnMore": "PersonalFlow accesses LinkedIn through authorized API endpoints to read your public profile and connection list. This data is used to enrich your contact profiles with professional information and map your professional network. All data is stored locally on your device. PersonalFlow never posts, likes, comments, or modifies anything on your LinkedIn account. Rate limiting is applied to comply with LinkedIn's usage policies.",
+    "manifest.outlook.displayName": "Outlook (Microsoft 365)",
+    "manifest.outlook.summary": "Reads your Outlook contacts through a read-only Microsoft 365 cloud connection",
+    "manifest.outlook.accessed.contactNames": "Contact names",
+    "manifest.outlook.accessed.contactNamesDesc": "First name, last name, and display name of your Outlook contacts",
+    "manifest.outlook.accessed.emailAddresses": "Email addresses",
+    "manifest.outlook.accessed.emailAddressesDesc": "All email addresses stored on each Outlook contact",
+    "manifest.outlook.accessed.phoneNumbers": "Phone numbers",
+    "manifest.outlook.accessed.phoneNumbersDesc": "All phone numbers stored on each Outlook contact",
+    "manifest.outlook.accessed.companyInfo": "Company and job title",
+    "manifest.outlook.accessed.companyInfoDesc": "Organization name and job title for employment tracking",
+    "manifest.outlook.accessed.accountEmail": "Your account email",
+    "manifest.outlook.accessed.accountEmailDesc": "The email address and name of the Microsoft account you sign in with, to label the connection",
+    "manifest.outlook.notAccessed.emailMessages": "Email messages",
+    "manifest.outlook.notAccessed.emailMessagesDesc": "We never read your Outlook mailbox, messages, or attachments",
+    "manifest.outlook.notAccessed.calendar": "Calendar",
+    "manifest.outlook.notAccessed.calendarDesc": "We do not read your Outlook calendar or meetings",
+    "manifest.outlook.notAccessed.files": "Files",
+    "manifest.outlook.notAccessed.filesDesc": "We never access OneDrive, SharePoint, or any other files",
+    "manifest.outlook.notAccessed.contactWrites": "Changes to your contacts",
+    "manifest.outlook.notAccessed.contactWritesDesc": "Access is read-only: PersonalFLOW never creates, edits, or deletes Outlook contacts",
+    "manifest.outlook.dataFlow": "Outlook data flows one-way into PersonalFLOW over a cloud connection to Microsoft 365. Access is read-only and your Outlook contacts are never modified.",
+    "manifest.outlook.learnMore": "PersonalFLOW connects to Microsoft 365 using OAuth 2.0 with PKCE in your system browser, and requests only the read-only scopes Contacts.Read, User.Read, openid, profile, and offline_access. No mail, calendar, or file scopes are requested, and no client secret is used. Sign-in tokens are stored in your operating system's keychain, and the data PersonalFLOW reads is stored locally on your device. You can withdraw consent or disconnect at any time from this settings page, or remove PersonalFLOW from your Microsoft account's app permissions.",
+    "consentDialog": {
+      "title": "Before you connect",
+      "description": "PersonalFLOW shows exactly what it reads — and what it never touches — before it connects anything.",
+      "youCanTitle": "You can:",
+      "youCanRevoke": "Revoke access at any time in Settings → Privacy.",
+      "youCanViewAuditLog": "See everything that was synced in the audit log, under {{path}}.",
+      "youCanExport": "Export this data at any time.",
+      "youCanExportOrDelete": "Export or delete this data at any time.",
+      "auditLogPath": "Settings → Privacy → Audit Log",
+      "allow": "Allow and connect",
+      "cancel": "Cancel",
+      "granting": "Recording consent…",
+      "grantFailed": "PersonalFLOW could not record your consent, so nothing was connected. Please try again.",
+      "consentRecordedTitle": "Consent recorded",
+      "consentRecordedDescription": "Your consent was recorded in the audit log, under {{path}}."
+    },
+    "integrationConsent": {
+      "title": "Consent",
+      "stateGranted": "Granted",
+      "stateRevoked": "Revoked",
+      "stateNotGranted": "Not granted",
+      "grantedAt": "Granted {{date}}",
+      "revokedAt": "Revoked {{date}}",
+      "notGranted": "Not granted",
+      "loading": "Loading consent…",
+      "revoke": "Revoke",
+      "reviewAndAllow": "Review and allow",
+      "revokeConfirmTitle": "Revoke consent?",
+      "revokeConfirmRetain": "Data already imported stays in your Knowledge Graph.",
+      "revokeConfirmStopRefresh": "It simply stops being refreshed from this integration.",
+      "revokeConfirmExportOrDeleteGmail": "You can export or delete that data at any time from Contacts → Export, or manage individual contacts from the Contacts page.",
+      "revokeConfirmExportOrDeleteMac": "You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.",
+      "revokeConfirmAction": "Revoke consent",
+      "revokeConfirmCancel": "Cancel",
+      "error": "PersonalFLOW could not update consent. Please try again."
+    },
     "auditLog.title": "Audit Log",
     "auditLog.description": "View a chronological log of all data flow events",
     "auditLog.empty": "No audit log entries found",
@@ -1541,6 +1795,14 @@
     "privacy.commitments.automatic": "Automatic",
     "privacy.allowlist.googleapis": "Gmail sync (user-authorized)",
     "privacy.allowlist.googleOAuth": "Google OAuth authentication",
+    "privacy.allowlist.posthog": "Anonymous usage telemetry (off by default, opt-in only)",
+    "privacy.allowlist.licdn": "LinkedIn static assets (embedded LinkedIn tab)",
+    "privacy.allowlist.linkedin": "LinkedIn profile capture and API (user-authorized)",
+    "privacy.allowlist.microsoftGraph": "Outlook / Microsoft calendar sync (user-authorized)",
+    "privacy.allowlist.microsoftOAuth": "Microsoft OAuth authentication",
+    "privacy.allowlist.anthropic": "Anthropic provider (only with your own API key)",
+    "privacy.allowlist.openai": "OpenAI provider (only with your own API key)",
+    "privacy.allowlist.mistral": "Mistral provider (only with your own API key)",
     "privacy.allowlist.updateServer": "Application update checks",
     "privacy.allowlist.updateDownload": "Application update downloads",
     "privacy.allowlist.localhost": "Local AI models via Transformers.js",
@@ -1764,18 +2026,6 @@
   "network": {
     "title": "Network Graph",
     "description": "Explore relationships between contacts and companies",
-    "depth": "Depth",
-    "relations": "Relations",
-    "worksAt": "Works at",
-    "workedAt": "Worked at",
-    "inferred": "Suggested",
-    "colleagues": "Colleagues",
-    "managerOf": "Manager of",
-    "reportsTo": "Reports to",
-    "tags": "Tags",
-    "interactedWith": "Interacted with",
-    "degree": "degree",
-    "degrees": "degrees",
     "searchPlaceholder": "Search contacts or companies...",
     "searching": "Searching…",
     "noResults": "No results",
@@ -1830,6 +2080,9 @@
     "scan": "Scan",
     "scanning": "Scanning...",
     "scanningForDuplicates": "Scanning for duplicates...",
+    "scanProgressLabel": "Duplicate scan progress",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "contactsAnalyzed": "contacts analyzed",
     "noDuplicatesFound": "No duplicate contacts found",
     "foundPotentialDuplicate": "Found {{count}} potential duplicate",
@@ -1943,6 +2196,7 @@
     "scanningDuplicates": "Scanning...",
     "contactsAnalyzedCount": "{{count}} contacts analyzed",
     "noDuplicateContactsFound": "No duplicate contacts found",
+    "scanCancelled": "Scan cancelled — run it again to check for duplicates",
     "foundDuplicates": "Found {{count}} potential duplicate{{s}}",
     "matchPercentage": "{{confidence}}% match",
     "conflictsLabel": "Conflicts:",
@@ -2046,6 +2300,9 @@
   },
   "duplicates": {
     "title": "Duplicates",
+    "scanProgressLabel": "Duplicate scan progress",
+    "scanProgressStatus": "{{percent}}% complete",
+    "scanProgressStatusWithStage": "{{stage}} — {{percent}}% complete",
     "pageTitle": "Duplicate Management",
     "pageDescription": "Review and merge potential duplicate contacts and companies",
     "merged": "Merged",
@@ -2055,6 +2312,16 @@
     "entityAPrimary": "Entity A (Primary)",
     "entityB": "Entity B",
     "undoReason": "Enter a reason for undoing this merge...",
+    "historicalSweep": {
+      "description": "Scan your whole existing contact list for duplicates created before deduplication was enabled.",
+      "run": "Scan existing contacts",
+      "running": "Scanning…",
+      "complete": "Historical scan complete",
+      "cancelled": "Historical scan cancelled",
+      "cancel": "Cancel scan",
+      "summary": "Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.",
+      "failed": "The historical scan could not be completed. Please try again."
+    },
     "tabs": {
       "duplicates": "Duplicates",
       "mergeHistory": "Merge History"
@@ -2079,6 +2346,8 @@
       "reviewAndMerge": "Review & Merge",
       "merging": "Merging...",
       "refresh": "Refresh",
+      "refreshAria": "Refresh duplicate detection",
+      "scanningAria": "Refreshing duplicate groups...",
       "loading": "Loading..."
     },
     "card": {
@@ -2274,7 +2543,31 @@
       "allReviewed": "All Duplicates Reviewed",
       "summary": "{{merges}} merges, {{skipped}} skipped",
       "empty": "(empty)",
-      "moreFields": "+{{count}} more"
+      "moreFields": "+{{count}} more",
+      "mergePanel": {
+        "title": "Review Match",
+        "whyFlagged": "Here's why this pair was flagged as a potential duplicate",
+        "tableCaption": "Field-by-field breakdown of why this pair was flagged, with both records' values",
+        "fieldColumn": "Field",
+        "matchColumn": "Match",
+        "agrees": "Agrees",
+        "differs": "Differs",
+        "missing": "Missing",
+        "matchStrength": "{{percent}}% match",
+        "setPrimary": "Mark \"{{value}}\" as primary",
+        "primary": "Primary",
+        "confirm": "Confirm & Merge",
+        "dismiss": "Not a Duplicate",
+        "actionsLabel": "Merge review actions",
+        "insufficientEntities": "This duplicate group does not have enough entities to review.",
+        "unsupportedGroupSize": "This group has more than two records. Merge is disabled here — resolve it from the full duplicate view so no records are dropped.",
+        "errors": {
+          "mergeFailed": "Failed to merge these records",
+          "pinFailed": "The records were merged, but one or more primary picks failed to save",
+          "pinPartial": "The records were merged, but one or more primary picks could not be saved",
+          "dismissFailed": "Failed to dismiss this duplicate pair"
+        }
+      }
     },
     "mergeDialog": {
       "title": "Potential Duplicate Contact Detected",
@@ -2335,6 +2628,12 @@
       "name": "Name",
       "noCompany": "No company",
       "selectFields": "Select fields to see preview"
+    },
+    "manualMerge": {
+      "title": "Merge Records",
+      "description": "Review the two selected records side by side and choose which values to keep before merging.",
+      "errorCreatingGroup": "Failed to prepare the merge comparison",
+      "errorMerging": "Failed to merge records"
     }
   },
   "placeholders": {
@@ -2356,7 +2655,6 @@
     "searchTags": "Search tags...",
     "createCustomTag": "Create custom tag...",
     "enterFirstAndLastName": "Enter first and last name",
-    "enterApiKey": "Enter your API key",
     "enterPromptTemplate": "Enter your prompt template with rich formatting...",
     "askAiAnything": "Ask me anything about your CRM data...",
     "enterCustomDescription": "Enter custom description...",
@@ -2460,11 +2758,15 @@
     "fallbackTooltip": "This result was found using text search. Semantic relevance is not available.",
     "partialResults": "Some results may be incomplete. Semantic search is not available for all entities.",
     "relevanceScore": "{{percentage}}% relevance",
-    "badge": { "semantic": "Semantic match" },
+    "badge": {
+      "semantic": "Semantic match"
+    },
     "fallback": {
       "lexicalOnly": "Showing lexical results — semantic engine unavailable"
     },
-    "error": { "serviceUnavailable": "Search service unavailable" },
+    "error": {
+      "serviceUnavailable": "Search service unavailable"
+    },
     "results": {
       "count_one": "{{count}} result",
       "count_other": "{{count}} results"
@@ -2601,6 +2903,7 @@
     "companies": "Companies",
     "duplicates": "Duplicates",
     "suggestions": "AI Suggestions",
+    "recheckQueue": "Re-check Queue",
     "network": "Network",
     "bookmarks": "Bookmarks",
     "settings": "Settings",
@@ -2628,6 +2931,12 @@
       "clearFailed": "Failed to clear navigation history",
       "removeFailed": "Failed to remove item from history"
     }
+  },
+  "recheckQueue": {
+    "title": "Re-check Queue",
+    "description": "Contacts that have gone longest without verification — re-check the stalest first.",
+    "empty": "No contacts need re-checking right now.",
+    "openContact": "Open {{name}} to re-check"
   },
   "merge": {
     "success": {
@@ -2923,7 +3232,9 @@
       "noResults": "No entities found",
       "searching": "Searching...",
       "close": "Close search",
-      "description": "Search for entities in the knowledge graph"
+      "description": "Search for entities in the knowledge graph",
+      "notInView": "Not in this view",
+      "notInViewHint": "This match exists but is hidden in the current graph mode"
     },
     "nodeDetail": {
       "title": "Entity Details",
@@ -2932,19 +3243,12 @@
       "relationships": "Relationships",
       "type": "Type",
       "close": "Close details",
-      "notFound": "Entity not found"
-    },
-    "filter": {
-      "title": "Filters",
-      "degrees": "Degrees of Separation",
-      "relationTypes": "Relation Types",
-      "allRelations": "All Relations",
-      "close": "Close filters"
-    },
-    "keyboard": {
-      "escape": "Close overlays",
-      "filter": "Toggle filters",
-      "backspace": "Clear center entity"
+      "notFound": "Entity not found",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "No contacts linked yet",
+        "unknown": "Unnamed contact"
+      }
     },
     "canvas": {
       "label": "Knowledge Graph Canvas"
@@ -2956,35 +3260,54 @@
       "nodes": "Nodes",
       "links": "Links",
       "entityTypes": "Entity Types",
-      "controls": "Controls",
-      "degreeLabel": "Network Depth",
-      "degree1Desc": "Direct connections only",
-      "degree2Desc": "Connections and their connections",
-      "degree3Desc": "Extended network",
       "viewMode": "View Mode",
-      "allRelationships": "All Relationships",
-      "allRelationshipsDesc": "See all connections at once",
       "workRelationships": "Work Relationships",
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
       "tagLinkedDesc": "View by contact tags",
       "networkStats": "Network Statistics",
-      "relationTypes": "Relation Types",
-      "allRelations": "All relations",
-      "tags": "Tags",
-      "allTags": "All tags",
-      "tagFilterActive": "Tag view active",
       "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar",
-      "degree1Label": "Level 1",
-      "degree2Label": "Level 2",
-      "degree3Label": "Level 3"
+      "expand": "Expand sidebar"
     },
     "legend": {
       "title": "Entity Types",
       "contact": "Contact",
       "company": "Company",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Works at (current)",
+      "worksAtFormer": "Works at (former)",
+      "taggedWith": "Tagged with",
+      "social": "Knows / Social",
+      "reportsTo": "Reports to",
+      "manages": "Manages",
+      "colleagues": "Colleagues",
+      "bridge": "Bridge contact",
+      "community": "Community halo"
+    },
+    "hint": {
+      "clickInstruction": "Click any contact to focus on them and highlight their connections",
+      "dismiss": "Dismiss hint"
+    },
+    "isolate": {
+      "hint": "Showing one node's connections — click the background to show all"
+    },
+    "error": {
+      "loadFailed": "Graph visualization failed to load. Please try refreshing."
+    },
+    "controls": {
+      "resetToSeed": "Reset to seed view",
+      "hideLabels": "Hide labels",
+      "showLabels": "Show labels",
+      "hidePastEmployment": "Hide past employment",
+      "showPastEmployment": "Show past employment",
+      "mode": {
+        "label": "Graph mode",
+        "companies": "Companies",
+        "tags": "Tags"
+      }
+    },
+    "warning": {
+      "largeGraph": "Large graph — performance may vary"
     },
     "help": {
       "title": "Graph Help",
@@ -3017,8 +3340,50 @@
       "confirmInference": "Confirm connection",
       "dismissInference": "Dismiss suggestion"
     },
-    "nodeDetails": {
-      "connections": "Connections ({{count}})"
+    "focus": {
+      "label": "Focused: {{name}}",
+      "escHint": "Esc to exit",
+      "clear": "Clear focus"
+    },
+    "declutter": {
+      "summary": "{{label}} — {{reason}}",
+      "contactsHidden_one": "{{count}} contact not shown",
+      "contactsHidden_other": "{{count}} contacts not shown",
+      "companiesHidden_one": "{{count}} company not shown",
+      "companiesHidden_other": "{{count}} companies not shown",
+      "tagsPruned_one": "{{count}} tag hidden — only one contact",
+      "tagsPruned_other": "{{count}} tags hidden — only one contact",
+      "explainTitle": "Why some nodes are hidden",
+      "filtersActive": "Active filters are also narrowing this view, so not everything hidden is missing data.",
+      "reason": {
+        "workRelationships": "no employer info",
+        "tagLinked": "no tags",
+        "tagLinkedPruned": "no shared tags",
+        "filtered": "filters or missing data"
+      },
+      "cta": {
+        "workRelationships": "Add employer info to see them here",
+        "tagLinked": "Tag contacts to see them here",
+        "tagLinkedPruned": "Share a tag with more contacts to see them here"
+      }
+    },
+    "emptyState": {
+      "generic": {
+        "title": "No network data to display",
+        "description": "Select a contact or company to visualize their relationships",
+        "tipLabel": "Tip:",
+        "tip": "The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM."
+      },
+      "workRelationships": {
+        "title": "No companies to show",
+        "description": "Add employer information to your contacts, or import them from LinkedIn, to see the company network.",
+        "cta": "Import from LinkedIn"
+      },
+      "tagLinked": {
+        "title": "No tags to show",
+        "description": "A tag appears here once a contact is tagged with it.",
+        "cta": "Tag your contacts"
+      }
     }
   },
   "onboarding": {
@@ -3403,6 +3768,20 @@
       "loading": "Reading profile with AI…",
       "providerLabel": "Extracted by {{provider}}",
       "present": "Present",
+      "applyHistory": "Add to career history",
+      "applying": "Saving history…",
+      "appliedCreated_one": "Added {{count}} position",
+      "appliedCreated_other": "Added {{count}} positions",
+      "appliedConflicts_one": "{{count}} needs review",
+      "appliedConflicts_other": "{{count}} need review",
+      "appliedSkipped_one": "{{count}} already recorded",
+      "appliedSkipped_other": "{{count}} already recorded",
+      "appliedSkippedCurrent_one": "{{count}} current position unchanged",
+      "appliedSkippedCurrent_other": "{{count}} current positions unchanged",
+      "appliedSkippedNoCompany_one": "{{count}} skipped (no company)",
+      "appliedSkippedNoCompany_other": "{{count}} skipped (no company)",
+      "reviewConflictsHint": "Review in the Suggestions Inbox",
+      "applyError": "Couldn't save career history — try again.",
       "empty": "No additional details found on this profile.",
       "sections": {
         "about": "About",
@@ -3425,5 +3804,29 @@
       "label": "Imported before provenance log",
       "ariaLabel": "No source recorded — entity predates provenance log"
     }
+  },
+  "syncConflicts": {
+    "title": "Sync Conflicts",
+    "description": "Both sides changed the same item differently. Choose which value to keep for each field.",
+    "emptyTitle": "No sync conflicts",
+    "emptyDescription": "Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.",
+    "cardAriaLabel": "Sync conflict for {{source}}",
+    "sourceLabel": "Source",
+    "fieldLabel": "Field",
+    "baseValue": "Base",
+    "localValue": "PersonalFlow",
+    "remoteValue": "{{source}}",
+    "emptyValue": "(empty)",
+    "acceptLocal": "Keep PersonalFlow value",
+    "acceptRemote": "Keep {{source}} value",
+    "fieldChoiceAriaLabel": "Choose value for {{field}}",
+    "applyResolution": "Apply Resolution",
+    "resolving": "Applying…",
+    "chooseAtLeastOneField": "Choose a value for at least one field before applying",
+    "resolveSuccess": "Conflict resolved",
+    "resolveError": "Failed to resolve conflict",
+    "alreadyResolved": "This conflict was already resolved",
+    "loadError": "Failed to load sync conflicts",
+    "tryAgain": "Try again"
   }
 }

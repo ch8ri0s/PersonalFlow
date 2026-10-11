@@ -48,10 +48,13 @@ export interface BulkOperationResult {
 }
 
 /**
- * Result of bulk delete operation (extends with snapshots for undo)
+ * Result of bulk delete operation (extends with snapshots for undo).
+ * Snapshots are camelCase in the renderer (`deletedAt`); the IPC client's
+ * key transform converts to the backend's `deleted_at` when they are sent
+ * back through `bulkRestore`.
  */
 export interface BulkDeleteResult extends BulkOperationResult {
-  snapshots?: Array<{ id: string; data: unknown }>;
+  snapshots?: Array<{ id: string; deletedAt: string }>;
 }
 
 /**
@@ -247,7 +250,7 @@ export interface ContactOperations {
    * Channel: contact:bulkRestore
    */
   bulkRestore: (params: {
-    snapshots: Array<{ id: string; data: unknown }>;
+    snapshots: Array<{ id: string; deletedAt: string }>;
   }) => Promise<ServiceResult<BulkOperationResult>>;
 
   // =============================================================================
@@ -599,6 +602,14 @@ export interface ContactEntityOperations {
     id: string;
     updates: UpdateContactInput;
   }) => Promise<ServiceResult<Contact>>;
+
+  /**
+   * Story 55.1: mark a contact verified — stamps last_verified_at without
+   * changing any field. Uses: window.kg.entity.markVerified
+   */
+  markVerified: (params: {
+    id: string;
+  }) => Promise<ServiceResult<{ lastVerifiedAt: string }>>;
 
   /**
    * Delete a contact entity

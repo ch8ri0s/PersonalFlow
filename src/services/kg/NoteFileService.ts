@@ -9,9 +9,9 @@
  *
  * Story 17.1
  */
-import { promises as fs } from 'fs';
-import { join, dirname, basename, extname } from 'path';
-import yaml from 'js-yaml';
+import { promises as fs } from 'node:fs';
+import { join, dirname, basename, extname } from 'node:path';
+import * as yaml from 'js-yaml';
 import { logger } from '../../utils/logger';
 
 export interface NoteFileMetadata {

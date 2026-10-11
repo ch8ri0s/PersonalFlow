@@ -12,7 +12,6 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as SearchHelper from '../helpers/EntitySearchHelper';
-import { filterCurrentRows } from '../helpers/CurrentStateFilterHelper';
 // Phase 2: these methods were migrated verbatim from EntitySearchService, which
 // owned the SQL + a redundant prepared-statement cache. RowTransformers.rowToEntity
 // is reused (not mapRowToEntity) to preserve the exact legacy row shape
@@ -166,8 +165,6 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
   /**
    * Batch fetch entities by IDs with chunking.
    * Migrated from EntityBatchFetcher.batchGetEntities.
-   *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
    */
   batchGetByIds(ids: string[]): Entity[] {
     if (ids.length === 0) return [];
@@ -181,13 +178,11 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       const placeholders = chunk.map(() => '?').join(',');
 
       const rows = this.executeQuery<any>(
-        `SELECT * FROM entities WHERE id IN (${placeholders})`,
+        `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`,
         chunk
       );
 
-      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-      const activeRows = filterCurrentRows(rows);
-      allEntities.push(...activeRows.map((row) => mapRowToEntity(row)));
+      allEntities.push(...rows.map((row) => mapRowToEntity(row)));
     }
 
     return allEntities;
@@ -260,19 +255,21 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
   }
 
   /**
-   * Search entities using the structural EntityQuery DSL. Owns the dynamic
-   * SQL builder plus the documented better-sqlite3 JS type-filter workaround
-   * and JS pagination previously living in
-   * EntitySearchService.buildEntityQuerySQL / applyManualFilters.
+   * Search entities using the structural EntityQuery DSL. Every filter and
+   * the pagination run in SQL.
    *
-   * CRITICAL: do NOT delegate to {@link search} — that path filters
-   * `type IN (...)` in SQL and has no JS pagination, re-introducing the
-   * better-sqlite3 wrong-entity bug this workaround guards against.
+   * This used to materialize ALL current entities (SELECT * including the
+   * embedding BLOB), then filter type and paginate in JavaScript, citing a
+   * "better-sqlite3-multiple-ciphers WHERE type = ? bug". The bug does not
+   * reproduce on the production driver (and {@link search} and
+   * {@link findByJsonProperty} always filtered type in SQL in this very
+   * class); the workaround made every DSL search O(table size). The
+   * embedding BLOB (~1.5 KB/row) is excluded from the projection — search
+   * results feed lists and IPC responses, none of which read it.
    */
   searchByEntityQuery(query: EntityQueryOptions): Entity[] {
     const { baseSQL, baseParams } = this.buildEntityQuerySQL(query);
-    let rows = this.executeQuery<any>(baseSQL, baseParams);
-    rows = this.applyManualFilters(query, rows);
+    const rows = this.executeQuery<any>(baseSQL, baseParams);
     return rows.map((row) => mapRowToEntity(row));
   }
 
@@ -280,16 +277,46 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
     baseSQL: string;
     baseParams: any[];
   } {
-    let baseSQL = `SELECT * FROM entities WHERE is_current = 1`;
+    let baseSQL = `SELECT id, type, name, properties, confidence, source,
+             is_current, created_at, updated_at, deleted_at,
+             created_by, updated_by
+      FROM entities WHERE is_current = 1`;
     const baseParams: any[] = [];
 
+    baseSQL = this.addTypeFilter(query, baseSQL, baseParams);
     baseSQL = this.addNameFilter(query, baseSQL, baseParams);
     baseSQL = this.addConfidenceFilter(query, baseSQL, baseParams);
     baseSQL = this.addSourceFilter(query, baseSQL, baseParams);
     baseSQL = this.addObservationsFilter(query, baseSQL);
     baseSQL = this.addOrdering(query, baseSQL);
+    baseSQL = this.addPagination(query, baseSQL, baseParams);
 
     return { baseSQL, baseParams };
+  }
+
+  private addTypeFilter(
+    query: EntityQueryOptions,
+    baseSQL: string,
+    baseParams: any[]
+  ): string {
+    if (query.type) {
+      const types = Array.isArray(query.type) ? query.type : [query.type];
+      baseParams.push(...types);
+      return baseSQL + ` AND type IN (${types.map(() => '?').join(',')})`;
+    }
+    return baseSQL;
+  }
+
+  private addPagination(
+    query: EntityQueryOptions,
+    baseSQL: string,
+    baseParams: any[]
+  ): string {
+    if (query.limit) {
+      baseParams.push(query.limit, query.offset || 0);
+      return baseSQL + ` LIMIT ? OFFSET ?`;
+    }
+    return baseSQL;
   }
 
   private addNameFilter(
@@ -360,24 +387,6 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
       return baseSQL + ` ORDER BY ${query.order_by} ${direction}`;
     }
     return baseSQL + ` ORDER BY created_at DESC`;
-  }
-
-  private applyManualFilters(query: EntityQueryOptions, rows: any[]): any[] {
-    // CRITICAL WORKAROUND: better-sqlite3-multiple-ciphers has a bug where
-    // WHERE type = ? returns wrong entities. We must filter manually in JS.
-    let filtered = rows;
-    if (query.type) {
-      const types = Array.isArray(query.type) ? query.type : [query.type];
-      filtered = filtered.filter((row: any) => types.includes(row.type));
-    }
-
-    // Manual pagination (after filtering)
-    if (query.limit) {
-      const offset = query.offset || 0;
-      filtered = filtered.slice(offset, offset + query.limit);
-    }
-
-    return filtered;
   }
 
   /**

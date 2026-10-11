@@ -14,9 +14,11 @@ import type { DedupScenario } from '../types';
 import { scenario as thresholdInclusive } from './threshold-inclusive';
 import { scenario as nameTypoTolerance } from './name-typo-tolerance';
 import { scenario as phoneticMatch } from './phonetic-match';
+import { scenario as phoneticCodeTierBands } from './phonetic-code-tier-bands';
 
 export const allScenarios: ReadonlyArray<DedupScenario> = Object.freeze([
   thresholdInclusive,
   nameTypoTolerance,
   phoneticMatch,
+  phoneticCodeTierBands,
 ]);

@@ -17,7 +17,15 @@ import type {
   PluginContext,
 } from '../core/types';
 import { GmailService } from './services/GmailService';
+import {
+  createGmailConsentGate,
+  type GmailConsentGate,
+} from './services/gmailConsentGate';
 import { GmailHeaderEnvelopeStream } from './GmailHeaderEnvelopeStream';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../services/kg/privacy/consentInterlock';
 import { GmailScanService } from './services/GmailScanService';
 import { GmailConnector } from './GmailConnector';
 import { GmailScanAdapter } from './scanning/GmailScanAdapter';
@@ -40,6 +48,7 @@ export class GmailPlugin
   private _gmailService: GmailService | null = null;
   private _gmailScanService: GmailScanService | null = null;
   private _connector: GmailConnector | null = null;
+  private _consentGate: GmailConsentGate | null = null;
 
   /** Exposed for activity retry (reinvokeWorkflow). Null when plugin is unloaded. */
   get scanService(): GmailScanService | null {
@@ -64,9 +73,19 @@ export class GmailPlugin
         if (!integrationId) return null;
         const tokenResult =
           await gmailService.getValidAccessToken(integrationId);
-        return tokenResult.success && tokenResult.data
-          ? tokenResult.data
-          : null;
+        if (tokenResult.success && tokenResult.data) {
+          return tokenResult.data;
+        }
+        // Story 62.6 AC6 / Fact 3 — do not collapse consent refusal to null
+        // (that yielded a silent empty stream). Leave types.ts untouched;
+        // GmailHeaderEnvelopeStream throws ConsentGatedError on refused.
+        if (
+          tokenResult.code === CONSENT_REQUIRED_CODE ||
+          tokenResult.code === CONSENT_UNAVAILABLE_CODE
+        ) {
+          return { refused: true as const, code: String(tokenResult.code) };
+        }
+        return null;
       },
     });
 
@@ -79,12 +98,23 @@ export class GmailPlugin
     logger.info('Gmail plugin loading...');
 
     try {
-      // Build GmailService and GmailScanService using IPluginContext services.
+      // Story 62.3 — compose the consent gate from host services. The gate
+      // holds no state, so ONE instance serves both the token path (via
+      // GmailService) and the `gmail:startOAuth` handler. `ctx.consentService`
+      // is non-nullable, so there is no branch here that yields an ungated
+      // GmailService.
+      this._consentGate = createGmailConsentGate({
+        consentService: ctx.consentService,
+        settingsService: ctx.settingsService,
+      });
+
+      // Build GmailService and GmailScanService using PluginContext services.
       // These use `import type` only — value imports go through context.
       this._gmailService = new GmailService(
         ctx.entityService as any,
         ctx.settingsService,
-        ctx.secureStorage
+        ctx.secureStorage,
+        this._consentGate
       );
 
       this._gmailScanService = new GmailScanService(
@@ -180,6 +210,7 @@ export class GmailPlugin
       this._gmailService = null;
       this._gmailScanService = null;
       this._connector = null;
+      this._consentGate = null;
       this.registeredChannels = [];
       this.context = null;
     }
@@ -205,6 +236,7 @@ export class GmailPlugin
     this._gmailService = null;
     this._gmailScanService = null;
     this._connector = null;
+    this._consentGate = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -238,6 +270,10 @@ export class GmailPlugin
    * field the handlers consume is now type-checked at compile time.
    */
   private buildServicesAdapter(ctx: PluginContext): GmailHandlerServices {
+    if (!this._consentGate) {
+      throw new Error('Gmail consent gate is not initialized');
+    }
+
     return {
       gmailService: this._gmailService,
       gmailScanService: this._gmailScanService,
@@ -246,6 +282,8 @@ export class GmailPlugin
       suggestionRepository: ctx.suggestionRepository,
       activityRegistryService: ctx.activityRegistryService,
       db: ctx.db,
+      secureStorage: ctx.secureStorage,
+      consentGate: this._consentGate,
     };
   }
 }

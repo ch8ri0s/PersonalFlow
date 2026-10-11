@@ -25,6 +25,12 @@ export function mapRowToEntity(row: any): Entity {
     is_current: row.is_current ? 1 : 0,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    // Story 55.1: carry the verification timestamp through the canonical
+    // row→Entity map so the Contact projection can surface `lastVerifiedAt`.
+    // Whitelisted mappers silently drop unmapped columns — omitting this here
+    // would make the field invisible to the renderer despite the column
+    // existing (SELECT * returns it).
+    last_verified_at: row.last_verified_at ?? undefined,
     deleted_at: row.deleted_at ?? null,
     created_by: row.created_by || '',
     updated_by: row.updated_by || '',

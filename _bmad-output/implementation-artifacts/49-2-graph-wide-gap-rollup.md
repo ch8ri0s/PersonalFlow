@@ -2,162 +2,134 @@
 
 Status: ready-for-dev
 
-<!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
-
 ## Story
 
 As a user,
 I want a single summary of how many contacts have each kind of gap,
-so that I can see the overall health of my contact base at a glance.
+so that I can see the overall health of my contact base at a glance instead of opening records one by one.
 
-**Epic:** 49 — Profile Gap Analysis ("Honest about absence"; "reuse, don't duplicate").
-**FRs covered:** FR-GA4 · **NFRs:** NFR-GA1/NFR-GA3 (additive) / NFR-GA4 (snake_case) / NFR-GA5 (on-device).
-**Depends on:** **Story 49.1** (must be implemented first — this story reuses its `GapType` enum, the `STALE_INTERACTION_WINDOW_DAYS` constant, and the dual-storage decision table). Also reconciles with Epic 32 Story 32.4 `crm-summary`.
-**Scope:** Backend only — add `gapRollup()` to `InsightsService` + facade, plus a shared count-primitives module. NO IPC channel, NO React UI, NO i18n (those are Stories 49.3/49.5). The "What to Fix" surface that *consumes* this is Story 49.5 — do not build it here.
+**Epic context:** Story 49.1 delivered per-contact `GapSignal[]` via `InsightsService.gapAnalysis(entityId)`. Story 49.2 aggregates that same taxonomy across the whole base into a `GapRollup` (counts per `gap_type`). The counts MUST be reconciled with Epic 32's existing `crm-summary` (`orphan_contacts`, `contacts_missing_info`) so the same number never appears differently in two places. This rollup backs the "What to fix" review surface (Story 49.5) and is the graph-wide half of FR-GA4.
+
+**Audience:** Backend only. No renderer, no IPC in this story (49.3 adds the profile IPC; 49.5 wires the review surface to this rollup). No DB writes.
+
+**Reuse, don't duplicate (Design Principle 4):** The rollup builds on Epic 32's `crm-summary` orphan/missing-info primitives rather than re-deriving them. Where those primitives live as private functions inside an MCP tool, this story's first job is to give them ONE shared home so both the MCP tool and the rollup call the same SQL.
 
 ## Acceptance Criteria
 
-1. **Counts per gap_type** — Given a contact base with mixed completeness, when `gapRollup()` is computed, then it returns a count for every `GapType` (e.g., `missing_email: 42`, `orphan: 7`, `stale_interaction: 18`).
+1. **AC1 — `GapRollup` contract.** Add `export interface GapRollup { counts: Record<GapType, number>; total_contacts: number; contacts_with_any_gap: number; relation_provenance?: { inferred: number; structural: number }; }` to `src/services/kg/IntelligenceService.types.ts` (reusing the `GapType` union from Story 49.1). All fields snake_case (NFR-GA4). `relation_provenance` is optional (feature-detected, AC5).
 
-2. **Reconciliation with crm-summary (no divergent definition)** — The `orphan` count and a `contacts_missing_info` figure are **sourced from the same query primitives** as Epic 32 `crm-summary` (`orphan_contacts`, `contacts_missing_info`). Counts MUST match across the rollup, `crm-summary`, and the MCP `gap-analysis` rollup (Story 32.8). There is exactly one definition of each, shared.
+2. **AC2 — `gapRollup()` returns per-type counts.** `InsightsService.gapRollup(): Promise<ServiceResult<GapRollup>>` returns a count for every `gap_type` in the taxonomy — e.g. `{ missing_email: 42, missing_phone: 30, missing_company_relation: 15, missing_linkedin: 60, stale_interaction: 18, orphan: 7, incomplete_role: 9 }`. Every key in the `GapType` union is present even when its count is 0 (consumers render a complete, stable table).
 
-3. **Consistency with per-contact analysis** — Each per-`gap_type` count equals the number of contacts for which Story 49.1 `gapAnalysis` would emit that `gap_type`, over the same data (verified by a reconciliation test). The aggregate predicates mirror 49.1's dual-storage decision table (properties OR relations).
+3. **AC3 — Counts computed by aggregate queries, NOT by looping `gapAnalysis` per contact.** The rollup MUST use set-based SQL aggregates (one query per gap type, or a small number of combined queries) so it scales. Iterating `gapAnalysis(id)` over every contact would blow the performance bar and is explicitly rejected. The per-type SQL predicates MUST be semantically identical to the Story 49.1 per-contact rules (a contact counted in `missing_email` here MUST be exactly a contact for which `gapAnalysis` emits `missing_email`).
 
-4. **Performance via aggregate queries** — Given a 1,000-contact base, `gapRollup()` completes in under 500ms. It MUST use aggregate SQL `COUNT` queries (one per gap_type), **not** a loop calling `gapAnalysis` per contact. (A naive loop at ~300ms each = ~300s — explicitly forbidden.)
+4. **AC4 — `orphan` and `contacts_missing_info` reconciled with `crm-summary`.** `counts.orphan` MUST equal the value `crm-summary` reports as `orphan_contacts` for the same base. The orphan and missing-info SQL that currently lives privately in `src/mcp/plugins/maintenance/tools/crmSummary.ts` (`getOrphanCount`, `getMissingInfoCount`) MUST be extracted into ONE shared module that BOTH `crm-summary` and `gapRollup` import — no copy-paste, no second definition. After extraction, `crm-summary` behavior is unchanged (same numbers, same output shape).
 
-5. **Relation-provenance (feature-detected, currently a no-op)** — When an Epic 48 (Story 48.5) structural-vs-inferred relation breakdown is available, the rollup MAY include relation-provenance counts. This is **feature-detected with no hard dependency** — Epic 48 is not built, so the field is omitted cleanly today and nothing in this story implements Epic 48 behavior.
+5. **AC5 — Optional relation-provenance context (feature-detected, no hard dependency on Epic 48).** If Epic 48 Story 48.5's structural-vs-inferred relation breakdown is available, `relation_provenance` is populated (how many relations are inferred vs structural). If Epic 48 is not present, the field is omitted entirely (not zero-filled). Detection MUST be a runtime capability check (e.g., presence of the relevant column/service), never a hard import that breaks when Epic 48 is absent.
 
-6. **Shape & exposure** — `gapRollup()` returns `ServiceResult<GapRollup>` with snake_case fields (NFR-GA4), exposed on `InsightsService` and surfaced unchanged through `IntelligenceServiceFacade`. Additive only (NFR-GA3).
+6. **AC6 — Performance bar.** `gapRollup()` completes in **under 500ms** over a 1,000-contact base, staying within the existing `crm-summary` performance envelope. (`crm-summary` already runs several `COUNT(*)` aggregates synchronously; the added gap-type counts must not push it past 500ms.)
 
-7. **Determinism (no AI)** — No LLM/AI provider is invoked. Pure aggregate graph reads (NFR-GA5).
+7. **AC7 — Additive, no breaking changes (NFR-GA3).** New method + new type only. `crm-summary`'s public tool output is preserved byte-for-byte after the shared-SQL extraction. No migration, no dependency, no change to Story 49.1's `gapAnalysis`.
+
+8. **AC8 — Empty-base and null-safety.** On a base with zero contacts, `gapRollup` returns all-zero counts and `total_contacts: 0` via the `ServiceResult` success path — never throws, never divides by zero (`contacts_with_any_gap` guards against empty sets).
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1: Define the `GapRollup` type** (AC: 1, 5, 6)
-  - [ ] 1.1 In `src/services/kg/IntelligenceService.types.ts`, add:
-    `export interface GapRollup { counts: Record<GapType, number>; contacts_missing_info: number; total_contacts: number; relation_provenance?: { structural: number; inferred: number; unknown: number }; }` (snake_case; `GapType` from Story 49.1).
-  - [ ] 1.2 Add `gapRollup(): Promise<ServiceResult<GapRollup>>;` to the `IntelligenceService` interface.
-- [ ] **Task 2: Extract shared count primitives (single source of truth)** (AC: 2)
-  - [ ] 2.1 Create `src/services/kg/intelligence/gapQueries.ts` exporting pure functions that take the raw `BetterSqlite3.Database` and return a number: `countOrphanContacts(db)`, `countContactsMissingInfo(db)`, plus one `count<GapType>(db)` per gap_type (see §3). Lift the EXACT SQL from `crm-summary` for orphan + missing-info.
-  - [ ] 2.2 Refactor `src/mcp/plugins/maintenance/tools/crmSummary.ts` so `getOrphanCount`/`getMissingInfoCount` delegate to `countOrphanContacts`/`countContactsMissingInfo` (pass `services.db.db`). Behavior/output unchanged — the existing `crmSummary.test.ts` must still pass (it mocks `db.db.prepare`).
-- [ ] **Task 3: Implement `gapRollup()` on `InsightsService`** (AC: 1, 3, 4, 7)
-  - [ ] 3.1 Add `async gapRollup(): Promise<ServiceResult<GapRollup>>` wrapped in `safeExecute(...)`. Access the DB via `(this.db as IDatabaseAccess).db` (raw better-sqlite3) — same pattern crm-summary uses.
-  - [ ] 3.2 Compute each per-`gap_type` count by calling the shared `gapQueries` functions (aggregate COUNT — no per-contact loop). Build `counts: Record<GapType, number>`.
-  - [ ] 3.3 Compute `contacts_missing_info` via the shared `countContactsMissingInfo` (crm-summary parity) and `total_contacts` (reuse `entityService.queryEntities({ entity_types:['Contact'], limit:1, include_count:true })` like crm-summary, or `SELECT COUNT(*)`).
-  - [ ] 3.4 For `stale_interaction`, reuse the `STALE_INTERACTION_WINDOW_DAYS` constant from Story 49.1 (import it — do NOT redefine) and the same `participated_in`/`has_note` → `Meeting`/`Call`/`Note` recency predicate, expressed as an aggregate query.
-- [ ] **Task 4: Feature-detect Epic 48 relation provenance** (AC: 5)
-  - [ ] 4.1 Add a guarded check for an Epic 48 tier breakdown (e.g., a `relations.tier` column / a `RelationTierBackfillService` summary). If unavailable (it is today), omit `relation_provenance` entirely. Do NOT implement Epic 48. One short comment documenting the detection point is enough.
-- [ ] **Task 5: Surface via the facade** (AC: 6)
-  - [ ] 5.1 Add a `gapRollup()` delegate to `src/services/kg/IntelligenceServiceFacade.ts` calling `this.insightsService.gapRollup()` (mirror the `gapAnalysis`/`generateInsights` delegates).
-- [ ] **Task 6: Tests** (AC: 1–4, 7)
-  - [ ] 6.1 Unit tests in `tests/unit/services/kg/intelligence/InsightsService.test.ts`: rollup returns a count for every gap_type; counts reflect seeded/mocked data.
-  - [ ] 6.2 **Reconciliation test** (the key guardrail): seed a small known dataset; assert `gapRollup().counts.orphan === countOrphanContacts(db)` AND `gapRollup().contacts_missing_info === countContactsMissingInfo(db)` AND, for each gap_type, the rollup count equals the number of contacts for which `gapAnalysis` (49.1) emits that gap. This locks the aggregate and per-contact definitions together.
-  - [ ] 6.3 Regression: run the existing `tests/unit/mcp/plugins/maintenance/tools/crmSummary.test.ts` — must still pass after the Task 2 refactor.
-  - [ ] 6.4 Perf test (prefer `tests/integration/kg/`): seed ~1,000 contacts; assert `gapRollup()` < 500ms.
-  - [ ] 6.5 Determinism: assert no AI path is touched.
-  - [ ] 6.6 Run `npm run typecheck`, `npm run lint` (`--max-warnings=0`), affected tests — all pass before marking review.
+- [ ] **Task 1 — Extract shared orphan/missing-info SQL into ONE module** (AC: 4, 7)
+  - [ ] 1.1 Create `src/services/kg/intelligence/gapQueries.ts` (EUPL-1.2) exporting pure functions `countOrphanContacts(db)`, `countContactsMissingInfo(db)` — lifted verbatim from `crmSummary.ts` `getOrphanCount` / `getMissingInfoCount` (same SQL, same `is_current`/`json_extract` predicates). Keep them `db`-parameterized so both callers pass their own handle.
+  - [ ] 1.2 Update `src/mcp/plugins/maintenance/tools/crmSummary.ts` to import from the shared module instead of its private inline functions. Verify `crm-summary` output is unchanged (run its existing test if present; otherwise add a characterization assertion).
+  - [ ] 1.3 Note the license boundary: `crmSummary.ts` is EUPL-1.2 (MCP) and the new shared module is EUPL-1.2 (`src/services/kg/`) — compatible. The MCP tool importing from `src/services/kg/` is the correct direction (MCP consumes core services).
+
+- [ ] **Task 2 — Add per-gap-type aggregate queries** (AC: 2, 3)
+  - [ ] 2.1 In `gapQueries.ts`, add one counting function per remaining gap type: `countMissingEmail`, `countMissingPhone`, `countMissingCompanyRelation`, `countMissingLinkedin`, `countStaleInteraction`, `countIncompleteRole`. Each is a set-based SQL aggregate whose predicate mirrors the Story 49.1 rule EXACTLY (including the dual email/phone representation — a contact with an email in EITHER `properties.emails` OR a `has_email` relation is NOT counted).
+  - [ ] 2.2 `countStaleInteraction` uses the same 90-day window as Story 49.1 (`SuggestionScoringService.HALF_LIFE_DAYS`). Import the constant; do not hardcode `90` a second time.
+  - [ ] 2.3 `missing_company_relation` vs `incomplete_role` mutual exclusion (Story 49.1 AC4) MUST hold in the aggregates too: the two counts partition the "no company relation" population by presence/absence of a title. A contact must never be counted in both.
+
+- [ ] **Task 3 — Implement `gapRollup()`** (AC: 1, 2, 5, 6, 8)
+  - [ ] 3.1 Add `GapRollup` to `IntelligenceService.types.ts` and the `gapRollup()` method to the `IntelligenceService` interface.
+  - [ ] 3.2 Implement `InsightsService.gapRollup()` calling the `gapQueries` functions, assembling `counts` with every `GapType` key present (0 where empty), `total_contacts`, and `contacts_with_any_gap` (distinct contacts appearing in ≥1 gap population — a single `COUNT(DISTINCT ...)` over a UNION, not a JS de-dupe).
+  - [ ] 3.3 Feature-detect Epic 48 relation provenance (AC5): runtime capability check; populate `relation_provenance` only when available.
+  - [ ] 3.4 Add the facade delegate `IntelligenceServiceFacade.gapRollup()` mirroring `gapAnalysis`.
+
+- [ ] **Task 4 — Unit tests** (AC: all)
+  - [ ] 4.1 `tests/unit/services/kg/intelligence/gapRollup.test.ts` — seed a small mixed-completeness base; assert each `gap_type` count matches the number of contacts for which Story 49.1's `gapAnalysis` emits that type (cross-check the two implementations against the SAME fixtures — this is the guard against per-contact vs rollup drift).
+  - [ ] 4.2 Reconciliation test (AC4): assert `gapRollup().counts.orphan === getOrphanCount(db)` (now the shared fn) and that `crm-summary`'s `orphan_contacts` uses the same shared fn.
+  - [ ] 4.3 `crm-summary` characterization test: output shape and numbers unchanged after the extraction (AC7).
+  - [ ] 4.4 Mutual-exclusion test: a titled-unlinked contact adds to `missing_company_relation` and NOT `incomplete_role`, and vice-versa (AC3/Task 2.3).
+  - [ ] 4.5 Feature-detection test: `relation_provenance` absent when Epic 48 capability is not present; populated when a stub capability is injected (AC5).
+  - [ ] 4.6 Perf test: 1,000-contact seed, `gapRollup` < 500ms (AC6). Empty-base test returns all-zero without throwing (AC8).
 
 ## Dev Notes
 
-> **The dev agent will have ONLY this file.** Read §2 and §3 carefully — they are the source-of-truth and the perf trap that this story lives or dies on.
+### Previous Story Intelligence (Story 49.1)
 
-### 0. Previous-story intelligence (Story 49.1 — its sibling)
+- **Contract already defined:** `GapType` union and `GapSignal` live in `src/services/kg/IntelligenceService.types.ts`. Reuse `GapType` for `GapRollup.counts` keys — do NOT redefine the union.
+- **`GapAnalysisService` is the per-contact rule engine** at `src/services/kg/intelligence/GapAnalysisService.ts`, delegated to by `InsightsService.gapAnalysis` and `IntelligenceServiceFacade.gapAnalysis`. Story 49.2's aggregate SQL predicates MUST match `GapAnalysisService`'s per-contact rules 1:1. The cleanest guard against drift is Task 4.1: run both against identical fixtures.
+- **Dual email/phone representation was the flagged correctness trap in 49.1** (emails live in `properties.emails[]` AND/OR `has_email` relations). The aggregate `countMissingEmail`/`countMissingPhone` MUST replicate the "present in EITHER representation ⇒ no gap" logic in SQL — a naive `json_extract(properties,'$.emails') IS NULL` alone will over-count. Note `crm-summary.getMissingInfoCount` checks only the properties arrays (email AND phone both empty), which is a _different_ combined predicate than per-type `missing_email`. Keep `contacts_missing_info` (crm-summary's combined metric) distinct from the per-type `missing_email` / `missing_phone` counts.
+- **Recency constant reuse:** Story 49.1 established `SuggestionScoringService.HALF_LIFE_DAYS = 90` as the single source for interaction staleness. Import it in `countStaleInteraction`.
+- **Determinism carries over:** no AI in the rollup either. Pure SQL + timestamps.
+- **Open Question from 49.1 still open:** the exact "latest interaction timestamp" source (observations vs. Meeting entities). Whatever `GapAnalysisService.checkStaleInteraction` settled on, `countStaleInteraction` MUST use the same timestamp source — do not pick a different one here.
 
-This story is the graph-wide aggregate counterpart of the per-contact `gapAnalysis` you (or a prior run) built in **Story 49.1**. From 49.1 you inherit and MUST reuse:
-- `GapType` enum + `GapSignal` interface in `src/services/kg/IntelligenceService.types.ts`.
-- The dual-storage **decision table** (a gap is real only when data is absent in BOTH `entity.properties` AND graph relations).
-- The exported constant `STALE_INTERACTION_WINDOW_DAYS` (default 90) and the canonical recency predicate (`participated_in`/`has_note` → `Meeting`/`Call`/`Note`, `MAX(created_at)`).
-Do not redefine any of these. If 49.1 is not yet merged, implement against its committed story spec (`_bmad-output/implementation-artifacts/49-1-gap-analysis-service-deterministic-per-contact-gap-signals.md`). [Source: that story file]
+### The `crm-summary` reconciliation is the heart of this story
 
-### 1. Architecture compliance (non-negotiable)
+`src/mcp/plugins/maintenance/tools/crmSummary.ts` currently defines `getRelationshipCount`, `getOrphanCount`, `getMissingInfoCount`, `getTopTags` as **private module functions** doing direct `db.db.prepare(...).get()` SQL. Design Principle 4 forbids a second orphan/missing-info definition. The extraction (Task 1) is what makes "single source of truth" real. After extraction:
 
-- New method on `InsightsService`, surfaced via `IntelligenceServiceFacade`; `ServiceResult<GapRollup>` via `safeExecute`; snake_case payload; additive only. Same rules as 49.1. [Source: CLAUDE.md; src/services/kg/IntelligenceServiceFacade.ts:365-388]
-- DB access: `InsightsService` extends `BaseService`, which stores `this.db` (type `DbParam = IDatabaseAccess | DatabaseService`). For raw aggregate SQL use `(this.db as IDatabaseAccess).db.prepare(sql).get(params)` (synchronous better-sqlite3) — the exact pattern `crm-summary` uses. [Source: src/services/BaseService.ts:52-68; src/types/IDatabaseAccess.ts:20-47; src/mcp/plugins/maintenance/tools/crmSummary.ts:13-23]
+- `crm-summary` imports `countOrphanContacts` / `countContactsMissingInfo` from `src/services/kg/intelligence/gapQueries.ts`.
+- `gapRollup` imports the same.
+- Any future change to "what counts as an orphan" is one edit, reflected in both surfaces automatically.
 
-### 2. ⚠️ CRITICAL: ONE definition, shared (AC2/AC3 — "reuse, don't duplicate")
+Watch the DB-handle access pattern: `crmSummary.ts` reaches through `services.db as any` then `.db.prepare(...)`. The shared module should accept an `IDatabaseAccess` (or the raw handle the callers already hold) and use `.prepare(...).get()` consistently — note the MEMORY guidance "single-row reads via all(...)[0]" / "pragma simple → get() returns a row" and "not every .db.db reach-through is a leak." Match whatever handle shape `InsightsService` already uses (`IDatabaseAccess`) so the core-service caller stays clean; the MCP tool can pass its handle in.
 
-Both Epic 49 and Epic 32 mandate a single source of truth. `crm-summary` (Story 32.4, shipped) already defines `orphan` and `contacts_missing_info` as private SQL functions. Do NOT copy that SQL into a second place — **extract it** into `src/services/kg/intelligence/gapQueries.ts` and have BOTH `crm-summary` and `gapRollup` import it.
+### Feature-detecting Epic 48 (AC5)
 
-`crm-summary`'s current definitions (lift verbatim into the shared module):
-- **orphan** = `Contact`, `is_current=1`, whose `id` is in NO relation (NOT IN `from_entity_id` ∪ `to_entity_id` of current relations). [Source: src/mcp/plugins/maintenance/tools/crmSummary.ts:26-44]
-- **contacts_missing_info** = `Contact`, `is_current=1`, missing BOTH email and phone, read from `properties.emails`/`properties.phones` JSON arrays. [Source: crmSummary.ts:47-65]
+Epic 48 (two-tier relation wiring, Story 48.5) adds a structural-vs-inferred relation breakdown. It may or may not be merged when this story ships. Detect at runtime — e.g., check for the presence of the provenance column on `relations` (a `PRAGMA table_info(relations)` probe) or the relevant service method — and only then compute `relation_provenance`. Never `import` an Epic 48 symbol at module top level; that would fail to compile/run when Epic 48 is absent. This mirrors the epic's "feature-detected (no hard dependency on Epic 48)" instruction.
 
-The Task 2 refactor is test-safe: the existing `crmSummary.test.ts` mocks `services.db.db.prepare(...).get()`. As long as the shared functions receive `services.db.db` and call `.prepare(sql).get()`, the mock still intercepts and the test passes unchanged. **Run it to prove it.** [Source: tests/unit/mcp/plugins/maintenance/tools/crmSummary.test.ts:17-43]
+### Naming conventions
 
-Note the two distinct metrics (don't conflate them):
-- `counts.orphan` and `counts.missing_email`/`counts.missing_phone` are **per-gap_type** counts (the latter two consider properties OR relations, per 49.1's table).
-- `contacts_missing_info` is the **crm-summary parity** figure = contacts missing BOTH email AND phone (properties-based). It is intentionally the same metric crm-summary reports, kept for cross-tool reconciliation — NOT the same number as `missing_email + missing_phone`. Document this in a comment so future readers don't "fix" a non-bug.
+`GapRollup` fields snake_case (backend/DB-facing, transformed to camelCase at the IPC boundary in Story 49.5's consumer). Functions in `gapQueries.ts` are camelCase TS functions returning numbers. License header EUPL-1.2 on all new files.
 
-### 3. ⚠️ CRITICAL: aggregate queries, not a loop (AC4)
+### What this story does NOT do
 
-The rollup is a set of aggregate `COUNT` queries — one per gap_type — whose predicates mirror 49.1's per-contact decision table (so AC3 reconciles). Sketch (adapt to the live schema; all over `entity_type='Contact' AND is_current=1`):
-
-| `gap_type` | Aggregate predicate (count contacts where…) |
-| --- | --- |
-| `missing_email` | no `has_email` relation AND no `properties.emails[]` (non-empty) AND no `properties.email` |
-| `missing_phone` | no `has_phone` relation AND no `properties.phones[]` (non-empty) AND no `properties.phone` |
-| `missing_company_relation` | HAS a role (`properties.job_title`/`current_position`/`title`) AND no `works_at` relation AND no `properties.company`/`company_id` |
-| `incomplete_role` | no role AND no company (relation nor property) |
-| `missing_linkedin` | no `has_social_profile` relation AND no `properties.linkedin`/`linkedin_url` |
-| `stale_interaction` | `MAX(created_at)` over `participated_in`/`has_note` → `Meeting`/`Call`/`Note` is older than `now − STALE_INTERACTION_WINDOW_DAYS`, or there is none |
-| `orphan` | in NO relation (reuse shared `countOrphanContacts`) |
-
-- Relation presence: use `NOT IN (SELECT from_entity_id FROM relations WHERE relation_type='…' AND is_current=1)` style sub-queries, mirroring crm-summary's orphan pattern (UNION for both directions where relevant). JSON fields via `json_extract` / `json_array_length` like crm-summary's missing-info query.
-- Keep predicates aligned with 49.1 EXACTLY — the reconciliation test (Task 6.2) will fail if they drift. That test is the whole point of "no divergent definition".
-- Performance: ~9 indexed COUNT queries over 1,000 contacts is well within 500ms. Stay on aggregate SQL; do not materialize per-contact `GapSignal[]`.
-
-### 4. Feature-detection for Epic 48 (AC5) — do NOT build Epic 48
-
-Epic 48 (two-tier relation wiring) is **not implemented** (no `tier`/provenance column or service exists; it is absent from sprint-status). So today there is nothing to detect — omit `relation_provenance`. Write a small guarded check (e.g., does a `tier` column exist on `relations`, or is a tier-summary service present?) that returns the breakdown only when present, else leaves the field undefined. This satisfies "feature-detected, no hard dependency" without creating an Epic 48 dependency. [Source: _bmad-output/planning-artifacts/epics/epic-48-two-tier-relation-wiring.md#Story 48.5 — "expose the breakdown to Epic 49 consumers"; epic-48 status: draft/unbuilt]
-
-### 5. Reuse existing primitives — do NOT reinvent
-
-- `crm-summary` orphan/missing-info SQL (extract & share — §2).
-- `entityService.queryEntities({ entity_types:['Contact'], include_count:true })` for `total_contacts` (crm-summary uses this exact call). [Source: crmSummary.ts:98-117]
-- 49.1's `STALE_INTERACTION_WINDOW_DAYS` + recency predicate; `EntityCacheService.recalculateActivityFields` remains the canonical recency definition. [Source: src/services/kg/cache/EntityCacheService.ts ~L217-248]
-
-### 6. Downstream contract
-
-- **MCP Story 32.8** `gap-analysis` (no `contact_id`) returns the graph-wide rollup "reusing the same primitives as `crm-summary` so figures reconcile across tools" — it will call `gapRollup()`. Keep `GapRollup` snake_case and stable; ensure it works headlessly (no Electron-only globals; only `this.db` + `entityService`). [Source: _bmad-output/planning-artifacts/epics/epic-32-mcp-server.md#Story 32.8 L442-466]
-- **Story 49.5** "What to Fix" surface and **Story 49.3** IPC/UI consume this via the facade. Don't reshape `GapRollup` for UI here — that's their job. [Source: epic-49-profile-gap-analysis.md]
-
-### 7. Testing standards
-
-- Vitest; unit tests under `tests/unit/services/kg/intelligence/` (extend `InsightsService.test.ts`). For DB-backed aggregate assertions, a real seeded SQLite in `tests/integration/kg/` is cleaner than mocking `prepare().get()` for every query — prefer integration for the reconciliation + perf tests, unit for shape.
-- The **reconciliation test (6.2) is mandatory** — it is the contract that AC2/AC3 depend on. Seed contacts with known, varied gaps; cross-check rollup vs `crm-summary` primitives vs aggregated per-contact `gapAnalysis`.
-- Regression-run `crmSummary.test.ts` after the Task 2 refactor (6.3).
+- ❌ No IPC channel, no renderer — the review surface (49.5) and the profile panel (49.3) consume this later.
+- ❌ No MCP tool registration for gaps — Story 32.8 (Epic 32).
+- ❌ No change to per-contact `gapAnalysis` behavior.
+- ❌ No DB migration, no new dependency.
 
 ### Project Structure Notes
 
-- New symbols + one new pure-helper module (`gapQueries.ts`); a behavior-preserving refactor of `crmSummary.ts`. No migrations, no new deps. Aligns with the 7-service-facade + repository architecture. [Source: CLAUDE.md#Architecture]
-- The `crmSummary.ts` refactor crosses the `src/mcp` → `src/services/kg` boundary by importing a pure helper. This is acceptable (the tool already deep-accesses `services.db.db`); keep the helper dependency-free (just SQL over a `Database`). Do not import `InsightsService` into the MCP tool.
-- `'Call'` is a valid runtime entity type (used by the recency predicate) though absent from `ENTITY_KINDS`; match by string. Out of scope to change `entityType.ts`.
+Files to CREATE:
 
-### Git Intelligence
+- `src/services/kg/intelligence/gapQueries.ts` (shared orphan/missing-info + per-type aggregate SQL)
+- `tests/unit/services/kg/intelligence/gapRollup.test.ts`
 
-- Branch `claude/zen-mccarthy-v2qr7b`. Epic 49 authored in commit `4e01a98`. Immediately prior work in this branch: Story 49.1 (`9b495ab`) created the per-contact `gapAnalysis` foundation this story aggregates. No other 49.x implementation exists.
-- Model your code/tests on: Story 49.1 (`InsightsService.gapAnalysis`), the MCP `crm-summary` tool (Story 32.4) and its test, and `EntityCacheService` recency. All cited above.
+Files to UPDATE:
+
+- `src/services/kg/IntelligenceService.types.ts` — add `GapRollup` + `gapRollup()` on the interface.
+- `src/services/kg/intelligence/InsightsService.ts` — implement `gapRollup()`.
+- `src/services/kg/IntelligenceServiceFacade.ts` — add `gapRollup()` delegate.
+- `src/mcp/plugins/maintenance/tools/crmSummary.ts` — swap private orphan/missing-info fns for the shared module (behavior unchanged).
+
+NO file moved/renamed/split beyond the extraction.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics/epic-49-profile-gap-analysis.md#Story 49.2] — story definition, ACs, FR/NFR map.
-- [Source: _bmad-output/implementation-artifacts/49-1-gap-analysis-service-deterministic-per-contact-gap-signals.md] — `GapType`/`GapSignal`, decision table, `STALE_INTERACTION_WINDOW_DAYS`, recency predicate.
-- [Source: src/mcp/plugins/maintenance/tools/crmSummary.ts:26-65,98-136] — orphan/missing-info SQL to extract & share; `total_contacts` pattern.
-- [Source: tests/unit/mcp/plugins/maintenance/tools/crmSummary.test.ts] — refactor-safety contract (mocks `db.db.prepare`).
-- [Source: src/services/kg/IntelligenceService.types.ts] — where `GapRollup` + interface method go.
-- [Source: src/services/kg/intelligence/InsightsService.ts] — host service; `safeExecute`/`ServiceResult` usage; `this.db` access.
-- [Source: src/services/kg/IntelligenceServiceFacade.ts:365-388] — delegate pattern.
-- [Source: src/types/IDatabaseAccess.ts:20-47] — DB query API (`.db`, `.prepare`, `.all`, `.get`).
-- [Source: src/services/BaseService.ts:52-68] — `this.db` field + `DbParam` type (cast needed for raw access).
-- [Source: _bmad-output/planning-artifacts/epics/epic-32-mcp-server.md#Story 32.8] — downstream rollup consumer + reconciliation requirement.
-- [Source: _bmad-output/planning-artifacts/epics/epic-48-two-tier-relation-wiring.md#Story 48.5] — relation-provenance breakdown (feature-detected; unbuilt).
-- [Source: CLAUDE.md] — naming, architecture, soft-delete, options-object/max-params, verify-before-done.
+- Epic file: `epic-49-profile-gap-analysis.md` § "Story 49.2" + FR-GA4 + Design Principle 4.
+- Previous story: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md` (per-contact rules the aggregates must mirror).
+- `crm-summary` primitives to extract: `src/mcp/plugins/maintenance/tools/crmSummary.ts` (`getOrphanCount`, `getMissingInfoCount`).
+- Recency constant: `src/services/kg/integrations/SuggestionScoringService.ts` (`HALF_LIFE_DAYS`).
+- Facade delegation pattern: `src/services/kg/IntelligenceServiceFacade.ts`.
+- MEMORY → "single-row reads via all(...)[0]", "pragma simple → get() returns a row", "not every .db.db reach-through is a leak", "Fix shipped migrations forward" (n/a here — no migration).
+
+## Open Questions for Architect (resolve before merging the story PR)
+
+1. **Where should the shared SQL module live?** This story places `gapQueries.ts` under `src/services/kg/intelligence/` so the MCP tool imports _down_ into core (correct dependency direction). Confirm this over the alternative of a `src/services/kg/reporting/` home, given `crm-summary` also uses `getRelationshipCount` / `getTopTags` that are out of gap scope (leave those in `crmSummary.ts` unless you want a broader extraction).
+2. **`contacts_missing_info` semantics.** `crm-summary` defines it as "missing BOTH email AND phone." The gap taxonomy has separate `missing_email` and `missing_phone`. Confirm `GapRollup` should expose the per-type counts (this story's choice) and leave the combined `contacts_missing_info` as a `crm-summary`-only metric, rather than adding a redundant combined field to `GapRollup`.
+3. **Epic 48 detection mechanism.** Confirm the preferred capability probe (schema column check vs. a service-level `supportsProvenance()` flag) so 49.2 and any later provenance consumers detect it the same way.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-{{agent_model_name_version}}
+(populate when implementing)
 
 ### Debug Log References
 

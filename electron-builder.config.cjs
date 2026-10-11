@@ -13,6 +13,11 @@ require('dotenv').config({ path: join(__dirname, '.env.local'), override: false 
 const isDevelopment = process.env.NODE_ENV === 'development';
 const isCI = process.env.CI === 'true';
 
+// Apple signing identity is NOT configured here: `mac.identity` is null, so
+// electron-builder never signs. Both signing hooks own the identity instead --
+// scripts/sign-macos-app.cjs (app bundle) and scripts/notarize-macos-artifacts.cjs
+// (DMG), each honouring APPLE_SIGNING_IDENTITY for CI certificate overrides.
+
 // Timestamp server with fallback options
 const timestampServers = [
   'http://timestamp.apple.com/ts01',
@@ -45,6 +50,10 @@ const config = {
     'dist/assets/**/*',
     'node_modules/**/*',
     'src/database/migrations/**/*',
+    // MCP server (#737). Built by `build:mcp` and spawned by external MCP
+    // clients, so it must also be listed in `asarUnpack` below — an outside
+    // process cannot read a file inside app.asar.
+    'dist-mcp/**/*',
     'package.json',
     // Exclude problematic native binaries
     // NOTE: onnxruntime-node native binary MUST be included — it was previously
@@ -78,6 +87,20 @@ const config = {
   // are missing, instead of letting electron-builder silently skip them.
   beforePack: './scripts/verify-mac-prebuilt.cjs',
 
+  // Custom macOS signing that handles pre-signed Electron framework.
+  // Runs INSTEAD of electron-builder's automatic signing (identity is set to null above).
+  // Handles validation of Electron framework and re-signing with proper flags.
+  afterSign: isDevelopment ? undefined : './scripts/sign-macos-app.cjs',
+
+  // Signs the DMG container, submits it to Apple, and staples the ticket.
+  // electron-builder's own notarization never runs because `mac.identity` is
+  // null (that disables its entire signing path), so this closes the release
+  // flow. Skips itself when Apple credentials are absent; set NOTARIZE_REQUIRED=1
+  // in the release workflow to make a skip a hard failure.
+  afterAllArtifactBuild: isDevelopment
+    ? undefined
+    : './scripts/notarize-macos-artifacts.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',
@@ -94,7 +117,10 @@ const config = {
     '**/*.node',
     '**/node_modules/onnxruntime-node/**/*',
     '**/node_modules/@huggingface/transformers/**/*',
-    '**/database/migrations/**/*'
+    '**/database/migrations/**/*',
+    // Spawned by external MCP clients, which cannot read inside app.asar.
+    // `resolveMcpServerPath()` maps app.asar -> app.asar.unpacked to match.
+    'dist-mcp/**/*'
   ],
 
   // macOS specific configuration
@@ -107,7 +133,9 @@ const config = {
     ],
 
     // Conditional signing configuration
-    identity: isDevelopment ? null : '3B958405A5FE7DFA1286D0ACC1C2F3F6E0AE98B5',
+    // NOTE: identity is set to null to disable electron-builder's automatic signing.
+    // The afterSign hook handles ALL signing explicitly with proper framework exclusion.
+    identity: null,
     hardenedRuntime: !isDevelopment,
     gatekeeperAssess: !isDevelopment,
 
@@ -115,11 +143,22 @@ const config = {
     entitlements: isDevelopment ? undefined : 'assets/entitlements.plist',
     entitlementsInherit: isDevelopment ? undefined : 'assets/entitlements.plist',
 
-    // Notarization configuration (boolean only)
-    notarize: !isDevelopment,
+    // Notarization is handled by the afterAllArtifactBuild hook, not here.
+    // electron-builder skips its own notarization anyway while identity is null,
+    // so leaving this true only created the illusion that it ran.
+    notarize: false,
 
-    // Code signing configuration with improved timestamp handling
-    signIgnore: [],
+    // Code signing configuration for notarization compliance.
+    // The afterSign hook (sign-macos-app.cjs) re-signs the entire app bundle recursively,
+    // including all frameworks, dylibs, and helper processes.
+    // NOTE: We do NOT exclude binaries here — notarization requires all of them to be
+    // signed with the developer's certificate and timestamp.
+    signIgnore: [
+      '.*\\.so($|\\.).*',     // Shared objects including versioned
+      '.*\\.node$',           // Node native modules (pre-signed)
+      '.*\\.(png|jpg|jpeg|gif|svg|webp|ico)$',  // Image files
+      '.*\\.(json|yaml|yml|txt|md|html|css|js)$',  // Resource files
+    ],
 
     // Timestamp server configuration with retry logic
     timestamp: !isDevelopment ? timestampServer : undefined,
@@ -228,6 +267,24 @@ const config = {
   // Compression configuration
   compression: 'maximum',
 
+  // Electron binary fuses — flipped after pack, before signing (electron-builder
+  // @electron/fuses integration). Cleared for NODE_ENV=development below so
+  // unsigned local packs stay debuggable.
+  //
+  // runAsNode MUST stay enabled: packaged MCP launch runs this binary with
+  // ELECTRON_RUN_AS_NODE=1 so better-sqlite3-multiple-ciphers (Electron ABI)
+  // can load. AD-14 inference uses utilityProcess and does not need this fuse;
+  // MCP still does (src/electron/mcp/mcpLaunchConfig.ts). Disabling the fuse
+  // makes ELECTRON_RUN_AS_NODE a no-op, so Claude Desktop / Cursor spawn the
+  // GUI app instead of the MCP stdio server.
+  electronFuses: {
+    runAsNode: true,
+    enableNodeCliInspectArguments: false,
+    enableNodeOptionsEnvironmentVariable: false,
+    enableEmbeddedAsarIntegrityValidation: true,
+    onlyLoadAppFromAsar: true,
+  },
+
   // Artifact name templates
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
 
@@ -263,6 +320,8 @@ if (isDevelopment) {
   config.mac.notarize = false;
   config.mac.hardenedRuntime = false;
   config.mac.gatekeeperAssess = false;
+  // Keep ELECTRON_RUN_AS_NODE / inspect available for unsigned local packs.
+  config.electronFuses = undefined;
   
   // Add development suffix to app name
   config.productName = 'PersonalFLOW (Dev)';

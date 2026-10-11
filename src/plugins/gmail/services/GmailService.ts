@@ -14,12 +14,17 @@
  */
 
 import { logger } from '../../../utils/logger.js';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../core/types';
 import { GmailOAuthService } from './oauth/GmailOAuthService';
 import type { OAuthTokens } from './oauth/gmailOAuthTypes';
+import type { GmailConsentGate } from './gmailConsentGate';
+import {
+  resolveGmailAccessTokenOrThrow,
+  serviceResultFromCaughtTokenError,
+} from './resolveGmailAccessToken';
 
 // Re-export OAuth types from the canonical source so existing importers of
 // these symbols from `GmailService` continue to resolve. The actual
@@ -49,20 +54,31 @@ export interface GmailDisconnectSuggestionRepoLike {
 }
 
 export class GmailService {
-  private entityService: EntityService;
-  private oauth: GmailOAuthService;
+  private readonly entityService: EntityService;
+  private readonly oauth: GmailOAuthService;
+  private readonly consentGate: GmailConsentGate;
 
+  /**
+   * @param consentGate Story 62.3 — the `gmail` consent gate consulted before
+   *   OAuth starts, before any token is handed out, and before a refresh
+   *   talks to Google. Required so alternate composition roots cannot
+   *   silently construct an ungated service.
+   */
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
-    secureStorage: SecureStorage
+    secureStorage: SecureStorage,
+    consentGate: GmailConsentGate
   ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailService');
     if (!settingsService)
       throw new Error('SettingsService is required for GmailService');
+    if (!consentGate)
+      throw new Error('GmailConsentGate is required for GmailService');
 
     this.entityService = entityService;
+    this.consentGate = consentGate;
     this.oauth = new GmailOAuthService(
       entityService,
       settingsService,
@@ -72,7 +88,7 @@ export class GmailService {
 
   // ---- OAuth surface (delegated to GmailOAuthService) ----
 
-  startOAuthFlow(credentials?: {
+  async startOAuthFlow(credentials?: {
     client_id?: string;
     client_secret?: string;
     redirect_uri?: string;
@@ -83,6 +99,14 @@ export class GmailService {
       integration_id: string;
     }>
   > {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail OAuth start refused by the consent gate', {
+        code: refusal.code,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.startOAuthFlow(credentials);
   }
 
@@ -98,7 +122,43 @@ export class GmailService {
     return this.oauth.handleCallback(code, state);
   }
 
-  refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {
+  /**
+   * Subscribe to successful loopback OAuth completions. The IPC layer uses this
+   * to forward a `gmail:oauth:completed` event to the renderer so the UI can
+   * refresh its status once the main-process token exchange finishes.
+   */
+  onOAuthCompleted(
+    listener: (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
+  ): () => void {
+    return this.oauth.onOAuthCompleted(listener);
+  }
+
+  /**
+   * Story 62.3 / 62.5 — refresh is a live Google token grant, not a local
+   * keychain read. After consent withdrawal the Integration stays connected,
+   * so `gmail:getStatus`, `gmail:refreshToken`, force-reload, and scan
+   * `refreshAuth` would otherwise keep rotating credentials.
+   *
+   * `GmailOAuthService.getValidAccessToken` still calls its own
+   * `refreshTokens` after this class has already passed the gate, so a
+   * granted caller is not double-blocked.
+   */
+  async refreshTokens(
+    integration_id: string
+  ): Promise<ServiceResult<OAuthTokens>> {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail token refresh refused by the consent gate', {
+        code: refusal.code,
+        integration_id,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.refreshTokens(integration_id);
   }
 
@@ -106,7 +166,34 @@ export class GmailService {
     return this.oauth.isAuthenticated(integration_id);
   }
 
-  getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
+  hasStoredCredentials(integration_id: string): Promise<boolean> {
+    return this.oauth.hasStoredCredentials(integration_id);
+  }
+
+  /**
+   * Story 62.3 — the consent gate runs BEFORE delegating, so a refusal costs
+   * neither a keychain read nor the refresh POST inside
+   * `GmailOAuthService.getValidAccessToken`.
+   *
+   * Known interaction, benign: that delegate also runs
+   * `reconcileMissingCredentials` when the keychain blob is gone while the
+   * Integration entity still reads `connected`. A consent-refused integration
+   * whose credentials also vanished therefore will not self-reconcile until
+   * consent is restored — the user is blocked either way, and `gmail:getStatus`
+   * stays truthful through its own `hasStoredCredentials` check.
+   */
+  async getValidAccessToken(
+    integration_id: string
+  ): Promise<ServiceResult<string>> {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail access token refused by the consent gate', {
+        code: refusal.code,
+        integration_id,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     return this.oauth.getValidAccessToken(integration_id);
   }
 
@@ -124,18 +211,20 @@ export class GmailService {
     query?: string
   ): Promise<ServiceResult<any[]>> {
     try {
-      // Get valid access token
-      const tokenResult = await this.oauth.getValidAccessToken(integration_id);
-      if (!tokenResult.success || !tokenResult.data) {
-        throw new Error('Failed to get access token');
-      }
+      // Story 62.3 AC7 — the GATED public method, not `this.oauth` directly:
+      // `connector:sync` -> GmailConnector.fetchData -> getMessages was an
+      // ungated path to the Gmail API reachable from a registered IPC channel.
+      const accessToken = resolveGmailAccessTokenOrThrow(
+        await this.getValidAccessToken(integration_id),
+        'Failed to get access token'
+      );
 
       // Query Gmail API
       const response = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages?${query ? `q=${encodeURIComponent(query)}` : ''}`,
         {
           headers: {
-            Authorization: `Bearer ${tokenResult.data}`,
+            Authorization: `Bearer ${accessToken}`,
           },
         }
       );
@@ -153,11 +242,7 @@ export class GmailService {
       logger.error('Gmail get messages error:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : 'Failed to get messages',
-      };
+      return serviceResultFromCaughtTokenError(error, 'Failed to get messages');
     }
   }
 
@@ -166,18 +251,18 @@ export class GmailService {
    */
   async getContacts(integration_id: string): Promise<ServiceResult<any[]>> {
     try {
-      // Get valid access token
-      const tokenResult = await this.oauth.getValidAccessToken(integration_id);
-      if (!tokenResult.success || !tokenResult.data) {
-        throw new Error('Failed to get access token');
-      }
+      // Story 62.3 AC7 — gated public method, same reasoning as getMessages.
+      const accessToken = resolveGmailAccessTokenOrThrow(
+        await this.getValidAccessToken(integration_id),
+        'Failed to get access token'
+      );
 
       // Query People API
       const response = await fetch(
         'https://people.googleapis.com/v1/people/me/connections?personFields=names,emailAddresses,phoneNumbers,organizations',
         {
           headers: {
-            Authorization: `Bearer ${tokenResult.data}`,
+            Authorization: `Bearer ${accessToken}`,
           },
         }
       );
@@ -195,11 +280,7 @@ export class GmailService {
       logger.error('Gmail get contacts error:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : 'Failed to get contacts',
-      };
+      return serviceResultFromCaughtTokenError(error, 'Failed to get contacts');
     }
   }
 
@@ -212,12 +293,19 @@ export class GmailService {
         type: 'Integration',
         properties: { provider: 'gmail', status: 'connected' },
       });
+      const entity =
+        integrations.success && integrations.data
+          ? integrations.data.entities[0]
+          : undefined;
+      if (!entity) {
+        return false;
+      }
 
-      return !!(
-        integrations.success &&
-        integrations.data &&
-        integrations.data.entities.length > 0
-      );
+      // Trust but verify: the entity's 'connected' flag can go stale if the
+      // keychain token is cleared out-of-band (OS keychain reset, revoke).
+      // Confirm a usable credential actually exists before reporting
+      // connected — otherwise the UI advertises a dead integration.
+      return await this.hasStoredCredentials(entity.id);
     } catch (error) {
       logger.error('Gmail connection check error:', {
         error: error instanceof Error ? error.message : String(error),

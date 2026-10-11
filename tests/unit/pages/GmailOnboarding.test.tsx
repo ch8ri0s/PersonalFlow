@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   render,
   screen,
@@ -63,6 +63,12 @@ function resetKgMocks() {
           data: { connected: true, authenticated: true },
         });
       }
+      // Story 62.2: Connect is gated on consent. These cases exercise the
+      // post-disclosure flow, so consent already reads as granted; the
+      // disclosure itself is covered below and in the gate's own tests.
+      if (channel === 'kg:privacy:hasConsent') {
+        return Promise.resolve({ success: true, data: true });
+      }
       return Promise.resolve({ success: true });
     }
   );
@@ -85,25 +91,54 @@ function resetKgMocks() {
 }
 
 /**
- * Drive the component through OAuth → discovery using real timers.
- * The 2s poll interval fires naturally; waitFor retries until the
- * discovery step appears (up to 5s timeout).
+ * Story 62.2: Connect is consent-gated, so `kg:privacy:hasConsent` has to keep
+ * reporting a grant even in cases that blanket-stub every other channel —
+ * otherwise the click opens the disclosure dialog instead of starting OAuth.
+ * The disclosure path itself is covered by the gate's and dialog's own tests.
+ */
+function stubInvokeWithGrantedConsent(
+  fallback: (channel: string, params?: any) => unknown
+) {
+  (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+    (channel: string, params?: any) =>
+      channel === 'kg:privacy:hasConsent'
+        ? Promise.resolve({ success: true, data: true })
+        : fallback(channel, params)
+  );
+}
+
+/** Count of real OAuth starts, ignoring the gate's consent reads. */
+function startOAuthCallCount(): number {
+  return (window.kg.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+    ([channel]) => channel === 'gmail:startOAuth'
+  ).length;
+}
+
+/**
+ * Drive the component through OAuth → discovery.
+ *
+ * The component polls `gmail:getStatus` on a real `setInterval(..., 2000)`.
+ * Instead of waiting through a wall-clock 2s tick, install fake timers ONLY
+ * for the poll, advance past one tick, then restore real timers so the
+ * microtask-driven `waitFor` assertions in each test still work (RTL's
+ * waitFor does not auto-detect vitest fake timers).
  */
 async function driveToDiscovery() {
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('gmail-connect-button'));
-  });
+  vi.useFakeTimers({ now: Date.now() });
+  try {
+    // Flush startOAuth → schedules the 2s status-poll interval.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('gmail-connect-button'));
+    });
+    // Fire one poll tick: getStatus resolves connected → discovery starts.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 
-  // Wait for the entire chain: startOAuth resolves → poll interval fires →
-  // getStatus returns connected → startDiscovery → onProgress subscribed
-  await waitFor(
-    () => {
-      expect(
-        screen.getByTestId('gmail-onboarding-discovery')
-      ).toBeInTheDocument();
-    },
-    { timeout: 5000 }
-  );
+  expect(screen.getByTestId('gmail-onboarding-discovery')).toBeInTheDocument();
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -112,6 +147,11 @@ describe('GmailOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetKgMocks();
+  });
+
+  afterEach(() => {
+    // Safety net: restore real timers even if a drive helper throws mid-flow.
+    vi.useRealTimers();
   });
 
   // ── AC1: Explanation screen with privacy info ────────────────────────────
@@ -163,9 +203,7 @@ describe('GmailOnboarding', () => {
   describe('AC2: OAuth connection via gmail:startOAuth', () => {
     it('shows connecting state when Connect Gmail is clicked', async () => {
       // Make startOAuth hang (never resolve)
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
-        new Promise(() => {})
-      );
+      stubInvokeWithGrantedConsent(() => new Promise(() => {}));
 
       render(<GmailOnboarding />);
 
@@ -183,9 +221,7 @@ describe('GmailOnboarding', () => {
     });
 
     it('triggers gmail:startOAuth via window.kg.invoke', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
-        new Promise(() => {})
-      );
+      stubInvokeWithGrantedConsent(() => new Promise(() => {}));
 
       render(<GmailOnboarding />);
 
@@ -199,9 +235,7 @@ describe('GmailOnboarding', () => {
     });
 
     it('shows cancel button during connecting state', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
-        new Promise(() => {})
-      );
+      stubInvokeWithGrantedConsent(() => new Promise(() => {}));
 
       render(<GmailOnboarding />);
 
@@ -215,9 +249,7 @@ describe('GmailOnboarding', () => {
     });
 
     it('returns to explanation step when cancel is clicked', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockReturnValue(
-        new Promise(() => {})
-      );
+      stubInvokeWithGrantedConsent(() => new Promise(() => {}));
 
       render(<GmailOnboarding />);
 
@@ -414,10 +446,9 @@ describe('GmailOnboarding', () => {
 
   describe('AC5: Error handling with retry/skip/try-manual options', () => {
     it('shows error state when OAuth fails', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth denied',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth denied' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -432,11 +463,12 @@ describe('GmailOnboarding', () => {
       });
 
       expect(screen.getByText('Connection Failed')).toBeInTheDocument();
+      expect(screen.getByText('OAuth denied')).toBeInTheDocument();
     });
 
     it('shows error state when OAuth throws', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockRejectedValue(
-        new Error('Network error')
+      stubInvokeWithGrantedConsent(() =>
+        Promise.reject(new Error('Network error'))
       );
 
       render(<GmailOnboarding />);
@@ -453,10 +485,9 @@ describe('GmailOnboarding', () => {
     });
 
     it('displays Retry button in error state', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth failed',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -470,10 +501,9 @@ describe('GmailOnboarding', () => {
     });
 
     it('displays Try Manual Instead button in error state', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth failed',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -487,10 +517,9 @@ describe('GmailOnboarding', () => {
     });
 
     it('displays Skip button in error state', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth failed',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -504,10 +533,9 @@ describe('GmailOnboarding', () => {
     });
 
     it('navigates to manual onboarding on Try Manual Instead click', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth failed',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -525,10 +553,9 @@ describe('GmailOnboarding', () => {
     });
 
     it('completes onboarding and navigates to dashboard on Skip click', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
-        success: false,
-        error: 'OAuth failed',
-      });
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
 
       render(<GmailOnboarding />);
 
@@ -551,12 +578,16 @@ describe('GmailOnboarding', () => {
     });
 
     it('retries OAuth when Retry is clicked from error state', async () => {
-      (window.kg.invoke as ReturnType<typeof vi.fn>)
-        .mockResolvedValueOnce({
-          success: false,
-          error: 'OAuth failed',
-        })
-        .mockReturnValueOnce(new Promise(() => {})); // Hang on retry
+      let startOAuthAttempts = 0;
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel !== 'gmail:startOAuth')
+          return Promise.resolve({ success: true });
+        startOAuthAttempts += 1;
+        // First attempt fails; the retry hangs so the connecting step sticks.
+        return startOAuthAttempts === 1
+          ? Promise.resolve({ success: false, error: 'OAuth failed' })
+          : new Promise(() => {});
+      });
 
       render(<GmailOnboarding />);
 
@@ -578,8 +609,8 @@ describe('GmailOnboarding', () => {
         ).toBeInTheDocument();
       });
 
-      // invoke should have been called twice (initial + retry)
-      expect(window.kg.invoke).toHaveBeenCalledTimes(2);
+      // OAuth attempted twice (initial + retry), consent reads excluded
+      expect(startOAuthCallCount()).toBe(2);
     });
 
     it('shows error from scan progress error event', async () => {

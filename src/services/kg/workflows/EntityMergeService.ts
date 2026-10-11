@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
@@ -19,7 +19,15 @@ import {
 } from '../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
-import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
+import {
+  tapMergeEntities,
+  tapMergeWithFieldSelections,
+} from './merge/mergeAggregationRuleTap';
+import {
+  persistMergedSurvivorship,
+  pinReassignedSourceConflicts,
+} from './merge/mergeSurvivorshipTap';
+import { executeUndoMerge } from './merge/executeUndoMerge';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -28,14 +36,19 @@ import type {
   MergeWithFieldSelectionsRequest,
   MergeWithFieldSelectionsResponse,
 } from '../../../types/merge';
+import {
+  buildFieldUpdateData,
+  overlayFieldSelections,
+} from './merge/mergeFieldSelectionProperties';
+import { reassignDuplicateSourceRecords } from './merge/reassignSourceRecords';
 import type {
   EntityServiceLike,
   RelationshipServiceLike,
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
+  DeduplicationServiceLike,
 } from './EntityMergeService.types';
-import type { DeduplicationService } from './deduplication/DeduplicationService';
 
 // Re-export types for backward compatibility
 export type {
@@ -47,17 +60,17 @@ export type {
 } from './EntityMergeService.types';
 
 export class EntityMergeService extends BaseService {
-  private entityService: EntityServiceLike;
-  private relationshipService: RelationshipServiceLike;
-  private deduplicationService: DeduplicationService;
-  private transactionManager: TransactionManager;
-  private mergeHistoryRepo: MergeHistoryRepository;
-  private snapshotRepo: ContactSnapshotRepository;
-  private fieldProvenanceRepo: FieldProvenanceRepository;
-  private validationService: MergeValidationService;
-  private snapshotService: MergeSnapshotService;
-  private historyService: MergeHistoryService;
-  private operationsService: MergeOperationsService;
+  private readonly entityService: EntityServiceLike;
+  private readonly relationshipService: RelationshipServiceLike;
+  private readonly deduplicationService: DeduplicationServiceLike;
+  private readonly transactionManager: TransactionManager;
+  private readonly mergeHistoryRepo: MergeHistoryRepository;
+  private readonly snapshotRepo: ContactSnapshotRepository;
+  private readonly fieldProvenanceRepo: FieldProvenanceRepository;
+  private readonly validationService: MergeValidationService;
+  private readonly snapshotService: MergeSnapshotService;
+  private readonly historyService: MergeHistoryService;
+  private readonly operationsService: MergeOperationsService;
 
   constructor(
     db: IDatabaseAccess,
@@ -123,20 +136,27 @@ export class EntityMergeService extends BaseService {
    * Delete duplicate entities after merge
    */
   private async deleteDuplicateEntities(
-    duplicates: Entity[]
+    duplicates: Entity[],
+    primaryId: string
   ): Promise<{ deleted: string[]; warnings: string[] }> {
     const deleted: string[] = [];
     const warnings: string[] = [];
 
     for (const duplicate of duplicates) {
+      reassignDuplicateSourceRecords(
+        this.db as IDatabaseAccess,
+        duplicate.id,
+        primaryId
+      );
       const deleteResult = await this.entityService.deleteEntity(duplicate.id);
-      if (deleteResult.success) {
-        deleted.push(duplicate.id);
-      } else {
-        warnings.push(
-          `Failed to delete entity ${duplicate.id}: ${deleteResult.error}`
+      // Throw so the merge rolls back instead of committing a live "duplicate"
+      if (!deleteResult.success) {
+        throw new DatabaseError(
+          `Failed to delete duplicate ${duplicate.id} during merge`,
+          { duplicateEntityId: duplicate.id, error: deleteResult.error }
         );
       }
+      deleted.push(duplicate.id);
     }
 
     return { deleted, warnings };
@@ -148,7 +168,7 @@ export class EntityMergeService extends BaseService {
   async mergeEntities(
     options: EntityMergeOptions
   ): Promise<ServiceResult<EntityMergeResult>> {
-    return safeExecute(
+    const result = await safeExecute(
       async () => {
         return await this.transactionManager.withTransaction(async (_tx) => {
           const {
@@ -220,12 +240,14 @@ export class EntityMergeService extends BaseService {
             );
           }
 
-          // Persist field provenance in same transaction (throws → rolls back)
-          writeProvenanceFromMerge(
-            this.fieldProvenanceRepo,
-            primary_entity_id,
-            [primary, ...duplicates]
-          );
+          persistMergedSurvivorship({
+            db: this.db as IDatabaseAccess,
+            fieldProvenanceRepo: this.fieldProvenanceRepo,
+            entityId: primary_entity_id,
+            originalProperties: primary.properties ?? {},
+            mergedProperties: updateResult.data.properties ?? mergedProperties,
+            entities: [primary, ...duplicates],
+          });
 
           const result: EntityMergeResult = {
             merged_entity: updateResult.data,
@@ -246,7 +268,15 @@ export class EntityMergeService extends BaseService {
           }
 
           // Soft delete duplicate entities
-          const deleteResults = await this.deleteDuplicateEntities(duplicates);
+          const deleteResults = await this.deleteDuplicateEntities(
+            duplicates,
+            primary_entity_id
+          );
+          pinReassignedSourceConflicts(
+            this.db as IDatabaseAccess,
+            primary_entity_id,
+            updateResult.data.properties ?? mergedProperties
+          );
           result.deleted_entities = deleteResults.deleted;
           result.warnings.push(...deleteResults.warnings);
 
@@ -267,6 +297,10 @@ export class EntityMergeService extends BaseService {
         operation: 'mergeEntities',
       }
     );
+
+    // Story 52.2 Phase B tap: never mutates `result` (see mergeAggregationRuleTap.ts).
+    if (result.success) tapMergeEntities(this.db, options);
+    return result;
   }
 
   /** Find entities that are candidates for merging */
@@ -391,56 +425,20 @@ export class EntityMergeService extends BaseService {
     ServiceResult<{ restored_entities: Entity[]; deleted_entity_id: string }>
   > {
     return safeExecute(
-      async () => {
-        return await this.transactionManager.withTransaction(async (_tx) => {
-          const mergeHistory =
-            await this.validationService.validateMergeHistoryForUndo(
-              mergeHistoryId
-            );
-          const snapshots =
-            await this.snapshotService.loadUndoSnapshots(mergeHistoryId);
-          // Step 1: restore the source entities (the duplicates that were
-          // soft-deleted by the merge). After this they're current again
-          // with their original IDs and (cascade-restored) relations.
-          const restoredEntities =
-            await this.snapshotService.restoreEntitiesFromSnapshots(
-              mergeHistory.source_entity_ids,
-              snapshots,
-              userId,
-              mergeHistoryId
-            );
-
-          // Step 2: revert the target's properties to its pre-merge
-          // snapshot. The merge mutated the target to incorporate field
-          // selections from the duplicates; undo rolls those mutations
-          // back so the target is exactly as it was pre-merge.
-          //
-          // The target is NOT soft-deleted (the prior implementation did
-          // soft-delete it as a workaround for createEntity-based
-          // restoration producing clones with new IDs). Net effect of
-          // undo is now: pre-merge entity count restored, source IDs
-          // preserved, target identity preserved.
-          await this.snapshotService.revertTargetPropertiesFromSnapshot(
-            mergeHistory.target_entity_id,
-            snapshots,
-            userId
-          );
-
-          await this.mergeHistoryRepo.markAsUndone(
+      async () =>
+        this.transactionManager.withTransaction(() =>
+          executeUndoMerge({
+            db: this.db as IDatabaseAccess,
+            validationService: this.validationService,
+            snapshotService: this.snapshotService,
+            entityService: this.entityService,
+            relationshipService: this.relationshipService,
+            mergeHistoryRepo: this.mergeHistoryRepo,
             mergeHistoryId,
             userId,
-            reason
-          );
-          return {
-            restored_entities: restoredEntities,
-            // deleted_entity_id retains the API field name for backward
-            // compatibility with callers (notification UI etc.) that key
-            // off it. Semantically it's now the "merge target" whose
-            // properties were reverted, NOT a deleted entity.
-            deleted_entity_id: mergeHistory.target_entity_id,
-          };
-        });
-      },
+            reason,
+          })
+        ),
       { service: this.serviceName, operation: 'undoMerge' }
     );
   }
@@ -498,7 +496,7 @@ export class EntityMergeService extends BaseService {
   async mergeWithFieldSelections(
     request: MergeWithFieldSelectionsRequest
   ): Promise<ServiceResult<MergeWithFieldSelectionsResponse>> {
-    return safeExecute(
+    const result = await safeExecute(
       async () => {
         return await this.transactionManager.withTransaction(async (_tx) => {
           const {
@@ -507,18 +505,25 @@ export class EntityMergeService extends BaseService {
             field_selections,
           } = request;
 
-          // Validate representative and fetch duplicates
-          const { representative, duplicates } = await this.fetchMergeEntities(
-            representative_entity_id,
-            duplicate_entity_ids,
-            request.duplicate_group_id
-          );
+          const { primary: representative, duplicates } =
+            await this.validationService.fetchAndValidateEntities(
+              representative_entity_id,
+              duplicate_entity_ids
+            );
 
           const mergeHistoryId = randomUUID();
 
-          // Build update data first so we can record the field selections
-          // in the merge_history record below.
-          const updateData = this.buildFieldUpdateData(field_selections);
+          // History stores explicit picks; the entity also gets filled
+          // duplicate-only scalars the N-way UI cannot select.
+          const fieldUpdateData = buildFieldUpdateData(field_selections);
+          const updateData = overlayFieldSelections(
+            this.operationsService.mergeProperties(
+              representative,
+              duplicates,
+              'properties'
+            ),
+            fieldUpdateData
+          );
 
           // Create merge history record FIRST so the FK target
           // (merge_history.id) exists before snapshot rows reference it.
@@ -529,7 +534,7 @@ export class EntityMergeService extends BaseService {
             primary: representative,
             primary_entity_id: representative_entity_id,
             duplicate_entity_ids,
-            custom_properties: updateData,
+            custom_properties: fieldUpdateData,
             merge_relations: true,
             merge_strategy: 'manual',
           });
@@ -540,7 +545,6 @@ export class EntityMergeService extends BaseService {
             mergeHistoryId
           );
 
-          // Apply field selections to representative
           const updateResult = await this.entityService.updateEntity({
             id: representative_entity_id,
             data: updateData,
@@ -551,77 +555,54 @@ export class EntityMergeService extends BaseService {
             });
           }
 
-          // Merge relations and delete duplicates
+          persistMergedSurvivorship({
+            db: this.db as IDatabaseAccess,
+            fieldProvenanceRepo: this.fieldProvenanceRepo,
+            entityId: representative_entity_id,
+            originalProperties: representative.properties ?? {},
+            mergedProperties: updateResult.data.properties ?? updateData,
+            entities: [representative, ...duplicates],
+          });
+
           const relationResult =
             await this.operationsService.mergeRelationsSelectively(
               representative_entity_id,
               duplicate_entity_ids,
               field_selections.selected_email_ids,
-              field_selections.selected_phone_ids
+              field_selections.selected_phone_ids,
+              field_selections.selected_meeting_ids ?? []
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const deletedEntityCount =
-            await this.softDeleteDuplicates(duplicates);
+          const { deleted } = await this.deleteDuplicateEntities(
+            duplicates,
+            representative_entity_id
+          );
+          pinReassignedSourceConflicts(
+            this.db as IDatabaseAccess,
+            representative_entity_id,
+            updateResult.data.properties ?? updateData
+          );
 
           logger.info('Merge with field selections completed', {
             representative_entity_id,
-            deletedEntityCount,
+            deletedEntityCount: deleted.length,
             mergeHistoryId,
           });
           return {
             success: true,
             merged_entity_id: representative_entity_id,
             merge_history_id: mergeHistoryId,
-            deleted_entity_count: deletedEntityCount,
+            deleted_entity_count: deleted.length,
             deleted_relation_count: deletedRelationCount,
           };
         });
       },
       { service: this.serviceName, operation: 'mergeWithFieldSelections' }
     );
-  }
 
-  private async fetchMergeEntities(
-    repId: string,
-    dupIds: string[],
-    groupId: string
-  ) {
-    const repResult = await this.entityService.getEntity(repId);
-    if (!repResult.data)
-      throw new ValidationError(`Representative entity ${repId} not found`);
-    const duplicates: Entity[] = [];
-    for (const dupId of dupIds) {
-      const dupResult = await this.entityService.getEntity(dupId);
-      if (dupResult.data) duplicates.push(dupResult.data);
-      else
-        logger.warn(`Duplicate ${dupId} not found, skipping`, {
-          duplicate_group_id: groupId,
-        });
-    }
-    return { representative: repResult.data, duplicates };
-  }
+    // Story 52.2 Phase B tap (see mergeAggregationRuleTap.ts).
+    if (result.success) tapMergeWithFieldSelections(this.db, request);
 
-  private buildFieldUpdateData(
-    selections: MergeWithFieldSelectionsRequest['field_selections']
-  ) {
-    const data: Record<string, unknown> = {};
-    if (selections.first_name) data.first_name = selections.first_name;
-    if (selections.last_name) data.last_name = selections.last_name;
-    if (selections.company_id !== undefined)
-      data.company_id = selections.company_id;
-    return data;
-  }
-
-  private async softDeleteDuplicates(duplicates: Entity[]): Promise<number> {
-    let count = 0;
-    for (const dup of duplicates) {
-      const result = await this.entityService.deleteEntity(dup.id);
-      if (result.success) count++;
-      else
-        logger.warn(`Failed to delete duplicate ${dup.id}`, {
-          error: result.error,
-        });
-    }
-    return count;
+    return result;
   }
 }

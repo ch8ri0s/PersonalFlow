@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Loaded contact-detail chrome: header, tabs, delete/edit/note dialogs.
+ * Fetching lives in useContactDetailPageData — this is the view.
+ */
+import React, { type Dispatch, type SetStateAction } from 'react';
+import { Briefcase } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '../../ui';
+import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
+import { ContactModal } from '../ContactModal';
+import { NoteEditorDialog, type NoteData } from '../CompanyDetail';
+import { logger } from '../../utils/logger';
+import type { Contact } from '../../types/contacts';
+import type { Company } from '../../types/entities';
+import type { LastInteraction } from '../../hooks/domain/useLastInteraction';
+import type { CascadeImpact } from '../../hooks/domain/useContactDelete';
+import { ContactDeleteDialog } from './ContactDeleteDialog';
+import {
+  ContactDetailTabs,
+  type ContactDetailTabsProps,
+} from './ContactDetailTabs';
+import { getContactInitials } from './contactDisplayName';
+import { buildContactDetailHeaderActions } from './contactDetailHeaderActions';
+import { buildContactModalInitialData } from './buildContactModalInitialData';
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+export interface ContactDetailLoadedViewModel {
+  contactId: string;
+  contact: Contact;
+  setContact: Dispatch<SetStateAction<Contact | null>>;
+  company: Company | null;
+  employment: ContactDetailTabsProps['employment'];
+  employmentHistory: ContactDetailTabsProps['employmentHistory'];
+  lastInteraction: LastInteraction | null;
+  displayName: string;
+  jobTitle: string | undefined;
+  t: Translate;
+  activeTab: string;
+  setActiveTab: (tab: string) => void;
+  isAddTagDialogOpen: boolean;
+  setIsAddTagDialogOpen: (open: boolean) => void;
+  isEditModalOpen: boolean;
+  setIsEditModalOpen: (open: boolean) => void;
+  onBack: () => void;
+  onEdit: () => void;
+  onAddTag: () => void;
+  onNameSave: (value: string) => Promise<void>;
+  onJobTitleSave: (value: string) => Promise<void>;
+  onRefresh: () => Promise<void>;
+  navigateToPrevious: () => void;
+  navigateToNext: () => void;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  currentPosition?: number;
+  totalItems?: number;
+  notes: ContactDetailTabsProps['notes'];
+  isLoadingNotes: boolean;
+  isNoteDialogOpen: boolean;
+  editingNote: NoteData | null;
+  openNoteDialog: () => void;
+  openEditNoteDialog: (note: NoteData) => void;
+  closeNoteDialog: () => void;
+  handleNoteAdded: ContactDetailTabsProps['onNoteAdded'];
+  handleNoteDeleted: ContactDetailTabsProps['onNoteDeleted'];
+  handleNoteUpdated: (noteId: string, content: string, title?: string) => void;
+  deleteDialogOpen: boolean;
+  handleDeleteDialogOpenChange: (open: boolean) => void;
+  handleDeleteConfirm: () => void;
+  isDeleting: boolean;
+  isLoadingCascadeImpact: boolean;
+  cascadeImpact: CascadeImpact | null;
+  cascadeImpactError: boolean;
+}
+
+const ContactDetailSubtitle = ({
+  jobTitle,
+  companyName,
+}: {
+  jobTitle: string | undefined;
+  companyName: string | undefined;
+}) => {
+  if (!jobTitle) return undefined;
+  return (
+    <>
+      <Briefcase className="h-4 w-4" />
+      {companyName ? `${jobTitle} at ${companyName}` : jobTitle}
+    </>
+  );
+};
+
+export const ContactDetailLoadedView: React.FC<{
+  model: ContactDetailLoadedViewModel;
+}> = ({ model: m }) => (
+  <div className="flex flex-col min-h-full" data-testid="contact-detail-page">
+    <DetailPageHeader
+      backLabel={m.t('contacts.backToContacts')}
+      onBack={m.onBack}
+      actions={buildContactDetailHeaderActions({
+        t: m.t,
+        contactId: m.contactId,
+        contact: m.contact,
+        isAddTagDialogOpen: m.isAddTagDialogOpen,
+        setIsAddTagDialogOpen: m.setIsAddTagDialogOpen,
+        onAddNote: m.openNoteDialog,
+        onAddTag: m.onAddTag,
+        onTagsUpdated: () => {
+          void m.onRefresh();
+        },
+        onRequestDelete: () => m.handleDeleteDialogOpenChange(true),
+        onEdit: m.onEdit,
+      })}
+      onPrevious={m.navigateToPrevious}
+      onNext={m.navigateToNext}
+      hasPrevious={m.hasPrevious}
+      hasNext={m.hasNext}
+      currentPosition={m.currentPosition}
+      totalItems={m.totalItems}
+      data-testid="contact-detail-header"
+    >
+      <EntityCard
+        avatar={
+          <Avatar className="h-16 w-16" data-testid="contact-avatar">
+            <AvatarImage
+              src={m.contact.avatarUrl || undefined}
+              alt={m.displayName}
+            />
+            <AvatarFallback
+              className="text-lg bg-muted"
+              data-testid="contact-avatar-fallback"
+            >
+              {getContactInitials(m.contact)}
+            </AvatarFallback>
+          </Avatar>
+        }
+        name={m.displayName}
+        onNameSave={m.onNameSave}
+        status="active"
+        subtitle={
+          m.jobTitle ? (
+            <ContactDetailSubtitle
+              jobTitle={m.jobTitle}
+              companyName={m.company?.name}
+            />
+          ) : undefined
+        }
+        subtitleText={m.jobTitle || ''}
+        onSubtitleSave={m.onJobTitleSave}
+        tags={m.contact.tags || []}
+        lastInteraction={m.lastInteraction}
+        data-testid="contact-entity-card"
+      />
+    </DetailPageHeader>
+
+    <div className="p-6" data-testid="contact-detail-content">
+      <ContactDetailTabs
+        activeTab={m.activeTab}
+        onTabChange={m.setActiveTab}
+        contactId={m.contactId}
+        contact={m.contact}
+        setContact={m.setContact}
+        displayName={m.displayName}
+        company={m.company}
+        employment={m.employment}
+        employmentHistory={m.employmentHistory}
+        onEdit={m.onEdit}
+        onRefresh={m.onRefresh}
+        notes={m.notes}
+        isLoadingNotes={m.isLoadingNotes}
+        isNoteDialogOpen={m.isNoteDialogOpen}
+        onOpenNoteDialog={m.openNoteDialog}
+        onCloseNoteDialog={m.closeNoteDialog}
+        onNoteAdded={m.handleNoteAdded}
+        onNoteDeleted={m.handleNoteDeleted}
+        onEditNote={m.openEditNoteDialog}
+        t={m.t}
+      />
+    </div>
+
+    <ContactDeleteDialog
+      open={m.deleteDialogOpen}
+      onOpenChange={m.handleDeleteDialogOpenChange}
+      contactName={m.displayName}
+      isDeleting={m.isDeleting}
+      isLoadingCascadeImpact={m.isLoadingCascadeImpact}
+      cascadeImpactError={m.cascadeImpactError}
+      cascadeImpact={m.cascadeImpact}
+      onConfirm={m.handleDeleteConfirm}
+      t={m.t}
+    />
+
+    {m.isEditModalOpen && (
+      <ContactModal
+        mode="update"
+        open={m.isEditModalOpen}
+        displayMode="simple"
+        contactId={m.contact.id}
+        onOpenChange={(open) => {
+          if (!open) m.setIsEditModalOpen(false);
+        }}
+        onSubmit={async () => {
+          logger.info('Contact updated successfully');
+          m.setIsEditModalOpen(false);
+          await m.onRefresh();
+        }}
+        initialData={buildContactModalInitialData(m.contact, m.company?.name)}
+      />
+    )}
+
+    <NoteEditorDialog
+      open={m.isNoteDialogOpen}
+      onOpenChange={m.closeNoteDialog}
+      entityId={m.contactId}
+      entityType="Contact"
+      entityName={m.displayName}
+      editNote={m.editingNote}
+      onNoteAdded={m.handleNoteAdded}
+      onNoteUpdated={m.handleNoteUpdated}
+    />
+  </div>
+);

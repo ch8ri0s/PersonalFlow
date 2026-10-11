@@ -6,7 +6,7 @@
  * Shows plain-language descriptions of data access per integration,
  * with collapsible "Learn more" section for detailed privacy info.
  */
-import React, { FC, useState } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   XCircle,
@@ -91,6 +91,7 @@ const SyncDirectionBadge: FC<{ directionKey: string; testId: string }> = ({
 
 export interface IntegrationDataAccessProps {
   integrationType: string;
+  onReadyChange?: (integrationType: string, ready: boolean) => void;
   'data-testid'?: string;
 }
 
@@ -193,12 +194,18 @@ const IntegrationDataAccessSingle: FC<{
 
 const IntegrationDataAccess: FC<IntegrationDataAccessProps> = ({
   integrationType,
+  onReadyChange,
   'data-testid': dataTestId,
 }) => {
   const { tSettings } = useTranslation();
   const testId = dataTestId || `integration-data-access-${integrationType}`;
   const { manifest, isLoading, error } =
     useIntegrationManifest(integrationType);
+  const isReady = manifest !== null && !isLoading && error === null;
+
+  useEffect(() => {
+    onReadyChange?.(integrationType, isReady);
+  }, [integrationType, isReady, onReadyChange]);
 
   if (isLoading) {
     return (

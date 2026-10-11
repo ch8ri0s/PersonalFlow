@@ -5,21 +5,14 @@ import { Card, CardContent, CardHeader, Badge, Button } from '../../ui';
 import { Briefcase, Calendar, ExternalLink, Pencil } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { EmploymentEditModal } from './EmploymentEditModal';
+import { EmploymentAsOfLookup } from './EmploymentAsOfLookup';
 import { findOverlappingEmployment } from './utils/overlapDetection';
+import type { EmploymentData } from './employmentTypes';
 
-/**
- * Employment data structure from contact:getDetail endpoint
- * Story 1.8: Added relationId for edit capability
- */
-export interface EmploymentData {
-  relationId: string;
-  companyId: string;
-  companyName: string;
-  position?: string;
-  startDate?: string;
-  endDate?: string;
-  isCurrent: boolean;
-}
+// EmploymentData now lives in ./employmentTypes (to break an import cycle);
+// re-exported here for backward compatibility (the Employment barrel and other
+// consumers import it from this module).
+export type { EmploymentData };
 
 interface EmploymentHistoryCardProps {
   /** Contact ID for context */
@@ -257,6 +250,9 @@ export const EmploymentHistoryCard: React.FC<EmploymentHistoryCardProps> = ({
             />
           ))}
         </div>
+
+        {/* Story 56.2 (AC5) — point-in-time "as of <date>" employment read */}
+        <EmploymentAsOfLookup contactId={contactId} t={t} />
       </CardContent>
       {editingEmployment && (
         <EmploymentEditModal

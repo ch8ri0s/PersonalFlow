@@ -11,10 +11,60 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 
 import { registerFindDuplicates } from '../../../../../../src/mcp/plugins/maintenance/tools/findDuplicates';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
+import type { DuplicateSuggestion } from '../../../../../../src/types/duplicate';
+
+// The tool used to call `scanForDuplicates` / `findDuplicatesForEntity`,
+// which do not exist, and this test mocked exactly those — so every real call
+// failed while CI stayed green. The real-SQLite proof is
+// tests/integration/mcp/mcp-read-tools.test.ts; this file pins the contract
+// with DuplicateDetectionService.runFullScan.
+
+function suggestion(
+  contact1_id: string,
+  contact2_id: string,
+  confidence: number
+): DuplicateSuggestion {
+  return {
+    id: `${contact1_id}:${contact2_id}`,
+    contact1_id,
+    contact2_id,
+    confidence,
+    match_reasons: [
+      { type: 'email_exact', field: 'email', similarity: 1 },
+      { type: 'name_fuzzy', similarity: 0.9 },
+    ],
+    status: 'pending',
+    created_at: '2026-10-05',
+    updated_at: '2026-10-05',
+  };
+}
+
+function scanResult(suggestions: DuplicateSuggestion[]) {
+  return {
+    success: true,
+    data: {
+      scan_id: 's',
+      started_at: '',
+      completed_at: '',
+      total_entities: 4,
+      duplicates_found: suggestions.length,
+      suggestions,
+      elapsed_ms: 1,
+    },
+  };
+}
+
+const PEOPLE: Record<string, { first_name: string; last_name: string }> = {
+  'c-1': { first_name: 'Ada', last_name: 'Lovelace' },
+  'c-2': { first_name: 'Ada', last_name: 'Lovelace' },
+  'c-3': { first_name: 'Grace', last_name: 'Hopper' },
+  'c-4': { first_name: 'Grace', last_name: 'B. Hopper' },
+};
 
 describe('find-duplicates tool', () => {
   let mock_server: any;
-  let mock_services: Partial<ServiceContainer>;
+  let runFullScan: ReturnType<typeof vi.fn>;
+  let getEntity: ReturnType<typeof vi.fn>;
   let tool_handler: any;
 
   beforeEach(() => {
@@ -25,70 +75,133 @@ describe('find-duplicates tool', () => {
         tool_handler = handler;
       }),
     };
+    runFullScan = vi.fn();
+    getEntity = vi.fn(async (id: string) =>
+      // eslint-disable-next-line security/detect-object-injection
+      PEOPLE[id]
+        ? // eslint-disable-next-line security/detect-object-injection
+          {
+            success: true,
+            data: { id, type: 'Contact', properties: PEOPLE[id] },
+          }
+        : { success: true, data: null }
+    );
 
-    mock_services = {
-      duplicateDetectionService: {
-        findDuplicatesForEntity: vi.fn(),
-        scanForDuplicates: vi.fn(),
-      } as any,
-    };
-
-    registerFindDuplicates(mock_server, mock_services as ServiceContainer);
+    registerFindDuplicates(mock_server, {
+      duplicateDetectionService: { runFullScan },
+      entityService: { getEntity },
+    } as unknown as ServiceContainer);
   });
+
+  const parse = (result: any) => JSON.parse(result.content[0].text);
 
   it('registers tool with name "find-duplicates"', () => {
     expect(mock_server.registerTool).toHaveBeenCalledWith(
       'find-duplicates',
-      expect.objectContaining({
-        title: 'Find Duplicates',
-      }),
+      expect.objectContaining({ title: 'Find Duplicates' }),
       expect.any(Function)
     );
   });
 
-  it('runs global scan when no contact_id provided', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
-      success: true,
-      data: [
-        {
-          entities: [
-            { id: 'c-1', properties: { first_name: 'Alice', last_name: 'A' }, score: 0.9 },
-            { id: 'c-2', properties: { first_name: 'Alicia', last_name: 'A' }, score: 0.9 },
-          ],
-        },
-      ],
+  it('scans without persisting and defers the threshold to the app default', async () => {
+    runFullScan.mockResolvedValue(scanResult([]));
+
+    await tool_handler({});
+
+    expect(runFullScan).toHaveBeenCalledWith({
+      similarity_threshold: undefined,
+      persist: false,
     });
-
-    const result = await tool_handler({});
-
-    expect(
-      (mock_services.duplicateDetectionService as any).scanForDuplicates
-    ).toHaveBeenCalledWith({ threshold: 0.7 });
-    const data = JSON.parse(result.content[0].text);
-    expect(data.total_groups).toBe(1);
-    expect(data.groups[0].contacts).toHaveLength(2);
   });
 
-  it('runs per-contact scan when contact_id provided', async () => {
-    (mock_services.duplicateDetectionService as any).findDuplicatesForEntity.mockResolvedValue({
-      success: true,
-      data: [],
+  it('passes an explicit threshold through', async () => {
+    runFullScan.mockResolvedValue(scanResult([]));
+
+    await tool_handler({ threshold: 0.8 });
+
+    expect(runFullScan).toHaveBeenCalledWith({
+      similarity_threshold: 0.8,
+      persist: false,
     });
+  });
 
-    const result = await tool_handler({ contact_id: 'c-1', threshold: 0.8 });
+  it('returns pairs with resolved contacts, highest confidence first', async () => {
+    runFullScan.mockResolvedValue(
+      scanResult([
+        suggestion('c-3', 'c-4', 0.7),
+        suggestion('c-1', 'c-2', 0.95),
+      ])
+    );
 
-    expect(
-      (mock_services.duplicateDetectionService as any).findDuplicatesForEntity
-    ).toHaveBeenCalledWith('c-1', { threshold: 0.8 });
-    const data = JSON.parse(result.content[0].text);
-    expect(data.total_groups).toBe(0);
+    const data = parse(await tool_handler({}));
+
+    expect(data.total_pairs).toBe(2);
+    expect(data.truncated).toBe(false);
+    expect(data.pairs.map((p: any) => p.confidence)).toEqual([0.95, 0.7]);
+    expect(data.pairs[0].contacts).toEqual([
+      expect.objectContaining({ id: 'c-1', first_name: 'Ada' }),
+      expect.objectContaining({ id: 'c-2', last_name: 'Lovelace' }),
+    ]);
+    // Field name when the reason has one, else the reason type.
+    expect(data.pairs[0].match_reasons).toEqual(['email', 'name_fuzzy']);
+    // Each contact is looked up once.
+    expect(getEntity).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps only pairs involving contact_id when given', async () => {
+    runFullScan.mockResolvedValue(
+      scanResult([suggestion('c-1', 'c-2', 0.9), suggestion('c-3', 'c-4', 0.9)])
+    );
+
+    const asFirst = parse(await tool_handler({ contact_id: 'c-1' }));
+    const asSecond = parse(await tool_handler({ contact_id: 'c-4' }));
+
+    expect(asFirst.total_pairs).toBe(1);
+    expect(asFirst.pairs[0].contacts[0].id).toBe('c-1');
+    expect(asSecond.total_pairs).toBe(1);
+    expect(asSecond.pairs[0].contacts[1].id).toBe('c-4');
+  });
+
+  it('errors on an unknown contact_id before scanning', async () => {
+    const result = await tool_handler({ contact_id: 'missing' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('Contact not found: missing');
+    expect(runFullScan).not.toHaveBeenCalled();
+  });
+
+  it('errors when the contact lookup fails', async () => {
+    getEntity.mockResolvedValueOnce({ success: false, error: 'db gone' });
+
+    const result = await tool_handler({ contact_id: 'c-1' });
+
+    expect(result.isError).toBe(true);
+    expect(runFullScan).not.toHaveBeenCalled();
+  });
+
+  it('caps the pairs at 50 and reports the full total', async () => {
+    const many = Array.from({ length: 51 }, (_, i) =>
+      suggestion('c-1', 'c-2', 1 - i / 100)
+    );
+    runFullScan.mockResolvedValue(scanResult(many));
+
+    const data = parse(await tool_handler({}));
+
+    expect(data.pairs).toHaveLength(50);
+    expect(data.total_pairs).toBe(51);
+    expect(data.truncated).toBe(true);
+  });
+
+  it('falls back to the bare id when a paired contact no longer resolves', async () => {
+    runFullScan.mockResolvedValue(scanResult([suggestion('c-1', 'gone', 0.9)]));
+
+    const data = parse(await tool_handler({}));
+
+    expect(data.pairs[0].contacts[1]).toEqual({ id: 'gone' });
   });
 
   it('returns error on scan failure', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
-      success: false,
-      error: 'Index corrupted',
-    });
+    runFullScan.mockResolvedValue({ success: false, error: 'Index corrupted' });
 
     const result = await tool_handler({});
 
@@ -97,26 +210,11 @@ describe('find-duplicates tool', () => {
   });
 
   it('returns error on exception', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockRejectedValue(
-      new Error('OOM')
-    );
+    runFullScan.mockRejectedValue(new Error('OOM'));
 
     const result = await tool_handler({});
 
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain('OOM');
-  });
-
-  it('uses default threshold 0.7', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
-      success: true,
-      data: [],
-    });
-
-    await tool_handler({});
-
-    expect(
-      (mock_services.duplicateDetectionService as any).scanForDuplicates
-    ).toHaveBeenCalledWith({ threshold: 0.7 });
   });
 });

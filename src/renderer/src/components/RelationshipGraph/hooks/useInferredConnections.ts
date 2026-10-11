@@ -99,7 +99,9 @@ export function mergeInferredConnections(
   const nodeIds = new Set(base.nodes.map((n) => n.id));
   const existingPairs = new Set(
     base.edges.map((e) =>
-      e.source < e.target ? `${e.source}|${e.target}` : `${e.target}|${e.source}`
+      e.source < e.target
+        ? `${e.source}|${e.target}`
+        : `${e.target}|${e.source}`
     )
   );
 

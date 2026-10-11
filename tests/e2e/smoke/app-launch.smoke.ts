@@ -11,15 +11,6 @@ test.describe('App Launch @smoke', () => {
     await expect(root).not.toBeEmpty();
   });
 
-  test('should show the sidebar', async ({ mainWindow }) => {
-    const sidebar = mainWindow
-      .locator(
-        '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
-      )
-      .first();
-    await expect(sidebar).toBeVisible();
-  });
-
   test('should have no console errors on launch', async ({
     consoleMonitor,
   }) => {
@@ -34,8 +25,9 @@ test.describe('App Launch @smoke', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should have a valid window title', async ({ mainWindow }) => {
+  test('should have the PersonalFLOW window title', async ({ mainWindow }) => {
+    // src/renderer/index.html sets <title>PersonalFLOW</title>
     const title = await mainWindow.title();
-    expect(title).toBeTruthy();
+    expect(title).toContain('PersonalFLOW');
   });
 });

@@ -46,29 +46,17 @@
     console.warn('Density initialization failed:', densityError);
   }
 
-  // Font loading optimization - CSP compliant via JavaScript
-  function loadFonts() {
-    // Load Google Fonts - Rethink Sans (primary) + Hedvig Letters Serif (accent) + Inter (fallback)
-    var fontsLink = document.createElement('link');
-    fontsLink.rel = 'stylesheet';
-    fontsLink.href = 'https://fonts.googleapis.com/css2?family=Hedvig+Letters+Serif&family=Inter:wght@400;500;600;700&family=Rethink+Sans:wght@400;500;600;700&display=swap';
-    fontsLink.crossOrigin = 'anonymous';
-    document.head.appendChild(fontsLink);
-
-    // Load Font Awesome
-    var faLink = document.createElement('link');
-    faLink.rel = 'stylesheet';
-    faLink.href = 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css';
-    faLink.crossOrigin = 'anonymous';
-    document.head.appendChild(faLink);
-  }
-
-  // Load fonts when DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', loadFonts);
-  } else {
-    loadFonts();
-  }
+  // NOTE: no remote font loading here. The CSP is deliberately local-first —
+  // style-src is 'self' 'unsafe-inline' with no remote hosts (see
+  // src/electron/windowManager.ts and tests/unit/electron/csp-config.test.ts),
+  // so CDN <link> injections (Google Fonts / Font Awesome) could never load;
+  // they only produced CSP-violation console errors on every boot.
+  //
+  // The fonts themselves ship with the app: Rethink Sans and Hedvig Letters
+  // Serif are declared in src/renderer/src/styles/fonts.css from woff2 files in
+  // src/renderer/src/assets/fonts, bundled by Vite. Font Awesome was dropped
+  // rather than vendored — the app renders icons with lucide-react and used no
+  // fa-* class anywhere. Story 6-11.
 
   // Listen for system theme changes
   if (window.matchMedia) {

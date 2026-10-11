@@ -47,7 +47,7 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
   onUndoRejection,
   onResetBlacklist,
 }) => {
-  const { gmailStatus, handleConnectGmail } = useGmailStatus();
+  const { gmailStatus, handleConnectGmail, consentDialog } = useGmailStatus();
   const {
     refreshScan,
     getLastScanTimestamp,
@@ -167,6 +167,9 @@ const GmailSuggestionsPanel: React.FC<GmailSuggestionsPanelProps> = ({
         disconnecting={disconnecting}
         onConfirm={handleDisconnect}
       />
+
+      {/* Consent disclosure before Gmail OAuth (Story 62.2 AC13) */}
+      {consentDialog}
     </Card>
   );
 };

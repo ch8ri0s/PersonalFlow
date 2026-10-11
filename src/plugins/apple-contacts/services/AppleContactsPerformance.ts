@@ -6,7 +6,7 @@
  * Provides query plan analysis, database stats, benchmarking, and recommendations.
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   QueryExecutor,
   QuerySingleExecutor,

@@ -15,11 +15,12 @@ import {
 
 describe('IntegrationManifest', () => {
   describe('Registry completeness', () => {
-    it('should have manifests for all 4 integration types', () => {
-      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(4);
+    it('should have manifests for all 5 integration types', () => {
+      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(5);
       expect(INTEGRATION_MANIFESTS).toHaveProperty('gmail');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('mac_contacts');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('linkedin');
+      expect(INTEGRATION_MANIFESTS).toHaveProperty('outlook');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('mcp');
     });
   });
@@ -172,9 +173,9 @@ describe('IntegrationManifest', () => {
   });
 
   describe('getAllIntegrationManifests()', () => {
-    it('should return array of all 4 manifests', () => {
+    it('should return array of all 5 manifests', () => {
       const result = getAllIntegrationManifests();
-      expect(result).toHaveLength(4);
+      expect(result).toHaveLength(5);
     });
 
     it('should include all integration types', () => {
@@ -183,6 +184,38 @@ describe('IntegrationManifest', () => {
       expect(types).toContain('gmail');
       expect(types).toContain('mac_contacts');
       expect(types).toContain('linkedin');
+      expect(types).toContain('outlook');
+    });
+  });
+
+  describe('Outlook manifest (Story 54.1)', () => {
+    const outlook = INTEGRATION_MANIFESTS.outlook;
+
+    it('is read-only', () => {
+      expect(outlook.integration_type).toBe('outlook');
+      expect(outlook.sync_direction).toBe('read_only');
+      expect(outlook.sync_direction_key).toBe(
+        'manifest.syncDirection.readOnly'
+      );
+    });
+
+    it('lists contact fields plus the account email as accessed', () => {
+      expect(outlook.accessed_data.map((f) => f.label_key)).toEqual([
+        'manifest.outlook.accessed.contactNames',
+        'manifest.outlook.accessed.emailAddresses',
+        'manifest.outlook.accessed.phoneNumbers',
+        'manifest.outlook.accessed.companyInfo',
+        'manifest.outlook.accessed.accountEmail',
+      ]);
+    });
+
+    it('lists mail, calendar, files and contact writes as NOT accessed', () => {
+      expect(outlook.not_accessed_data.map((f) => f.label_key)).toEqual([
+        'manifest.outlook.notAccessed.emailMessages',
+        'manifest.outlook.notAccessed.calendar',
+        'manifest.outlook.notAccessed.files',
+        'manifest.outlook.notAccessed.contactWrites',
+      ]);
     });
   });
 });

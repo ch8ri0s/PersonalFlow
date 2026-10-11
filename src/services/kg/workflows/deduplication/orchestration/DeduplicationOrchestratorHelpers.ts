@@ -2,13 +2,13 @@
 /** Helper functions extracted from DeduplicationOrchestrator to reduce file size */
 
 import type { Entity, EntityType } from '../../../../../types/kg';
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { EntityCluster } from './ClusteringService';
 import type { NormalizedEntityWithDedupeKeys } from '../interfaces';
 import type {
-  DeduplicationConfig,
   DeduplicationPipelineResult,
   PipelineStageEvent,
+  ResolvedDeduplicationConfig,
 } from './DeduplicationOrchestrator.types';
 
 export interface HashMatchResult {
@@ -84,6 +84,8 @@ export function buildPipelineResult(opts: {
     blocksCreated: number;
     reductionRate: number;
     blockingTime: number;
+    truncated: boolean;
+    droppedPairs: number;
   };
   compResult: { comparisons: any[]; comparisonTime: number };
   matchResult: {
@@ -95,7 +97,7 @@ export function buildPipelineResult(opts: {
   preprocessingTime: number;
   hashMatchingTime: number;
   normalizedCount: number;
-  mergedConfig: Required<DeduplicationConfig>;
+  mergedConfig: ResolvedDeduplicationConfig;
   eventLog: PipelineStageEvent[];
   startTime: number;
 }): DeduplicationPipelineResult {
@@ -131,6 +133,8 @@ export function buildPipelineResult(opts: {
     totalComparisons: blockingResult.candidatePairs.length,
     duplicatesFound: totalDuplicatesFound,
     executionTime: totalTime,
+    truncated: blockingResult.truncated,
+    droppedPairs: blockingResult.droppedPairs,
     stageMetrics: {
       preprocessing: {
         entitiesNormalized: normalizedCount,
@@ -148,6 +152,8 @@ export function buildPipelineResult(opts: {
         candidatePairs: blockingResult.candidatePairs.length,
         reductionRate: blockingResult.reductionRate,
         timeMs: blockingResult.blockingTime,
+        truncated: blockingResult.truncated,
+        droppedPairs: blockingResult.droppedPairs,
       },
       comparison: {
         pairsCompared: compResult.comparisons.length,
@@ -225,4 +231,26 @@ export function validateFieldWeights(
     }
   }
   return errors;
+}
+
+/** ServiceResult returned when an AbortSignal cancels the pipeline (PERF-02). */
+export function cancelledPipelineResult<T = never>(): ServiceResult<T> {
+  return {
+    success: false,
+    error: 'Deduplication cancelled',
+    code: 'CANCELLED',
+  };
+}
+
+/**
+ * Returns a cancelled result when `signal` is aborted; otherwise null.
+ * Call between pipeline stages so long scans can stop without finishing.
+ */
+export function abortIfRequested(
+  signal: AbortSignal | undefined
+): ServiceResult<never> | null {
+  if (signal?.aborted) {
+    return cancelledPipelineResult();
+  }
+  return null;
 }

@@ -9,7 +9,7 @@
  * dependencies, no I/O. Safe to import from tests.
  */
 
-import type { FieldUpdate } from './ChatEnrichmentService';
+import type { FieldUpdate } from './ChatEnrichmentTypes';
 
 /**
  * Drift result surfaced when a field's current value changed between

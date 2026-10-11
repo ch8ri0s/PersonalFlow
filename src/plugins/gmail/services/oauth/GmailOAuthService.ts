@@ -1,36 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-/* eslint-disable max-lines -- The OAuth lifecycle (start, callback, refresh
-   coordination, expiry math, keychain I/O for tokens, consent records,
-   revocation) is one cohesive concern and exceeds the 500-LOC ceiling.
-   The split is now complete: Phase A/C/D lifted pure helpers (PKCE,
-   token-refresh HTTP, config builder) into `gmailOAuthHelpers`; Phase E
-   composed in `GmailOAuthStateStore` for in-flight state. What remains
-   here is the keychain-bound token store + refresh coordinator +
-   integration-entity + consent lifecycle — all of which share the same
-   `this` deps and live together by design. */
 /**
  * Gmail OAuth Service — stateful sub-service extracted from GmailService.
  *
  * Phase B of the GmailService god-class split. Owns every OAuth concern that
- * touches instance state — the keychain handle, the redirect handler, and the
- * single-flight `refreshPromise` map that deduplicates concurrent token
- * refreshes. {@link GmailService} now keeps a single instance of this class
- * and delegates its OAuth surface verbatim, so the public API is byte
- * identical with the pre-split version.
+ * touches instance state — the redirect handler and the single-flight
+ * `refreshPromise` map that deduplicates concurrent token refreshes.
+ * {@link GmailService} now keeps a single instance of this class and delegates
+ * its OAuth surface verbatim, so the public API is byte identical with the
+ * pre-split version.
  *
- * Pure helpers (PKCE, auth-URL build, token-exchange POST, userinfo fetch)
- * still live in `./gmailOAuthHelpers`. Shared OAuth types still live in
- * `./gmailOAuthTypes` and are re-exported from `GmailService.ts` for any
- * caller that imported them from the original location.
+ * Self-contained internals live in siblings the class delegates to:
+ *   - Pure helpers (PKCE, auth-URL build, token-exchange POST, userinfo
+ *     fetch, token-refresh HTTP, config builder) in `./gmailOAuthHelpers`.
+ *   - Keychain-bound token serialization in `./GmailOAuthTokenStore`.
+ *   - Integration/consent entity provisioning + Google revocation in
+ *     `./gmailOAuthEntities`.
+ *   - In-flight OAuth state in `./GmailOAuthStateStore`.
+ * Shared OAuth types still live in `./gmailOAuthTypes` and are re-exported
+ * from `GmailService.ts` for any caller that imported them from the original
+ * location.
  */
 
 import { shell } from 'electron';
 import { logger } from '../../../../utils/logger.js';
-import type { ServiceResult } from '../../../../types/services';
-import type {
-  EntityService,
-  Entity,
-} from '../../../../services/kg/EntityService.types';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+import type { EntityService } from '../../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
@@ -42,18 +36,46 @@ import {
   generateCodeVerifier,
   generateSecureToken,
   getGmailUserInfo,
+  isAccessTokenExpiring,
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
-import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
+import type { OAuthTokens } from './gmailOAuthTypes';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
+import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
+import {
+  createConsentEntity,
+  createIntegrationEntity,
+  revokeConsent,
+  revokeGoogleToken,
+} from './gmailOAuthEntities';
 
 export class GmailOAuthService {
-  private entityService: EntityService;
-  private secureStorage: SecureStorage;
-  private redirectHandler: OAuthRedirectHandler;
+  private readonly entityService: EntityService;
+  private readonly secureStorage: SecureStorage;
+  private readonly redirectHandler: OAuthRedirectHandler;
   private readonly oauthStateStore: GmailOAuthStateStore;
-  private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
-    new Map();
+  private readonly tokenStore: GmailOAuthTokenStore;
+  private readonly refreshPromise: Map<
+    string,
+    Promise<ServiceResult<OAuthTokens>>
+  > = new Map();
+
+  /**
+   * Listeners notified after the RFC 8252 loopback callback completes a token
+   * exchange and flips the Integration entity to `status:'connected'`. The
+   * loopback flow finishes entirely in the main process (the renderer never
+   * sees the OAuth `code`), so without this signal the renderer has no way to
+   * know authorization succeeded and its cached status stays stale. The Gmail
+   * plugin's IPC layer subscribes and forwards to the renderer as a
+   * `gmail:oauth:completed` event.
+   */
+  private readonly oauthCompletedListeners = new Set<
+    (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
+  >();
 
   constructor(
     entityService: EntityService,
@@ -72,6 +94,40 @@ export class GmailOAuthService {
       secureStorage,
       settingsService
     );
+    this.tokenStore = new GmailOAuthTokenStore(secureStorage);
+  }
+
+  /**
+   * Subscribe to successful OAuth completions driven by the loopback callback.
+   * Returns an unsubscribe function. Fires only after the token exchange
+   * succeeds and the Integration entity is marked `connected`.
+   */
+  onOAuthCompleted(
+    listener: (data: {
+      integration_id: string;
+      email: string;
+      oauth_state: string;
+    }) => void
+  ): () => void {
+    this.oauthCompletedListeners.add(listener);
+    return () => {
+      this.oauthCompletedListeners.delete(listener);
+    };
+  }
+
+  /** Notify subscribers that a loopback OAuth flow finished successfully. */
+  private emitOAuthCompleted(data: {
+    integration_id: string;
+    email: string;
+    oauth_state: string;
+  }): void {
+    for (const listener of this.oauthCompletedListeners) {
+      try {
+        listener(data);
+      } catch (error) {
+        logger.warn('Gmail onOAuthCompleted listener threw:', error as Error);
+      }
+    }
   }
 
   /**
@@ -114,38 +170,7 @@ export class GmailOAuthService {
       }
 
       // Reuse existing Integration entity or create a new one
-      let integration: Entity;
-      const existing = await this.entityService.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
-      if (
-        existing.success &&
-        existing.data?.entities &&
-        existing.data.entities.length > 0
-      ) {
-        integration = existing.data.entities[0];
-        await this.entityService.updateEntity(integration.id, {
-          client_id: config.client_id,
-          // client_secret stored in keychain, NOT in entity properties
-          redirect_uri: config.redirect_uri,
-          scopes: config.scopes,
-          status: 'pending',
-        });
-        // Update client_secret in keychain
-        if (config.client_secret) {
-          await this.secureStorage.setPassword(
-            'personalflow-gmail-client-secret',
-            integration.id,
-            config.client_secret
-          );
-        }
-        logger.info('Reusing existing Integration entity', {
-          integration_id: integration.id.substring(0, 8) + '...',
-        });
-      } else {
-        integration = await this.createIntegrationEntity(config);
-      }
+      const integration = await this.resolveIntegrationEntity(config);
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = generateSecureToken();
@@ -177,7 +202,20 @@ export class GmailOAuthService {
           });
           return;
         }
-        await this.handleCallback(callbackData.code, callbackData.state);
+        const result = await this.handleCallback(
+          callbackData.code,
+          callbackData.state
+        );
+        // The renderer never sees the loopback `code`, so this emit is the
+        // only signal that authorization succeeded — the IPC layer forwards it
+        // so the UI can refresh its (now stale) "not connected" status.
+        if (result.success && result.data) {
+          this.emitOAuthCompleted({
+            integration_id: result.data.integration_id,
+            email: result.data.email,
+            oauth_state: state,
+          });
+        }
       });
 
       // Update config with RFC 8252 compliant redirect URI
@@ -304,7 +342,7 @@ export class GmailOAuthService {
 
       // Store tokens securely in system keychain
       logger.debug('Storing tokens in keychain...');
-      await this.storeTokens(stateData.integration_id, tokens);
+      await this.tokenStore.store(stateData.integration_id, tokens);
       logger.debug('Tokens stored successfully');
 
       // Get user info
@@ -325,7 +363,7 @@ export class GmailOAuthService {
 
       // Create consent record
       logger.debug('Creating consent entity...');
-      await this.createConsentEntity(config.scopes);
+      await createConsentEntity(this.entityService, config.scopes);
       logger.debug('Consent entity created');
 
       // Clean up temporary state
@@ -371,8 +409,12 @@ export class GmailOAuthService {
       }
 
       // Get current tokens from keychain
-      const currentTokens = await this.getTokensFromKeychain(integration_id);
+      const currentTokens = await this.tokenStore.get(integration_id);
       if (!currentTokens) {
+        // Keychain blob is gone but the entity may still be flagged
+        // 'connected' — reconcile so the UI prompts a reconnect instead of
+        // offering a Refresh that can never succeed.
+        await this.reconcileMissingCredentials(integration_id);
         throw new Error('No tokens found in keychain');
       }
 
@@ -401,7 +443,7 @@ export class GmailOAuthService {
       );
 
       // Update tokens in keychain
-      await this.storeTokens(integration_id, newTokens);
+      await this.tokenStore.store(integration_id, newTokens);
 
       return {
         success: true,
@@ -424,7 +466,7 @@ export class GmailOAuthService {
   async isAuthenticated(integration_id: string): Promise<boolean> {
     try {
       // Get tokens from keychain
-      const tokens = await this.getTokensFromKeychain(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
       if (!tokens) {
         return false;
       }
@@ -435,11 +477,8 @@ export class GmailOAuthService {
       }
 
       if (tokens.expires_at) {
-        const expiresAt = new Date(tokens.expires_at);
-        const now = new Date();
-
-        // Token is expired if it expires within the next 5 minutes
-        return expiresAt.getTime() > now.getTime() + 5 * 60 * 1000;
+        // Treat a token inside the shared expiry buffer as already expired.
+        return !isAccessTokenExpiring(tokens.expires_at);
       }
 
       // If no expiration date, assume valid
@@ -451,20 +490,61 @@ export class GmailOAuthService {
   }
 
   /**
+   * True when a usable OAuth credential exists in the keychain for this
+   * integration — the blob is present and still carries an access or refresh
+   * token. Unlike {@link isAuthenticated}, a near-expiry access token still
+   * counts as connected because the refresh token can mint a new one. Used to
+   * verify a stale `status:'connected'` entity flag against real keychain
+   * state, so the UI does not advertise "connected" after the token vanishes.
+   */
+  async hasStoredCredentials(integration_id: string): Promise<boolean> {
+    try {
+      const tokens = await this.tokenStore.get(integration_id);
+      return !!tokens && (!!tokens.access_token || !!tokens.refresh_token);
+    } catch (error) {
+      logger.error('Gmail credential presence check error:', error as Error);
+      return false;
+    }
+  }
+
+  /**
+   * Reconcile a stale `status:'connected'` Integration entity when its
+   * keychain token has vanished (OS keychain reset, external revoke, etc.).
+   * Without this, {@link GmailService.isConnected} and the integrations UI
+   * keep advertising "connected" while every token fetch / refresh fails.
+   * Flipping the entity to 'disconnected' makes the UI prompt a reconnect.
+   */
+  private async reconcileMissingCredentials(
+    integration_id: string
+  ): Promise<void> {
+    try {
+      await this.entityService.updateEntity(integration_id, {
+        status: 'disconnected',
+        disconnected_at: new Date(),
+      });
+      logger.warn(
+        'Gmail credentials missing — integration marked disconnected',
+        { integration_id: integration_id.substring(0, 8) + '...' }
+      );
+    } catch (error) {
+      logger.error(
+        'Failed to reconcile missing Gmail credentials',
+        error as Error
+      );
+    }
+  }
+
+  /**
    * Disconnect Gmail integration
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
       // Revoke token at Google (best-effort, don't block disconnect)
-      await this.revokeGoogleToken(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
+      await revokeGoogleToken(tokens);
 
       // Delete tokens from keychain
-      const service = 'personalflow-gmail-oauth';
-      const account = integration_id;
-      await this.secureStorage.deletePassword(service, account);
-      logger.info('OAuth tokens deleted from keychain', {
-        integration_id: integration_id.substring(0, 8) + '...',
-      });
+      await this.tokenStore.delete(integration_id);
 
       // Update integration status
       await this.entityService.updateEntity(integration_id, {
@@ -473,7 +553,7 @@ export class GmailOAuthService {
       });
 
       // Revoke consent
-      await this.revokeConsent();
+      await revokeConsent(this.entityService);
 
       return { success: true };
     } catch (error) {
@@ -499,14 +579,20 @@ export class GmailOAuthService {
       }
 
       // Get tokens from keychain
-      const tokens = await this.getTokensFromKeychain(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
       if (!tokens) {
+        // Keychain blob is gone but the entity may still be flagged
+        // 'connected' — reconcile so status surfaces a reconnect prompt.
+        await this.reconcileMissingCredentials(integration_id);
         throw new Error('No tokens found in keychain');
       }
 
-      // Check if token needs refresh: expired, or no expiry info but refresh_token available
+      // Check if token needs refresh: at/inside the shared expiry buffer, or
+      // no expiry info but a refresh_token is available to mint a new one.
+      // The buffer mirrors isAuthenticated so a token with seconds left is
+      // refreshed here instead of being handed to the API and 401ing mid-call.
       const needsRefresh = tokens.expires_at
-        ? new Date() > new Date(tokens.expires_at)
+        ? isAccessTokenExpiring(tokens.expires_at)
         : !!tokens.refresh_token;
       if (needsRefresh) {
         // Deduplicate concurrent refresh calls for the same integration
@@ -546,134 +632,46 @@ export class GmailOAuthService {
   // Private helper methods
 
   /**
-   * Revoke Google OAuth token (best-effort).
-   * Called before deleting local tokens on disconnect.
+   * Reuse an existing Gmail Integration entity (refreshing its config) or
+   * create a fresh one. Mirrors the prior inline branch verbatim.
    */
-  private async revokeGoogleToken(integration_id: string): Promise<void> {
-    try {
-      const tokens = await this.getTokensFromKeychain(integration_id);
-      if (!tokens?.access_token) return;
-
-      const token = tokens.refresh_token || tokens.access_token;
-      const response = await fetch(
-        `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        }
-      );
-
-      if (response.ok) {
-        logger.info('Google OAuth token revoked successfully');
-      } else {
-        logger.warn('Google token revocation returned non-OK status', {
-          status: response.status,
-        });
-      }
-    } catch (error) {
-      logger.warn(
-        'Google token revocation failed (proceeding with disconnect)',
-        {
-          error: error instanceof Error ? error.message : String(error),
-        }
-      );
-    }
-  }
-
-  private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {
-    const result = await this.entityService.createEntity('Integration', {
-      integration_type: 'gmail',
-      client_id: config.client_id,
-      // client_secret stored in keychain, NOT in entity properties
-      redirect_uri: config.redirect_uri,
-      scopes: config.scopes,
-      status: 'pending',
-      provider: 'gmail',
+  private async resolveIntegrationEntity(
+    config: ReturnType<typeof buildGmailOAuthConfig>
+  ): Promise<import('../../../../services/kg/EntityService.types').Entity> {
+    const existing = await this.entityService.queryEntities({
+      type: 'Integration',
+      properties: { provider: 'gmail' },
     });
-
-    // Store client_secret securely in keychain (not in plaintext SQLite)
-    if (config.client_secret && result.success && result.data) {
-      await this.secureStorage.setPassword(
-        'personalflow-gmail-client-secret',
-        result.data.id,
-        config.client_secret
-      );
-    }
-
-    if (!result.success || !result.data) {
-      throw new Error('Failed to create integration entity');
-    }
-
-    return result.data;
-  }
-
-  private async storeTokens(
-    integration_id: string,
-    tokens: OAuthTokens
-  ): Promise<void> {
-    // Store tokens in system keychain (macOS Keychain, Windows Credential Vault, etc.)
-    // This is more secure than SQLite as it uses OS-level encryption
-    const service = 'personalflow-gmail-oauth';
-    const account = integration_id;
-    const tokenData = JSON.stringify(tokens);
-
-    await this.secureStorage.setPassword(service, account, tokenData);
-    logger.info('OAuth tokens stored securely in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
-  }
-
-  private async getTokensFromKeychain(
-    integration_id: string
-  ): Promise<OAuthTokens | null> {
-    const service = 'personalflow-gmail-oauth';
-    const account = integration_id;
-
-    const tokenData = await this.secureStorage.getPassword(service, account);
-    if (!tokenData) {
-      logger.warn('No tokens in keychain for integration', {
-        integration_id: integration_id.substring(0, 8) + '...',
-        service,
-      });
-      return null;
-    }
-
-    try {
-      return JSON.parse(tokenData) as OAuthTokens;
-    } catch (error) {
-      logger.error('Failed to parse tokens from keychain:', error as Error);
-      return null;
-    }
-  }
-
-  private async createConsentEntity(scopes: string[]): Promise<void> {
-    await this.entityService.createEntity('Consent', {
-      consent_type: 'gmail_integration',
-      granted: true,
-      purpose: 'Access Gmail data for contact intelligence',
-      granted_scopes: scopes,
-      granted_at: new Date(),
-      revocable: true,
-    });
-  }
-
-  private async revokeConsent(): Promise<void> {
-    const consents = await this.entityService.queryEntities({
-      type: 'Consent',
-      properties: { consent_type: 'gmail_integration', granted: true },
-    });
-
     if (
-      consents.success &&
-      consents.data &&
-      consents.data.entities.length > 0
+      existing.success &&
+      existing.data?.entities &&
+      existing.data.entities.length > 0
     ) {
-      for (const consent of consents.data.entities) {
-        await this.entityService.updateEntity(consent.id, {
-          granted: false,
-          revoked_at: new Date(),
-        });
+      const integration = existing.data.entities[0];
+      await this.entityService.updateEntity(integration.id, {
+        client_id: config.client_id,
+        // client_secret stored in keychain, NOT in entity properties
+        redirect_uri: config.redirect_uri,
+        scopes: config.scopes,
+        status: 'pending',
+      });
+      // Update client_secret in keychain
+      if (config.client_secret) {
+        await this.secureStorage.setPassword(
+          'personalflow-gmail-client-secret',
+          integration.id,
+          config.client_secret
+        );
       }
+      logger.info('Reusing existing Integration entity', {
+        integration_id: integration.id.substring(0, 8) + '...',
+      });
+      return integration;
     }
+    return createIntegrationEntity(
+      this.entityService,
+      this.secureStorage,
+      config
+    );
   }
 }

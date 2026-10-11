@@ -111,8 +111,12 @@ describe('ContactHydrationService', () => {
 
   it('(a) merges emails/phones/company/meeting_ids into snake_case properties', async () => {
     const contact = insertEntity('Contact', 'Alice');
-    const email = insertEntity('Email', 'alice@x.com', { address: 'alice@x.com' });
-    const phone = insertEntity('Phone', '+14155552671', { number: '+14155552671' });
+    const email = insertEntity('Email', 'alice@x.com', {
+      address: 'alice@x.com',
+    });
+    const phone = insertEntity('Phone', '+14155552671', {
+      number: '+14155552671',
+    });
     const company = insertEntity('Company', 'Acme');
     const meeting = insertEntity('MeetingId', null, { meeting_id: 'm-1' });
 
@@ -138,10 +142,40 @@ describe('ContactHydrationService', () => {
     expect(props.meeting_ids[0].meeting_id).toBe('m-1');
   });
 
+  it('(a2) works_at position prefers the canonical title key over legacy keys', async () => {
+    const contact = insertEntity('Contact', 'Ada');
+    const company = insertEntity('Company', 'Rocket Co');
+
+    insertRelation(contact, company, 'works_at', {
+      is_current: true,
+      title: 'Chief Rocketeer',
+      job_title: 'Stale Legacy Title',
+    });
+
+    const result = await service.hydrateContacts([asEntity(contact)]);
+    const props = result.data![0].properties as Record<string, any>;
+    expect(props.current_position).toBe('Chief Rocketeer');
+
+    // Canonical empty-string title falls through to the legacy key.
+    const contact2 = insertEntity('Contact', 'Lin');
+    const company2 = insertEntity('Company', 'Legacy Co');
+    insertRelation(contact2, company2, 'works_at', {
+      is_current: true,
+      title: '',
+      job_title: 'Legacy Engineer',
+    });
+    const result2 = await service.hydrateContacts([asEntity(contact2)]);
+    expect(
+      (result2.data![0].properties as Record<string, any>).current_position
+    ).toBe('Legacy Engineer');
+  });
+
   it('(b) include flags skip the corresponding relation type', async () => {
     const contact = insertEntity('Contact', 'Bob');
     const email = insertEntity('Email', 'bob@x.com', { address: 'bob@x.com' });
-    const phone = insertEntity('Phone', '+14155552671', { number: '+14155552671' });
+    const phone = insertEntity('Phone', '+14155552671', {
+      number: '+14155552671',
+    });
 
     insertRelation(contact, email, 'has_email', { is_primary: true });
     insertRelation(contact, phone, 'has_phone', {});
@@ -212,7 +246,9 @@ describe('ContactHydrationService', () => {
 
   it('(e) getContactRelations returns a populated Map and empty Map for []', async () => {
     const contact = insertEntity('Contact', 'Erin');
-    const email = insertEntity('Email', 'erin@x.com', { address: 'erin@x.com' });
+    const email = insertEntity('Email', 'erin@x.com', {
+      address: 'erin@x.com',
+    });
     insertRelation(contact, email, 'has_email', { is_primary: true });
 
     const populated = await service.getContactRelations([contact]);
@@ -226,13 +262,15 @@ describe('ContactHydrationService', () => {
 
   it('(f) hydrateContact single-entity delegation returns data[0]', async () => {
     const contact = insertEntity('Contact', 'Frank');
-    const email = insertEntity('Email', 'frank@x.com', { address: 'frank@x.com' });
+    const email = insertEntity('Email', 'frank@x.com', {
+      address: 'frank@x.com',
+    });
     insertRelation(contact, email, 'has_email', { is_primary: true });
 
     const result = await service.hydrateContact(asEntity(contact));
     expect(result.success).toBe(true);
-    expect((result.data!.properties as Record<string, any>).emails).toHaveLength(
-      1
-    );
+    expect(
+      (result.data!.properties as Record<string, any>).emails
+    ).toHaveLength(1);
   });
 });

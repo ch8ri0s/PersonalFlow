@@ -6,37 +6,23 @@
  * Handles enrichment and session persistence (Story 38-3)
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { RequestContext } from '../../../types/RequestContext';
-
-/** Narrow dependency interface for chat handlers (replaces deprecated Services aggregate). */
-interface ChatHandlerDeps {
-  kgIntelligenceService: any | null;
-  kgSearchService: any | null;
-  kgEntityService: any | null;
-  kgRelationshipService: any | null;
-  llmRegistry: any | null;
-  db: IDatabaseAccess | null;
-  noteFileService: { getNotesDir(): string } | null;
-}
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
-import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
-import {
-  ChatEnrichmentService,
-  clearStagedEnrichment,
-} from '../../../services/kg/chat/ChatEnrichmentService';
-import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { classifyIntent } from '../../../services/kg/chat/ChatIntentClassifier';
-import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
-import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
+import { clearStagedEnrichment } from '../../../services/kg/chat/ChatEnrichmentService';
+import { ChatHandlerRuntime, type ChatHandlerDeps } from './ChatHandlerRuntime';
 import {
   processBatchItems,
   resolveTagEntityIds,
   createTagRelations,
-  createEventNoteWithRelations,
+  stageExtractionContacts,
+  resolveStagedLinkItem,
+  approveSuggestionWithBroadcast,
+  resolveBatchEventNote,
+  buildBatchConfirmResponse,
 } from './chatHandlerHelpers';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 // Several handlers below access a 3rd `context` argument that the factory
 // passes as `requestContext` at runtime (ipcHandlerFactory.ts: handler(params, event, requestContext)).
@@ -54,97 +40,7 @@ export function registerChatHandlers(
   factory: IPCHandlerFactory,
   services: ChatHandlerDeps
 ): void {
-  // Lazily construct service singletons
-  let chatExtractionService: ChatExtractionService | null = null;
-  // P-32: track the llmRegistry reference the extraction service was
-  // built with so we rebuild when the user reconfigures the provider.
-  // Otherwise the old cached service keeps pointing at the previous
-  // registry even after /settings updates.
-  let chatExtractionRegistryRef: unknown = null;
-
-  // NL Query (Story 38-4) — lazy construction, rebuilds when llmRegistry changes
-  let nlQueryServiceInstance:
-    | import('../../../services/kg/intelligence/NLQueryService').NLQueryService
-    | null = null;
-  let nlQueryRegistryRef: unknown = null;
-  let suggestionApprovalService: SuggestionApprovalService | null = null;
-
-  const getExtractionService = (): ChatExtractionService | null => {
-    if (
-      chatExtractionService &&
-      chatExtractionRegistryRef === services.llmRegistry
-    ) {
-      return chatExtractionService;
-    }
-    if (!services.kgIntelligenceService || !services.kgSearchService) {
-      return null;
-    }
-    chatExtractionService = new ChatExtractionService({
-      intelligenceService: services.kgIntelligenceService,
-      searchService: services.kgSearchService,
-      entityService: services.kgEntityService ?? undefined,
-      llmRegistry: services.llmRegistry ?? undefined, // Story 38-4: enhanced extraction
-    });
-    chatExtractionRegistryRef = services.llmRegistry;
-    return chatExtractionService;
-  };
-
-  const getSuggestionService = (): SuggestionApprovalService | null => {
-    if (suggestionApprovalService) return suggestionApprovalService;
-    if (!services.db || !services.kgEntityService) return null;
-    suggestionApprovalService = new SuggestionApprovalService(services.db, {
-      entityService: services.kgEntityService,
-      relationshipService: services.kgRelationshipService ?? undefined,
-    });
-    return suggestionApprovalService;
-  };
-
-  /**
-   * Shared guard for session-scoped handlers. Returns the resolved
-   * ChatSessionService + userId when the caller is allowed to act on
-   * the session, or a typed ServiceResult error otherwise. Collapses
-   * three copies of the SERVICE_UNAVAILABLE + ownership check the
-   * save/load/latest handlers would otherwise each duplicate.
-   */
-  const requireSessionAccess = async (
-    channel: string,
-    session_id: string,
-    context: any
-  ): Promise<
-    | { ok: true; svc: ChatSessionService; userId: string }
-    | {
-        ok: false;
-        response: { success: false; error: string; error_code?: string };
-      }
-  > => {
-    const svc = getSessionService();
-    if (!svc) {
-      return {
-        ok: false,
-        response: {
-          success: false,
-          error: 'Session service not available',
-          error_code: 'SERVICE_UNAVAILABLE',
-        },
-      };
-    }
-    const userId = context?.userId || 'local-user';
-    const ownership = await svc.sessionOwnership(session_id, userId);
-    if (ownership === 'other') {
-      logger.warn(`Chat: rejected cross-user ${channel}`, {
-        session_id,
-        user_id: userId,
-      });
-      return {
-        ok: false,
-        response: {
-          success: false,
-          error: 'Session does not belong to the current user',
-        },
-      };
-    }
-    return { ok: true, svc, userId };
-  };
+  const chat = new ChatHandlerRuntime(services);
 
   // ===== EXTRACT FROM CHAT MESSAGE =====
   factory.register({
@@ -169,7 +65,7 @@ export function registerChatHandlers(
         };
       }
 
-      const svc = getExtractionService();
+      const svc = chat.getExtractionService();
       if (!svc) {
         return {
           success: false,
@@ -178,7 +74,36 @@ export function registerChatHandlers(
         };
       }
 
-      return await svc.extractFromMessage(params.message);
+      // Epic 38 close-out: run the unified extraction (single OR batch —
+      // extractBatchFromMessage previously had no production caller, so
+      // multi-contact messages silently dropped everyone after the
+      // first), then stage the proposals so confirm can find them
+      // (previously the suggestion ids were throwaway uuids and every
+      // confirm failed with "Suggestion not found").
+      const outcome = await svc.extractForChat(params.message);
+      if (!outcome?.success || !outcome.data) {
+        return {
+          success: false,
+          error: outcome.error || 'Extraction failed',
+        };
+      }
+
+      const contacts =
+        outcome.data.kind === 'batch'
+          ? outcome.data.result.contacts
+          : [outcome.data.result];
+      const stagingError = await stageExtractionContacts(
+        contacts,
+        chat.getSuggestionService()
+      );
+      if (stagingError) {
+        logger.warn('Chat: failed to stage extraction proposals', {
+          error: stagingError,
+        });
+        return { success: false, error: stagingError };
+      }
+
+      return { success: true, data: outcome.data.result };
     },
   });
 
@@ -193,7 +118,31 @@ export function registerChatHandlers(
         action: params.action,
       });
 
-      const svc = getSuggestionService();
+      // Epic 38 close-out: link proposals are staged in-memory (a KG
+      // write would duplicate the existing contact). Resolve them here
+      // without touching the suggestion pipeline.
+      const linkResult = resolveStagedLinkItem(
+        params.suggestion_id,
+        params.action
+      );
+      if (linkResult) {
+        if (params.action === 'confirm') {
+          return {
+            success: true,
+            data: {
+              linked: true,
+              entity: {
+                id: linkResult.entity_id,
+                type: 'Contact',
+                name: linkResult.entity_name,
+              },
+            },
+          };
+        }
+        return { success: true };
+      }
+
+      const svc = chat.getSuggestionService();
       if (!svc) {
         return {
           success: false,
@@ -205,10 +154,16 @@ export function registerChatHandlers(
       const userId = context.userId || 'local-user';
 
       if (params.action === 'confirm') {
-        return await svc.approveSuggestion(params.suggestion_id, userId);
-      } else {
-        return await svc.dismissSuggestion(params.suggestion_id, userId);
+        // Guardrail: entity mutations must broadcast kg:change so the
+        // contact list / graph refresh after a chat-created contact —
+        // the helper approves AND broadcasts.
+        return approveSuggestionWithBroadcast(
+          svc,
+          params.suggestion_id,
+          userId
+        );
       }
+      return svc.dismissSuggestion(params.suggestion_id, userId);
     }) as ContextualHandler,
   });
 
@@ -224,7 +179,7 @@ export function registerChatHandlers(
         createNote: params.create_event_note,
       });
 
-      const svc = getSuggestionService();
+      const svc = chat.getSuggestionService();
       if (!svc) {
         return {
           success: false,
@@ -238,35 +193,49 @@ export function registerChatHandlers(
       // Step 1: Process batch items
       const itemResults = await processBatchItems(params.items, svc, userId);
 
-      const confirmedEntityIds = itemResults
-        .filter((r) => r.success && r.action === 'confirm' && r.entity_id)
-        .map((r) => r.entity_id!);
+      const confirmedItems = itemResults.filter(
+        (r) => r.success && r.action === 'confirm' && r.entity_id
+      );
+      const confirmedEntityIds = confirmedItems.map((r) => r.entity_id!);
+      // Server-derived contact list (Epic 38 close-out): names come from
+      // the approval results / staged links — the renderer never sent
+      // `params.contacts`, so notes had an empty Contacts line.
+      const confirmedContacts = confirmedItems.map((r) => ({
+        entity_id: r.entity_id!,
+        name: r.entity_name ?? 'Contact',
+      }));
 
+      // Epic 38 close-out: no side effects when nothing was confirmed —
+      // previously an all-failed batch still created Tag entities and an
+      // orphan note file before returning success:false.
       // Step 2: Resolve and apply tags
-      const activeTagIds = params.tags
-        ? await resolveTagEntityIds(params.tags, services)
-        : [];
+      const activeTagIds =
+        params.tags && confirmedEntityIds.length > 0
+          ? await resolveTagEntityIds(params.tags, services)
+          : [];
 
       if (activeTagIds.length > 0 && confirmedEntityIds.length > 0) {
         await createTagRelations(confirmedEntityIds, activeTagIds, services);
       }
 
-      // Step 3: Create event note if requested
-      let notePath: string | undefined;
-      if (params.create_event_note && params.event_title) {
-        notePath = await createEventNoteWithRelations({
-          params,
-          confirmedEntityIds,
-          services,
-        });
-      }
+      // Step 3: Create the event note, or — FR-AC9 (Epic 38 close-out) —
+      // append follow-up batch confirms ("also met James at the dinner")
+      // to the session's existing note instead of doing nothing.
+      const notePath = await resolveBatchEventNote({
+        params,
+        confirmedEntityIds,
+        confirmedContacts,
+        services,
+        getSessionService: () => chat.getSessionService(),
+        getNoteService: () => chat.getNoteService(),
+      });
 
       // P-5 FR-AC9: register the event note on the session so later
       // enrichment ("also met James at the dinner") can append to it
       // instead of creating a new note. Guarded on session_id because
       // the field is optional in the schema.
       if (notePath && params.session_id) {
-        const sessionSvc = getSessionService();
+        const sessionSvc = chat.getSessionService();
         sessionSvc?.setEventNotePath(params.session_id, notePath);
       }
 
@@ -275,95 +244,25 @@ export function registerChatHandlers(
       // resolve to everyone the batch just confirmed, not just the last
       // single entity. Requires session_id; no-op otherwise.
       if (params.session_id && confirmedEntityIds.length > 0) {
-        const sessionSvc = getSessionService();
-        const nameMap = new Map<string, string>();
-        for (const c of params.contacts || []) {
-          nameMap.set(c.entity_id, c.name);
-        }
+        const sessionSvc = chat.getSessionService();
         sessionSvc?.recordBatchConfirmation({
           session_id: params.session_id,
-          entities: confirmedEntityIds.map((id) => ({
-            entity_id: id,
+          entities: confirmedContacts.map((c) => ({
+            entity_id: c.entity_id,
             entity_type: 'Contact',
-            entity_name: nameMap.get(id) ?? 'Contact',
+            entity_name: c.name,
           })),
         });
       }
 
-      // P-26: `success: true` must mean the operation actually did
-      // something. If every item in the batch failed, surface that to
-      // the caller with `success: false` + aggregated errors so the
-      // renderer doesn't show a misleading success toast.
-      const anySucceeded = itemResults.some((r) => r.success);
-      if (!anySucceeded && itemResults.length > 0) {
-        return {
-          success: false,
-          error: 'All batch items failed',
-          data: {
-            items: itemResults,
-            note_path: notePath,
-            tags_applied: activeTagIds.length,
-          },
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          items: itemResults,
-          note_path: notePath,
-          tags_applied: activeTagIds.length,
-        },
-      };
+      // P-26: success:false with aggregated errors when every item failed.
+      return buildBatchConfirmResponse(
+        itemResults,
+        notePath,
+        activeTagIds.length
+      );
     }) as ContextualHandler,
   });
-
-  // ===== ENRICHMENT (Story 38-3) =====
-
-  let chatEnrichmentService: ChatEnrichmentService | null = null;
-  let chatSessionService: ChatSessionService | null = null;
-  let chatNoteServiceSingleton: ChatNoteService | null = null;
-
-  const getSessionService = (): ChatSessionService | null => {
-    if (chatSessionService) return chatSessionService;
-    if (!services.db) return null;
-    const repo = new ChatMessageRepository(services.db);
-    chatSessionService = new ChatSessionService(repo);
-    return chatSessionService;
-  };
-
-  const getNoteService = (): ChatNoteService | null => {
-    if (chatNoteServiceSingleton) return chatNoteServiceSingleton;
-    if (!services.noteFileService) return null;
-    chatNoteServiceSingleton = new ChatNoteService(
-      services.noteFileService.getNotesDir()
-    );
-    return chatNoteServiceSingleton;
-  };
-
-  const getEnrichmentService = (): ChatEnrichmentService | null => {
-    if (chatEnrichmentService) return chatEnrichmentService;
-    if (
-      !services.kgEntityService ||
-      !services.kgRelationshipService ||
-      !services.kgSearchService
-    ) {
-      return null;
-    }
-    // P-5: wire note + session services so applyEnrichment can append
-    // newly-created entities to an existing event note (FR-AC9).
-    // Both are best-effort — when unavailable the hook is simply skipped.
-    const sessionSvc = getSessionService();
-    const noteSvc = getNoteService();
-    chatEnrichmentService = new ChatEnrichmentService({
-      entityService: services.kgEntityService,
-      relationshipService: services.kgRelationshipService,
-      searchService: services.kgSearchService,
-      noteService: noteSvc ?? undefined,
-      sessionService: sessionSvc ?? undefined,
-    });
-    return chatEnrichmentService;
-  };
 
   factory.register({
     channel: 'kg:chat:enrich',
@@ -378,7 +277,7 @@ export function registerChatHandlers(
         messageLength: params.message.length,
       });
 
-      const svc = getEnrichmentService();
+      const svc = chat.getEnrichmentService();
       if (!svc) {
         return {
           success: false,
@@ -425,7 +324,7 @@ export function registerChatHandlers(
         return { success: true };
       }
 
-      const svc = getEnrichmentService();
+      const svc = chat.getEnrichmentService();
       if (!svc) {
         return {
           success: false,
@@ -448,12 +347,31 @@ export function registerChatHandlers(
       // #13: forward user_id so the composite owner key lookup
       // inside applyEnrichment enforces session + user + target
       // ownership on apply.
-      return await svc.applyEnrichment(
+      const applied = await svc.applyEnrichment(
         params.enrichment_id,
         params.target_entity_id,
         params.session_id,
         { user_id: userId }
       );
+      // Guardrail (Epic 38 close-out): enrichment mutates the target
+      // contact (field updates / relations) and may create Company
+      // entities — broadcast kg:change so list/detail/graph views
+      // refresh. Previously nothing was emitted and views stayed stale.
+      if (applied.success) {
+        broadcastKgChange({
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: params.target_entity_id,
+        });
+        for (const created of applied.created_entities ?? []) {
+          broadcastKgChange({
+            entityType: 'company',
+            operation: 'created',
+            entityId: created.entity_id,
+          });
+        }
+      }
+      return applied;
     }) as ContextualHandler,
   });
 
@@ -468,14 +386,14 @@ export function registerChatHandlers(
     // P-21: persist confirmed_entity_ids so the renderer can rebuild
     // pronoun-resolution context on session restore.
     handler: (async (params: any, _event: any, context: any) => {
-      const access = await requireSessionAccess(
+      const access = await chat.requireSessionAccess(
         'session:save-message',
         params.session_id,
         context
       );
       if (!access.ok) return access.response;
 
-      await access.svc.saveMessage(
+      const saved = await access.svc.saveMessage(
         params.session_id,
         {
           id: params.message.id,
@@ -486,6 +404,12 @@ export function registerChatHandlers(
         },
         access.userId
       );
+      // Epic 38 close-out: report persistence failures honestly — this
+      // handler previously returned success:true even when the repo
+      // write failed (e.g. the 64 KiB content cap).
+      if (!saved) {
+        return { success: false, error: 'Failed to persist chat message' };
+      }
       return { success: true };
     }) as ContextualHandler,
   });
@@ -497,7 +421,7 @@ export function registerChatHandlers(
     // P-19: scope reads to the caller's user_id so knowing a session
     // UUID is not sufficient to read another user's history.
     handler: (async (params: any, _event: any, context: any) => {
-      const access = await requireSessionAccess(
+      const access = await chat.requireSessionAccess(
         'session:load-history',
         params.session_id,
         context
@@ -520,7 +444,7 @@ export function registerChatHandlers(
     schema: schemas.chat.sessionLatest,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: (async (_params: any, _event: any, context: any) => {
-      const svc = getSessionService();
+      const svc = chat.getSessionService();
       if (!svc) {
         return {
           success: false,
@@ -530,6 +454,17 @@ export function registerChatHandlers(
       }
       const userId = context?.userId || 'local-user';
       const sessionId = await svc.getLatestSessionId(userId);
+      // Epic 38 close-out: fire-and-forget retention. pruneOldSessions
+      // ("keep last 10") previously had zero production callers, so
+      // chat_messages grew unbounded. Session resume (once per panel
+      // mount) is a natural low-frequency hook for compaction.
+      // Promise.resolve-wrapped so a non-thenable (e.g. a test mock)
+      // can't crash the handler — same pattern as P-49 in the renderer.
+      Promise.resolve(svc.pruneOldSessions(userId)).catch((error: unknown) => {
+        logger.warn('Chat: session prune failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      });
       return { success: true, data: { session_id: sessionId } };
     }) as ContextualHandler,
   });
@@ -558,53 +493,11 @@ export function registerChatHandlers(
         };
       }
 
-      if (!services.kgIntelligenceService) {
-        return {
-          success: false,
-          error: 'Intelligence service not available',
-          error_code: 'SERVICE_UNAVAILABLE',
-        };
+      const nl = await chat.getNLQueryService();
+      if (!nl.ok) {
+        return nl.response;
       }
-
-      // Delegate to the existing NLQueryService via the intelligence handler
-      // This is the same nlQuery channel used by kg:intelligence:nlQuery
-      if (!services.llmRegistry) {
-        return {
-          success: false,
-          error: 'NL query requires a configured LLM provider',
-          error_code: 'NL_QUERY_NO_PROVIDER',
-        };
-      }
-
-      // Lazily construct NLQueryService — same pattern as intelligenceHandlers
-      if (
-        !nlQueryServiceInstance ||
-        nlQueryRegistryRef !== services.llmRegistry
-      ) {
-        if (!services.kgSearchService || !services.kgRelationshipService) {
-          return {
-            success: false,
-            error: 'Search or Relationship service not available',
-            error_code: 'SERVICE_UNAVAILABLE',
-          };
-        }
-        const { NLQueryExecutor } =
-          await import('../../../services/kg/intelligence/NLQueryExecutor');
-        const { NLQueryService } =
-          await import('../../../services/kg/intelligence/NLQueryService');
-
-        const executor = new NLQueryExecutor(
-          services.kgSearchService,
-          services.kgRelationshipService
-        );
-        nlQueryServiceInstance = new NLQueryService(
-          services.llmRegistry,
-          executor
-        );
-        nlQueryRegistryRef = services.llmRegistry;
-      }
-
-      return await nlQueryServiceInstance.query({ query: params.message });
+      return await nl.svc.query({ query: params.message });
     },
   });
 

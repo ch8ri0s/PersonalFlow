@@ -126,7 +126,7 @@ function applyFullTextLane(args: {
 async function readEngine(): Promise<'hybrid' | 'fullText'> {
   try {
     const r = await settingsClient.get({ key: 'search.engine' });
-    return r.success && r.data?.value === 'fullText' ? 'fullText' : 'hybrid';
+    return r.success && r.data === 'fullText' ? 'fullText' : 'hybrid';
   } catch {
     return 'hybrid';
   }
@@ -158,9 +158,7 @@ async function runFullTextBypass(ctx: SearchContext): Promise<void> {
 
 // Pure helper — race the hybrid IPC against a fallback timeout. Returns a
 // discriminated union so callers can branch on `kind`.
-function raceHybridAgainstTimeout(
-  ctx: SearchContext
-): Promise<
+function raceHybridAgainstTimeout(ctx: SearchContext): Promise<
   | { kind: 'timeout' }
   | {
       kind: 'result';

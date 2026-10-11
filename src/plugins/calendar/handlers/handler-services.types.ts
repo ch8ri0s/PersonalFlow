@@ -2,45 +2,32 @@
 /**
  * Narrow services interface for the calendar handler factory functions.
  *
- * If you add a field here, also update buildServicesAdapter() in
- * ../index.ts. This narrow interface replaces the previous
- * `as unknown as Services` adapter — every field the handlers consume is
- * type-checked at compile time, so missing-field bugs surface as TypeScript
- * errors instead of `undefined` at runtime.
+ * If you add a field here, also update `buildServicesAdapter()` in
+ * ../index.ts. Handlers depend only on the provider-agnostic
+ * {@link CalendarSyncCoordinator} (accounts, calendars, sync, connection
+ * probe) plus the scheduler — never on a specific connector or a hardcoded
+ * `provider: 'gmail'` entity lookup.
  */
 
-import type { CalendarSyncService } from '../../calendar-core/CalendarSyncService';
+import type { CalendarSyncCoordinator } from '../../calendar-core/CalendarSyncCoordinator';
 import type { CalendarAutoSyncScheduler } from '../services/CalendarAutoSyncScheduler';
-import type { ICalendarConnector } from '../../calendar-core/types';
-import type { ServiceResult } from '../../../types/services';
-import type { EntityType } from '../../../types/kg/entity.types';
-
-/**
- * Minimal EntityService surface the calendar handlers consume.
- *
- * The calendar plugin only needs to look up the Gmail Integration entity
- * (single Google grant covers both Gmail and Calendar v3 read scopes), so
- * we deliberately keep this narrower than the full EntityService facade
- * to avoid breakage when unrelated EntityService methods evolve.
- */
-export interface CalendarEntityServiceLike {
-  queryEntities(
-    filter: {
-      type: EntityType;
-      is_current?: boolean;
-      properties?: Record<string, unknown>;
-    },
-    opts?: { limit?: number }
-  ): Promise<ServiceResult<{ entities: Array<{ id: string }> }>>;
-}
 
 export interface CalendarHandlerServices {
-  /** Provider-agnostic sync orchestrator — one pass per (account, calendar). */
-  syncService: CalendarSyncService | null;
-  /** Active connector for the only enabled provider (Google in v1). */
-  connector: ICalendarConnector | null;
+  /** Multi-provider dispatch: list accounts/calendars, sync, probe status. */
+  coordinator: CalendarSyncCoordinator | null;
   /** Periodic auto-sync scheduler — null when the plugin is unloaded. */
   scheduler: CalendarAutoSyncScheduler | null;
-  /** Used to check if the Google integration entity exists. */
-  entityService: CalendarEntityServiceLike | null;
+  /**
+   * Broadcast a `kg:change` to the renderer (wired from
+   * `ctx.electron.sendToRenderer` by the plugin). Called after a manual
+   * `calendar:syncNow` that touched data, mirroring the scheduler-path
+   * broadcast in ../index.ts so contact lists refresh. Null when unavailable.
+   */
+  broadcastKgChange:
+    | ((payload: {
+        entityType: string;
+        operation: string;
+        entityId: string;
+      }) => Promise<void>)
+    | null;
 }

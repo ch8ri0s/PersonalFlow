@@ -124,10 +124,10 @@ describe('useDuplicateDetection', () => {
       mockDuplicateApi.findAll.mockResolvedValue({
         success: true,
         data: {
-          duplicateGroups: mockGroups,
-          totalGroups: 2,
-          totalEntitiesAffected: 4,
-          detectionTimeMs: 100,
+          duplicate_groups: mockGroups,
+          total_groups: 2,
+          total_entities_affected: 4,
+          detection_time_ms: 100,
         },
       });
       // findAllDuplicates also calls getGroups to refresh after detection
@@ -135,8 +135,8 @@ describe('useDuplicateDetection', () => {
         success: true,
         data: {
           groups: mockGroups,
-          totalCount: 2,
-          hasMore: false,
+          total_count: 2,
+          has_more: false,
         },
       });
 
@@ -171,7 +171,7 @@ describe('useDuplicateDetection', () => {
       await act(async () => {
         resolvePromise!({
           success: true,
-          data: { duplicateGroups: [], totalGroups: 0 },
+          data: { duplicate_groups: [], total_groups: 0 },
         });
       });
 
@@ -197,7 +197,7 @@ describe('useDuplicateDetection', () => {
     it('should pass entityType parameter', async () => {
       mockDuplicateApi.findAll.mockResolvedValue({
         success: true,
-        data: { duplicateGroups: [], totalGroups: 0 },
+        data: { duplicate_groups: [], total_groups: 0 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -217,12 +217,12 @@ describe('useDuplicateDetection', () => {
       mockDuplicateApi.findForEntity.mockResolvedValue({
         success: true,
         data: {
-          hasDuplicates: true,
-          potentialDuplicates: [
+          has_duplicates: true,
+          potential_duplicates: [
             {
               entity: { id: 'dup-1', first_name: 'John', last_name: 'Doe' },
-              confidenceScore: 0.9,
-              fieldScores: { email: 1.0, name: 0.8 },
+              confidence_score: 0.9,
+              field_scores: { email: 1.0, name: 0.8 },
             },
           ],
         },
@@ -266,8 +266,8 @@ describe('useDuplicateDetection', () => {
         success: true,
         data: {
           groups: mockGroups,
-          totalCount: 10,
-          hasMore: true,
+          total_count: 10,
+          has_more: true,
         },
       });
 
@@ -285,7 +285,7 @@ describe('useDuplicateDetection', () => {
     it('should pass filter parameters', async () => {
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
-        data: { groups: [], totalCount: 0, hasMore: false },
+        data: { groups: [], total_count: 0, has_more: false },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -340,14 +340,14 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 2 },
+        data: { batch_id: 'batch-123', group_count: 2 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
         data: {
           groups: mockGroups,
-          currentIndex: 0,
-          totalCount: 2,
+          current_index: 0,
+          total_count: 2,
         },
       });
 
@@ -375,14 +375,14 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 2 },
+        data: { batch_id: 'batch-123', group_count: 2 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
         data: {
           groups: mockGroups,
-          currentIndex: 0,
-          totalCount: 2,
+          current_index: 0,
+          total_count: 2,
         },
       });
 
@@ -445,8 +445,8 @@ describe('useDuplicateDetection', () => {
         success: true,
         data: {
           groups: mockGroups,
-          currentIndex: 0,
-          totalCount: 2,
+          current_index: 0,
+          total_count: 2,
         },
       });
 
@@ -487,7 +487,7 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, totalCount: 2, hasMore: false },
+        data: { groups: mockGroups, total_count: 2, has_more: false },
       });
       mockDuplicateApi.markReviewed.mockResolvedValue({ success: true });
 
@@ -531,7 +531,7 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.getGroups.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, totalCount: 2, hasMore: false },
+        data: { groups: mockGroups, total_count: 2, has_more: false },
       });
       mockDuplicateApi.dismiss.mockResolvedValue({ success: true });
 
@@ -587,11 +587,11 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 2 },
+        data: { batch_id: 'batch-123', group_count: 2 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 2 },
+        data: { groups: mockGroups, current_index: 0, total_count: 2 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -613,11 +613,11 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 3 },
+        data: { batch_id: 'batch-123', group_count: 3 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 3 },
+        data: { groups: mockGroups, current_index: 0, total_count: 3 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -638,11 +638,11 @@ describe('useDuplicateDetection', () => {
       const mockGroups = [createMockGroup('group-1')];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 1 },
+        data: { batch_id: 'batch-123', group_count: 1 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 1 },
+        data: { groups: mockGroups, current_index: 0, total_count: 1 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -662,11 +662,11 @@ describe('useDuplicateDetection', () => {
       const mockGroups = [createMockGroup('group-1')];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 1 },
+        data: { batch_id: 'batch-123', group_count: 1 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 1 },
+        data: { groups: mockGroups, current_index: 0, total_count: 1 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -701,11 +701,11 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 2 },
+        data: { batch_id: 'batch-123', group_count: 2 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 2 },
+        data: { groups: mockGroups, current_index: 0, total_count: 2 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -728,11 +728,11 @@ describe('useDuplicateDetection', () => {
       const mockGroups = [createMockGroup('group-1')];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 1 },
+        data: { batch_id: 'batch-123', group_count: 1 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 1 },
+        data: { groups: mockGroups, current_index: 0, total_count: 1 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -757,11 +757,11 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 2 },
+        data: { batch_id: 'batch-123', group_count: 2 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 2 },
+        data: { groups: mockGroups, current_index: 0, total_count: 2 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -790,11 +790,11 @@ describe('useDuplicateDetection', () => {
       const mockGroups = [createMockGroup('group-1')];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 1 },
+        data: { batch_id: 'batch-123', group_count: 1 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 1 },
+        data: { groups: mockGroups, current_index: 0, total_count: 1 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());
@@ -820,11 +820,11 @@ describe('useDuplicateDetection', () => {
       ];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 3 },
+        data: { batch_id: 'batch-123', group_count: 3 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 3 },
+        data: { groups: mockGroups, current_index: 0, total_count: 3 },
       });
 
       await act(async () => {
@@ -921,11 +921,11 @@ describe('useDuplicateDetection', () => {
       const mockGroups = [createMockGroup('group-1')];
       mockDuplicateApi.createBatch.mockResolvedValue({
         success: true,
-        data: { batchId: 'batch-123', groupCount: 1 },
+        data: { batch_id: 'batch-123', group_count: 1 },
       });
       mockDuplicateApi.getBatchQueue.mockResolvedValue({
         success: true,
-        data: { groups: mockGroups, currentIndex: 0, totalCount: 1 },
+        data: { groups: mockGroups, current_index: 0, total_count: 1 },
       });
 
       const { result } = renderHook(() => useDuplicateDetection());

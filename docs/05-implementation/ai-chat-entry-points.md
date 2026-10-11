@@ -1,6 +1,6 @@
 # AI Chat entry points
 
-Shipped with Story 38.5 (mount AIAssistantPanel in the right rail).
+Shipped with Story 38.5 (mount AIContextualChat in the right rail).
 
 ## Global toggle
 
@@ -17,7 +17,7 @@ Shipped with Story 38.5 (mount AIAssistantPanel in the right rail).
 
 ## Contextual entry — contact detail
 
-When the panel is opened on `/contact/:id`, `AppLayout` forwards:
+When the panel is opened on `/contacts/:id`, `AppLayout` forwards:
 
 - `currentPage="contact-detail"`
 - `selectedData={ entity_id: <currentContactId> }`

@@ -6,6 +6,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { GmailConnector } from '../../../src/plugins/gmail/GmailConnector';
 import type { GmailService } from '../../../src/plugins/gmail/services/GmailService';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../src/services/kg/privacy/consentInterlock';
 
 // Mock GmailService instance — passed directly to GmailConnector constructor
 const mockGmailServiceInstance = {
@@ -151,6 +155,23 @@ describe('GmailConnector', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('OAuth flow failed');
     });
+
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'preserves a %s refusal from the Gmail service',
+      async (code) => {
+        mockGmailServiceInstance.startOAuthFlow.mockResolvedValue({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+
+        await expect(connector.authenticate({})).resolves.toMatchObject({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+      }
+    );
 
     it('should handle OAuth flow errors', async () => {
       const credentials = {

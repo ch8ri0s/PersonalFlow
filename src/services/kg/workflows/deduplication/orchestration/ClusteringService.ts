@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { NormalizedEntity } from '../interfaces';
-import type { MatchResult } from './MatchingService';
+import { UnionFind } from '../clustering/UnionFind';
+import type {
+  EntityCluster,
+  MatchResult,
+} from './DeduplicationOrchestrator.types';
 
 /**
  * ClusteringService - Phase 3.2: Grouping Duplicates into Merge Sets
@@ -36,118 +40,9 @@ import type { MatchResult } from './MatchingService';
  * ```
  */
 
-/**
- * A cluster of duplicate entities that should be merged
- */
-export interface EntityCluster {
-  /** Cluster ID (optional, for hash-matched clusters) */
-  id?: string;
-  /** All entities in the cluster */
-  entities: NormalizedEntity[];
-  /** Entity IDs in the cluster (for quick lookup) */
-  entityIds: string[];
-  /** Number of entities in cluster */
-  size: number;
-  /** Representative entity (entity with highest average similarity score) */
-  representative?: NormalizedEntity;
-  /** Representative entity ID (for hash-matched clusters without full entity) */
-  representativeId?: string;
-  /** Field-level similarity scores for each entity in the cluster */
-  fieldScores?: Record<string, Record<string, number>>;
-  /** Confidence level for the cluster (1.0 for hash matches) */
-  confidence?: number;
-  /** Type of match that created this cluster */
-  matchType?: 'exact' | 'high' | 'medium' | 'similarity';
-}
-
-/**
- * Union-Find data structure for efficient clustering
- *
- * This data structure supports two operations:
- * - union(a, b): Merge sets containing a and b
- * - find(a): Find the root/representative of set containing a
- *
- * With path compression and union by rank, both operations are O(α(n))
- * where α is the inverse Ackermann function (effectively constant).
- */
-class UnionFind {
-  private parent: Map<string, string> = new Map();
-  private rank: Map<string, number> = new Map();
-
-  /**
-   * Find the root of the set containing element x
-   * Uses path compression for optimization
-   */
-  find(x: string): string {
-    if (!this.parent.has(x)) {
-      this.parent.set(x, x);
-      this.rank.set(x, 0);
-      return x;
-    }
-
-    const parent = this.parent.get(x)!;
-
-    // If x is its own parent, it's the root
-    if (parent === x) {
-      return x;
-    }
-
-    // Path compression: recursively find root and point x directly to it
-    const root = this.find(parent);
-    this.parent.set(x, root);
-    return root;
-  }
-
-  /**
-   * Union sets containing x and y
-   * Uses union by rank for balanced trees
-   */
-  union(x: string, y: string): void {
-    const rootX = this.find(x);
-    const rootY = this.find(y);
-
-    if (rootX === rootY) {
-      return; // Already in same set
-    }
-
-    // Union by rank: attach smaller tree under larger tree
-    const rankX = this.rank.get(rootX) || 0;
-    const rankY = this.rank.get(rootY) || 0;
-
-    if (rankX < rankY) {
-      this.parent.set(rootX, rootY);
-    } else if (rankX > rankY) {
-      this.parent.set(rootY, rootX);
-    } else {
-      this.parent.set(rootY, rootX);
-      this.rank.set(rootX, rankX + 1);
-    }
-  }
-
-  /**
-   * Get all unique roots (cluster representatives)
-   */
-  getRoots(): Set<string> {
-    const roots = new Set<string>();
-    for (const id of Array.from(this.parent.keys())) {
-      roots.add(this.find(id));
-    }
-    return roots;
-  }
-
-  /**
-   * Get all elements in the same set as x
-   */
-  getSet(root: string): Set<string> {
-    const set = new Set<string>();
-    for (const id of Array.from(this.parent.keys())) {
-      if (this.find(id) === root) {
-        set.add(id);
-      }
-    }
-    return set;
-  }
-}
+// EntityCluster is defined in DeduplicationOrchestrator.types (relocated to
+// break an import cycle) and re-exported here for backward compatibility.
+export type { EntityCluster };
 
 export class ClusteringService {
   /**
@@ -211,6 +106,13 @@ export class ClusteringService {
           size: entities.length,
           representative,
           fieldScores: fieldScoresMap,
+          // Real cluster confidence: average of the intra-cluster pair
+          // scores. Persisted as the duplicate group's confidence_score —
+          // it must reflect the actual match strength, NOT the scan
+          // threshold (the old behavior pinned every 2-entity group at
+          // reviewThreshold, below the duplicates page's 0.7 default
+          // confidence filter, hiding all detected duplicates).
+          confidence: this.averageIntraClusterScore(memberIds, duplicatePairs),
         });
       }
 
@@ -240,6 +142,26 @@ export class ClusteringService {
         code: 500,
       };
     }
+  }
+
+  /**
+   * Average similarity score across the duplicate pairs whose BOTH endpoints
+   * belong to the cluster. Undefined when no intra-cluster pair exists
+   * (defensive — union-find clusters are built from these pairs, so at
+   * least one always should).
+   */
+  private averageIntraClusterScore(
+    memberIds: Set<string>,
+    duplicatePairs: MatchResult[]
+  ): number | undefined {
+    const scores = duplicatePairs
+      .filter(
+        (match) =>
+          memberIds.has(match.pair[0].id) && memberIds.has(match.pair[1].id)
+      )
+      .map((match) => match.score);
+    if (scores.length === 0) return undefined;
+    return scores.reduce((sum, score) => sum + score, 0) / scores.length;
   }
 
   /**

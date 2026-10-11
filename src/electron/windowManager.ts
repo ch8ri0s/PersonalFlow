@@ -4,9 +4,11 @@
  * Handles window creation, management, and UI-related functionality
  */
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
-import { join } from 'path';
+import { join } from 'node:path';
 import { logger } from '../utils/logger';
-import fs from 'fs';
+import fs from 'node:fs';
+import { toCspSources } from '../services/kg/privacy/NetworkAllowlistService';
+import { installSessionGuard } from './security/networkGuard';
 
 // electron-vite compiles with ESM; the CLI build uses CommonJS where __dirname is a global.
 // Use __dirname directly — it is always defined in the Electron (ESM via electron-vite, which
@@ -30,33 +32,25 @@ let mainWindow: BrowserWindow | null = null;
  * Content Security Policy configuration
  * Provides defense-in-depth against XSS and code injection attacks
  *
- * Story 6-11: CSP connect-src is the primary enforcement mechanism for
- * preventing third-party data transmission. Only allowlisted domains
- * can receive outbound connections.
+ * Story 6-11: CSP connect-src restricts where the renderer may connect.
+ * The sources are derived from ALLOWED_DOMAINS via toCspSources() rather than
+ * duplicated here — the two lists previously drifted apart.
  *
- * Allowlisted domains:
- * - *.googleapis.com (Gmail sync, user-authorized)
- * - accounts.google.com (Google OAuth)
- * - *.github.com / github.com (app updates)
- * - localhost / 127.0.0.1 (local AI models)
+ * Fonts and styles are local: nothing loads from an external font CDN, so no
+ * remote host appears in style-src/font-src.
+ * See docs/04-specification/patterns/network-allowlist-enforcement.md
  */
 function setupCSP(): void {
-  // Production connect-src: only allowlisted domains (Story 6-11)
-  const allowedConnectSources = [
-    "'self'",
-    'https://*.googleapis.com',
-    'https://accounts.google.com',
-    'https://github.com',
-    'https://*.github.com',
-  ].join(' ');
+  // Single source of truth: NetworkAllowlistService (Story 6-11)
+  const allowedConnectSources = ["'self'", ...toCspSources()].join(' ');
 
   const cspPolicy = isDev
     ? [
         "default-src 'self'",
         "script-src 'self' 'unsafe-inline' 'unsafe-eval'", // Required for Vite HMR
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me", // Required for styled-components/emotion + external fonts
+        "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
-        "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
+        "font-src 'self' data:",
         "connect-src 'self' ws://localhost:* http://localhost:* http://127.0.0.1:* " +
           allowedConnectSources, // Dev + allowlisted domains (127.0.0.1 for LinkedIn extension health check)
         "worker-src 'self' blob:",
@@ -64,9 +58,9 @@ function setupCSP(): void {
     : [
         "default-src 'self'",
         "script-src 'self'", // No unsafe-inline/eval in production
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://rsms.me",
+        "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
-        "font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://rsms.me",
+        "font-src 'self' data:",
         `connect-src ${allowedConnectSources}`, // Story 6-11: only allowlisted domains
         "worker-src 'self' blob:",
         'upgrade-insecure-requests',
@@ -84,6 +78,10 @@ function setupCSP(): void {
       },
     });
   });
+
+  // CSP declares the policy to the renderer; the guard enforces it for every
+  // request Chromium makes, including ones CSP does not cover.
+  installSessionGuard(session.defaultSession);
 
   logger.info(
     `CSP configured for ${isDev ? 'development' : 'production'} mode`

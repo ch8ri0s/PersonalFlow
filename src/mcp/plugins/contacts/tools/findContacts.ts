@@ -7,21 +7,31 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
-import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  mapEntityToContact,
+} from '../../../utils';
 
 const inputSchema = {
-  query: z.string().describe('Free text search — searches name, email, company, tags, notes'),
+  query: z
+    .string()
+    .describe('Free text search — searches name, email, company, tags, notes'),
   tag: z.string().optional().describe('Filter by tag'),
   company: z.string().optional().describe('Filter by company name'),
   limit: z.number().optional().describe('Max results (default: 20)'),
 };
 
-export function registerFindContacts(server: McpServer, services: ServiceContainer): void {
+export function registerFindContacts(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'find-contacts',
     {
       title: 'Find Contacts',
-      description: 'Search PersonalFLOW contacts by name, email, company, tag, or free text.',
+      description:
+        'Search PersonalFLOW contacts by name, email, company, tag, or free text.',
       inputSchema: z.object(inputSchema),
     },
     async (args) => {
@@ -53,7 +63,10 @@ export function registerFindContacts(server: McpServer, services: ServiceContain
           );
         }
 
-        return textResponse({ contacts: contacts.slice(0, limit), total: contacts.length });
+        return textResponse({
+          contacts: contacts.slice(0, limit),
+          total: contacts.length,
+        });
       } catch (error: any) {
         return errorResponse(`Error: ${error.message || 'Search failed'}`);
       }

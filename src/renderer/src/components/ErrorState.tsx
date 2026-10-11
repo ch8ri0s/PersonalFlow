@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable complexity */
-/* Error state component with multiple conditional rendering paths */
+/**
+ * Error state component with optional retry / back actions.
+ */
 
 import React from 'react';
 import { AlertCircle, RefreshCw, ArrowLeft } from 'lucide-react';
@@ -14,6 +15,14 @@ interface ErrorStateProps {
   onBack?: () => void;
   showDetails?: boolean;
   'data-testid'?: string;
+}
+
+function tid(
+  base: string | undefined,
+  suffix: string,
+  fallback: string
+): string {
+  return base ? `${base}-${suffix}` : fallback;
 }
 
 export const ErrorState: React.FC<ErrorStateProps> = ({
@@ -34,55 +43,52 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
     >
       <div
         className="max-w-md w-full text-center space-y-4"
-        data-testid={
-          dataTestId ? `${dataTestId}-content` : 'error-state-content'
-        }
+        data-testid={tid(dataTestId, 'content', 'error-state-content')}
       >
         <div
           className="flex justify-center"
-          data-testid={
-            dataTestId
-              ? `${dataTestId}-icon-container`
-              : 'error-state-icon-container'
-          }
+          data-testid={tid(
+            dataTestId,
+            'icon-container',
+            'error-state-icon-container'
+          )}
         >
           <div className="rounded-full bg-destructive/10 p-3">
-            <AlertCircle className="h-8 w-8 text-destructive" />
+            <AlertCircle
+              className="h-8 w-8 text-destructive"
+              aria-hidden="true"
+            />
           </div>
         </div>
 
         <div
           className="space-y-2"
-          data-testid={
-            dataTestId
-              ? `${dataTestId}-text-container`
-              : 'error-state-text-container'
-          }
+          data-testid={tid(
+            dataTestId,
+            'text-container',
+            'error-state-text-container'
+          )}
         >
           <h2
             className="text-xl font-semibold"
-            data-testid={
-              dataTestId ? `${dataTestId}-title` : 'error-state-title'
-            }
+            data-testid={tid(dataTestId, 'title', 'error-state-title')}
           >
             {title}
           </h2>
           <p
             className="text-sm text-muted-foreground"
-            data-testid={
-              dataTestId ? `${dataTestId}-message` : 'error-state-message'
-            }
+            data-testid={tid(dataTestId, 'message', 'error-state-message')}
           >
             {message}
           </p>
           {errorMessage && (
             <p
               className="text-sm text-destructive"
-              data-testid={
-                dataTestId
-                  ? `${dataTestId}-error-message`
-                  : 'error-state-error-message'
-              }
+              data-testid={tid(
+                dataTestId,
+                'error-message',
+                'error-state-error-message'
+              )}
             >
               {errorMessage}
             </p>
@@ -92,27 +98,25 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         {showDetails && error && typeof error !== 'string' && (
           <details
             className="text-left"
-            data-testid={
-              dataTestId ? `${dataTestId}-details` : 'error-state-details'
-            }
+            data-testid={tid(dataTestId, 'details', 'error-state-details')}
           >
             <summary
               className="cursor-pointer text-sm font-medium mb-2"
-              data-testid={
-                dataTestId
-                  ? `${dataTestId}-details-summary`
-                  : 'error-state-details-summary'
-              }
+              data-testid={tid(
+                dataTestId,
+                'details-summary',
+                'error-state-details-summary'
+              )}
             >
               Error Details
             </summary>
             <pre
               className="text-xs bg-muted p-4 rounded-md overflow-auto max-h-[200px]"
-              data-testid={
-                dataTestId
-                  ? `${dataTestId}-details-stack`
-                  : 'error-state-details-stack'
-              }
+              data-testid={tid(
+                dataTestId,
+                'details-stack',
+                'error-state-details-stack'
+              )}
             >
               {error.stack || error.message}
             </pre>
@@ -121,21 +125,19 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
 
         <div
           className="flex gap-2 justify-center pt-2"
-          data-testid={
-            dataTestId ? `${dataTestId}-actions` : 'error-state-actions'
-          }
+          data-testid={tid(dataTestId, 'actions', 'error-state-actions')}
         >
           {onBack && (
             <Button
               onClick={onBack}
               variant="outline"
-              data-testid={
-                dataTestId
-                  ? `${dataTestId}-back-button`
-                  : 'error-state-back-button'
-              }
+              data-testid={tid(
+                dataTestId,
+                'back-button',
+                'error-state-back-button'
+              )}
             >
-              <ArrowLeft className="h-4 w-4 mr-2" />
+              <ArrowLeft className="h-4 w-4 mr-2" aria-hidden="true" />
               Go Back
             </Button>
           )}
@@ -143,13 +145,13 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
             <Button
               onClick={onRetry}
               variant="default"
-              data-testid={
-                dataTestId
-                  ? `${dataTestId}-retry-button`
-                  : 'error-state-retry-button'
-              }
+              data-testid={tid(
+                dataTestId,
+                'retry-button',
+                'error-state-retry-button'
+              )}
             >
-              <RefreshCw className="h-4 w-4 mr-2" />
+              <RefreshCw className="h-4 w-4 mr-2" aria-hidden="true" />
               Try Again
             </Button>
           )}

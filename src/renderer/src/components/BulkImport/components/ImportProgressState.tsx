@@ -11,10 +11,10 @@ import { ProgressStats } from './ProgressStats';
 import { ImportSettingsInfo } from './ImportSettingsInfo';
 
 interface ImportProgress {
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  total_rows: number;
+  processedRows: number;
+  successfulRows: number;
+  failedRows: number;
+  totalRows: number;
 }
 
 interface ImportOptions {
@@ -58,8 +58,8 @@ export const ImportProgressState: React.FC<ImportProgressStateProps> = ({
         <p className="text-sm text-muted-foreground mt-1">
           {progress
             ? t('importProgress.rowsProcessed', {
-                processed: progress.processed_rows,
-                total: progress.total_rows,
+                processed: progress.processedRows,
+                total: progress.totalRows,
               })
             : t('importProgress.startingImport')}
         </p>

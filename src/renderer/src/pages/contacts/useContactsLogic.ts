@@ -7,7 +7,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
-import { useContacts, useAnalytics, useCompanies } from '../../hooks';
+import { useContacts, useAnalytics, useCompany } from '../../hooks';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
@@ -38,6 +38,10 @@ export interface UseContactsLogicReturn {
     companyId: string | null,
     companyName?: string
   ) => void;
+
+  // Story 55.3: "unverified 6+ months" staleness filter
+  verificationStale: boolean;
+  toggleVerificationStale: () => void;
 
   // Text search (Story 3.1)
   searchQuery: string;
@@ -116,11 +120,19 @@ export function useContactsLogic(): UseContactsLogicReturn {
     [setPaginationFor, paginationState.sort]
   );
 
-  // Build backend filters including company filter
+  // Story 55.3: "unverified 6+ months" filter is URL-driven (`?stale=1`) so the
+  // dashboard tile can deep-link to the pre-filtered list and the toggle stays
+  // shareable/bookmarkable.
+  const verificationStale = searchParams.get('stale') === '1';
+
+  // Build backend filters (company filter + verification staleness). The
+  // getByType handler explicitly reads `verification_stale` from filters.
   const filters = useMemo(() => {
-    if (!companyFilter) return undefined;
-    return { company_id: companyFilter };
-  }, [companyFilter]);
+    const built: Record<string, unknown> = {};
+    if (companyFilter) built.company_id = companyFilter;
+    if (verificationStale) built.verification_stale = true;
+    return Object.keys(built).length > 0 ? built : undefined;
+  }, [companyFilter, verificationStale]);
 
   // Stable sort array — avoids recreating array on every render which would
   // trigger useUnifiedData to refetch even when sort hasn't changed
@@ -145,7 +157,10 @@ export function useContactsLogic(): UseContactsLogicReturn {
   const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;
 
-  const { data: companies = [] } = useCompanies();
+  // Targeted single-entity lookup for the filter chip's company name — NOT
+  // an unbounded useCompanies() fetch of every company just to resolve one
+  // name. Reuses useCompany()'s own skip-when-empty-id + cache behavior.
+  const { data: companyFilterEntity } = useCompany(companyFilter ?? '');
   const { trackFeatureUsage } = useAnalytics();
 
   // Text search (Story 3.1)
@@ -166,13 +181,10 @@ export function useContactsLogic(): UseContactsLogicReturn {
 
   // Look up company name when filter is set but name is not known
   useEffect(() => {
-    if (companyFilter && !companyFilterName && companies.length > 0) {
-      const company = companies.find((c: Company) => c.id === companyFilter);
-      if (company) {
-        setCompanyFilterName(company.name);
-      }
+    if (companyFilter && !companyFilterName && companyFilterEntity) {
+      setCompanyFilterName((companyFilterEntity as Company).name);
     }
-  }, [companyFilter, companyFilterName, companies]);
+  }, [companyFilter, companyFilterName, companyFilterEntity]);
 
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(
@@ -201,6 +213,24 @@ export function useContactsLogic(): UseContactsLogicReturn {
     },
     [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]
   );
+
+  // Story 55.3: toggle the "unverified 6+ months" filter via the `stale` URL
+  // param. Resets pagination to page 1 on change (like the company filter).
+  const toggleVerificationStale = useCallback(() => {
+    setPaginationFor('contacts', { ...paginationState, pageIndex: 0 });
+    setSearchParams(
+      (prev) => {
+        if (prev.get('stale') === '1') {
+          prev.delete('stale');
+        } else {
+          prev.set('stale', '1');
+        }
+        return prev;
+      },
+      { replace: true }
+    );
+    trackFeatureUsage('contacts_filtered_by_staleness');
+  }, [paginationState, setPaginationFor, setSearchParams, trackFeatureUsage]);
 
   // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -294,6 +324,8 @@ export function useContactsLogic(): UseContactsLogicReturn {
     companyFilter,
     companyFilterName,
     handleCompanyFilterChange,
+    verificationStale,
+    toggleVerificationStale,
     // Text search (Story 3.1)
     searchQuery,
     setSearchQuery,

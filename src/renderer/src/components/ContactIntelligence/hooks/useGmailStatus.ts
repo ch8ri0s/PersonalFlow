@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
+import { gmailClient } from '../../../ipc/clients';
+import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
+import { subscribeToGmailOAuthCompletion } from '../../../hooks/app/gmailOAuthCompletionStore';
+import { useTranslation } from '../../../hooks';
 
 interface GmailStatus {
   isConnected: boolean;
@@ -10,19 +14,21 @@ interface GmailStatus {
 }
 
 export const useGmailStatus = () => {
+  const { t } = useTranslation();
   const [gmailStatus, setGmailStatus] = useState<GmailStatus>({
     isConnected: false,
     loading: true,
   });
   const retryTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const connectTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Story 62.2 AC13: this hook has no render surface of its own, so the
+  // dialog element is handed back for the consuming panel to render.
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   const checkGmailStatus = useCallback(async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
 
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:getStatus', {});
+      const response = await gmailClient.getStatus();
 
       if (response && response.success && response.data !== undefined) {
         const data = response.data;
@@ -53,23 +59,19 @@ export const useGmailStatus = () => {
     }
   }, []);
 
-  const handleConnectGmail = async () => {
+  const startOAuthFlow = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:startOAuth', {});
+      const response = await gmailClient.startOAuth();
 
-      if (response.success) {
-        connectTimerRef.current = setTimeout(() => {
-          checkGmailStatus();
-        }, 2000);
-      } else {
-        setGmailStatus((prev) => ({
-          ...prev,
-          loading: false,
-          error: response.error || 'Failed to start Gmail OAuth',
-        }));
+      if (response.success && response.data) {
+        const oauthAttemptId = response.data.state;
+        if (!oauthAttemptId.trim()) {
+          throw new Error(t('common.unexpectedError'));
+        }
+        return { oauthAttemptId };
       }
+      throw new Error(response.error || 'Failed to start Gmail OAuth');
     } catch (error) {
       logger.error('Error connecting to Gmail:', { error });
       setGmailStatus((prev) => ({
@@ -77,11 +79,17 @@ export const useGmailStatus = () => {
         loading: false,
         error: error instanceof Error ? error.message : 'Unknown error',
       }));
+      throw error;
     }
   };
 
+  const handleConnectGmail = () => requestConnect('gmail', startOAuthFlow);
+
   useEffect(() => {
     let cancelled = false;
+    const unsubscribeCompletion = subscribeToGmailOAuthCompletion(() => {
+      if (!cancelled) void checkGmailStatus();
+    });
 
     const checkWithRetry = async () => {
       const success = await checkGmailStatus();
@@ -101,9 +109,7 @@ export const useGmailStatus = () => {
       if (retryTimeoutRef.current) {
         clearTimeout(retryTimeoutRef.current);
       }
-      if (connectTimerRef.current) {
-        clearTimeout(connectTimerRef.current);
-      }
+      unsubscribeCompletion();
     };
   }, [checkGmailStatus]);
 
@@ -111,5 +117,6 @@ export const useGmailStatus = () => {
     gmailStatus,
     checkGmailStatus,
     handleConnectGmail,
+    consentDialog,
   };
 };

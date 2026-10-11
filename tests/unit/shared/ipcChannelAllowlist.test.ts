@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { describe, it, expect } from 'vitest';
+import {
+  buildIpcSecurityWhitelist,
+  IPC_EVENT_CHANNELS,
+  isIpcEventChannelAllowed,
+  isIpcInvokeChannelAllowed,
+  OUTLOOK_OAUTH_COMPLETED_EVENT,
+} from '../../../src/shared/ipcChannelAllowlist';
+
+describe('ipcChannelAllowlist', () => {
+  it('allows invoke by prefix and exact name', () => {
+    expect(isIpcInvokeChannelAllowed('kg:entity:get')).toBe(true);
+    expect(isIpcInvokeChannelAllowed('duplicate:find-all')).toBe(true);
+    expect(isIpcInvokeChannelAllowed('enhance-contact')).toBe(true);
+    expect(isIpcInvokeChannelAllowed('unknown:x')).toBe(false);
+  });
+
+  it('allows events by exact name and datasource prefix', () => {
+    expect(isIpcEventChannelAllowed('linkedin:progress')).toBe(true);
+    expect(isIpcEventChannelAllowed('datasource:gmail:scan:progress')).toBe(
+      true
+    );
+    expect(isIpcEventChannelAllowed('not-an-event')).toBe(false);
+  });
+
+  it('allows the Outlook family (Story 54.1): invoke prefix + completion event', () => {
+    expect(OUTLOOK_OAUTH_COMPLETED_EVENT).toBe('outlook:oauth:completed');
+    expect(isIpcEventChannelAllowed(OUTLOOK_OAUTH_COMPLETED_EVENT)).toBe(true);
+    expect(IPC_EVENT_CHANNELS).toContain(OUTLOOK_OAUTH_COMPLETED_EVENT);
+    for (const channel of [
+      'outlook:getStatus',
+      'outlook:startOAuth',
+      'outlook:disconnect',
+    ]) {
+      expect(isIpcInvokeChannelAllowed(channel)).toBe(true);
+    }
+    expect(buildIpcSecurityWhitelist()).toContain('outlook:*');
+  });
+
+  it('builds security patterns from prefixes without relationship:*', () => {
+    const whitelist = buildIpcSecurityWhitelist();
+    expect(whitelist).toContain('kg:*');
+    expect(whitelist).toContain('contactsNative:*');
+    expect(whitelist).toContain('datasource:*');
+    expect(whitelist).toContain('kg:system:*');
+    expect(whitelist).toContain('relationship:getEngagementSuggestions');
+    expect(whitelist).not.toContain('relationship:*');
+  });
+});

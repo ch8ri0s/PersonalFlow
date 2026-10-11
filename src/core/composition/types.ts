@@ -50,7 +50,6 @@ import type { DeduplicationService } from '../../services/kg/workflows/deduplica
 import type { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import type { TransformersService } from '../../services/kg/TransformersService';
 import type { AIProviderManager } from '../../services/ai/AIProviderManager';
-import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
@@ -72,6 +71,9 @@ import type { ActivityRegistryService } from '../../services/kg/orchestration/Ac
 import type { ConnectorAnalyticsService } from '../../services/kg/integrations/connectors/ConnectorAnalyticsService';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 
 // ---------------------------------------------------------------------------
 // Phase 1: Infrastructure layer
@@ -153,7 +155,6 @@ export interface IntelligenceServices {
   intelligenceService: IntelligenceServiceFacade;
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
-  aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
   llmRegistry: LLMProviderRegistry | null;
@@ -200,12 +201,23 @@ export interface SharedServices {
   userSettings: UserSettingsServices;
 }
 
+/**
+ * Host privacy/security services — constructed once in ElectronAdapter and
+ * injected into handlers/plugins (no second `new ConsentService` in handlers).
+ */
+export interface PrivacyHostServices {
+  consentService: ConsentService;
+  auditLogService: AuditLogService;
+  secureConfigService: SecureConfigService;
+}
+
 /** Full Electron service set — overrides workflows with extended version. */
 export interface ElectronServices extends Omit<SharedServices, 'workflows'> {
   workflows: ElectronWorkflowServices;
   intelligence: IntelligenceServices;
   integrations: IntegrationServices;
   csvImport: CSVImportServices;
+  privacy: PrivacyHostServices;
   noteFileService: NoteFileService;
   activityRegistryService: ActivityRegistryService;
   connectorAnalytics: ConnectorAnalyticsService | null;

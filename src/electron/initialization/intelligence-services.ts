@@ -5,7 +5,7 @@
  */
 
 import { app } from 'electron';
-import path from 'path';
+import path from 'node:path';
 import { logger } from '../../utils/logger';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
@@ -19,13 +19,17 @@ import { TransformersEmbeddingProvider } from '../../services/kg/embedding/provi
 import { EmbeddingBackfillService } from '../../services/kg/embedding/EmbeddingBackfillService';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
-import { AIProcessManager } from '../../services/ai/AIProcessManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
+import {
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_TEXT_MODEL,
+  spawnIsolatedInferenceForUserData,
+} from '../aiProcess/createElectronAIProcess';
 
 /**
  * Initialize AI and intelligence services
@@ -46,7 +50,6 @@ export async function initializeIntelligenceServices(
 ): Promise<{
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
-  aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
   llmRegistry: LLMProviderRegistry | null;
@@ -60,13 +63,25 @@ export async function initializeIntelligenceServices(
     structuredOutputValidator,
   } = dependencies;
 
-  const transformersService = new TransformersService(db, {
-    useLocalModels: true,
-    embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-    textModel: 'onnx-community/gemma-3-1b-it-ONNX',
-    cacheModels: true,
-    modelsPath: path.join(app.getPath('userData'), 'models'),
-  });
+  const modelsPath = path.join(app.getPath('userData'), 'models');
+  const embeddingModel = DEFAULT_EMBEDDING_MODEL;
+  const textModel = DEFAULT_TEXT_MODEL;
+
+  const isolatedInference = await spawnIsolatedInferenceForUserData(
+    app.getPath('userData')
+  );
+
+  const transformersService = new TransformersService(
+    db,
+    {
+      useLocalModels: true,
+      embeddingModel,
+      textModel,
+      cacheModels: true,
+      modelsPath,
+    },
+    isolatedInference ?? undefined
+  );
   await transformersService.initialize();
   logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
@@ -80,7 +95,8 @@ export async function initializeIntelligenceServices(
     {
       preferredProvider: 'auto',
       enableFallback: true,
-      modelsPath: path.join(app.getPath('userData'), 'models'),
+      modelsPath,
+      isolatedInference: isolatedInference ?? undefined,
     },
     dependencies.kgSettingsService
   );
@@ -116,33 +132,12 @@ export async function initializeIntelligenceServices(
     llmRegistry = null;
   }
 
-  // Initialize AIProcessManager for isolated AI operations
-  const aiProcessManager = new AIProcessManager({
-    maxRestartAttempts: 3,
-    healthCheckInterval: 10000, // 10 seconds
-    healthCheckTimeout: 5000, // 5 seconds
-    requestTimeout: 30000, // 30 seconds
-  });
-
-  // Spawn AI worker process in background - don't block initialization
-  // The main process can still use AIProviderManager directly as fallback
-  aiProcessManager
-    .spawn()
-    .then(() => {
-      const status = aiProcessManager.getStatus();
-      logger.info('✓ AIProcessManager worker spawned', {
-        isRunning: status.isRunning,
-        isHealthy: status.isHealthy,
-        pid: status.processId,
-      });
-    })
-    .catch((error) => {
-      // Log error but don't fail initialization - main thread AI is still available
-      logger.warn('AIProcessManager spawn failed, using main thread fallback', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    });
-  logger.info('✓ AIProcessManager initialized (worker spawning in background)');
+  // #593: wire cloud-mode chat routing. AIProviderManager serves chat in
+  // mode='cloud' through the registry-selected provider; without this wiring
+  // the manager honestly reports chat as unavailable in cloud mode.
+  if (llmRegistry) {
+    aiProviderManager.setLLMRegistry(llmRegistry);
+  }
 
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
@@ -183,7 +178,6 @@ export async function initializeIntelligenceServices(
   return {
     transformersService,
     aiProviderManager,
-    aiProcessManager,
     entityEmbeddingService,
     kgIntelligenceService,
     llmRegistry,

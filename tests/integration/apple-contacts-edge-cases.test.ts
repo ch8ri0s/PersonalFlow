@@ -3,6 +3,10 @@
  * Tests special characters, Unicode, emojis, SQL injection, and boundary conditions
  */
 
+import {
+  grantedMacContactsConsent,
+  makeMacContactsSettingsFake,
+} from '../helpers/consent-stub';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
@@ -27,7 +31,9 @@ import { randomUUID } from 'crypto';
  * createRelation(from, to, type, properties) signature used by
  * AppleContactsSyncService.syncContactMethods.
  */
-function wrapRelationshipService(facade: RelationshipService): RelationshipService {
+function wrapRelationshipService(
+  facade: RelationshipService
+): RelationshipService {
   const original = facade.createRelation.bind(facade);
   (facade as any).createRelation = (
     fromOrOptions: string | any,
@@ -36,7 +42,12 @@ function wrapRelationshipService(facade: RelationshipService): RelationshipServi
     properties?: Record<string, any>
   ) => {
     if (typeof fromOrOptions === 'string') {
-      return original({ from: fromOrOptions, to: to!, type: type!, properties });
+      return original({
+        from: fromOrOptions,
+        to: to!,
+        type: type!,
+        properties,
+      });
     }
     return original(fromOrOptions);
   };
@@ -86,7 +97,9 @@ describe('Apple Contacts Sync - Edge Cases', () => {
     entityService = createEntityServiceFacade(db);
     await entityService.initialize();
 
-    relationshipService = wrapRelationshipService(createRelationshipServiceFacade(db));
+    relationshipService = wrapRelationshipService(
+      createRelationshipServiceFacade(db)
+    );
     await relationshipService.initialize();
 
     searchService = createSearchServiceFacade(db);
@@ -99,10 +112,19 @@ describe('Apple Contacts Sync - Edge Cases', () => {
       entityService,
       relationshipService,
       searchService,
-      transactionManager
+      transactionManager,
+      undefined,
+      grantedMacContactsConsent
     );
     // Override generateId to produce UUIDs (source generateId uses timestamp-based IDs
     // that fail AppleSyncStateRepository's Zod UUID validation)
+    // Story 62.4: every gated Apple entrypoint now needs a consent
+    // verdict AND a readable seal. An absent settings port is
+    // CONSENT_UNAVAILABLE, not "unsealed, therefore allowed", so wire a
+    // key-switching fake alongside the granted consent port.
+    syncService.setSettingsService(
+      makeMacContactsSettingsFake({ defaultValue: true }) as any
+    );
     (syncService as any).generateId = () => randomUUID();
     await syncService.initialize();
   });

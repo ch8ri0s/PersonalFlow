@@ -71,58 +71,46 @@ const EVENT_PATTERN =
 
 // Bare-name fallback helpers live in ./ChatExtractionFallbacks.
 import { applyBareNameFallback } from './ChatExtractionFallbacks';
-import type { ExtractedEntityCompat } from './ChatExtractionService.types';
-
-/**
- * Dependency interfaces — typed minimally to avoid coupling to concrete facades
- */
-interface IntelligenceService {
-  extractEntities(options: {
-    text: string;
-    entity_types?: string[];
-  }): Promise<ServiceResult<ExtractedEntityCompat[]>>;
-}
-
-interface SearchService {
-  semanticSearch(options: {
-    query: string;
-    entity_types?: string[];
-    limit?: number;
-  }): Promise<ServiceResult<SemanticSearchHit[]>>;
-}
-
-interface EntityService {
-  getByType(
-    type: string,
-    options?: { limit?: number }
-  ): Promise<ServiceResult<ExistingTagEntity[]>>;
-}
-
-interface SemanticSearchHit {
-  entity_id?: string;
-  id?: string;
-  score?: number;
-  confidence?: number;
-  properties?: Record<string, any>;
-}
-
-interface ExistingTagEntity {
-  id: string;
-  name: string;
-  properties?: Record<string, any>;
-}
+// Narrow dependency interfaces live in ./ChatExtractionService.types
+// (typed minimally to avoid coupling to concrete facades).
+import type {
+  ExtractedEntityCompat,
+  ChatIntelligenceService,
+  ChatSearchService,
+  ChatEntityService,
+  ExistingTagEntity,
+} from './ChatExtractionService.types';
 
 interface ChatExtractionDependencies {
-  intelligenceService: IntelligenceService;
-  searchService: SearchService;
-  entityService?: EntityService;
+  intelligenceService: ChatIntelligenceService;
+  searchService: ChatSearchService;
+  entityService?: ChatEntityService;
   llmRegistry?: LLMProviderRegistry;
 }
 
+/**
+ * Discriminated outcome for the chat extract handler: a message either
+ * resolves to a single-contact result (create / link / clarify) or a
+ * batch result (multiple contacts, tags, or an event context).
+ *
+ * Epic 38 close-out: `extractBatchFromMessage` previously had zero
+ * production call sites — the `kg:chat:extract` handler only ever ran
+ * the single path, silently dropping every contact after the first.
+ * `extractForChat` runs extraction ONCE and picks the correct shape,
+ * mirroring the renderer's batch detection in chatFlowHandlers.ts
+ * (`contacts.length > 1 || tags.length > 0 || event_title`).
+ */
+export type ChatExtractionOutcome =
+  | { kind: 'single'; result: ChatExtractionResult }
+  | { kind: 'batch'; result: BatchExtractionResult };
+
+// Staged link suggestions live in ./ChatLinkStaging (Epic 38
+// close-out) — see that module for the TTL/LRU semantics.
+
 export class ChatExtractionService {
-  private readonly intelligenceService: IntelligenceService;
-  private readonly searchService: SearchService;
-  private readonly entityService?: EntityService;
+  private readonly intelligenceService: ChatIntelligenceService;
+  private readonly searchService: ChatSearchService;
+  private readonly entityService?: ChatEntityService;
   private readonly llmRegistry?: LLMProviderRegistry;
 
   constructor(dependencies: ChatExtractionDependencies) {
@@ -203,9 +191,8 @@ export class ChatExtractionService {
         };
       }
 
-      // Step 3: Check for duplicates via semantic search
-      const searchQuery = this.buildSearchQuery(fields);
-      const duplicateResult = await this.checkForDuplicates(searchQuery);
+      // Step 3: Check for duplicates via the duplicate-search facade
+      const duplicateResult = await this.checkForDuplicates(fields);
 
       if (duplicateResult.status === 'error') {
         // Don't silently degrade to "create new" — a transient search
@@ -323,19 +310,7 @@ export class ChatExtractionService {
   }
 
   /**
-   * Build a search query string from extracted fields for duplicate lookup.
-   */
-  private buildSearchQuery(fields: ExtractedField): string {
-    const parts: string[] = [];
-    if (fields.first_name) parts.push(fields.first_name);
-    if (fields.last_name) parts.push(fields.last_name);
-    if (fields.email) parts.push(fields.email);
-    if (fields.company) parts.push(fields.company);
-    return parts.join(' ');
-  }
-
-  /**
-   * Check for duplicate entities using semantic search.
+   * Check for duplicate entities via the duplicate-search facade.
    *
    * Returns one of three outcomes so the caller can distinguish:
    * - `{ status: 'match', entity_id }`: high-confidence duplicate found
@@ -348,23 +323,28 @@ export class ChatExtractionService {
    * transient semantic-search outage.
    */
   private async checkForDuplicates(
-    query: string
+    fields: ExtractedField
   ): Promise<
     | { status: 'match'; entity_id: string }
     | { status: 'none' }
     | { status: 'error'; error: string }
   > {
     try {
-      const searchResult = await this.searchService.semanticSearch({
-        query,
-        entity_types: ['Contact'],
-        limit: 1,
+      const searchResult = await this.searchService.findDuplicates({
+        entity_type: 'Contact',
+        properties: {
+          first_name: fields.first_name,
+          last_name: fields.last_name,
+          email: fields.email,
+        },
+        similarity_threshold: DUPLICATE_CONFIDENCE_THRESHOLD,
+        max_results: 1,
       });
 
       if (!searchResult.success) {
         return {
           status: 'error',
-          error: searchResult.error ?? 'semantic search returned unsuccessful',
+          error: searchResult.error ?? 'duplicate search returned unsuccessful',
         };
       }
 
@@ -374,31 +354,21 @@ export class ChatExtractionService {
       }
 
       const topHit = hits[0];
-      // Epic 38 review finding #24: different semantic-search backends
-      // populate `.score` (cosine similarity in [0, 1]) and `.confidence`
-      // (legacy field from heuristic backends). Falling through from
-      // one to the other conflates incompatible scales — a BM25-ish
-      // `confidence` of 0.85 means something different than a cosine
-      // `score` of 0.85.  We pick `.score` as the single source of
-      // truth, treat a missing score as "don't dedup" (safer to create
-      // than to incorrectly link), and log when a hit is skipped for
-      // having no score.
-      const score = topHit.score;
+      // Epic 38 review finding #24 (adapted): `findDuplicates` reports
+      // `similarity` on both the vector and fuzzy-contact paths. A hit
+      // with no usable score is skipped — safer to create than to
+      // incorrectly link.
+      const score = topHit.similarity ?? topHit.score;
       if (typeof score !== 'number') {
         logger.debug(
-          'ChatExtractionService: semantic hit has no score — skipping dedup',
-          {
-            entity_id: topHit.entity_id ?? topHit.id,
-          }
+          'ChatExtractionService: duplicate hit has no score — skipping dedup',
+          { entity_id: topHit.entity?.id }
         );
         return { status: 'none' };
       }
 
-      if (score >= DUPLICATE_CONFIDENCE_THRESHOLD) {
-        const entityId = topHit.entity_id ?? topHit.id;
-        if (entityId) {
-          return { status: 'match', entity_id: entityId };
-        }
+      if (score >= DUPLICATE_CONFIDENCE_THRESHOLD && topHit.entity?.id) {
+        return { status: 'match', entity_id: topHit.entity.id };
       }
 
       return { status: 'none' };
@@ -430,36 +400,30 @@ export class ChatExtractionService {
     message: string
   ): Promise<ServiceResult<BatchExtractionResult>> {
     try {
-      // Step 0 (Story 38-4): Try enhanced extraction via LLM registry
-      const enhancedEntities = await tryEnhancedExtraction(
-        message,
-        ['Contact', 'Company', 'Email', 'Phone'],
-        this.llmRegistry
-      );
+      // Steps 0+1 (Story 38-4): enhanced extraction with heuristic
+      // fallback — same path as the single-contact flow.
+      const extractionResult = await this.runExtraction(message);
 
-      // Step 1: Extract entities from the message (or use enhanced results)
-      let extractionResult;
-      if (enhancedEntities && enhancedEntities.length > 0) {
-        extractionResult = { success: true, data: enhancedEntities };
-      } else {
-        extractionResult = await this.intelligenceService.extractEntities({
-          text: message,
-          entity_types: ['Contact', 'Company', 'Email', 'Phone'],
+      // P-10 (Epic 38 close-out): a real extraction failure must surface
+      // as success:false — the previous success-with-empty-contacts shape
+      // silently coerced an LLM outage into a "clarify" response.
+      if (!extractionResult.success) {
+        logger.warn('ChatExtractionService: batch extraction failed', {
+          error: extractionResult.error,
         });
-      }
-
-      if (!extractionResult.success || !extractionResult.data) {
         return {
-          success: true,
-          data: {
-            contacts: [],
-            tags: [],
-            event_date: new Date().toISOString().slice(0, 10),
-          },
+          success: false,
+          error: extractionResult.error || 'Extraction failed',
         };
       }
 
-      const entities = extractionResult.data;
+      // Epic 38 close-out: apply the same bare-name rescue as the
+      // single path so "just met Alice Smith" doesn't clarify here
+      // while succeeding in extractFromMessage.
+      const entities = applyBareNameFallback(
+        message,
+        extractionResult.data ?? []
+      );
 
       // Step 2: Group entities by contact — each Contact entity gets its own result
       const contacts = await this.buildBatchContacts(entities);
@@ -559,10 +523,9 @@ export class ChatExtractionService {
       }
 
       // Fail the whole batch on search error so we don't half-link,
-      // half-create during a semantic-search outage. The outer
+      // half-create during a search outage. The outer
       // extractBatchFromMessage catches and returns success:false.
-      const searchQuery = this.buildSearchQuery(fields);
-      const duplicateResult = await this.checkForDuplicates(searchQuery);
+      const duplicateResult = await this.checkForDuplicates(fields);
 
       if (duplicateResult.status === 'error') {
         throw new Error(`Duplicate check failed: ${duplicateResult.error}`);
@@ -670,9 +633,20 @@ export class ChatExtractionService {
       return [];
     }
     try {
-      const result = await this.entityService.getByType('Tag', { limit: 200 });
+      // Epic 38 close-out: `getByType` does not exist on
+      // EntityServiceFacade — the TypeError was swallowed below and
+      // every tag came back `create-new`. `queryEntities` is the real
+      // facade surface.
+      const result = await this.entityService.queryEntities(
+        { type: 'Tag', is_current: true },
+        { limit: 200 }
+      );
       if (result.success && result.data) {
-        return result.data;
+        return result.data.entities.map((e) => ({
+          id: e.id,
+          name: e.name ?? String(e.properties?.name ?? ''),
+          properties: e.properties,
+        }));
       }
       return [];
     } catch (error) {
@@ -695,5 +669,54 @@ export class ChatExtractionService {
       return `${eventName} ${eventType}`;
     }
     return undefined;
+  }
+
+  /**
+   * Single entry point for the `kg:chat:extract` handler (Epic 38
+   * close-out). Runs extraction ONCE via the batch pipeline, then picks
+   * the response shape the renderer expects:
+   *
+   * - multiple contacts, tags, or an event context → `batch`
+   * - exactly one contact                          → `single` (create/link)
+   * - no usable contact                            → `single` (clarify)
+   *
+   * The batch-vs-single condition mirrors the renderer's detection in
+   * chatFlowHandlers.ts — a batch-shaped payload with a single contact
+   * and no tags/event would otherwise fall through to the single-card
+   * builder and render an empty preview.
+   */
+  async extractForChat(
+    message: string
+  ): Promise<ServiceResult<ChatExtractionOutcome>> {
+    const batchResult = await this.extractBatchFromMessage(message);
+    if (!batchResult.success || !batchResult.data) {
+      return {
+        success: false,
+        error: batchResult.error || 'Extraction failed',
+      };
+    }
+
+    const { contacts, tags, event_title } = batchResult.data;
+    const isBatch =
+      contacts.length > 1 || tags.length > 0 || Boolean(event_title);
+
+    if (isBatch && contacts.length > 0) {
+      return {
+        success: true,
+        data: { kind: 'batch', result: batchResult.data },
+      };
+    }
+
+    if (contacts.length === 1) {
+      return {
+        success: true,
+        data: { kind: 'single', result: contacts[0] },
+      };
+    }
+
+    return {
+      success: true,
+      data: { kind: 'single', result: this.buildClarifyResult(message) },
+    };
   }
 }

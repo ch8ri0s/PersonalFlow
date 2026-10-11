@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type React from 'react';
+import type {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+} from '../../../../services/kg/privacy/consentInterlock';
+
+export type ConsentBlockReason =
+  | typeof CONSENT_REQUIRED_CODE
+  | typeof CONSENT_UNAVAILABLE_CODE;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -7,11 +15,21 @@ export interface Message {
 }
 
 export interface IntegrationStatus {
+  /**
+   * False when the integration's OAuth app is not configured in this build
+   * (Outlook without MICROSOFT_CLIENT_ID) — its card is then hidden.
+   * Absent means "not reported" (every other integration).
+   */
+  configured?: boolean;
   connected: boolean;
   authenticated?: boolean;
   email?: string;
   lastSync?: Date;
   error?: string;
+  /** Story 62.6 — connected but blocked by the persisted consent interlock. */
+  consentBlocked?: boolean;
+  /** Distinguishes missing/withdrawn consent from an unreadable consent store. */
+  consentBlockReason?: ConsentBlockReason;
   // Apple Contacts specific — populated from settings on load
   contactCount?: number;
   lastImportAt?: string;
@@ -34,9 +52,11 @@ export interface IntegrationService {
 }
 
 export interface IntegrationActions {
-  onConnect: (serviceId: string) => Promise<void>;
+  onConnect: (serviceId: string) => Promise<void | { oauthAttemptId: string }>;
   onDisconnect: (serviceId: string) => Promise<void>;
   onRefresh: (serviceId: string) => Promise<void>;
+  /** Story 62.6 AC3 — reload statuses + consent after grant/revoke. */
+  onConsentChange?: () => Promise<void>;
 }
 
 export interface IntegrationsPanelProps {

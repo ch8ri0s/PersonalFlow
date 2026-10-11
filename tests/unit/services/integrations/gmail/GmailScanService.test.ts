@@ -6,13 +6,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GmailScanService } from '../../../../../src/plugins/gmail/services/GmailScanService';
 import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
+import { CONSENT_REQUIRED_CODE } from '../../../../../src/services/kg/privacy/consentInterlock';
 
 // Mock the gmailApiClient module
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+  })
+);
 
 import {
   fetchMessageList,
@@ -187,6 +196,23 @@ describe('GmailScanService', () => {
       expect(result.data!.total_emails).toBe(0);
       expect(result.data!.scanned_emails).toBe(0);
       expect(result.data!.discovered_contacts).toBe(0);
+    });
+
+    it('preserves the consent refusal code in asynchronous scan progress', async () => {
+      mockGmailService.getValidAccessToken.mockResolvedValue({
+        success: false,
+        error: 'Gmail consent required',
+        code: CONSENT_REQUIRED_CODE,
+      });
+
+      await service.startScan();
+
+      await vi.waitFor(() => {
+        expect(service.getProgress().data?.status).toBe('error');
+      });
+      expect(service.getProgress().data?.error_code).toBe(
+        CONSENT_REQUIRED_CODE
+      );
     });
   });
 

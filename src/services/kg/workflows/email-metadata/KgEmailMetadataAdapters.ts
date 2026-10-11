@@ -13,7 +13,7 @@
  * reuses the exact relation-query shape proven in `TagNormalizationService`.
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import type {
   ContactResolverLike,

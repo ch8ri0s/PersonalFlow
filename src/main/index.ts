@@ -38,9 +38,17 @@ import {
   shutdownHandlers,
 } from '../electron/handlers/registerHandlers';
 import {
+  startMacosExtensionBridge,
+  stopMacosExtensionBridge,
+} from '../electron/main/macosExtensionBridge';
+import { ObservationRepository } from '../repositories/ObservationRepository';
+import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
+import { scheduleConsentBackfill } from '../electron/initialization/consent-backfill';
+import { buildConsentBackfillDeps } from '../electron/initialization/consent-backfill-wiring';
+import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -49,14 +57,23 @@ import {
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
-import * as path from 'path';
+import * as path from 'node:path';
 import * as semver from 'semver';
-import { rmSync } from 'fs';
+import { rmSync } from 'node:fs';
 
 const isDev =
   !app.isPackaged ||
   process.env.NODE_ENV === 'development' ||
   process.env.ELECTRON_DEV === 'true';
+
+// Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
+// Must be called before app.whenReady(). Skipped under e2e (TESTING=true):
+// Playwright passes its own --remote-debugging-port=0, and forcing 9222 makes
+// electron.launch time out whenever another process (an editor, a browser)
+// already holds that port.
+if (isDev && process.env.TESTING !== 'true') {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
 
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
@@ -111,7 +128,7 @@ let mainWindow: BrowserWindow | null = null;
  */
 function setupDevelopmentDockIcon(): void {
   if (process.platform === 'darwin' && isDev) {
-    const fs = require('fs');
+    const fs = require('node:fs');
     const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
     if (fs.existsSync(iconPath)) {
       app.dock?.setIcon(iconPath);
@@ -317,6 +334,15 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   await registerHandlersWithFactory(services as any, window);
   logger.info('All IPC handlers registered successfully');
 
+  // Story 62.1 — grandfather integrations that were already connected before
+  // consent-on-activation existed. Uses the host ConsentService from the
+  // Services bag (ElectronAdapter.privacy) — single consent authority.
+  // Fire-and-forget and internally isolated — a throw here would abort bootstrap.
+  const consentBackfillDeps = buildConsentBackfillDeps(services);
+  if (consentBackfillDeps) {
+    scheduleConsentBackfill(consentBackfillDeps);
+  }
+
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
@@ -325,6 +351,29 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
 
   // Silent update check after handlers are ready (AC1: silent check on startup)
   performSilentUpdateCheck(services, window);
+
+  // Epic 64 — macOS extension bridge. Started only now: the socket's existence
+  // is the "Electron is running" signal personalFlowBroker probes, so opening
+  // it before services are ready would invite intents the app cannot serve.
+  // `log_interaction` writes an observation, so the repo is built here from
+  // the live database handle — passing null would make that intent answer
+  // SERVICE_UNAVAILABLE forever.
+  const extensionDb = (services as any).db;
+  startMacosExtensionBridge({
+    kgEntityService: (services as any).kgEntityService,
+    kgSearchService: (services as any).kgSearchService,
+    observationRepository: extensionDb
+      ? new ObservationRepository(extensionDb)
+      : null,
+  })
+    .then((status) => {
+      logger.info('macOS extension bridge status', { ...status });
+    })
+    .catch((error) => {
+      logger.warn('macOS extension bridge failed to start', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
 }
 
 /**
@@ -427,6 +476,11 @@ function performSilentUpdateCheck(
  */
 app.whenReady().then(async () => {
   logger.info('Application starting...');
+
+  // Enforce the network allowlist on main-process fetch before any service
+  // exists, so no integration can open a connection ahead of the policy.
+  // Story 6-11 — docs/04-specification/patterns/network-allowlist-enforcement.md
+  installNodeGuard();
 
   try {
     // Seed the phone-number formatter with the OS-detected country so
@@ -582,6 +636,13 @@ app.on('before-quit', async (_event) => {
     stopOAuthCallbackServer();
   } catch (error) {
     logger.error('Error stopping OAuth callback server', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    await stopMacosExtensionBridge();
+  } catch (error) {
+    logger.error('Error stopping macOS extension bridge', {
       error: error instanceof Error ? error.message : String(error),
     });
   }

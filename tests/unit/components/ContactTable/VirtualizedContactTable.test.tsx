@@ -1,4 +1,3 @@
-import { vi } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -17,6 +16,23 @@ vi.mock('@tanstack/react-virtual', () => ({
     measureElement: vi.fn(),
   }),
 }));
+
+// Toast spy — the tag-click path must tell the user when it cannot centre
+// the graph, rather than opening an uncentred one silently (#743).
+const mockToastWarning = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', async (original) => {
+  const actual = await original<Record<string, unknown>>();
+  return {
+    ...actual,
+    useToast: () => ({
+      success: vi.fn(),
+      error: vi.fn(),
+      warning: mockToastWarning,
+      dismiss: vi.fn(),
+      successWithUndo: vi.fn(),
+    }),
+  };
+});
 
 // Mock the hooks
 vi.mock(
@@ -384,7 +400,16 @@ describe('VirtualizedContactTable', () => {
       if (channel === 'tag:search') {
         return Promise.resolve({
           success: true,
-          data: [{ id: 'tag-entity-1', name: 'developer', type: 'Tag' }],
+          // Must be a real UUID: the component only centres the graph on an
+          // id matching UUID_RE, so a placeholder id here would exercise the
+          // failure path while looking like a success.
+          data: [
+            {
+              id: '3f1b0c9e-6d2a-4c8b-9f7e-1a2b3c4d5e6f',
+              name: 'developer',
+              type: 'Tag',
+            },
+          ],
         });
       }
       return Promise.resolve({ success: true, data: null });
@@ -404,7 +429,59 @@ describe('VirtualizedContactTable', () => {
 
     // Should trigger tag search via typed IPC client
     await waitFor(() => {
-      expect(mockKg.invoke).toHaveBeenCalledWith('tag:search', { query: 'developer', limit: undefined });
+      expect(mockKg.invoke).toHaveBeenCalledWith('tag:search', {
+        query: 'developer',
+        limit: undefined,
+      });
+    });
+
+    // Resolution succeeded, so nothing to warn about.
+    expect(mockToastWarning).not.toHaveBeenCalled();
+  });
+
+  it('warns the user when a tag cannot be resolved instead of silently opening an uncentred graph', async () => {
+    // What production actually returned before tag:search had a handler: a
+    // failed ServiceResult. The old code swallowed this and opened the graph
+    // with graphCenterEntity = null and no feedback, which is indistinguishable
+    // from the feature working badly (#743).
+    mockKg.invoke.mockImplementation((channel: string) => {
+      if (channel === 'tag:search') {
+        return Promise.resolve({ success: false, error: 'IPC_ERROR' });
+      }
+      return Promise.resolve({ success: true, data: null });
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText('developer'));
+
+    await waitFor(() => {
+      expect(mockToastWarning).toHaveBeenCalled();
+    });
+  });
+
+  it('warns when the tag search succeeds but returns no matching tag', async () => {
+    mockKg.invoke.mockImplementation((channel: string) => {
+      if (channel === 'tag:search') {
+        return Promise.resolve({ success: true, data: [] });
+      }
+      return Promise.resolve({ success: true, data: null });
+    });
+
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable {...defaultProps} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByText('developer'));
+
+    await waitFor(() => {
+      expect(mockToastWarning).toHaveBeenCalled();
     });
   });
 
@@ -465,6 +542,144 @@ describe('VirtualizedContactTable', () => {
     // Get checkboxes (should exist but exact count may vary)
     const checkboxes = screen.getAllByRole('checkbox');
     expect(checkboxes.length).toBeGreaterThan(0);
+  });
+
+  describe('Row selection keyed by entity id (regression)', () => {
+    // Regression coverage for: row selection used to be keyed by
+    // page-relative row index (TanStack's default `getRowId` behavior).
+    // VirtualizedContactTable now passes `getRowId={(contact) => contact.id}`
+    // to VirtualizedDataTable, so selection must track the contact's id and
+    // stay correct even when the underlying row order changes.
+
+    it('should report selected ids (not row indices) via onSelectedIdsChange', () => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      // Select Jane Smith — id '2', second row (page-relative index 1).
+      const janeCheckbox = screen.getByTestId(
+        'virtualized-contact-table-select-2'
+      );
+      fireEvent.click(janeCheckbox);
+
+      expect(onSelectedIdsChange).toHaveBeenCalledWith(['2']);
+    });
+
+    it('should keep selection attached to the same contact after row order changes', () => {
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable {...defaultProps} />
+        </MemoryRouter>
+      );
+
+      // Select Jane Smith (id '2'), currently the second row.
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-2'));
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+
+      // Re-render with the same contacts but swapped order. With the old
+      // index-keyed selection, whatever contact now sits at row index 1
+      // (John, id '1') would incorrectly appear selected. With id-keyed
+      // selection, Jane (id '2') must remain the selected one regardless
+      // of position.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            contacts={[mockContacts[1], mockContacts[0]]}
+          />
+        </MemoryRouter>
+      );
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+    });
+
+    it('should clear selection when the server-side page changes', () => {
+      const onSelectedIdsChange = vi.fn();
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-1'));
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['1']);
+
+      // Simulate the parent advancing to the next server page.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 1, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith([]);
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+    });
+
+    it('should not clear selection when contacts data changes without a page change', () => {
+      const onSelectedIdsChange = vi.fn();
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-1'));
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['1']);
+
+      // Same page, e.g. a background refresh — selection should survive.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).toBeChecked();
+    });
   });
 
   it('should render avatar initials correctly', () => {

@@ -13,11 +13,29 @@ vi.mock(
 vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  intelligenceDirectClient: { backfillCareerHistory: vi.fn() },
+}));
 
 import { enrichLinkedInProfile } from '../../../src/renderer/src/ipc/operations/linkedinTabOperations';
+import { intelligenceDirectClient } from '../../../src/renderer/src/ipc/clients';
 import { useLinkedInEnrich } from '../../../src/renderer/src/components/ContactDetail/tabs/useLinkedInEnrich';
 
 const mockEnrich = vi.mocked(enrichLinkedInProfile);
+const mockBackfill =
+  intelligenceDirectClient.backfillCareerHistory as ReturnType<typeof vi.fn>;
+
+async function enrichToSuccess() {
+  mockEnrich.mockResolvedValue({
+    success: true,
+    data: { profile: PROFILE, provider: 'ollama' },
+  });
+  const hook = renderHook(() => useLinkedInEnrich('c-1'));
+  await act(async () => {
+    await hook.result.current.enrich();
+  });
+  return hook;
+}
 
 const PROFILE = {
   first_name: 'Grace',
@@ -32,7 +50,10 @@ const PROFILE = {
 };
 
 describe('useLinkedInEnrich', () => {
-  beforeEach(() => mockEnrich.mockReset());
+  beforeEach(() => {
+    mockEnrich.mockReset();
+    mockBackfill.mockReset();
+  });
 
   it('starts idle', () => {
     const { result } = renderHook(() => useLinkedInEnrich('c-1'));
@@ -98,5 +119,75 @@ describe('useLinkedInEnrich', () => {
     expect(result.current.state).toBe('idle');
     expect(result.current.profile).toBeNull();
     expect(result.current.provider).toBeNull();
+  });
+
+  describe('applyCareerHistory (Story 56.3)', () => {
+    it('backfills the extracted experiences and exposes the result', async () => {
+      mockBackfill.mockResolvedValue({
+        success: true,
+        data: {
+          created: 1,
+          skipped: 0,
+          conflicts: 0,
+          skippedCurrent: 1,
+          skippedNoCompany: 0,
+        },
+      });
+      const { result } = await enrichToSuccess();
+
+      await act(async () => {
+        await result.current.applyCareerHistory();
+      });
+
+      expect(result.current.applyState).toBe('applied');
+      expect(result.current.applyResult?.created).toBe(1);
+      expect(mockBackfill).toHaveBeenCalledWith({
+        contact_id: 'c-1',
+        experiences: PROFILE.experiences,
+        source: 'linkedin_enrichment',
+        confidence: 0.75,
+      });
+    });
+
+    it('forwards an explicit LLM-extraction confidence rather than relying on the IPC schema default of 1 (Story 56.3 code review)', async () => {
+      mockBackfill.mockResolvedValue({
+        success: true,
+        data: {
+          created: 1,
+          skipped: 0,
+          conflicts: 0,
+          skippedCurrent: 0,
+          skippedNoCompany: 0,
+        },
+      });
+      const { result } = await enrichToSuccess();
+
+      await act(async () => {
+        await result.current.applyCareerHistory();
+      });
+
+      const call = mockBackfill.mock.calls[0][0];
+      expect(call.confidence).toBeTypeOf('number');
+      expect(call.confidence).toBeGreaterThan(0);
+      expect(call.confidence).toBeLessThan(1);
+    });
+
+    it('is a no-op before a profile is loaded', async () => {
+      const { result } = renderHook(() => useLinkedInEnrich('c-1'));
+      await act(async () => {
+        await result.current.applyCareerHistory();
+      });
+      expect(mockBackfill).not.toHaveBeenCalled();
+      expect(result.current.applyState).toBe('idle');
+    });
+
+    it('sets error state when the backfill fails', async () => {
+      mockBackfill.mockResolvedValue({ success: false, error: 'boom' });
+      const { result } = await enrichToSuccess();
+      await act(async () => {
+        await result.current.applyCareerHistory();
+      });
+      expect(result.current.applyState).toBe('error');
+    });
   });
 });

@@ -51,6 +51,8 @@ i18n.use(initReactI18next).init({
         },
         contacts: {
           title: 'Contacts',
+          tagCenterUnavailable:
+            'Could not centre the graph on this tag — showing all tagged contacts instead.',
           firstName: 'First Name',
           lastName: 'Last Name',
           email: 'Email',
@@ -136,6 +138,15 @@ i18n.use(initReactI18next).init({
           unknownEmail: 'Unknown Email',
           unknownPhone: 'Unknown Phone',
           newRelationship: 'New Relationship',
+          jobChange: 'Job change',
+          jobChangeTitle: 'Possible job change — verify on LinkedIn',
+          jobChangeLinkedInEvidence:
+            'LinkedIn: {{oldCompany}} → {{newCompany}}',
+          jobChangeLinkedInEvidencePosition:
+            'LinkedIn: {{oldPosition}} → {{newPosition}}',
+          present: 'Present',
+          employmentConflictEvidence:
+            '{{extractedCompany}} ({{extractedPeriod}}) ↔ {{existingCompany}} ({{existingPeriod}})',
           unknown: 'Unknown',
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:
@@ -151,6 +162,9 @@ i18n.use(initReactI18next).init({
         intelligence: {
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
         },
         linkedinTab: {
           tabLabel: 'LinkedIn',
@@ -233,6 +247,22 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          scanProgressLabel: 'Duplicate scan progress',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
+          historicalSweep: {
+            description:
+              'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
+            run: 'Scan existing contacts',
+            running: 'Scanning…',
+            complete: 'Historical scan complete',
+            cancelled: 'Historical scan cancelled',
+            cancel: 'Cancel scan',
+            summary:
+              'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
+            failed:
+              'The historical scan could not be completed. Please try again.',
+          },
           warning: {
             title: 'Potential Duplicates Found',
             overallConfidence: 'Overall confidence: {{percent}}%',
@@ -292,6 +322,36 @@ i18n.use(initReactI18next).init({
             allReviewed: 'All Duplicates Reviewed',
             summary: '{{merges}} merges, {{skipped}} skipped',
             empty: '(empty)',
+            mergePanel: {
+              title: 'Review Match',
+              whyFlagged:
+                "Here's why this pair was flagged as a potential duplicate",
+              tableCaption:
+                "Field-by-field breakdown of why this pair was flagged, with both records' values",
+              fieldColumn: 'Field',
+              matchColumn: 'Match',
+              agrees: 'Agrees',
+              differs: 'Differs',
+              missing: 'Missing',
+              matchStrength: '{{percent}}% match',
+              setPrimary: 'Mark "{{value}}" as primary',
+              primary: 'Primary',
+              confirm: 'Confirm & Merge',
+              dismiss: 'Not a Duplicate',
+              actionsLabel: 'Merge review actions',
+              insufficientEntities:
+                'This duplicate group does not have enough entities to review.',
+              unsupportedGroupSize:
+                'This group has more than two records. Merge is disabled here — resolve it from the full duplicate view so no records are dropped.',
+              errors: {
+                mergeFailed: 'Failed to merge these records',
+                pinFailed:
+                  'The records were merged, but one or more primary picks failed to save',
+                pinPartial:
+                  'The records were merged, but one or more primary picks could not be saved',
+                dismissFailed: 'Failed to dismiss this duplicate pair',
+              },
+            },
           },
           mergeDialog: {
             title: 'Potential Duplicate Contact Detected',
@@ -329,6 +389,8 @@ i18n.use(initReactI18next).init({
           },
           actions: {
             merging: 'Merging...',
+            refreshAria: 'Refresh duplicate detection',
+            scanningAria: 'Refreshing duplicate groups...',
           },
           undo: {
             dialogTitle: 'Confirm Undo Merge',
@@ -527,6 +589,30 @@ i18n.use(initReactI18next).init({
               autoSyncLabel: 'Auto-sync',
               autoSyncDescription:
                 'Automatically detect changes from Apple Contacts',
+              syncHealth: {
+                title: 'Sync Health',
+                lastSync: 'Last sync: {{time}}',
+                lastSyncNever: 'Last sync: never',
+                tokenStatePresent: 'Up to date',
+                tokenStateResyncPending: 'Full resync pending',
+                pendingConflicts: '{{count}} conflict needs review',
+                pendingConflicts_other: '{{count}} conflicts need review',
+                noConflicts: 'No conflicts',
+                quarantinedTitle: 'Skipped contacts',
+                quarantinedCount:
+                  '{{count}} contact skipped after repeated failures',
+                quarantinedCount_other:
+                  '{{count}} contacts skipped after repeated failures',
+                noQuarantined: 'None skipped',
+                retryQuarantined: 'Retry',
+                retryingQuarantined: 'Retrying…',
+                retryQuarantinedSuccess:
+                  'Cleared {{count}} contact; a full re-sync will run next',
+                retryQuarantinedSuccess_other:
+                  'Cleared {{count}} contacts; a full re-sync will run next',
+                retryQuarantinedNone: 'No skipped contacts to retry',
+                retryQuarantinedError: 'Failed to retry skipped contacts',
+              },
               conflict: {
                 title: 'Resolve Sync Conflicts',
                 description:
@@ -625,8 +711,81 @@ i18n.use(initReactI18next).init({
             integrations: 'Integrations',
             ai: 'AI & Automation',
             aiProviders: 'AI Providers',
+            diagnostics: 'Diagnostics',
             sync: 'Synchronization',
             analytics: 'Analytics',
+          },
+          // Story 57.2 — mirrored from en.json so happy-dom tests assert on
+          // real copy instead of raw key strings.
+          diagnostics: {
+            title: 'Diagnostics',
+            description:
+              'Local capture and sync health. Everything on this page stays on your device.',
+            loading: 'Loading diagnostics…',
+            refresh: 'Refresh diagnostics',
+            lastReported: 'Last reported {{time}}',
+            error: {
+              title: 'Diagnostics unavailable',
+              description:
+                'The diagnostics data could not be read. Try refreshing.',
+            },
+            notReported: {
+              title: 'Not reported yet',
+              description:
+                'The LinkedIn browser extension has not reported any capture diagnostics yet. Install the extension and capture a profile, then refresh.',
+            },
+            empty: {
+              title: 'No captures recorded yet',
+              description:
+                'Diagnostics have been reported, but no profile captures have happened yet.',
+            },
+            captureHealth: {
+              title: 'Capture health',
+              window:
+                'Based on the last {{count}} of up to {{window}} captures',
+              shareValue: '{{percent}}% ({{count}})',
+              selectorFailureRate: 'Selector failure rate',
+              sources: {
+                voyager: 'Structured capture (Voyager)',
+                dom: 'Page fallback (DOM)',
+                manualEdit: 'Manually edited',
+              },
+              driftWarning: {
+                title: 'LinkedIn may have changed',
+                description:
+                  'Most recent captures used the page fallback instead of the structured path, so captures may degrade.',
+              },
+            },
+            queue: {
+              title: 'Offline queue',
+              depth: 'Captures waiting to sync',
+              overflow: {
+                title: 'Some captures were dropped',
+                description:
+                  '{{count}} queued captures were dropped because the offline queue was full. Last occurrence: {{time}}.',
+                none: 'No captures have been dropped.',
+                unknownTime: 'unknown',
+              },
+            },
+            syncHealth: {
+              title: 'Connector sync health',
+              description:
+                'Shown per connector where the connector reports it.',
+              notAvailable: 'Sync health not available for this connector',
+              lastSync: 'Last sync',
+              lastSyncNever: 'Never',
+              tokenState: 'Sync token',
+              tokenStatePresent: 'Present',
+              tokenStateResyncPending: 'Full re-sync pending',
+              pendingConflicts: 'Pending conflicts',
+              quarantined: 'Quarantined items',
+            },
+            connectors: {
+              appleContacts: 'Apple Contacts',
+              gmail: 'Gmail',
+              linkedin: 'LinkedIn',
+              calendar: 'Calendar',
+            },
           },
           aiProviders: {
             title: 'AI Providers',
@@ -773,6 +932,9 @@ i18n.use(initReactI18next).init({
           panelTitle: 'Duplicate Companies',
           scanForDuplicates: 'Scan for Duplicates',
           scanning: 'Scanning...',
+          cancelScan: 'Cancel',
+          scanProgressStatus: '{{percent}}% complete',
+          scanProgressStatusWithStage: '{{stage}} — {{percent}}% complete',
           loadingDuplicates: 'Loading duplicate companies...',
           scanningDescription:
             'Analyzing companies for potential duplicates...',
@@ -792,6 +954,8 @@ i18n.use(initReactI18next).init({
           aria: {
             duplicatePanel: 'Company duplicate detection panel',
             scanButton: 'Scan for duplicate companies',
+            cancelScanButton: 'Cancel the duplicate company scan',
+            scanProgress: 'Duplicate company scan progress',
             mergeButton: 'Merge duplicate companies in this group',
             skipButton: 'Skip this duplicate group for now',
             dismissButton: 'Dismiss this group as not duplicates',
@@ -901,6 +1065,9 @@ i18n.use(initReactI18next).init({
             title: 'Search Graph',
             placeholder: 'Search entities...',
             noResults: 'No entities found',
+            notInView: 'Not in this view',
+            notInViewHint:
+              'This match exists but is hidden in the current graph mode',
           },
           nodeDetail: {
             title: 'Entity Details',
@@ -909,13 +1076,11 @@ i18n.use(initReactI18next).init({
             relationships: 'Relationships',
             type: 'Type',
             close: 'Close details',
-          },
-          filter: {
-            title: 'Filters',
-            degrees: 'Degrees of Separation',
-            relationTypes: 'Relation Types',
-            allRelations: 'All Relations',
-            close: 'Close filters',
+            members: {
+              title: 'Contacts ({{count}})',
+              empty: 'No contacts linked yet',
+              unknown: 'Unnamed contact',
+            },
           },
           canvas: {
             label: 'Knowledge Graph Canvas',
@@ -925,15 +1090,75 @@ i18n.use(initReactI18next).init({
             nodes: 'Nodes',
             links: 'Links',
             entityTypes: 'Entity Types',
-            controls: 'Controls',
-            degreeLabel: 'Degree',
-            relationTypes: 'Relation Types',
-            allRelations: 'All relations',
-            tags: 'Tags',
-            allTags: 'All tags',
-            tagFilterActive: 'Tag view active',
             collapse: 'Collapse sidebar',
             expand: 'Expand sidebar',
+          },
+          hint: {
+            clickInstruction:
+              'Click any contact to focus on them and highlight their connections',
+          },
+          controls: {
+            resetToSeed: 'Reset to seed view',
+            hidePastEmployment: 'Hide past employment',
+            showPastEmployment: 'Show past employment',
+            mode: {
+              label: 'Graph mode',
+              companies: 'Companies',
+              tags: 'Tags',
+            },
+          },
+          warning: {
+            largeGraph: 'Large graph — performance may vary',
+          },
+          focus: {
+            label: 'Focused: {{name}}',
+            escHint: 'Esc to exit',
+            clear: 'Clear focus',
+          },
+          declutter: {
+            summary: '{{label}} — {{reason}}',
+            contactsHidden_one: '{{count}} contact not shown',
+            contactsHidden_other: '{{count}} contacts not shown',
+            companiesHidden_one: '{{count}} company not shown',
+            companiesHidden_other: '{{count}} companies not shown',
+            tagsPruned_one: '{{count}} tag hidden — only one contact',
+            tagsPruned_other: '{{count}} tags hidden — only one contact',
+            explainTitle: 'Why some nodes are hidden',
+            filtersActive:
+              'Active filters are also narrowing this view, so not everything hidden is missing data.',
+            reason: {
+              workRelationships: 'no employer info',
+              tagLinked: 'no tags',
+              tagLinkedPruned: 'no shared tags',
+              filtered: 'filters or missing data',
+            },
+            cta: {
+              workRelationships: 'Add employer info to see them here',
+              tagLinked: 'Tag contacts to see them here',
+              tagLinkedPruned:
+                'Share a tag with more contacts to see them here',
+            },
+          },
+          emptyState: {
+            generic: {
+              title: 'No network data to display',
+              description:
+                'Select a contact or company to visualize their relationships',
+              tipLabel: 'Tip:',
+              tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
+            },
+            workRelationships: {
+              title: 'No companies to show',
+              description:
+                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
+              cta: 'Import from LinkedIn',
+            },
+            tagLinked: {
+              title: 'No tags to show',
+              description:
+                'A tag appears here once a contact is tagged with it.',
+              cta: 'Tag your contacts',
+            },
           },
         },
         pagination: {
@@ -1213,6 +1438,33 @@ i18n.use(initReactI18next).init({
               Tag: 'Tag',
             },
           },
+        },
+        syncConflicts: {
+          title: 'Sync Conflicts',
+          description:
+            'Both sides changed the same item differently. Choose which value to keep for each field.',
+          emptyTitle: 'No sync conflicts',
+          emptyDescription:
+            'Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.',
+          cardAriaLabel: 'Sync conflict for {{source}}',
+          sourceLabel: 'Source',
+          fieldLabel: 'Field',
+          baseValue: 'Base',
+          localValue: 'PersonalFlow',
+          remoteValue: '{{source}}',
+          emptyValue: '(empty)',
+          acceptLocal: 'Keep PersonalFlow value',
+          acceptRemote: 'Keep {{source}} value',
+          fieldChoiceAriaLabel: 'Choose value for {{field}}',
+          applyResolution: 'Apply Resolution',
+          resolving: 'Applying…',
+          chooseAtLeastOneField:
+            'Choose a value for at least one field before applying',
+          resolveSuccess: 'Conflict resolved',
+          resolveError: 'Failed to resolve conflict',
+          alreadyResolved: 'This conflict was already resolved',
+          loadError: 'Failed to load sync conflicts',
+          tryAgain: 'Try again',
         },
       },
       provenance: {

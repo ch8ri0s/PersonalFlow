@@ -178,6 +178,47 @@ PersonalFlow/
 - 🌐 **Multi-Language**: English and French support
 - ⚡ **Performance**: 10-100x faster queries with optimized indexes and PRAGMA tuning
 
+## AI Agent Access (MCP)
+
+PersonalFLOW ships an [MCP](https://modelcontextprotocol.io) server so a local AI
+agent (Claude Desktop, Cursor, …) can query your knowledge graph. Everything
+stays on your machine — the agent talks to the local server, which reads the
+local database.
+
+**Access is off by default.** Enable it in **Settings → Integrations → AI Agent
+Access**, where you also grant read / write / delete permissions separately. The
+server refuses to start while the master switch is off, and refuses to start if
+it cannot read that setting.
+
+That screen shows a ready-to-paste `mcp.json` snippet with the correct command,
+path and environment for your install — copy it rather than writing one by hand.
+It differs between a packaged app and a source checkout:
+
+- **Packaged app** — launches the app's own binary with `ELECTRON_RUN_AS_NODE=1`.
+  The database driver is a native module compiled for Electron's ABI, so a plain
+  `node` process cannot load it.
+- **Source checkout** — uses `node` against `dist-mcp/mcp/server.js`. Build it
+  first with `npm run build:mcp`, or use `scripts/start-mcp-server.cjs`, which
+  reconciles the native module with your local Node ABI before starting.
+
+## Command Line (`pflow`)
+
+A CLI over the same local database, useful for scripting and for agents that
+prefer a shell to MCP.
+
+```bash
+npm run build:cli && npm link   # from a source checkout
+
+pflow status                    # database + service health
+pflow search        --data '{"query":"acme"}'
+pflow create-contact --data '{"first_name":"Ada","last_name":"Lovelace"}'
+pflow add-note      --data '{"contact_id":"…","content":"met at conf"}'
+pflow network       --data '{"contact_id":"…"}'
+```
+
+Every command accepts input as `--data '<json>'`, on stdin, or as flags, and
+returns JSON on stdout so results pipe cleanly into other tools.
+
 ## Contributing
 
 1. Fork the repository

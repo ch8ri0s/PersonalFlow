@@ -1,7 +1,7 @@
 ---
 epicNumber: 41
 title: 'Field-Strategy Registry Refactor'
-status: 'draft'
+status: 'superseded' # retired 2026-07-06 — absorbed into Epic 52.5 (per-field survivorship computed at read; 52.5 explicitly absorbs story 41.1 if unbuilt, which it is). Story 41.4's manual-resolve UI concern carries into Epic 52.6.
 dependencies: []
 sourceFile: 'epics-observation-sourced.md'
 ---

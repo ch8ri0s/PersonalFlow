@@ -105,7 +105,9 @@ vi.mock('../../../../src/plugins/calendar/handlers/calendarHandlers', () => ({
 }));
 
 import { CalendarPlugin } from '../../../../src/plugins/calendar/index';
+import { registerCalendarHandlers } from '../../../../src/plugins/calendar/handlers/calendarHandlers';
 import type { PluginContext } from '../../../../src/plugins/core/types';
+import { CONSENT_REQUIRED_CODE } from '../../../../src/services/kg/privacy/consentInterlock';
 
 const CALENDAR_CHANNELS = [
   'calendar:connect',
@@ -176,6 +178,7 @@ function createMockElectronContext(opts: MockCtxOptions = {}): PluginContext {
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
+    consentService: { getConsent: vi.fn() } as any,
     activityRegistryService: null,
     db: dbNull ? null : ({} as any),
     connectorRegistry: { register: vi.fn(), unregister: vi.fn() } as any,
@@ -278,6 +281,98 @@ describe('CalendarPlugin', () => {
 
       expect(stopFn).toHaveBeenCalledTimes(1);
       expect(plugin.scheduler).toBeNull();
+    });
+  });
+
+  describe('handler services adapter', () => {
+    it('wires broadcastKgChange to ctx.electron.sendToRenderer("kg:change")', async () => {
+      const plugin = new CalendarPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      const services = vi.mocked(registerCalendarHandlers).mock.calls[0][1];
+      expect(services.broadcastKgChange).toBeTypeOf('function');
+
+      await services.broadcastKgChange?.({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'calendar-sync',
+      });
+
+      expect(ctx.electron.sendToRenderer).toHaveBeenCalledWith('kg:change', {
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'calendar-sync',
+      });
+    });
+  });
+
+  describe('interaction store wiring (Story 55.4)', () => {
+    it('injects a real ContactInteractionRepository built from ctx.db into the sync service deps', async () => {
+      // A regression here silently kills calendar interaction recording (the
+      // sync service treats a missing interactionRepo as "not wired" and
+      // degrades without erroring), so the constructed dep is pinned.
+      const { ContactInteractionRepository } =
+        await import('../../../../src/repositories/ContactInteractionRepository');
+      const syncServiceArgs: unknown[][] = [];
+      mocks.syncServiceImpl = (...args: unknown[]) => {
+        syncServiceArgs.push(args);
+        return {
+          syncCalendar: vi.fn(),
+        };
+      };
+
+      const plugin = new CalendarPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      expect(syncServiceArgs).toHaveLength(1);
+      const deps = syncServiceArgs[0][0] as {
+        interactionRepo?: unknown;
+      };
+      expect(deps.interactionRepo).toBeInstanceOf(ContactInteractionRepository);
+    });
+  });
+
+  describe('Gmail consent gate on the Google token provider', () => {
+    it('refuses getValidAccessToken after Gmail consent withdrawal without reading the keychain', async () => {
+      let capturedOauth: {
+        getValidAccessToken: (id: string) => Promise<{
+          success: boolean;
+          error?: string;
+          code?: string;
+        }>;
+      } | null = null;
+      mocks.connectorImpl = (...args: unknown[]) => {
+        capturedOauth = (args[0] as { oauthService: typeof capturedOauth })
+          .oauthService;
+        return {
+          providerId: 'google' as const,
+          listCalendars: vi.fn(),
+          pullEvents: vi.fn(),
+          testConnection: vi.fn(),
+        };
+      };
+
+      const plugin = new CalendarPlugin();
+      const ctx = createMockElectronContext();
+      (ctx.consentService.getConsent as ReturnType<typeof vi.fn>).mockResolvedValue({
+        success: true,
+        data: { granted: false, revoked_at: '2026-09-26T00:00:00Z' },
+      });
+      (
+        ctx.settingsService.getSetting as ReturnType<typeof vi.fn>
+      ).mockResolvedValue({ success: true, data: true });
+
+      await plugin.onLoad(ctx);
+
+      expect(capturedOauth).not.toBeNull();
+      const result = await capturedOauth!.getValidAccessToken('integration-1');
+      expect(result.success).toBe(false);
+      expect(result.code).toBe(CONSENT_REQUIRED_CODE);
+      expect(ctx.secureStorage.getPassword).not.toHaveBeenCalled();
     });
   });
 

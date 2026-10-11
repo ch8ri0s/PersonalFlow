@@ -7,7 +7,8 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
-import { textResponse, errorResponse } from '../../../utils';
+import { textResponse, errorResponse, mapEntitySummary } from '../../../utils';
+import { isNetworkRelation } from '../../../contactRelations';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
@@ -17,24 +18,23 @@ const inputSchema = {
     .min(1)
     .max(2)
     .optional()
-    .describe('Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1'),
+    .describe(
+      'Network depth: 1 (direct) or 2 (friends-of-friends). Default: 1'
+    ),
 };
 
-/** Resolve contact info for an entity ID. */
+/**
+ * Resolve an entity ID to a summary. Connections are not only contacts —
+ * works_at points at a Company — so the summary carries the entity type.
+ */
 async function resolveContactInfo(
   services: ServiceContainer,
   entity_id: string
 ): Promise<Record<string, any>> {
   try {
-    const res = await (services.entityService as any).getEntity(entity_id);
+    const res = await services.entityService.getEntity(entity_id);
     if (res.success && res.data) {
-      const p = res.data.properties || {};
-      return {
-        id: entity_id,
-        first_name: p.first_name || '',
-        last_name: p.last_name || '',
-        company: p.company || null,
-      };
+      return mapEntitySummary(res.data);
     }
   } catch {
     // Name resolution failure is non-fatal
@@ -44,7 +44,9 @@ async function resolveContactInfo(
 
 /** Extract the "other" entity ID from a relation given one side. */
 function getOtherId(rel: any, source_id: string): string {
-  return rel.from_entity_id === source_id ? rel.to_entity_id : rel.from_entity_id;
+  return rel.from_entity_id === source_id
+    ? rel.to_entity_id
+    : rel.from_entity_id;
 }
 
 /** Process relations at a given depth, adding new connections. */
@@ -58,6 +60,7 @@ async function processRelations(
   // Collect new IDs first
   const new_entries: { rel: any; other_id: string }[] = [];
   for (const rel of relations) {
+    if (!isNetworkRelation(rel)) continue;
     const other_id = getOtherId(rel, source_id);
     if (seen_ids.has(other_id)) continue;
     seen_ids.add(other_id);
@@ -91,7 +94,8 @@ async function fetchDegree2Connections(
 
   for (const d1_id of degree1_ids) {
     try {
-      const d2_rel_result = await (services.relationshipService as any).getRelations(d1_id);
+      const d2_rel_result =
+        await services.relationshipService.getEntityRelations(d1_id);
       if (!d2_rel_result.success || !d2_rel_result.data) continue;
 
       const new_connections = await processRelations(
@@ -110,7 +114,10 @@ async function fetchDegree2Connections(
   return connections;
 }
 
-export function registerGetNetwork(server: McpServer, services: ServiceContainer): void {
+export function registerGetNetwork(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'get-network',
     {
@@ -125,7 +132,9 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
         const max_depth = depth;
 
         // Get the center contact
-        const entityResult = await (services.entityService as any).getEntity(contact_id);
+        const entityResult = await (services.entityService as any).getEntity(
+          contact_id
+        );
         if (!entityResult.success || !entityResult.data) {
           return errorResponse(`Contact not found: ${contact_id}`);
         }
@@ -134,8 +143,10 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
         const seen_ids = new Set<string>([contact_id]);
 
         // Get degree-1 connections
-        const rel_result = await (services.relationshipService as any).getRelations(contact_id);
-        const degree1_relations = rel_result.success && rel_result.data ? rel_result.data : [];
+        const rel_result =
+          await services.relationshipService.getEntityRelations(contact_id);
+        const degree1_relations =
+          rel_result.success && rel_result.data ? rel_result.data : [];
 
         const connections = await processRelations(
           services,
@@ -148,7 +159,11 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
         // Get degree-2 connections if requested
         if (max_depth >= 2) {
           const degree1_ids = [...seen_ids].filter((id) => id !== contact_id);
-          const degree2_connections = await fetchDegree2Connections(services, degree1_ids, seen_ids);
+          const degree2_connections = await fetchDegree2Connections(
+            services,
+            degree1_ids,
+            seen_ids
+          );
           connections.push(...degree2_connections);
         }
 
@@ -162,7 +177,9 @@ export function registerGetNetwork(server: McpServer, services: ServiceContainer
           total: connections.length,
         });
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to get network'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to get network'}`
+        );
       }
     }
   );

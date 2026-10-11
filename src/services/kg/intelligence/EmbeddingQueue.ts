@@ -9,8 +9,8 @@
  * - Background processing without blocking UI
  */
 
-import { randomUUID } from 'crypto';
-import type { ServiceResult } from '../../../types/services';
+import { randomUUID } from 'node:crypto';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { getAIConfigDefaults } from '../../../config/ai.config';
 import { logger } from '../../../utils/logger';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';

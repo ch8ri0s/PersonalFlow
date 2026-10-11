@@ -24,6 +24,8 @@ export interface ScanProgress {
   started_at: string;
   estimated_remaining_seconds?: number;
   error_message?: string;
+  /** Machine-readable refusal code preserved for IPC consumers. */
+  error_code?: string;
   scan_rate_per_minute?: number;
   /** Number of unique companies extracted (Story 5.3) */
   discovered_companies?: number;

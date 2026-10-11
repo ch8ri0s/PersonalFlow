@@ -4,7 +4,7 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { shell, app } from 'electron';
-import * as path from 'path';
+import * as path from 'node:path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SystemHandlerServices } from './system-services.types';
 import { schemas } from '../../validation/schemas';
@@ -13,6 +13,64 @@ import { DatabaseEncryptionService } from '../../../services/database/security/D
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 import { readStorageStats } from './storageStats';
+import { resetTestState, execTestSql } from './resetTestState';
+
+/**
+ * True only in an automated test run (unit/e2e) on an unpackaged build. Gates
+ * the destructive `kg:system:resetTestState` channel so it can never exist in a
+ * distributed build. Checked both at registration time and per call.
+ */
+function isTestEnvironment(): boolean {
+  const env = process.env.NODE_ENV;
+  const testEnv =
+    env === 'test' || env === 'e2e' || process.env.TESTING === 'true';
+  return testEnv && !app.isPackaged;
+}
+
+/**
+ * Filter keys `buildGetByTypeFilter` knows how to forward to `queryEntities`.
+ * Any other key in `params.filters` is IGNORED — and logged, because a
+ * silently dropped filter widens the result set (the contacts-page company
+ * filter shipped broken for exactly this reason).
+ */
+const FORWARDED_GETBYTYPE_FILTER_KEYS = new Set([
+  'verification_stale',
+  'verification_stale_before',
+  'company_id',
+]);
+
+/**
+ * Story 55.3: build the `queryEntities` FILTER arg for `kg:entity:getByType`.
+ * The handler otherwise drops `params.filters`; each supported filter must be
+ * explicitly forwarded (the generic `filters` bag is NOT auto-applied by
+ * queryEntities). Extracted to keep the handler under the cognitive-complexity
+ * budget.
+ */
+function buildGetByTypeFilter(params: any): Record<string, unknown> {
+  const filter: Record<string, unknown> = { type: params.type };
+  if (params.filters?.verification_stale === true) {
+    filter.verification_stale = true;
+    const before = params.filters.verification_stale_before;
+    if (typeof before === 'string') {
+      filter.verification_stale_before = before;
+    }
+  }
+  // Contacts-page company filter (`?company=` URL param): contacts with a
+  // works_at relation row to this company (see EntityQueryBuilder's
+  // appendCompanyCondition for the exact semantics).
+  const companyId = params.filters?.company_id;
+  if (typeof companyId === 'string' && companyId.length > 0) {
+    filter.company_id = companyId;
+  }
+  for (const key of Object.keys(params.filters ?? {})) {
+    if (!FORWARDED_GETBYTYPE_FILTER_KEYS.has(key)) {
+      logger.warn(
+        `kg:entity:getByType: unsupported filter key '${key}' ignored — not forwarded to queryEntities`
+      );
+    }
+  }
+  return filter;
+}
 
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
@@ -95,6 +153,14 @@ export function registerSystemHandlers(
   });
 
   // ===== SUBSCRIBE TO CHANGES =====
+  // NOTE: This is an intentional no-op acknowledgement, not a real per-client
+  // subscription registry. Change notifications are NOT filtered per
+  // subscription — every renderer window receives every `kg:change` broadcast
+  // (see kgChangeBroadcast.ts) and filters locally by entity type in
+  // UnifiedDataSubscriptionManager. This handler exists so the renderer's
+  // subscribe/unsubscribe bookkeeping (reference counting per entity type)
+  // has a backend call to await; the returned `subscriptionId` is a fixed
+  // marker, not a real handle, and the renderer does not read it.
   factory.register({
     channel: 'kg:subscribe',
     schema: undefined,
@@ -103,7 +169,7 @@ export function registerSystemHandlers(
         return {
           success: true,
           data: {
-            subscriptionId: `sub_${Date.now()}`,
+            subscriptionId: 'noop',
             entityType: params.entityType,
             relationshipType: params.relationshipType,
           },
@@ -116,6 +182,9 @@ export function registerSystemHandlers(
   });
 
   // ===== UNSUBSCRIBE FROM CHANGES =====
+  // NOTE: See kg:subscribe above — honest no-op, no server-side subscription
+  // state to tear down. Change fan-out is global (kg:change broadcast) and
+  // filtered client-side.
   factory.register({
     channel: 'kg:unsubscribe',
     schema: undefined,
@@ -125,7 +194,7 @@ export function registerSystemHandlers(
           success: true,
           data: {
             unsubscribed: true,
-            subscriptionId: params.subscriptionId,
+            subscriptionId: 'noop',
             entityType: params.entityType,
           },
         };
@@ -221,9 +290,7 @@ export function registerSystemHandlers(
 
         // Use the entity service search method to get entities by type
         const result = await services.kgEntityService.queryEntities(
-          {
-            type: params.type,
-          },
+          buildGetByTypeFilter(params),
           {
             limit: params.limit || 5000,
             offset: params.offset || 0,
@@ -344,6 +411,76 @@ export function registerSystemHandlers(
       }
     },
   });
+
+  // ===== TEST-ONLY: RESET APP STATE (E2E worker-scoped fixture) =====
+  // Wipes all KG data so a single long-lived Electron process can be reused
+  // across e2e tests instead of relaunching per test. Preserves the
+  // auto-provisioned `admin` User entity (and its onboarding-completed flag) so
+  // the renderer never falls back to the onboarding flow after a reset.
+  // Double-gated: registered only under NODE_ENV=test / TESTING=true on an
+  // unpackaged build, and the handler re-checks at call time.
+  if (isTestEnvironment()) {
+    factory.register({
+      channel: 'kg:system:resetTestState',
+      schema: undefined,
+      handler: async () => {
+        if (!isTestEnvironment()) {
+          return { success: false, error: 'resetTestState is test-only' };
+        }
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        try {
+          const data = resetTestState(services.db.db);
+          // A worker-scoped e2e app reuses one process across tests, so clear
+          // accumulated rate-limit counters too (a per-test relaunch used to).
+          factory.clearRateLimits();
+          return { success: true, data };
+        } catch (error: any) {
+          logger.error('kg:system:resetTestState error:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+    logger.info('🧪 Test-only handler kg:system:resetTestState registered');
+
+    // ===== TEST-ONLY: RAW SQL FOR E2E SEEDING =====
+    // Satellite tables with no production write channel (ai_suggestions,
+    // sync conflicts, ...) need deterministic e2e seeding. Opening a second
+    // better-sqlite3 connection from the test harness is lock-prone and its
+    // module resolution breaks on CI — seed through the app's own live
+    // handle instead. Same double gate as resetTestState: registered only
+    // under NODE_ENV=test / TESTING=true on an unpackaged build, re-checked
+    // at call time; this channel must never ship to users.
+    factory.register({
+      channel: 'kg:system:execTestSql',
+      schema: undefined,
+      handler: async (params: any) => {
+        if (!isTestEnvironment()) {
+          return { success: false, error: 'execTestSql is test-only' };
+        }
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        const { sql, params: sqlParams = [], mode = 'run' } = params ?? {};
+        if (typeof sql !== 'string' || sql.trim() === '') {
+          return { success: false, error: 'sql (non-empty string) required' };
+        }
+        try {
+          const data = execTestSql(services.db.db, {
+            sql,
+            params: sqlParams,
+            mode,
+          });
+          return { success: true, data };
+        } catch (error: any) {
+          logger.error('kg:system:execTestSql error:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+    logger.info('🧪 Test-only handler kg:system:execTestSql registered');
+  }
 
   logger.info('✅ System handlers registered with factory pattern');
 }

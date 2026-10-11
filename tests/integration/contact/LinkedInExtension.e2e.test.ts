@@ -211,7 +211,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -249,7 +250,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -279,7 +281,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -322,7 +325,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -357,7 +361,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(400);
@@ -379,7 +384,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(400);
@@ -677,7 +683,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -709,7 +716,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(400);
@@ -739,7 +747,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         failingCreateFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -762,7 +771,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       // Zod validation should reject empty first_name/last_name
@@ -796,7 +806,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -828,7 +839,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const importResult = await handleContactImport(
         importBody,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(importResult.status).toBe(200);
@@ -969,7 +981,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const batchResult = await handleBatchImport(
         batchBody,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
       expect(batchResult.body.data.imported).toBe(3);
 
@@ -1040,7 +1053,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -1068,7 +1082,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -1092,7 +1107,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -1115,8 +1131,18 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
         duplicate_handling: 'create_anyway',
       };
 
-      await handleContactImport(body, createContactFn, searchByLinkedinUrlFn);
-      await handleContactImport(body, createContactFn, searchByLinkedinUrlFn);
+      await handleContactImport(
+        body,
+        createContactFn,
+        searchByLinkedinUrlFn,
+        updateContactFn
+      );
+      await handleContactImport(
+        body,
+        createContactFn,
+        searchByLinkedinUrlFn,
+        updateContactFn
+      );
 
       // create_anyway should create 2 separate entities (by design)
       const contacts = getContactsFromDb();
@@ -1176,7 +1202,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         batchBody,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -1208,7 +1235,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       // Zod should reject invalid email format
@@ -1229,7 +1257,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       // Zod should reject invalid URL format
@@ -1253,7 +1282,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleContactImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(200);
@@ -1274,7 +1304,8 @@ describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
       const result = await handleBatchImport(
         body,
         createContactFn,
-        searchByLinkedinUrlFn
+        searchByLinkedinUrlFn,
+        updateContactFn
       );
 
       expect(result.status).toBe(400);

@@ -9,21 +9,8 @@
  * - Auto-enable failures are non-fatal
  * - requestPermission saves the connection flag on success
  */
+import { neverGrantedConsent } from '../../../helpers/consent-stub';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-
-// Mock the deprecated bridge
-vi.mock(
-  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
-  () => ({
-    getMacContactsBridge: vi.fn(() => ({
-      getPermissionStatus: vi
-        .fn()
-        .mockResolvedValue({ status: 'authorized', canRequest: false }),
-      requestPermission: vi.fn().mockResolvedValue(true),
-      getAllContacts: vi.fn().mockResolvedValue([]),
-    })),
-  })
-);
 
 // Mock the Swift bridge
 const mockSwiftBridge = {
@@ -103,6 +90,7 @@ function createMockServices() {
       createEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
       updateEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
       getEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      deleteEntity: vi.fn().mockResolvedValue({ success: true, data: {} }),
     },
     relationshipService: {
       createRelation: vi.fn().mockImplementation((options) => {
@@ -143,7 +131,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -164,7 +153,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -191,7 +181,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -220,7 +211,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -246,7 +238,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       // No setSettingsService call
 
@@ -269,7 +262,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -292,7 +286,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -327,7 +322,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -358,7 +354,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -384,7 +381,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -417,7 +415,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -455,7 +454,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
       await service.initialize();
@@ -496,7 +496,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
 
@@ -514,6 +515,90 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
   });
 
+  describe('disconnect() cleans up sync state and import settings', () => {
+    it('deletes all apple_sync_state rows and resets import settings without soft-deleting contacts', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(true);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker,
+        neverGrantedConsent
+      );
+      service.setSettingsService(mockSettings as any);
+      await service.initialize();
+
+      const result = await service.disconnect();
+
+      expect(result.success).toBe(true);
+      // The DELETE runs through AppleSyncStateRepository.deleteAll().
+      expect(mockDb.prepare).toHaveBeenCalledWith(
+        'DELETE FROM apple_sync_state'
+      );
+      // Disconnect must never soft-delete contact entities — that is
+      // resetAllImports()'s job, not disconnect()'s.
+      expect(mocks.entityService.deleteEntity).not.toHaveBeenCalled();
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.lastImportAt',
+          value: null,
+        })
+      );
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.lastImportStats',
+          value: null,
+        })
+      );
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.importDismissed',
+          value: false,
+        })
+      );
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: 'macContacts.connected',
+          value: false,
+        })
+      );
+    });
+
+    it('still deletes sync-state rows when no settingsService is injected (graceful degradation)', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker,
+        neverGrantedConsent
+      );
+      // No setSettingsService call — status.clearConnectionFlag() and the
+      // settings-clearing step inside clearSyncStateOnDisconnect() both
+      // no-op without a settingsService, but the sync-state DELETE must
+      // still run.
+      await service.initialize();
+
+      const result = await service.disconnect();
+
+      expect(result.success).toBe(true);
+      expect(mockDb.prepare).toHaveBeenCalledWith(
+        'DELETE FROM apple_sync_state'
+      );
+    });
+  });
+
   describe('requestPermission()', () => {
     function makeService() {
       const mockDb = createMockDb();
@@ -526,7 +611,8 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         mocks.relationshipService as any,
         mocks.searchService as any,
         mocks.transactionManager as any,
-        platformChecker
+        platformChecker,
+        neverGrantedConsent
       );
       service.setSettingsService(mockSettings as any);
       return { service, mockSettings };

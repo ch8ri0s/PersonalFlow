@@ -9,7 +9,7 @@
 
 import type { AISuggestionRepository } from '../../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { SuggestionCounts } from './SuggestionApproval.types';
 
 const SERVICE_NAME = 'SuggestionApprovalService';

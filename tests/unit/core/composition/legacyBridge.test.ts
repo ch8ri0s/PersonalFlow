@@ -10,6 +10,13 @@ import type { ElectronServices } from '../../../../src/core/composition/types';
 // ---------------------------------------------------------------------------
 
 const mockDb = { __mock: 'db' } as any;
+const mockRepositoryManager = {
+  __mock: 'repositoryManager',
+  getContactSourceRecordRepository: () => ({
+    __mock: 'contactSourceRecordRepo',
+  }),
+  getFieldPinRepository: () => ({ __mock: 'fieldPinRepo' }),
+} as any;
 const mockValidationService = { __mock: 'validationService' } as any;
 
 const mockEntityService = { __mock: 'entityService' } as any;
@@ -28,7 +35,6 @@ const mockContactHydrationService = {
 } as any;
 
 const mockIntelligenceService = { __mock: 'intelligenceService' } as any;
-const mockAiProcessManager = { __mock: 'aiProcessManager' } as any;
 const mockLlmRegistry = { __mock: 'llmRegistry' } as any;
 
 const mockSettingsService = { __mock: 'settingsService' } as any;
@@ -38,9 +44,6 @@ const mockLinkedinService = { __mock: 'linkedinService' } as any;
 const mockOpikService = { __mock: 'opikService' } as any;
 const mockPostHogService = { __mock: 'postHogService' } as any;
 const mockAppleSyncService = { __mock: 'appleSyncService' } as any;
-const mockMacContactsChangeService = {
-  __mock: 'macContactsChangeService',
-} as any;
 const mockWriteBackQueueService = { __mock: 'writeBackQueueService' } as any;
 const mockConflictDetectionService = {
   __mock: 'conflictDetectionService',
@@ -66,13 +69,16 @@ const mockActivityRegistryService = {
 } as any;
 const mockConnectorAnalytics = { __mock: 'connectorAnalytics' } as any;
 const mockSuggestionRepository = { __mock: 'suggestionRepository' } as any;
+const mockConsentService = { __mock: 'consentService' } as any;
+const mockAuditLogService = { __mock: 'auditLogService' } as any;
+const mockSecureConfigService = { __mock: 'secureConfigService' } as any;
 
 const mockElectronServices: ElectronServices = {
   infrastructure: {
     db: mockDb,
     transactionManager: { __mock: 'transactionManager' } as any,
     validationService: mockValidationService,
-    repositoryManager: { __mock: 'repositoryManager' } as any,
+    repositoryManager: mockRepositoryManager,
     htmlParserService: { __mock: 'htmlParserService' } as any,
     structuredOutputValidator: { __mock: 'structuredOutputValidator' } as any,
   },
@@ -100,7 +106,6 @@ const mockElectronServices: ElectronServices = {
     intelligenceService: mockIntelligenceService,
     transformersService: { __mock: 'transformersService' } as any,
     aiProviderManager: { __mock: 'aiProviderManager' } as any,
-    aiProcessManager: mockAiProcessManager,
     entityEmbeddingService: { __mock: 'entityEmbeddingService' } as any,
     llmRegistry: mockLlmRegistry,
   },
@@ -109,7 +114,6 @@ const mockElectronServices: ElectronServices = {
     opikService: mockOpikService,
     postHogService: mockPostHogService,
     appleSyncService: mockAppleSyncService,
-    macContactsChangeService: mockMacContactsChangeService,
     writeBackQueueService: mockWriteBackQueueService,
     conflictDetectionService: mockConflictDetectionService,
     navigationTrackingService: mockNavigationTrackingService,
@@ -123,6 +127,11 @@ const mockElectronServices: ElectronServices = {
     columnMappingService: mockColumnMappingService,
     duplicateDetectionService: mockDuplicateDetectionService,
     bulkImportService: mockBulkImportService,
+  },
+  privacy: {
+    consentService: mockConsentService,
+    auditLogService: mockAuditLogService,
+    secureConfigService: mockSecureConfigService,
   },
   noteFileService: mockNoteFileService,
   activityRegistryService: mockActivityRegistryService,
@@ -138,6 +147,10 @@ describe('toLegacyServices', () => {
   describe('maps core KG services to flat bag', () => {
     it('maps db', () => {
       expect(legacy.db).toBe(mockDb);
+    });
+
+    it('maps repositoryManager', () => {
+      expect(legacy.repositoryManager).toBe(mockRepositoryManager);
     });
 
     it('maps kgEntityService', () => {
@@ -195,10 +208,6 @@ describe('toLegacyServices', () => {
       expect(legacy.kgIntelligenceService).toBe(mockIntelligenceService);
     });
 
-    it('maps aiProcessManager', () => {
-      expect(legacy.aiProcessManager).toBe(mockAiProcessManager);
-    });
-
     it('maps llmRegistry', () => {
       expect(legacy.llmRegistry).toBe(mockLlmRegistry);
     });
@@ -225,12 +234,20 @@ describe('toLegacyServices', () => {
       expect(legacy.postHogAnalyticsService).toBe(mockPostHogService);
     });
 
-    it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
-      expect(legacy.appleSyncService).toBeNull();
+    it('maps host consentService', () => {
+      expect(legacy.consentService).toBe(mockConsentService);
     });
 
-    it('maps macContactsChangeService to null (managed by AppleContactsPlugin)', () => {
-      expect(legacy.macContactsChangeService).toBeNull();
+    it('maps host auditLogService', () => {
+      expect(legacy.auditLogService).toBe(mockAuditLogService);
+    });
+
+    it('maps host secureConfigService', () => {
+      expect(legacy.secureConfigService).toBe(mockSecureConfigService);
+    });
+
+    it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.appleSyncService).toBeNull();
     });
 
     it('maps writeBackQueueService to null (managed by AppleContactsPlugin)', () => {
@@ -349,8 +366,8 @@ describe('toLegacyServices', () => {
     it('covers all Services interface keys', () => {
       const expectedKeys: string[] = [
         'db',
+        'repositoryManager',
         'opikService',
-        'aiProcessManager',
         'llmRegistry',
         'kgEntityService',
         'kgRelationshipService',
@@ -373,11 +390,13 @@ describe('toLegacyServices', () => {
         'bulkImportService',
         'entityService',
         'appleSyncService',
-        'macContactsChangeService',
         'autoSyncScheduler',
         'writeBackQueueService',
         'conflictDetectionService',
         'postHogAnalyticsService',
+        'consentService',
+        'auditLogService',
+        'secureConfigService',
         'gmailService',
         'gmailScanService',
         'linkedInService',

@@ -41,6 +41,9 @@ const CommandPalette = lazy(() =>
 export const GraphLayout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  // Story 38.5 AC #6: chat panel returns focus to its TopBar trigger
+  // on close.
+  const aiChatTriggerRef = React.useRef<HTMLButtonElement>(null);
   const { themeMode, setThemeMode } = useTheme();
   const { sidebarCollapsed, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
@@ -117,6 +120,7 @@ export const GraphLayout: React.FC = () => {
           onToggleSidebar={toggleSidebar}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
+          aiToggleRef={aiChatTriggerRef}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
         />
@@ -137,6 +141,7 @@ export const GraphLayout: React.FC = () => {
             <AiChatSidebar
               onClose={() => setAiAssistantOpen(false)}
               currentPage="graph"
+              triggerRef={aiChatTriggerRef}
             />
           )}
         </div>

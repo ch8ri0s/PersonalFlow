@@ -20,16 +20,16 @@ import { ImportProgressState } from './components/ImportProgressState';
 import { ImportCompleteState } from './components/ImportCompleteState';
 
 interface ImportResult {
-  session_id: string;
-  total_processed: number;
+  sessionId: string;
+  totalProcessed: number;
   successful: number;
   failed: number;
   skipped: number;
   errors: Array<{
-    row_number: number;
+    rowNumber: number;
     error: string;
   }>;
-  completed_at: string;
+  completedAt: string;
 }
 
 interface ImportExecutionProps {

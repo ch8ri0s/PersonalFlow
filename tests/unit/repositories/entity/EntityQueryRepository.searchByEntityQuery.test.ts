@@ -49,7 +49,12 @@ describe('EntityQueryRepository.searchByEntityQuery', () => {
     db.prepare(
       `INSERT INTO observations (id, entity_id, observed_at, observer_type, observation_type, data, confidence, created_at)
        VALUES (?, ?, ?, 'system', 'note', '{}', 1.0, ?)`
-    ).run(`obs-${entityId}`, entityId, new Date().toISOString(), new Date().toISOString());
+    ).run(
+      `obs-${entityId}`,
+      entityId,
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
   };
 
   beforeEach(() => {
@@ -148,10 +153,21 @@ describe('EntityQueryRepository.searchByEntityQuery', () => {
   });
 
   it('honors the order_by allowlist and falls back to created_at DESC for invalid columns', () => {
-    seedEntity({ id: 'first', name: 'Bravo', created_at: '2020-01-01T00:00:00.000Z' });
-    seedEntity({ id: 'second', name: 'Alpha', created_at: '2021-01-01T00:00:00.000Z' });
+    seedEntity({
+      id: 'first',
+      name: 'Bravo',
+      created_at: '2020-01-01T00:00:00.000Z',
+    });
+    seedEntity({
+      id: 'second',
+      name: 'Alpha',
+      created_at: '2021-01-01T00:00:00.000Z',
+    });
 
-    const valid = repo.searchByEntityQuery({ order_by: 'name', order_direction: 'ASC' });
+    const valid = repo.searchByEntityQuery({
+      order_by: 'name',
+      order_direction: 'ASC',
+    });
     expect(valid.map((e) => e.id)).toEqual(['second', 'first']); // Alpha, Bravo
 
     // Invalid column -> silent fallback to created_at DESC (newest first)
@@ -174,14 +190,43 @@ describe('EntityQueryRepository.searchByEntityQuery', () => {
 
   it('applies JS pagination AFTER the JS type filter', () => {
     // Interleave types so SQL-side LIMIT would slice the wrong rows.
-    seedEntity({ id: 'co1', type: 'Company', name: 'Co1', created_at: '2020-01-01T00:00:00.000Z' });
-    seedEntity({ id: 'ct1', type: 'Contact', name: 'Ct1', created_at: '2020-02-01T00:00:00.000Z' });
-    seedEntity({ id: 'co2', type: 'Company', name: 'Co2', created_at: '2020-03-01T00:00:00.000Z' });
-    seedEntity({ id: 'ct2', type: 'Contact', name: 'Ct2', created_at: '2020-04-01T00:00:00.000Z' });
-    seedEntity({ id: 'ct3', type: 'Contact', name: 'Ct3', created_at: '2020-05-01T00:00:00.000Z' });
+    seedEntity({
+      id: 'co1',
+      type: 'Company',
+      name: 'Co1',
+      created_at: '2020-01-01T00:00:00.000Z',
+    });
+    seedEntity({
+      id: 'ct1',
+      type: 'Contact',
+      name: 'Ct1',
+      created_at: '2020-02-01T00:00:00.000Z',
+    });
+    seedEntity({
+      id: 'co2',
+      type: 'Company',
+      name: 'Co2',
+      created_at: '2020-03-01T00:00:00.000Z',
+    });
+    seedEntity({
+      id: 'ct2',
+      type: 'Contact',
+      name: 'Ct2',
+      created_at: '2020-04-01T00:00:00.000Z',
+    });
+    seedEntity({
+      id: 'ct3',
+      type: 'Contact',
+      name: 'Ct3',
+      created_at: '2020-05-01T00:00:00.000Z',
+    });
 
     // created_at DESC default -> Contacts: ct3, ct2, ct1 ; limit 2 offset 1 -> ct2, ct1
-    const page = repo.searchByEntityQuery({ type: 'Contact', limit: 2, offset: 1 });
+    const page = repo.searchByEntityQuery({
+      type: 'Contact',
+      limit: 2,
+      offset: 1,
+    });
 
     expect(page.every((e) => e.type === 'Contact')).toBe(true);
     expect(page.map((e) => e.id)).toEqual(['ct2', 'ct1']);

@@ -9,7 +9,10 @@
  * See CONTEXT.md "Extension layer" and ADR-011 for the canonical terms.
  */
 
-import type { EntityService } from '../../services/kg/EntityService.types';
+import type {
+  Entity,
+  EntityService,
+} from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
@@ -17,6 +20,7 @@ import type { TransactionManager } from '../../services/kg/TransactionManager';
 import type { IPCHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
@@ -101,6 +105,12 @@ export interface OAuthAccess {
     }) => Promise<void>
   ): void;
   unregisterCallback(state: string): void;
+  /**
+   * Stop the shared loopback server. Only call this from a flow that itself
+   * started the server — it is a single host-wide slot, so stopping it from
+   * a flow that lost the race would kill another plugin's in-flight OAuth.
+   */
+  stopLoopbackServer(): void;
   /** Register the LinkedIn deep-link import handler. There is one global slot. */
   registerLinkedinImportHandler(
     handler: (data: Record<string, any>) => Promise<void>
@@ -142,6 +152,75 @@ export interface SecureConfigAccess {
   ): Promise<string | undefined>;
 }
 
+/**
+ * Story 50.5 — outcome of routing a matched LinkedIn capture through the
+ * shared diff/apply reconciliation engine.
+ */
+export interface CaptureReconcileSummary {
+  /** Fields auto-applied through the diff/apply engine this call. */
+  appliedFields: string[];
+  /** Fields that disagreed with an already-stored value and were queued to the Review Inbox instead. */
+  conflictFields: string[];
+  /** Count of NEW Review Inbox suggestions created (excludes already-queued matches). */
+  queuedConflicts: number;
+  /** Fields applied successfully whose post-commit provenance observation write failed (empty on the happy path). */
+  provenanceIncompleteFields: string[];
+}
+
+/**
+ * Story 50.5 — reconciles a matched LinkedIn capture's company/job_title/
+ * location against the contact's stored values via the diff/apply engine.
+ * Plugins access this ONLY through `PluginContext.captureReconciler` — the
+ * concrete engine lives in `src/electron/services/linkedinCaptureReconcile.ts`
+ * and is off-limits to direct plugin imports (see the plugin boundary
+ * ESLint rule).
+ */
+export interface CaptureReconciliationAccess {
+  reconcileCapture(
+    contactId: string,
+    capture: Record<string, unknown>
+  ): Promise<{
+    success: boolean;
+    data?: CaptureReconcileSummary;
+    error?: string;
+  }>;
+}
+
+// ---------------------------------------------------------------------------
+// Post-commit entity-change subscription (Story 53.7 AC1)
+// ---------------------------------------------------------------------------
+
+/**
+ * A single post-commit KG entity mutation, normalized for plugin consumers.
+ *
+ * Fires AFTER the KG transaction commits (sourced from the main-process
+ * `EntityEventEmitter`, Story 45.1 post-commit semantics) so a plugin that
+ * projects the edit onto its own connector's local side (e.g. the Apple
+ * write-back tap, Story 53.7) never dirties that side for a KG write that
+ * ultimately rolled back.
+ */
+export interface PluginEntityChange {
+  readonly operation: 'created' | 'updated' | 'deleted';
+  readonly entityId: string;
+  /** The entity's `type` (e.g. `'Contact'`) — never lowercased here. */
+  readonly entityType: string;
+  /** Post-mutation state. Present for `created`/`updated`; the last-known
+   * state for `deleted`. Absent only when the host could not capture it. */
+  readonly entity?: Entity;
+  /** Pre-mutation state — present for `updated` (and `deleted` where the host
+   * captured it) so consumers can diff old vs new field values. */
+  readonly oldEntity?: Entity;
+}
+
+/**
+ * Subscribe to post-commit entity mutations. Returns an unsubscribe function
+ * the caller MUST invoke on plugin unload/rollback (the underlying
+ * `EntityService.onEntityEvent` has no per-listener removal, so the host
+ * manages a fan-out registry behind this hook and the returned closure removes
+ * exactly this listener — no cross-load leak).
+ */
+export type PluginEntityChangeUnsubscribe = () => void;
+
 // ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
@@ -179,6 +258,12 @@ export interface PluginContext {
   readonly suggestionRepository: AISuggestionRepository;
   /** Audit log service — for privacy-compliant event logging. */
   readonly auditLogService: AuditLogService | null;
+  /**
+   * Host ConsentService — one instance for the process (ElectronAdapter).
+   * Plugins must not construct ConsentService; pass this into gates
+   * (`appleConsentGate` / Pick getConsent).
+   */
+  readonly consentService: ConsentService;
   /** Activity registry — for activity centre integration. */
   readonly activityRegistryService: ActivityRegistryService | null;
   /** Raw DB access — for skip-cache SQL queries. */
@@ -197,6 +282,21 @@ export interface PluginContext {
   readonly electron: ElectronAccess;
   /** Secure config — read-only access to encrypted OAuth credentials. */
   readonly secureConfig: SecureConfigAccess;
+  /**
+   * Story 50.5 — LinkedIn capture reconciliation through the diff/apply
+   * engine. `null` when the host hasn't wired it yet (boot-time gating,
+   * mirroring `db` / `auditLogService`'s existing pattern) — callers must
+   * fall back gracefully rather than throw.
+   */
+  readonly captureReconciler: CaptureReconciliationAccess | null;
+  /**
+   * Story 53.7 (AC1) — subscribe to post-commit KG entity mutations. Wired in
+   * `PluginContextFactory` from the `EntityService` event bus; the returned
+   * function unsubscribes exactly this listener.
+   */
+  readonly onEntityChange: (
+    listener: (change: PluginEntityChange) => void
+  ) => PluginEntityChangeUnsubscribe;
 }
 
 // ---------------------------------------------------------------------------
@@ -261,3 +361,25 @@ export interface EmitHeadersOptions {
 export interface IEmailHeaderEmittingPlugin extends Plugin {
   emitHeaders(options?: EmitHeadersOptions): AsyncIterable<EmailHeaderEnvelope>;
 }
+
+// ---------------------------------------------------------------------------
+// Data connector contract (re-exported for the plugin boundary)
+// ---------------------------------------------------------------------------
+
+/**
+ * The `ConnectorRegistry` contract, re-exported type-only so a plugin can
+ * implement `IDataConnector` without importing `src/services/**` at all
+ * (Story 54.1 strict boundary — the Outlook plugin reaches these only here).
+ */
+export type {
+  AuthState,
+  ConnectorConfig,
+  ConnectorMetadata,
+  ContactData,
+  HealthCheckResult,
+  IDataConnector,
+  InteractionData,
+  SyncOptions,
+  SyncResult,
+  ValidationResult,
+} from '../../services/kg/integrations/connectors/types';

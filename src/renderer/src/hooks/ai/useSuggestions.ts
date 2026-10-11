@@ -20,7 +20,9 @@ export type SuggestionType =
   | 'company'
   | 'relationship'
   | 'email'
-  | 'phone';
+  | 'phone'
+  // Story 55.6 — "possible job change — verify on LinkedIn" hint.
+  | 'job_change';
 
 /**
  * Status of a suggestion in the approval workflow

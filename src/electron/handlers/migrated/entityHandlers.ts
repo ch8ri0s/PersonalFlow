@@ -10,6 +10,28 @@ import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { writeManualEditSourceRecord } from '../../../services/kg/workflows/contactWorkflow/manualEditSourceRecordTap';
+
+/**
+ * Best-effort tap: record a `manual` source-record row for a Contact after
+ * a successful `kg:entity:update` (Story 52.1 Phase B), then refresh
+ * field provenance (Story 52.5 Phase B). Never throws — a raw-layer
+ * hiccup must never break the update return path (AC6).
+ */
+function writeManualSourceRecord(
+  services: EntityHandlerServices,
+  entity: { type: string },
+  entityId: string,
+  updateData: unknown
+): void {
+  if (!isContact(entity)) return;
+  writeManualEditSourceRecord(
+    services,
+    entityId,
+    updateData,
+    'kg:entity:update'
+  );
+}
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
@@ -118,6 +140,37 @@ export function registerEntityHandlers(
     },
   });
 
+  // Entity Mark Verified (Story 55.1) — stamp last_verified_at without a
+  // field change. Reuses the already-whitelisted `kg:entity:` prefix.
+  factory.register({
+    channel: 'kg:entity:markVerified',
+    schema: schemas.entity.markVerified,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      const result = await services.kgEntityService.markVerified(params.id);
+
+      // Broadcast so open list/detail views refresh the freshness state.
+      // Only on success — a not-found must not masquerade as a change.
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.id,
+        });
+      }
+
+      return result;
+    },
+  });
+
   // Entity Update
   factory.register({
     channel: 'kg:entity:update',
@@ -189,6 +242,16 @@ export function registerEntityHandlers(
             });
           }
         }
+        // Story 52.1 Phase B — raw source-record tap. A manual field edit
+        // on a Contact records a `manual` connector row in the raw
+        // source-record layer. Write happens BEFORE the kg:change
+        // broadcast, mirroring the observation write above.
+        writeManualSourceRecord(
+          services,
+          entityResult.data,
+          params.id,
+          params.data
+        );
         // System-wide kg:change emit (Story 44.2 deferred-work P1).
         // entityResult.data.type carries the canonical PascalCase form;
         // the helper lowercases for the renderer cache contract.

@@ -8,10 +8,13 @@ import { useUIStore } from '../../../stores/uiStore';
  * useGraphModeKeyboard hook tests
  *
  * Tests keyboard shortcut handling for graph mode:
- * - Escape: close overlays in priority order (search > nodeDetail > filter)
- * - F: toggle filter panel
+ * - Escape: close overlays in priority order (search > nodeDetail)
  * - Backspace: clear center entity
  * - Input guard: keys other than Escape are ignored while in editable elements
+ *
+ * Store probes are live `graphMode` members (`searchOverlayOpen`,
+ * `nodeDetailOpen`, `centerEntityId`) — the retired filter panel state
+ * (Story 61.6f) is gone and must not be reintroduced as a canary.
  */
 
 // Helper to fire a keyboard event on the window
@@ -62,10 +65,7 @@ const resetStore = () => {
       selectedNodeId: null,
       zoom: 1,
       searchOverlayOpen: false,
-      filterPanelOpen: false,
       nodeDetailOpen: false,
-      degrees: 2,
-      selectedRelations: [],
     },
   });
 };
@@ -86,7 +86,6 @@ describe('useGraphModeKeyboard', () => {
   describe('Escape key', () => {
     it('should close search overlay first when it is open', () => {
       useUIStore.getState().openGraphSearch();
-      useUIStore.getState().toggleGraphFilter();
       useUIStore.getState().openNodeDetail('node-1');
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
@@ -96,9 +95,8 @@ describe('useGraphModeKeyboard', () => {
       });
 
       const gm = useUIStore.getState().graphMode;
-      // Search should be closed, others should remain open
+      // Search should be closed, the lower-priority overlay should remain open
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(true);
       expect(gm.nodeDetailOpen).toBe(true);
 
       unmount();
@@ -106,7 +104,6 @@ describe('useGraphModeKeyboard', () => {
 
     it('should close node detail when search is closed but node detail is open', () => {
       useUIStore.getState().openNodeDetail('node-1');
-      useUIStore.getState().toggleGraphFilter();
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
@@ -118,22 +115,6 @@ describe('useGraphModeKeyboard', () => {
       expect(gm.searchOverlayOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
       expect(gm.selectedNodeId).toBeNull();
-      // Filter should remain open (lower priority)
-      expect(gm.filterPanelOpen).toBe(true);
-
-      unmount();
-    });
-
-    it('should toggle filter panel closed when only filter is open', () => {
-      useUIStore.getState().toggleGraphFilter();
-
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('Escape');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
 
       unmount();
     });
@@ -148,7 +129,6 @@ describe('useGraphModeKeyboard', () => {
 
       const gm = useUIStore.getState().graphMode;
       expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
 
       unmount();
@@ -164,98 +144,6 @@ describe('useGraphModeKeyboard', () => {
       });
 
       expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
-
-      unmount();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // F key - toggle filter
-  // ---------------------------------------------------------------------------
-
-  describe('F key', () => {
-    it('should not toggle filter panel for lowercase f (F key shortcut removed)', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should not change filter panel state when already open (F key shortcut removed)', () => {
-      useUIStore.getState().toggleGraphFilter();
-
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(true);
-
-      unmount();
-    });
-
-    it('should not toggle filter for uppercase F (F key shortcut removed)', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('F');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should not toggle filter when metaKey is held (Cmd+F)', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f', { metaKey: true });
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should not toggle filter when ctrlKey is held (Ctrl+F)', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f', { ctrlKey: true });
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should not toggle filter when altKey is held (Alt+F)', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('f', { altKey: true });
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should not toggle filter when typing in an input', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKeyOnInput('f');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
 
       unmount();
     });
@@ -340,18 +228,6 @@ describe('useGraphModeKeyboard', () => {
   // ---------------------------------------------------------------------------
 
   describe('input guard', () => {
-    it('should ignore F key when an input element is focused', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKeyOnInput('f');
-      });
-
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
-
-      unmount();
-    });
-
     it('should ignore Backspace when an input element is focused', () => {
       useUIStore.getState().setGraphCenterEntity('entity-1');
 
@@ -367,7 +243,7 @@ describe('useGraphModeKeyboard', () => {
     });
 
     it('should still handle Escape when an input element is focused', () => {
-      useUIStore.getState().toggleGraphFilter();
+      useUIStore.getState().openNodeDetail('node-1');
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
@@ -375,12 +251,14 @@ describe('useGraphModeKeyboard', () => {
         fireKeyOnInput('Escape');
       });
 
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
+      expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(false);
 
       unmount();
     });
 
-    it('should ignore F key when a textarea element is focused', () => {
+    it('should ignore Backspace when a textarea element is focused', () => {
+      useUIStore.getState().setGraphCenterEntity('entity-1');
+
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
       const textarea = document.createElement('textarea');
@@ -388,7 +266,7 @@ describe('useGraphModeKeyboard', () => {
       textarea.focus();
 
       const event = new KeyboardEvent('keydown', {
-        key: 'f',
+        key: 'Backspace',
         bubbles: true,
         cancelable: true,
       });
@@ -401,13 +279,15 @@ describe('useGraphModeKeyboard', () => {
         window.dispatchEvent(event);
       });
 
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
+      expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
 
       document.body.removeChild(textarea);
       unmount();
     });
 
-    it('should ignore F key when a contentEditable element is focused', () => {
+    it('should ignore Backspace when a contentEditable element is focused', () => {
+      useUIStore.getState().setGraphCenterEntity('entity-1');
+
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
       const div = document.createElement('div');
@@ -416,7 +296,7 @@ describe('useGraphModeKeyboard', () => {
       div.focus();
 
       const event = new KeyboardEvent('keydown', {
-        key: 'f',
+        key: 'Backspace',
         bubbles: true,
         cancelable: true,
       });
@@ -429,7 +309,7 @@ describe('useGraphModeKeyboard', () => {
         window.dispatchEvent(event);
       });
 
-      expect(useUIStore.getState().graphMode.filterPanelOpen).toBe(false);
+      expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
 
       document.body.removeChild(div);
       unmount();
@@ -460,7 +340,7 @@ describe('useGraphModeKeyboard', () => {
   describe('unhandled keys', () => {
     it('should not affect store state when pressing an unbound key', () => {
       useUIStore.getState().setGraphCenterEntity('entity-1');
-      useUIStore.getState().toggleGraphFilter();
+      useUIStore.getState().openGraphSearch();
 
       const stateBefore = useUIStore.getState().graphMode;
 
@@ -468,13 +348,15 @@ describe('useGraphModeKeyboard', () => {
 
       act(() => {
         fireKey('a');
+        fireKey('f');
         fireKey('Enter');
         fireKey('Tab');
       });
 
       const stateAfter = useUIStore.getState().graphMode;
       expect(stateAfter.centerEntityId).toBe(stateBefore.centerEntityId);
-      expect(stateAfter.filterPanelOpen).toBe(stateBefore.filterPanelOpen);
+      expect(stateAfter.searchOverlayOpen).toBe(stateBefore.searchOverlayOpen);
+      expect(stateAfter.nodeDetailOpen).toBe(stateBefore.nodeDetailOpen);
 
       unmount();
     });

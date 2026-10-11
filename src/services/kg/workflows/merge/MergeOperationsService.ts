@@ -4,9 +4,8 @@
  * Handles property merging and relationship transfer operations
  */
 
-import { logger } from '../../../../utils/logger';
 import type { Entity } from '../../EntityService.types';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { RelationMergeResult } from '../../../../types/merge';
 
 /**
@@ -19,12 +18,21 @@ interface RelationToProcess {
   properties: Record<string, unknown>;
 }
 
+type SelectiveRelationKind = 'email' | 'phone' | 'meeting';
+
+const SELECTIVE_RELATION_KIND: Record<string, SelectiveRelationKind> = {
+  has_email: 'email',
+  has_phone: 'phone',
+  has_meeting_id: 'meeting',
+};
+
 /**
  * Tracks existing relations on the representative entity
  */
 interface ExistingRelationSets {
-  emailIds: Set<string>;
-  phoneIds: Set<string>;
+  email: Set<string>;
+  phone: Set<string>;
+  meeting: Set<string>;
 }
 
 /**
@@ -33,8 +41,7 @@ interface ExistingRelationSets {
 interface ProcessDuplicateOptions {
   duplicateId: string;
   representativeId: string;
-  selectedEmailIds: string[];
-  selectedPhoneIds: string[];
+  selectedIds: Record<SelectiveRelationKind, string[]>;
   existingSets: ExistingRelationSets;
   result: RelationMergeResult;
 }
@@ -45,14 +52,95 @@ interface ProcessDuplicateOptions {
 interface ProcessRelationOptions {
   relation: RelationToProcess;
   representativeId: string;
-  selectedEmailIds: string[];
-  selectedPhoneIds: string[];
+  selectedIds: Record<SelectiveRelationKind, string[]>;
   existingSets: ExistingRelationSets;
   result: RelationMergeResult;
 }
 
+function transferredIdsFor(
+  result: RelationMergeResult,
+  kind: SelectiveRelationKind
+): string[] {
+  if (kind === 'email') return result.transferred_email_ids;
+  if (kind === 'phone') return result.transferred_phone_ids;
+  return result.transferred_meeting_ids;
+}
+
+function deletedIdsFor(
+  result: RelationMergeResult,
+  kind: SelectiveRelationKind
+): string[] {
+  if (kind === 'email') return result.deleted_email_ids;
+  if (kind === 'phone') return result.deleted_phone_ids;
+  return result.deleted_meeting_ids;
+}
+
+function isEmptyRelationProperty(value: unknown): boolean {
+  return value === undefined || value === null || value === '';
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Fills-only merge for nested plain objects (e.g. `dedupe_keys`).
+ * Top-level `shouldMergeProperty('properties')` treats a present object as
+ * populated, so a Gmail/Apple survivor's `email_keys` blocked the loser's
+ * `linkedin_url_key` and LinkedIn lookup created a duplicate after auto-merge.
+ */
+function fillEmptyPlainObject(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): Record<string, unknown> | null {
+  const current: Record<string, unknown> = { ...existing };
+  let changed = false;
+  for (const [key, value] of Object.entries(incoming)) {
+    if (isPlainObject(value) && isPlainObject(current[key])) {
+      const nested = fillEmptyPlainObject(current[key], value);
+      if (nested) {
+        current[key] = nested;
+        changed = true;
+      }
+      continue;
+    }
+    if (value && (!current[key] || current[key] === '')) {
+      current[key] = value;
+      changed = true;
+    }
+  }
+  return changed ? current : null;
+}
+
+/**
+ * Fills-only survivorship for relation properties: an incoming value is
+ * written only onto a key the survivor leaves empty.
+ *
+ * Deliberately STRICTER than `shouldMergeProperty` (strategy `'properties'`),
+ * which tests `!currentValue` and so treats `false` and `0` as empty. Here
+ * only `undefined | null | ''` count. That difference matters for `works_at`:
+ * a survivor carrying `is_current: false` has explicitly left the job, and the
+ * looser rule would let a stale `is_current: true` from the duplicate
+ * resurrect it. Returns a new object when at least one empty key was filled;
+ * otherwise null.
+ */
+function fillEmptyRelationProperties(
+  existing: Record<string, unknown> | undefined,
+  incoming: Record<string, unknown> | undefined
+): Record<string, unknown> | null {
+  const current: Record<string, unknown> = { ...(existing ?? {}) };
+  let changed = false;
+  for (const [key, value] of Object.entries(incoming ?? {})) {
+    if (value && isEmptyRelationProperty(current[key])) {
+      current[key] = value;
+      changed = true;
+    }
+  }
+  return changed ? current : null;
+}
+
 export class MergeOperationsService {
-  constructor(private relationshipService: any) {}
+  constructor(private readonly relationshipService: any) {}
 
   /**
    * Merge properties from multiple entities based on strategy
@@ -112,6 +200,15 @@ export class MergeOperationsService {
 
     for (const [key, value] of Object.entries(dupProps)) {
       if (
+        strategy === 'properties' &&
+        isPlainObject(value) &&
+        isPlainObject(merged[key])
+      ) {
+        const filled = fillEmptyPlainObject(merged[key], value);
+        if (filled) merged[key] = filled;
+        continue;
+      }
+      if (
         this.shouldMergeProperty(
           value,
           merged[key],
@@ -150,88 +247,194 @@ export class MergeOperationsService {
   }
 
   /**
-   * Transfer all relations from source entity to target entity
+   * Transfer relations from source entity to target entity.
+   * `skipTypes` leaves already-handled selective types (email/phone/meeting)
+   * on the source so a later cascade-delete is not a second transfer.
+   *
+   * When the target already has the same edge (common for `works_at` after
+   * company dedup), fill empty properties on the surviving relation before
+   * deleting the source edge. Skipping that fill permanently drops
+   * employment title / `is_current` / dates that only lived on the loser.
    */
   async transferEntityRelations(
     sourceEntityId: string,
     targetEntityId: string,
-    userId?: string
+    userId?: string,
+    skipTypes: ReadonlySet<string> = new Set()
   ): Promise<number> {
     let transferCount = 0;
 
-    try {
-      // Get all relations where source entity is involved (both directions)
-      const relationsResult = await this.relationshipService.getEntityRelations(
-        sourceEntityId,
-        'both'
+    // Failures below must throw so the enclosing merge transaction rolls
+    // back: catching and continuing here used to delete the original
+    // relation even when re-creating it on the target had failed,
+    // permanently losing the relation while the merge still committed.
+    const relationsResult = await this.relationshipService.getEntityRelations(
+      sourceEntityId,
+      'both'
+    );
+
+    if (!relationsResult.success) {
+      throw new Error(
+        `Failed to load relations of ${sourceEntityId} for merge: ${relationsResult.error ?? 'unknown error'}`
+      );
+    }
+
+    const relations = relationsResult.data ?? [];
+
+    // Transfer relations
+    for (const relation of relations) {
+      if (skipTypes.has(relation.relation_type)) continue;
+      // Determine if this is an outgoing or incoming relation
+      const isOutgoing = relation.from_entity_id === sourceEntityId;
+      const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
+      const newToId = isOutgoing ? relation.to_entity_id : targetEntityId;
+
+      // Check if relation already exists
+      const existsResult = await this.relationshipService.relationExists(
+        newFromId,
+        newToId,
+        relation.relation_type
       );
 
-      if (!relationsResult.data) {
-        return 0;
+      if (!existsResult.data) {
+        await this.createTransferredRelation({
+          fromId: newFromId,
+          toId: newToId,
+          incoming: relation,
+          userId,
+        });
+        transferCount++;
+      } else {
+        await this.fillExistingRelationProperties({
+          fromId: newFromId,
+          toId: newToId,
+          incoming: relation,
+        });
       }
 
-      const relations = relationsResult.data;
-
-      // Transfer relations
-      for (const relation of relations) {
-        // Determine if this is an outgoing or incoming relation
-        const isOutgoing = relation.from_entity_id === sourceEntityId;
-        const newFromId = isOutgoing ? targetEntityId : relation.from_entity_id;
-        const newToId = isOutgoing ? relation.to_entity_id : targetEntityId;
-
-        // Check if relation already exists
-        const existsResult = await this.relationshipService.relationExists(
-          newFromId,
-          newToId,
-          relation.relation_type
+      // Delete the original only once the target side is guaranteed to exist
+      const deleteResult = await this.relationshipService.deleteRelation(
+        relation.id
+      );
+      if (!deleteResult.success) {
+        throw new Error(
+          `Failed to delete original relation ${relation.id} during merge: ${deleteResult.error ?? 'unknown error'}`
         );
-
-        if (!existsResult.data) {
-          // Create new relation with target entity
-          const newRelationResult =
-            await this.relationshipService.createRelation({
-              from: newFromId,
-              to: newToId,
-              type: relation.relation_type,
-              properties: relation.properties,
-              userId,
-            });
-
-          if (newRelationResult.data) {
-            transferCount++;
-          }
-        }
-
-        // Delete original relation
-        await this.relationshipService.deleteRelation(relation.id);
       }
-    } catch (error) {
-      logger.error(
-        `Error transferring relations from ${sourceEntityId} to ${targetEntityId}:`,
-        error as Error
-      );
     }
 
     return transferCount;
   }
 
+  private async createTransferredRelation(options: {
+    fromId: string;
+    toId: string;
+    incoming: {
+      id: string;
+      relation_type: string;
+      properties?: Record<string, unknown>;
+    };
+    userId?: string;
+  }): Promise<void> {
+    const { fromId, toId, incoming, userId } = options;
+    const newRelationResult = await this.relationshipService.createRelation({
+      from: fromId,
+      to: toId,
+      type: incoming.relation_type,
+      properties: incoming.properties,
+      userId,
+    });
+
+    if (!newRelationResult.success || !newRelationResult.data) {
+      throw new Error(
+        `Failed to transfer relation ${incoming.id} (${fromId} -[${incoming.relation_type}]-> ${toId}) during merge: ${newRelationResult.error ?? 'unknown error'}`
+      );
+    }
+  }
+
+  /**
+   * Copy duplicate-only relation properties onto the surviving same-type
+   * edge. Uses the same fills-only rule as `mergeProperties('properties')`.
+   */
+  private async fillExistingRelationProperties(options: {
+    fromId: string;
+    toId: string;
+    incoming: {
+      id: string;
+      relation_type: string;
+      properties?: Record<string, unknown>;
+    };
+  }): Promise<void> {
+    const { fromId, toId, incoming } = options;
+    const existingResult = await this.relationshipService.getEntityRelations(
+      fromId,
+      'outgoing'
+    );
+    if (!existingResult.success) {
+      throw new Error(
+        `Failed to load existing ${incoming.relation_type} on merge target ${fromId}: ${existingResult.error ?? 'unknown error'}`
+      );
+    }
+
+    const existing = (existingResult.data ?? []).find(
+      (candidate: {
+        to_entity_id: string;
+        relation_type: string;
+        properties?: Record<string, unknown>;
+        id: string;
+      }) =>
+        candidate.to_entity_id === toId &&
+        candidate.relation_type === incoming.relation_type
+    );
+    if (!existing) {
+      // `relationExists` and `getEntityRelationsByDirection` share the same
+      // predicate (from/to/type + is_current = 1), so reaching this branch
+      // means they disagreed. Returning quietly would fall through to the
+      // `deleteRelation` below and drop the duplicate's properties — exactly
+      // the data loss this fill exists to prevent — so fail the merge instead.
+      throw new Error(
+        `Merge target ${fromId} reports an existing ${incoming.relation_type} to ${toId} but it was not found when filling properties from relation ${incoming.id}`
+      );
+    }
+
+    const filled = fillEmptyRelationProperties(
+      existing.properties,
+      incoming.properties
+    );
+    if (!filled) return;
+
+    const updateResult = await this.relationshipService.updateRelation(
+      existing.id,
+      { properties: filled }
+    );
+    if (!updateResult?.success) {
+      throw new Error(
+        `Failed to merge properties onto existing relation ${existing.id} (${fromId} -[${incoming.relation_type}]-> ${toId}) during merge: ${updateResult?.error ?? 'unknown error'}`
+      );
+    }
+  }
+
   /**
    * Selectively merge relations from duplicate contacts to representative.
    *
-   * Transfers selected email/phone relations to the representative contact,
-   * and deletes non-selected relations.
+   * Transfers selected email/phone/meeting-id relations to the representative
+   * contact, deletes non-selected relations of those types, then moves every
+   * remaining relation (notes, employment, interactions, incoming edges)
+   * so they are not cascade-deleted with the duplicate.
    *
    * @param representativeId - Contact ID to receive transferred relations
    * @param duplicateIds - Contact IDs whose relations will be processed
    * @param selectedEmailIds - Email entity IDs to transfer to representative
    * @param selectedPhoneIds - Phone entity IDs to transfer to representative
+   * @param selectedMeetingIds - MeetingID entity IDs to transfer to representative
    * @returns Result with counts of transferred and deleted relations
    */
   async mergeRelationsSelectively(
     representativeId: string,
     duplicateIds: string[],
     selectedEmailIds: string[],
-    selectedPhoneIds: string[]
+    selectedPhoneIds: string[],
+    selectedMeetingIds: string[] = []
   ): Promise<ServiceResult<RelationMergeResult>> {
     const result: RelationMergeResult = {
       transferred_count: 0,
@@ -244,42 +447,47 @@ export class MergeOperationsService {
       deleted_meeting_ids: [],
     };
 
-    try {
-      const existingSets = await this.getExistingRepRelations(representativeId);
+    // Failures propagate as throws so the caller's merge transaction rolls
+    // back — converting them to a failure result here let the caller (which
+    // only reads `.data`) commit a partial merge silently.
+    const existingSets = await this.getExistingRepRelations(representativeId);
+    const selectedIds = {
+      email: selectedEmailIds,
+      phone: selectedPhoneIds,
+      meeting: selectedMeetingIds,
+    };
 
-      for (const duplicateId of duplicateIds) {
-        await this.processDuplicateRelations({
-          duplicateId,
-          representativeId,
-          selectedEmailIds,
-          selectedPhoneIds,
-          existingSets,
-          result,
-        });
-      }
-
-      return { success: true, data: result };
-    } catch (error) {
-      logger.error(
-        `Error merging relations selectively for ${representativeId}:`,
-        error as Error
+    for (const duplicateId of duplicateIds) {
+      await this.processDuplicateRelations({
+        duplicateId,
+        representativeId,
+        selectedIds,
+        existingSets,
+        result,
+      });
+      // Email/phone/meeting were already transferred or deleted. Everything
+      // else still hangs off the duplicate and would vanish on cascade delete.
+      await this.transferEntityRelations(
+        duplicateId,
+        representativeId,
+        undefined,
+        new Set(Object.keys(SELECTIVE_RELATION_KIND))
       );
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      };
     }
+
+    return { success: true, data: result };
   }
 
   /**
-   * Get existing email/phone relations on the representative entity
+   * Get existing email/phone/meeting-id relations on the representative entity
    */
   private async getExistingRepRelations(
     representativeId: string
   ): Promise<ExistingRelationSets> {
     const result: ExistingRelationSets = {
-      emailIds: new Set<string>(),
-      phoneIds: new Set<string>(),
+      email: new Set<string>(),
+      phone: new Set<string>(),
+      meeting: new Set<string>(),
     };
 
     const repRelationsResult =
@@ -288,15 +496,20 @@ export class MergeOperationsService {
         'outgoing'
       );
 
+    if (!repRelationsResult.success) {
+      throw new Error(
+        `Failed to load existing relations of ${representativeId} for merge: ${repRelationsResult.error ?? 'unknown error'}`
+      );
+    }
+
     if (!repRelationsResult.data) {
       return result;
     }
 
     for (const rel of repRelationsResult.data) {
-      if (rel.relation_type === 'has_email') {
-        result.emailIds.add(rel.to_entity_id);
-      } else if (rel.relation_type === 'has_phone') {
-        result.phoneIds.add(rel.to_entity_id);
+      const kind = SELECTIVE_RELATION_KIND[rel.relation_type];
+      if (kind) {
+        result[kind].add(rel.to_entity_id);
       }
     }
 
@@ -316,6 +529,12 @@ export class MergeOperationsService {
       'outgoing'
     );
 
+    if (!relationsResult.success) {
+      throw new Error(
+        `Failed to load relations of ${duplicateId} for selective merge: ${relationsResult.error ?? 'unknown error'}`
+      );
+    }
+
     if (!relationsResult.data) {
       return;
     }
@@ -331,38 +550,26 @@ export class MergeOperationsService {
   private async processSingleRelation(
     options: ProcessRelationOptions
   ): Promise<void> {
-    const {
-      relation,
-      representativeId,
-      selectedEmailIds,
-      selectedPhoneIds,
-      existingSets,
-      result,
-    } = options;
+    const { relation, representativeId, selectedIds, existingSets, result } =
+      options;
 
-    const { to_entity_id: toEntityId, relation_type: relationType } = relation;
-    const isEmail = relationType === 'has_email';
-    const isPhone = relationType === 'has_phone';
-
-    // Only process email and phone relations
-    if (!isEmail && !isPhone) {
+    const kind = SELECTIVE_RELATION_KIND[relation.relation_type];
+    if (!kind) {
       return;
     }
 
-    const selectedIds = isEmail ? selectedEmailIds : selectedPhoneIds;
-    const isSelected = selectedIds.includes(toEntityId);
-
-    if (isSelected) {
+    if (selectedIds[kind].includes(relation.to_entity_id)) {
       await this.transferRelation(
         relation,
         representativeId,
-        isEmail,
+        kind,
         existingSets,
         result
       );
-    } else {
-      await this.deleteUnselectedRelation(relation, isEmail, result);
+      return;
     }
+
+    await this.deleteUnselectedRelation(relation, kind, result);
   }
 
   /**
@@ -371,7 +578,7 @@ export class MergeOperationsService {
   private async transferRelation(
     relation: RelationToProcess,
     representativeId: string,
-    isEmail: boolean,
+    kind: SelectiveRelationKind,
     existingSets: ExistingRelationSets,
     result: RelationMergeResult
   ): Promise<void> {
@@ -381,7 +588,7 @@ export class MergeOperationsService {
       relation_type,
       properties,
     } = relation;
-    const existingSet = isEmail ? existingSets.emailIds : existingSets.phoneIds;
+    const existingSet = existingSets[kind];
     const alreadyExists = existingSet.has(toEntityId);
 
     if (!alreadyExists) {
@@ -392,20 +599,24 @@ export class MergeOperationsService {
         properties,
       });
 
-      if (createResult.data) {
-        result.transferred_count++;
-        existingSet.add(toEntityId); // Prevent duplicates within same merge
-
-        if (isEmail) {
-          result.transferred_email_ids.push(toEntityId);
-        } else {
-          result.transferred_phone_ids.push(toEntityId);
-        }
+      if (!createResult.success || !createResult.data) {
+        throw new Error(
+          `Failed to transfer relation ${id} (${representativeId} -[${relation_type}]-> ${toEntityId}) during merge: ${createResult.error ?? 'unknown error'}`
+        );
       }
+
+      result.transferred_count++;
+      existingSet.add(toEntityId); // Prevent duplicates within same merge
+      transferredIdsFor(result, kind).push(toEntityId);
     }
 
-    // Delete the original relation from duplicate
-    await this.relationshipService.deleteRelation(id);
+    // Delete the original only once the representative side is guaranteed
+    const deleteResult = await this.relationshipService.deleteRelation(id);
+    if (!deleteResult.success) {
+      throw new Error(
+        `Failed to delete original relation ${id} during merge: ${deleteResult.error ?? 'unknown error'}`
+      );
+    }
   }
 
   /**
@@ -413,16 +624,18 @@ export class MergeOperationsService {
    */
   private async deleteUnselectedRelation(
     relation: RelationToProcess,
-    isEmail: boolean,
+    kind: SelectiveRelationKind,
     result: RelationMergeResult
   ): Promise<void> {
-    await this.relationshipService.deleteRelation(relation.id);
-    result.deleted_count++;
-
-    if (isEmail) {
-      result.deleted_email_ids.push(relation.to_entity_id);
-    } else {
-      result.deleted_phone_ids.push(relation.to_entity_id);
+    const deleteResult = await this.relationshipService.deleteRelation(
+      relation.id
+    );
+    if (!deleteResult.success) {
+      throw new Error(
+        `Failed to delete unselected relation ${relation.id} during merge: ${deleteResult.error ?? 'unknown error'}`
+      );
     }
+    result.deleted_count++;
+    deletedIdsFor(result, kind).push(relation.to_entity_id);
   }
 }

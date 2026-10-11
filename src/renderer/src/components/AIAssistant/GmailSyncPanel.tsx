@@ -5,6 +5,9 @@ import { useTranslation } from '../../hooks';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { Button, Badge } from '../../ui';
 import { logger } from '../../utils/logger';
+import { gmailClient } from '../../ipc/clients';
+import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
+import { subscribeToGmailOAuthCompletion } from '../../hooks/app/gmailOAuthCompletionStore';
 import RecentEmailsCard from './RecentEmailsCard';
 import UpcomingEventsCard from './UpcomingEventsCard';
 import type { EmailSnippet } from './RecentEmailsCard';
@@ -33,23 +36,13 @@ const GmailSyncPanel: React.FC = () => {
   const [eventsError, setEventsError] = React.useState<string | null>(null);
   const [isConnecting, setIsConnecting] = React.useState(false);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
-  const connectTimerRef =
-    React.useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  // Clean up connect timer on unmount
-  React.useEffect(() => {
-    return () => {
-      if (connectTimerRef.current) {
-        clearTimeout(connectTimerRef.current);
-      }
-    };
-  }, []);
+  // Story 62.2 AC13: disclose before OAuth from this panel too
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   const checkConnectionStatus = React.useCallback(async () => {
     try {
       setIsLoading(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:getStatus', {});
+      const response = await gmailClient.getStatus();
 
       if (response.success && response.data) {
         setConnectionStatus(response.data);
@@ -72,16 +65,23 @@ const GmailSyncPanel: React.FC = () => {
     }
   }, []);
 
+  React.useEffect(
+    () =>
+      subscribeToGmailOAuthCompletion(() => {
+        void checkConnectionStatus();
+      }),
+    [checkConnectionStatus]
+  );
+
   const loadRecentEmails = React.useCallback(async () => {
     setEmailsLoading(true);
     setEmailsError(null);
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('gmail:getRecentEmails', {
+      const result = await gmailClient.getRecentEmails({
         limit: PREVIEW_LIMIT,
       });
       if (result.success && result.data) {
-        setEmails(result.data);
+        setEmails(result.data as unknown as EmailSnippet[]);
       } else {
         setEmailsError(result.error || 'Failed to load emails');
         setEmails([]);
@@ -98,12 +98,11 @@ const GmailSyncPanel: React.FC = () => {
     setEventsLoading(true);
     setEventsError(null);
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('gmail:getUpcomingEvents', {
+      const result = await gmailClient.getUpcomingEvents({
         limit: PREVIEW_LIMIT,
       });
       if (result.success && result.data) {
-        setEvents(result.data);
+        setEvents(result.data as unknown as CalendarEventPreview[]);
       } else {
         setEventsError(result.error || 'Failed to load events');
         setEvents([]);
@@ -139,38 +138,37 @@ const GmailSyncPanel: React.FC = () => {
     loadUpcomingEvents,
   ]);
 
-  const handleConnect = async () => {
+  const startOAuthFlow = async () => {
     try {
       setIsConnecting(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const response = await window.kg.invoke('gmail:startOAuth', {});
-      if (response.success) {
-        connectTimerRef.current = setTimeout(
-          () => checkConnectionStatus(),
-          3000
-        );
-      } else {
-        setConnectionStatus((prev) => ({
-          ...prev,
-          error: response.error || 'Failed to start Gmail OAuth',
-        }));
+      const response = await gmailClient.startOAuth();
+      if (response.success && response.data) {
+        const oauthAttemptId = response.data.state;
+        if (!oauthAttemptId.trim()) {
+          throw new Error(t('common.unexpectedError'));
+        }
+        return { oauthAttemptId };
       }
+      throw new Error(response.error || t('common.unexpectedError'));
     } catch (error) {
       logger.error('Error connecting to Gmail:', { error: String(error) });
       setConnectionStatus((prev) => ({
         ...prev,
-        error: 'Failed to connect to Gmail',
+        error:
+          error instanceof Error ? error.message : t('common.unexpectedError'),
       }));
+      throw error;
     } finally {
       setIsConnecting(false);
     }
   };
 
+  const handleConnect = () => requestConnect('gmail', startOAuthFlow);
+
   const handleRefresh = async () => {
     try {
       setIsRefreshing(true);
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('gmail:forceReloadCredentials', {});
+      await gmailClient.forceReloadCredentials();
       await checkConnectionStatus();
       await Promise.all([loadRecentEmails(), loadUpcomingEvents()]);
     } catch (error) {
@@ -295,6 +293,9 @@ const GmailSyncPanel: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Consent disclosure before Gmail OAuth (Story 62.2 AC13) */}
+      {consentDialog}
     </div>
   );
 };

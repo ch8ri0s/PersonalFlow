@@ -7,7 +7,7 @@
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
 import { LinkedInService } from './services/LinkedInService';
 import type { PluginContext } from '../core/types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type {
   ConnectorMetadata,
   AuthState,
@@ -22,7 +22,7 @@ import type {
  * LinkedInConnector wraps LinkedInService with the connector interface
  */
 export class LinkedInConnector extends BaseDataConnector {
-  private linkedInService: LinkedInService;
+  private readonly linkedInService: LinkedInService;
 
   readonly metadata: ConnectorMetadata = {
     name: 'linkedin',
@@ -58,34 +58,11 @@ export class LinkedInConnector extends BaseDataConnector {
   async authenticate(
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
-    try {
-      // Service was already initialized in the constructor (or by LinkedInPlugin.onLoad).
-      const result = await this.linkedInService.startOAuthFlow();
-      if (!result.success || !result.data) {
-        return {
-          success: false,
-          error: result.error || 'OAuth flow failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          authenticated: false, // Not fully authenticated until callback completes
-          metadata: {
-            auth_url: result.data.auth_url,
-            state: result.data.state,
-            integration_id: result.data.integration_id,
-          },
-        },
-      };
-    } catch (error) {
-      this.logError(error as Error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Authentication failed',
-      };
-    }
+    // Service was already initialized in the constructor (or by LinkedInPlugin.onLoad).
+    return this.authenticateViaOAuthStart(
+      () => this.linkedInService.startOAuthFlow(),
+      'OAuth flow failed'
+    );
   }
 
   /**

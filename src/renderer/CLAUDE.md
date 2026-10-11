@@ -1,0 +1,43 @@
+# Renderer — React Frontend
+
+App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `stores/`, `ipc/`). Everything here is `camelCase` — the preload transform delivers camelCase from snake_case backend data. All user-facing strings via `useTranslation()`; stable React keys (never array indices).
+
+## Accessibility checklist (canonical — root `CLAUDE.md` points here)
+
+Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators. See also `REVIEW.md`.
+
+## Modal Data Flow (CRITICAL)
+
+Multi-step modals MUST collect data through the step flow:
+
+1. Step keeps data in local state → 2. step's `handleNext()` packages a stepData object → 3. `onNext(stepData)` passes it to the modal → 4. modal merges into contactData → 5. modal calls `handleSubmit()` on the last step.
+
+**Common bug — footer button bypass**:
+
+```typescript
+// WRONG — bypasses step data collection (step data never flushed!)
+<Button onClick={() => { if (isLastStep) handleSubmit(); else handleNext(); }}>
+
+// CORRECT — handleNext() calls handleSubmit() on the last step
+<Button onClick={() => { if (mode === 'update') handleSubmit(); else handleNext(); }}>
+```
+
+## Data & IPC
+
+- Call the backend via a typed client from `src/renderer/src/ipc/clients` (ESLint's `no-restricted-syntax` blocks raw `window.kg.*` outside `src/renderer/src/ipc/**`); handle `{ data, error }` — check `error.code` (e.g. `NOT_FOUND`) and toast + navigate; never assume `data`.
+- **`window.api` does not exist.** `preload.ts` exposes exactly two globals: `kg` (the full API) and `electron` (`{ platform }` only — no `invoke`). A `.d.ts` declaring anything else is wrong, not a contract; verify against the `contextBridge.exposeInMainWorld` calls before believing it.
+- Live views must react to `kg:change` broadcasts. If a mutation doesn't refresh a view, the handler probably forgot to broadcast (see `src/services/CLAUDE.md`) — fix the broadcast, don't poll.
+- Renderer caches must not gate fetches; a cache is a fallback, not a guard.
+- Renderer crypto: `globalThis.crypto.randomUUID()`, not `crypto.randomUUID()`.
+
+## Gates & testing
+
+- `npm run check:components` enforces component size limits locally (ADR-0036); it is **not** wired into a GitHub Actions workflow today. The 500-line **file** limit is enforced outright. The 100-line **function** limit is ratcheted: `.component-size-baseline.json` freezes the 42 pre-existing oversized functions, and the check fails on a NEW over-limit function or a baselined one GROWING. The baseline may only shrink — after reducing one, run `npm run check:components -- --update-baseline` (the check prints which entries are tightenable).
+- Component tests use the vitest `happy-dom` project; render via `render` from `src/utils/test-utils.tsx` (a `customRender` re-export) or `src/renderer/src/test-utils/render.tsx`. `@tests/helpers/renderWithProviders` does NOT exist.
+- Storybook: `npm run storybook`. E2E: Playwright in `tests/e2e/` (`npm run test:e2e`).
+
+## Troubleshooting
+
+- Undefined property errors → handle loading states (`if (!contact) return <LoadingSpinner />`)
+- Infinite re-render → memoize computed values (`useMemo`)
+- Hot reload dead → `pkill -f electron && npm run dev`; white screen on launch → `npm run build:electron`

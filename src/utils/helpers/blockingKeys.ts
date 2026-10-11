@@ -9,6 +9,9 @@ import {
   normalizeDomain,
   normalizeCompanyName,
 } from '../normalizationUtils';
+import type { EntityType } from '../normalizationUtils';
+import type { Entity } from '../../types/kg';
+import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
 
 export interface BlockingKeyEntity {
   properties?: Record<string, unknown>;
@@ -166,4 +169,75 @@ export function generateCompanyNameBlockingKeys(
   }
 
   return keys;
+}
+
+/**
+ * Generate blocking keys for efficient entity comparison
+ *
+ * Blocking keys partition records into smaller groups before comparison,
+ * reducing O(n²) complexity to O(n × k) where k is average block size.
+ *
+ * **Contact Blocking Keys:**
+ * - email_domain:{domain} - Group by email domain
+ * - phone_area:{area_code} - Group by phone area code (first 3 digits)
+ * - lastname_initial:{letter} - Group by first letter of last name
+ *
+ * **Company Blocking Keys:**
+ * - domain:{normalized_domain} - Group by exact domain
+ * - domain_tld:{tld} - Group by top-level domain (.com, .org, etc.)
+ * - name_initial:{letter} - Group by first letter of company name
+ *
+ * @param entity - Entity with properties to generate blocking keys from
+ * @param type - Entity type ('Contact' or 'Company')
+ * @returns Array of blocking keys in format "type:value"
+ *
+ * @example
+ * // Contact with email
+ * generateBlockingKeys({ properties: { email: 'john@example.com' } }, 'Contact')
+ * // Returns: ['email_domain:example.com', ...]
+ *
+ * // Company with domain
+ * generateBlockingKeys({ properties: { domain: 'apple.com' } }, 'Company')
+ * // Returns: ['domain:apple.com', 'domain_tld:com', 'name_initial:a']
+ */
+/**
+ * Generate LinkedIn-URL blocking keys for Contacts (Story 50.2).
+ *
+ * Reads `properties.linkedin_url`, canonicalizes it via the Story 50.1
+ * normalizer, and emits a single `linkedin_url_norm:<canonical>` key so the
+ * blocking stage partitions candidates by profile URL. Non-profile / invalid
+ * URLs (company/school/post/empty) yield no key — they must never block.
+ */
+export function generateLinkedInUrlBlockingKeys(
+  properties: Record<string, unknown>
+): string[] {
+  const raw = properties.linkedin_url;
+  if (typeof raw !== 'string') return [];
+  const canonical = normalizeLinkedInUrlOrNull(raw);
+  return canonical ? [`linkedin_url_norm:${canonical}`] : [];
+}
+
+export function generateBlockingKeys(
+  entity: Partial<Entity> | BlockingKeyEntity,
+  type: EntityType
+): string[] {
+  const properties = entity.properties || {};
+
+  if (type === 'Contact') {
+    return [
+      ...generateLinkedInUrlBlockingKeys(properties),
+      ...generateEmailBlockingKeys(properties),
+      ...generatePhoneBlockingKeys(properties),
+      ...generateLastNameBlockingKeys(properties),
+    ];
+  }
+
+  if (type === 'Company') {
+    return [
+      ...generateDomainBlockingKeys(properties),
+      ...generateCompanyNameBlockingKeys(properties),
+    ];
+  }
+
+  return [];
 }

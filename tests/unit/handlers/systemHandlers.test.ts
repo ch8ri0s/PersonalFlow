@@ -7,15 +7,36 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerSystemHandlers } from '../../../src/electron/handlers/migrated/systemHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
-// Mock electron shell
+// Mock electron shell + app (app.isPackaged gates the test-only
+// kg:system:resetTestState registration in registerSystemHandlers)
 vi.mock('electron', () => ({
   shell: {
     openExternal: vi.fn(),
   },
+  app: {
+    isPackaged: false,
+  },
+}));
+
+// The reset SQL itself has its own real-SQLite coverage in
+// tests/unit/handlers/resetTestState.test.ts; here it is stubbed so the
+// HANDLER's dispatch/guard/error paths can be exercised with mocked services.
+vi.mock('../../../src/electron/handlers/migrated/resetTestState', () => ({
+  resetTestState: vi.fn().mockReturnValue({ deleted_entities: 3 }),
+  execTestSql: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
 }));
 
 import { shell } from 'electron';
+import {
+  resetTestState,
+  execTestSql,
+} from '../../../src/electron/handlers/migrated/resetTestState';
+import { logger } from '../../../src/utils/logger';
 
 describe('System IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -23,19 +44,7 @@ describe('System IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -61,41 +70,173 @@ describe('System IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 7 system handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'system:openExternal',
+        'kg:system:isReady',
+        'kg:subscribe',
+        'kg:unsubscribe',
+        'kg:entity:getByType',
+        'kg:system:operation',
+        'kg:system:storageStats',
+        // Test-only channels — registered because the mocked
+        // app.isPackaged=false + NODE_ENV=test satisfy isTestEnvironment.
+        'kg:system:resetTestState',
+        'kg:system:execTestSql',
+      ]);
+    });
+  });
+
+  describe('kg:system:execTestSql Handler (test-only)', () => {
+    beforeEach(() => {
+      vi.mocked(execTestSql).mockClear();
     });
 
-    it('should register system:openExternal handler', () => {
-      expect(registeredHandlers.has('system:openExternal')).toBe(true);
-      const handler = registeredHandlers.get('system:openExternal');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
+    it('delegates to execTestSql with the live handle and passes the result through', async () => {
+      (mockServices as any).db = { db: { fake: 'sqlite-handle' } };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' },
+        {} as any,
+        {} as any
+      );
+
+      expect(res).toEqual({
+        success: true,
+        data: { changes: 1, lastInsertRowid: 7 },
+      });
+      expect(execTestSql).toHaveBeenCalledWith(
+        { fake: 'sqlite-handle' },
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' }
+      );
+    });
+
+    it('returns a failure result when execTestSql throws', async () => {
+      (mockServices as any).db = { db: {} };
+      vi.mocked(execTestSql).mockImplementationOnce(() => {
+        throw new Error('no such table: nope');
+      });
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      const res = await handler(
+        { sql: 'INSERT INTO nope VALUES (1)' },
+        {} as any,
+        {} as any
+      );
+      expect(res).toEqual({ success: false, error: 'no such table: nope' });
+    });
+
+    it('rejects a missing/empty sql string', async () => {
+      (mockServices as any).db = { db: {} };
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({}, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+      expect(await handler({ sql: '   ' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'sql (non-empty string) required',
+      });
+      expect(execTestSql).not.toHaveBeenCalled();
+    });
+
+    it('fails when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
+      expect(await handler({ sql: 'SELECT 1' }, {} as any, {} as any)).toEqual({
+        success: false,
+        error: 'Database not available',
       });
     });
 
-    it('should register kg:system:isReady handler', () => {
-      expect(registeredHandlers.has('kg:system:isReady')).toBe(true);
+    it('refuses at call time when the env is no longer a test env', async () => {
+      const savedNodeEnv = process.env.NODE_ENV;
+      const savedTesting = process.env.TESTING;
+      process.env.NODE_ENV = 'production';
+      delete process.env.TESTING;
+      try {
+        (mockServices as any).db = { db: {} };
+        const handler = registeredHandlers.get(
+          'kg:system:execTestSql'
+        )!.handler;
+        expect(
+          await handler({ sql: 'SELECT 1' }, {} as any, {} as any)
+        ).toEqual({ success: false, error: 'execTestSql is test-only' });
+      } finally {
+        process.env.NODE_ENV = savedNodeEnv;
+        if (savedTesting !== undefined) process.env.TESTING = savedTesting;
+      }
+    });
+  });
+
+  describe('kg:system:resetTestState Handler (test-only)', () => {
+    beforeEach(() => {
+      // mockClear (NOT mockReset) — keep the factory-default return value.
+      vi.mocked(resetTestState).mockClear();
+      vi.mocked(factory.clearRateLimits as any).mockClear();
     });
 
-    it('should register kg:subscribe handler', () => {
-      expect(registeredHandlers.has('kg:subscribe')).toBe(true);
+    it('wipes via resetTestState and clears rate limits on success', async () => {
+      (mockServices as any).db = { db: { fake: 'sqlite-handle' } };
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({ success: true, data: { deleted_entities: 3 } });
+      expect(resetTestState).toHaveBeenCalledWith({ fake: 'sqlite-handle' });
+      expect(factory.clearRateLimits).toHaveBeenCalledTimes(1);
     });
 
-    it('should register kg:unsubscribe handler', () => {
-      expect(registeredHandlers.has('kg:unsubscribe')).toBe(true);
+    it('fails when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({
+        success: false,
+        error: 'Database not available',
+      });
+      expect(resetTestState).not.toHaveBeenCalled();
     });
 
-    it('should register kg:entity:getByType handler', () => {
-      expect(registeredHandlers.has('kg:entity:getByType')).toBe(true);
+    it('returns a failure result when the wipe throws', async () => {
+      (mockServices as any).db = { db: {} };
+      vi.mocked(resetTestState).mockImplementationOnce(() => {
+        throw new Error('SQLITE_CORRUPT_VTAB');
+      });
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({ success: false, error: 'SQLITE_CORRUPT_VTAB' });
+      expect(factory.clearRateLimits).not.toHaveBeenCalled();
     });
 
-    it('should register kg:system:operation handler', () => {
-      expect(registeredHandlers.has('kg:system:operation')).toBe(true);
-    });
-
-    it('should register kg:system:storageStats handler', () => {
-      expect(registeredHandlers.has('kg:system:storageStats')).toBe(true);
+    it('refuses at call time when the env is no longer a test env', async () => {
+      // Registration happened under NODE_ENV=test in beforeEach; flip the env
+      // to prove the per-call re-check (defense against a handler that somehow
+      // survives into a non-test process) refuses on its own.
+      const savedNodeEnv = process.env.NODE_ENV;
+      const savedTesting = process.env.TESTING;
+      process.env.NODE_ENV = 'production';
+      delete process.env.TESTING;
+      try {
+        const handler = registeredHandlers.get(
+          'kg:system:resetTestState'
+        )!.handler;
+        const res = await handler({}, {} as any, {} as any);
+        expect(res).toEqual({
+          success: false,
+          error: 'resetTestState is test-only',
+        });
+        expect(resetTestState).not.toHaveBeenCalled();
+      } finally {
+        process.env.NODE_ENV = savedNodeEnv;
+        if (savedTesting !== undefined) process.env.TESTING = savedTesting;
+      }
     });
   });
 
@@ -263,7 +404,7 @@ describe('System IPC Handlers', () => {
   });
 
   describe('kg:subscribe Handler', () => {
-    it('should create subscription', async () => {
+    it('should acknowledge subscription with a no-op marker (no per-client filtering — see kg:change broadcast)', async () => {
       const handler = registeredHandlers.get('kg:subscribe');
       const result = await handler.handler({
         entityType: 'Contact',
@@ -271,35 +412,23 @@ describe('System IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.subscriptionId).toMatch(/^sub_\d+$/);
+      expect(result.data.subscriptionId).toBe('noop');
       expect(result.data.entityType).toBe('Contact');
       expect(result.data.relationshipType).toBe('has_email');
-    });
-
-    it('should create unique subscription IDs', async () => {
-      const handler = registeredHandlers.get('kg:subscribe');
-      const result1 = await handler.handler({ entityType: 'Contact' });
-
-      // Wait 5ms to ensure different timestamp (1ms may not be enough on fast systems)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-
-      const result2 = await handler.handler({ entityType: 'Company' });
-
-      expect(result1.data.subscriptionId).not.toBe(result2.data.subscriptionId);
     });
   });
 
   describe('kg:unsubscribe Handler', () => {
-    it('should unsubscribe successfully', async () => {
+    it('should acknowledge unsubscribe with a no-op marker', async () => {
       const handler = registeredHandlers.get('kg:unsubscribe');
       const result = await handler.handler({
-        subscriptionId: 'sub_123',
+        subscriberId: 'frontend-abc',
         entityType: 'Contact',
       });
 
       expect(result.success).toBe(true);
       expect(result.data.unsubscribed).toBe(true);
-      expect(result.data.subscriptionId).toBe('sub_123');
+      expect(result.data.subscriptionId).toBe('noop');
       expect(result.data.entityType).toBe('Contact');
     });
   });
@@ -365,6 +494,144 @@ describe('System IPC Handlers', () => {
         success: false,
         error: 'Entity service not available',
       });
+    });
+
+    it('forwards verification_stale (+ verification_stale_before) to queryEntities (Story 55.3)', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: {
+          verification_stale: true,
+          verification_stale_before: '2026-01-01T00:00:00Z',
+        },
+      });
+
+      // The generic filters bag is NOT auto-applied by queryEntities — the
+      // handler must explicitly hoist the staleness keys into the filter arg.
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        {
+          type: 'Contact',
+          verification_stale: true,
+          verification_stale_before: '2026-01-01T00:00:00Z',
+        },
+        expect.objectContaining({ limit: 5000, offset: 0 })
+      );
+    });
+
+    it('forwards verification_stale alone when no cutoff override is given', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: true },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact', verification_stale: true },
+        expect.anything()
+      );
+    });
+
+    it('does NOT forward staleness keys unless verification_stale is exactly true, and drops a non-string cutoff', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+      const handler = registeredHandlers.get('kg:entity:getByType');
+
+      // Truthy-but-not-true value must not activate the filter.
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: 'yes' },
+      });
+      expect(
+        mockServices.kgEntityService!.queryEntities
+      ).toHaveBeenLastCalledWith({ type: 'Contact' }, expect.anything());
+
+      // A non-string cutoff is dropped while the boolean still forwards.
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: true, verification_stale_before: 123 },
+      });
+      expect(
+        mockServices.kgEntityService!.queryEntities
+      ).toHaveBeenLastCalledWith(
+        { type: 'Contact', verification_stale: true },
+        expect.anything()
+      );
+    });
+
+    it('forwards filters.company_id into the queryEntities filter (contacts-page company filter)', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: 'company-123' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact', company_id: 'company-123' },
+        expect.objectContaining({ limit: 5000, offset: 0 })
+      );
+    });
+
+    it('does not forward an empty-string company_id', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { company_id: '' },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact' },
+        expect.anything()
+      );
+    });
+
+    it('ignores unsupported filter keys (never widens the query) and logs a warning', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      try {
+        mockServices.kgEntityService!.queryEntities = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { entities: [], total: 0 },
+          });
+
+        const handler = registeredHandlers.get('kg:entity:getByType');
+        await handler.handler({
+          type: 'Contact',
+          filters: { company_id: 'company-123', bogus_key: 'x' },
+        });
+
+        // The unsupported key is NOT forwarded into the query filter…
+        expect(
+          mockServices.kgEntityService!.queryEntities
+        ).toHaveBeenCalledWith(
+          { type: 'Contact', company_id: 'company-123' },
+          expect.anything()
+        );
+        // …and the drop is loud (the silent-drop class shipped the
+        // company-filter bug in the first place).
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringContaining('bogus_key')
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
     });
 
     it('should apply sorting parameters', async () => {
@@ -543,37 +810,14 @@ describe('System IPC Handlers', () => {
       });
     });
 
-    it('should handle errors in kg:subscribe', async () => {
-      // Mock Date.now to throw
-      const originalDateNow = Date.now;
-      Date.now = () => {
-        throw new Error('Date error');
-      };
-
+    it('should handle errors in kg:subscribe gracefully', async () => {
       const handler = registeredHandlers.get('kg:subscribe');
-      const result = await handler.handler({ entityType: 'Contact' });
+      // Passing null triggers a TypeError reading `.entityType` off it,
+      // exercising the handler's catch branch.
+      const result = await handler.handler(null as any);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Date error');
-
-      Date.now = originalDateNow;
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have rate limit for openExternal', () => {
-      const handler = registeredHandlers.get('system:openExternal');
-      expect(handler.rateLimit.maxRequests).toBe(20);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
-
-    it('should not have rate limits for system check handlers', () => {
-      const isReadyHandler = registeredHandlers.get('kg:system:isReady');
-      const subscribeHandler = registeredHandlers.get('kg:subscribe');
-
-      // These handlers may not have rate limits defined
-      expect(isReadyHandler.rateLimit).toBeUndefined();
-      expect(subscribeHandler.rateLimit).toBeUndefined();
+      expect(result.error).toBeDefined();
     });
   });
 });

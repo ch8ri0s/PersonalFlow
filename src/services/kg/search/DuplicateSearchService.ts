@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 
 /* eslint-disable sonarjs/cognitive-complexity -- Complex duplicate detection algorithms inherently have higher cognitive complexity */
 /* eslint-disable complexity -- Duplicate detection requires multiple conditional branches for different entity types */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
@@ -18,25 +17,31 @@ import { logService, structuredLogger } from '../../../utils/logging';
 import { StringSimilarityHelper, EntityQueryHelper } from './helpers';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 import { isContact } from '../entityType';
+import {
+  calculateContactSimilarity,
+  calculateSimilarity,
+  createSearchTextFromProperties,
+  identifyMatchingFields,
+  rowToEntity,
+} from './duplicateSearch/scoring';
 
-export interface DuplicateSearchOptions {
-  entity_type: EntityType;
-  properties: Record<string, any>;
-  similarity_threshold?: number;
-  max_results?: number;
-}
-
-export interface SearchResult<T = Entity> {
-  entity: T;
-  score?: number;
-  similarity?: number;
-  relations?: any[];
-  highlights?: string[];
-}
+export type {
+  DuplicateSearchOptions,
+  SearchResult,
+} from './duplicateSearch/types';
+import type {
+  DuplicateSearchOptions,
+  SearchResult,
+} from './duplicateSearch/types';
 
 /**
  * DuplicateSearchService
  * Handles duplicate detection using fuzzy matching and vector similarity
+ *
+ * Pure scoring / similarity / row-mapping helpers live in
+ * ./duplicateSearch/scoring; the public option and result types live in
+ * ./duplicateSearch/types and are re-exported from this module so existing
+ * importers stay untouched.
  *
  * @deprecated Use DeduplicationService instead. Owner: Epic A3.1.
  * Exit condition: all callers migrated.
@@ -251,10 +256,7 @@ export class DuplicateSearchService extends BaseService {
 
     try {
       // 1. Create searchable text from entity properties
-      const searchText = this.createSearchTextFromProperties(
-        entityType,
-        properties
-      );
+      const searchText = createSearchTextFromProperties(entityType, properties);
 
       if (!searchText) {
         logger.warn('Could not create search text for duplicate detection', {
@@ -315,7 +317,7 @@ export class DuplicateSearchService extends BaseService {
         const similarity = vectorResult.similarity ?? 0;
         if (similarity >= threshold) {
           // Identify which fields match
-          const matchingFields = this.identifyMatchingFields(
+          const matchingFields = identifyMatchingFields(
             properties,
             entity.properties || {}
           );
@@ -460,9 +462,10 @@ export class DuplicateSearchService extends BaseService {
           continue;
         }
 
-        const similarity = this.calculateContactSimilarity(
+        const similarity = calculateContactSimilarity(
           contactData,
-          match.properties || {}
+          match.properties || {},
+          this.stringSimilarity.bind(this)
         );
         if (similarity >= threshold) {
           duplicates.push({
@@ -481,59 +484,14 @@ export class DuplicateSearchService extends BaseService {
   }
 
   /**
-   * Create searchable text from entity properties for embedding generation
+   * Calculate similarity between two objects. Retained for API parity;
+   * delegates to the pure scoring helper.
    */
-  private createSearchTextFromProperties(
-    entityType: EntityType,
-    properties: Record<string, any>
-  ): string {
-    // Build text representation based on entity type
-    const parts: string[] = [];
-
-    if (entityType === 'Contact') {
-      if (properties.first_name) parts.push(properties.first_name);
-      if (properties.last_name) parts.push(properties.last_name);
-      if (properties.job_title) parts.push(properties.job_title);
-      if (properties.company) parts.push(properties.company);
-      if (properties.bio) parts.push(properties.bio);
-    } else if (entityType === 'Company') {
-      if (properties.name) parts.push(properties.name);
-      if (properties.description) parts.push(properties.description);
-      if (properties.industry) parts.push(properties.industry);
-      if (properties.location) parts.push(properties.location);
-    } else {
-      // Generic approach for other entity types
-      if (properties.name) parts.push(properties.name);
-      Object.values(properties).forEach((value) => {
-        if (
-          typeof value === 'string' &&
-          value.length > 0 &&
-          value.length < 200
-        ) {
-          parts.push(value);
-        }
-      });
-    }
-
-    return parts.join(' ').trim();
-  }
-
-  /**
-   * Identify which fields match between two entities
-   */
-  private identifyMatchingFields(
-    props1: Record<string, any>,
-    props2: Record<string, any>
-  ): string[] {
-    const matches: string[] = [];
-
-    for (const key of Object.keys(props1)) {
-      if (props2[key] && props1[key] === props2[key]) {
-        matches.push(key);
-      }
-    }
-
-    return matches;
+  private calculateSimilarity(
+    obj1: Record<string, any>,
+    obj2: Record<string, any>
+  ): number {
+    return calculateSimilarity(obj1, obj2, this.stringSimilarity.bind(this));
   }
 
   /**
@@ -582,92 +540,6 @@ export class DuplicateSearchService extends BaseService {
   }
 
   /**
-   * Calculate similarity between two objects
-   */
-  private calculateSimilarity(
-    obj1: Record<string, any>,
-    obj2: Record<string, any>
-  ): number {
-    const keys1 = new Set(Object.keys(obj1));
-    const keys2 = new Set(Object.keys(obj2));
-    const allKeys = new Set([...keys1, ...keys2]);
-
-    let matches = 0;
-    let total = 0;
-
-    for (const key of allKeys) {
-      total++;
-      const val1 = obj1[key];
-      const val2 = obj2[key];
-
-      if (val1 && val2) {
-        if (typeof val1 === 'string' && typeof val2 === 'string') {
-          const similarity = this.stringSimilarity(
-            val1.toLowerCase(),
-            val2.toLowerCase()
-          );
-          matches += similarity;
-        } else if (val1 === val2) {
-          matches += 1;
-        }
-      }
-    }
-
-    return total > 0 ? matches / total : 0;
-  }
-
-  /**
-   * Calculate contact-specific similarity
-   */
-  private calculateContactSimilarity(
-    contact1: Record<string, any>,
-    contact2: Record<string, any>
-  ): number {
-    let score = 0;
-    let factors = 0;
-
-    // Name similarity (high weight)
-    if (contact1.first_name && contact2.first_name) {
-      score +=
-        this.stringSimilarity(
-          contact1.first_name.toLowerCase(),
-          contact2.first_name.toLowerCase()
-        ) * 0.4;
-      factors += 0.4;
-    }
-
-    if (contact1.last_name && contact2.last_name) {
-      score +=
-        this.stringSimilarity(
-          contact1.last_name.toLowerCase(),
-          contact2.last_name.toLowerCase()
-        ) * 0.4;
-      factors += 0.4;
-    }
-
-    // Email similarity (exact match)
-    if (contact1.email && contact2.email) {
-      score +=
-        (contact1.email.toLowerCase() === contact2.email.toLowerCase()
-          ? 1
-          : 0) * 0.3;
-      factors += 0.3;
-    }
-
-    // Company similarity
-    if (contact1.company && contact2.company) {
-      score +=
-        this.stringSimilarity(
-          contact1.company.toLowerCase(),
-          contact2.company.toLowerCase()
-        ) * 0.2;
-      factors += 0.2;
-    }
-
-    return factors > 0 ? score / factors : 0;
-  }
-
-  /**
    * String similarity using Levenshtein distance
    */
   private stringSimilarity(str1: string, str2: string): number {
@@ -679,22 +551,6 @@ export class DuplicateSearchService extends BaseService {
   }
 
   private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
+    return rowToEntity(row);
   }
 }

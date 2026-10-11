@@ -12,7 +12,7 @@
  * model needs are the email address, optional display name, and a compact
  * summary of relevant headers. We never feed message bodies.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import { extractFirstJsonObject } from '../helpers/jsonExtractor';

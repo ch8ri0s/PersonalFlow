@@ -65,6 +65,58 @@ jobs:
           CI: true
           NODE_ENV: test
 
+  # @slow e2e specs — live-network tests (e.g. the auto-update pipeline
+  # against the real ch8ri0s/personalflow-releases feed) excluded from the
+  # PR gate's shards (`--grep-invert "@visual|@slow"`) because external-
+  # service flakiness must not block merges. Nightly is their only CI home.
+  # Mirrors the PR pipeline's e2e-shards setup (macOS, electron-ABI
+  # node_modules cache, .native-cache, Playwright browser cache).
+  e2e-slow:
+    name: E2E Slow (live-network)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Cache node_modules (electron ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline
+        if: steps.nm.outputs.cache-hit != 'true'
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Cache native module builds (.native-cache)
+        uses: actions/cache@v4
+        with:
+          path: .native-cache
+          key: ${{ runner.os }}-native-cache-${{ hashFiles('package-lock.json') }}
+      - run: npx --no-install playwright install chromium
+      - run: npx --no-install electron-vite build
+      - name: Run @slow e2e specs (still excluding @visual)
+        run: |
+          node scripts/native-cache-manager.cjs ensure electron
+          npx --no-install playwright test --project=electron --grep @slow --grep-invert @visual
+        env:
+          CI: true
+          NODE_ENV: test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-slow-results
+          path: |
+            tests/e2e-results/
+            playwright-report/
+          retention-days: 7
+
   # Mutation testing over the full allowlisted core (stryker.config.json):
   # deduplication similarity/clustering/scoring/merge, IPC key transforms,
   # normalization utils. Measures whether the tests would actually catch

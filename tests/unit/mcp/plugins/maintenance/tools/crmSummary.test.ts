@@ -4,7 +4,9 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { registerCrmSummary } from '../../../../../../src/mcp/plugins/maintenance/tools/crmSummary';
 import type { ServiceContainer } from '../../../../../../src/mcp/types';
@@ -21,7 +23,9 @@ describe('crm-summary tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock_server = {
-      registerTool: vi.fn((name: string, config: any, handler: any) => { tool_handler = handler; }),
+      registerTool: vi.fn((name: string, config: any, handler: any) => {
+        tool_handler = handler;
+      }),
     };
 
     mock_prepare.mockReturnValue({ get: mock_get, all: mock_all });
@@ -45,20 +49,24 @@ describe('crm-summary tool', () => {
   it('returns complete CRM summary', async () => {
     (mock_services.entityService as any).queryEntities
       .mockResolvedValueOnce({ success: true, data: { total: 42 } }) // contacts
-      .mockResolvedValueOnce({ success: true, data: { total: 8 } })  // companies
+      .mockResolvedValueOnce({ success: true, data: { total: 8 } }) // companies
       .mockResolvedValueOnce({
         success: true,
         data: {
           entities: [
-            { id: 'c-1', properties: { first_name: 'Alice' }, created_at: '2026-03-20' },
+            {
+              id: 'c-1',
+              properties: { first_name: 'Alice' },
+              created_at: '2026-03-20',
+            },
           ],
         },
       }); // recent
 
     mock_get
-      .mockReturnValueOnce({ count: 100 })  // relationships
-      .mockReturnValueOnce({ count: 5 })    // orphans
-      .mockReturnValueOnce({ count: 12 });  // missing info
+      .mockReturnValueOnce({ count: 100 }) // relationships
+      .mockReturnValueOnce({ count: 5 }) // orphans
+      .mockReturnValueOnce({ count: 12 }); // missing info
 
     mock_all.mockReturnValue([
       { tag: 'vip', count: 15 },

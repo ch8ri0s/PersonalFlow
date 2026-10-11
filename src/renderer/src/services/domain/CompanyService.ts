@@ -224,9 +224,7 @@ export const CompanyService = {
   /**
    * Get contacts associated with a company
    */
-  async getContacts(
-    companyId: EntityId
-  ): Promise<
+  async getContacts(companyId: EntityId): Promise<
     ServiceResult<{
       contacts: Contact[];
       totalCurrent: number;

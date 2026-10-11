@@ -295,13 +295,18 @@ export class RelationCRUDRepository extends BaseRepository<
   }
 
   async softDelete(id: string): Promise<boolean> {
+    // ✅ TOMBSTONE CONSISTENCY: is_current, deleted_at, and valid_to must all
+    // be written atomically in one UPDATE so readers that key on any one of
+    // the three (e.g. the idx_relations_unique_active partial UNIQUE index,
+    // which predicates on `deleted_at IS NULL`) agree on the row's state.
+    const now = new Date().toISOString();
     const sql = `
       UPDATE relations
-      SET is_current = 0, updated_at = ?
+      SET is_current = 0, deleted_at = ?, valid_to = ?, updated_at = ?
       WHERE id = ? AND is_current = 1
     `;
 
-    const result = this.executeStatement(sql, [new Date().toISOString(), id]);
+    const result = this.executeStatement(sql, [now, now, now, id]);
     return result.changes > 0;
   }
 

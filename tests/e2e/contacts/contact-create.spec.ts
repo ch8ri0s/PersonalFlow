@@ -6,6 +6,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
 import { ContactsListPage, ContactDetailPage } from '../pages';
+import { submitMultiStepModal } from '../helpers';
 
 const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
@@ -32,50 +33,22 @@ async function fillContactModal(
   await firstNameInput.fill(firstName);
   await lastNameInput.fill(lastName);
 
-  // Fill optional email
+  // Fill optional email — the form always renders one email row
+  // (StreamlinedContactForm EmailSection), so the input must exist.
   if (options?.email) {
     const emailInput = modal.locator('input[placeholder*="email" i]').first();
-    if (await emailInput.isVisible()) {
-      await emailInput.fill(options.email);
-    }
+    await expect(emailInput).toBeVisible();
+    await emailInput.fill(options.email);
   }
 
-  // Fill optional phone
+  // Fill optional phone — same: one phone row always renders.
   if (options?.phone) {
     const phoneInput = modal.locator('input[placeholder*="phone" i]').first();
-    if (await phoneInput.isVisible()) {
-      await phoneInput.fill(options.phone);
-    }
+    await expect(phoneInput).toBeVisible();
+    await phoneInput.fill(options.phone);
   }
 
   return modal;
-}
-
-/**
- * Helper: Click through wizard steps until the modal closes.
- */
-async function completeWizard(
-  mainWindow: Page,
-  modal: ReturnType<Page['locator']>,
-  maxSteps = 5
-) {
-  for (let step = 0; step < maxSteps; step++) {
-    const isModalVisible = await modal.isVisible().catch(() => false);
-    if (!isModalVisible) break;
-
-    const actionButton = modal
-      .locator(
-        'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
-      )
-      .first();
-    const isButtonVisible = await actionButton.isVisible().catch(() => false);
-    if (isButtonVisible) {
-      await actionButton.click();
-      await mainWindow.waitForTimeout(1000);
-    } else {
-      break;
-    }
-  }
 }
 
 test.describe('Contact Create @regression @contact', () => {
@@ -84,25 +57,7 @@ test.describe('Contact Create @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should create a contact with first name and last name only', async ({
-    mainWindow,
-  }) => {
-    const contactsPage = new ContactsListPage(mainWindow);
-    await contactsPage.navigate();
-    await contactsPage.assertLoaded();
-
-    const timestamp = Date.now().toString().slice(-6);
-    const firstName = `CreateBasic${timestamp}`;
-    const lastName = `TestUser${timestamp}`;
-
-    await contactsPage.clickCreateContact();
-    const modal = await fillContactModal(mainWindow, firstName, lastName);
-    await completeWizard(mainWindow, modal);
-
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
-  });
-
-  test('should create a contact with all fields (name, email, phone)', async ({
+  test('should create a contact with all fields (name, email, phone) and persist email/phone', async ({
     mainWindow,
   }) => {
     const contactsPage = new ContactsListPage(mainWindow);
@@ -112,15 +67,37 @@ test.describe('Contact Create @regression @contact', () => {
     const timestamp = Date.now().toString().slice(-6);
     const firstName = `CreateFull${timestamp}`;
     const lastName = `AllFields${timestamp}`;
+    const email = `createfull${timestamp}@example.com`;
+    const phone = '+14155552671';
+    // US phones display as "+1 NXX NXX XXXX" in the detail view
+    // (libphonenumber formatting, same as contact-edit.spec.ts).
+    const formattedPhone = '+1 415 555 2671';
 
     await contactsPage.clickCreateContact();
     const modal = await fillContactModal(mainWindow, firstName, lastName, {
-      email: `createfull${timestamp}@example.com`,
-      phone: '+14155552671',
+      email,
+      phone,
     });
-    await completeWizard(mainWindow, modal);
+    await submitMultiStepModal(mainWindow, modal);
 
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
+    // Open the created contact's detail page and assert the email and
+    // phone values were actually persisted — this is the only create-path
+    // coverage of email/phone persistence.
+    await contactsPage.clickContact(`${firstName} ${lastName}`);
+    const detailPage = new ContactDetailPage(mainWindow);
+    await detailPage.assertLoaded();
+
+    const emailsSection = mainWindow.locator(
+      '[data-testid="contact-methods-list-emails-section"]'
+    );
+    await expect(emailsSection).toBeVisible({ timeout: 5000 });
+    await expect(emailsSection.getByText(email)).toBeVisible();
+
+    const phonesSection = mainWindow.locator(
+      '[data-testid="contact-methods-list-phones-section"]'
+    );
+    await expect(phonesSection).toBeVisible({ timeout: 5000 });
+    await expect(phonesSection.getByText(formattedPhone)).toBeVisible();
   });
 
   test('should show validation for empty required fields', async ({
@@ -141,7 +118,6 @@ test.describe('Contact Create @regression @contact', () => {
     await submitButton.click();
 
     // Validation errors should appear (modal should still be open)
-    await mainWindow.waitForTimeout(500);
     await expect(modal).toBeVisible();
 
     // Check for validation error indicators (destructive class on inputs or error text)
@@ -195,11 +171,9 @@ test.describe('Contact Create @regression @contact', () => {
 
     await contactsPage.clickCreateContact();
     const modal = await fillContactModal(mainWindow, firstName, lastName);
-    await completeWizard(mainWindow, modal);
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
+    await submitMultiStepModal(mainWindow, modal);
 
-    // Wait for list to refresh and verify contact is visible
-    await mainWindow.waitForTimeout(1000);
+    // Verify contact is visible in the refreshed list
     const row = contactsPage.getRow(`${firstName} ${lastName}`);
     await expect(row).toBeVisible({ timeout: 10000 });
   });

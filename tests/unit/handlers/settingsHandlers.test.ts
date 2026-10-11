@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Settings IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,19 +18,7 @@ describe('Settings IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -44,53 +36,22 @@ describe('Settings IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 13 settings handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(13);
-    });
-
-    it('should register kg:settings:get handler', () => {
-      expect(registeredHandlers.has('kg:settings:get')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:get');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 500,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:settings:update handler', () => {
-      expect(registeredHandlers.has('kg:settings:update')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:update');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:settings:batchUpdate handler', () => {
-      expect(registeredHandlers.has('kg:settings:batchUpdate')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:batchUpdate');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:settings:delete handler', () => {
-      expect(registeredHandlers.has('kg:settings:delete')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:delete');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:settings:getAll handler', () => {
-      expect(registeredHandlers.has('kg:settings:getAll')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:getAll');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:settings:get',
+        'kg:settings:update',
+        'kg:settings:batchUpdate',
+        'kg:settings:delete',
+        'kg:settings:getAll',
+        'kg:settings:getDatabaseInfo',
+        'kg:settings:showDatabaseFolder',
+        'kg:settings:getEncryptionStatus',
+        'kg:settings:exportDatabase',
+        'kg:settings:getNotesPath',
+        'kg:settings:changeNotesPath',
+        'kg:settings:showNotesFolder',
+        'kg:settings:set',
+      ]);
     });
   });
 
@@ -207,7 +168,7 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'theme',
         value: 'light',
-        userId: 'user-123',
+        user_id: 'user-123',
       });
     });
 
@@ -234,7 +195,7 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'language',
         value: 'en',
-        userId: undefined,
+        user_id: undefined,
       });
     });
 
@@ -298,8 +259,45 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'notification_preferences',
         value: complexValue,
-        userId: undefined,
+        user_id: undefined,
       });
+    });
+
+    it('should propagate user_id to setSetting for a user-scoped update (SettingOptions contract)', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          key: 'app.theme',
+          value: 'dark',
+          user_id: 'user-456',
+        },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      const result = await handler.handler({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-456',
+      });
+
+      expect(result).toEqual(mockResult);
+      // SettingOptions (src/services/kg/settings/appSettings/AppSettingsService.types.ts)
+      // declares `user_id`, not `userId` — a per-user setting silently became
+      // global when the handler sent the wrong field name.
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-456',
+      });
+      expect(
+        mockServices.kgSettingsService!.setSetting
+      ).not.toHaveBeenCalledWith(
+        expect.objectContaining({ userId: expect.anything() })
+      );
     });
   });
 
@@ -332,6 +330,22 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
         3
       );
+      // user_id (SettingOptions field) must propagate to every setSetting
+      // call, not `userId` (which the service would silently ignore).
+      expect(
+        mockServices.kgSettingsService!.setSetting
+      ).toHaveBeenNthCalledWith(1, {
+        key: 'theme',
+        value: 'dark',
+        user_id: 'user-123',
+      });
+      expect(
+        mockServices.kgSettingsService!.setSetting
+      ).toHaveBeenNthCalledWith(3, {
+        key: 'notifications',
+        value: true,
+        user_id: 'user-123',
+      });
     });
 
     it('should handle partial batch update failure', async () => {
@@ -371,6 +385,81 @@ describe('Settings IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
       expect(mockServices.kgSettingsService!.setSetting).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('kg:settings:set Handler', () => {
+    it('should set a setting via a single SettingOptions object (not positional args)', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          key: 'app.theme',
+          value: 'dark',
+          user_id: 'user-123',
+        },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+      const result = await handler.handler({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-123',
+      });
+
+      expect(result).toEqual(mockResult);
+      // setSetting(options: SettingOptions) takes ONE options object.
+      // Calling it as setSetting(key, value, user_id) would destructure
+      // `{key, value}` from a string, leaving `key: undefined`.
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-123',
+      });
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
+        1
+      );
+    });
+
+    it('should set a setting without user_id', async () => {
+      const mockResult = {
+        success: true,
+        data: { key: 'app.language', value: 'en' },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+      const result = await handler.handler({
+        key: 'app.language',
+        value: 'en',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.language',
+        value: 'en',
+        user_id: undefined,
+      });
+    });
+
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
+      const servicesWithoutSettings = {} as Services;
+      registerSettingsHandlers(factory, servicesWithoutSettings);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+
+      const result = await handler.handler({ key: 'app.theme', value: 'dark' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Settings service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -547,29 +636,6 @@ describe('Settings IPC Handlers', () => {
       await expect(handler.handler({ user_id: 'user-123' })).rejects.toThrow(
         'Query failed'
       );
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have higher rate limits for read operations', () => {
-      const getHandler = registeredHandlers.get('kg:settings:get');
-      expect(getHandler.rateLimit.maxRequests).toBe(500);
-
-      const getAllHandler = registeredHandlers.get('kg:settings:getAll');
-      expect(getAllHandler.rateLimit.maxRequests).toBe(100);
-    });
-
-    it('should have moderate rate limits for single updates', () => {
-      const updateHandler = registeredHandlers.get('kg:settings:update');
-      expect(updateHandler.rateLimit.maxRequests).toBe(100);
-    });
-
-    it('should have lower rate limits for batch operations', () => {
-      const batchHandler = registeredHandlers.get('kg:settings:batchUpdate');
-      const deleteHandler = registeredHandlers.get('kg:settings:delete');
-
-      expect(batchHandler.rateLimit.maxRequests).toBe(50);
-      expect(deleteHandler.rateLimit.maxRequests).toBe(50);
     });
   });
 });

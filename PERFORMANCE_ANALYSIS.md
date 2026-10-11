@@ -1,5 +1,7 @@
 # Performance Analysis: 4-Minute Renderer Startup Delay
 
+> HISTORICAL (2025-11) — do not cite as current. The codebase has ~3×'d since; several claims here are now false (e.g. the LinkedIn/AI loop IS tested now).
+
 ## Executive Summary
 
 The Electron app experiences a 4-minute delay during renderer startup due to a **synchronous blocking pattern** in the `useServiceReadiness` hook. The Dashboard component calls 3 parallel `useUnifiedData` hooks on mount, each waiting for services to be ready with a 30-second timeout and 500ms polling interval.

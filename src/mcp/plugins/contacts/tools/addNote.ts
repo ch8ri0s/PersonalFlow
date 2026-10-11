@@ -7,15 +7,24 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
   content: z.string().describe('Markdown note content to add'),
-  heading: z.string().optional().describe('Note title/heading (defaults to ISO date)'),
+  heading: z
+    .string()
+    .optional()
+    .describe('Note title/heading (defaults to ISO date)'),
 };
 
-export function registerAddNote(server: McpServer, services: ServiceContainer): void {
+export function registerAddNote(
+  server: McpServer,
+  services: ServiceContainer,
+  gate: ToolGate
+): void {
   server.registerTool(
     'add-note',
     {
@@ -26,6 +35,9 @@ export function registerAddNote(server: McpServer, services: ServiceContainer): 
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { contact_id, content, heading } = args;
 
         // Verify contact exists and get name
@@ -52,7 +64,9 @@ export function registerAddNote(server: McpServer, services: ServiceContainer): 
         });
 
         if (!result.success) {
-          return errorResponse(`Error adding note: ${result.error || 'Failed'}`);
+          return errorResponse(
+            `Error adding note: ${result.error || 'Failed'}`
+          );
         }
 
         return textResponse({

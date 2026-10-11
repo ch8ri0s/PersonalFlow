@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Merge undo transaction body.
+ *
+ * Kept out of EntityMergeService so that file stays under the max-lines
+ * gate. Restores soft-deleted losers, reverts the survivor's properties
+ * and transferred relations, then rolls back survivorship side-effects
+ * (pins + reassigned source records) that the property snapshot does
+ * not cover.
+ */
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import type { Entity } from '../../EntityService.types';
+import type { MergeHistoryRepository } from '../../../../repositories/MergeHistoryRepository';
+import type { MergeValidationService } from './MergeValidationService';
+import type { MergeSnapshotService } from './MergeSnapshotService';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
+import { revertMergedSurvivorshipFromSnapshots } from './mergeSurvivorshipTap';
+import {
+  revertTargetRelationshipsFromSnapshot,
+  type RelationshipReverter,
+} from './mergeRelationshipRevert';
+
+/** Just enough of EntityService to read the survivor's live properties. */
+interface EntityReader {
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+}
+
+export async function executeUndoMerge(opts: {
+  db: IDatabaseAccess;
+  validationService: MergeValidationService;
+  snapshotService: MergeSnapshotService;
+  entityService: EntityReader;
+  relationshipService: RelationshipReverter;
+  mergeHistoryRepo: MergeHistoryRepository;
+  mergeHistoryId: string;
+  userId: string;
+  reason?: string;
+}): Promise<{ restored_entities: Entity[]; deleted_entity_id: string }> {
+  const mergeHistory = await opts.validationService.validateMergeHistoryForUndo(
+    opts.mergeHistoryId
+  );
+  const snapshots = await opts.snapshotService.loadUndoSnapshots(
+    opts.mergeHistoryId
+  );
+
+  // Read the survivor's post-merge properties BEFORE reverting them. The pin
+  // rollback needs them to tell a merge-written pin (value == merged value)
+  // from a user pin that merely disagrees with the snapshot.
+  const targetBeforeRevert = await opts.entityService.getEntity(
+    mergeHistory.target_entity_id
+  );
+  const mergedProperties =
+    (targetBeforeRevert.success && targetBeforeRevert.data?.properties) || {};
+
+  // Restore the source entities (soft-deleted by the merge) onto their
+  // original IDs so cascade-restored relations come back with them.
+  const restoredEntities =
+    await opts.snapshotService.restoreEntitiesFromSnapshots(
+      mergeHistory.source_entity_ids,
+      snapshots,
+      opts.userId,
+      opts.mergeHistoryId
+    );
+
+  // Revert the target's properties to its pre-merge snapshot. The target
+  // itself stays current — undo must not clone it under a new UUID.
+  await opts.snapshotService.revertTargetPropertiesFromSnapshot(
+    mergeHistory.target_entity_id,
+    snapshots,
+    opts.userId
+  );
+
+  // Transferred emails/phones/works_at live on the survivor as new
+  // edges. Property revert cannot drop them; without this tap undo
+  // leaves two contacts sharing the loser's methods.
+  await revertTargetRelationshipsFromSnapshot({
+    relationshipService: opts.relationshipService,
+    targetEntityId: mergeHistory.target_entity_id,
+    sourceEntityIds: mergeHistory.source_entity_ids,
+    snapshots,
+    userId: opts.userId,
+  });
+
+  // Pins + reassigned source records are not in the property snapshot.
+  // Without this, applySurvivorship still shows the merge (pin always
+  // wins) and Apple sync keeps both cards linked to the survivor.
+  revertMergedSurvivorshipFromSnapshots({
+    db: opts.db,
+    targetEntityId: mergeHistory.target_entity_id,
+    sourceEntityIds: mergeHistory.source_entity_ids,
+    snapshots,
+    currentProperties: mergedProperties,
+  });
+
+  await opts.mergeHistoryRepo.markAsUndone(
+    opts.mergeHistoryId,
+    opts.userId,
+    opts.reason
+  );
+
+  return {
+    restored_entities: restoredEntities,
+    // deleted_entity_id retains the API field name for callers that key
+    // off it. Semantically it's the merge target whose properties were
+    // reverted, not a deleted entity.
+    deleted_entity_id: mergeHistory.target_entity_id,
+  };
+}

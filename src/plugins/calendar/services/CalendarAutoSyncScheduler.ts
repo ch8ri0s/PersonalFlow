@@ -36,12 +36,9 @@ export class CalendarAutoSyncScheduler {
       return;
     }
 
-    const connected = await this.deps.syncTrigger.isConnected();
-    if (!connected) {
-      logger.info('CalendarAutoSyncScheduler: not connected, not starting');
-      return;
-    }
-
+    // Deliberately no isConnected() gate here: the interval stays alive and
+    // each tick skips while disconnected, so an account connected AFTER boot
+    // starts syncing on the next tick without an app restart.
     this.poll_interval = setInterval(() => {
       void this.tick();
     }, this.poll_ms);
@@ -73,8 +70,9 @@ export class CalendarAutoSyncScheduler {
     try {
       const connected = await this.deps.syncTrigger.isConnected();
       if (!connected) {
-        logger.info('CalendarAutoSyncScheduler: connection revoked, stopping');
-        this.stop();
+        // Skip — do NOT stop. A transient false (token refresh, offline) must
+        // not permanently kill auto-sync; polling resumes once reconnected.
+        logger.debug('CalendarAutoSyncScheduler: not connected, skipping tick');
         return;
       }
 
@@ -95,9 +93,12 @@ export class CalendarAutoSyncScheduler {
       const result = await this.deps.settingsService.getSetting(
         'calendar.autoSyncEnabled'
       );
-      return result.success === true && result.data === true;
+      // Default-on: nothing in the app writes this key yet, so a missing /
+      // undefined value must count as enabled — only an explicit false
+      // (a future opt-out toggle) disables auto-sync.
+      return !(result.success === true && result.data === false);
     } catch {
-      return false;
+      return true;
     }
   }
 }

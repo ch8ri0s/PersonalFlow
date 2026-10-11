@@ -13,40 +13,23 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
-import type {
-  InsightGeneration,
-  GapSignal,
-} from '../IntelligenceService.types';
+import type { InsightGeneration } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import * as crypto from 'crypto';
+import * as crypto from 'node:crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
-import { isCompany, isContact, isMeeting, isNote } from '../entityType';
-
-/**
- * Staleness window (days) for the `stale_interaction` gap (Epic 49).
- *
- * Single source of truth — Story 49.2 (`gapRollup`) and any future Epic 11
- * "Neglected" indicator MUST import this rather than redefine a threshold.
- * The recency signal itself reuses the canonical definition in
- * `EntityCacheService.recalculateActivityFields` (relations
- * `participated_in`/`has_note` → entities `Meeting`/`Call`/`Note`,
- * `MAX(created_at)`).
- */
-export const STALE_INTERACTION_WINDOW_DAYS = 90;
-
-/** Milliseconds in a day — local day-diff math, matches generateOutdatedInfoInsight. */
-const MS_PER_DAY = 1000 * 60 * 60 * 24;
+import { isCompany, isContact, isMeeting } from '../entityType';
+import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private searchService: any // Will be injected
+    private readonly entityService: any, // Will be injected
+    private readonly searchService: any // Will be injected
   ) {
     super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
@@ -90,7 +73,13 @@ export class InsightsService extends BaseService {
 
         // Generate general insights
         this.generateDataCompletenessInsight(entity_id, entity, insights);
-        this.generateOutdatedInfoInsight(entity_id, entity, insights);
+
+        // Story 55.3: verification-staleness is a CONTACT concept — only
+        // contacts carry `last_verified_at`. Companies/meetings would all
+        // wrongly emit "never verified", so gate on the contact predicate.
+        if (isContact(entity)) {
+          this.generateOutdatedInfoInsight(entity_id, entity, insights);
+        }
 
         return insights;
       },
@@ -99,270 +88,6 @@ export class InsightsService extends BaseService {
         operation: 'generateInsights',
       }
     );
-  }
-
-  /**
-   * Profile Gap Analysis (Epic 49) — deterministic per-contact missing-data
-   * signals. Pure graph reads (entity properties + direct relations + recency);
-   * NO LLM/AI provider is invoked (NFR-GA1/GA5). This is the structured,
-   * deterministic sibling of `generateInsights` and the single source of truth
-   * for the Electron UI (Stories 49.3/49.5) and the MCP `gap-analysis` tool
-   * (Story 32.8).
-   *
-   * Presence is checked across BOTH storage locations (entity `properties` AND
-   * graph relations) so a contact whose email lives in `properties.emails[]`
-   * but has no `has_email` relation does not falsely yield `missing_email`.
-   */
-  async gapAnalysis(entity_id: string): Promise<ServiceResult<GapSignal[]>> {
-    return safeExecute(
-      async () => {
-        const gaps: GapSignal[] = [];
-
-        const entityResult = await this.entityService.getEntity(entity_id);
-        const entity = entityResult?.data;
-        if (!entity) return gaps;
-
-        // Taxonomy is contact-centric for now (non-contacts return no gaps).
-        if (!isContact(entity)) return gaps;
-
-        const properties = this.parseEntityProperties(entity);
-
-        // Depth 1 is sufficient (and cheaper than generateInsights' depth 2):
-        // we only need the contact's direct relations + immediately connected
-        // Meeting/Call/Note entities for the recency signal.
-        const networkResult = await this.searchService.getEntityNetwork(
-          entity_id,
-          1
-        );
-        const network = networkResult?.data;
-        const relations: any[] = network?.relations ?? [];
-        const connected: any[] = network?.connected_entities ?? [];
-
-        this.checkOrphanGap(relations, gaps);
-        this.checkContactMethodGaps(entity_id, properties, relations, gaps);
-        this.checkRoleAndCompanyGap(entity_id, properties, relations, gaps);
-        this.checkStaleInteractionGap(entity_id, relations, connected, gaps);
-
-        return gaps;
-      },
-      {
-        service: this.serviceName,
-        operation: 'gapAnalysis',
-      }
-    );
-  }
-
-  /** Parse entity.properties (may be a JSON string from EntityService). */
-  private parseEntityProperties(entity: any): Record<string, any> {
-    const raw = entity?.properties;
-    if (typeof raw === 'string') {
-      try {
-        return JSON.parse(raw) || {};
-      } catch {
-        return {};
-      }
-    }
-    return raw || {};
-  }
-
-  /** True if the contact has a relation of `type` at either end (presence check). */
-  private hasRelationOfType(
-    entity_id: string,
-    relations: any[],
-    type: string
-  ): boolean {
-    return relations.some(
-      (r) =>
-        r.relation_type === type &&
-        (r.from_entity_id === entity_id || r.to_entity_id === entity_id)
-    );
-  }
-
-  /** orphan — contact has zero relations of any kind. */
-  private checkOrphanGap(relations: any[], gaps: GapSignal[]): void {
-    if (relations.length === 0) {
-      gaps.push({
-        gap_type: 'orphan',
-        severity: 'high',
-        description: 'This contact has no relationships of any kind.',
-        recommended_action:
-          'Link this contact to a company, email, or interaction.',
-        confidence: 1.0,
-      });
-    }
-  }
-
-  /** missing_email / missing_phone / missing_linkedin — absent in BOTH props and relations. */
-  private checkContactMethodGaps(
-    entity_id: string,
-    properties: Record<string, any>,
-    relations: any[],
-    gaps: GapSignal[]
-  ): void {
-    const hasEmail =
-      this.hasRelationOfType(entity_id, relations, 'has_email') ||
-      this.isNonEmptyArray(properties.emails) ||
-      !!properties.email;
-    if (!hasEmail) {
-      gaps.push({
-        gap_type: 'missing_email',
-        severity: 'high',
-        description: 'No email address on file.',
-        recommended_action: 'Add an email address for this contact.',
-        confidence: 1.0,
-      });
-    }
-
-    const hasPhone =
-      this.hasRelationOfType(entity_id, relations, 'has_phone') ||
-      this.isNonEmptyArray(properties.phones) ||
-      !!properties.phone;
-    if (!hasPhone) {
-      gaps.push({
-        gap_type: 'missing_phone',
-        severity: 'low',
-        description: 'No phone number on file.',
-        recommended_action: 'Add a phone number for this contact.',
-        confidence: 1.0,
-      });
-    }
-
-    const hasLinkedin =
-      this.hasRelationOfType(entity_id, relations, 'has_social_profile') ||
-      !!properties.linkedin ||
-      !!properties.linkedin_url;
-    if (!hasLinkedin) {
-      gaps.push({
-        gap_type: 'missing_linkedin',
-        severity: 'low',
-        description: 'No LinkedIn profile linked.',
-        recommended_action: 'Find and link a LinkedIn profile for this contact.',
-        confidence: 1.0,
-      });
-    }
-  }
-
-  /**
-   * missing_company_relation vs incomplete_role (mutually exclusive).
-   * Company presence = `works_at` relation OR company property.
-   * Role presence = job_title / current_position / title property.
-   */
-  private checkRoleAndCompanyGap(
-    entity_id: string,
-    properties: Record<string, any>,
-    relations: any[],
-    gaps: GapSignal[]
-  ): void {
-    const hasCompany =
-      this.hasRelationOfType(entity_id, relations, 'works_at') ||
-      !!properties.company ||
-      !!properties.company_id;
-    if (hasCompany) return;
-
-    const hasRole =
-      !!properties.job_title ||
-      !!properties.current_position ||
-      !!properties.title;
-
-    if (hasRole) {
-      gaps.push({
-        gap_type: 'missing_company_relation',
-        severity: 'medium',
-        description: 'Has a job title but is not linked to a company.',
-        recommended_action: 'Link this contact to their company.',
-        confidence: 1.0,
-      });
-    } else {
-      gaps.push({
-        gap_type: 'incomplete_role',
-        severity: 'medium',
-        description: 'No role or company information.',
-        recommended_action: 'Add a job title and link a company.',
-        confidence: 1.0,
-      });
-    }
-  }
-
-  /**
-   * stale_interaction — most recent interaction older than
-   * STALE_INTERACTION_WINDOW_DAYS, or none ever. Recency reuses the canonical
-   * definition from EntityCacheService.recalculateActivityFields: MAX(created_at)
-   * over entities reached via `participated_in`/`has_note` relations whose type
-   * is Meeting/Call/Note.
-   */
-  private checkStaleInteractionGap(
-    entity_id: string,
-    relations: any[],
-    connected: any[],
-    gaps: GapSignal[]
-  ): void {
-    const lastInteractionMs = this.computeLastInteractionMs(
-      entity_id,
-      relations,
-      connected
-    );
-
-    if (lastInteractionMs === null) {
-      gaps.push({
-        gap_type: 'stale_interaction',
-        severity: 'medium',
-        description: 'No interactions (meeting, call, or note) recorded yet.',
-        recommended_action:
-          'Log a meeting, call, or note to start tracking interactions.',
-        confidence: 1.0,
-      });
-      return;
-    }
-
-    const daysSince = Math.floor((Date.now() - lastInteractionMs) / MS_PER_DAY);
-    if (daysSince > STALE_INTERACTION_WINDOW_DAYS) {
-      gaps.push({
-        gap_type: 'stale_interaction',
-        severity: 'medium',
-        description: `Last interaction was ${daysSince} days ago.`,
-        recommended_action: 'Reach out and log a fresh interaction.',
-        confidence: 1.0,
-      });
-    }
-  }
-
-  /**
-   * Canonical recency: MAX(created_at) over Meeting/Call/Note entities reached
-   * from the contact via `participated_in`/`has_note` relations. Returns null
-   * when there has never been such an interaction.
-   */
-  private computeLastInteractionMs(
-    entity_id: string,
-    relations: any[],
-    connected: any[]
-  ): number | null {
-    const interactionTargetIds = new Set(
-      relations
-        .filter(
-          (r) =>
-            r.from_entity_id === entity_id &&
-            (r.relation_type === 'participated_in' ||
-              r.relation_type === 'has_note')
-        )
-        .map((r) => r.to_entity_id)
-    );
-
-    let maxMs: number | null = null;
-    for (const e of connected) {
-      if (!interactionTargetIds.has(e.id)) continue;
-      if (!(isMeeting(e) || isNote(e) || e.type === 'Call')) continue;
-      if (!e.created_at) continue;
-      const ms = new Date(e.created_at).getTime();
-      if (!Number.isNaN(ms) && (maxMs === null || ms > maxMs)) {
-        maxMs = ms;
-      }
-    }
-    return maxMs;
-  }
-
-  /** True when value is a non-empty array (hydrated emails/phones property). */
-  private isNonEmptyArray(value: unknown): boolean {
-    return Array.isArray(value) && value.length > 0;
   }
 
   /**
@@ -655,30 +380,64 @@ export class InsightsService extends BaseService {
   }
 
   /**
-   * Generate outdated information insights
+   * Generate outdated (unverified) information insights.
+   *
+   * Story 55.3: keyed off `last_verified_at` (verification recency), NOT
+   * `updated_at` ("last touched" — reset by any edit). A contact edited
+   * recently but verified long ago (or never) still flags. Called only for
+   * contacts (gated at the call site). Uses the SHARED cutoff
+   * (`stalenessCutoffIso`) so this insight agrees exactly with the filter/tile.
+   *
+   * A brand-new never-verified contact is NOT flagged: it only becomes
+   * "overdue" once it has existed past the staleness window without
+   * verification (guards against spamming an insight on every fresh contact).
    */
   private generateOutdatedInfoInsight(
     entity_id: string,
     entity: any,
     insights: InsightGeneration[]
   ): void {
-    if (!entity.updated_at) return;
+    const cutoffMs = new Date(stalenessCutoffIso(new Date())).getTime();
 
-    const daysSinceUpdate = Math.floor(
-      (Date.now() - new Date(entity.updated_at).getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
-
-    if (daysSinceUpdate > 365) {
+    // Never verified. Only flag once the contact is older than the staleness
+    // window — a contact created within the window is not overdue yet.
+    if (!entity.last_verified_at) {
+      const createdMs = entity.created_at
+        ? new Date(entity.created_at).getTime()
+        : Number.NaN;
+      if (!Number.isNaN(createdMs) && createdMs >= cutoffMs) {
+        return; // brand-new contact — not stale yet
+      }
       insights.push({
         entity_id,
         insight_type: 'anomaly',
-        description: `Information not updated for ${daysSinceUpdate} days`,
+        description: 'Information has never been verified',
         confidence: 1.0,
-        evidence: [{ last_updated: entity.updated_at }],
+        evidence: [{ last_verified: null }],
         actionable: true,
         recommendations: [
-          'Review and update contact information',
+          'Review and verify contact information',
+          'Verify current employment status',
+        ],
+      });
+      return;
+    }
+
+    const verifiedMs = new Date(entity.last_verified_at).getTime();
+
+    if (verifiedMs < cutoffMs) {
+      const daysSinceVerified = Math.floor(
+        (Date.now() - verifiedMs) / (1000 * 60 * 60 * 24)
+      );
+      insights.push({
+        entity_id,
+        insight_type: 'anomaly',
+        description: `Information not verified for ${daysSinceVerified} days`,
+        confidence: 1.0,
+        evidence: [{ last_verified: entity.last_verified_at }],
+        actionable: true,
+        recommendations: [
+          'Review and verify contact information',
           'Verify current employment status',
         ],
       });

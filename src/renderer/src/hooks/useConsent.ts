@@ -4,12 +4,20 @@
  * Story 6-4: Manage Consent Per Integration
  *
  * Fetches consent states from backend and provides grant/revoke functions.
- * Backend returns snake_case; this hook transforms to camelCase for frontend.
+ * `privacyClient` already camelCases IPC payloads (`transformToCamelCase: true`),
+ * so this hook consumes `IntegrationConsent` directly (Story 62.5 AC1).
  */
 import { useState, useEffect, useCallback } from 'react';
 import { privacyClient } from '../ipc/clients';
 
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
+export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin' | 'outlook';
+
+/**
+ * Provenance of a consent record (Story 62.1). `grandfathered` means the
+ * startup backfill inferred it from an already-connected integration — the app
+ * never claims the user clicked Allow when they did not.
+ */
+export type ConsentSource = 'user_granted' | 'grandfathered';
 
 export interface IntegrationConsent {
   integrationType: IntegrationType;
@@ -17,6 +25,7 @@ export interface IntegrationConsent {
   scopes: string[];
   grantedAt: string | null;
   revokedAt: string | null;
+  source: ConsentSource;
 }
 
 export interface UseConsentReturn {
@@ -32,23 +41,6 @@ export interface UseConsentReturn {
   refresh: () => Promise<void>;
 }
 
-/** Transform snake_case backend response to camelCase frontend */
-function transformConsent(data: {
-  integration_type: IntegrationType;
-  granted: boolean;
-  scopes: string[];
-  granted_at: string | null;
-  revoked_at: string | null;
-}): IntegrationConsent {
-  return {
-    integrationType: data.integration_type,
-    granted: data.granted,
-    scopes: data.scopes,
-    grantedAt: data.granted_at,
-    revokedAt: data.revoked_at,
-  };
-}
-
 export function useConsent(): UseConsentReturn {
   const [consents, setConsents] = useState<IntegrationConsent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,11 +52,20 @@ export function useConsent(): UseConsentReturn {
     try {
       const result = await privacyClient.getConsents();
       if (result?.success && result.data) {
-        setConsents((result.data as any[]).map(transformConsent));
+        // Default `source` when absent — same as the deleted transformConsent
+        // path — so older payloads never leave `source` undefined on the row.
+        setConsents(
+          (result.data as IntegrationConsent[]).map((row) => ({
+            ...row,
+            source: row.source ?? 'user_granted',
+          }))
+        );
       } else {
+        setConsents([]);
         setError(result?.error || 'Failed to load consent states');
       }
     } catch (err) {
+      setConsents([]);
       setError(
         err instanceof Error ? err.message : 'Failed to load consent states'
       );

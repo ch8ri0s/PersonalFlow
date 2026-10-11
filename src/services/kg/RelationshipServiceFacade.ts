@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { RequestContext } from '../../types/RequestContext';
 import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
@@ -21,6 +21,10 @@ import type {
   NetworkGraph,
   NetworkTraversalOptions,
   RelationType,
+  RelationshipService,
+  GraphEdgeRelation,
+  EmploymentAsOf,
+  ContactAtCompany,
 } from './RelationshipService.types';
 
 /**
@@ -30,11 +34,14 @@ import type {
  * This facade maintains the exact same public API as the original RelationshipService,
  * ensuring zero breaking changes for existing code.
  */
-export class RelationshipServiceFacade extends BaseService {
-  private crudService: RelationshipCRUDService;
-  private helperService: RelationshipHelperService;
-  private networkService: RelationshipNetworkService;
-  private queryService: RelationshipQueryService;
+export class RelationshipServiceFacade
+  extends BaseService
+  implements RelationshipService
+{
+  private readonly crudService: RelationshipCRUDService;
+  private readonly helperService: RelationshipHelperService;
+  private readonly networkService: RelationshipNetworkService;
+  private readonly queryService: RelationshipQueryService;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipService', db as any); // Keep original service name for compatibility
@@ -233,6 +240,13 @@ export class RelationshipServiceFacade extends BaseService {
     return this.crudService.getBatchRelationships(entityIds, relationTypes);
   }
 
+  async getGraphEdges(
+    entityIds: string[],
+    limit?: number
+  ): Promise<ServiceResult<GraphEdgeRelation[]>> {
+    return this.queryService.getGraphEdges(entityIds, limit);
+  }
+
   // ==========================================
   // NETWORK OPERATIONS (delegate to RelationshipNetworkService)
   // ==========================================
@@ -390,6 +404,22 @@ export class RelationshipServiceFacade extends BaseService {
     }>
   > {
     return this.queryService.getRelationshipStats(entityId);
+  }
+
+  // Story 56.2 (FR-AR40) — point-in-time employment queries.
+  async employerAsOf(
+    contactId: string,
+    date: string
+  ): Promise<ServiceResult<EmploymentAsOf[]>> {
+    return this.queryService.employerAsOf(contactId, date);
+  }
+
+  async contactsAtCompany(
+    companyId: string,
+    date: string,
+    periodEnd?: string
+  ): Promise<ServiceResult<ContactAtCompany[]>> {
+    return this.queryService.contactsAtCompany(companyId, date, periodEnd);
   }
 
   async findOrphanedEntities(

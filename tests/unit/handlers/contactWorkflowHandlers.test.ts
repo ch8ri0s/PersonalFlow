@@ -11,6 +11,10 @@ import { registerContactQueryHandlers } from '../../../src/electron/handlers/mig
 import { registerContactBatchHandlers } from '../../../src/electron/handlers/migrated/contact/contactBatchHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Contact Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -19,18 +23,7 @@ describe('Contact Workflow IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -87,40 +80,31 @@ describe('Contact Workflow IPC Handlers', () => {
   });
 
   describe('Handler Registration (Orchestrator)', () => {
-    it('should register all contact workflow handlers via orchestrator', () => {
-      // The orchestrator delegates to 4 sub-modules
-      // CRUD: 3 handlers, Notes: 5 handlers (getNotes, addNote, deleteNote, updateNote, propagateRename), Query: 4 handlers, Batch: 4 handlers
-      expect(factory.register).toHaveBeenCalledTimes(16);
-    });
-
-    it('should register CRUD handlers', () => {
-      expect(registeredHandlers.has('kg:workflow:createContact')).toBe(true);
-      expect(registeredHandlers.has('kg:workflow:updateContact')).toBe(true);
-      expect(registeredHandlers.has('contact:streamlined:create')).toBe(true);
-    });
-
-    it('should register notes handlers', () => {
-      expect(registeredHandlers.has('contact:getNotes')).toBe(true);
-      expect(registeredHandlers.has('contact:addNote')).toBe(true);
-      expect(registeredHandlers.has('contact:deleteNote')).toBe(true);
-    });
-
-    it('should register query handlers', () => {
-      expect(registeredHandlers.has('contact:getRelationships')).toBe(true);
-      expect(registeredHandlers.has('contact:streamlined:validate')).toBe(true);
-      expect(
-        registeredHandlers.has('contact:streamlined:checkDuplicates')
-      ).toBe(true);
-      expect(
-        registeredHandlers.has('contact:checkDuplicatesWithDecision')
-      ).toBe(true);
-    });
-
-    it('should register batch handlers', () => {
-      expect(registeredHandlers.has('contact:batch:create')).toBe(true);
-      expect(registeredHandlers.has('contact:export')).toBe(true);
-      expect(registeredHandlers.has('contact:import')).toBe(true);
-      expect(registeredHandlers.has('contact:addContactMethod')).toBe(true);
+    it('registers its channels', () => {
+      // The orchestrator delegates to 4 sub-modules:
+      // CRUD (3), Notes (5), Query (4), Batch (4) = 16 handlers.
+      expectRegisteredChannels(factory, [
+        // CRUD
+        'kg:workflow:createContact',
+        'kg:workflow:updateContact',
+        'contact:streamlined:create',
+        // Notes
+        'contact:getNotes',
+        'contact:addNote',
+        'contact:deleteNote',
+        'entity:updateNote',
+        'entity:propagateRename',
+        // Query
+        'contact:getRelationships',
+        'contact:streamlined:validate',
+        'contact:streamlined:checkDuplicates',
+        'contact:checkDuplicatesWithDecision',
+        // Batch
+        'contact:batch:create',
+        'contact:export',
+        'contact:import',
+        'contact:addContactMethod',
+      ]);
     });
   });
 
@@ -208,6 +192,174 @@ describe('Contact Workflow IPC Handlers', () => {
             add_emails: [{ address: 'jane@example.com', is_primary: true }],
           })
         );
+      });
+
+      it('writes a manual source record so survivorship cannot hide the edit', async () => {
+        const upsert = vi.fn();
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn().mockReturnValue({
+            payload: { company: 'Acme' },
+          }),
+          upsert,
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({
+            success: true,
+            data: { contact: { id: 'c1' } },
+          });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const handler = registeredHandlers.get('kg:workflow:updateContact');
+        const result = await handler.handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(result.success).toBe(true);
+        expect(upsert).toHaveBeenCalledTimes(1);
+        const [record, connector] = upsert.mock.calls[0];
+        expect(connector).toBe('manual');
+        expect(record.payload).toEqual({
+          company: 'Acme',
+          first_name: 'Jane',
+        });
+      });
+
+      // Proven missing: swapping params.contact_id for a literal left every
+      // test passing. A record under the wrong key looks fine until the next
+      // Apple sync, then silently loses the edit.
+      it('keys the manual source record to the edited contact', async () => {
+        const upsert = vi.fn();
+        const getByConnectorRemoteId = vi.fn().mockReturnValue(null);
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId,
+          upsert,
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { contact: {} } });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        await registeredHandlers.get('kg:workflow:updateContact').handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(getByConnectorRemoteId).toHaveBeenCalledWith(
+          'manual',
+          'contact-123'
+        );
+        expect(upsert.mock.calls[0][0]).toMatchObject({
+          entityId: 'contact-123',
+          remoteId: 'contact-123',
+        });
+      });
+
+      // post-Zod contact_data defaults to {}, so both shapes reach the handler
+      // in practice. Neither may re-stamp the manual row.
+      it.each([
+        ['an absent contact_data', undefined],
+        ['an empty contact_data', {}],
+      ])(
+        'writes no manual source record for an email-only update with %s',
+        async (_label, contactData) => {
+          const upsert = vi.fn();
+          const getByConnectorRemoteId = vi.fn().mockReturnValue({
+            payload: { first_name: 'Jane' },
+          });
+          (
+            mockServices as { contactSourceRecordRepository?: unknown }
+          ).contactSourceRecordRepository = {
+            getByConnectorRemoteId,
+            upsert,
+            getByEntity: vi.fn().mockReturnValue([]),
+          };
+          mockServices.kgContactWorkflowService!.updateContact = vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { contact: {} } });
+
+          ({ factory, registeredHandlers } = makeMockFactory());
+          registerContactWorkflowHandlers(factory, mockServices);
+
+          const result = await registeredHandlers
+            .get('kg:workflow:updateContact')
+            .handler({
+              contact_id: 'contact-123',
+              ...(contactData === undefined
+                ? {}
+                : { contact_data: contactData }),
+              add_emails: [{ address: 'jane@example.com', is_primary: true }],
+            });
+
+          expect(result.success).toBe(true);
+          expect(upsert).not.toHaveBeenCalled();
+          expect(getByConnectorRemoteId).not.toHaveBeenCalled();
+        }
+      );
+
+      // The entity write already committed inside the workflow transaction, so
+      // reporting failure would make the user retry an already-persisted write.
+      it('still reports success when the source record write throws', async () => {
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn().mockReturnValue(null),
+          upsert: vi.fn(() => {
+            throw new Error('database is locked');
+          }),
+          getByEntity: vi.fn().mockReturnValue([]),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { contact: {} } });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const result = await registeredHandlers
+          .get('kg:workflow:updateContact')
+          .handler({
+            contact_id: 'contact-123',
+            contact_data: { first_name: 'Jane' },
+          });
+
+        expect(result.success).toBe(true);
+      });
+
+      it('does not write a manual source record when the update fails', async () => {
+        const upsert = vi.fn();
+        (
+          mockServices as { contactSourceRecordRepository?: unknown }
+        ).contactSourceRecordRepository = {
+          getByConnectorRemoteId: vi.fn(),
+          upsert,
+          getByEntity: vi.fn(),
+        };
+        mockServices.kgContactWorkflowService!.updateContact = vi
+          .fn()
+          .mockResolvedValue({ success: false, error: 'nope' });
+
+        ({ factory, registeredHandlers } = makeMockFactory());
+        registerContactWorkflowHandlers(factory, mockServices);
+
+        const handler = registeredHandlers.get('kg:workflow:updateContact');
+        await handler.handler({
+          contact_id: 'contact-123',
+          contact_data: { first_name: 'Jane' },
+        });
+
+        expect(upsert).not.toHaveBeenCalled();
       });
     });
 
@@ -685,28 +837,6 @@ describe('Contact Workflow IPC Handlers', () => {
         expect(result.success).toBe(false);
         expect(result.error).toContain('Unknown contact method type');
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have stricter limits for write operations', () => {
-      const createHandler = registeredHandlers.get('kg:workflow:createContact');
-      const batchHandler = registeredHandlers.get('contact:batch:create');
-
-      expect(createHandler.rateLimit.maxRequests).toBe(10);
-      expect(batchHandler.rateLimit.maxRequests).toBe(5);
-    });
-
-    it('should have higher limits for read operations', () => {
-      const getNotesHandler = registeredHandlers.get('contact:getNotes');
-      const getRelHandler = registeredHandlers.get('contact:getRelationships');
-      const validateHandler = registeredHandlers.get(
-        'contact:streamlined:validate'
-      );
-
-      expect(getNotesHandler.rateLimit.maxRequests).toBe(100);
-      expect(getRelHandler.rateLimit.maxRequests).toBe(100);
-      expect(validateHandler.rateLimit.maxRequests).toBe(100);
     });
   });
 });

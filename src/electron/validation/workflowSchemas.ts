@@ -349,12 +349,15 @@ export const workflowBulkExportSchema = z.object({
   format: z.enum(['csv', 'json', 'vcard']).optional().default('csv'),
 });
 
+// Snapshots use backend snake_case (`deleted_at`) — the renderer's IPC client
+// deep-transforms request keys camelCase→snake_case, and the single-entity
+// restore schema (schemas.entity.restore) already takes `deleted_at`.
 export const workflowBulkRestoreSchema = z.object({
   snapshots: z
     .array(
       z.object({
         id: uuidSchema,
-        deletedAt: z.string().min(1, 'deletedAt timestamp is required'),
+        deleted_at: z.string().min(1, 'deleted_at timestamp is required'),
       })
     )
     .min(1)

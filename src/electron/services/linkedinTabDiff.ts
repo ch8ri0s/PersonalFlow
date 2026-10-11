@@ -13,23 +13,11 @@
  * is driven by a renderer-side user click.
  */
 import { randomUUID } from 'node:crypto';
-import type {
-  Entity,
-  EntityType,
-  EntityUpdateData,
-} from '../../types/kg/entity.types';
-import type {
-  CreateRelationOptions,
-  Relation,
-} from '../../services/kg/RelationshipService.types';
-import type { ServiceResult } from '../../types/services';
-import type { ObservationCreateData } from '../../repositories/ObservationRepository';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import {
   readCurrentEmployment,
   type CurrentEmployment,
-  type EntityLookupLike,
-  type RelationQueryLookupLike,
 } from './linkedinTabContactResolver';
 import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
 import { applyRelationLevelChanges } from './linkedinTabDiffRelationApply';
@@ -118,7 +106,7 @@ function pushRelationFieldDiff(
   }
 }
 
-function trimToNull(value: string | null | undefined): string | null {
+export function trimToNull(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const t = value.trim();
   return t.length === 0 ? null : t;
@@ -135,66 +123,24 @@ function equalsCI(a: string | null, b: string | null): boolean {
 // tests do not need any electron or sqlite plumbing.
 // ===========================================================================
 
-export interface RelationshipServiceLike extends RelationQueryLookupLike {
-  endRelation(
-    id: string,
-    asOfDate: string,
-    userId?: string
-  ): Promise<ServiceResult<Relation>>;
-  createRelation(
-    options: CreateRelationOptions
-  ): Promise<ServiceResult<Relation>>;
-  updateRelation(
-    id: string,
-    updates: { properties?: Record<string, unknown> },
-    userId?: string
-  ): Promise<ServiceResult<Relation>>;
-}
+import type {
+  RelationshipServiceLike,
+  EntityWriteServiceLike,
+  ObservationWriteLike,
+  TransactionLike,
+  ApplyDiffDeps,
+} from './linkedinTabDiffDeps';
 
-export interface EntityWriteServiceLike extends EntityLookupLike {
-  createEntity(options: {
-    type: EntityType;
-    name?: string;
-    data: Record<string, unknown>;
-    userId?: string;
-    confidence?: number;
-    source?: string;
-  }): Promise<ServiceResult<Entity>>;
-  queryEntities(
-    filters: { type?: EntityType; properties?: Record<string, unknown> },
-    options?: { limit?: number }
-  ): Promise<ServiceResult<{ entities: Entity[] }>>;
-  /**
-   * Story 44.4: update a contact entity's scalar properties
-   * (headline / location).
-   *
-   * Story 44.2 P10 hooked `kg:entity:update` to auto-write an audit
-   * observation when the IPC caller attaches an `observation:` payload.
-   * `EntityUpdateData` deliberately has NO `observation` field — the
-   * apply-diff handler writes observations explicitly inside its own
-   * transaction, and this type prevents the double-write that would
-   * happen if the IPC payload shape leaked into this surface.
-   */
-  updateEntity(
-    id: string,
-    updates: EntityUpdateData
-  ): Promise<ServiceResult<Entity>>;
-}
-
-export interface ObservationWriteLike {
-  create(observation: ObservationCreateData): void;
-}
-
-export interface TransactionLike {
-  withTransaction<T>(fn: () => Promise<T>): Promise<T>;
-}
-
-export interface ApplyDiffDeps {
-  entityService: EntityWriteServiceLike;
-  relationService: RelationshipServiceLike;
-  observationRepository: ObservationWriteLike;
-  transactionManager: TransactionLike;
-}
+// Re-exported for backward compatibility — these DI interface types moved to a
+// leaf module (linkedinTabDiffDeps) to break an import cycle with the helper
+// modules that consume them.
+export type {
+  RelationshipServiceLike,
+  EntityWriteServiceLike,
+  ObservationWriteLike,
+  TransactionLike,
+  ApplyDiffDeps,
+};
 
 export interface ApplyDiffParams {
   contactId: string;
@@ -206,6 +152,16 @@ export interface ApplyDiffParams {
   applyHeadline?: string;
   /** Story 44.4 — when provided, write `location` on the contact entity. */
   applyLocation?: string;
+  /**
+   * Story 50.5 — override the `source` label written on every
+   * observation this apply produces. Defaults to the embedded-tab
+   * label (`linkedin_diff_<iso>`) when omitted, so existing callers
+   * (Story 44.3/44.4's `kg:linkedin-tab:apply-diff` handler) are
+   * unaffected. The capture-reconcile engine passes
+   * `linkedin_capture_<iso>` (auto-fill) or
+   * `linkedin_capture_review_<iso>` (confirmed Review Inbox conflict).
+   */
+  sourceLabel?: string;
 }
 
 export interface ApplyDiffResult {
@@ -284,16 +240,19 @@ function isNoChangesRequest(d: ApplyDeltas): boolean {
   return !d.company && !d.jobTitle && !d.headline && !d.location;
 }
 
-async function runApplyDiff(
+export async function runApplyDiff(
   params: ApplyDiffParams,
   deps: ApplyDiffDeps
 ): Promise<ServiceResult<ApplyDiffResult>> {
   const deltas = normalizeParams(params);
   const now = new Date().toISOString();
-  const source = `linkedin_diff_${now}`;
+  const source = params.sourceLabel ?? `linkedin_diff_${now}`;
 
   if (isNoChangesRequest(deltas)) {
     recordNoChangesObservation(deps, params.contactId, now, source);
+    // Story 55.1: a no-change check still verifies the contact against the
+    // source. Stamp inside the same transaction using the same `now`.
+    await deps.entityService.markVerified(params.contactId, now);
     return {
       success: true,
       data: {
@@ -340,6 +299,10 @@ async function runApplyDiff(
     source
   );
   if (!contactOutcome.success) return contactOutcome;
+
+  // Story 55.1: an applied diff (relation and/or contact-scalar change) is a
+  // verification event. Stamp inside the same transaction using the same `now`.
+  await deps.entityService.markVerified(params.contactId, now);
 
   return {
     success: true,

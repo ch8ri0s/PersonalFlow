@@ -139,14 +139,24 @@ describe('ContactRelationRepository', () => {
 
   it('(1) returns all relation types for a contact mapped to HydrationRow shape', () => {
     const contact = createEntity('Contact', 'Alice');
-    const email = createEntity('Email', 'alice@x.com', { address: 'alice@x.com' });
-    const phone = createEntity('Phone', '+1 415 555 2671', { number: '+14155552671' });
+    const email = createEntity('Email', 'alice@x.com', {
+      address: 'alice@x.com',
+    });
+    const phone = createEntity('Phone', '+1 415 555 2671', {
+      number: '+14155552671',
+    });
     const company = createEntity('Company', 'Acme');
     const meeting = createEntity('MeetingId', null, { meeting_id: 'abc-123' });
 
-    createRelationAt(contact, email, 'has_email', '2024-01-01', { is_primary: true });
-    createRelationAt(contact, phone, 'has_phone', '2024-01-01', { type: 'mobile' });
-    createRelationAt(contact, company, 'works_at', '2024-01-01', { is_current: true });
+    createRelationAt(contact, email, 'has_email', '2024-01-01', {
+      is_primary: true,
+    });
+    createRelationAt(contact, phone, 'has_phone', '2024-01-01', {
+      type: 'mobile',
+    });
+    createRelationAt(contact, company, 'works_at', '2024-01-01', {
+      is_current: true,
+    });
     createRelationAt(contact, meeting, 'has_meeting_id', '2024-01-01', {
       platform: 'zoom',
     });
@@ -168,12 +178,17 @@ describe('ContactRelationRepository', () => {
   it('(2) filters by relationTypes — passing only has_email returns only email rows', () => {
     const contact = createEntity('Contact', 'Bob');
     const email = createEntity('Email', 'bob@x.com', { address: 'bob@x.com' });
-    const phone = createEntity('Phone', '+14155552671', { number: '+14155552671' });
+    const phone = createEntity('Phone', '+14155552671', {
+      number: '+14155552671',
+    });
 
     createRelationAt(contact, email, 'has_email', '2024-01-01');
     createRelationAt(contact, phone, 'has_phone', '2024-01-01');
 
-    const rows = repository.findHydrationRowsForContacts([contact], ['has_email']);
+    const rows = repository.findHydrationRowsForContacts(
+      [contact],
+      ['has_email']
+    );
 
     expect(rows).toHaveLength(1);
     expect(rows[0].relation_type).toBe('has_email');
@@ -181,14 +196,25 @@ describe('ContactRelationRepository', () => {
 
   it('(3) excludes rows where the relation is soft-deleted', () => {
     const contact = createEntity('Contact', 'Carol');
-    const email = createEntity('Email', 'carol@x.com', { address: 'carol@x.com' });
-
-    createRelation(contact, email, 'has_email', {}, {
-      deletedAt: '2024-01-01 00:00:00',
-      createdAt: '2024-01-01',
+    const email = createEntity('Email', 'carol@x.com', {
+      address: 'carol@x.com',
     });
 
-    const rows = repository.findHydrationRowsForContacts([contact], ['has_email']);
+    createRelation(
+      contact,
+      email,
+      'has_email',
+      {},
+      {
+        deletedAt: '2024-01-01 00:00:00',
+        createdAt: '2024-01-01',
+      }
+    );
+
+    const rows = repository.findHydrationRowsForContacts(
+      [contact],
+      ['has_email']
+    );
     expect(rows).toHaveLength(0);
   });
 
@@ -210,7 +236,10 @@ describe('ContactRelationRepository', () => {
     createRelationAt(contact, deletedEmail, 'has_email', '2024-01-01');
     createRelationAt(contact, oldEmail, 'has_email', '2024-01-02');
 
-    const rows = repository.findHydrationRowsForContacts([contact], ['has_email']);
+    const rows = repository.findHydrationRowsForContacts(
+      [contact],
+      ['has_email']
+    );
     expect(rows).toHaveLength(0);
   });
 
@@ -226,7 +255,10 @@ describe('ContactRelationRepository', () => {
       is_current: true,
     });
 
-    const rows = repository.findHydrationRowsForContacts([contact], ['works_at']);
+    const rows = repository.findHydrationRowsForContacts(
+      [contact],
+      ['works_at']
+    );
 
     expect(rows).toHaveLength(2);
     // created_at DESC => newest first
@@ -236,16 +268,22 @@ describe('ContactRelationRepository', () => {
 
   it('(6) returns [] without throwing for empty contactIds or empty relationTypes', () => {
     const contact = createEntity('Contact', 'Frank');
-    const email = createEntity('Email', 'frank@x.com', { address: 'frank@x.com' });
+    const email = createEntity('Email', 'frank@x.com', {
+      address: 'frank@x.com',
+    });
     createRelationAt(contact, email, 'has_email', '2024-01-01');
 
-    expect(repository.findHydrationRowsForContacts([], ['has_email'])).toEqual([]);
+    expect(repository.findHydrationRowsForContacts([], ['has_email'])).toEqual(
+      []
+    );
     expect(repository.findHydrationRowsForContacts([contact], [])).toEqual([]);
   });
 
   it('(7) injection-safety — a quote-containing relation_type is bound as a param', () => {
     const contact = createEntity('Contact', 'Grace');
-    const email = createEntity('Email', 'grace@x.com', { address: 'grace@x.com' });
+    const email = createEntity('Email', 'grace@x.com', {
+      address: 'grace@x.com',
+    });
     createRelationAt(contact, email, 'has_email', '2024-01-01');
 
     // A malicious type string is treated as a literal value, matches nothing,
@@ -257,7 +295,10 @@ describe('ContactRelationRepository', () => {
     expect(rows).toEqual([]);
 
     // And the legitimate data is still reachable with the correct type.
-    const ok = repository.findHydrationRowsForContacts([contact], ['has_email']);
+    const ok = repository.findHydrationRowsForContacts(
+      [contact],
+      ['has_email']
+    );
     expect(ok).toHaveLength(1);
   });
 

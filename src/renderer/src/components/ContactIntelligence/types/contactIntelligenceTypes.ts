@@ -108,6 +108,8 @@ export interface DuplicateDetectionState {
   duplicates: DuplicateContact[];
   loading: boolean;
   error: string | null;
+  /** PERF-02: the last scan was stopped by the user (distinct from "found nothing"). */
+  cancelled: boolean;
   mergeInProgress: Set<string>;
 }
 
@@ -167,8 +169,10 @@ export interface UseDuplicateDetectionReturn {
   duplicates: DuplicateContact[];
   loading: boolean;
   error: string | null;
+  cancelled: boolean;
   mergeInProgress: Set<string>;
   scanForDuplicates: () => Promise<void>;
+  cancelScan: () => Promise<void>;
   mergeDuplicate: (duplicateId: string) => Promise<void>;
   previewMerge: (duplicateId: string) => void;
   reset: () => void;

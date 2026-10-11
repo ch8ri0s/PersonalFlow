@@ -16,6 +16,7 @@ import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
 import { useOpenLinkedInExtensionFolder } from '../../hooks/app/useOpenLinkedInExtensionFolder';
+import { systemClient } from '../../ipc/clients';
 
 /** Wizard step identifiers */
 type WizardStep = 'install' | 'connect' | 'capture';
@@ -92,8 +93,7 @@ export const LinkedInOnboarding: React.FC = () => {
 
   const handleOpenLinkedIn = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('system:openExternal', {
+      await systemClient.openExternal({
         url: 'https://www.linkedin.com',
       });
     } catch {
@@ -362,7 +362,10 @@ export const LinkedInOnboarding: React.FC = () => {
           {!hasImported ? (
             <>
               <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
-                <LinkedInIcon className="w-8 h-8 text-primary" aria-hidden="true" />
+                <LinkedInIcon
+                  className="w-8 h-8 text-primary"
+                  aria-hidden="true"
+                />
               </div>
               <h2 className="text-2xl font-semibold text-foreground mb-3">
                 {t('onboarding.linkedin.capture.title')}

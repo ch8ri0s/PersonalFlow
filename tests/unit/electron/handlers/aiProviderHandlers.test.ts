@@ -2,6 +2,15 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 // ── Mocks ──
 
+// This file covers the cloud tier as it behaves when it is ENABLED, so the
+// cloud code paths keep their coverage while `CLOUD_AI_PROVIDERS_ENABLED` is
+// false in production. The shipped (disabled) behaviour — handlers refusing
+// cloud requests outright — is asserted in
+// `aiProviderHandlers.cloudDisabled.test.ts`.
+vi.mock('../../../../src/shared/featureFlags', () => ({
+  CLOUD_AI_PROVIDERS_ENABLED: true,
+}));
+
 const mockStoreIntegrationCredentials = vi
   .fn()
   .mockResolvedValue({ success: true });

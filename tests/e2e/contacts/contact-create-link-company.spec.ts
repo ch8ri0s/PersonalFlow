@@ -28,10 +28,15 @@ async function seedCompany(
   companyName: string
 ): Promise<string> {
   const result = await mainWindow.evaluate(
-    async (name): Promise<{ ok: boolean; companyId?: string; reason?: string }> => {
+    async (
+      name
+    ): Promise<{ ok: boolean; companyId?: string; reason?: string }> => {
       const kg = (window as unknown as { kg?: any }).kg;
       if (!kg?.workflow?.createContact) {
-        return { ok: false, reason: 'window.kg.workflow.createContact missing' };
+        return {
+          ok: false,
+          reason: 'window.kg.workflow.createContact missing',
+        };
       }
       try {
         const r = await kg.workflow.createContact({
@@ -42,13 +47,19 @@ async function seedCompany(
           },
         });
         if (!r?.success || !r?.data?.contact?.id) {
-          return { ok: false, reason: r?.error ?? 'createContact returned failure' };
+          return {
+            ok: false,
+            reason: r?.error ?? 'createContact returned failure',
+          };
         }
         const worksAt = (r.data.created_relations ?? []).find(
           (rel: any) => rel.relation_type === 'works_at'
         );
         if (!worksAt) {
-          return { ok: false, reason: 'works_at relation not found in response' };
+          return {
+            ok: false,
+            reason: 'works_at relation not found in response',
+          };
         }
         // Soft-delete the throwaway contact immediately so it does not
         // show up in the contacts list during the test.
@@ -84,7 +95,7 @@ test.describe('Contact Create + Link Company @regression @contact @create @compa
     const COMPANY_NAME = 'Acme Corp';
 
     // Step 1 — Seed the company so it exists in the autocomplete.
-    await seedCompany(mainWindow, COMPANY_NAME);
+    const companyId = await seedCompany(mainWindow, COMPANY_NAME);
 
     // Step 2 — Navigate to contacts.
     const contactsPage = new ContactsListPage(mainWindow);
@@ -111,25 +122,21 @@ test.describe('Contact Create + Link Company @regression @contact @create @compa
 
     // Wait for the dropdown to appear and select the first option (the
     // existing "Acme Corp" entity — not the "Create new" option).
-    const dropdown = modal.locator('[data-testid="company-autocomplete-dropdown"]');
+    const dropdown = modal.locator(
+      '[data-testid="company-autocomplete-dropdown"]'
+    );
     await expect(dropdown).toBeVisible({ timeout: 5000 });
 
-    // Click the first option that contains the company name text. We prefer
-    // the existing entity over the "Create new" entry, so we filter by text.
+    // The seeded company MUST appear as an existing-entity option (not the
+    // "Create new" entry). If it does not, the autocomplete search is broken
+    // — fail loudly instead of silently creating a duplicate company.
     const existingOption = dropdown
       .locator('button')
       .filter({ hasText: COMPANY_NAME })
       .filter({ hasNotText: 'Create new' })
       .first();
-
-    // If the existing-company option is not present (e.g. search returned
-    // only the "Create new" entry), fall back to the first option.
-    const hasExisting = await existingOption.isVisible().catch(() => false);
-    if (hasExisting) {
-      await existingOption.click();
-    } else {
-      await dropdown.locator('button').first().click();
-    }
+    await expect(existingOption).toBeVisible({ timeout: 5000 });
+    await existingOption.click();
 
     // Step 6 — Submit the form.
     const submitButton = modal
@@ -155,8 +162,45 @@ test.describe('Contact Create + Link Company @regression @contact @create @compa
     // The CompanyTab renders [data-testid="contact-company-name"] when a
     // company is linked, or [data-testid="contact-no-company-empty-state"]
     // when it is not. We assert the company name is present.
-    const companyNameEl = mainWindow.locator('[data-testid="contact-company-name"]');
+    const companyNameEl = mainWindow.locator(
+      '[data-testid="contact-company-name"]'
+    );
     await expect(companyNameEl).toBeVisible({ timeout: 5000 });
     await expect(companyNameEl).toContainText(COMPANY_NAME);
+
+    // Step 9 — Assert via IPC that the created works_at relation targets the
+    // SEEDED company entity (not a freshly created duplicate). The contact id
+    // comes from the detail route (#/contacts/<id>).
+    const contactId = new URL(mainWindow.url()).hash.split('/').pop();
+    expect(contactId).toBeTruthy();
+
+    const relationCheck = await mainWindow.evaluate(
+      async (args: { contactId: string }) => {
+        const kg = (window as unknown as { kg?: any }).kg;
+        if (!kg?.relation?.findRelations) {
+          return { ok: false, reason: 'window.kg.relation missing' };
+        }
+        const relResult = await kg.relation.findRelations({
+          fromEntityId: args.contactId,
+          relationType: 'works_at',
+        });
+        const relations = Array.isArray(relResult?.data)
+          ? relResult.data
+          : (relResult?.data?.relations ?? []);
+        if (!relResult?.success || !relations.length) {
+          return { ok: false, reason: 'no works_at relation found' };
+        }
+        // Tolerate both key shapes (preload camelCase transform vs raw
+        // backend snake_case payloads).
+        const targets = relations.map(
+          (rel: any) => rel.toEntityId ?? rel.to_entity_id
+        );
+        return { ok: true, targets };
+      },
+      { contactId: contactId as string }
+    );
+
+    expect(relationCheck.ok, relationCheck.reason).toBe(true);
+    expect(relationCheck.targets).toContain(companyId);
   });
 });

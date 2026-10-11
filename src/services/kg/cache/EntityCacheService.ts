@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { DatabaseService as BaseDatabaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { LRUCache } from 'lru-cache';
@@ -38,8 +38,8 @@ export interface CacheStats {
 }
 
 export class EntityCacheService extends BaseDatabaseService {
-  private entityCache: LRUCache<string, Entity>;
-  private contactListCache: Map<string, ContactCacheEntry> = new Map();
+  private readonly entityCache: LRUCache<string, Entity>;
+  private readonly contactListCache: Map<string, ContactCacheEntry> = new Map();
 
   constructor(db: IDatabaseAccess) {
     super('EntityCacheService', db as any);
@@ -56,43 +56,22 @@ export class EntityCacheService extends BaseDatabaseService {
     await this.ensureCacheTableExists();
   }
 
+  /**
+   * The table is owned by migration 20251008000000-add-contact-list-cache
+   * (which also creates its indexes and maintenance triggers). Creating a
+   * service-side variant here used to produce a divergent schema (extra
+   * NOT NULL updated_at column) in environments where migrations had not
+   * run; fail loudly instead so the drift cannot reappear.
+   */
   private async ensureCacheTableExists(): Promise<void> {
-    const sql = `
-      CREATE TABLE IF NOT EXISTS contact_list_cache (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        primary_email TEXT,
-        primary_phone TEXT,
-        email_count INTEGER DEFAULT 0,
-        phone_count INTEGER DEFAULT 0,
-        current_company TEXT,
-        current_company_id TEXT,
-        current_position TEXT,
-        tags TEXT,
-        tag_count INTEGER DEFAULT 0,
-        last_interaction_date TEXT,
-        last_interaction_type TEXT,
-        meeting_count INTEGER DEFAULT 0,
-        note_count INTEGER DEFAULT 0,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (id) REFERENCES entities(id) ON DELETE CASCADE
+    const row = this.executeQuerySingle<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact_list_cache'`
+    );
+    if (!row) {
+      throw new Error(
+        'contact_list_cache table is missing — run database migrations (20251008000000-add-contact-list-cache) before using EntityCacheService'
       );
-
-      CREATE INDEX IF NOT EXISTS idx_cache_name ON contact_list_cache(name);
-      CREATE INDEX IF NOT EXISTS idx_cache_company ON contact_list_cache(current_company);
-      CREATE INDEX IF NOT EXISTS idx_cache_interaction ON contact_list_cache(last_interaction_date);
-      CREATE INDEX IF NOT EXISTS idx_cache_cached_at ON contact_list_cache(cached_at);
-    `;
-
-    // Execute DDL statements through the canonical IDatabaseAccess.exec —
-    // multi-statement DDL can't go through prepare()/run().
-    const idb = this.db as IDatabaseAccess;
-    if (!idb?.exec) {
-      throw new Error('Database exec not available');
     }
-    idb.exec(sql);
   }
 
   async refreshContactCache(contactId: string): Promise<ServiceResult<void>> {
@@ -111,16 +90,16 @@ export class EntityCacheService extends BaseDatabaseService {
   }
 
   private async ensureCacheEntryExists(contactId: string): Promise<void> {
+    // Column list matches the migrated schema — it has no updated_at column
     this.executeStatement(
       `
       INSERT OR IGNORE INTO contact_list_cache (
-        id, name, created_at, updated_at, cached_at
+        id, name, created_at, cached_at
       )
       SELECT
         id,
         name,
         created_at,
-        updated_at,
         CURRENT_TIMESTAMP
       FROM entities
       WHERE id = ? AND type = 'Contact' AND is_current = 1
@@ -144,7 +123,7 @@ export class EntityCacheService extends BaseDatabaseService {
           FROM entities e JOIN relations r ON r.to_entity_id = e.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'has_email'
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Email'
-            AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
+            AND json_extract(r.properties, '$.is_primary') IN (1, 'true')
           LIMIT 1
         ),
         email_count = (
@@ -157,7 +136,7 @@ export class EntityCacheService extends BaseDatabaseService {
           FROM entities p JOIN relations r ON r.to_entity_id = p.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'has_phone'
             AND r.is_current = 1 AND p.is_current = 1 AND p.type = 'Phone'
-            AND COALESCE(json_extract(r.properties, '$.is_primary'), 'false') = 'true'
+            AND json_extract(r.properties, '$.is_primary') IN (1, 'true')
           LIMIT 1
         ),
         phone_count = (
@@ -169,32 +148,39 @@ export class EntityCacheService extends BaseDatabaseService {
           SELECT e.name FROM entities e JOIN relations r ON r.to_entity_id = e.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
-            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+            AND json_extract(r.properties, '$.is_current') IN (1, 'true')
           ORDER BY r.created_at DESC LIMIT 1
         ),
         current_company_id = (
           SELECT r.to_entity_id FROM entities e JOIN relations r ON r.to_entity_id = e.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
-            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+            AND json_extract(r.properties, '$.is_current') IN (1, 'true')
           ORDER BY r.created_at DESC LIMIT 1
         ),
         current_position = (
-          SELECT json_extract(r.properties, '$.position')
+          -- Fix (export-drift train): '$.title' is the canonical works_at
+          -- title key (CompanyRelationManager); '$.position' / '$.job_title'
+          -- are legacy fallbacks. NULLIF skips the canonical writer's ''.
+          SELECT COALESCE(
+            NULLIF(json_extract(r.properties, '$.title'), ''),
+            NULLIF(json_extract(r.properties, '$.position'), ''),
+            json_extract(r.properties, '$.job_title')
+          )
           FROM entities e JOIN relations r ON r.to_entity_id = e.id
           WHERE r.from_entity_id = ? AND r.relation_type = 'works_at'
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Company'
-            AND (r.properties->>'$.is_current' = 'true' OR r.properties->>'$.is_current' IS NULL)
+            AND json_extract(r.properties, '$.is_current') IN (1, 'true')
           ORDER BY r.created_at DESC LIMIT 1
         ),
         tags = (
           SELECT json_group_array(e.name) FROM relations r JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('tagged_with', 'has_tag')
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         ),
         tag_count = (
           SELECT COUNT(*) FROM relations r JOIN entities e ON r.to_entity_id = e.id
-          WHERE r.from_entity_id = ? AND r.relation_type = 'has_tag'
+          WHERE r.from_entity_id = ? AND r.relation_type IN ('tagged_with', 'has_tag')
             AND r.is_current = 1 AND e.is_current = 1 AND e.type = 'Tag'
         )
       WHERE id = ?
@@ -260,7 +246,9 @@ export class EntityCacheService extends BaseDatabaseService {
       ...row,
       tags: row.tags ? JSON.parse(row.tags) : [],
       created_at: new Date(row.created_at),
-      updated_at: new Date(row.updated_at),
+      // The migrated schema has no updated_at column; cached_at is the
+      // freshness timestamp maintained by the triggers.
+      updated_at: new Date(row.updated_at ?? row.cached_at),
       cached_at: new Date(row.cached_at),
       last_interaction_date: row.last_interaction_date
         ? new Date(row.last_interaction_date)

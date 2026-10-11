@@ -38,6 +38,17 @@ export class UnifiedDataFacade {
   private readonly contactTransformer = new ContactRelationshipsTransformer();
   private readonly resultProcessor: QueryResultProcessor;
 
+  /**
+   * In-flight GET dedup — two components mounting the same query before the
+   * first IPC round-trip resolves share one `entityRouter` call instead of
+   * both hitting IPC. Keyed by the same `cacheKey` the local result cache
+   * uses, so identical queries (same type/op/id/filters/relations/sort/
+   * pagination) collapse onto one pending promise. Mutations are never
+   * deduped — gated on `operation === 'get'`, matching `UnifiedDataCache`'s
+   * own gate for what gets cached.
+   */
+  private readonly pendingGets = new Map<string, Promise<QueryResult<any>>>();
+
   constructor() {
     this.workflowRouter = new WorkflowOperationRouter(
       this.cache,
@@ -64,6 +75,10 @@ export class UnifiedDataFacade {
       const workflowResult = this.tryWorkflowRoute<T>(query);
       if (workflowResult) return workflowResult;
 
+      if (query.operation === 'get') {
+        return await this.queryGetWithDedup<T>(query);
+      }
+
       const result = await this.entityRouter.execute(query);
       return this.resultProcessor.process<T>(query, result);
     } catch (error) {
@@ -73,6 +88,32 @@ export class UnifiedDataFacade {
         error: error instanceof Error ? error.message : 'Unknown error',
       };
     }
+  }
+
+  /**
+   * Route a GET query through the pending-request map: a second identical
+   * GET that arrives while the first is still in flight reuses the same
+   * promise instead of issuing a second IPC round-trip. The pending entry
+   * is cleared as soon as the shared promise settles (success or failure).
+   */
+  private queryGetWithDedup<T>(query: UnifiedQuery): Promise<QueryResult<T>> {
+    const key = this.cache.cacheKey(query);
+    const existing = this.pendingGets.get(key);
+    if (existing) {
+      return existing as Promise<QueryResult<T>>;
+    }
+
+    const pending = this.executeGet<T>(query).finally(() => {
+      this.pendingGets.delete(key);
+    });
+
+    this.pendingGets.set(key, pending);
+    return pending;
+  }
+
+  private async executeGet<T>(query: UnifiedQuery): Promise<QueryResult<T>> {
+    const result = await this.entityRouter.execute(query);
+    return this.resultProcessor.process<T>(query, result);
   }
 
   /**

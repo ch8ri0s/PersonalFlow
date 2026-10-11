@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
 import { schemas } from '../../../src/electron/validation/schemas';
 import type { IPCHandlerConfig } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/serviceManager';
+import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/handler-services.types';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -89,7 +89,7 @@ async function invokeWithValidation(
 
 describe('Gmail IPC Handlers - Zod Schema Validation', () => {
   let registeredHandlers: Map<string, IPCHandlerConfig<any, any>>;
-  let mockServices: Services;
+  let mockServices: GmailHandlerServices;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -153,6 +153,15 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
         dismiss: vi.fn().mockResolvedValue(true),
         clearBySource: vi.fn().mockResolvedValue(0),
       } as any,
+      secureStorage: {
+        setPassword: vi.fn().mockResolvedValue(undefined),
+        getPassword: vi.fn().mockResolvedValue(null),
+        deletePassword: vi.fn().mockResolvedValue(undefined),
+      } as any,
+      gmailScanService: null as any,
+      kgRelationshipService: null as any,
+      activityRegistryService: null,
+      consentGate: vi.fn().mockResolvedValue(null),
     };
 
     registerGmailHandlers(factory, mockServices);

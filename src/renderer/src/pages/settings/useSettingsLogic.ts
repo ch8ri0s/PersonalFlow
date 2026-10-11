@@ -5,8 +5,6 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, User, Calendar } from 'lucide-react';
-import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import {
   useSettings,
   useIntegrationStatus,
@@ -24,6 +22,7 @@ import type {
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
 import { updatePromptInCategory } from './helpers/promptHelpers';
+import { createIntegrationServices } from './integrationServices';
 import { settingsClient } from '../../ipc/clients';
 
 export interface SettingsTab {
@@ -111,7 +110,7 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       title: tSettings('items.consent.title'),
       description: tSettings('items.consent.description'),
       keywords: ['permission', 'access', 'integration consent'],
-      tabId: 'privacy',
+      tabId: 'integrations', // consent is managed per integration, not here
     },
     {
       id: 'telemetry',
@@ -161,14 +160,7 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       id: 'ai-model',
       title: tSettings('items.aiModel.title'),
       description: tSettings('items.aiModel.description'),
-      keywords: ['model', 'provider', 'openai', 'local', 'embedded'],
-      tabId: 'ai',
-    },
-    {
-      id: 'api-key',
-      title: tSettings('items.apiKey.title'),
-      description: tSettings('items.apiKey.description'),
-      keywords: ['key', 'openai', 'authentication'],
+      keywords: ['model', 'provider', 'local', 'embedded'],
       tabId: 'ai',
     },
     {
@@ -190,17 +182,26 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       id: 'ai-providers',
       title: tSettings('tabs.aiProviders'),
       description: tSettings('items.aiProviders.description'),
-      keywords: [
-        'anthropic',
-        'openai',
-        'mistral',
-        'ollama',
-        'api key',
-        'cloud',
-        'local model',
-        'llm',
-      ],
+      keywords: ['ollama', 'local model', 'llm'],
       tabId: 'aiProviders',
+    },
+    // Diagnostics tab (Story 57.2) — settings search indexes THESE items,
+    // not tab labels, so the tab is unreachable from search without them.
+    {
+      id: 'capture-health',
+      title: tSettings('items.captureHealth.title'),
+      description: tSettings('items.captureHealth.description'),
+      // prettier-ignore
+      keywords: ['diagnostics', 'capture', 'linkedin', 'extraction', 'dom', 'voyager', 'drift', 'queue'],
+      tabId: 'diagnostics',
+    },
+    {
+      id: 'connector-sync-health',
+      title: tSettings('items.connectorSyncHealth.title'),
+      description: tSettings('items.connectorSyncHealth.description'),
+      // prettier-ignore
+      keywords: ['diagnostics', 'sync health', 'connector', 'last sync', 'conflicts', 'token'],
+      tabId: 'diagnostics',
     },
   ];
 }
@@ -249,52 +250,6 @@ const DEFAULT_PROMPTS: PromptCategory[] = [
   },
 ];
 
-// Helper function to create integration services
-const createIntegrationServices = (
-  tSettings: (key: string) => string,
-  gmailStatus: IntegrationStatus | null,
-  linkedinStatus: IntegrationStatus | null,
-  macContactsStatus: IntegrationStatus | null,
-  calendarStatus: IntegrationStatus | null
-): IntegrationService[] => {
-  const services: IntegrationService[] = [
-    {
-      id: 'gmail',
-      name: tSettings('integrationServices.gmail.name'),
-      icon: Mail,
-      description: tSettings('integrationServices.gmail.description'),
-      status: gmailStatus || { connected: false },
-    },
-    {
-      id: 'linkedin',
-      name: tSettings('integrationServices.linkedin.name'),
-      icon: LinkedInIcon,
-      description: tSettings('integrationServices.linkedin.description'),
-      status: linkedinStatus || { connected: false },
-    },
-  ];
-
-  if ((window as any).electron?.platform === 'darwin') {
-    services.push({
-      id: 'macContacts',
-      name: tSettings('integrationServices.appleContacts.name'),
-      icon: User,
-      description: tSettings('integrationServices.appleContacts.description'),
-      status: macContactsStatus || { connected: false },
-    });
-  }
-
-  services.push({
-    id: 'calendar',
-    name: tSettings('integrationServices.calendar.name'),
-    icon: Calendar,
-    description: tSettings('integrationServices.calendar.description'),
-    status: calendarStatus || { connected: false },
-  });
-
-  return services;
-};
-
 /** Shape of a searchable settings item */
 interface SettingsSearchItem {
   id: string;
@@ -328,7 +283,9 @@ export interface UseSettingsLogicReturn {
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
   updateSettings: (changes: Partial<Settings>) => void;
-  connectIntegration: (service: string) => Promise<void>;
+  connectIntegration: (
+    service: string
+  ) => Promise<void | { oauthAttemptId: string }>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
 
@@ -370,6 +327,7 @@ export function useSettingsLogic(
   } = useSettings();
   const { tSettings } = useTranslation();
 
+  const integrationStatus = useIntegrationStatus();
   const {
     gmailStatus,
     linkedinStatus,
@@ -379,7 +337,7 @@ export function useSettingsLogic(
     disconnectIntegration,
     refreshIntegration,
     loadAllStatuses,
-  } = useIntegrationStatus();
+  } = integrationStatus;
 
   const settingsItems = buildSettingsItems(tSettings);
 
@@ -410,23 +368,17 @@ export function useSettingsLogic(
   // Integration services configuration
   const integrationServices = createIntegrationServices(
     tSettings,
-    gmailStatus,
-    linkedinStatus,
-    macContactsStatus,
-    calendarStatus
+    integrationStatus
   );
 
   const integrationActions: IntegrationActions = {
-    onConnect: async (serviceId: string) => {
-      await connectIntegration(serviceId);
-    },
-    onDisconnect: async (serviceId: string) => {
-      await disconnectIntegration(serviceId);
-    },
+    onConnect: connectIntegration,
+    onDisconnect: disconnectIntegration,
     onRefresh: async (serviceId: string) => {
       logger.info('Refreshing integration:', { serviceId });
       await refreshIntegration(serviceId);
     },
+    onConsentChange: loadAllStatuses,
   };
 
   const handleTabChange = useCallback(

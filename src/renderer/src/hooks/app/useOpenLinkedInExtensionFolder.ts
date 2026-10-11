@@ -2,6 +2,7 @@
 import { useCallback } from 'react';
 import { useToast } from './useToast';
 import { useTranslation } from './useTranslation';
+import { linkedinClient } from '../../ipc/clients';
 
 /**
  * Shared handler for the "Open Extension Folder" button used by both the
@@ -25,11 +26,7 @@ export function useOpenLinkedInExtensionFolder(
     let path: string | undefined;
     let opened = false;
     try {
-      // TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await globalThis.window.kg.invoke(
-        'linkedin:openExtensionFolder',
-        {}
-      );
+      const result = await linkedinClient.openExtensionFolder();
       const envelope = result as
         | { success?: boolean; data?: { path?: string } }
         | null

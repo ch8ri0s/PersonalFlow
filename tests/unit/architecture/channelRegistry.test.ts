@@ -7,6 +7,10 @@ import {
   isChannelAllowedByPreload,
   isChannelAllowedBySecurity,
 } from '../../../src/electron/handlers/channelRegistry';
+import {
+  IPC_CHANNEL_PREFIXES,
+  IPC_EVENT_CHANNELS,
+} from '../../../src/shared/ipcChannelAllowlist';
 
 describe('PRELOAD_PREFIXES', () => {
   it('contains expected prefixes', () => {
@@ -21,6 +25,10 @@ describe('PRELOAD_PREFIXES', () => {
     for (const prefix of PRELOAD_PREFIXES) {
       expect(prefix).toMatch(/:$/);
     }
+  });
+
+  it('is the shared IPC_CHANNEL_PREFIXES export', () => {
+    expect(PRELOAD_PREFIXES).toBe(IPC_CHANNEL_PREFIXES);
   });
 });
 
@@ -37,6 +45,12 @@ describe('PRELOAD_EVENT_CHANNELS', () => {
     expect(PRELOAD_EVENT_CHANNELS).toContain('sync-progress');
     expect(PRELOAD_EVENT_CHANNELS).toContain('kg:change');
     expect(PRELOAD_EVENT_CHANNELS).toContain('gmail:scan:progress');
+    expect(PRELOAD_EVENT_CHANNELS).toContain('linkedin:progress');
+    expect(PRELOAD_EVENT_CHANNELS).toContain('ai:localModelDownloadProgress');
+  });
+
+  it('is the shared IPC_EVENT_CHANNELS export', () => {
+    expect(PRELOAD_EVENT_CHANNELS).toBe(IPC_EVENT_CHANNELS);
   });
 });
 

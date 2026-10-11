@@ -11,7 +11,16 @@ export const systemOperationSchema = z.object({
 
 export const entityGetByTypeSchema = z.object({
   type: z.string().min(1),
-  filters: z.record(z.string(), z.unknown()).optional(),
+  // Story 55.3: the `verification_stale` flag (and optional ISO cutoff) drive
+  // the live-path staleness filter. `.passthrough()` keeps existing ad-hoc
+  // filter keys (e.g. `company_id`) accepted while validating the new fields.
+  filters: z
+    .object({
+      verification_stale: z.boolean().optional(),
+      verification_stale_before: z.string().datetime().optional(),
+    })
+    .passthrough()
+    .optional(),
   sort: z
     .array(
       z.object({

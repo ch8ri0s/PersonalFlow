@@ -28,12 +28,23 @@ import { GmailPlugin } from '../../plugins/gmail/index';
 import { LinkedInPlugin } from '../../plugins/linkedin/index';
 import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
 import { CalendarPlugin } from '../../plugins/calendar/index';
+import { OutlookPlugin } from '../../plugins/outlook/index';
 import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
-import type { PluginContext } from '../../plugins/core/types';
+import type {
+  PluginContext,
+  CaptureReconciliationAccess,
+} from '../../plugins/core/types';
+import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import {
+  reconcileCapture,
+  type CaptureContactData,
+} from '../services/linkedinCaptureReconcile';
+import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
 import { SecureConfigService } from '../../services/kg/SecureConfigService';
@@ -72,6 +83,7 @@ export async function initializeIntegrationServices(
     transactionManager: TransactionManager;
     suggestionRepository: AISuggestionRepository;
     activityRegistryService: ActivityRegistryService | null;
+    consentService: ConsentService;
   }
 ): Promise<{
   opikService: OpikService;
@@ -89,6 +101,7 @@ export async function initializeIntegrationServices(
     transactionManager,
     suggestionRepository,
     activityRegistryService,
+    consentService,
   } = dependencies;
 
   // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
@@ -119,6 +132,7 @@ export async function initializeIntegrationServices(
   pluginRegistry.register(new LinkedInPlugin());
   pluginRegistry.register(new AppleContactsPlugin());
   pluginRegistry.register(new CalendarPlugin());
+  pluginRegistry.register(new OutlookPlugin());
 
   let auditLogService:
     | import('../../services/kg/privacy/AuditLogService').AuditLogService
@@ -142,13 +156,14 @@ export async function initializeIntegrationServices(
       suggestionRepository,
       activityRegistryService,
       auditLogService,
+      consentService,
       db,
       pluginRegistry,
     })
   );
 
   logger.info(
-    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, OutlookPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
@@ -158,6 +173,44 @@ export async function initializeIntegrationServices(
     networkStatusService,
     offlineQueueService,
     pluginRegistry,
+  };
+}
+
+/**
+ * Story 50.5 — build the `captureReconciler` capability: routes a
+ * matched LinkedIn capture through the shared diff/apply reconciliation
+ * engine. Extracted so `buildElectronContext` stays readable.
+ */
+function buildCaptureReconciler(deps: {
+  kgEntityService: EntityService;
+  kgRelationshipService: RelationshipService;
+  suggestionRepository: AISuggestionRepository;
+  transactionManager: TransactionManager;
+  db: IDatabaseAccess;
+}): CaptureReconciliationAccess {
+  const observationRepository = new ObservationRepository(deps.db);
+  return {
+    reconcileCapture: async (contactId, capture) => {
+      const result = await reconcileCapture(
+        contactId,
+        capture as CaptureContactData,
+        {
+          entityService: deps.kgEntityService,
+          relationService: deps.kgRelationshipService,
+          observationRepository,
+          transactionManager: deps.transactionManager,
+          suggestionQueue: deps.suggestionRepository,
+        }
+      );
+      if (result.success && (result.data?.appliedFields.length ?? 0) > 0) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: contactId,
+        });
+      }
+      return result;
+    },
   };
 }
 
@@ -178,6 +231,7 @@ function buildElectronContext(
     auditLogService:
       | import('../../services/kg/privacy/AuditLogService').AuditLogService
       | null;
+    consentService: ConsentService;
     db: IDatabaseAccess;
     pluginRegistry: PluginRegistry;
   }
@@ -197,10 +251,18 @@ function buildElectronContext(
     settingsService: deps.kgSettingsService,
     suggestionRepository: deps.suggestionRepository,
     auditLogService: deps.auditLogService,
+    consentService: deps.consentService,
     activityRegistryService: deps.activityRegistryService,
     db: deps.db as any,
     connectorRegistry,
     secureStorage: keychain,
+    captureReconciler: buildCaptureReconciler({
+      kgEntityService: deps.kgEntityService,
+      kgRelationshipService: deps.kgRelationshipService,
+      suggestionRepository: deps.suggestionRepository,
+      transactionManager: deps.transactionManager,
+      db: deps.db,
+    }),
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {
         throw new Error(
@@ -219,6 +281,7 @@ function buildElectronContext(
       registerCallback: (state, handler) =>
         oauthHandler.registerCallback(state, handler),
       unregisterCallback: (state) => oauthHandler.unregisterCallback(state),
+      stopLoopbackServer: () => oauthHandler.stopLoopbackServer(),
       registerLinkedinImportHandler: (handler) =>
         oauthHandler.registerLinkedinImportHandler(handler),
       clearLinkedinImportHandler: () =>
@@ -241,7 +304,7 @@ function buildElectronContext(
       },
       getResourcePath: async (...segments) => {
         const { app } = await import('electron');
-        const pathMod = await import('path');
+        const pathMod = await import('node:path');
         const basePath = app.isPackaged
           ? process.resourcesPath
           : app.getAppPath();
@@ -259,7 +322,7 @@ function buildElectronContext(
       getOAuthCredential: async (provider, key) => {
         const result = await secureConfigService.getOAuthCredential(
           provider,
-          key as 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
+          key as Parameters<typeof secureConfigService.getOAuthCredential>[1]
         );
         return result ?? undefined;
       },

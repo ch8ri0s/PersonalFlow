@@ -61,14 +61,26 @@ export class EntityRepositoryFacade
   update(id: string, data: EntityUpdateData): Promise<Entity | null> {
     return this.crudRepo.update(id, data);
   }
-  delete(id: string): Promise<boolean> {
-    return this.crudRepo.delete(id);
+  async delete(id: string): Promise<boolean> {
+    return this.softDelete(id);
   }
-  softDelete(id: string): Promise<boolean> {
-    return this.crudRepo.softDelete(id);
+  async softDelete(id: string): Promise<boolean> {
+    const ok = await this.crudRepo.softDelete(id);
+    // Index hygiene (contract §B3b): keep vec_entities.is_current in step
+    // with the entity so KNN reads don't need to lean solely on their
+    // own entities-join re-check. No-op (including on vec_entities absence)
+    // when the entity had no embedding synced yet — see syncVecCurrentFlag.
+    if (ok) {
+      this.embeddingRepo.syncVecCurrentFlag(id);
+    }
+    return ok;
   }
-  restore(id: string): Promise<boolean> {
-    return this.crudRepo.restore(id);
+  async restore(id: string): Promise<boolean> {
+    const ok = await this.crudRepo.restore(id);
+    if (ok) {
+      this.embeddingRepo.syncVecCurrentFlag(id);
+    }
+    return ok;
   }
   validateEntity(
     data: EntityCreateData | EntityUpdateData
@@ -219,6 +231,12 @@ export class EntityRepositoryFacade
     limit?: number;
   }): Array<Entity & { usage_count: number }> {
     return this.tagRepo.getTagsWithUsageCount(options);
+  }
+  searchTagsByName(options: {
+    query: string;
+    limit?: number;
+  }): Array<Entity & { usage_count: number }> {
+    return this.tagRepo.searchTagsByName(options);
   }
   getAvailableTags(options?: { search?: string; limit?: number }): string[] {
     return this.tagRepo.getAvailableTags(options);

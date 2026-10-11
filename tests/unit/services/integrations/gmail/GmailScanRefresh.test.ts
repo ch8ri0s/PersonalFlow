@@ -48,12 +48,20 @@ vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   normalizeEmail: vi.fn((e: string) => e.toLowerCase()),
 }));
 
-vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
-  fetchMessageList: vi.fn(),
-  fetchBatchMetadata: vi.fn(),
-  isRateLimitError: vi.fn().mockReturnValue(false),
-  isAuthError: vi.fn().mockReturnValue(false),
-}));
+// Real `selectMessagesAfter` — it enforces the incremental window client-side
+// now that `gmail.metadata` forbids `q=after:`; stubbing it would hide that.
+vi.mock(
+  '../../../../../src/plugins/gmail/services/gmailApiClient',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('../../../../../src/plugins/gmail/services/gmailApiClient')
+    >()),
+    fetchMessageList: vi.fn(),
+    fetchBatchMetadata: vi.fn(),
+    isRateLimitError: vi.fn().mockReturnValue(false),
+    isAuthError: vi.fn().mockReturnValue(false),
+  })
+);
 
 vi.mock(
   '../../../../../src/services/kg/integrations/CompanyExtractionService',
@@ -1006,6 +1014,18 @@ describe('GmailScanService - Rate limit handling', () => {
       });
     }
 
+    // Fake timers so the real rate-limit backoff sleep
+    // (RATE_LIMIT_CONFIG.initial_backoff_ms * multiplier^retryCount ms) never
+    // elapses in wall-clock time. Retrying calls drain it via
+    // vi.runAllTimersAsync().
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('returns false for non-rate-limit errors (does not retry)', async () => {
       mockIsRateLimitError.mockReturnValue(false);
       const error = new Error('Generic failure');
@@ -1020,13 +1040,20 @@ describe('GmailScanService - Rate limit handling', () => {
         status: 429,
       });
 
-      const start = Date.now();
-      const shouldRetry = await callHandleBatchError(service, error, 0);
-      const elapsed = Date.now() - start;
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      const retryPromise = callHandleBatchError(service, error, 0);
+      await vi.runAllTimersAsync();
+      const shouldRetry = await retryPromise;
 
       expect(shouldRetry).toBe(true);
-      // Initial backoff is 1000ms
-      expect(elapsed).toBeGreaterThanOrEqual(900);
+      // Assert the SCHEDULED backoff instead of measuring wall-clock:
+      // retryCount 0 → initial_backoff_ms * multiplier^0 = 1000ms.
+      const backoffDelays = setTimeoutSpy.mock.calls
+        .map((call) => call[1])
+        .filter(
+          (delay): delay is number => typeof delay === 'number' && delay > 0
+        );
+      expect(backoffDelays).toContain(RATE_LIMIT_CONFIG.initial_backoff_ms);
     });
 
     it('sets rate_limited and rate_limit_retry_in_seconds on progress', async () => {
@@ -1048,7 +1075,9 @@ describe('GmailScanService - Rate limit handling', () => {
         status: 429,
       });
 
-      await callHandleBatchError(service, error, 0);
+      const settledPromise = callHandleBatchError(service, error, 0);
+      await vi.runAllTimersAsync();
+      await settledPromise;
 
       // Find the rate-limited progress update
       const rateLimitUpdate = progressCallback.mock.calls.find(
@@ -1079,7 +1108,9 @@ describe('GmailScanService - Rate limit handling', () => {
         status: 429,
       });
 
-      await callHandleBatchError(service, error, 0);
+      const settledPromise = callHandleBatchError(service, error, 0);
+      await vi.runAllTimersAsync();
+      await settledPromise;
 
       const allCalls = progressCallback.mock.calls.map((c: any[]) => c[0]);
 
@@ -1107,13 +1138,22 @@ describe('GmailScanService - Rate limit handling', () => {
         status: 429,
       });
 
-      // retryCount=1 should backoff 2000ms (initial * multiplier^1)
-      const start = Date.now();
-      await callHandleBatchError(service, error, 1);
-      const elapsed = Date.now() - start;
+      // retryCount=1 should backoff 2000ms (initial * multiplier^1).
+      // Assert the SCHEDULED delay under fake timers instead of measuring
+      // wall-clock (flaky under load). Hardcoded 2000 keeps the multiplier
+      // mutation-killable: a mutant that drops/changes multiplier^retryCount
+      // would schedule a different delay.
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+      const backoffPromise = callHandleBatchError(service, error, 1);
+      await vi.runAllTimersAsync();
+      await backoffPromise;
 
-      expect(elapsed).toBeGreaterThanOrEqual(1800);
-      expect(elapsed).toBeLessThan(3500);
+      const backoffDelays = setTimeoutSpy.mock.calls
+        .map((call) => call[1])
+        .filter(
+          (delay): delay is number => typeof delay === 'number' && delay > 0
+        );
+      expect(backoffDelays).toContain(2000);
     });
 
     it('throws after max_retries exceeded', async () => {
@@ -1155,6 +1195,18 @@ describe('GmailScanService - Rate limit handling', () => {
   });
 
   describe('rate limit integration (full scan)', () => {
+    // Fake timers so the in-scan rate-limit backoff sleep does not elapse in
+    // wall-clock time. The background executeScan is driven to completion via
+    // vi.runAllTimersAsync(), which flushes the mocked-IPC microtasks and
+    // fires the single backoff timer.
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     it('detects 429 errors during scan and retries successfully', async () => {
       const progressCallback = vi.fn();
       service.onProgress(progressCallback);
@@ -1194,7 +1246,10 @@ describe('GmailScanService - Rate limit handling', () => {
       ]);
 
       await service.startScan();
-      const status = await waitForTerminalStatus(service, 10000);
+      // Drive the background executeScan (mocked IPC microtasks + the single
+      // rate-limit backoff timer) to a terminal state under fake timers.
+      await vi.runAllTimersAsync();
+      const status = service.getProgress().data!.status;
       expect(status).toBe('completed');
 
       // Verify rate_limited was set in one of the progress updates
@@ -1405,12 +1460,17 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // The fetchMessageList calls should include afterTimestamp
+      // The incremental cutoff must NOT reach the API: `gmail.metadata`
+      // rejects `q` outright, so it is applied client-side on `internalDate`
+      // instead (see selectMessagesAfter). Guarding the wire shape here is
+      // what stops the 400 from being reintroduced.
       const fetchCalls = mockFetchMessageList.mock.calls;
-      const callWithTimestamp = fetchCalls.find(
-        (call) => call[1]?.afterTimestamp === lastScanAt
-      );
-      expect(callWithTimestamp).toBeDefined();
+      expect(fetchCalls.length).toBeGreaterThan(0);
+      for (const call of fetchCalls) {
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
+        expect(call[1] ?? {}).not.toHaveProperty('q');
+      }
+      expect(JSON.stringify(fetchCalls)).not.toContain(lastScanAt);
     });
 
     it('does NOT pass afterTimestamp when incremental=false', async () => {
@@ -1425,10 +1485,11 @@ describe('GmailScanService - Incremental scanning', () => {
       const status = await waitForTerminalStatus(service);
       expect(status).toBe('completed');
 
-      // No call should have afterTimestamp set
+      // No call may carry a cutoff — full scans have none, and the option no
+      // longer exists on the request at all.
       const fetchCalls = mockFetchMessageList.mock.calls;
       for (const call of fetchCalls) {
-        expect(call[1]?.afterTimestamp).toBeFalsy();
+        expect(call[1] ?? {}).not.toHaveProperty('afterTimestamp');
       }
     });
   });

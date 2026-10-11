@@ -19,30 +19,21 @@ import { BaseRepository } from './BaseRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import type { Entity } from '../services/kg/EntityService.types';
 import { RowTransformers } from '../services/kg/search/helpers/RowTransformers';
+import type {
+  ConnectionDegreeStats,
+  DegreeConnection,
+  DegreeConnectionResult,
+  DegreeConnectionOptions,
+} from '../services/kg/SearchService.types';
 
-export interface ConnectionDegreeStats {
-  degree1: number;
-  degree2: number;
-  degree3: number;
-}
-
-export interface DegreeConnection {
-  entity: Entity;
-  degree: 1 | 2 | 3;
-  viaEntities: Entity[];
-  viaRelations: string[];
-}
-
-export interface DegreeConnectionResult {
-  connections: DegreeConnection[];
-  total: number;
-  hasMore: boolean;
-}
-
-export interface DegreeConnectionOptions {
-  limit: number;
-  offset: number;
-}
+// These degree/connection result types are defined in SearchService.types
+// (canonical leaf home) and re-exported here for backward compatibility.
+export type {
+  ConnectionDegreeStats,
+  DegreeConnection,
+  DegreeConnectionResult,
+  DegreeConnectionOptions,
+};
 
 interface SecondDegreeRow {
   target_id: string;

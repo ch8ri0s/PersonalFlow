@@ -24,8 +24,7 @@ const DeduplicationStatsPanel: FC<DeduplicationStatsPanelProps> = ({
   const { t } = useTranslation();
 
   const config = DEFAULT_DEDUP_CONFIG;
-  const { thresholds, contactWeights, companyWeights, similarity, embedding } =
-    config;
+  const { thresholds, contactWeights, companyWeights, similarity } = config;
 
   return (
     <Card
@@ -159,22 +158,6 @@ const DeduplicationStatsPanel: FC<DeduplicationStatsPanelProps> = ({
                 {similarity.usePhoneticMatching
                   ? t('aiSettings.enabled')
                   : t('aiSettings.disabled')}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
-              <span className="text-xs text-muted-foreground">
-                {t('aiSettings.embeddingModel')}
-              </span>
-              <Badge variant="secondary" className="text-xs">
-                {embedding.model}
-              </Badge>
-            </div>
-            <div className="flex items-center justify-between p-2 rounded-md bg-muted/50">
-              <span className="text-xs text-muted-foreground">
-                {t('aiSettings.embeddingSimilarity')}
-              </span>
-              <Badge variant="outline" className="text-xs">
-                {embedding.similarityThreshold}
               </Badge>
             </div>
           </div>

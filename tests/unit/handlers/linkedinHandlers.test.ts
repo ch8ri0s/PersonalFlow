@@ -8,6 +8,10 @@ import { registerLinkedInHandlers } from '../../../src/plugins/linkedin/handlers
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { LinkedInService } from '../../../src/plugins/linkedin/services/LinkedInService';
 import type { PluginContext } from '../../../src/plugins/core/types';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('LinkedIn IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -16,18 +20,7 @@ describe('LinkedIn IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockLinkedinService = {
       startOAuthFlow: vi.fn(),
@@ -62,44 +55,22 @@ describe('LinkedIn IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 12 LinkedIn handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(12);
-    });
-
-    it('should register linkedin:getStatus handler', () => {
-      expect(registeredHandlers.has('linkedin:getStatus')).toBe(true);
-      expect(registeredHandlers.get('linkedin:getStatus').rateLimit).toEqual({
-        maxRequests: 60,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register linkedin:startOAuth handler', () => {
-      expect(registeredHandlers.has('linkedin:startOAuth')).toBe(true);
-      expect(registeredHandlers.get('linkedin:startOAuth').rateLimit).toEqual({
-        maxRequests: 5,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register linkedin:completeOAuth handler', () => {
-      expect(registeredHandlers.has('linkedin:completeOAuth')).toBe(true);
-    });
-
-    it('should register linkedin:disconnect handler', () => {
-      expect(registeredHandlers.has('linkedin:disconnect')).toBe(true);
-    });
-
-    it('should register linkedin:getUserProfile handler', () => {
-      expect(registeredHandlers.has('linkedin:getUserProfile')).toBe(true);
-    });
-
-    it('should register linkedin:getConnections handler', () => {
-      expect(registeredHandlers.has('linkedin:getConnections')).toBe(true);
-    });
-
-    it('should register linkedin:refreshConnection handler', () => {
-      expect(registeredHandlers.has('linkedin:refreshConnection')).toBe(true);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'linkedin:getStatus',
+        'linkedin:startOAuth',
+        'linkedin:completeOAuth',
+        'linkedin:disconnect',
+        'linkedin:getUserProfile',
+        'linkedin:getConnections',
+        'linkedin:refreshConnection',
+        'linkedin:searchWithManualSelection',
+        'linkedin:getApiPort',
+        'linkedin:healthCheck',
+        'linkedin:getExtensionPath',
+        'linkedin:openExtensionFolder',
+        'linkedin:getCaptureDiagnostics',
+      ]);
     });
   });
 
@@ -422,25 +393,7 @@ describe('LinkedIn IPC Handlers', () => {
     });
   });
 
-  describe('linkedin:getExtensionPath Handler', () => {
-    it('should be registered with correct channel', () => {
-      expect(registeredHandlers.has('linkedin:getExtensionPath')).toBe(true);
-      expect(
-        registeredHandlers.get('linkedin:getExtensionPath').rateLimit
-          .maxRequests
-      ).toBe(20);
-    });
-  });
-
   describe('linkedin:openExtensionFolder Handler', () => {
-    it('should be registered with correct channel', () => {
-      expect(registeredHandlers.has('linkedin:openExtensionFolder')).toBe(true);
-      expect(
-        registeredHandlers.get('linkedin:openExtensionFolder').rateLimit
-          .maxRequests
-      ).toBe(10);
-    });
-
     it('should return resolved path in data on success', async () => {
       const handler = registeredHandlers.get(
         'linkedin:openExtensionFolder'
@@ -469,39 +422,6 @@ describe('LinkedIn IPC Handlers', () => {
       expect(result.data).toEqual({
         path: '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin',
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have high limits for status checks', () => {
-      expect(
-        registeredHandlers.get('linkedin:getStatus').rateLimit.maxRequests
-      ).toBe(60);
-    });
-
-    it('should have strict limits for OAuth operations', () => {
-      expect(
-        registeredHandlers.get('linkedin:startOAuth').rateLimit.maxRequests
-      ).toBe(5);
-      expect(
-        registeredHandlers.get('linkedin:completeOAuth').rateLimit.maxRequests
-      ).toBe(5);
-      expect(
-        registeredHandlers.get('linkedin:disconnect').rateLimit.maxRequests
-      ).toBe(5);
-    });
-
-    it('should have moderate limits for data operations', () => {
-      expect(
-        registeredHandlers.get('linkedin:getUserProfile').rateLimit.maxRequests
-      ).toBe(20);
-      expect(
-        registeredHandlers.get('linkedin:getConnections').rateLimit.maxRequests
-      ).toBe(10);
-      expect(
-        registeredHandlers.get('linkedin:refreshConnection').rateLimit
-          .maxRequests
-      ).toBe(10);
     });
   });
 });

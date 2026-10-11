@@ -66,10 +66,9 @@ export const useCompaniesTableAnalytics = ({
       });
 
       analyticsService.trackEvent('company_viewed', {
-        companyId,
         source: 'companies_table',
         currentPage,
-        searchQuery: searchQuery || undefined,
+        hasSearchQuery: Boolean(searchQuery),
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
     },
@@ -93,11 +92,9 @@ export const useCompaniesTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
 
+      // Field VALUES are company/contact data — only the fact of a change goes out.
       analyticsService.trackEvent('company_field_edited', {
-        companyId,
         fieldName,
-        oldValue,
-        newValue,
         source: 'inline_edit',
         hasChanged: oldValue !== newValue,
       });
@@ -139,8 +136,8 @@ export const useCompaniesTableAnalytics = ({
         isEmpty: query.trim().length === 0,
       });
 
+      // The query text itself is user data — only its shape is reported.
       analyticsService.trackEvent('company_search_performed', {
-        query,
         resultsCount,
         searchLength: query.length,
         isEmpty: query.trim().length === 0,
@@ -165,7 +162,6 @@ export const useCompaniesTableAnalytics = ({
 
       analyticsService.trackEvent('company_filtered', {
         filterType,
-        filterValue,
         resultsCount,
         isMultiValue: Array.isArray(filterValue),
       });

@@ -19,6 +19,7 @@ import type {
   RelationCreateData,
   RelationUpdateData,
   RelationSearchOptions,
+  RelationEdge,
   EntityWithRelations,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -117,6 +118,10 @@ export class RelationRepositoryFacade
     to_entity_id?: string;
     relation_type?: string;
     is_current?: boolean;
+    // Mirror the layer below (RelationQueryRepository): return current AND
+    // lifecycle-ended rows (is_current column 0) so career-history dedup sees a
+    // stint rotated away by endRelation.
+    includeEnded?: boolean;
     limit?: number;
     offset?: number;
   }): Relation[] {
@@ -130,6 +135,12 @@ export class RelationRepositoryFacade
   }
   relationExists(from: string, to: string, type: string): boolean {
     return this.queryRepo.relationExists(from, to, type);
+  }
+  getGraphEdgesForEntities(
+    entityIds: string[],
+    limit?: number
+  ): RelationEdge[] {
+    return this.queryRepo.getGraphEdgesForEntities(entityIds, limit);
   }
 
   // ────── Graph (RelationGraphRepository) ──────

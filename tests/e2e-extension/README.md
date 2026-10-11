@@ -34,8 +34,16 @@ authentication — cover those with targeted unit tests against the extractor.
 
 ## Refreshing fixtures
 
-`voyager-response.json` is a hand-crafted minimal response matching the
-shape that `content/voyager-interceptor.js` parses. If the interceptor's
-parser changes, update the fixture by capturing a real Voyager response
-(DevTools → Network → `identity/dash/profiles`) and trimming to the fields
-the parser reads.
+`voyager-response.json` is **vestigial**. `content/voyager-interceptor.js`
+has been removed: it ran as a MAIN-world content script writing
+`window.__pf_voyager_data`, while the extractor runs in the ISOLATED world
+(separate JS globals), so the overlay was never readable and every capture
+had always used the DOM path. Rather than bridge the two worlds — which
+would have meant genuinely harvesting LinkedIn's private internal API — the
+monkeypatch of `fetch`/`XMLHttpRequest` was deleted.
+
+The fixture HTML still issues the request and the harness still fulfils it,
+purely as a page-settled barrier for the specs. Nothing parses the response
+any more, so there is no parser to keep it in sync with. It can be deleted
+along with the `__pf_fixture_voyager_fired` waits by whoever next touches
+this suite with the ability to run it.

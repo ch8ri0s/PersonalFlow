@@ -9,6 +9,9 @@ import {
   createRelationshipServiceFacade,
   createSearchServiceFacade,
   createDatabaseWrapper,
+  ensureMigratedContactListCacheTable,
+  ensureMigratedContactSourceRecordsTable,
+  ensureMigratedContactFieldPinsTable,
 } from '../../../helpers/facade-factory';
 import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
@@ -25,6 +28,7 @@ import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistor
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
 import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
+import type { DatabaseService } from '../../../../src/types/services';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -136,6 +140,34 @@ export const KG_SCHEMA = `
   CREATE INDEX IF NOT EXISTS idx_merge_history_target ON merge_history(target_entity_id);
   CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
 
+  -- Blocking keys for the Story 52.3 create-path tap
+  -- (ContactWorkflowFacade.recordBlockingKeys), which runs on every
+  -- createContact. Mirrors
+  -- src/database/migrations/20260709000000-add-contact-blocking-keys.ts.
+  -- Absent here, the tap threw "no such table" and the best-effort try/catch
+  -- swallowed it into a logger.warn, so this harness wrote no blocking keys
+  -- at all and the dedup candidate path went silently unexercised.
+  CREATE TABLE IF NOT EXISTS contact_blocking_keys (
+    entity_id         TEXT PRIMARY KEY,
+    email_norm        TEXT,
+    phone_e164        TEXT,
+    name_dm           TEXT,
+    company_domain    TEXT,
+    linkedin_url_norm TEXT,
+    updated_at        INTEGER NOT NULL,
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_cbk_email_norm
+    ON contact_blocking_keys(email_norm);
+  CREATE INDEX IF NOT EXISTS idx_cbk_phone_e164
+    ON contact_blocking_keys(phone_e164);
+  CREATE INDEX IF NOT EXISTS idx_cbk_name_dm
+    ON contact_blocking_keys(name_dm);
+  CREATE INDEX IF NOT EXISTS idx_cbk_company_domain
+    ON contact_blocking_keys(company_domain);
+  CREATE INDEX IF NOT EXISTS idx_cbk_linkedin_url_norm
+    ON contact_blocking_keys(linkedin_url_norm);
+
   -- Field provenance table for EntityMergeService (Story 39.1).
   -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
   CREATE TABLE IF NOT EXISTS entity_field_provenance (
@@ -180,6 +212,11 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   // Apply full KG schema
   db.exec(KG_SCHEMA);
 
+  // EntityCacheService/ContactListService require the migrated cache table
+  ensureMigratedContactListCacheTable(db);
+  ensureMigratedContactSourceRecordsTable(db);
+  ensureMigratedContactFieldPinsTable(db);
+
   // Create database service wrapper with all required methods
   const dbService = {
     db,
@@ -202,9 +239,33 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
         throw error;
       }
     },
-    run: (sql: string) => db.prepare(sql).run(),
-    get: (sql: string) => db.prepare(sql).get(),
-  };
+    // Faithfully implement the IDatabaseAccess async API: forward bound
+    // params to the prepared statement. The prior signatures dropped the
+    // `params` argument, so any parameterized run/get (e.g. the dismissed
+    // email blocklist writes/reads) threw "expects N bound parameters" and
+    // was silently swallowed by the services' try/catch.
+    run: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).run(...(params as never[])),
+    get: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).get(...(params as never[])),
+    all: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).all(...(params as never[])),
+    // `prepare` is part of IDatabaseAccess (see IDatabaseAccess.ts) and the
+    // repository layer uses it directly — BlockingKeyRepository,
+    // FieldProvenanceRepository and ContactSourceRecordRepository all call
+    // `this.db.prepare(...)`. It was omitted here on the theory that a service
+    // reaching for it "should fail loudly"; it did not fail loudly. The
+    // create-path taps in ContactWorkflowFacade are best-effort and swallow the
+    // throw into a `logger.warn`, so every test on this harness silently wrote
+    // no contact_blocking_keys at all while still passing.
+    prepare: (sql: string) => db.prepare(sql),
+    // Type-only cast: the wrapper implements the subset of
+    // IDatabaseAccess/DatabaseService these integration tests exercise
+    // (commitTransaction/rollbackTransaction remain absent). The cast keeps the
+    // standalone e2e-extension tsc project (which imports this file through the
+    // LinkedIn server harness) compiling without widening the wrapper's runtime
+    // surface.
+  } as unknown as IDatabaseAccess & DatabaseService;
 
   // Initialize core KG services using facade factory pattern
   // This ensures all specialized sub-services are properly initialized

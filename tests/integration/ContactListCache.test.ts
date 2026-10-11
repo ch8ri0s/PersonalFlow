@@ -19,120 +19,12 @@ import {
   ContactListItem,
   ContactListOptions,
 } from '../../src/services/kg/EntityServiceFacade';
-import { DatabaseService } from '../../src/types/services';
+import { createEntityServiceFacade } from '../helpers/facade-factory';
 import { v4 as uuidv4 } from 'uuid';
 
 // Test database setup
 let db: Database;
-let dbService: DatabaseService;
 let entityService: EntityService;
-
-// Mock DatabaseService implementation for testing
-class MockDatabaseService implements DatabaseService {
-  public db: Database;
-
-  constructor(database: Database) {
-    this.db = database;
-  }
-
-  async initialize(): Promise<void> {}
-  async shutdown(): Promise<void> {}
-  isConnected(): boolean {
-    return true;
-  }
-
-  async dbGet(sql: string, params?: any[]): Promise<any> {
-    const stmt = this.db.prepare(sql);
-    return params ? stmt.get(...params) : stmt.get();
-  }
-
-  async dbAll(sql: string, params?: any[]): Promise<any[]> {
-    const stmt = this.db.prepare(sql);
-    return params ? stmt.all(...params) : stmt.all();
-  }
-
-  async dbRun(
-    sql: string,
-    params?: any[]
-  ): Promise<{ changes: number; lastID: number }> {
-    const stmt = this.db.prepare(sql);
-    const result = params ? stmt.run(...params) : stmt.run();
-    return {
-      changes: result.changes,
-      lastID: result.lastInsertRowid as number,
-    };
-  }
-
-  async dbExec(sql: string): Promise<void> {
-    this.db.exec(sql);
-  }
-
-  prepare(sql: string): any {
-    return this.db.prepare(sql);
-  }
-
-  async beginTransaction(): Promise<void> {
-    this.db.exec('BEGIN TRANSACTION');
-  }
-
-  async commitTransaction(): Promise<void> {
-    this.db.exec('COMMIT');
-  }
-
-  async rollbackTransaction(): Promise<void> {
-    this.db.exec('ROLLBACK');
-  }
-
-  async backup(targetPath: string): Promise<void> {}
-  async restore(sourcePath: string): Promise<void> {}
-  async vacuum(): Promise<void> {}
-  async getTableInfo(tableName: string): Promise<any[]> {
-    return [];
-  }
-  async getTableNames(): Promise<string[]> {
-    return [];
-  }
-  async getIndexes(tableName: string): Promise<any[]> {
-    return [];
-  }
-  async createIndex(
-    tableName: string,
-    columnName: string,
-    unique?: boolean
-  ): Promise<void> {}
-  async dropIndex(indexName: string): Promise<void> {}
-  async getVersion(): Promise<string> {
-    return '1.0.0';
-  }
-  async migrate(targetVersion?: string): Promise<void> {}
-  async runMigrations(): Promise<void> {}
-  async revertLastMigration(): Promise<void> {}
-  createMigration(name: string): string {
-    return '';
-  }
-  async getPendingMigrations(): Promise<string[]> {
-    return [];
-  }
-  async getExecutedMigrations(): Promise<string[]> {
-    return [];
-  }
-  async getDatabaseStats(): Promise<any> {
-    return {};
-  }
-  getRawDatabase(): any {
-    return this.db;
-  }
-  async getEncryptionKeyStatus(): Promise<any> {
-    return {};
-  }
-  async migrateLegacyEncryptionKey(): Promise<boolean> {
-    return true;
-  }
-  async regenerateEncryptionKey(): Promise<void> {}
-  getCurrentEncryptionKey(): Buffer | null {
-    return null;
-  }
-}
 
 beforeEach(async () => {
   // Create in-memory test database
@@ -145,8 +37,7 @@ beforeEach(async () => {
   await applyContactListCacheMigration(db);
 
   // Initialize services
-  dbService = new MockDatabaseService(db);
-  entityService = new EntityService(dbService);
+  entityService = createEntityServiceFacade(db);
 });
 
 afterEach(() => {
@@ -1429,390 +1320,6 @@ describe('Contact List Cache - Interaction Triggers', () => {
   });
 });
 
-// Skipped: getContactList() returns ContactListResult (with .contacts property), but tests expect direct array
-describe.skip('EntityService.getContactList() Tests', () => {
-  beforeEach(async () => {
-    // Create test data
-    const contact1Id = await createTestContact({
-      first_name: 'John',
-      last_name: 'Doe',
-    });
-    const contact2Id = await createTestContact({
-      first_name: 'Jane',
-      last_name: 'Smith',
-    });
-    const contact3Id = await createTestContact({
-      first_name: 'Bob',
-      last_name: 'Johnson',
-    });
-
-    // Add emails
-    const email1Id = await createTestEmail('john@example.com');
-    const email2Id = await createTestEmail('jane@test.com');
-
-    await createRelation(contact1Id, email1Id, 'has_email', {
-      is_primary: 1,
-    });
-    await createRelation(contact2Id, email2Id, 'has_email', {
-      is_primary: 1,
-    });
-
-    // Add companies
-    const companyId = await createTestCompany('Acme Corp');
-    await createRelation(contact1Id, companyId, 'works_at', {
-      position: 'Developer',
-      is_current: 1,
-    });
-
-    // Add tags
-    const tagId = await createTestTag('VIP');
-    await createRelation(contact1Id, tagId, 'tagged_with');
-  });
-
-  test('55. Basic list retrieval (no filters)', async () => {
-    const result = await entityService.getContactList();
-
-    expect(result.success).toBe(true);
-    expect(result.data).toBeTruthy();
-    expect(result.data!.length).toBeGreaterThanOrEqual(3);
-
-    const contact = result.data!.find((c) => c.first_name === 'John');
-    expect(contact).toBeTruthy();
-    expect(contact!.last_name).toBe('Doe');
-  });
-
-  test('56. Search by name (partial match)', async () => {
-    const result = await entityService.getContactList({ search: 'John' });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-    expect(result.data!.every((c) => c.name.includes('John'))).toBe(true);
-  });
-
-  test('57. Search by email (partial match)', async () => {
-    const result = await entityService.getContactList({
-      search: 'john@example',
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-    expect(
-      result.data!.some((c) => c.primary_email?.includes('john@example'))
-    ).toBe(true);
-  });
-
-  test('58. Filter by company', async () => {
-    const companyResult = db
-      .prepare(
-        "SELECT id FROM entities WHERE type = 'Company' AND name = 'Acme Corp'"
-      )
-      .get() as any;
-    const companyId = companyResult.id;
-
-    const result = await entityService.getContactList({ companyId });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-    expect(result.data!.every((c) => c.current_company_id === companyId)).toBe(
-      true
-    );
-  });
-
-  test('59. Filter by tags (single tag)', async () => {
-    const result = await entityService.getContactList({ tags: ['VIP'] });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-    expect(result.data!.every((c) => c.tags && c.tags.includes('VIP'))).toBe(
-      true
-    );
-  });
-
-  test('60. Filter by multiple tags', async () => {
-    // Add another tag
-    const contact = db
-      .prepare(
-        "SELECT id FROM entities WHERE type = 'Contact' AND name LIKE '%John%'"
-      )
-      .get() as any;
-    const tag2Id = await createTestTag('Important');
-    await createRelation(contact.id, tag2Id, 'tagged_with');
-
-    const result = await entityService.getContactList({
-      tags: ['VIP', 'Important'],
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-  });
-
-  test('61. Filter by hasEmail=true', async () => {
-    const result = await entityService.getContactList({ hasEmail: true });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.every((c) => c.primary_email !== null)).toBe(true);
-  });
-
-  test('62. Filter by hasPhone=true', async () => {
-    // Add phone to a contact
-    const contact = db
-      .prepare("SELECT id FROM entities WHERE type = 'Contact' LIMIT 1")
-      .get() as any;
-    const phoneId = await createTestPhone('+1-555-123-4567');
-    await createRelation(contact.id, phoneId, 'has_phone', {
-      is_primary: 1,
-    });
-
-    const result = await entityService.getContactList({ hasPhone: true });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.every((c) => c.primary_phone !== null)).toBe(true);
-  });
-
-  test('63. Combined filters (search + company + tags)', async () => {
-    const companyResult = db
-      .prepare(
-        "SELECT id FROM entities WHERE type = 'Company' AND name = 'Acme Corp'"
-      )
-      .get() as any;
-
-    const result = await entityService.getContactList({
-      search: 'John',
-      companyId: companyResult.id,
-      tags: ['VIP'],
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeGreaterThanOrEqual(1);
-  });
-
-  test('64. Pagination (limit and offset)', async () => {
-    const result1 = await entityService.getContactList({ limit: 2, offset: 0 });
-    const result2 = await entityService.getContactList({ limit: 2, offset: 2 });
-
-    expect(result1.success).toBe(true);
-    expect(result2.success).toBe(true);
-    expect(result1.data!.length).toBeLessThanOrEqual(2);
-    expect(result2.data!.length).toBeLessThanOrEqual(2);
-
-    // Ensure different results
-    if (result1.data!.length > 0 && result2.data!.length > 0) {
-      expect(result1.data![0].id).not.toBe(result2.data![0].id);
-    }
-  });
-
-  test('65. Ordering by name ASC/DESC', async () => {
-    const resultAsc = await entityService.getContactList({
-      orderBy: 'name',
-      orderDirection: 'ASC',
-    });
-    const resultDesc = await entityService.getContactList({
-      orderBy: 'name',
-      orderDirection: 'DESC',
-    });
-
-    expect(resultAsc.success).toBe(true);
-    expect(resultDesc.success).toBe(true);
-
-    if (resultAsc.data!.length > 1) {
-      expect(
-        resultAsc.data![0].name.localeCompare(resultAsc.data![1].name)
-      ).toBeLessThanOrEqual(0);
-    }
-
-    if (resultDesc.data!.length > 1) {
-      expect(
-        resultDesc.data![0].name.localeCompare(resultDesc.data![1].name)
-      ).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  test('66. Ordering by created_at ASC/DESC', async () => {
-    const result = await entityService.getContactList({
-      orderBy: 'created_at',
-      orderDirection: 'DESC',
-    });
-
-    expect(result.success).toBe(true);
-    if (result.data!.length > 1) {
-      expect(result.data![0].created_at.getTime()).toBeGreaterThanOrEqual(
-        result.data![1].created_at.getTime()
-      );
-    }
-  });
-
-  test('67. Ordering by last_interaction_date', async () => {
-    // Add interactions to contacts
-    const contacts = db
-      .prepare("SELECT id FROM entities WHERE type = 'Contact' LIMIT 2")
-      .all() as any[];
-
-    if (contacts.length >= 2) {
-      const meetingId = await createTestMeeting('Test Meeting');
-      await createRelation(contacts[0].id, meetingId, 'participated_in');
-
-      const result = await entityService.getContactList({
-        orderBy: 'last_interaction_date',
-        orderDirection: 'DESC',
-      });
-
-      expect(result.success).toBe(true);
-      // Contact with interaction should come first when ordering by interaction date DESC
-      const contactWithInteraction = result.data!.find(
-        (c) => c.last_interaction_date !== undefined
-      );
-      expect(contactWithInteraction).toBeTruthy();
-    }
-  });
-
-  test('68. Empty result set handling', async () => {
-    const result = await entityService.getContactList({
-      search: 'NonexistentName12345',
-    });
-
-    expect(result.success).toBe(true);
-    expect(result.data!).toEqual([]);
-  });
-
-  test('69. Invalid orderBy column rejected (security)', async () => {
-    const result = await entityService.getContactList({
-      orderBy: 'malicious_column' as any,
-      orderDirection: 'ASC',
-    });
-
-    expect(result.success).toBe(true);
-    // Should fall back to default 'name' ordering
-  });
-});
-
-// Skipped: depends on getContactList() API mismatch (returns ContactListResult, tests expect array)
-describe.skip('Performance Benchmarks', () => {
-  beforeEach(async () => {
-    // Create test dataset of varying sizes
-    const startTime = Date.now();
-
-    for (let i = 0; i < 100; i++) {
-      const contactId = await createTestContact({
-        first_name: `Contact${i}`,
-        last_name: `User${i}`,
-        linkedin_url: `https://linkedin.com/in/contact${i}`,
-      });
-
-      if (i % 10 === 0) {
-        // Add email to every 10th contact
-        const emailId = await createTestEmail(`contact${i}@example.com`);
-        await createRelation(contactId, emailId, 'has_email', {
-          is_primary: 1,
-        });
-      }
-
-      if (i % 20 === 0) {
-        // Add company to every 20th contact
-        const companyId = await createTestCompany(`Company${i}`);
-        await createRelation(contactId, companyId, 'works_at', {
-          position: 'Employee',
-          is_current: 1,
-        });
-      }
-    }
-
-    console.log(`Created 100 test contacts in ${Date.now() - startTime}ms`);
-  });
-
-  test('70. Small dataset (10 contacts) - target <5ms', async () => {
-    const startTime = performance.now();
-    const result = await entityService.getContactList({ limit: 10 });
-    const endTime = performance.now();
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeLessThanOrEqual(10);
-
-    const duration = endTime - startTime;
-    console.log(`Small dataset query: ${duration.toFixed(2)}ms`);
-    expect(duration).toBeLessThan(50); // Generous for test environment
-  });
-
-  test('71. Medium dataset (100 contacts) - target <10ms', async () => {
-    const startTime = performance.now();
-    const result = await entityService.getContactList({ limit: 100 });
-    const endTime = performance.now();
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeLessThanOrEqual(100);
-
-    const duration = endTime - startTime;
-    console.log(`Medium dataset query: ${duration.toFixed(2)}ms`);
-    expect(duration).toBeLessThan(100); // Generous for test environment
-  });
-
-  test('72. Large dataset (1000 contacts) - target <20ms', async () => {
-    // Create additional contacts to reach 1000
-    for (let i = 100; i < 1000; i += 100) {
-      const batch = [];
-      for (let j = 0; j < 100; j++) {
-        batch.push(
-          createTestContact({
-            first_name: `Contact${i + j}`,
-            last_name: `User${i + j}`,
-          })
-        );
-      }
-      await Promise.all(batch);
-    }
-
-    const startTime = performance.now();
-    const result = await entityService.getContactList({ limit: 1000 });
-    const endTime = performance.now();
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBeLessThanOrEqual(1000);
-
-    const duration = endTime - startTime;
-    console.log(`Large dataset query: ${duration.toFixed(2)}ms`);
-    expect(duration).toBeLessThan(200); // Generous for test environment
-  });
-
-  test.skip('73. Very large dataset (10,000 contacts) - target <100ms', async () => {
-    // Too slow for regular execution. Unskip to benchmark locally:
-    // creates 10k contacts and asserts list query stays under 100ms.
-  }, 30000);
-
-  test('74. Compare cached table vs virtual view (expect 100x speedup)', () => {
-    // This would require implementing both versions and comparing
-    // For now, we verify the cache table query is fast
-    const startTime = performance.now();
-    const result = db.prepare('SELECT COUNT(*) FROM contact_list_cache').get();
-    const endTime = performance.now();
-
-    expect(result).toBeTruthy();
-    const duration = endTime - startTime;
-    console.log(`Cache table count query: ${duration.toFixed(2)}ms`);
-    expect(duration).toBeLessThan(10);
-  });
-
-  test('75. Measure trigger overhead on writes (<5ms per trigger)', async () => {
-    const contactId = await createTestContact({
-      first_name: 'Trigger',
-      last_name: 'Test',
-    });
-
-    const startTime = performance.now();
-    const emailId = await createTestEmail('trigger@test.com');
-    await createRelation(contactId, emailId, 'has_email', {
-      is_primary: 1,
-    });
-    const endTime = performance.now();
-
-    const duration = endTime - startTime;
-    console.log(`Trigger execution time: ${duration.toFixed(2)}ms`);
-    expect(duration).toBeLessThan(50); // Generous for test environment
-
-    // Verify trigger worked
-    const cacheEntry = getCacheEntry(contactId);
-    expect(cacheEntry.primary_email).toBe('trigger@test.com');
-  });
-});
-
 describe('Cache Consistency Tests', () => {
   test('76. Cache matches source of truth after operations', async () => {
     const contactId = await createTestContact({
@@ -1939,28 +1446,6 @@ describe('Cache Consistency Tests', () => {
     const cacheEntry = getCacheEntry(contactId);
     expect(cacheEntry.email_count).toBe(0);
     expect(cacheEntry.primary_email).toBeFalsy();
-  });
-
-  test.skip('81. Cache refresh on demand works (TODO: refreshContactCache(contactId) signature mismatch)', async () => {
-    const contactId = await createTestContact({
-      first_name: 'John',
-      last_name: 'Doe',
-    });
-
-    // Manually corrupt cache
-    db.prepare(
-      'UPDATE contact_list_cache SET primary_email = ? WHERE id = ?'
-    ).run('corrupted@test.com', contactId);
-
-    let cacheEntry = getCacheEntry(contactId);
-    expect(cacheEntry.primary_email).toBe('corrupted@test.com');
-
-    // Refresh cache
-    const result = await entityService.refreshContactCache(contactId);
-    expect(result.success).toBe(true);
-
-    cacheEntry = getCacheEntry(contactId);
-    expect(cacheEntry.primary_email).toBeFalsy(); // Should be null since no real email
   });
 
   test('82. Orphaned cache entries cleaned up', async () => {
@@ -2258,154 +1743,102 @@ describe('Edge Cases', () => {
   });
 });
 
-// Skipped: depends on getContactList() API mismatch (returns ContactListResult, tests expect array)
-describe.skip('Final Integration Tests', () => {
-  test('98. End-to-end contact creation with all relations', async () => {
-    // Create a complete contact with all possible relations
+// ==================================================================================
+// SERVICE <-> MIGRATION SCHEMA ALIGNMENT (regression for the three-DDL drift)
+// ==================================================================================
+// The cache table used to have three owners: the migration (production schema,
+// no updated_at) plus divergent CREATE TABLE copies in ContactListService and
+// EntityCacheService whose INSERTs named an updated_at column that does not
+// exist in the migrated schema — so both services threw at runtime in
+// production, and the "simplified" rebuild wiped emails/phones/companies.
+// These tests run both services against the REAL migrated schema.
+
+describe('Service alignment with migrated schema', () => {
+  test('ContactListService.refreshContactCache rebuilds real values against the migration schema', async () => {
+    const { ContactListService } =
+      await import('../../src/services/kg/contacts/ContactListService');
+    const { createTransactionEnabledDatabaseWrapper } =
+      await import('../helpers/facade-factory');
+
     const contactId = await createTestContact({
-      first_name: 'Complete',
-      last_name: 'Contact',
-      linkedin_url: 'https://linkedin.com/in/complete',
+      first_name: 'Jane',
+      last_name: 'Roe',
     });
+    const emailId = await createTestEmail('jane@example.com');
+    await createRelation(contactId, emailId, 'has_email', { is_primary: 1 });
+    const companyId = await createTestCompany('Acme');
+    await createRelation(contactId, companyId, 'works_at', { is_current: 1 });
 
-    // Add multiple emails
-    const email1Id = await createTestEmail('primary@complete.com');
-    const email2Id = await createTestEmail('secondary@complete.com');
-    await createRelation(contactId, email1Id, 'has_email', {
-      is_primary: 1,
-    });
-    await createRelation(contactId, email2Id, 'has_email');
-
-    // Add multiple phones
-    const phone1Id = await createTestPhone('+1-555-111-1111');
-    const phone2Id = await createTestPhone('+1-555-222-2222');
-    await createRelation(contactId, phone1Id, 'has_phone', {
-      is_primary: 1,
-    });
-    await createRelation(contactId, phone2Id, 'has_phone');
-
-    // Add company
-    const companyId = await createTestCompany('Complete Corp');
-    await createRelation(contactId, companyId, 'works_at', {
-      position: 'CEO',
-      is_current: 1,
-    });
-
-    // Add tags
-    const tag1Id = await createTestTag('VIP');
-    const tag2Id = await createTestTag('Executive');
-    await createRelation(contactId, tag1Id, 'tagged_with');
-    await createRelation(contactId, tag2Id, 'tagged_with');
-
-    // Add interactions
-    const meetingId = await createTestMeeting('Board Meeting');
-    const noteId = await createTestNote('Important discussion');
-    await createRelation(contactId, meetingId, 'participated_in');
-    await createRelation(contactId, noteId, 'has_note');
-
-    // Verify complete cache entry
-    const cacheEntry = getCacheEntry(contactId);
-    expect(cacheEntry.name).toBe('Complete Contact');
-    expect(cacheEntry.first_name).toBe('Complete');
-    expect(cacheEntry.last_name).toBe('Contact');
-    expect(cacheEntry.linkedin_url).toBe('https://linkedin.com/in/complete');
-    expect(cacheEntry.primary_email).toBe('primary@complete.com');
-    expect(cacheEntry.primary_phone).toBe('+1-555-111-1111');
-    expect(cacheEntry.email_count).toBe(2);
-    expect(cacheEntry.phone_count).toBe(2);
-    expect(cacheEntry.current_company).toBe('Complete Corp');
-    expect(cacheEntry.current_position).toBe('CEO');
-    expect(cacheEntry.tag_count).toBe(2);
-    expect(cacheEntry.meeting_count).toBe(1);
-    expect(cacheEntry.note_count).toBe(1);
-    expect(cacheEntry.last_interaction_date).toBeTruthy();
-
-    const tags = JSON.parse(cacheEntry.tags);
-    expect(tags).toContain('VIP');
-    expect(tags).toContain('Executive');
-  });
-
-  test('99. Performance validation: 100x improvement target met', async () => {
-    // Create substantial test data
-    const contacts = [];
-    for (let i = 0; i < 50; i++) {
-      contacts.push(
-        await createTestContact({ first_name: `Perf${i}`, last_name: 'Test' })
-      );
-    }
-
-    // Test cache performance
-    const startTime = performance.now();
-    const result = await entityService.getContactList({ limit: 50 });
-    const endTime = performance.now();
-
-    expect(result.success).toBe(true);
-    expect(result.data!.length).toBe(50);
-
-    const duration = endTime - startTime;
-    console.log(
-      `\n🎯 PERFORMANCE RESULT: Contact list query took ${duration.toFixed(2)}ms for 50 contacts`
+    const service = new ContactListService(
+      createTransactionEnabledDatabaseWrapper(db)
     );
-    console.log(
-      `💫 Estimated 1000 contacts would take ~${(duration * 20).toFixed(2)}ms`
-    );
-    console.log(`🚀 Target was <20ms for 1000 contacts`);
+    (service as any).initialized = true;
 
-    // Verify reasonable performance (generous for test environment)
-    expect(duration).toBeLessThan(100);
-  });
+    const refresh = await service.refreshContactCache();
+    expect(refresh.success).toBe(true);
 
-  test('100. Cache statistics and monitoring', async () => {
-    const stats = await entityService.getContactListStats();
+    const entry = getCacheEntry(contactId);
+    expect(entry).toBeDefined();
+    // The old "simplified" rebuild wiped these to NULL
+    expect(entry.primary_email).toBe('jane@example.com');
+    expect(entry.email_count).toBe(1);
+    expect(entry.current_company).toBe('Acme');
+    expect(entry.current_company_id).toBe(companyId);
 
+    const stats = await service.getContactListStats();
     expect(stats.success).toBe(true);
-    expect(stats.data).toBeTruthy();
-    expect(stats.data!.cached_contacts).toBeGreaterThan(0);
-    expect(stats.data!.newest_cache_entry).toBeTruthy();
-    expect(stats.data!.avg_email_count).toBeGreaterThanOrEqual(0);
-    expect(stats.data!.avg_phone_count).toBeGreaterThanOrEqual(0);
-
-    console.log('\n📊 CACHE STATISTICS:');
-    console.log(`   Cached contacts: ${stats.data!.cached_contacts}`);
-    console.log(
-      `   Contacts with company: ${stats.data!.contacts_with_company}`
-    );
-    console.log(
-      `   Contacts with interactions: ${stats.data!.contacts_with_interactions}`
-    );
-    console.log(
-      `   Average email count: ${stats.data!.avg_email_count.toFixed(2)}`
-    );
-    console.log(
-      `   Average phone count: ${stats.data!.avg_phone_count.toFixed(2)}`
-    );
+    expect(stats.data!.with_email).toBe(1);
+    expect(stats.data!.with_company).toBe(1);
   });
 
-  test('101. Migration rollback works correctly', async () => {
-    // Test that the down migration works
-    const { down } =
-      await import('../../src/database/migrations/20251008000000-add-contact-list-cache');
+  test('EntityCacheService.refreshContactCache(contactId) works against the migration schema', async () => {
+    const { EntityCacheService } =
+      await import('../../src/services/kg/cache/EntityCacheService');
+    const { createTransactionEnabledDatabaseWrapper } =
+      await import('../helpers/facade-factory');
 
-    // Store current cache count
-    const initialCount = getCacheCount();
-    expect(initialCount).toBeGreaterThan(0);
+    const contactId = await createTestContact({
+      first_name: 'John',
+      last_name: 'Smith',
+    });
+    const emailId = await createTestEmail('john.smith@example.com');
+    await createRelation(contactId, emailId, 'has_email', { is_primary: 1 });
 
-    // Run down migration
-    await down(db);
+    const service = new EntityCacheService(
+      createTransactionEnabledDatabaseWrapper(db)
+    );
+    (service as any).initialized = true;
 
-    // Verify table is gone
-    const tableExists = db
-      .prepare(
-        `
-      SELECT name FROM sqlite_master
-      WHERE type='table' AND name='contact_list_cache'
-    `
-      )
-      .get();
+    // Used to throw "table contact_list_cache has no column named updated_at"
+    const result = await service.refreshContactCache(contactId);
+    expect(result.success).toBe(true);
 
-    expect(tableExists).toBeFalsy();
+    const entry = getCacheEntry(contactId);
+    expect(entry.primary_email).toBe('john.smith@example.com');
+    expect(entry.email_count).toBe(1);
+  });
 
-    // Re-apply migration for other tests
-    await applyContactListCacheMigration(db);
+  test('service initialization fails loudly when the migration has not run', async () => {
+    const { ContactListService } =
+      await import('../../src/services/kg/contacts/ContactListService');
+
+    // Deliberately NOT using the facade-factory wrappers — they provision the
+    // migrated cache table as a test fixture, which is exactly what this test
+    // must simulate being absent.
+    const bareDb = new (require('better-sqlite3'))(':memory:');
+    const bareWrapper = {
+      db: bareDb,
+      prepare: (sql: string) => bareDb.prepare(sql),
+      exec: (sql: string) => bareDb.exec(sql),
+      isConnected: () => true,
+      initialize: async () => {},
+      shutdown: async () => {},
+    };
+    const service = new ContactListService(bareWrapper as any);
+
+    await expect(service.initialize()).rejects.toThrow(
+      /contact_list_cache table is missing/
+    );
+    bareDb.close();
   });
 });

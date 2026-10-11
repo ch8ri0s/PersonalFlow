@@ -173,13 +173,34 @@ export interface DeduplicationStrategy<T> {
    * Calculate similarity between two entities
    *
    * Computes field-level and overall similarity scores
-   * using entity-specific logic
+   * using entity-specific logic. This is a thin wrapper that normalizes
+   * both raw entities and delegates to `calculateSimilarityFromNormalized`.
    *
    * @param entity1 - First entity
    * @param entity2 - Second entity
    * @returns Similarity score breakdown
    */
   calculateSimilarity(entity1: T, entity2: T): SimilarityScore;
+
+  /**
+   * Calculate similarity between two entities that have ALREADY been
+   * normalized (e.g. by the Preprocessing pipeline stage).
+   *
+   * This holds the actual scoring logic, decoupled from normalization.
+   * Comparison-stage callers that already hold normalized entities MUST
+   * call this directly instead of `calculateSimilarity` — re-normalizing
+   * per pair (including regenerating hash-based dedupe keys, which involve
+   * SHA-256 hashing) is redundant work the Preprocessing stage already did
+   * once for every entity in the scan.
+   *
+   * @param normalized1 - First already-normalized entity
+   * @param normalized2 - Second already-normalized entity
+   * @returns Similarity score breakdown
+   */
+  calculateSimilarityFromNormalized(
+    normalized1: NormalizedEntity,
+    normalized2: NormalizedEntity
+  ): SimilarityScore;
 
   /**
    * Get field weights for this entity type
@@ -370,6 +391,14 @@ export interface DedupeKeySet {
   phone_keys: string[];
 
   /**
+   * SHA-256 (16 hex) of the Story 50.1 canonical LinkedIn URL
+   * (`linkedin.com/in/<slug>`). Empty string when the contact has no valid
+   * profile URL. The strongest single identity key — two people almost never
+   * share a LinkedIn profile URL.
+   */
+  linkedin_url_key: string;
+
+  /**
    * Timestamp when keys were last generated
    * Used for cache invalidation and debugging
    */
@@ -403,7 +432,7 @@ export interface DedupeMatchResult {
   /**
    * Which key type matched
    */
-  matchedKeyType: 'primary' | 'email' | 'phone' | null;
+  matchedKeyType: 'linkedin_url' | 'primary' | 'email' | 'phone' | null;
 }
 
 /**
@@ -421,6 +450,9 @@ export interface GenerateKeysInput {
 
   /** All phone numbers (normalized) */
   allPhones?: string[];
+
+  /** Raw LinkedIn URL (canonicalized + hashed into linkedin_url_key) */
+  linkedinUrl?: string;
 }
 
 /**

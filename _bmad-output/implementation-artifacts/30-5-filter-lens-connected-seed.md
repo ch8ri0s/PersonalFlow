@@ -3,7 +3,7 @@
 **Epic:** 30 — Interactive Knowledge Graph (Sigma.js Migration)
 **Story ID:** 30-5
 **Story Key:** 30-5-filter-lens-connected-seed
-**Status:** ready-for-dev
+**Status:** done
 **Created:** 2026-03-21
 **Author:** BMad Story Context Engine
 
@@ -195,3 +195,26 @@ function applyIsolationHiding(
 - [ ] `npm run lint` 0 warnings
 - [ ] New tests in `useExpandCollapseGraph.test.ts` cover seed edge population + isolation
 - [ ] Manual verification: enter graph mode → see connected seed view → switch filters → no reload → expand node → switch filter → expansion preserved
+
+## Completion Audit (2026-07-06, Epic 30 completion pass)
+
+All 9 ACs verified DONE in code (filter-as-lens via filterOptionsRef +
+edgeReducer/nodeReducer with sigma.refresh() only — no refetch; seeds never
+hidden by filters; inter-seed edge population via populateSeedEdges; >=15-seed
+isolation hiding; reset re-applies isolation; filters apply to seed and
+expansion edges; unit + sigma integration tests green).
+
+Additional scope shipped on the branch beyond this story's ACs (documented in
+the Epic 31 design spec `docs/superpowers/specs` graph-intelligence work):
+inferred co-attendance edges (inferredSigmaEdges.ts, useSigmaInferredEdges),
+community halos (drawCommunityHalos.ts), dashed former-employment edges
+(drawDashedEdges.ts), bridge detection (markBridges).
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `d53f2b813` + `30afdd27c` (#162/#167) via PR #78
+(`ae964f140`). `filterOptionsRef` and `populateSeedEdges` present. The ≥15-seed
+`applyIsolationHiding` helper (`e55d44092`) was replaced the same day by the
+min-connections seed filter (`94116dd65`).

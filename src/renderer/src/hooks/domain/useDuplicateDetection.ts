@@ -2,103 +2,50 @@
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import { duplicateDirectClient } from '../../ipc/clients';
+import type { DuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 import type {
-  DuplicateGroup,
-  DuplicateStatus,
-  DetectionMethod,
-} from '../../../../contracts/dedup/duplicate-detection.contract';
+  BatchSession,
+  UseDuplicateDetectionReturn,
+  FindAllParams,
+  FindForEntityParams,
+  FindForEntityResult,
+  GetGroupsParams,
+} from './useDuplicateDetection.types';
+
+export type { BatchSession } from './useDuplicateDetection.types';
 
 // ============================================================================
-// Types
+// Helpers (module-level so the hook body stays under the size ratchet)
 // ============================================================================
 
-/** Batch review session state */
-export interface BatchSession {
-  batchId: string;
-  groups: DuplicateGroup[];
-  currentIndex: number;
-  totalCount: number;
-  reviewedCount: number;
-  mergedCount: number;
-  skippedCount: number;
-  dismissedCount: number;
+/**
+ * PERF-02 — abort the in-flight find-all scan.
+ *
+ * The main process holds a single AbortController for find-all, so this
+ * cancels whichever surface started the scan. Transport failures are logged
+ * rather than surfaced: a failed cancel leaves the scan running, which the
+ * progress indicator already communicates.
+ */
+async function requestScanCancel(): Promise<void> {
+  try {
+    await duplicateDirectClient.cancelScan();
+  } catch (err) {
+    logger.warn('Failed to cancel duplicate scan:', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
-interface UseDuplicateDetectionReturn {
-  // State
-  groups: DuplicateGroup[];
-  currentGroup: DuplicateGroup | null;
-  isLoading: boolean;
-  error: string | null;
-  totalCount: number;
-  hasMore: boolean;
-
-  // Batch review state
-  batchSession: BatchSession | null;
-  currentBatchGroup: DuplicateGroup | null;
-
-  // Actions
-  findAllDuplicates: (params?: FindAllParams) => Promise<void>;
-  findForEntity: (
-    entityId: string,
-    params?: FindForEntityParams
-  ) => Promise<FindForEntityResult | null>;
-  getGroups: (params?: GetGroupsParams) => Promise<void>;
-  getGroup: (groupId: string) => Promise<void>;
-  createBatch: (
-    groupIds: string[],
-    batchName?: string
-  ) => Promise<string | null>;
-  getBatchQueue: (batchId: string) => Promise<DuplicateGroup[]>;
-  markReviewed: (
-    groupId: string,
-    decision: 'merge' | 'skip' | 'not_duplicate',
-    notes?: string
-  ) => Promise<void>;
-  dismiss: (groupId: string, reason?: string) => Promise<void>;
-  clearError: () => void;
-
-  // Batch navigation actions
-  navigateToBatchGroup: (index: number) => void;
-  nextBatchGroup: () => void;
-  previousBatchGroup: () => void;
-  recordBatchDecision: (decision: 'merge' | 'skip' | 'dismiss') => void;
-  endBatchSession: () => void;
-}
-
-interface FindAllParams {
-  entityType?: 'Contact' | 'Company';
-  threshold?: number;
-  detectionMethod?: DetectionMethod;
-  useBlocking?: boolean;
-  maxCandidates?: number;
-  createGroups?: boolean;
-}
-
-interface FindForEntityParams {
-  threshold?: number;
-  detectionMethod?: DetectionMethod;
-  maxResults?: number;
-}
-
-interface FindForEntityResult {
-  hasDuplicates: boolean;
-  potentialDuplicates: Array<{
-    entity: any;
-    confidenceScore: number;
-    fieldScores: Record<string, number>;
-  }>;
-}
-
-interface GetGroupsParams {
-  status?: DuplicateStatus;
-  entityType?: 'Contact' | 'Company';
-  confidenceMin?: number;
-  confidenceMax?: number;
-  batchId?: string;
-  limit?: number;
-  offset?: number;
-  includeMembers?: boolean;
+/** snake_case wire payload → camelCase result for `findForEntity`. */
+function toFindForEntityResult(data: any): FindForEntityResult {
+  return {
+    hasDuplicates: data.has_duplicates,
+    potentialDuplicates: data.potential_duplicates.map((item: any) => ({
+      entity: item.entity,
+      confidenceScore: item.confidence_score,
+      fieldScores: item.field_scores,
+    })),
+  };
 }
 
 // ============================================================================
@@ -140,9 +87,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
       if (response.success && response.data) {
         logger.info('Found duplicates:', {
-          totalGroups: response.data.totalGroups,
-          entitiesAffected: response.data.totalEntitiesAffected,
-          detectionTimeMs: response.data.detectionTimeMs,
+          totalGroups: response.data.total_groups,
+          entitiesAffected: response.data.total_entities_affected,
+          detectionTimeMs: response.data.detection_time_ms,
         });
 
         // Refresh groups from DB to show all persisted groups
@@ -158,13 +105,16 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
         if (groupsResponse.success && groupsResponse.data) {
           setGroups(groupsResponse.data.groups || []);
-          setTotalCount(groupsResponse.data.totalCount || 0);
-          setHasMore(groupsResponse.data.hasMore || false);
+          setTotalCount(groupsResponse.data.total_count || 0);
+          setHasMore(groupsResponse.data.has_more || false);
         } else {
           // Fallback to detection response if getGroups fails
-          setGroups(response.data.duplicateGroups || []);
-          setTotalCount(response.data.totalGroups || 0);
+          setGroups(response.data.duplicate_groups || []);
+          setTotalCount(response.data.total_groups || 0);
         }
+      } else if (response.code === 'CANCELLED') {
+        // PERF-02: the user asked for this, so it is an outcome, not a fault.
+        logger.info('Duplicate scan cancelled by user');
       } else {
         const errorMsg = response.error || 'Failed to find duplicates';
         setError(errorMsg);
@@ -179,6 +129,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setIsLoading(false);
     }
   }, []);
+
+  /** PERF-02 — abort the in-flight find-all scan (see `requestScanCancel`). */
+  const cancelScan = useCallback(() => requestScanCancel(), []);
 
   /**
    * Find duplicates for a specific entity (used during contact creation)
@@ -202,20 +155,11 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         if (response.success && response.data) {
           logger.info('Found duplicates for entity:', {
             entityId,
-            hasDuplicates: response.data.hasDuplicates,
-            count: response.data.potentialDuplicates?.length || 0,
+            hasDuplicates: response.data.has_duplicates,
+            count: response.data.potential_duplicates?.length || 0,
           });
 
-          return {
-            hasDuplicates: response.data.hasDuplicates,
-            potentialDuplicates: response.data.potentialDuplicates.map(
-              (item: any) => ({
-                entity: item.entity,
-                confidenceScore: item.confidenceScore,
-                fieldScores: item.fieldScores,
-              })
-            ),
-          };
+          return toFindForEntityResult(response.data);
         } else {
           const errorMsg =
             response.error || 'Failed to find duplicates for entity';
@@ -267,12 +211,12 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
       if (response.success && response.data) {
         setGroups(response.data.groups || []);
-        setTotalCount(response.data.totalCount || 0);
-        setHasMore(response.data.hasMore || false);
+        setTotalCount(response.data.total_count || 0);
+        setHasMore(response.data.has_more || false);
         logger.info('Fetched duplicate groups:', {
           count: response.data.groups?.length || 0,
-          totalCount: response.data.totalCount,
-          hasMore: response.data.hasMore,
+          totalCount: response.data.total_count,
+          hasMore: response.data.has_more,
         });
       } else {
         const errorMsg = response.error || 'Failed to fetch duplicate groups';
@@ -340,10 +284,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         });
 
         if (response.success && response.data) {
-          const batchId = response.data.batchId;
+          const batchId = response.data.batch_id;
           logger.info('Created batch review session:', {
             batchId,
-            groupCount: response.data.groupCount,
+            groupCount: response.data.group_count,
           });
 
           // Initialize batch session state
@@ -401,8 +345,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           logger.info('Fetched batch queue:', {
             batchId,
             count: queueGroups.length,
-            currentIndex: response.data.currentIndex,
-            totalCount: response.data.totalCount,
+            currentIndex: response.data.current_index,
+            totalCount: response.data.total_count,
           });
           return queueGroups;
         } else {
@@ -640,6 +584,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
     // Actions
     findAllDuplicates,
+    cancelScan,
     findForEntity,
     getGroups,
     getGroup,

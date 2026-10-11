@@ -44,14 +44,22 @@ async function buildGmailApiError(response: Response): Promise<Error> {
 }
 
 /**
- * Fetch message list from Gmail API (IDs only)
+ * Fetch message list from Gmail API (IDs only).
+ *
+ * ⚠️ Scope constraint: PersonalFLOW holds `gmail.metadata`, under which Google
+ * rejects the `q` search parameter outright ("Parameter cannot be used when
+ * accessing the api using the gmail.metadata scope"). Do NOT reintroduce `q`
+ * here — for date-bounded (incremental) scans, page newest-first and narrow
+ * client-side with {@link selectMessagesAfter}, which reads `internalDate`
+ * off the metadata this scope *does* permit.
+ *
+ * `labelIds` is a distinct parameter and remains legal under the scope.
  */
 export async function fetchMessageList(
   accessToken: string,
   options?: {
     pageToken?: string;
     maxResults?: number;
-    afterTimestamp?: string | null;
     // Story 5.14: optional Gmail system labels (e.g. ['SENT']) so callers can
     // scope a pass to a specific folder. Allowed under `gmail.metadata` scope.
     labelIds?: string[];
@@ -67,12 +75,6 @@ export async function fetchMessageList(
 
   if (options?.pageToken) {
     params.set('pageToken', options.pageToken);
-  }
-
-  if (options?.afterTimestamp) {
-    const afterDate = new Date(options.afterTimestamp);
-    const afterEpochSec = Math.floor(afterDate.getTime() / 1000);
-    params.set('q', `after:${afterEpochSec}`);
   }
 
   if (options?.labelIds) {
@@ -93,6 +95,63 @@ export async function fetchMessageList(
   }
 
   return response.json() as Promise<MessageListResult>;
+}
+
+/** Outcome of narrowing one page of metadata to an incremental-scan window. */
+export interface MessageWindowSelection {
+  /** Messages strictly newer than the cutoff (all of them when no cutoff). */
+  messages: GmailMessageMetadata[];
+  /**
+   * True when the page held messages but none were in-window — i.e. paging has
+   * run off the end of the window. Since `messages.list` returns newest-first,
+   * every later page is older still, so the caller should stop paginating.
+   */
+  reachedCutoff: boolean;
+}
+
+/**
+ * Client-side replacement for the `q=after:<epoch>` filter that the
+ * `gmail.metadata` scope forbids (see {@link fetchMessageList}).
+ *
+ * Applied to a page of *metadata* rather than to the list request, because
+ * `messages.list` returns bare ids — `internalDate` only arrives with the
+ * metadata fetch the scan already performs, so this costs no extra API calls.
+ *
+ * Deliberately conservative: a message with a missing or unparseable
+ * `internalDate` is treated as in-window and kept. Dropping it would silently
+ * lose a contact, whereas keeping it costs only a redundant upsert — and it
+ * also prevents a page of undated messages from being mistaken for the end of
+ * the window.
+ */
+export function selectMessagesAfter(
+  page: GmailMessageMetadata[],
+  afterTimestamp: string | null
+): MessageWindowSelection {
+  if (!afterTimestamp) {
+    return { messages: page, reachedCutoff: false };
+  }
+
+  const cutoffMs = new Date(afterTimestamp).getTime();
+  if (Number.isNaN(cutoffMs)) {
+    // An unusable cutoff must not silently discard the whole mailbox.
+    logger.warn('selectMessagesAfter: unparseable cutoff, keeping all', {
+      afterTimestamp,
+    });
+    return { messages: page, reachedCutoff: false };
+  }
+
+  const messages = page.filter((message) => {
+    const ms = Number(message.internal_date);
+    if (!message.internal_date || Number.isNaN(ms)) return true;
+    return ms > cutoffMs;
+  });
+
+  return {
+    messages,
+    // An empty page proves nothing — only a non-empty page that is entirely
+    // out of window tells us we have paged past the cutoff.
+    reachedCutoff: page.length > 0 && messages.length === 0,
+  };
 }
 
 /**

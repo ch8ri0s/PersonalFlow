@@ -152,7 +152,7 @@ export interface PrivacyOperations {
   /** Get all current consent records */
   getConsents: () => Promise<ServiceResult<unknown>>;
 
-  /** Grant consent for an integration scope with optional expiry */
+  /** Grant consent for an integration scope. Provenance is derived by main. */
   grantConsent: (params: {
     integrationType: string;
     scopes?: string[];
@@ -162,6 +162,14 @@ export interface PrivacyOperations {
   /** Revoke consent for an integration scope */
   revokeConsent: (params: {
     integrationType: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Record that the user declined a consent disclosure (Story 62.2).
+   * Audit-only: writes a `decline` audit entry and no Consent record, so a
+   * decline never becomes a stored decision the activation gates can read. */
+  declineConsent: (params: {
+    integrationType: string;
+    scopes?: string[];
   }) => Promise<ServiceResult<unknown>>;
 
   /** Get the privacy audit log with optional filters */
@@ -216,9 +224,13 @@ export interface AnalyticsOperations {
     properties?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 
-  /** Track a page view with optional properties */
+  /**
+   * Track a page view with optional properties.
+   * The key MUST be `page` — the main-process schema (`analyticsPageSchema`)
+   * validates on that name and silently rejects anything else.
+   */
   page: (params: {
-    name: string;
+    page: string;
     properties?: Record<string, unknown>;
   }) => Promise<ServiceResult<unknown>>;
 
@@ -337,10 +349,30 @@ export interface ExportOperations {
  * These provide integration connector management and sync status.
  */
 export interface ConnectorOperations {
+  list: () => Promise<ServiceResult<unknown>>;
+  stats: () => Promise<ServiceResult<unknown>>;
+  authenticate: (params: {
+    name: string;
+    credentials: Record<string, string>;
+  }) => Promise<ServiceResult<unknown>>;
+  'is-authenticated': (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  disconnect: (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  'test-connection': (params: {
+    name: string;
+    integrationId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  'get-analytics': (params: {
+    name: string;
+  }) => Promise<ServiceResult<unknown>>;
   /** Get recent sync history for a connector */
   'get-recent-syncs': (params: {
-    connectorId?: string;
-    name?: string;
+    name: string;
     limit?: number;
   }) => Promise<ServiceResult<unknown>>;
 }
@@ -358,4 +390,19 @@ export interface ConnectorOperations {
 export interface AppOperations {
   /** Get current network connectivity status */
   getNetworkStatus: () => Promise<ServiceResult<unknown>>;
+}
+
+/**
+ * Renderer change-feed bookkeeping (kg:subscribe / kg:unsubscribe).
+ * Main process is a no-op acknowledgement; filtering is client-side.
+ */
+export interface KgChangeOperations {
+  subscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
+  unsubscribe: (params: {
+    entityType: string;
+    subscriberId: string;
+  }) => Promise<ServiceResult<unknown>>;
 }

@@ -8,6 +8,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { IntelligenceHandlerServices } from './intelligence-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 export function registerIntelligenceHandlers(
   factory: IPCHandlerFactory,
@@ -455,6 +456,49 @@ export function registerIntelligenceHandlers(
       }
 
       return await nlQueryService!.query({ query: params.query });
+    },
+  });
+
+  // ===== BACKFILL CAREER HISTORY (Story 56.3) =====
+  factory.register({
+    channel: 'kg:intelligence:backfillCareerHistory',
+    schema: schemas.intelligence.backfillCareerHistory,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      const result = await services.kgIntelligenceService.backfillCareerHistory(
+        params.contact_id,
+        { experiences: params.experiences },
+        { source: params.source, confidence: params.confidence }
+      );
+
+      // Broadcast kg:change so open contact/timeline views refresh after the
+      // backfilled works_at relations land (MEMORY: mutations must broadcast).
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.contact_id,
+        });
+        // A backfill can mint new Company entities for previously-unknown
+        // employers — broadcast each so live company-list / graph views refresh
+        // too (a single Contact `updated` event left them stale).
+        for (const companyId of result.data?.createdCompanyIds ?? []) {
+          broadcastKgChange({
+            entityType: 'Company',
+            operation: 'created',
+            entityId: companyId,
+          });
+        }
+      }
+      return result;
     },
   });
 

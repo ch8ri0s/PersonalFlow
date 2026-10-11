@@ -19,7 +19,7 @@ const mockShutdownRegistry = vi.hoisted(() =>
 
 const fakeMcpServices = vi.hoisted(() => ({
   infrastructure: {
-    db: { fake: 'db' },
+    db: { fake: 'db', isReadOnly: vi.fn(() => false) },
     repositoryManager: { fake: 'repoManager' },
     transactionManager: { fake: 'txManager' },
     validationService: {},
@@ -77,6 +77,7 @@ import {
   headlessInit,
 } from '../../../src/mcp/headlessInit';
 import { mkdirSync } from 'fs';
+import { AuditLogService } from '../../../src/services/kg/privacy/AuditLogService';
 
 describe('MCP headlessInit', () => {
   const original_env = { ...process.env };
@@ -221,6 +222,25 @@ describe('MCP headlessInit', () => {
       expect(container.contactWorkflowService).toBe(
         fakeMcpServices.workflows.contactWorkflowService
       );
+    });
+
+    it('audits through AuditLogService when the database is writable', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.auditLogService).toBeInstanceOf(AuditLogService);
+    });
+
+    it('swaps in a non-writing audit sink when the database is read-only (AD-2)', async () => {
+      fakeMcpServices.infrastructure.db.isReadOnly.mockReturnValueOnce(true);
+      const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.auditLogService).not.toBeInstanceOf(AuditLogService);
+      await expect(
+        container.auditLogService.logEvent('data_access', 'x')
+      ).resolves.toEqual({ success: true });
+      stderr.mockRestore();
     });
 
     it('creates parent directory for custom db path', async () => {

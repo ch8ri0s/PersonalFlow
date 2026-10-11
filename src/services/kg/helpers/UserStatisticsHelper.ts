@@ -4,7 +4,7 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { UserProfile } from '../UserService';
+import type { UserProfile } from '../UserService.types';
 
 /**
  * Get user statistics from entity service

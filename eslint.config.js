@@ -138,7 +138,7 @@ export default [
 
       // Import rules (simplified for flat config)
       // TODO: Re-enable import rules when eslint-plugin-import supports flat config
-      
+
       // Security rules
       'security/detect-object-injection': 'warn',
       'security/detect-non-literal-fs-filename': 'warn',
@@ -160,7 +160,6 @@ export default [
       'sonarjs/no-unused-collection': 'error',
       'sonarjs/prefer-immediate-return': 'warn',
       'sonarjs/cognitive-complexity': ['error', 15],
-
 
       // Disallow console statements (use centralized logger instead)
       'no-console': 'error',
@@ -375,11 +374,20 @@ export default [
 
   // Relaxed rules for IPC handler registration files
   {
-    files: ['src/electron/handlers/migrated/**/*', 'src/plugins/*/handlers/**/*'],
+    files: [
+      'src/electron/handlers/migrated/**/*',
+      'src/plugins/*/handlers/**/*',
+    ],
     rules: {
-      'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 40 }],
+      'max-lines': [
+        'error',
+        { max: 600, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 600, skipComments: true, skipBlankLines: true },
+      ],
+      complexity: ['error', { max: 40 }],
       'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 40)
     },
   },
@@ -446,8 +454,11 @@ export default [
   {
     files: ['src/scripts/**/*', 'src/database/seeds/**/*'],
     rules: {
-      'max-lines-per-function': ['error', { max: 200, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 20 }],
+      'max-lines-per-function': [
+        'error',
+        { max: 200, skipComments: true, skipBlankLines: true },
+      ],
+      complexity: ['error', { max: 20 }],
       'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 20)
       'no-console': 'off',
     },
@@ -487,9 +498,15 @@ export default [
       'src/services/kg/workflows/ContactWorkflowService.ts',
     ],
     rules: {
-      'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
-      'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
-      'complexity': ['error', { max: 45 }],
+      'max-lines': [
+        'error',
+        { max: 700, skipComments: true, skipBlankLines: true },
+      ],
+      'max-lines-per-function': [
+        'error',
+        { max: 650, skipComments: true, skipBlankLines: true },
+      ],
+      complexity: ['error', { max: 45 }],
       'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 35)
       'max-nested-callbacks': ['error', { max: 4 }],
       'max-depth': ['error', { max: 7 }],
@@ -518,6 +535,10 @@ export default [
       'public/',
       'scripts/',
       'tests/',
+      // Supabase Edge Functions run on Deno (Deno.serve, `.ts` import
+      // specifiers) and are outside every tsconfig project here; their logic
+      // is unit-tested through tests/unit/scripts/kanban-relay.test.ts.
+      'supabase/functions/',
       '**/__tests__/**',
       '**/*.test.*',
       '**/*.js',

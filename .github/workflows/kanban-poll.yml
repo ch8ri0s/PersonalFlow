@@ -1,13 +1,16 @@
 name: Kanban Poll
 
-# The board → pipeline bridge (docs/05-implementation/agentic-kanban-pipeline.md).
+# Safety-net sweep for the board → pipeline bridge
+# (docs/05-implementation/agentic-kanban-pipeline.md).
 #
-# GitHub Actions cannot trigger on a Projects (v2) column move, so every few
-# minutes this job reads the board and, for each open issue that a human has
-# dropped into a "▶ …" launch column and that carries no `agent:*` label yet,
-# applies the matching `agent:<phase>` label. That label is the single,
-# auditable trigger of agent-dispatch.yml. Nothing is launched that a human
-# did not drag.
+# The primary trigger is event-driven: the GitHub App webhook relayed by the
+# Supabase Edge Function `supabase/functions/github-kanban-relay` labels the
+# issue the instant a card is dragged into a "▶ …" column. This hourly sweep
+# only catches what the relay missed (a lost delivery, a relay outage, a card
+# moved while the function was being redeployed) by applying the same rule:
+# open issue in a launch column with no `agent:*` label → `agent:<phase>`.
+# Nothing is launched that a human did not drag. Run it by hand (optionally
+# as a dry run) to see the board's launch candidates.
 #
 # The label MUST be written with PROJECT_TOKEN (a fine-grained PAT): a label
 # applied with the workflow's own GITHUB_TOKEN never triggers another workflow,
@@ -15,7 +18,7 @@ name: Kanban Poll
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       dry_run:

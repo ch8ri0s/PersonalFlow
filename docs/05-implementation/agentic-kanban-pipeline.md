@@ -1,6 +1,7 @@
 # Agentic Kanban pipeline — board-driven, softcom-dev-workflow-based
 
-> Status: implemented 2026-10-09 (workflows, board bridge, phase prompts).
+> Status: implemented 2026-10-09 (workflows, board bridge, phase prompts);
+> 2026-10-11 event-driven trigger (Supabase Edge Function relay, hourly sweep as backstop).
 > Supersedes the v1 `agent:go` single-shot dispatch described in the
 > `agent-task` issue template's earlier revision.
 > Engine: **softcom-dev-workflow 2.0.0** (Softcom Claude plugin — DEFINITION ·
@@ -71,13 +72,22 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 
 ## How it works
 
-- **`kanban-poll.yml`** (every 5 min, `workflow_dispatch` for an immediate
-  run) runs `scripts/kanban/board.cjs poll`: reads the board over GraphQL and,
-  for each open issue in a launch column that carries no `agent:*` label,
-  applies `agent:<phase>`. The label is applied with the `PROJECT_TOKEN` PAT
-  because a label applied with `GITHUB_TOKEN` never triggers a workflow.
-  GitHub Actions has no event for a Projects v2 column move; polling is the
-  infrastructure-free bridge (a GitHub App webhook relay is the upgrade path).
+- **`supabase/functions/github-kanban-relay`** (the trigger) — a GitHub App
+  subscribed to `projects_v2_item` posts every card change to this Supabase
+  Edge Function. The function verifies the `X-Hub-Signature-256` HMAC, keeps
+  only Status-field edits (and newly created items), resolves the card's issue
+  over GraphQL, applies the same rule as the sweep (open issue · this repo ·
+  launch column · no `agent:*` label) and applies `agent:<phase>` with the
+  PAT, so the drag fires `agent-dispatch.yml` within seconds. The contract is
+  read from `.github/kanban.json` on `dev` through the contents API (cached
+  5 min), so there is one source of truth. Core logic is runtime-agnostic
+  (`relay.ts`, unit-tested under vitest); `index.ts` is the Deno wrapper.
+  GitHub Actions itself has no event for a Projects v2 column move, which is
+  why the relay exists.
+- **`kanban-poll.yml`** (hourly sweep, `workflow_dispatch` for an immediate or
+  dry run) runs `scripts/kanban/board.cjs poll` with the identical rule. It is
+  the backstop for a lost delivery or a relay outage, and the only path if the
+  board stays user-owned (see the setup note below).
 - **`agent-dispatch.yml`** (on `issues: labeled`, `agent:*`) resolves the phase,
   checks out `dev`, moves the card to `⏳ Running`, composes the prompt
   (`.github/agent-prompts/_preamble.md` + `<phase>.md`), installs the plugin
@@ -98,8 +108,16 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 
 ## Setup (once)
 
-1. **Board** — a Projects v2 board on the user account (`ch8ri0s`, number `1`,
-   see `.github/kanban.json`). Board layout, column field = `Status`.
+1. **Board** — a Projects v2 board, board layout, column field = `Status`,
+   owner and number in `.github/kanban.json`. **Webhooks for Projects v2 are
+   delivered for organization-owned projects**; a user-owned board gets no
+   `projects_v2_item` deliveries, so the relay stays silent and only the
+   hourly sweep launches cards. For instant drag-to-run, create the board
+   under an organization (e.g. `SwAIss-Impact`, which already holds a fork),
+   set `project.ownerType` to `organization` and `project.owner` to the org,
+   and add the repo's issues to it (the auto-add workflow works across the
+   org's repos; a user repo can still be added as an item by URL). Verify by
+   dragging a card and checking the App's *Recent deliveries*.
 2. **Secrets** (repository → Settings → Secrets):
    - `CLAUDE_CODE_OAUTH_TOKEN` — already used by the review workflow.
    - `PROJECT_TOKEN` — fine-grained PAT of the board owner: **Projects:
@@ -121,13 +139,41 @@ what to do), `✅ Done` (set by the built-in "item closed → Done" automation).
 4. **Built-in board automations** (project → Workflows): *Auto-add* for
    `is:issue label:agent-task`, *Item closed → ✅ Done*, *Pull request merged →
    ✅ Done*. Keep *Item added → Inbox*.
-5. **Dry run** — Actions → *Kanban Poll* → *Run workflow* with `dry_run` to see
+5. **Relay** (instant drag-to-run) — deploy the Edge Function and point a
+   GitHub App at it:
+
+   ```bash
+   # from the repo root, Supabase CLI logged in and linked to the project
+   supabase secrets set \
+     GITHUB_TOKEN=<the PROJECT_TOKEN PAT> \
+     GITHUB_WEBHOOK_SECRET=<random 32+ chars> \
+     GITHUB_REPOSITORY=ch8ri0s/PersonalFlow \
+     KANBAN_CONFIG_REF=dev
+   supabase functions deploy github-kanban-relay --no-verify-jwt
+   # → https://<project-ref>.supabase.co/functions/v1/github-kanban-relay
+   ```
+
+   Then GitHub → Settings → Developer settings → GitHub Apps → *New GitHub
+   App* on the board's owner: webhook URL = the function URL, webhook secret
+   = `GITHUB_WEBHOOK_SECRET`, permissions **Projects: read** (organization) and
+   **Metadata: read**, subscribe to **Projects v2 item**, install the App on
+   the organization (and the repo). The *ping* delivery must show `200`.
+   `--no-verify-jwt` is required: GitHub signs with its own secret, not a
+   Supabase JWT; the function enforces the HMAC itself and answers `401`
+   otherwise. A failed delivery returns `500` and can be redelivered from the
+   App's *Recent deliveries*; the sweep covers the rest.
+6. **Dry run** — Actions → *Kanban Poll* → *Run workflow* with `dry_run` to see
    which cards would launch without labelling them.
 
 ## Operating notes
 
 - **Re-dispatch** = drag the card out and back into a `▶` column (the label is
   removed at the end of every run, so a new drop is a new launch).
+- **Relay health**: the GitHub App's *Recent deliveries* page is the log
+  (`200` with `{"outcome": …}` per card move). Supabase → Edge Functions →
+  logs show the same outcome line per delivery id. Rotate the PAT in both
+  places (`PROJECT_TOKEN` repository secret and the `GITHUB_TOKEN` function
+  secret) at the same time.
 - **A card in `⏳ Running` that stays there**: the run is at
   `Actions → Agent Dispatch`; the job is capped at 350 min. If a run dies
   before the routing step, move the card by hand or run

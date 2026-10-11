@@ -5,8 +5,10 @@ name: Agent Dispatch
 #
 # Trigger contract: an `agent:<phase>` label on an issue is the single,
 # auditable act that launches that phase. Humans never apply it by hand in
-# the normal flow — kanban-poll.yml applies it when a card is dragged into
-# the matching "▶ …" column of the board (users/ch8ri0s/projects/1). The label
+# the normal flow — the GitHub App webhook relay (supabase/functions/
+# github-kanban-relay) applies it the instant a card is dragged into the
+# matching "▶ …" column of the board, and the hourly kanban-poll.yml sweep
+# catches anything the relay missed. The label
 # is removed when the run ends, so dragging the card again re-dispatches it.
 #
 # Phases (each composes a softcom-dev-workflow skill, run headless):

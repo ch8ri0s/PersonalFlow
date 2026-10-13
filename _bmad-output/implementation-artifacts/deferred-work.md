@@ -678,3 +678,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`
   summary: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account.
   evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar` (no sidebar ever calls it).
+  evidence: `components/sidebar/Expanded.tsx:25` and `GraphSidebar.tsx:185` destructure it as `_onCollapse`; it predates Story 86.1. Story 87.3 replaces these sidebars, which is the natural place to drop it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: De-duplicate the ~11 layout `vi.mock` stubs shared by `AppLayout.test.tsx` and `SidebarModeSwitch.test.tsx` when Story 86.3 rewrites the mode-switch test around `AppShell`.
+  evidence: Sonar's new-code duplication gate (≤3%) counts test files; `tests/unit/**` is not in `sonar.cpd.exclusions`. The test imports `AppLayout`, which 86.3 deletes.

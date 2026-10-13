@@ -3,9 +3,9 @@
  * UI Store types — shared type definitions and per-slice interfaces.
  *
  * The store is composed from focused slices (view mode, graph, drawer,
- * sidebars, modals, loading, pagination). Each slice creator is typed over the
- * full {@link UIStore} so cross-slice actions can read/write other slices via
- * `get()`.
+ * sidebars, nav rail, modals, loading, pagination). Each slice creator is
+ * typed over the full {@link UIStore} so cross-slice actions can read/write
+ * other slices via `get()`.
  */
 
 import type { StateCreator } from 'zustand';
@@ -60,6 +60,19 @@ export interface ConfirmationOptions {
 
 export type PaginationTable = 'contacts' | 'companies';
 
+/**
+ * The user's persisted sidebar preference: icon-only `rail` or expanded
+ * `pinned`. Changed only by `togglePinned` (AD-104).
+ */
+export type SidebarMode = 'rail' | 'pinned';
+
+/**
+ * The derived sidebar state returned by `selectNavRailState`. The sidebar
+ * root exposes these strings as `data-state` from Story 87.2; Epic 87 also
+ * adds `hover-expanded` and the narrow-window rule (Story 87.6).
+ */
+export type NavRailState = 'rail' | 'pinned';
+
 // =============================================================================
 // Slice interfaces
 // =============================================================================
@@ -111,6 +124,13 @@ export interface SidebarSlice {
   toggleEnhancementSidebar: () => void;
   toggleAiSidebar: () => void;
   toggleAiAssistant: () => void;
+}
+
+export interface NavRailSlice {
+  /** Persisted through `persistedPref` as `personalflow:sidebarMode`. */
+  sidebarMode: SidebarMode;
+  /** Flip `sidebarMode` between `rail` and `pinned`; its only writer. */
+  togglePinned: () => void;
 }
 
 export interface ModalSlice {
@@ -167,6 +187,7 @@ export type UIStore = ViewModeSlice &
   GraphSlice &
   DrawerSlice &
   SidebarSlice &
+  NavRailSlice &
   ModalSlice &
   LoadingSlice &
   PaginationSlice;

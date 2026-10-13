@@ -4,7 +4,15 @@
  * subscriptions.
  */
 
-import type { UIStore } from './types';
+import type { NavRailState, UIStore } from './types';
+
+/**
+ * The derived left-sidebar state: `pinned` renders the expanded sidebar,
+ * `rail` the collapsed one. These become the sidebar root's `data-state`
+ * strings in Story 87.2.
+ */
+export const selectNavRailState = (state: UIStore): NavRailState =>
+  state.sidebarMode === 'pinned' ? 'pinned' : 'rail';
 
 export const selectSidebars = (state: UIStore) => ({
   details: state.detailsSidebarOpen,

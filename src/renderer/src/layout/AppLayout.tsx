@@ -42,12 +42,15 @@ const UpdateNotification = lazy(() =>
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
-import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
 
 // Stores
-import { useUIStore, selectViewMode } from '../stores/uiStore';
+import {
+  useUIStore,
+  selectNavRailState,
+  selectViewMode,
+} from '../stores/uiStore';
 import type { ViewMode } from '../stores/uiStore';
 
 // Utils
@@ -78,7 +81,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
   // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
   const { themeMode, setThemeMode } = useTheme();
-  const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
+  // Sidebar state is shared with Graph mode through navRailSlice (Story 86.1)
+  const navRailState = useUIStore(selectNavRailState);
+  const togglePinned = useUIStore((state) => state.togglePinned);
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
   // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
@@ -211,7 +216,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         <TopBar
           themeMode={themeMode}
           setThemeMode={setThemeMode}
-          onToggleSidebar={toggleSidebar}
+          onToggleSidebar={togglePinned}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           aiToggleRef={aiChatTriggerRef}
@@ -222,11 +227,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
         {/* Body row — Sidebar | Main Content | AI Chat */}
         <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
           <Sidebar
-            collapsed={sidebarCollapsed}
+            collapsed={navRailState === 'rail'}
             currentPath={location.pathname}
-            onCollapse={toggleSidebar}
+            onCollapse={togglePinned}
             contextVariant={getSidebarVariant(location.pathname, isCompanies)}
-            density={sidebarDensity}
           />
 
           <div className="flex flex-1 flex-col min-w-0">

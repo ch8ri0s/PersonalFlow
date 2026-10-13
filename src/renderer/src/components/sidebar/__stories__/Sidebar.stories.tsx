@@ -12,7 +12,6 @@ const meta: Meta<typeof Sidebar> = {
     currentPath: '/dashboard',
     onCollapse: () => {},
     contextVariant: 'default',
-    density: 'compact',
   },
 };
 

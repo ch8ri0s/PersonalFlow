@@ -7,6 +7,7 @@
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
+ * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
  * - Global modals (add contact / company / confirm) → ./ui/modalSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
@@ -24,6 +25,7 @@ import { createDrawerSlice } from './ui/drawerSlice';
 import { createGraphSlice } from './ui/graphSlice';
 import { createLoadingSlice } from './ui/loadingSlice';
 import { createModalSlice } from './ui/modalSlice';
+import { createNavRailSlice } from './ui/navRailSlice';
 import { createPaginationSlice } from './ui/paginationSlice';
 import { createSidebarSlice } from './ui/sidebarSlice';
 import { createViewModeSlice } from './ui/viewModeSlice';
@@ -35,7 +37,10 @@ export type {
   ConfirmationOptions,
   GraphModeState,
   GraphStats,
+  NavRailSlice,
+  NavRailState,
   PaginationSort,
+  SidebarMode,
   TablePaginationState,
   UIStore,
   ViewMode,
@@ -54,6 +59,7 @@ export {
   selectGlobalLoading,
   selectGraphMode,
   selectLastClassicRoute,
+  selectNavRailState,
   selectSidebars,
   selectViewMode,
 } from './ui/selectors';
@@ -65,6 +71,7 @@ export const useUIStore = create<UIStore>()(
       ...createGraphSlice(...a),
       ...createDrawerSlice(...a),
       ...createSidebarSlice(...a),
+      ...createNavRailSlice(...a),
       ...createModalSlice(...a),
       ...createLoadingSlice(...a),
       ...createPaginationSlice(...a),

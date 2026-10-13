@@ -12,7 +12,8 @@
  * post-create notification: close the modal, never mutate.
  *
  * Heavy children are stubbed; the real zustand uiStore drives the modal
- * open/close state so the close path is exercised end-to-end.
+ * open/close state (and the sidebar's navRailSlice state) so the close path
+ * is exercised end-to-end.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -35,13 +36,6 @@ vi.mock('../../../../src/renderer/src/hooks', () => ({
 }));
 vi.mock('../../../../src/renderer/src/hooks/app/useTheme', () => ({
   useTheme: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
-}));
-vi.mock('../../../../src/renderer/src/hooks/app/useSidebar', () => ({
-  useSidebar: () => ({
-    sidebarCollapsed: false,
-    sidebarDensity: 'comfortable',
-    toggleSidebar: vi.fn(),
-  }),
 }));
 vi.mock('../../../../src/renderer/src/hooks/ui/useCommandPalette', () => ({
   useCommandPalette: () => ({ isOpen: false, setOpen: vi.fn() }),
@@ -125,7 +119,8 @@ const renderLayout = () =>
 describe('AppLayout — global contact-create callback', () => {
   beforeEach(() => {
     querySpy.mockReset();
-    useUIStore.setState({ showGlobalAddModal: true });
+    localStorage.clear();
+    useUIStore.setState({ showGlobalAddModal: true, sidebarMode: 'pinned' });
   });
 
   it('does NOT issue a create mutation from the callback — FormVariant owns creation', async () => {

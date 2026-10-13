@@ -13,10 +13,13 @@ import { GraphModeCanvas } from './GraphModeCanvas';
 import { GraphSidebar } from '../components/sidebar/GraphSidebar';
 import { AiChatSidebar } from '../components/AiChatSidebar';
 import { useTheme } from '../hooks/app/useTheme';
-import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
 import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
-import { useUIStore, selectViewMode } from '../stores/uiStore';
+import {
+  useUIStore,
+  selectNavRailState,
+  selectViewMode,
+} from '../stores/uiStore';
 import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
 
@@ -45,7 +48,9 @@ export const GraphLayout: React.FC = () => {
   // on close.
   const aiChatTriggerRef = React.useRef<HTMLButtonElement>(null);
   const { themeMode, setThemeMode } = useTheme();
-  const { sidebarCollapsed, toggleSidebar } = useSidebar();
+  // Sidebar state is shared with Classic mode through navRailSlice (Story 86.1)
+  const navRailState = useUIStore(selectNavRailState);
+  const togglePinned = useUIStore((state) => state.togglePinned);
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
   // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
@@ -117,7 +122,7 @@ export const GraphLayout: React.FC = () => {
         <TopBar
           themeMode={themeMode}
           setThemeMode={setThemeMode}
-          onToggleSidebar={toggleSidebar}
+          onToggleSidebar={togglePinned}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
           aiToggleRef={aiChatTriggerRef}
@@ -128,8 +133,8 @@ export const GraphLayout: React.FC = () => {
         {/* Body row — Sidebar | Graph Canvas */}
         <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
           <GraphSidebar
-            collapsed={sidebarCollapsed}
-            onCollapse={toggleSidebar}
+            collapsed={navRailState === 'rail'}
+            onCollapse={togglePinned}
           />
 
           <div className="flex flex-1 flex-col min-w-0 rounded-2xl overflow-hidden">

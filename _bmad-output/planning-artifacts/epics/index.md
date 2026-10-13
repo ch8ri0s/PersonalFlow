@@ -573,8 +573,8 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### App Shell & Navigation Rail Program (2026-10)
 
-- **[Epics 86–88: App Shell & Navigation Rail](../epics-app-shell-nav-rail.md)** — _readiness: CONCERNS — re-run 2026-10-05 FAILED on two blockers, both resolved the same day; 6 majors open_ (3 epics, 24 stories, 125 BDD ACs; covers the 8 shell-facing PRD FRs (FR5, FR6, FR40, FR43, FR54, FR58, FR72, FR74), NFR-A1–A5, all 21 architecture requirements and all 212 UX design requirements; authored 2026-10-03 from `ux-designs/ux-PersonalFlow-2026-10-02/` and `architecture/architecture-PersonalFlow-shell-2026-10-03/`; **renumbered 2026-10-05 from 69–71** (69–79 are taken on dev; 80–85 are claimed by the Assistant Front-End reconciliation); see `../implementation-readiness.md`). Whole-document format, not sharded. Execution order **86 → 87 → 88**.
-  - Epic 86: One shell across Classic and Graph mode (10 stories) · Epic 87: The new navigation rail — hover-expand, pin, ⌘B (11 stories) · Epic 88: Knowing what runs in the background (3 stories)
+- **[Epics 86–88: App Shell & Navigation Rail](../epics-app-shell-nav-rail.md)** — _readiness: PASS (2026-10-05, night) after the evening re-check's findings and decisions D1–D7 were applied_ (3 epics, 25 stories, 155 BDD ACs after the 87.5 / 87.12 split; covers the 8 shell-facing PRD FRs (FR5, FR6, FR40, FR43, FR54, FR58, FR72, FR74), NFR-A1–A5, all 21 architecture requirements and all 241 UX design requirements; authored 2026-10-03 from `ux-designs/ux-PersonalFlow-2026-10-02/` and `architecture/architecture-PersonalFlow-shell-2026-10-03/`; **renumbered 2026-10-05 from 69–71** (69–79 are taken on dev; 80–85 are claimed by the Assistant Front-End reconciliation); see `../implementation-readiness.md`). Whole-document format, not sharded. Execution order **86 → 87 → 88**.
+  - Epic 86: One shell across Classic and Graph mode (10 stories) · Epic 87: The new navigation rail — hover-expand, pin, ⌘B (12 stories) · Epic 88: Knowing what runs in the background (3 stories)
 
 ### Appendix A: Architecture Remediation
 

@@ -5,13 +5,60 @@ plan: _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md
 checked: 2026-10-05
 gate_initial: FAIL
 gate_rerun_2026-10-05: FAIL
-gate_current: "CONCERNS: both blockers of the 2026-10-05 re-run resolved the same day; 6 majors and the minors are open"
+gate_recheck_2026-10-05: CONCERNS
+gate_rerun_after_fixes_2026-10-05: CONCERNS
+gate_current: "PASS (2026-10-05, night) — every finding of the evening re-check and of its re-run resolved; see Resolution"
 renumbered: "2026-10-05, from Epics 69–71 to 86–88 (69–79 are taken on dev, 80–85 by the Assistant Front-End reconciliation in worktree silky-flint); story numbers below use the new numbering throughout"
 ---
 
 # Implementation readiness — Epics 86–88
 
 **Question:** could a developer implement these epics without inventing decisions nothing records?
+
+## Re-check 2026-10-05 (evening)
+
+**Verdict: CONCERNS** (`bmad-sprint-planning`; three independent read-only reviewers — fixes vs code, spine vs stories, UX vs stories — against the uncommitted edits on HEAD `a65fcbe44`; every major's code claim spot-checked). B2, M1–M6 and nearly all minors of the earlier run are confirmed landed; B1 landed partly. Traceability is clean: UX-DR1–235, AR1–21, the in-scope FRs and NFR-A1–A5 are all covered, 0 orphans either way. Most new gaps sit in Story 87.5, which today's edits rewrote after the last review. Epic 86 is not blocked. Decision (Olivier): fix first, then re-run.
+
+### Resolution (2026-10-05, night) — **gate PASS**
+
+- **Decisions D1–D7 (Olivier, all as recommended):** D1 Tab stays native inside the LinkedIn view; only `Esc` / `⌘K` / `⌘⇧A` are forwarded (`⌘B` is not); `Esc` returns to the "LinkedIn profile" stop. D2 running = `running` + `pending`, finished = `completed` + `cancelled`. D3 marks differ by shape (filled dot, dot with "!", hollow ring). D4 Graph-mode Settings is its own Tab stop. D5 skip link clears the traffic lights, `no-drag`. D6 below 1400px the AI chat panel and the LinkedIn column exclude each other. D7 fixed right-edge overlays clear the column. Recorded in `ux-designs/ux-PersonalFlow-2026-10-02/.memlog.md` and applied to the spine (AD-101, 103, 107, 109, 110, 111, 113, 115, 118, naming, seed, state diagrams), DESIGN, EXPERIENCE and the stories.
+- **Technical fixes:** layer primitive moved to Story 86.2 and fed by the components that exist (R-A1); two IPC additions recorded under the AD-4 ritual (R-A3); the controller also observes `<main>` (R-A4); native-view keyboard split into new **Story 87.12**, tested by a main-process filter unit test plus a stubbed integration test, not e2e (R-A2, R-A5, R-A6).
+- **Reconciliation** of the parallel edits: narrowing below 1400px with both open closes the column; an exclusion close ends session memory; at running → 0 one announcement matching the row; dark failed-glyph `#060E18` (7.00:1; white was 2.76:1).
+- **Re-run (independent reviewer) → CONCERNS, then fixed:** Graph mode carries no `data-rail-item` (AR3, 87.10); main refocuses the app window's webContents before forwarding a key and on a focused detach, and an overlay opened from the view keeps focus with the stop as return target (AD-115, 87.12); `FeedbackWidget` and `UpdateNotification` join the toast offset through `--linkedin-column-inset` (AD-115, 87.5). Its minors were applied too: UX-DR8/162/189, AR13, AD-113, state-diagram narrowing note, 87.1 ring and glyph contrast, 87.5 stored-`rail` e2e precondition and reopen edge, 87.8 narrowing announcement, 88.2 wording, epic coverage lines as the union of their stories. These last edits were checked by targeted sweeps and scripts, not by a further independent review.
+- **Verified:** UX-DR1–241, AR1–21, FR5/6/40/43/54/58/72/74 and NFR-A1–A5 all covered with 0 orphans; no superseded wording left in spine, DESIGN, EXPERIENCE or stories; tracking dry-run matches all 25 stories (87-12 included), `validate` reports only the deliberate `epic-68: superseded`.
+- **Carried, not gaps:** Story 80.3 (on dev) and 87.12 both edit `linkedinTabHandlers.ts` — rebase whichever lands second. Rebase this branch on `origin/dev` (4 commits behind) before committing.
+
+Tracking: `sprint-status.yaml` already holds all 24 rows (dry-run against this file differs only in generator key derivation: `todays`/`today-s`, `cmd-b`/`b` — stored keys kept); `validate` reports only the deliberate `epic-68: superseded`; no duplicate keys. Epics 86–88 are free on `origin/dev` (ends at 85), every remote branch and every worktree; `silky-flint` no longer exists. HEAD is 4 commits behind `origin/dev`: rebase before committing.
+
+### Majors — Story 87.5
+
+| # | Finding | Evidence | Fix with |
+| --- | --- | --- | --- |
+| R-A1 | Forward dependency: 87.5 needs the shared `ui/shadcn` `Popover` wrapper to call `useLayerPresence` and tests "a popover", but that wrapper and `@radix-ui/react-popover` arrive in Story 88.3, which never mentions `useLayerPresence`. The popover actually on the contact page is the hand-rolled `ui/Popover.tsx` (`AddTagPopover.tsx`), which nothing wires to `layerCount`. | no `ui/shadcn/popover.tsx`; package absent from `package.json` | AD-115 + Stories 87.5/88.3 |
+| R-A2 | Keyboard return from the native view is unrecorded. Forwarding `Tab`/`Shift+Tab` "at the view's edges" needs focus position inside the LinkedIn DOM, i.e. an injected script, which the view's policy rules out (no preload, no automated DOM interaction). Dispatch path of forwarded chords, the text-entry guard for ⌘B, and the event payload are also unrecorded. | `linkedinTabBrowserService.ts:12-24` | `bmad-architecture` (AD-115) |
+| R-A3 | Focusing the view needs a renderer → main `webContents.focus()` channel; none exists and AR20 / the spine's AD-4 row allow one new main → renderer event only. | `kg:linkedin-tab:*` channel set | AD-115, AR20, 87.5 |
+| R-A4 | The view drifts when the column moves without resizing (AI chat panel opens or is dragged): the controller re-measures only on its node's `ResizeObserver` and window `resize`. AD-115's "needs no extra signal" is false. | `useLinkedInTabController.ts:236-238` | AD-115 + test |
+| R-A5 | The keyboard e2e criterion cannot pass: the view and its focus stop exist only when `connected`, which needs a live `li_at` cookie; the e2e fixture has an isolated userData dir. | `useLinkedInTabController.ts:43,180,289` | 87.5 (unit/integration with a stubbed view) |
+| R-A6 | Too large: renderer column, review swap, a new app-wide layer primitive, a main-process `before-input-event` handler and IPC event, responsive header, offline, session memory, deletion. | — | split 87.5; move `layerCount` beside `modalCount` in 86.2 |
+
+### Majors — UX decisions missing
+
+| # | Finding | Evidence | Fix with |
+| --- | --- | --- | --- |
+| R-B | `pending` and `cancelled` activity statuses have no row state; a pending-only list reads "No background activity" while a card exists. "N finished" is undefined; 88.2 has no finished-count selector. | `useActivityCenter.ts:27,144`; EXPERIENCE:240, :324–326 | `bmad-ux`, then 88.2 |
+| R-C | Finished state has no visual spec (DESIGN:676) and on the rail is a focusable stop with nothing drawn (EXPERIENCE:324, :372). | — | `bmad-ux` (DESIGN), 88.2 |
+| R-D | Graph mode: no recorded keyboard route to Settings — the radiogroup is one Tab stop and keeps arrows inside; `Home`/`End` assume Classic. NFR-A1 at risk. | EXPERIENCE:249, :372; Story 87.10 | `bmad-ux`, 87.10 |
+| R-E | Skip link "8px in" from the top-left sits under the macOS traffic lights; also needs `no-drag`. | `windowManager.ts:154`; DESIGN:728 `[ASSUMPTION]` | `bmad-ux` (DESIGN), 87.9 |
+| R-F | On the rail, running vs failed differ by colour only; 88.2 claims NFR-A5. | DESIGN:676 | `bmad-ux` (DESIGN), 88.2 |
+
+### Minors
+
+- **Contradictions:** 88.2 says the row is non-interactive until 88.3 (:1225) yet "stays a button" (:1236); "status element" must not mean `role="status"` (AD-111). 87.10 Settings item: 87.3 makes footer items `<Link>`s, AD-116 says Settings calls `navigateClassic` in both modes.
+- **Stale text:** EXPERIENCE:150 and UX-DR189 (`statusEmpty` "on last completion"); UX-DR33, 43, 54, 60, 64, 93, 149; S:1274 names only running/failed labels; DESIGN:470–471 unrounded ratios.
+- **Missing ids/keys/criteria:** `linkedin-column` / `linkedin-column-close` test ids, `<aside aria-labelledby>`, `contact-tab-linkedin` removal, `linkedinTab.tabLabel` deletion (UX-DR232, 87.5); `shell.skipToContent` locale criterion (87.9); `sidebar.region` in S:827; `navigation.itemWithCount` `_one`/`_other` values; 88.1 omits the blocked-by-column announcement; reduced-motion removal of the tooltip fade; 87.10 never deletes `components/sidebar/components.tsx` or its baseline entry.
+- **Spine:** AD-113 / AD-101 do not list the skip-link and last-card focus moves; naming table and Structural Seed omit `selectPinBlockReason`, `selectLayerOpen`, `useLayerPresence`, `layerCount`; state diagram has no LinkedIn-column transition; AR16 omits `components/sidebar/`; Epic 88 coverage line omits AR21 and NFR-A1.
+- **Story wording:** 86.10 "Radix layer other than a tooltip" (tooltips also render `[data-radix-popper-content-wrapper]`) and "focus returns to the canvas" (no focusable container); 86.8 names no CI job (`Build` fits) and only one barrel (`hooks/index.ts:70` also re-exports `useGraphNavigation`); 87.9 Shift+Tab asymmetry on the rail; 87.5 1280px pinned e2e conflicts with 87.6; 87.5 needs the inverted tooltip that lands in 87.8; announcement order at running → 0; focus on session-memory reopen vs AR13; AI chat panel + column at 1024px; toasts under the native view; no fallback UI for a rail-content load error; 87.5 should name the AD-4 IPC steps.
+- **Cross-program:** Story 80.3 and 87.5 both edit `linkedinTabHandlers.ts` (rebase the later one); Story 80.2's "`kg:change` listeners (`AppLayout`…)" is wrong on their side.
 
 ## Re-run 2026-10-05
 
@@ -24,18 +71,31 @@ renumbered: "2026-10-05, from Epics 69–71 to 86–88 (69–79 are taken on dev
 | B1 | Story 87.5 puts the LinkedIn profile, an Electron `WebContentsView` that paints above the DOM (`LinkedInTab.tsx:365` detaches it for the check-updates modal today), in a 350–380px column with inline suggestions, but nothing recorded how the two share the column or when the view hides under ⌘K, modals, popovers and menus. The decision mock left it as `[OPEN QUESTION]` (`.working/contact-enrich-options.html:640`). | Decision 2026-10-05, "swap in place": the review replaces the profile view in the column; Apply or Dismiss re-attaches it. The view is attached only while neither `selectModalOpen` nor a new `selectLayerOpen` (`layerCount`, fed by the shared `Popover` and `DropdownMenu` wrappers through `useLayerPresence`) is true; tooltips never detach it; re-bounding stays on the controller's `ResizeObserver` (AD-109). Applied to EXPERIENCE › State Patterns, AD-115 and Story 87.5 (two new criteria). Not yet re-reviewed. |
 | B2 | Epic numbers collided with dev: 69–73 AI Agent CLI, 74–76 Evidence Ledger, 77–79 Assistant Proposals (which depends on the CLI's Stories 71.1–71.4). Rebasing merged both programs without a conflict and left duplicate `epic-69`…`epic-71` keys in `sprint-status.yaml`. | Branch rebased on `origin/dev`; program renumbered 69→86, 70→87, 71→88 in the stories, DESIGN, this file, `epics/index.md` and `sprint-status.yaml`. A first renumbering to 80–82 collided again with the uncommitted Assistant Front-End reconciliation in worktree `silky-flint` (Epics 80–85, approved 2026-10-05 in `sprint-change-proposal-2026-10-05.md`), so the program moved to 86–88; no remote branch or local worktree, committed or not, uses 86+. Dated history (`.memlog.md`, `.working/`, review reports) keeps the old numbers. |
 
-### Majors (open)
+### Majors (all resolved 2026-10-05)
 
 | # | Where | Finding | Fix with |
 | --- | --- | --- | --- |
-| M1 | EXPERIENCE:180/292, AD-104 (`selectPinPressed`, `selectPinAvailable`), Story 87.8 | Below 1400px with the LinkedIn column open, a stored `pinned` is withheld, but the pin still shows unpressed and pressing it silently erases the stored preference and announces "unpinned". Pin, Menu button and ⌘B have no defined behaviour in this state. (Found independently by two reviewers.) | `bmad-ux` decision, then AD-104 and Story 87.8 |
-| M2 | `RelationshipGraph/EntityContextMenu.tsx:39-55`, AD-107, Story 86.10 | `EntityContextMenu` has no `role="menu"`, never takes focus and closes on a bubble-phase `document` listener, so the capture-phase graph `Esc` handler does not yield to it: one `Esc` closes the menu and clears the selection, against 86.10's own criterion. | Story 86.10: give it `role="menu"` and focus on open, as `EdgeContextMenu` does; add a test |
-| M3 | DESIGN:411, EXPERIENCE New keys, Story 87.5 | The Enrich button and column have no visual spec (header, border, close icon), no i18n keys, no `aria-label` for the icon-only close button, and no narrow-window header rule; at 1024px with a pinned sidebar about 392px remains, so the 1024px e2e criterion cannot pass without an invented header strategy. | `bmad-ux` (DESIGN component + keys + narrow rule), then Story 87.5 |
-| M4 | EXPERIENCE:325 and Flow 3 (:410), Stories 87.4/87.6/87.8 | Tab order (Menu → pin → nav → status row → content) leaves out the command pill, view toggle, theme, notifications and AI toggle; no criterion asserts the order (NFR-A1). | `bmad-ux`, then a tab-order criterion in Story 87.8 |
-| M5 | EXPERIENCE:149, Stories 88.2/88.3 | `activity.statusAria` has only a running/percent form and no plural variants; with "1 failed" it would announce "0 background tasks running, NaN percent" (NFR-A2/A5). | `bmad-ux` (failed-state key + `_one`/`_other`), then 88.2 and 88.3 |
-| M6 | EXPERIENCE:215/233/278, Story 88.3 | When the last card is dismissed or completes while the popover is open, the row becomes plain text, removing the popover's anchor and its focus-return target. | `bmad-ux` (close + focus target), then Story 88.3 |
+| M1 | EXPERIENCE:180/292, AD-104 (`selectPinPressed`, `selectPinAvailable`), Story 87.8 | Below 1400px with the LinkedIn column open, a stored `pinned` is withheld, but the pin still shows unpressed and pressing it silently erases the stored preference and announces "unpinned". Pin, Menu button and ⌘B have no defined behaviour in this state. (Found independently by two reviewers.) | `bmad-ux` decision, then AD-104 and Story 87.8 — **resolved 2026-10-05** (bmad-ux update; see below) |
+| M2 | `RelationshipGraph/EntityContextMenu.tsx:39-55`, AD-107, Story 86.10 | `EntityContextMenu` has no `role="menu"`, never takes focus and closes on a bubble-phase `document` listener, so the capture-phase graph `Esc` handler does not yield to it: one `Esc` closes the menu and clears the selection, against 86.10's own criterion. | Story 86.10: give it `role="menu"` and focus on open, as `EdgeContextMenu` does; add a test — **resolved 2026-10-05** (AD-107 rule and Story 86.10: `role="menu"`, `menuitem` items and focus on open, with a test) |
+| M3 | DESIGN:411, EXPERIENCE New keys, Story 87.5 | The Enrich button and column have no visual spec (header, border, close icon), no i18n keys, no `aria-label` for the icon-only close button, and no narrow-window header rule; at 1024px with a pinned sidebar about 392px remains, so the 1024px e2e criterion cannot pass without an invented header strategy. | `bmad-ux` (DESIGN component + keys + narrow rule), then Story 87.5 — **resolved 2026-10-05** (bmad-ux update; see below) |
+| M4 | EXPERIENCE:325 and Flow 3 (:410), Stories 87.4/87.6/87.8 | Tab order (Menu → pin → nav → status row → content) leaves out the command pill, view toggle, theme, notifications and AI toggle; no criterion asserts the order (NFR-A1). | `bmad-ux`, then a tab-order criterion in Story 87.8 — **resolved 2026-10-05** (bmad-ux update; see below) |
+| M5 | EXPERIENCE:149, Stories 88.2/88.3 | `activity.statusAria` has only a running/percent form and no plural variants; with "1 failed" it would announce "0 background tasks running, NaN percent" (NFR-A2/A5). | `bmad-ux` (failed-state key + `_one`/`_other`), then 88.2 and 88.3 — **resolved 2026-10-05** (bmad-ux update; see below) |
+| M6 | EXPERIENCE:215/233/278, Story 88.3 | When the last card is dismissed or completes while the popover is open, the row becomes plain text, removing the popover's anchor and its focus-return target. | `bmad-ux` (close + focus target), then Story 88.3 — **resolved 2026-10-05** (bmad-ux update; see below) |
 
-### Minors (open)
+### UX update 2026-10-05 (`bmad-ux`)
+
+Decisions recorded in `ux-designs/ux-PersonalFlow-2026-10-02/.memlog.md`; applied to DESIGN, EXPERIENCE, AD-104/AD-115 and the stories. Rubric and accessibility lenses ran on the update (`review-rubric-2026-10-05.md`, `review-accessibility-2026-10-05.md`; consolidated in `validation-report.md`), and their findings were applied the same day.
+
+- **M1:** pin, Menu button and ⌘B are unavailable while the column holds the rail; the name stays "Pin sidebar", the reason is the description and tooltip (`sidebar.pinBlockedByColumn`); `selectPinBlockReason` added to AD-104; Story 87.8.
+- **M3:** `contact-enrich-button`, `linkedin-column` and `skip-link` components in both spines with spacing tokens; icon-only header below 760px of the contact-details pane; keys; Story 87.5 (and its 1024px e2e moved to 87.6, which lands the column-priority rule).
+- **M4:** visual tab order with a "Skip to content" link first and banner/main landmarks; Flow 3 rewritten; tab-order and focus-ring criteria in Story 87.9.
+- **M5:** `activity.statusAria_one/_other`, `statusAriaFailed_one/_other` and `statusAriaMixed`; `activity.retryFailed`; Stories 88.2 / 88.3.
+- **M6:** the popover auto-closes only when the user dismisses its last card; focus goes to the `aria-current` item (Classic) or the checked view-mode radio (Graph); Story 88.3.
+- **Activity finished state (decision 2026-10-05):** completed cards stay reachable until dismissed; the row shows "N finished" (Stories 88.2 / 88.3).
+- **Lens follow-ups:** keyboard access to the native LinkedIn view through a focusable stop with main-process key forwarding (AD-115, Story 87.5); suggestions-review announcement and focus; column focus on open, offline message, session persistence; brand mark follows the palette accent with derived stops and glow (note (5), Story 87.1); Flow 4 (Léa); decision mock promoted to `mockups/contact-enrich-options.html`.
+- **Minors closed:** colour-check assertions are "≥ target"; stale UX-DR4/6/7/8/18/19/60/75/130/149/152/190 lines corrected; `ContactEnhancement` config clean-up in Story 87.5; AR4 now lists `viewportCompact`; focus-ring criterion for the top-bar controls; reduced motion covers the column and the popover.
+
+### Minors (resolved 2026-10-05 unless noted)
 
 - **Story 86.10 Escape details:** no story puts `data-graph-disclosure` on the hidden-count chip container (and the criterion should say "with focus in the disclosure"); the `onEscapeOverlays` boolean cannot tell "closed search, stop" from "closed node detail, keep clearing"; open shell tooltips (Radix layers) swallow the first `Esc` on Classic `/network`.
 - **Keys:** `activity.retryFailed` exists in no locale (`useActivityCenter.ts:417,420` hardcodes "Retry failed") and Story 88.2's locale criterion omits it. Story 87.5 also needs the `eslint.config.js:461`, `eslint-suppressions.json:223–258` and `.component-size-baseline.json:23` clean-up when `ContactEnhancement` is deleted.
@@ -80,10 +140,10 @@ What passed:
 
 ## Plan now
 
-3 epics, 24 stories, 125 Given/When/Then criteria (Epic 86: 10 stories / 46, Epic 87: 11 / 60, Epic 88: 3 / 19), counted 2026-10-05 after the B1 criteria were added. `sprint-status.yaml` and `epics/index.md` use the 86–88 numbering.
+3 epics, 25 stories, 155 Given/When/Then criteria (Epic 86: 10 stories / 49, Epic 87: 12 / 84, Epic 88: 3 / 22) and 241 UX-DRs, all covered by `_Covers` lines, counted 2026-10-05 (night) after the re-check fixes. `sprint-status.yaml` and `epics/index.md` use the 86–88 numbering.
 
 ## Next
 
-Fix M1 and M3–M6 in one `bmad-ux` pass (all live in EXPERIENCE/DESIGN, then their stories), M2 and the minors as direct story and spine edits, then re-check the fixes and the B1 resolution before Epic 86 starts. Epic 86 is touched only by M2 and the minors on Stories 86.6, 86.7, 86.8 and 86.10, so it can start once those are fixed, while the `bmad-ux` pass for Epics 87–88 runs.
+Every 2026-10-05 finding is resolved in the documents. M2 and the remaining minors were closed by direct edits: Story 86.10 (graph menus, disclosure marker, `onEscapeOverlays` contract, tooltip guard), 86.7 (AD-110 generic slot error), 86.8 (barrel hooks), 87.1 (colour baseline), 87.2 (legacy-id rule), 87.3 (nav items are `<Link>`s), 87.6 (sidebar `Esc` through the shell listener), 87.8 (new tooltip variant), 87.10 (AD-103 radiogroup rule), 88.3 (status-row focus ring); spine AD-105 wording, AD-107 (graph menus), AD-116 (pathname getter, overlay closing, `components/sidebar/`); AR21 ordered after AR20 and named in the Epic 88 header; AR20 names the one IPC exception. Next: re-run this gate once to confirm.
 
 History of the 2026-10-04 run: Findings 2 and 4 were closed on 2026-10-04 by a `bmad-architecture` update (AD-107 amended, AD-118 added; its reviewer gate raised 15 more points, all applied to the spine, EXPERIENCE.md and the stories). Finding 3 was closed the same day by a `bmad-ux` update (Rule A, DESIGN › Colors › Palette derivation, AD-114 and Story 87.1 aligned). All findings are closed; re-run this gate before treating the plan as ready. Its verdict is pending.

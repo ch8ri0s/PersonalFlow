@@ -1,356 +1,482 @@
-# Validation Report — PersonalFLOW
+# Validation Report — PersonalFLOW Shell (Update 2026-10-05)
 
 - **DESIGN.md:** `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/DESIGN.md`
 - **EXPERIENCE.md:** `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/EXPERIENCE.md`
-- **Run at:** 2026-10-02T22:40+02:00
+- **Run at:** 2026-10-05T18:41:18+02:00
 
 ## Overall verdict
 
-The pair is a usable contract and mechanically clean: all 110 unique `{token}` references in DESIGN.md and all real ones in EXPERIENCE.md resolve, every colour token has a hex and a light/dark partner (mode-invariant exceptions are named), all 23 stated contrast ratios recompute correctly, every `sources` file, every cited code identifier and every "existing" i18n key was verified against the tree, and all three mocks are linked inline with named content. Three high-impact gaps would send a story-dev the wrong way: the typography tokens are authored as rem against a stated 14px root but the prose, the Do's/Don'ts and the mock assume 16px-root pixel sizes (section labels become 8.75px, not 10px); graph-mode parity contradicts itself (the Network item is `aria-current` on a graph rail that has no Network item, and the status/offline rows are not mentioned in Graph mode at all); and the graph flow has no failure path. Fix those and the pair is strong.
+**Rubric, at review time.** The amendments for M1, M3–M6, the brand mark, the floored ratios and the LinkedIn column were mechanically clean:
+- all 112 unique DESIGN token references and 9 EXPERIENCE references resolved;
+- the 22 component names matched across the pair;
+- the new keys had en/fr values with `_one`/`_other` plurals.
 
-The accessibility and feasibility lenses shift that picture from "fix three gaps" to "not yet implementable as written". Accessibility finds one critical: in light mode — the default theme, at the default 1024–1400px rail width — the rail's active state has no indicator that clears 3:1 (tint 1.10:1, bar 1.99:1, icon-opacity only), so the stated climax of Flow 1, "know where I am from the rail alone", fails SC 1.4.11 outright; it also raises the pressed pin (1.99:1), the graph-stats numerals (1.82:1), the self-contradicting status-row live region and the untestable ⌘B precedence rule to high. Feasibility finds a second critical: Classic and Graph are separate layout trees chosen above the router, each with its own sidebar state, so the "not a pixel moved" graph-mode parity needs a shared `AppShell` mounted above the view-mode switch that the spines never ask for. The activity popover assumes a Radix Popover the repo does not ship (`ui/Popover.tsx` is a hand-rolled portal with no dialog role, no focus management and no `side="right"`), hard-coded hex tokens would freeze the shell to the default palette, and the spine names no test-ids while 14 e2e/unit files pin today's state-prefixed `sidebar-collapsed|expanded-*` scheme. After de-duplication across the three reviewers: 2 critical, 15 high, 21 medium, 36 low. The criticals and highs must be resolved in the spines before story-splitting; the mediums can become recorded constraints.
+The amendments had been applied locally and not carried through the pair. That left four high-severity contradictions:
+- M6 auto-close against the rule that completed cards are kept;
+- no M6 focus target in Graph mode;
+- the M1 LinkedIn-column hold missing from the effective-state formula and transitions;
+- the sidebar-pin row still describing the old tab order.
+
+None was critical. State coverage was rated thin.
+
+**Accessibility review.** This lens found one critical gap that the rubric missed. The column's native WebContentsView profile could not be reached by keyboard, could trap focus once clicked, and sat outside the column's landmark for VoiceOver (WCAG 2.1.1 / 2.1.2, Level A). It also raised three highs:
+- M6 auto-close on completion;
+- the missing Graph-mode fallback;
+- "swap in place" removing the focused button without any announcement.
+
+**Resolution pass** (current spines plus the 2026-10-05 memlog decisions). Of the 45 findings, 25 are resolved, 19 partial and 1 open. The substance of the critical and of every high is now in the spines:
+- a focusable profile stop, with key forwarding back to the app;
+- completion that never closes the popover;
+- a focus target per mode;
+- the hold added to the formula, with held-rail transitions;
+- the corrected pin tab position.
+
+Most of what remains is drift: an amendment reached one place but not every place that restates it. Affected places:
+- the motion lists;
+- the tooltip user lists;
+- the brand-orange exception list;
+- the Tab-row nav entry in Graph mode.
+
+A short tail of edges is also still unspecified:
+- focus when the native view detaches while it holds focus;
+- the column hold outside `/contacts/:id`;
+- a zero-count status label;
+- whether `aria-pressed` reflects the stored or the effective state;
+- the column's `Esc` guard.
+
+### Resolution status — severity × status
+
+| Severity | Resolved | Partial | Open | Total |
+| -------- | -------- | ------- | ---- | ----- |
+| Critical | 0        | 1       | 0    | 1     |
+| High     | 4        | 3       | 0    | 7     |
+| Medium   | 9        | 9       | 0    | 18    |
+| Low      | 12       | 6       | 1    | 19    |
+| **Total** | **25**  | **19**  | **1** | **45** |
+
+How to read the status:
+- Category verdicts are the rubric's verdicts at review time. They are not re-graded.
+- Status is judged against the current spines. "Resolved" means the spine text itself settles the point; a decision recorded only in the memlog counts as partial.
+- `[R#]` marks rubric findings and `[A#]` accessibility findings.
+- Locations in the finding headings are as cited by the reviewer. Line references after "Now:" point to the current spines.
 
 ## Category verdicts
 
-- Flow coverage — **adequate**. Three flows with protagonist, numbered steps and climax; Flows 1 and 3 have failure paths, Flow 2 (the riskiest) does not; the activity-popover closure row resolves to no flow.
-- Token completeness — **adequate**. 110/110 and 16/16 references resolve, every colour has hex + dark partner, all 23 stated ratios recompute; but typography is rem against a 14px root authored for 16px, and three failing orange pairs are unstated.
-- Component coverage — **strong**. 19 names identical across frontmatter, DESIGN headings and EXPERIENCE rows, every row carries real rules; only the top-bar Menu button lacks a row.
-- State coverage — **adequate**. Rail/hover/pinned, badges, status, offline, popover, narrow, first-run, graph, reduced motion, dark all walked; graph-mode parity contradicts itself and the footer rows are silent in Graph mode.
-- Visual reference coverage — **strong**. Three mocks, byte-identical to `.working/`, each linked inline with named content; no orphans; mock-vs-spine deltas only named for the directions mock.
-- Bloat & overspecification — **adequate**. Dense but decision-bearing; the px geometry restatement in Brand & Style is the one drift source, and the route table over-enumerates.
-- Inheritance discipline — **adequate**. All sources, code identifiers, CSS values and 33 kept i18n keys verified; label drift against kept-as-is key values (Menu button, "View all", title case).
-- Shape fit — **strong**. Canonical DESIGN order, all eight EXPERIENCE defaults plus both triggered sections; invented sections earn their place except the empty Open Questions.
+- Flow coverage — adequate (now 2 resolved · 0 partial)
+- Token completeness — adequate (now 2 resolved · 2 partial)
+- Component coverage — adequate (now 5 resolved · 2 partial)
+- State coverage — thin (now 7 resolved · 3 partial)
+- Visual reference coverage — adequate (now 1 resolved)
+- Bloat & overspecification — adequate (now 0 resolved · 2 partial)
+- Inheritance discipline — adequate (now 0 resolved · 1 partial)
+- Shape fit — strong (no findings)
 
 ## Findings by severity
 
-### Critical (2)
+### Critical (1) — 0 resolved · 1 partial · 0 open
 
-**[Accessibility]** — In light mode the rail has no active-state indicator that meets SC 1.4.11 (3:1) (§ DESIGN.md Colors `nav-active-bar` + `nav-item-active`; EXPERIENCE.md Accessibility Floor)
-The 2px orange bar is 1.99:1 on `sidebar-bg` and 1.81:1 on `nav-active-bg`; the tint is 1.10:1 (`#F0E6DE` vs `#F0F2F6`); bold is "irrelevant" on the rail by the spine's own words; `aria-current` is invisible. The only remaining cue is icon opacity 70%→100%. The rail is the default state at 1024–1400px, light is the default theme, and "know where I am from the rail alone" is the stated climax of Flow 1.
-Fix: give light mode its own bar token `nav-active-bar: '#C2410C'` (4.62:1 on the sidebar, 4.21:1 on the active row) and keep `#F2994A` for dark only (8.70:1); or keep orange and add a non-colour cue that survives the rail (1px `nav-fg` outline on the active item). Recompute and state the ratio for the indicator, not only the text.
+**[Accessibility] [A1]: Native profile view is unreachable by keyboard, can trap focus, and sits outside the column landmark** (EXPERIENCE.md:304, :235, :337) — **PARTIAL**
 
-**[Feasibility]** — Graph parity cannot be built inside today's layout split — a shared AppShell above the view-mode branch is required (§ EXPERIENCE graph-rail, brand-mark, Flow 2 step 6; DESIGN graph-rail → `layout/AppRoutes.tsx:124-130`, `layout/AppLayout.tsx:81,193-287`, `graph-mode/GraphLayout.tsx:48,106-149`)
-The spines say the brand mark is shared "so a mode switch does not re-mount it", the sidebar "did not move a pixel", and Classic/Graph "share the top bar and the sidebar shell". In code `AppRoutes` returns `<Suspense><GraphLayout/></Suspense>` above `<Routes>`, swapping the whole tree, TopBar and sidebar included; the first switch flashes a full-page loader because GraphLayout is lazy; each layout calls its own `useSidebar()` (local `useState`).
-Fix: add to EXPERIENCE › Foundation › Shell layers: "One `AppShell` component (top bar + sidebar shell + right panels) is mounted above the view-mode branch. Classic routes and `GraphModeCanvas` render as its content child. GraphLayout and AppLayout stop rendering their own TopBar/sidebar." If out of scope, soften Flow 2 step 6 and the brand-mark row to "same width and state after the switch (re-mounted)".
+- Tab never enters the sibling `webContents`.
+- Once focus is inside the view, every shell key is dead.
+- VoiceOver reads the profile after the whole app.
 
-### High (15)
+Fix (as proposed by the reviewer):
+1. A focusable placeholder.
+2. `before-input-event` forwarding of `Esc`, `⌘B`, `⌘K`, `⌘⇧A` and the Tab edges.
+3. `Esc` closes the column and returns focus to Enrich.
+4. When the view hides while it holds focus, focus moves to the placeholder.
+5. A Banned line.
 
-**[Rubric · Flow coverage]** — Flow 2 (Marc, graph) has no failure path, and it is the riskiest flow in the set (§ EXPERIENCE.md:282–289)
-Canvas resize on `transitionend`, `⌘B` precedence with focus on the canvas, mode switch preserving width — none has a failure beat.
-Fix: add one — e.g. `⌘B` pressed while focus is in the graph search box (bold wins, nothing pins, Menu button still works), or `transitionend` never firing under reduced motion (canvas resizes on the instant width change instead).
+Now: the Level A keyboard gaps are settled.
+- A "LinkedIn profile" stop moves focus into the view.
+- The main process forwards `Esc`, `⌘B`, `⌘K`, `⌘⇧A` and `Tab` / `Shift+Tab` at the view's edges.
+- `Esc` closes the column, and closing returns focus to Enrich.
+- References: EXPERIENCE.md:293–294, :401; key :168; test id :307.
 
-**[Rubric · Token completeness, Accessibility]** — Typography tokens are rem against a stated 14px root but authored for 16px; four roles render below the spine's own 10px floor (§ DESIGN.md:394, :436, :600; frontmatter `typography.*`)
-Confirmed `html { font-size: var(--font-size) }`, `--font-size: 14px`. Rendered: `nav-section` 0.625rem = 8.75px (uppercase, 0.08em tracking; prose says "10px section labels"), `badge` 8.75px, `tooltip-kbd` 9.6px, `brand-wordmark-prefix` 9.5px; `tooltip`/`status-row`/`toggle-label` 0.75rem = 10.5px against the Don't "never below 12px"; `nav-label` 12.25px, not the 14px the live sidebar renders. "No shell text is below 10px rendered" is false by its own tokens; downstream code mirrors the tokens.
-Fix: state the shell typography in px (desktop-only shell) or recompute rem at the 14px root (10px = 0.714rem, 11px = 0.786rem, 12px = 0.857rem, 14px = 1rem); raise `badge` to 11px since it carries a count; make :394, :436 and the :600 Don't row agree with the tokens.
+Still missing:
+- Where focus goes when the view detaches while it holds focus. :294 lists only the detach triggers.
+- The Banned line (:388).
+- The screen-reader reading-order point (SC 1.3.2).
 
-**[Rubric · State coverage, Accessibility, Feasibility]** — Graph-mode parity contradicts itself: Network is `aria-current` on a graph rail that has no Network item, and the footer rows are silent in Graph mode (§ EXPERIENCE.md:35, :78, :185, :199, Flow 2 step 3, Accessibility Floor bullet 1/3; DESIGN.md:585 → `components/sidebar/GraphSidebar.tsx:23-82,183-246`)
-:78, :199 and Flow 2 step 3 say "Network item active / shows `aria-current`", but :185 and DESIGN.md:585 define the graph rail as "Work relationships · Tag linked, then footer Settings" (mock frame 4 confirms). Neither file says whether `activity-status-row`, `offline-row` or the Duplicates dot exist in Graph mode, although Inspiration rejects overlay modes precisely because losing the rail loses them — Graph mode loses them silently, including the `role="status"` offline announcement. The `Main navigation` landmark in Graph mode then offers a screen-reader user no path to Contacts/Companies/Duplicates. Today's expanded cards show `workRelationshipsDesc`/`tagLinkedDesc`; the spine drops them silently.
-Fix: decide one of: (a) graph rail = the classic groups plus a VIEW MODE group outside the nav list, Network carries `aria-current`; or (b) graph rail = view-mode group only, no item is `aria-current`, the landmark is renamed (`Graph controls`), and the status row + offline row persist in the footer. Then update IA :78, State Patterns :199, Flow 2 step 3, DESIGN graph-rail, and say where the descriptions go.
+### High (7) — 4 resolved · 3 partial · 0 open
 
-**[Accessibility, Rubric · Token completeness]** — Pressed pin state is invisible to low-vision users — accent-orange glyph at 1.99:1 on the light sidebar (§ DESIGN.md:561; Colors `accent-orange` "pressed pin"; `sidebar-pin`)
-`foreground-pressed: {colors.accent-orange}`. The filled-vs-outline glyph is a shape cue, but at 1.99:1 the filled glyph itself is not perceivable, so pinned/unpinned is effectively colour-only (SC 1.4.11, 1.4.1). No ratio is stated.
-Fix: pressed = filled glyph in `nav-fg` on a `nav-active-bg` tinted 26px square (12.69:1 / 11.57:1), orange reserved for dark; keep `aria-pressed`; add the row to the Colors table and state that the pressed state is carried by `aria-pressed` + filled glyph + the "Unpin" name.
+**[State coverage] [R14]: M6 contradicts the popover content rule and misses the case it was raised for** (EXPERIENCE.md:244 vs 245, 224, 290) — **PARTIAL**
 
-**[Accessibility, Rubric · Token completeness]** — Graph-rail stats tiles put accent-orange numerals on status-track: 1.82:1 in light (§ DESIGN.md:585; frontmatter `components.graph-rail.stats-numeral`)
-Text fails 4.5:1 and even the 3:1 large-text floor. DESIGN.md labels it "live styling, unchanged" but still commits to it as spec. No ratio is stated.
-Fix: numerals in `nav-fg` (on `#E4E9EE`: 11.6:1); orange only for a 2px tile accent; dark may keep orange (7.13:1). Add the row to the Colors table.
+Completion closed the popover, yet completed cards are "never lost". The row also lost its anchor while a completed card was showing.
 
-**[Accessibility]** — Status-row live region is self-contradictory — announces every percent tick or nothing (§ EXPERIENCE.md Components `activity-status-row`; Accessibility Floor bullet 5)
-`activity-status-row` is one `<button aria-live="polite" aria-label=…>` whose visible content includes the percent. Screen readers announce live regions from DOM text changes, not `aria-label` changes — so it either announces every tick (visible "41%" mutates) or nothing (if only the label updates). Either violates the spine's "count transitions, never percent ticks".
-Fix: a separate, always-mounted `sr-only` `<div role="status" aria-atomic="true">` whose text is only `activity.statusRunning` / `activity.statusEmpty`; percent lives in the button's visible text with the button not live; button name = `activity.statusAria`.
+Fix: choose one model, and state the row's interactivity in terms of the same condition.
 
-**[Accessibility, Feasibility]** — ⌘B precedence rule is correct in intent but not precise enough to implement or test; Escape ownership and the "no Electron accelerators" claim are also wrong (§ EXPERIENCE.md Sidebar state machine row 4; Keyboard ⌘B/Esc rows → `graph-mode/hooks/useGraphModeKeyboard.ts:14-21,50-64`, `hooks/ui/useCommandPalette.ts:94-103`, `src/electron/windowManager.ts:146-156`)
-(1) "inside an `<input>`" is over-broad (checkbox/radio/range) and omits `<select>`, `role="textbox"`/`combobox` (cmdk palette), `[contenteditable]`, `readOnly`; (2) unspecified whether the check is on `event.target` or `document.activeElement`, nor that the listener must be bubble-phase on `window` and bail on `event.defaultPrevented` — Tiptap (Mod-B bold in `NoteEditor`/`AddNoteDialog`) handles keydown on its root, so a capture listener would steal bold; (3) modifier exclusivity unstated (⌘⇧B, ⌥⌘B, macOS Ctrl+B all qualify); (4) `event.key` vs `event.code` not chosen; (5) ⌘B while a modal Dialog or ⌘K palette is open is unspecified; (6) in Graph mode `useGraphModeKeyboard` takes `Escape` on `window` with `preventDefault`, so `Esc` in the rail does both; (7) "no Electron menu accelerators" is inaccurate — no `setApplicationMenu` call exists, so the default menu is live (no ⌘B clash, but Win/Linux shows that menu bar), and nothing forbids a future accelerator.
-Fix: write it as a predicate — intercept iff `(isMac ? metaKey : ctrlKey) && !shiftKey && !altKey && code==='KeyB' && !defaultPrevented && !isTextEntryTarget(target)`, `isTextEntryTarget` defined once in `hooks/ui/` (reuse the graph hook's `isEditableTarget`) = `isContentEditable || closest('[role=textbox],[role=combobox]') || textual INPUT || TEXTAREA || SELECT`; listener on `window`, bubble phase; ignored while any `[role=dialog][aria-modal=true]` is open; `preventDefault()` only when intercepted; sidebar `Esc` handler `stopPropagation` when focus is inside the nav; "no Electron menu accelerator for B" stated as a Banned item.
+Now: the contradiction is settled.
+- Completion never removes a card or closes the popover.
+- Auto-close happens only when the user dismisses the last card.
+- The row stays a button while the popover is open.
+- References: :254–256, :234.
 
-**[Accessibility]** — Below 1024px the pin, Menu button and ⌘B are silent no-ops (§ EXPERIENCE.md Sidebar state machine row 5; State Patterns "Narrow window"; Components `sidebar-pin`)
-A keyboard or VoiceOver user presses ⌘B and gets nothing — no announcement, no visible change; the explanatory tooltip exists only for pointer hover or focus on controls they may not have reached. The first-run hint still says "Pin with ⌘B" at that width.
-Fix: on every no-op trigger push `sidebar.pinTooNarrow` into the polite status region; keep the pin `aria-disabled` (focusable); at <1024 swap the first-run hint to a width-free variant or suppress it.
+Residual: the row's interactivity is still tied to task status, not to cards.
+- It is interactive only while something is running or failed (:234).
+- It goes empty "once the popover has been opened since that completion" (:318).
+- So after the popover closes, a completed card's View action cannot be reached. That conflicts with "never lost" (:256).
 
-**[Accessibility, Feasibility, Rubric · Flow coverage, Rubric · State coverage]** — Keyboard state machine contradicts itself on activation and Esc: focus-within re-expands, and the route-change focus it relies on is nowhere specified (§ EXPERIENCE.md:151, :155, :296; Sidebar state machine rows 3, 6–7; Flow 3 step 4 → no `useRouteFocus`/heading-focus anywhere in `src/renderer/src`)
-Row "hover-expanded → nav item activated → rail" vs "hover-expanded → rail only if no element inside has focus" and "Focus inside holds it open". After `Enter`, focus stays on the item unless the page moves it — Flow 3 step 4 assumes "focus moves to the Settings page heading", but no page does that today and route-change focus management appears in no primitive. Focus-triggered open is also specified with both level (`:focus-within`, mock frame 7) and edge ("focus enters any rail item") semantics; with level semantics the `Esc → rail, focus stays` transition is undone on the next ↑/↓ and whether `↓` after `Esc` reopens is undefined. So either the panel cannot collapse for keyboard users, or focus is yanked somewhere unspecified.
-Fix: define focus-open as edge-triggered on focus entering the `<nav>` from outside; add a `suppressedUntilLeave` latch set by `Esc` and by nav activation, cleared by pointer leave or focus leaving the rail — arrow/Home/End moves inside the rail do not reopen while latched; state that activation collapses regardless of focus and focus remains on the item (now rail, tooltip shown); add "pages move focus to their `<h1>` (`tabIndex=-1`) on route change" as a separate page-level requirement with an owner under Interaction Primitives › Keyboard, or remove that clause from Flow 3.
+**[State coverage] [R16]: M1 LinkedIn-column hold is missing from the formula and the transitions** (EXPERIENCE.md:177, 189, 195, 216) — **PARTIAL**
 
-**[Feasibility, Accessibility]** — Rail tooltips can never appear on hover or focus, yet the Accessibility Floor makes them mandatory (§ EXPERIENCE.md Sidebar state machine row 3; Components `tooltip`; Accessibility Floor bullet 2; DESIGN.md `sidebar-rail`; Interaction Primitives → `components/sidebar/NavComponents.tsx:60-124`, no tooltip/aria-label today)
-Pointer hover opens the flyout at 150ms, before the 300ms tooltip delay, and tooltips are suppressed while the flyout is open. Focus expands immediately, which also suppresses them. "Every rail item shows a tooltip on hover" is dead text.
-Fix: rewrite the tooltip rule as "rail tooltips are only reachable while the `suppressedUntilLeave` latch is set (after `Esc`/activation) or below 1024px (the `pinTooNarrow` carrier)", or open them at ≤120ms; alternatively drop the hover/focus tooltip requirement for rail items since the visible label is the name.
+A stored `pinned` with the column open at 1200px evaluated to `pinned`. These transitions had no rows:
+- the column opening;
+- the column closing;
+- the window crossing 1400px;
+- a route change away from the contact page.
 
-**[Feasibility]** — The spine names no test-ids, and the "same DOM" design breaks today's state-prefixed scheme (§ EXPERIENCE Component Patterns; State Patterns › First run → `tests/e2e/pages/SidebarPage.ts:11-71`, `BasePage.ts:20`, `fixtures/electron-app.fixture.ts:207,303`, `visual/component-screenshots.spec.ts:33-62`, `graph-mode-aware-layout.spec.ts:214`, `GraphSidebar.test.tsx`)
-Today the ids are `sidebar-{collapsed|expanded}`, `sidebar-{collapsed|expanded}-content-nav-link-<route>`, `graph-sidebar-{collapsed|expanded}`, `graph-sidebar-viewmode-*`, `graph-sidebar-stat-*`; SidebarPage/BasePage pick the prefix with `isVisible()` then click, and under hover-expand the prefix can flip between the check and the click. The default with no stored key changes from expanded to `rail` at the 1200px e2e window, and the fixture clears localStorage on every run, so the first-run hint (8s, over the content's top-left) appears in every e2e session.
-Fix: add a "Test hooks" row to EXPERIENCE › Components: root `data-testid="sidebar"` + `data-state="rail|hover-expanded|pinned"`; state-independent `sidebar-nav-link-<route>`, `sidebar-pin`, `sidebar-activity-status`, `topbar-command-pill`; keep `sidebar-toggle-btn`, `view-mode-toggle`, `view-mode-classic|graph`; alias `sidebar-collapsed`/`sidebar-expanded` for one release; "the first-run hint is suppressed when `personalflow:railHintSeen` is set; the e2e fixture seeds it".
+Fix: add the clause to the formula, add the transition rows, and extend the exit list.
 
-**[Feasibility]** — "Radix Popover" is not available — `ui/Popover.tsx` is a hand-rolled portal (§ EXPERIENCE `activity-popover`; DESIGN `activity-popover` "opens to the right of the panel" → `ui/Popover.tsx:54-104,119-157`, `package.json:280-293`)
-`@radix-ui/react-popover` is not in `package.json`. The existing component has no `role="dialog"`, moves no focus in and returns none, places content only below or above (no `side="right"`), uses a `div role="button"` trigger, and its trigger only opens (cannot toggle closed).
-Fix: record the constraint "add `@radix-ui/react-popover` (MIT) as a new shadcn `ui/shadcn/popover.tsx`; do not reuse `ui/Popover`"; or respecify the popover as a Radix `Dialog` with `modal={false}`.
+Now:
+- The formula includes the hold (:185).
+- Rows cover "pinned → column opens < 1400 → rail (held)" and "rail (held) → column closes / window reaches 1400 → pinned" (:206–207).
+- The exit list is updated (:226).
 
-**[Feasibility]** — In Graph mode, every hover peek resizes and reframes the Sigma canvas, and the spine only covers jitter (§ EXPERIENCE Interaction Primitives › Push transition (4); Flow 2 step 4 → `components/RelationshipGraph/SigmaGraphCanvas.tsx:436-532`, `hooks/useContainerWidthReady.ts`, `drawCommunityHalos.ts:218-224`)
-Push changes the canvas container width on every rail hover. Sigma v3 refreshes only on `window` resize, so between transition start and the requested `transitionend` refresh the canvas is stale or clipped; a resize at constant camera state then shifts the graph's centre by 100px per peek. The spine never says how a sibling canvas learns about `transitionend` or which element carries `data-sidebar-transitioning`.
-Fix: specify the mechanism — a shell store flag `sidebarTransitioning` (or `data-sidebar-transitioning` on the shell root) set on `transitionstart`, cleared on `transitionend`; the canvas calls `renderer.resize(); renderer.refresh()` once on clear and preserves the camera's graph-space centre (no `resetView`). State whether a graph-mode hover peek is acceptable at all or whether Graph mode should overlay — a decision reversal the user must make.
+Still missing:
+- A row for crossing 1400px downward with the column open, where pin and Menu button flip `aria-disabled` (the analogue of :203).
+- Leaving `/contacts/:id`. The column now "stays open across contacts for the session" (:289), and the formula's hold (:185) is not scoped to `/contacts/:id`.
 
-**[Feasibility]** — Hard-coded hex tokens bypass the palette system (§ DESIGN Colors intro "flattened to hex per mode", Do's "separate -dark tokens" → `styles/globals.css:54-61,228-235,292-502`, `components/settings/components/PalettePicker.tsx`, `components/Toolbar/ViewModeToggle.tsx:30,35`)
-Settings ships a `PalettePicker` (default/navy/ocean/slate × light/dark) overriding `--sidebar`, `--sidebar-accent` (a `color-mix` of each palette's orange) and `--action-primary`. Hexes pre-flattened for the default palette (`nav-hover-bg #F0EBE8`, `nav-active-bg #F0E6DE`, `toggle-*`, `pill-*`, `tooltip-*`) would freeze the shell to one palette; `ViewModeToggle` already does this (`dark:bg-[#17304A]`).
-Fix: add to DESIGN › Colors: "Hex values are the default-palette resolution used to verify contrast. Implementation defines CSS vars (`--nav-hover-bg: var(--sidebar-accent)`, `--nav-active-bg: color-mix(in oklab, var(--action-primary) 14%, var(--sidebar))`, …) in `:root`, `.dark` and every `[data-palette]` block. No arbitrary hex Tailwind classes." Contrast must then be checked for the other three palettes.
+**[Accessibility] [A3]: Auto-close focus fallback does not exist in Graph mode** (EXPERIENCE.md:244 vs 219, 233, 297) — **PARTIAL**
 
-**[Feasibility]** — The activity status row loses failed and completed work — a failed import has no entry point (§ EXPERIENCE `activity-status-row`; State Patterns › Empty/Running activity → `components/activity/ActivitySection.tsx:39-77`, `hooks/activity/useActivityCenter.ts:24-42`)
-Today `ActivitySection` renders whenever `activities.length > 0`, failed and completed included, with Retry/Dismiss/View. Under the spine "Empty" means no running work and becomes non-interactive text hidden on the rail.
-Fix: add a "failed" state (red/amber dot + "1 failed", interactive, opens the popover). Define "running" as `status==='running'` (pending items at 0% drag the mean down) and the percent as the mean of `progressPercent` over running items.
+Focus falls to `<body>`.
 
-### Medium (21)
+Fix: give a target per mode in the Focus row, and add the same per-mode entry rule to the `Tab` row.
 
-**[Rubric · Flow coverage]** — The "What is running in the background?" closure row points to Flow 1 step 6, but no flow ever opens the activity popover (§ EXPERIENCE.md:87, :278)
-Step 6 only glances at the rail dot. The popover is a new component with focus-move/return, an `[ASSUMPTION]`-tagged "View all" behaviour and its own mock, and no journey exercises it.
-Fix: add a step to Flow 1 (click status row → popover opens, focus on first card → `Esc` → focus returns to the row) or a short Flow 4.
+Now: the Focus row gives a target per mode (:255).
 
-**[Rubric · Component coverage, Rubric · Inheritance discipline, Accessibility]** — The top-bar Menu button has no component row, and two controls carry three names for one state (§ DESIGN.md:565; EXPERIENCE.md:122, :180; Components `topbar`; Existing i18n keys)
-It is the only pin trigger for mouse users on the rail, carries three tooltip variants and drives Flow 3 step 1, yet DESIGN.md names it only as a zone of `topbar`. Its `aria-label` is `accessibility.toggleSidebar` = "Toggle sidebar" while the tooltip `sidebar.menuTooltip` = "Pin or unpin sidebar" and the pin's own name flips Pin/Unpin; no `aria-pressed` is stated although it is the same toggle as the pin.
-Fix: add `topbar-menu-button` to both files — visual = `topbar-icon-button` + the pin's pressed treatment when pinned; behaviour = `aria-pressed` mirrors `pinned`, accessible name = `sidebar.pin`/`sidebar.unpin` (or `sidebar.menuTooltip`), no-op + `pinTooNarrow` below 1024px; drop `toggleSidebar` from the shell.
+Still missing: the `Tab` row still says nav entry is "the `aria-current` item, else Dashboard", with no Graph-mode entry (:365).
 
-**[Rubric · State coverage, Feasibility]** — Hover-expand and ⌘B while a modal Dialog or the ⌘K palette is open are unspecified (§ EXPERIENCE.md Sidebar state machine)
-The rail is still hoverable under a Radix scrim; the push would re-layout the page behind a focus-trapped dialog.
-Fix: one State row: while an `aria-modal` dialog is open, hover intent is suppressed and `⌘B` is ignored (or state that it is allowed and why).
+**[Component coverage] [R7]: sidebar-pin row still describes the superseded tab order** (EXPERIENCE.md:217 vs 337) — **RESOLVED**
 
-**[Rubric · Inheritance discipline]** — Label drift against the key values the spine itself claims to keep as-is: "View all" and title-case graph labels (§ EXPERIENCE.md:178, :185; DESIGN.md:553, :585)
-`activity.viewAll` = "View all activity" but the spine's link reads "View all"; `graphMode.sidebar.workRelationships` = "Work Relationships" / "Tag Linked" vs the spine's "Work relationships / Tag linked". A story-dev either ships two names or silently edits a key.
-Fix: use the key values verbatim, or add the renames to the "New keys needed" table.
+Fix: "after the AI chat panel toggle, or `Shift+Tab` from the nav".
 
-**[Accessibility, Feasibility]** — Graph-rail `radiogroup` inside the Main navigation landmark conflicts with the nav's roving-tabindex arrow model (§ EXPERIENCE.md Components `graph-rail`, `nav-item`; Keyboard ↑/↓)
-In a radiogroup Up/Down select (selection follows focus); the spine says Up/Down "move between items across groups" to Settings, which is not a radio. An arrow press would both change the view mode and leave the group.
-Fix: arrows inside the radiogroup select within the group only, Tab moves to Settings, and the radiogroup sits outside the nav list as its own tab stop; or model the two view modes as `aria-pressed` toggle buttons inside the normal roving sequence with Space/Enter to select.
+Now: :227 reads "the tab stop after the AI chat panel toggle … or `Shift+Tab` from the nav", which matches the Tab row (:365).
 
-**[Accessibility]** — Section group names disappear on the rail (§ DESIGN.md `nav-section-label`; EXPERIENCE.md Components `nav-section-label`)
-The label is "replaced" by a divider on the rail and `<ul aria-labelledby>` is specified only "in flyout/pinned", so a screen-reader user hears "list, 4 items" or "list, Views, 4 items" depending on a visual state they cannot perceive, and the name changes under them when the panel opens.
-Fix: keep the label element in the DOM at all times (`sr-only` on the rail), always reference it with `aria-labelledby`, `aria-hidden` only the decorative divider.
+**[State coverage] [R15]: M6 focus target undefined in Graph mode** (EXPERIENCE.md:244 vs 219, 233) — **RESOLVED**
 
-**[Accessibility]** — Focus-triggered expansion pushes content on every Tab pass, with no preference to turn auto-expand off (§ EXPERIENCE.md Sidebar state machine row 3; Interaction Primitives)
-"Immediate — no delay for keyboard users" means tabbing Menu → rail → content reflows the page twice per traversal; magnifier users lose their viewport each time. The notis.ai inspiration is "fixed or auto-show", implying auto-show is optional.
-Fix: add a global preference `sidebar.expandOnHover` (default on; off = pin/Menu/⌘B only, tooltips carry labels) and a 150ms focus dwell so a Tab-through does not open the panel.
+Fix: use the checked view-mode radio in Graph mode.
 
-**[Accessibility]** — Edge hot-zone opens a 200px push on any pointer rest, and there is no pointer-free dismissal (§ EXPERIENCE.md Sidebar state machine row 2; Keyboard `Esc`)
-Tremor, magnifier panning and window-drag all park the cursor at the 6px edge strip. `Esc` collapses only "while focus is inside", so a pointer user cannot dismiss without moving the pointer (SC 1.4.13; the "does not obscure" exception is weak when a table loses 200px).
-Fix: `Esc` collapses `hover-expanded` wherever focus is (unless a dialog/popover owns it); gate the hot-zone behind the same `expandOnHover` preference.
+Now: :255 reads "the checked view-mode radio (Graph)".
 
-**[Accessibility]** — Rail badge dot on an active row in dark mode is 2.89:1, and its ring vanishes at 1.39:1 (§ DESIGN.md `sidebar-rail` dot-collapse rule; Colors `badge-bg` row)
-`badge-bg-dark` `#DC2626` on `nav-active-bg-dark` `#352A22` = 2.89:1; the 1.5px ring (`sidebar-bg-dark` on the active tint) = 1.39:1. This exact state is Flow 1 step 4 ("Duplicates active … the dot remains").
-Fix: ring colour = the row's actual background (`nav-active-bg` when active); choose a dark-mode dot that clears 3:1 on both `#060E18` and `#352A22` (e.g. `#F87171`-class red — recompute and state both).
+**[Accessibility] [A2]: Auto-closing the popover on completion contradicts the spine and moves focus without user action** (EXPERIENCE.md:243–245, 290, 255) — **RESOLVED**
 
-**[Accessibility]** — View-mode toggle's selected segment is colour-plus-a-1.18:1-thumb (§ DESIGN.md `view-mode-toggle`; Colors `toggle-track/thumb`)
-Both labels are `toggle-label` 500; on/off differ only by `nav-fg` vs `nav-fg-muted` and a thumb at 1.18:1 on the track (SC 1.4.1, 1.4.11). The mock uses 600 weight for the on-segment; the spine does not.
-Fix: on-segment 600 weight (adopt the mock), thumb gets a 1px `pill-border` outline or a hairline `nav-fg`/20% stroke, `aria-checked` on segments.
+Fix: auto-close only on the user's dismiss, add a "last card dismissed" announcement, and focus the emptied row.
 
-**[Accessibility, Rubric · Flow coverage]** — "Sidebar expanded / collapsed" announcements are optional in the key table, assumed in Flow 3, and would chatter and mislabel as specified (§ EXPERIENCE.md:124–125, :297; New keys `sidebar.expanded/collapsed`; Flow 3 step 5)
-If wired to the state machine, a VoiceOver user hovering the rail hears expanded/collapsed on every pass; Flow 3 step 5 announces "Sidebar expanded" on ⌘B when the panel was already hover-expanded; the i18n table marks the keys "(optional)" while the flow treats them as happening.
-Fix: announce only pin/unpin with keys `sidebar.pinned` / `sidebar.unpinned`, make them required, never announce hover/focus transitions; update Flow 3 step 5.
+Now:
+- Completion never closes the popover (:255).
+- The `activity.statusEmpty` row on the last dismiss is added (:270).
+- By decision, the focus target is the nav item rather than the emptied row.
 
-**[Accessibility]** — Offline row `role="status"` is mounted when going offline, so it is frequently not announced; the rail dot's label is unreachable by keyboard (§ EXPERIENCE.md Components `offline-row`; Accessibility Floor bullet 6)
-A live region inserted with its content already present is frequently skipped by VoiceOver/NVDA (the region must exist before the change). The rail-mode dot's label is a tooltip on a non-focusable element.
-Fix: one always-mounted `sr-only` status region whose text flips between "" and `offline.rowAria`; the visual row/dot is `aria-hidden` and purely visual.
+**[Accessibility] [A4]: "Swap in place" moves context with no focus or announcement rule** (EXPERIENCE.md:304) — **RESOLVED**
 
-**[Accessibility, Feasibility]** — Tab order and roving entry are undefined: pin reachability, status-row placement, aria-current entry (§ EXPERIENCE.md Components `sidebar-pin` "Hidden on the rail"; Keyboard rows Tab/↑↓/Home/End; Flow 3 steps 1–3 → `components/sidebar/Expanded.tsx:54-122`)
-The pin sits in the header before Dashboard yet is hidden on the rail, so keyboard users reach it only by Shift+Tab from the first item after focus has already expanded the panel; if "hidden" is `display:none` the tab order mutates mid-traversal. The status-row button sits between Bookmarks and Settings in the DOM. It is unclear whether Tab from Menu lands on the pin or Dashboard, and whether Tab into the nav goes to the first item (spine) or the `aria-current` item (APG convention).
-Fix: list the tab stops in order: Menu → nav (roving; entry = `aria-current` item or else the first) → status row → offline (non-focusable) → pin (last, only when expanded; hide with `visibility:hidden`, not removal). Settings belongs to the roving set; ⌘B remains the primary keyboard path.
+Fix: a polite region owned by the column, plus focus rules for when the review appears and after Apply / Dismiss.
 
-**[Accessibility]** — First-run hint: pointer-only copy, auto-dismisses, and anchor/storage key disagree with the mock (§ EXPERIENCE.md State Patterns "First run after upgrade"; `mockups/extras-…` Frame B)
-"Hover the rail for labels" is pointer-only; it auto-dismisses after 8s whether or not a screen-reader user has reached it; anchored to "the rail's first item" in the spine but to Contacts (`aria-describedby`) in the mock; the spine omits the mock's "Got it" button and `role="status"`; storage key `personalflow:railHintSeen` vs mock `firstRunRailTipSeen`.
-Fix: copy "Hover or focus the rail for labels · Pin with ⌘B"; keep the `Got it` button; do not auto-dismiss while the tip or its anchor has focus; announce once via the status region; align anchor and storage key.
+Now:
+- The column's polite region announces `linkedinTab.review.found_*`.
+- Focus stays on Check for updates, and returns there after Apply or Dismiss (:295; keys :170–171).
+- By decision, there are no "Updates applied" / "Suggestions dismissed" announcements.
 
-**[Accessibility]** — Flyout labels truncate with ellipsis and have no visual full-name affordance (§ DESIGN.md `nav-item` geometry; EXPERIENCE.md Components `nav-item`)
-"Tooltip only on the rail", so a truncated label ("Revérification en attente"-class names in a 200px flyout) has no visual full-name affordance; `aria-label` covers AT users only.
-Fix: allow the tooltip in flyout/pinned when `scrollWidth > clientWidth`, or set a per-locale minimum flyout width.
+### Medium (18) — 9 resolved · 9 partial · 0 open
 
-**[Feasibility]** — The spine never says where the sidebar state lives (§ EXPERIENCE Sidebar state machine › Persistence → `hooks/app/useSidebar.ts:18-67`, `stores/ui/sidebarSlice.ts:1-56`, `stores/uiStore.ts:57`)
-`useSidebar` is local per layout. `uiStore` already owns `sidebarSlice`/`selectSidebars`, but that slice holds the right-hand panels. The Menu button, ⌘B, the hot-zone, the popover hold and the graph canvas all need one shared source.
-Fix: record "state lives in a new `uiStore` slice `navRailSlice` (`navMode`, `navPreference`, `navTransitioning`). Do not extend `sidebarSlice`."
+**[Token completeness] [R5]: Dark graph-stats numerals use palette-invariant `accent-orange`, and the file disagrees with itself** (DESIGN.md:406, 442, 484, 690) — **PARTIAL**
 
-**[Feasibility]** — The migration rule is ambiguous against today's data (§ EXPERIENCE Persistence; First run; Responsive → `hooks/app/useSidebar.ts:8-16,44-58`)
-(a) A missing key means expanded today, so "absent → width default" silently moves most existing users at 1024–1400px to `rail`. (b) The resize handler writes `"true"` whenever the window drops below 768px, so a stored `"true"` is not proof of intent. (c) The hint skip rule is silent on an absent key at >1400. (d) "Window width" should say `window.innerWidth`, read on mount.
-Fix: state "absent → `pinned` if `innerWidth > 1400`, else `rail`" or "absent → `pinned` (preserve today's default)"; add "the hint shows whenever the resolved mode is `rail`"; delete the <768 auto-collapse writer in the same change.
+Fix: derive the numerals from the palette accent, or name them as a second brand-orange exception.
 
-**[Feasibility]** — The push conflicts with the existing content margin rules (§ EXPERIENCE Push transition (1)(2); State Patterns › AI chat panel open → `styles/layout.css:11-23,203-221`, `layout/AppLayout.tsx:150-200`)
-`.main-content-wrapper` transitions `margin-right` (0.3s), which the spine forbids. On `/contacts/:id` with the enhancement panel open it reserves 450px while the panel is 350px at ≤1400px (a pre-existing 100px gap). At 1280px pinned the contact detail column is ≈516px; at a 1024px hover peek ≈392px.
-Fix: record "Replace the enhancement-panel `margin-right` with an in-flow flex column like the AI panel, or at least align 450/350 and drop its transition"; give contact detail a stated min content width.
+Now: decided. The numerals stay `accent-orange` on every palette (memlog), and the `accent-orange` story lists them (:466).
 
-**[Feasibility]** — Geometry contradicts the "same DOM, icons never move" rule (§ DESIGN `spacing.rail-item` / `rail-icon-size` / `nav-item-height`, `brand-lockup`, Do's row 4 → `components/sidebar/NavComponents.tsx:68,134`, `components.tsx:168-220`, mock `key-screen-app-shell.html:71-80`)
-Rail items are 40px squares with 18px icons; flyout rows are 36px with 16px icons; a 34px brand mark on the rail plus a 22px lockup mark in the flyout header. If the DOM is shared, icons must change size and vertical rhythm on open, which the Do's ban. The key-screen mock uses 36px rows everywhere and a single 34px mark.
-Fix: one row geometry for both states (36px tall, 40px-wide hit area on the rail, 16px icon); the flyout header keeps the 34px rail mark and adds only the wordmark.
+Still missing: the exception is not named in these places:
+- the invariant sentence (:484);
+- the table (1) row (:507);
+- Rule A's "the same three places … the FLOW wordmark stays brand orange" (:446).
 
-**[Feasibility]** — The Windows/Linux top-bar spec does not match the window (§ EXPERIENCE Responsive & Platform › Windows/Linux; mock `extras-…-winlinux.html` → `src/electron/windowManager.ts:146-156`, `layout/AppLayout.tsx:247`)
-On Win/Linux the window uses the native frame (no `titleBarStyle`, no `titleBarOverlay`), so native controls and the default menu bar sit above the 52px top bar, not inside it as the mock draws. A drag region inside the client area is redundant there.
-Fix: restate the current reality ("native frame; Menu button at 16px; no drag region needed") or add an explicit main-process requirement (`titleBarStyle:'hidden'` + `titleBarOverlay`, `Menu.setApplicationMenu(null)` on Win/Linux). Detect the platform via `window.electron.platform`, not `navigator.platform`.
+**[Token completeness] [R6]: New components have untokenised geometry and no frontmatter entries** (DESIGN.md:199–406, 599, 694–698) — **PARTIAL**
 
-**[Feasibility]** — The i18n plural keys use a dead format (§ EXPERIENCE Voice › New keys / Existing keys → `i18n/locales/en.json` navigation.badge, `package.json` i18next ^26.3.1)
-i18next v26 without `compatibilityJSON:'v3'` resolves plurals as `_one`/`_other` (39 keys already do). The proposed `activity.statusRunning_plural` and `navigation.badge.pendingRecheck_plural` will never be selected; the "kept as-is" `navigation.badge.pendingDuplicates_plural` is already dead in en and fr.
-Fix: rename to `_one`/`_other` and migrate `pendingDuplicates` in the same change; `tests/unit/architecture/locale-parity.test.ts` requires the fr entries too.
+Fix: add spacing tokens, plus frontmatter entries including `background-dark`.
 
-### Low (36)
+Now:
+- Spacing tokens `linkedin-column-width`, `-compact` and `header-icon-only-threshold` are added (:202–205).
+- Both components have entries (:421–429).
 
-**[Rubric · Flow coverage]** — The command pill is in scope but only appears as a parenthetical alternate in Flow 1 step 2 (§ EXPERIENCE.md:274; memlog lines 20, 26)
-Dark mode, first-run hint and Windows/Linux have no flow either; those are defensibly states, the pill is a placement decision worth one real step.
-Fix: let Nadia use the pill in step 2 and keep the hover path as the alternate, or leave as is and accept.
+Still missing: `linkedin-column` has no `background-dark`.
 
-**[Rubric · Token completeness]** — Command pill boundary is sub-perceptual by design; the consequence is not stated (§ DESIGN.md:418)
-`pill-bg` on `topbar-bg` 1.09:1 and `pill-border` 1.23:1 light (1.09 / 1.36 dark); the affordance rests entirely on icon + placeholder + kbd chip.
-Fix: one sentence: "the boundary is not relied upon for 1.4.11; the control is identified by its content."
+**[Component coverage] [R9]: Tooltip usage lists were not extended to the new users** (EXPERIENCE.md:230, 165, 234; DESIGN.md:450, 571, 686, 694) — **PARTIAL**
 
-**[Rubric · Token completeness]** — Several `components.*` values reference whole objects as values (§ DESIGN.md:293, :370–374)
-`activity-popover.anchor: '{components.activity-status-row}'`, `graph-rail.rail/flyout/pinned/item/item-active: '{components.…}'`; a flattening resolver inlines the entire object into a single key.
-Fix: express these as prose ("inherits sidebar-rail") or an `inherits`/`note` field.
+Fix: list the icon-only header actions and the column close in the tooltip owner rows of both files, and state the variant.
 
-**[Rubric · Token completeness]** — Prose-only geometry with no token (§ DESIGN.md:503, :541, :549, :557, :565, :581; EXPERIENCE.md:266)
-Status/offline dot 8px (while `spacing.badge-dot` is 7px), dot ring 1.5px and offset 6px/7px, tooltip padding 4px 8px, top-bar cluster gaps 8px/4px/16px, brand-mark top margin 12px, Win/Linux Menu offset 16px.
-Fix: tokenise the dot size (one `status-dot: 8px` or reuse `badge-dot`) and the top-bar gaps; leave the rest.
+Now: these places are updated, and the variant is settled at :244.
+- EXPERIENCE :240 and :344.
+- DESIGN :709 and :473.
 
-**[Rubric · State coverage]** — Window width crossing 1024px while `hover-expanded` (not pinned) is unspecified (§ EXPERIENCE.md:159)
-`pinned → rail (forced)` is specified; the hover-expanded case is not.
-Fix: add "hover-expanded is unaffected by the crossing; the pin control flips to no-op live."
+Still stale:
+- the DESIGN Elevation row (:594);
+- the Typography tooltip row (:550);
+- the frontmatter comment (:61).
 
-**[Rubric · State coverage]** — Windows High Contrast (`forced-colors: active`) is not covered (§ EXPERIENCE.md State Patterns)
-The tinted row and the 2px bar are erased by the UA, leaving bold + `aria-current` only.
-Fix: one State row: active row gets a 1px `CanvasText` outline under forced colours; focus ring uses `Highlight`.
+**[State coverage] [R17]: The `⌘B` row and the Responsive table state only the 1024px rule** (EXPERIENCE.md:342, 382–386; DESIGN.md:559) — **PARTIAL**
 
-**[Rubric · State coverage]** — Touch-only input (Windows touch laptops, no hover) is unaddressed (§ EXPERIENCE.md Responsive & Platform)
-The Menu button and `⌘B`/Ctrl+B already cover it.
-Fix: say so in Responsive & Platform.
+Fix: extend the `⌘B` row, and add a Responsive row covering the 1400px priority, the widths and the 760px header.
 
-**[Rubric · State coverage]** — "The row returns to empty after the list has been seen or after 5s" — "seen" is undefined (§ EXPERIENCE.md:194)
-Popover opened? Row hovered? Flyout open?
-Fix: define as "after the popover has been opened since the last completion, or 5s".
+Now:
+- The `⌘B` row covers the column hold (:370).
+- Responsive has a bullet for the 1024–1400px hold (:425).
 
-**[Rubric · Visual reference coverage]** — DESIGN.md never links the extras mock, although its `activity-popover` and `topbar` (Win/Linux) sections are what it illustrates (§ DESIGN.md:553, :565)
-EXPERIENCE.md links it at :178, :198, :266; DESIGN.md does not.
-Fix: add the link at those two sections.
+Still missing: the 380/350px widths and the 760px threshold are not in Responsive, although DESIGN :582 delegates breakpoints there.
 
-**[Rubric · Visual reference coverage, Accessibility]** — Mock/spine divergences on values the spines commit to are only named for the directions mock (§ DESIGN.md:464; `mockups/key-screen-app-shell.html`, `extras-…html`, `directions-left-navbar.html`)
-Key-screen frame 3 says "Menu button and `⌘\` unpin" (decision is `⌘B`), frame 5 uses `#0B1220` / `#8B95A5` (spine `#060E18` / `#6BA3D6`), frame 7 says "4px blue focus ring" and `:focus-within` (spine 2px, edge-triggered), resolved inline tags remain. Across all three mocks: badge `#E5484D` (3.91:1) vs `#D4183D`; muted `#6B7280`/`#8B95A5` vs `#2F6B9D`/`#6BA3D6`; status dot and progress fill orange vs `status-progress` blue (violates "never orange for status"); offline dot grey `#9CA3AF` vs amber; light top bar `border-bottom` the spine forbids; pill fill sidebar-tone vs `content-bg`; popover opens upward vs "to the right"; popover named "Background activity" vs `activity.openList`; aside `aria-label="Primary"`/"Graph controls" vs `Main navigation`; Settings tooltip shows `⌘,` which the shortcut audit never lists.
-Fix: one sentence after the key-screen link listing the deltas, plus one pass to re-token the mocks or a visible "values superseded by DESIGN.md" banner per frame.
+**[Bloat] [R25]: ~260-word State Patterns cell; the pin-block rule restated in seven places** (EXPERIENCE.md:304 and 7 restatements) — **PARTIAL**
 
-**[Rubric · Bloat & overspecification]** — Brand & Style restates geometry in px that tokens already carry — and it is this restatement that has drifted (§ DESIGN.md:394)
-"36px rows, 16px icons, 10px section labels, 2px gaps".
-Fix: replace with token references or delete.
+Fix: an aspect table, with the state-machine row as the single owner.
 
-**[Rubric · Bloat & overspecification]** — "Every route in `AppRoutes.tsx`" restates the router (§ EXPERIENCE.md:55–78)
-The rows that decide active-item derivation are useful; the onboarding / oauth / dev rows are noise a story-dev will never read for the shell.
-Fix: collapse the "No nav — outside the shell" rows into one line.
+Now: the aspect table EXPERIENCE › LinkedIn column (:283–296) exists, and State Patterns is a pointer (:332).
 
-**[Rubric · Bloat & overspecification]** — The i18n tables carry French copy — implementation payload, but the only place the fr strings exist (§ EXPERIENCE.md:114–135)
-A story-dev consumes it directly; the Voice & Tone "Do" column must then match the key values exactly.
-Fix: keep; align Voice & Tone with the key values.
+Still restated in prose instead of pointing to :197:
+- LinkedIn column › Sidebar priority (:292);
+- the hover paragraph (:346);
+- Responsive (:425).
 
-**[Rubric · Inheritance discipline]** — DESIGN.md frontmatter carries `status`, `created`, `updated`, `sources` beyond the design.md spec (§ DESIGN.md:4–10)
-The spec enumerates `name, description, colors, typography, rounded, spacing, components`; a tolerant parser ignores the extras, a strict one does not.
-Fix: keep `sources` in EXPERIENCE.md only, or accept the risk knowingly.
+**[Accessibility] [A5]: Pin and Menu button lose their identity, because the name becomes the instruction** (EXPERIENCE.md:142, 189, 217, 228, 230, 371) — **PARTIAL**
 
-**[Rubric · Inheritance discipline]** — `docs/04-specification/design-system.md` is listed as a source but contributes nothing the spine uses (§ DESIGN.md frontmatter `sources`)
-It prescribes system fonts and a 15px base; the spine correctly says `globals.css` wins on both.
-Fix: drop it from `sources` or note it as superseded for the shell.
+Fix: keep the name, give the reason as `aria-describedby`, and define `aria-pressed` = effective state, `false` while blocked.
 
-**[Rubric · Inheritance discipline]** — memlog line 16 records Menu/shortcut as "additional triggers" for the hover reveal; the spine makes both pin toggles (§ `.memlog.md:16`, `:27`; EXPERIENCE.md:152)
-The later `⌘B` decision (memlog line 27) supports the spine, but the earlier line is not amended.
-Fix: append a memlog line stating Menu/`⌘B` toggle pin, not peek.
+Now: the name stays "Pin sidebar" / "Unpin sidebar", and the reason is the description plus the tooltip for both rules (:138, :143, :196–197, :399).
 
-**[Rubric · Shape fit]** — "Open Questions — None" is an empty section (§ EXPERIENCE.md:301–303)
-The resolution list it contains duplicates memlog line 33.
-Fix: delete the section, or keep the one-line "all resolved 2026-10-02" as a closing note under Foundation.
+Still unsettled:
+- `topbar-menu-button` says `aria-pressed` "mirroring `pinned`" (:238), without saying stored or effective.
+- The tooltip rule (:240) does not say how a name-plus-reason tooltip avoids being read twice alongside `aria-describedby`.
 
-**[Rubric · Shape fit]** — Inspiration & Anti-patterns sits between Foundation and IA (§ EXPERIENCE.md:28)
-The reference examples place it after Responsive & Platform; consumers scanning for the IA table hit rationale first.
-Fix: move it after Responsive & Platform.
+**[Accessibility] [A7]: Bypass blocks depend on landmarks the spine never names** (EXPERIENCE.md:29, 337, 366, 423) — **PARTIAL**
 
-**[Accessibility]** — Tooltip content equals the accessible name, so VoiceOver reads it twice (§ EXPERIENCE.md Components `tooltip` "Content = accessible name")
-Radix sets `aria-describedby` on the trigger while open: "Duplicates, 3 pending, link, Duplicates · 3 pending".
-Fix: `aria-hidden` the tooltip content when it duplicates the name, or render the kbd-only part as the description.
+Fix: name the landmarks, label or replace the sidebar `<aside>`, add a skip link, and recount Flow 3.
 
-**[Accessibility]** — Activity popover is named with an action, and "focus moves to the first card" targets a non-focusable element (§ EXPERIENCE.md Components `activity-popover`)
-`activity.openList` ("Open activity list") is an action, not a dialog name.
-Fix: name = `activity.title` ("Activity", as the mock does); focus the first focusable control (Cancel/Retry/View) else the dialog element with `tabindex=-1`.
+Now:
+- A skip link with the `<header>` banner and `<main>` landmarks (:246, :400, :365; DESIGN :725).
+- Flow 3 is recounted (:454).
 
-**[Accessibility, Rubric · Token completeness]** — Brand lockup: wordmark "FLOW" at 1.99:1 and prefix "Personal" at 9.5px / 2.97:1 rely on an unstated logotype exemption (§ DESIGN.md `brand-lockup`; Colors table)
-Both are exempt under 1.4.3 (and `aria-hidden`), but the exemption is not stated and the prefix breaches the spine's own 10px floor.
-Fix: add the wordmark row to the Colors table with the exemption stated; prefix 10px minimum; keep decorative.
+Still missing: the sidebar `<aside>` is unnamed.
 
-**[Accessibility]** — Progress track is 1.09:1 (light) / 1.22:1 (dark) on the sidebar — the bar's 100% extent is invisible (§ DESIGN.md Colors `status-track`)
-Fill vs track 4.23:1 is fine.
-Fix: 1px inset hairline in `pill-border`, or accept and rely on the percent text (state that).
+**[Accessibility] [A8]: Status-row `aria-label` undefined at zero count; the mixed case drops running** (EXPERIENCE.md:150–153, 224, 290) — **PARTIAL**
 
-**[Accessibility]** — Physical-direction tokens throughout bake LTR into the contract (§ DESIGN.md Layout, Elevation, `nav-item-active`)
-`radius-right`, `border-right`, bar "flush to the row's left edge", tooltip "to the right", `translateX −8px`, "pushes content right". Only en/fr ship today, so no RTL failure.
-Fix: specify logical properties (`inline-start/end`) once.
+Fix: add `activity.statusAriaDone`, guard the percent, and add a mixed form.
 
-**[Accessibility]** — Hit targets: pin 26px satisfies WCAG 2.2 SC 2.5.8 (24px), but the note cites the 44px AAA figure and the mock sizes differ (§ EXPERIENCE.md Accessibility Floor last bullet; mockups)
-The mock draws the pin at 28px vs spine 26px, and the status row at 34px vs spine 28px.
-Fix: cite 2.5.8 and align the mock.
+Now: the mixed form `activity.statusAriaMixed` is added (:155).
 
-**[Accessibility]** — `nav-hover-bg` is 1.06:1 (light) — hover feedback is effectively invisible to low-vision pointer users (§ DESIGN.md Colors `nav-hover-bg`)
-Not an AA failure (hover is not a required state) but worth knowing before user tests.
-Fix: none required; consider 12% tint.
+Still missing:
+- The zero-count window has no defined label. The row stays a button for up to 5s (:318).
+- The empty-set percent is not guarded (:234).
 
-**[Accessibility]** — `nav-fg-muted` on tinted rows passes with under 0.2 of headroom (§ DESIGN.md Colors)
-4.60:1 on `nav-active-bg` (light), 4.78:1 on `nav-hover-bg`.
-Fix: note it; never place muted text on tinted rows.
+**[Accessibility] [A9]: Enrich button semantics and focus-on-open underspecified** (EXPERIENCE.md:234, 235) — **PARTIAL**
 
-**[Feasibility, Accessibility]** — Shortcut glyphs are baked into translation values (§ EXPERIENCE New keys)
-`sidebar.pinShortcutHint` = "⌘B" and `sidebar.firstRunHint` "…Pin with ⌘B", both "platform-swapped"; the glyph is platform, not language.
-Fix: use `{{shortcut}}` interpolation fed by one `formatShortcut('B')` helper (also reused by the pill's kbd chip, `layout/AppLayout.tsx:247-253`), and drop `pinShortcutHint` as a key.
+Fix: use `aria-expanded`, set `aria-controls` only while the column is mounted, and move focus to the heading on open.
 
-**[Feasibility]** — The accessible name "Duplicates, 3 pending" would be built by concatenating translated fragments; "this device" vs "this Mac" (§ EXPERIENCE `nav-badge`, Voice)
-`offline.rowAria` says "this device" while the Voice table says "on this Mac".
-Fix: add `navigation.itemWithCount` = "{{label}}, {{count}} pending" (`_one`/`_other`); pick one wording.
+Now:
+- `aria-expanded` disclosure (:244).
+- Focus moves to the heading (:293).
+- Name "Enrich from LinkedIn" (:167).
 
-**[Feasibility]** — Active-item derivation by "prefix match" is a trap (§ `components/sidebar/NavComponents.tsx:67,133`, `components.tsx:90-98`)
-Dashboard is active for `/`, and `'/'.startsWith`-style matching would light up every route; giving Network `path:'/network'` would highlight it on the `/network` page, which the spine says is not a nav target; test-ids are derived from `item.path`.
-Fix: "segment-aware match (`path === p || path.startsWith(p + '/')`); Dashboard matches `/` exactly; Network matches only `viewMode==='graph'` and gets id `network`."
+Still missing: `aria-controls="linkedin-column"` is static, and the spine does not say whether the column stays mounted while closed, so the reference can dangle.
 
-**[Feasibility]** — The tooltip variant needs code changes the spine does not mention (§ `ui/Tooltip.tsx:13-27`, `NavComponents.tsx:23-50,149-170`)
-`TooltipContent` uses `zoom-in-95` plus slide animations on a surface background, which the spine bans on the rail; Radix Tooltip has no `disabled`, so suppression means controlling `open`; `NavBadge` creates its own `TooltipProvider` per badge.
-Fix: name a `variant="inverted"` prop on `ui/Tooltip.tsx` (no zoom/slide, 120ms fade), hoist one provider (`delayDuration=300`) to the shell, remove the per-badge providers and badge tooltips.
+**[Flow coverage] [R1]: Flow 3 setup contradicts the default-mode rule** (EXPERIENCE.md:420–426 vs 206, 386) — **RESOLVED**
 
-**[Feasibility]** — `ViewModeToggle` has no roving tabindex or ←/→ handling; AI button lacks `aria-pressed`; Menu and theme buttons lack tooltips (§ `components/Toolbar/ViewModeToggle.tsx:44-77`, `TopBar.tsx:143-152,174-221`)
-`role="radio"` buttons with none of the semantics the spine assumes exist.
-Fix: list them as work, not "existing".
+Fix: state a stored `rail` preference, or use a 1280px window.
 
-**[Feasibility]** — Command pill: trigger test-id is unpinned; palette open state is local per layout (§ `hooks/ui/useCommandPalette.ts:57`)
-`content-command-palette-trigger` is pinned by no test (safe to rename).
-Fix: TopBar needs an `onOpenCommandPalette` prop, or the state moves to the shell store along with the AI panel's.
+Now: "1440px window, rail preference stored" (:451), and the Tab count is recounted to the eighth Tab, including the skip link (:454).
 
-**[Feasibility]** — Size gate: `NavComponents.tsx` is already 386 lines, about 160 of them the dead `UserDropdownMenu` family (§ `components/sidebar/NavComponents.tsx`)
-Adding roving keys, tooltips, badges and the active bar there would breach the 500-line file limit.
-Fix: plan files `sidebar/Shell.tsx`, `NavRail.tsx`, `NavItem.tsx`, `SidebarFooter.tsx`, `ActivityPopover.tsx`, `hooks/ui/useNavRailState.ts`, `useNavShortcut.ts`; delete the dead user-menu components.
+**[Flow coverage] [R2]: LinkedIn column has no Key Flow and no closure row** (EXPERIENCE.md:89–98, 304) — **RESOLVED**
 
-**[Feasibility]** — Overflow: the rail must clip labels during the width transition, yet "overflow must not clip the ring" (§ EXPERIENCE Interaction Primitives; DESIGN Layout)
-The rail needs `overflow-x: clip` during the 64→200/264 transition.
-Fix: state that clipping is fine because rows sit inside the 12px rail padding, which holds the 4px ring; dots and rings must stay inside that padding.
+Fix: add a closure row and a Flow 4.
 
-**[Feasibility]** — `styles/tailwind.css` is never imported but still declares a conflicting `--color-sidebar: #F4F6F8` (§ `styles/tailwind.css`; DESIGN › sources)
-Fix: note in DESIGN › sources that `globals.css` `@theme inline` is the only live mapping, so nobody "fixes" the wrong file.
+Now:
+- A closure row (:93).
+- Flow 4 — Léa at 1280px, pinned, full open → review → Apply → close loop, with pin unavailable at step 2 (:461–471).
+- The failure path is offline rather than `⌘B`; the user accepted it as drafted.
 
-**[Feasibility]** — The mock expands on Menu hover and the spine does not; "rests 150ms" lacks a movement tolerance; the hot-zone sits on the outer margin (§ mock `key-screen-app-shell.html` `.top:has(.menu:hover)+.body .sb`; EXPERIENCE Sidebar state machine row 2)
-The left-edge hot-zone is actually the outer `m-1.5` margin outside the rounded container.
-Fix: say "pointer stays inside the rail/hot-zone for 150ms (no velocity heuristic); Menu hover does nothing", and place the hot-zone on the AppShell root's left 6px.
+**[Token completeness] [R3]: Per-palette brand-mark gradient has no DESIGN token** (DESIGN.md:273–278, 507) — **RESOLVED**
+
+Fix: add `brand-mark-from` / `-to` and point the component at them.
+
+Now: tokens at :37–39, the component references them at :283–284, and note (5) at :530.
+
+**[Token completeness] [R4]: Brand-mark glow stays orange on every palette** (DESIGN.md:575, 423) — **RESOLVED**
+
+Fix: derive the glow from the from-stop at 35% alpha.
+
+Now: :286–287, :598 and :530.
+
+**[Component coverage] [R8]: Disabled look for pin / Menu button names only the 1024px trigger** (DESIGN.md:662, 666) — **RESOLVED**
+
+Fix: "whenever `aria-disabled` (below 1024px, or …LinkedIn column…)".
+
+Now: DESIGN :685 and :689; EXPERIENCE :227 and :238.
+
+**[Component coverage] [R10]: "Content area narrower than 760px" is ambiguous** (DESIGN.md:694; EXPERIENCE.md:234, 304) — **RESOLVED**
+
+Fix: name the measured element.
+
+Now: "the contact-details pane (the page width minus the column)" (EXPERIENCE :244, :291; DESIGN :717).
+
+**[State coverage] [R18]: The LinkedIn column lacks focus-on-open, offline and lifetime states** (EXPERIENCE.md:235, 292, 304) — **RESOLVED**
+
+Fix: add those states.
+
+Now: focus at :293, offline at :296, and session lifetime at :289.
+
+**[Accessibility] [A6]: The formula omits the column hold, and both hold changes are silent** (EXPERIENCE.md:177, 259–260, 304) — **RESOLVED**
+
+Fix: add the formula clause, and either add announcements or declare the changes intentionally silent.
+
+Now: the formula is at :185, and the silence is stated by decision at :206–207 and :292.
+
+**[Accessibility] [A10]: Tooltips render beneath the native view by rule** (EXPERIENCE.md:230, 235, 304; DESIGN.md:698) — **RESOLVED**
+
+Fix: open column tooltips away from the view.
+
+Now: "tooltips of column controls open away from it" (:294), and the close tooltip opens to the left (DESIGN :709, :721).
+
+### Low (19) — 12 resolved · 6 partial · 1 open
+
+**[Accessibility] [A13]: Column `Esc` races Radix layers and text inputs** (EXPERIENCE.md:235) — **OPEN**
+
+Fix: close on `Esc` only when the event is not `defaultPrevented` and the target is not a text-entry field; never close with unsaved review selections without confirming.
+
+Now: unchanged. The rule is still "`Esc` with focus in the column" (:289), with no guard.
+
+**[Component coverage] [R11]: Two controls named "Enrich"; `linkedinTab.tabLabel` becomes dead** (EXPERIENCE.md:163–164) — **PARTIAL**
+
+Fix: give the toggle an accessible name such as "Enrich from LinkedIn", and record what happens to `tabLabel`.
+
+Now: the name and tooltip are "Enrich from LinkedIn" (:167, :244).
+
+Still missing: no spine records whether `linkedinTab.tabLabel` is deleted or reused.
+
+**[Bloat] [R26]: "Transition only…" and "the only motion…" are contradicted by other motions** (DESIGN.md:712, 421) — **PARTIAL**
+
+Fix: "Animate only these: …", listing all five motions.
+
+Now: Brand & Style adds the popover fade (:444).
+
+Still missing:
+- The Do row (:739) is unchanged.
+- Neither list names the thumb slide (:701), the hover colour (:644) or the label fade/slide (:633).
+
+**[Inheritance] [R27]: Frontmatter descriptions are shell-only; the column has three names** (DESIGN.md:3, 411; EXPERIENCE.md:3, 189, 304) — **PARTIAL**
+
+Fix: update the descriptions, and add "LinkedIn column" to the Vocabulary paragraph.
+
+Now: both descriptions are updated, and "LinkedIn enrichment column" is gone.
+
+Still missing: "LinkedIn column" is not defined in the Vocabulary paragraphs (EXPERIENCE :20, DESIGN :618).
+
+**[Accessibility] [A12]: Flow 3 precondition unstated; Settings sits visually below the status row** (EXPERIENCE.md:337, 420–425) — **PARTIAL**
+
+Fix: state the precondition, and note the Settings exception in the Tab row.
+
+Now: the precondition is stated (:451).
+
+Still missing: the Tab row (:365) has no note about Settings being drawn below the status row.
+
+**[Accessibility] [A14]: Popover reduced motion incomplete; DESIGN contradicts EXPERIENCE** (EXPERIENCE.md:300; DESIGN.md:712) — **PARTIAL**
+
+Fix: "opens and closes without fade/zoom", plus a matching DESIGN Do row.
+
+Now: EXPERIENCE reads "opens and closes without the shadcn fade and zoom" (:328).
+
+Still missing: the DESIGN Do row (:739) still excludes the popover fade.
+
+**[Accessibility] [A17]: "Unified on the floored method" is incomplete** (DESIGN.md:437–450, 445) — **PARTIAL**
+
+Fix: floor the remaining cells, or state the convention.
+
+Now: the convention is stated. The § Colors table rounds half-up, table (2) floors, and tests assert ≥ target (:511).
+
+Still mixed:
+- 4.82:1 (:500) vs 4.83:1 (:467) for white on the dark badge.
+- 14.22:1 (skip-link, :725) vs 14.23:1 (:473, :501) for the same pair.
+
+**[Component coverage] [R12]: `contact-enrich-button` uses `aria-pressed` in a garbled clause** (EXPERIENCE.md:234) — **RESOLVED**
+
+Fix: `aria-expanded` + `aria-controls`.
+
+Now: "Disclosure button: `<button aria-expanded aria-controls="linkedin-column">`" (:244).
+
+**[Component coverage] [R13]: No test ids for Enrich, the column or its close button** (EXPERIENCE.md:271–281) — **RESOLVED**
+
+Fix: add the ids, and note the removal of the tab trigger.
+
+Now:
+- `contact-enrich-btn`, `linkedin-column`, `linkedin-column-close`, `linkedin-profile-stop` and `skip-to-content`.
+- `contact-tab-linkedin` is noted as removed.
+- Reference: :307.
+
+**[State coverage] [R19]: The failed status label drops the running count and percent** (EXPERIENCE.md:152, 269) — **RESOLVED**
+
+Fix: a combined label.
+
+Now: `activity.statusAriaMixed` (:155, :234).
+
+**[State coverage] [R20]: The `retryFailed` toast is a second live region; the card after a failed Retry is unspecified** (EXPERIENCE.md:154, 250, 291) — **RESOLVED**
+
+Fix: name the exception, and add a Retry-fails row.
+
+Now: the Failed activity row (:319).
+
+**[State coverage] [R21]: Sidebar state after the M6 auto-close is unspecified** (EXPERIENCE.md:186, 244, 246) — **RESOLVED**
+
+Fix: one sentence on the latch and the leave timer.
+
+Now: the Hold-open row (:257).
+
+**[State coverage] [R22]: Two width transitions run at once when the column opens below 1400px** (EXPERIENCE.md:322–331, 304) — **RESOLVED**
+
+Fix: state whether the two run together, and which flag applies.
+
+Now: "runs both width changes together; `data-sidebar-transitioning` covers the overlap `[ASSUMPTION]`" (:290).
+
+**[State coverage] [R23]: `Esc` and `⌘B` inside the native view never reach the shell** (EXPERIENCE.md:235) — **RESOLVED**
+
+Fix: name the guaranteed paths, or route `before-input-event`.
+
+Now: the main-process forwarding (:294).
+
+**[Visual reference] [R24]: Decision mock not promoted or linked** (DESIGN.md:692–698; EXPERIENCE.md:234–235, 304) — **RESOLVED**
+
+Fix: promote the mock to `mockups/` with a link.
+
+Now: `mockups/contact-enrich-options.html`, linked from EXPERIENCE :285 and DESIGN :721.
+
+**[Accessibility] [A11]: "Once per press" and the 3s clear contradict each other** (EXPERIENCE.md:261–262, 267–268) — **RESOLVED**
+
+Fix: clear the region and set the text on the next frame.
+
+Now: :280.
+
+**[Accessibility] [A15]: Icon-only header actions must keep their text names** (EXPERIENCE.md:234; DESIGN.md:694) — **RESOLVED**
+
+Fix: the same i18n key as the visible label.
+
+Now: "keeps its name" (:244, :291).
+
+**[Accessibility] [A16]: Brand-mark exemption cites the wrong SC and the wrong weakest palettes** (DESIGN.md:507, 642; EXPERIENCE.md:221) — **RESOLVED**
+
+Fix: cite SC 1.4.11, with a lowest ratio of 2.19:1 (navy light).
+
+Now: note (5) (DESIGN :530).
+
+**[Accessibility] [A18]: `activity.retryFailed` "Retry failed" reads as a command** (EXPERIENCE.md:154) — **RESOLVED**
+
+Fix: reword the error.
+
+Now: "Couldn't retry. Try again later." / "Impossible de relancer. Réessayez plus tard." (:156).
+
+## Mechanical notes
+
+- **Overlaps between reviewers** are counted once per reviewer: R14≈A2, R15≈A3, R16≈A6, R12≈A9, R1≈A12, R26≈A14, R23⊂A1.
+- **Seen during the resolution pass, not reviewer findings:**
+  - `skip-link` has no `-dark` frontmatter keys, although tooltip colours invert in dark mode (DESIGN.md:416–420).
+  - `linkedin-column` has no `background-dark` (:424–429).
+- **Mock moved:** `.working/contact-enrich-options.html` → `mockups/contact-enrich-options.html` (staged git rename). `mockups/` now holds 4 files, all linked.
 
 ## Reviewer files
 
-- `review-rubric.md` · `review-accessibility.md` · `review-feasibility.md`
-
-## Resolution plan (pre-filled by facilitator)
-
-Critical and High findings, to be ticked after the fix pass:
-
-- [x] **[Critical · Accessibility]** Light-mode rail active indicator fails SC 1.4.11 — give light mode its own `nav-active-bar` (`#C2410C`) or a non-colour cue; state the indicator ratio
-- [x] **[Critical · Feasibility]** Graph parity needs a shared `AppShell` above the view-mode branch — add the Shell-layers sentence or soften Flow 2 step 6 / brand-mark to "re-mounted"
-- [x] **[High · Rubric]** Flow 2 (Marc, graph) has no failure path — add one
-- [x] **[High · Rubric, Accessibility]** Typography rem tokens vs 14px root — four roles below the 10px floor; restate in px or recompute rem; raise `badge` to 11px; align :394/:436/:600
-- [x] **[High · Rubric, Accessibility, Feasibility]** Graph-mode parity contradiction — Network `aria-current` on a rail with no Network item; footer rows silent; pick (a) or (b) and update IA, State Patterns, Flow 2, DESIGN graph-rail, descriptions
-- [x] **[High · Accessibility, Rubric]** Pressed pin at 1.99:1 — `nav-fg` filled glyph on `nav-active-bg` square in light; add Colors row
-- [x] **[High · Accessibility, Rubric]** Graph-rail stats numerals at 1.82:1 — `nav-fg` numerals, orange as 2px accent; add Colors row
-- [x] **[High · Accessibility]** Status-row live region self-contradictory — separate always-mounted `sr-only` `role="status"`, button not live
-- [x] **[High · Accessibility, Feasibility]** ⌘B precedence not testable; Esc ownership and accelerator claim wrong — write the predicate, `isTextEntryTarget()` once, modal rule, `event.code`, `stopPropagation`, Banned accelerator
-- [x] **[High · Accessibility]** Below 1024px pin/Menu/⌘B are silent no-ops — push `sidebar.pinTooNarrow` to the status region; width-free hint
-- [x] **[High · Accessibility, Feasibility, Rubric]** Keyboard state machine contradicts itself on activation/Esc; route-change focus unspecified — edge-triggered focus-open, `suppressedUntilLeave` latch, activation collapses regardless of focus, page-level `<h1>` focus rule with an owner
-- [x] **[High · Feasibility, Accessibility]** Rail tooltips can never appear yet are mandatory — rewrite the tooltip rule around the latch / <1024, or drop the requirement
-- [x] **[High · Feasibility]** No test-ids; state-prefixed scheme breaks — add "Test hooks" row (`sidebar` + `data-state`, state-independent ids, one-release aliases, fixture seeds `railHintSeen`)
-- [x] **[High · Feasibility]** Radix Popover not available — record "add `@radix-ui/react-popover` as `ui/shadcn/popover.tsx`" or respecify as non-modal `Dialog`
-- [x] **[High · Feasibility]** Graph-mode hover peek resizes/reframes the Sigma canvas — specify `sidebarTransitioning` flag, single `resize()+refresh()`, camera centre preserved; decide whether graph-mode peek is acceptable
-- [x] **[High · Feasibility]** Hard-coded hex tokens bypass the palette system — CSS vars per `:root`/`.dark`/`[data-palette]`; contrast checked for all four palettes
-- [x] **[High · Feasibility]** Activity status row loses failed/completed work — add a "failed" state; define "running" and the percent mean
-
-
-_All 17 critical/high findings were resolved in the spines on 2026-10-02 (fix pass logged in `.memlog.md` as a `change` entry). Four follow-up decisions (status-region announcements for ⌘B, "Expand sidebar on hover" setting, dark badge dot #F87171, graph descriptions sr-only) were taken by the user the same day. The `[NOTE FOR ARCHITECTURE]` on a shared AppShell above the Classic/Graph switch is handed off to `bmad-architecture`, not resolvable in a UX spine._
+- `review-rubric-2026-10-05.md` — 0C · 4H · 12M · 11L
+- `review-accessibility-2026-10-05.md` — 1C · 3H · 6M · 8L
+- Original run (2026-10-02), not part of this synthesis: `review-rubric.md`, `review-accessibility.md`, `review-editorial.md`, `review-feasibility.md`.

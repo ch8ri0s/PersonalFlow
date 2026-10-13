@@ -6,7 +6,7 @@
  * limit enforced by `npm run check:components`. These two columns are the
  * self-contained ones -- they close over no page state beyond the translator.
  */
-import { ColumnDef } from '@tanstack/react-table';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 
 import { Contact } from '../../types/contacts';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui';
@@ -26,7 +26,7 @@ const selectionLabel = (contact: Contact): string =>
 
 export const buildSelectColumn = (
   tAccessibility: AccessibilityTranslator
-): ColumnDef<Contact> => ({
+): DataTableColumnDef<Contact> => ({
   id: 'select',
   header: ({ table }) => (
     <input
@@ -55,7 +55,7 @@ export const buildSelectColumn = (
   size: 50,
 });
 
-export const buildAvatarColumn = (): ColumnDef<Contact> => ({
+export const buildAvatarColumn = (): DataTableColumnDef<Contact> => ({
   id: 'avatar',
   header: '',
   cell: ({ row }) => {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 
 import type { DisplayCompany } from './normalizeCompany';
 import { SelectCell } from './cells/SelectCell';
@@ -31,8 +31,8 @@ export function useCompaniesTableColumns({
   onViewContacts,
   tCompanies,
   tContacts,
-}: UseCompaniesTableColumnsOptions): ColumnDef<DisplayCompany>[] {
-  return useMemo<ColumnDef<DisplayCompany>[]>(
+}: UseCompaniesTableColumnsOptions): DataTableColumnDef<DisplayCompany>[] {
+  return useMemo<DataTableColumnDef<DisplayCompany>[]>(
     () => [
       {
         id: 'select',

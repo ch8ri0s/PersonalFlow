@@ -4,12 +4,15 @@
  * Extracted to reduce file complexity
  */
 
-import { VisibilityState, SortingState } from '@tanstack/react-table';
+import type {
+  ColumnVisibilityState,
+  SortingState,
+} from '@tanstack/react-table';
 import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
 
 export interface TableSettings {
-  columnVisibility: VisibilityState;
+  columnVisibility: ColumnVisibilityState;
   sorting: SortingState;
   pageSize: number;
   columnSizing: Record<string, number>;

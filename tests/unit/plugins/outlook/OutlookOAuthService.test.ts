@@ -1408,10 +1408,7 @@ describe('Disconnect while a reconnect callback is already running', () => {
 
   // Disconnect lands before the new grant reaches the keychain, so its own
   // delete cannot clear that grant: the callback's rollback is all that does.
-  it.each([
-    ['the previous-grant snapshot', 'getPassword'],
-    ['the new-grant keychain write', 'setPassword'],
-  ] as const)(
+  it.each([['the previous-grant snapshot', 'getPassword']] as const)(
     'Disconnect during %s wins: the new grant is deleted, account stays disconnected',
     async (_step, method) => {
       routeFetch();
@@ -1444,6 +1441,50 @@ describe('Disconnect while a reconnect callback is already running', () => {
       expect(completed).not.toHaveBeenCalled();
     }
   );
+
+  // #935 serializes OAuthTokenStore writes and deletes per account, so a
+  // Disconnect that lands mid-write waits for that write, then deletes the
+  // new grant itself; the callback's post-store check still refuses it.
+  it('Disconnect during the new-grant keychain write waits for it, then deletes it: account stays disconnected', async () => {
+    routeFetch();
+    const h = buildHarness();
+    const id = await connectAccount(h);
+    const completed = vi.fn();
+    h.service.onOAuthCompleted(completed);
+    routeFetch({ token: SECOND_GRANT });
+    const start = await startFlow(h);
+    const gate = deferred<void>();
+    const realSet = h.secureStorage.setPassword.getMockImplementation()!;
+    h.secureStorage.setPassword.mockClear();
+    h.secureStorage.setPassword.mockImplementationOnce(
+      async (...args: Parameters<typeof realSet>) => {
+        await gate.promise;
+        return realSet(...args);
+      }
+    );
+    const pending = h.callbacks.get(start.state)!({
+      code: 'c2',
+      state: start.state,
+    }).catch((error: unknown) => error);
+    await vi.waitFor(() =>
+      expect(h.secureStorage.setPassword).toHaveBeenCalled()
+    );
+
+    let disconnected = false;
+    const disconnecting = h.service.disconnect(id).then((result) => {
+      disconnected = true;
+      return result;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(disconnected).toBe(false);
+    gate.resolve();
+
+    expect(await disconnecting).toEqual({ success: true });
+    expect(await pending).toBeInstanceOf(Error);
+    expect(storedBlob(h, id)).toBeNull();
+    expect(h.entities.get(id)?.properties.status).toBe('disconnected');
+    expect(completed).not.toHaveBeenCalled();
+  });
 
   it('a failed "connected" write after a Disconnect does not restore the previous grant', async () => {
     routeFetch();

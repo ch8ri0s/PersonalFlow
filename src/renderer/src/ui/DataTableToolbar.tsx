@@ -18,7 +18,7 @@ export function DataTableToolbar<TData extends RowData>({
   searchColumn,
   searchPlaceholder = 'Search...',
   'data-testid': dataTestId,
-}: DataTableToolbarProps<TData>) {
+}: Readonly<DataTableToolbarProps<TData>>) {
   if (!searchColumn) {
     return null;
   }

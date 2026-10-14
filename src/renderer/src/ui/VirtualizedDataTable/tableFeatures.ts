@@ -59,8 +59,7 @@ export type DataTableColumnDef<
 > = ColumnDef<DataTableFeatures, TData, TValue>;
 
 export type DataTableInstance<TData extends RowData> =
-  | Table<DataTableFeatures, TData>
-  | ReactTable<DataTableFeatures, TData>;
+  Table<DataTableFeatures, TData> | ReactTable<DataTableFeatures, TData>;
 
 export type DataTableRow<TData extends RowData> = Row<DataTableFeatures, TData>;
 

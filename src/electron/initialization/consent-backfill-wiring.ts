@@ -78,8 +78,7 @@ export function startConsentBackfill(services: ConsentBackfillServices): void {
   }
 
   const settingsService = (services.kgSettingsService ?? null) as
-    | ConsentBackfillDependencies['settingsService']
-    | null;
+    ConsentBackfillDependencies['settingsService'] | null;
   void reportConsentBackfillUnavailable(
     missingServices(services),
     settingsService

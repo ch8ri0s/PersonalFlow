@@ -34,9 +34,7 @@ import {
  * report.
  */
 export type ConsentDecision =
-  | 'allow'
-  | typeof CONSENT_REQUIRED_CODE
-  | typeof CONSENT_UNAVAILABLE_CODE;
+  'allow' | typeof CONSENT_REQUIRED_CODE | typeof CONSENT_UNAVAILABLE_CODE;
 
 /**
  * Message paired with {@link CONSENT_UNAVAILABLE_CODE}.

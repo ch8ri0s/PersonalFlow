@@ -31,9 +31,7 @@ export interface Settings {
   // Integration Settings — Mac Contacts
   writeBackEnabled: boolean;
   conflictResolutionPolicy:
-    | 'prefer_personalflow'
-    | 'prefer_apple'
-    | 'always_ask';
+    'prefer_personalflow' | 'prefer_apple' | 'always_ask';
   syncIntervalMinutes: number;
 }
 

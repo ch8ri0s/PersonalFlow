@@ -55,8 +55,7 @@ export class OAuthRedirectHandler {
   private currentPort: number | null = null;
   private serverTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
   private linkedinImportHandler:
-    | ((contactData: Record<string, any>) => Promise<void>)
-    | null = null;
+    ((contactData: Record<string, any>) => Promise<void>) | null = null;
   private pendingLinkedinImports: Record<string, any>[] = [];
 
   private constructor() {

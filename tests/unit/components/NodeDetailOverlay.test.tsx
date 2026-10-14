@@ -9,16 +9,14 @@
  *   invoke client with camelCased keys AND from kg:entity:getBatch as
  *   hydrated flat contacts — both shapes must be tolerated.
  * - "Open in Classic" is hidden for types without a classic detail page.
+ * - "Open in Classic" goes through `navigateClassic` (Story 86.9, AD-116):
+ *   the entity's page, in Classic mode. A fake registered router stands in
+ *   for AppRoutes' and reports each navigation committed at once.
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
 
 vi.mock('../../../src/renderer/src/hooks', () => ({
   useTranslation: () => ({
@@ -37,12 +35,29 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
 
 import { NodeDetailOverlay } from '../../../src/renderer/src/graph-mode/overlays/NodeDetailOverlay';
 import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
+import type { ClassicRouter } from '../../../src/renderer/src/stores/uiStore';
+
+/** Stands in for AppRoutes' router; each navigation commits at once. */
+const mockRouterNavigate = vi.fn<ClassicRouter['navigate']>(
+  (_path, onCommitted) => onCommitted?.()
+);
 
 describe('NodeDetailOverlay', () => {
+  let unregisterRouter: () => void;
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockRelationQuery.mockResolvedValue({ success: true, data: [] });
     mockEntityGetBatch.mockResolvedValue({ success: true, data: [] });
+    unregisterRouter = useUIStore.getState().registerClassicRouter({
+      navigate: mockRouterNavigate,
+      getPathname: () => '/contacts',
+    });
+  });
+
+  afterEach(() => {
+    unregisterRouter();
+    localStorage.clear();
   });
 
   it('renders a Tag from a raw entity row (type, not entityType) with its tagged contacts', async () => {
@@ -130,7 +145,7 @@ describe('NodeDetailOverlay', () => {
   });
 
   it('renders a hydrated Contact with info rows and opens it in classic view', async () => {
-    useUIStore.getState().switchToGraph('/contacts');
+    useUIStore.getState().switchToGraph();
     mockEntityGet.mockResolvedValue({
       success: true,
       data: {
@@ -154,8 +169,26 @@ describe('NodeDetailOverlay', () => {
 
     const openButton = screen.getByTestId('open-in-classic-button');
     await userEvent.click(openButton);
-    expect(mockNavigate).toHaveBeenCalledWith('/contacts/ct-1');
+    expect(mockRouterNavigate).toHaveBeenCalledTimes(1);
+    expect(mockRouterNavigate.mock.calls[0]![0]).toBe('/contacts/ct-1');
     expect(useUIStore.getState().viewMode).toBe('classic');
+  });
+
+  it('opens a Company node in classic view on its company page', async () => {
+    useUIStore.getState().switchToGraph();
+    useUIStore.getState().openNodeDetail('o1', 'Acme AG', 'Company');
+    mockEntityGet.mockResolvedValue({
+      success: true,
+      data: { id: 'o1', name: 'Acme AG' },
+    });
+
+    render(<NodeDetailOverlay entityId="o1" knownEntityType="Company" />);
+
+    await userEvent.click(await screen.findByTestId('open-in-classic-button'));
+    expect(mockRouterNavigate).toHaveBeenCalledTimes(1);
+    expect(mockRouterNavigate.mock.calls[0]![0]).toBe('/companies/o1');
+    expect(useUIStore.getState().viewMode).toBe('classic');
+    expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(false);
   });
 
   it('renders a Company with its employees row (works_at relations)', async () => {

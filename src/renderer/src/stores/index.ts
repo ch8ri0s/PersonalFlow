@@ -15,7 +15,6 @@ export {
   selectGlobalAddModal,
   selectViewMode,
   selectGraphMode,
-  selectLastClassicRoute,
   type UIStore,
   type ConfirmationOptions,
   type ViewMode,

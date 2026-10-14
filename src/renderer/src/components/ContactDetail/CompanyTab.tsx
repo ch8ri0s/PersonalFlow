@@ -7,7 +7,6 @@
  */
 
 import React, { useState, useCallback } from 'react';
-import { useLocation } from 'react-router-dom';
 import { Building2, UserPlus } from 'lucide-react';
 import { EmptyState } from '../ui/EmptyState';
 import { EmploymentHistoryCard, CoworkersCard } from '../Employment';
@@ -39,7 +38,6 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   t,
 }) => {
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
-  const location = useLocation();
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
@@ -53,8 +51,8 @@ export const CompanyTab: React.FC<CompanyTabProps> = ({
   // graph mode focused on this contact (2-hop: contact -> company -> coworkers).
   const handleViewInGraph = useCallback(() => {
     setGraphCenterEntity(contactId);
-    switchToGraph(location.pathname);
-  }, [contactId, location.pathname, setGraphCenterEntity, switchToGraph]);
+    switchToGraph();
+  }, [contactId, setGraphCenterEntity, switchToGraph]);
 
   return (
     <div className="space-y-6">

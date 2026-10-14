@@ -72,7 +72,6 @@ describe('Shell shortcuts and page context (Story 86.4)', () => {
     localStorage.clear();
     useUIStore.setState({
       viewMode: 'classic',
-      lastClassicRoute: '/contacts',
       sidebarMode: 'pinned',
       aiAssistantOpen: false,
       drawerOpen: false,

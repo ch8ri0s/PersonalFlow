@@ -59,7 +59,6 @@ const fireKeyOnInput = (
 const resetStore = () => {
   useUIStore.setState({
     viewMode: 'graph',
-    lastClassicRoute: '/contacts',
     graphMode: {
       centerEntityId: null,
       selectedNodeId: null,

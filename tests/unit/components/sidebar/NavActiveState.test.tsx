@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import {
   ExpandedNavItem,
@@ -20,12 +20,11 @@ import { isNavItemActive } from '../../../../src/renderer/src/components/sidebar
 
 const ACTIVE_CLASS = 'bg-[var(--action-primary)]';
 
-const navItem = (path: string, onClick?: () => void): NavItem => ({
+const navItem = (path: string): NavItem => ({
   path,
   label: path.slice(1),
   icon: <span>icon</span>,
   section: 'views',
-  onClick,
 });
 
 const tNavigation = (key: string) => key;
@@ -86,15 +85,6 @@ describe.each(variants)('$name', ({ Item }) => {
     expect(
       screen.getByTestId('test-nav-link-settings/profile')
     ).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('marks a click-handler item (button) current too', () => {
-    renderItem(navItem('/network', vi.fn()), '/network');
-
-    const button = screen.getByTestId('test-nav-link-network');
-    expect(button.tagName).toBe('BUTTON');
-    expect(button).toHaveAttribute('aria-current', 'page');
-    expect(button).toHaveClass(ACTIVE_CLASS);
   });
 });
 

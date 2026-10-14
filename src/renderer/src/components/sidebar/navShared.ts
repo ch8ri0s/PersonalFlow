@@ -28,8 +28,6 @@ export interface NavItem {
   badge?: number;
   entityType?: NavEntityType;
   section: NavSection;
-  /** Custom click handler — bypasses normal Link navigation */
-  onClick?: () => void;
 }
 
 /** Helper to generate test IDs with prefix */

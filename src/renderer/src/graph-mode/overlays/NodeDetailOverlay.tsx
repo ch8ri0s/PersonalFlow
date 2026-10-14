@@ -18,7 +18,6 @@ import {
   Globe,
   Tag,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
@@ -323,9 +322,8 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   graphRevision,
 }) => {
   const { tGraphMode } = useTranslation();
-  const navigate = useNavigate();
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
   const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -374,14 +372,15 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     fetchEntity();
   }, [entityId, knownEntityType]);
 
+  // Story 86.9 (AD-116): the one way to a shell route leaves Graph mode and
+  // lands on the entity's page.
   const handleOpenInClassic = () => {
-    switchToClassic();
     const entityType = entity?.entityType?.toLowerCase() || 'contacts';
     const route =
       entityType === 'company'
         ? `/companies/${entityId}`
         : `/contacts/${entityId}`;
-    navigate(route);
+    navigateClassic(route);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

@@ -236,9 +236,19 @@ describe('useShellContext', () => {
     const { result } = renderAt('/contacts/42');
     expect(result.current.selectedEntityId).toBe('n7');
 
-    act(() => {
-      useUIStore.getState().switchToClassic();
+    // Leave through navigateClassic() — the URL stays on /contacts/42. The
+    // registered router stands in for AppRoutes'.
+    const unregister = useUIStore.getState().registerClassicRouter({
+      navigate: () => undefined,
+      getPathname: () => '/contacts/42',
     });
+    try {
+      act(() => {
+        useUIStore.getState().navigateClassic();
+      });
+    } finally {
+      unregister();
+    }
     // Classic reads the pathname: contact 42, not the graph node.
     expect(result.current).toEqual({
       currentPage: 'contact-detail',
@@ -247,9 +257,9 @@ describe('useShellContext', () => {
     });
 
     act(() => {
-      useUIStore.getState().switchToGraph('/contacts/42');
+      useUIStore.getState().switchToGraph();
     });
-    // switchToClassic closed the node detail but kept selectedNodeId.
+    // navigateClassic closed the node detail but kept selectedNodeId.
     expect(useUIStore.getState().graphMode.selectedNodeId).toBe('n7');
     expect(result.current).toEqual({
       currentPage: 'graph',

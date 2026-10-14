@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * View mode slice — the classic/graph mode and `navigateClassic`, the one
- * action that leaves Graph mode (Story 86.6, AD-116). Leaving Graph mode
- * reaches into the graph and pagination slices via `get()`.
+ * View mode slice — the classic/graph mode and `navigateClassic`, the one way
+ * to a shell route and out of Graph mode (Stories 86.6, 86.9; AD-116).
+ * Leaving Graph mode reaches into the graph and pagination slices via `get()`.
  *
  * `navigateClassic` navigates through the router `AppRoutes` registers with
- * `registerClassicRouter`. The registration lives in this slice's closure,
- * never in the (persisted) store state.
- *
- * `lastClassicRoute` is still recorded by `switchToGraph` (and drives the
- * deprecated `switchToClassic`'s pagination reset), but nothing reads it to
- * navigate any more; both are removed in Story 86.9.
+ * `registerClassicRouter`, and knows whether the shell is on screen through
+ * `registerShellMount` (`AppShell`). Both live in this slice's closure, never
+ * in the (persisted) store state. Entering Graph mode (`switchToGraph()`)
+ * never navigates, so the URL keeps the Classic location and no second copy
+ * of it is kept here.
  */
 
 import { logger } from '../../utils/logger';
@@ -41,6 +40,15 @@ const persistViewMode = (mode: ViewMode): void => {
   }
 };
 
+const NAVIGATION_DROPPED_WARNING =
+  'navigateClassic: no router registered; navigation dropped';
+
+/**
+ * How long a deferred leave waits for the router to report its navigation
+ * before leaving Graph mode anyway (Story 86.9).
+ */
+export const LEAVE_COMMIT_TIMEOUT_MS = 500;
+
 /**
  * The tables a Classic route shows: `/contacts…` the contacts table,
  * `/companies…` the companies table, anything else (or no route) both.
@@ -57,6 +65,21 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
 ) => {
   /** Registered by `AppRoutes`; outside the store state, never persisted. */
   let classicRouter: ClassicRouter | null = null;
+  /** Mounted `AppShell`s, reported by `registerShellMount`. */
+  let shellMounts = 0;
+  /**
+   * The Graph → Classic leave waiting for the router to commit its path
+   * (Story 86.9), and its fallback timer. A newer leave replaces it and a
+   * mode write clears it, so a superseded leave changes nothing.
+   */
+  let pendingLeave: object | null = null;
+  let pendingLeaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelPendingLeave = (): void => {
+    clearTimeout(pendingLeaveTimer);
+    pendingLeaveTimer = undefined;
+    pendingLeave = null;
+  };
 
   /** Classic mode, persisted, with the graph overlays closed. */
   const enterClassic = (actionName: string): void => {
@@ -88,29 +111,66 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
     }
   };
 
+  /** Leave Graph mode now, resetting the page index of `route`'s table(s). */
+  const leaveGraph = (route: string | undefined): void => {
+    cancelPendingLeave();
+    enterClassic('navigateClassic');
+    resetPageIndexFor(route);
+  };
+
+  /**
+   * No stale page (Story 86.9): the router's location update is a
+   * transition, so switching modes first would render the Classic slot — the
+   * page at the previous URL — before the new location lands. Navigate
+   * first; leave Graph mode in the commit that renders `path`, or after
+   * `LEAVE_COMMIT_TIMEOUT_MS` if the router never reports it.
+   */
+  const deferLeave = (router: ClassicRouter, path: string): void => {
+    cancelPendingLeave();
+    const leave = {};
+    pendingLeave = leave;
+    const complete = (): void => {
+      if (pendingLeave !== leave) return;
+      cancelPendingLeave();
+      if (get().viewMode === 'graph') leaveGraph(path);
+    };
+    pendingLeaveTimer = setTimeout(() => {
+      if (pendingLeave !== leave) return;
+      logger.warn(
+        'navigateClassic: the router did not report the navigation; leaving Graph mode anyway',
+        { path }
+      );
+      complete();
+    }, LEAVE_COMMIT_TIMEOUT_MS);
+    router.navigate(path, complete);
+  };
+
+  /** Navigate from Classic mode: no mode write, no new `graphMode`, no reset. */
+  const navigateInClassic = (
+    router: ClassicRouter | null,
+    path: string | undefined
+  ): void => {
+    if (path === undefined) return;
+    if (router) {
+      router.navigate(path);
+    } else {
+      logger.warn(NAVIGATION_DROPPED_WARNING, { path });
+    }
+  };
+
   return {
     viewMode: getInitialViewMode(),
-    lastClassicRoute: '/contacts',
 
     setViewMode: (mode: ViewMode) => {
+      cancelPendingLeave();
       persistViewMode(mode);
       set({ viewMode: mode }, false, 'setViewMode');
     },
 
-    switchToGraph: (currentRoute: string) => {
+    switchToGraph: () => {
+      cancelPendingLeave();
       persistViewMode('graph');
-      set(
-        { viewMode: 'graph', lastClassicRoute: currentRoute },
-        false,
-        'switchToGraph'
-      );
-    },
-
-    switchToClassic: () => {
-      const { lastClassicRoute } = get();
-      enterClassic('switchToClassic');
-      resetPageIndexFor(lastClassicRoute);
-      return lastClassicRoute;
+      set({ viewMode: 'graph' }, false, 'switchToGraph');
     },
 
     registerClassicRouter: (router: ClassicRouter) => {
@@ -120,29 +180,53 @@ export const createViewModeSlice: UISliceCreator<ViewModeSlice> = (
       };
     },
 
+    registerShellMount: () => {
+      shellMounts += 1;
+      let mounted = true;
+      return () => {
+        if (!mounted) return;
+        mounted = false;
+        shellMounts -= 1;
+      };
+    },
+
     navigateClassic: (path?: string) => {
       const router = classicRouter;
-      const wasGraph = get().viewMode === 'graph';
-      // Already Classic: no mode write, no new `graphMode`, no reset.
-      if (wasGraph) {
-        enterClassic('navigateClassic');
-        // Without a router the URL does not move and its pathname is
-        // unknown, so the destination is unknown: reset both tables.
-        resetPageIndexFor(router ? (path ?? router.getPathname()) : undefined);
+      if (get().viewMode !== 'graph') {
+        navigateInClassic(router, path);
+        return;
       }
 
-      if (router) {
-        if (path !== undefined) router.navigate(path);
-      } else if (path !== undefined) {
-        logger.warn(
-          'navigateClassic: no router registered; navigation dropped',
-          { path }
-        );
-      } else if (wasGraph) {
-        logger.warn(
-          'navigateClassic: no router registered; pathname unknown, both tables reset'
-        );
+      if (!router) {
+        // Without a router the URL does not move and its pathname is
+        // unknown, so the destination is unknown: reset both tables.
+        leaveGraph(undefined);
+        if (path === undefined) {
+          logger.warn(
+            'navigateClassic: no router registered; pathname unknown, both tables reset'
+          );
+        } else {
+          logger.warn(NAVIGATION_DROPPED_WARNING, { path });
+        }
+        return;
       }
+
+      if (path === undefined) {
+        leaveGraph(router.getPathname());
+        return;
+      }
+
+      if (shellMounts === 0) {
+        // No shell on screen (a shell-less route: the OAuth callback,
+        // onboarding), so no Classic page can go stale; deferring would
+        // mount the shell with the Graph slot and rail first. Leave, then
+        // navigate.
+        leaveGraph(path);
+        router.navigate(path);
+        return;
+      }
+
+      deferLeave(router, path);
     },
   };
 };

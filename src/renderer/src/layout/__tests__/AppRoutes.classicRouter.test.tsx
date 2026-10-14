@@ -198,7 +198,7 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
     renderRoutesAt('/companies');
     await screen.findByTestId('companies-page');
 
-    act(() => state().switchToGraph('/companies'));
+    act(() => state().switchToGraph());
     await screen.findByTestId('graph-slot');
     expect(registeredRouter().getPathname()).toBe('/companies');
 

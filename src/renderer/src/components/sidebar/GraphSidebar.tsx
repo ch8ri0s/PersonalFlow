@@ -8,7 +8,6 @@
 
 import React from 'react';
 import { Network, Settings, Tag } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats } from '../../stores/uiStore';
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
@@ -191,20 +190,16 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   onCollapse: _onCollapse,
 }) => {
   const { tGraphMode, tNavigation } = useTranslation();
-  const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
 
   const { graphStats, graphViewMode } = graphMode;
 
-  // Settings is a Classic page; while viewMode is 'graph' the shell's content
-  // slot renders the graph instead of the route, so leaving graph view is
-  // required before the /settings page can show (Story 86.9 moves this to
-  // navigateClassic).
+  // Settings is a Classic page: the one way to a shell route leaves Graph
+  // mode and lands on /settings (Story 86.9, AD-116).
   const handleSettingsClick = () => {
-    switchToClassic();
-    navigate('/settings');
+    navigateClassic('/settings');
   };
 
   if (collapsed) {

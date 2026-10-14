@@ -44,7 +44,6 @@ describe('Sidebar state across a Classic ↔ Graph mode switch', () => {
     localStorage.clear();
     useUIStore.setState({
       viewMode: 'classic',
-      lastClassicRoute: '/contacts',
       sidebarMode: 'pinned',
       aiAssistantOpen: false,
       drawerOpen: false,

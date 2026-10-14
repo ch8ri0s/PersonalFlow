@@ -29,7 +29,6 @@ export interface HeaderProps {
  */
 export interface SidebarProps {
   collapsed: boolean;
-  currentPath: string;
   /**
    * The shell's `activeNavRoute` (`useShellContext`, Story 86.4): the one
    * input that decides which nav item is current. `null` marks none.

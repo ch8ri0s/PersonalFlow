@@ -82,23 +82,24 @@ export type NavRailState = 'rail' | 'pinned';
  * (Story 86.6, AD-116). Plain functions, so `stores/` needs no router import.
  */
 export interface ClassicRouter {
-  /** Navigate to an absolute Classic path. */
-  navigate: (path: string) => void;
+  /**
+   * Navigate to an absolute Classic path. `onCommitted`, when given, runs at
+   * most once: in the layout phase of the first commit whose location differs
+   * from the one this navigation left (Story 86.9: no stale page). It is not
+   * guaranteed to run — a later navigation replaces it, and a dropped
+   * navigation or a remounted registration never reports — so a caller that
+   * waits on it needs its own fallback.
+   */
+  navigate: (path: string, onCommitted?: () => void) => void;
   /** The router's current pathname. */
   getPathname: () => string;
 }
 
 export interface ViewModeSlice {
   viewMode: ViewMode;
-  /**
-   * Recorded by `switchToGraph`, but no longer read to navigate; removed in
-   * Story 86.9.
-   */
-  lastClassicRoute: string;
   setViewMode: (mode: ViewMode) => void;
-  switchToGraph: (currentRoute: string) => void;
-  /** @deprecated Use navigateClassic — removed in Story 86.9. */
-  switchToClassic: () => string;
+  /** Enter Graph mode, persisted. It never navigates: the URL stays. */
+  switchToGraph: () => void;
   /**
    * Register the router `navigateClassic` uses. It is held in the slice's
    * closure, outside the persisted state. Returns the unregister function,
@@ -106,9 +107,22 @@ export interface ViewModeSlice {
    */
   registerClassicRouter: (router: ClassicRouter) => () => void;
   /**
-   * Leave Graph mode (if in it) and close the graph overlays, then navigate
-   * to `path`; without a path the URL stays. Resets the destination table's
-   * page index only when it actually left Graph mode (AR16).
+   * Report that the shell (`AppShell`) mounted; returns the unmount report.
+   * Held in the slice's closure, outside the persisted state, like the
+   * router: `navigateClassic` defers leaving Graph mode only while the shell
+   * is on screen (Story 86.9).
+   */
+  registerShellMount: () => () => void;
+  /**
+   * The one way to a shell route, in both modes (AD-116). Leaves Graph mode
+   * (if in it) and closes the graph overlays, and navigates to `path`;
+   * without a path the URL stays. From Graph mode with a path while the
+   * shell is mounted, the router reaches `path` before the mode switches, so
+   * the page at the previous URL never renders; if the router does not
+   * report the navigation within `LEAVE_COMMIT_TIMEOUT_MS`, it leaves Graph
+   * mode anyway and warns. From a shell-less route it leaves first, then
+   * navigates. Resets the destination table's page index only when it
+   * actually left Graph mode (AR16).
    */
   navigateClassic: (path?: string) => void;
 }

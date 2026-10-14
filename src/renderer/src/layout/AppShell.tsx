@@ -17,9 +17,10 @@
  * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4).
  * Nothing is set on `<body>`.
  */
-import React, { useRef } from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { TooltipProvider } from '../ui/Tooltip';
 import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
+import { useUIStore } from '../stores/uiStore';
 import type { ThemeMode } from '../hooks/app/useTheme';
 import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
@@ -42,6 +43,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   // Story 86.4: the shell's one shortcut listener — ⌘K toggles the palette,
   // ⌘⇧A the AI chat panel, from anywhere.
   useShellShortcuts();
+  // Story 86.9: `navigateClassic` defers leaving Graph mode (no stale page)
+  // only while the shell is on screen.
+  const registerShellMount = useUIStore((state) => state.registerShellMount);
+  useLayoutEffect(() => registerShellMount(), [registerShellMount]);
 
   return (
     <TooltipProvider delayDuration={300}>

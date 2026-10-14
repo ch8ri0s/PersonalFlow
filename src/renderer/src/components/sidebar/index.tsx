@@ -16,7 +16,6 @@ export const Sidebar: React.FC<
   }
 > = ({
   collapsed,
-  currentPath,
   activeNavRoute,
   onCollapse,
   contextVariant = 'default',
@@ -35,7 +34,6 @@ export const Sidebar: React.FC<
         className={className}
       >
         <CollapsedSidebar
-          currentPath={currentPath}
           activeNavRoute={activeNavRoute}
           collapsed={collapsed}
           onCollapse={onCollapse}
@@ -53,7 +51,6 @@ export const Sidebar: React.FC<
       className={className}
     >
       <ExpandedSidebar
-        currentPath={currentPath}
         activeNavRoute={activeNavRoute}
         collapsed={collapsed}
         onCollapse={onCollapse}

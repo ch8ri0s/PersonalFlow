@@ -2,14 +2,29 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { useUIStore } from '../../src/renderer/src/stores/uiStore';
 
+/**
+ * Leaving Graph mode is `navigateClassic` alone (Story 86.9). The registered
+ * router stands in for AppRoutes': its pathname is `pathname`, and it
+ * reports each navigation committed at once.
+ */
+const registerRouterAt = (pathname: string) =>
+  useUIStore.getState().registerClassicRouter({
+    navigate: (_path, onCommitted) => onCommitted?.(),
+    getPathname: () => pathname,
+  });
+
 describe('pagination context switching', () => {
+  let unregister: () => void = () => undefined;
+
   beforeEach(() => {
     localStorage.clear();
+    useUIStore.setState({ viewMode: 'classic' });
     useUIStore.getState().resetPaginationFor('contacts');
     useUIStore.getState().resetPaginationFor('companies');
   });
 
   afterEach(() => {
+    unregister();
     localStorage.clear();
   });
 
@@ -36,6 +51,10 @@ describe('pagination context switching', () => {
       pageSize: 100,
       sort: { field: 'created_at', direction: 'desc' },
     });
+    unregister = registerRouterAt('/contacts');
+    // Classic mode: navigateClassic navigates and leaves pagination alone.
+    useUIStore.getState().navigateClassic('/settings');
+    useUIStore.getState().navigateClassic('/contacts');
     const contacts = useUIStore.getState().paginationState.contacts;
     expect(contacts.pageIndex).toBe(10);
     expect(contacts.pageSize).toBe(100);
@@ -57,8 +76,9 @@ describe('pagination context switching', () => {
       pageSize: 50,
       sort: { field: 'name', direction: 'asc' },
     });
-    useUIStore.getState().switchToGraph('/contacts');
-    useUIStore.getState().switchToClassic();
+    unregister = registerRouterAt('/contacts');
+    useUIStore.getState().switchToGraph();
+    useUIStore.getState().navigateClassic();
     const contacts = useUIStore.getState().paginationState.contacts;
     expect(contacts.pageIndex).toBe(0);
     expect(contacts.sort).toEqual({ field: 'name', direction: 'asc' });
@@ -71,8 +91,9 @@ describe('pagination context switching', () => {
       pageSize: 100,
       sort: { field: 'name', direction: 'asc' },
     });
-    useUIStore.getState().switchToGraph('/companies');
-    useUIStore.getState().switchToClassic();
+    unregister = registerRouterAt('/contacts');
+    useUIStore.getState().switchToGraph();
+    useUIStore.getState().navigateClassic('/companies');
     const companies = useUIStore.getState().paginationState.companies;
     expect(companies.pageIndex).toBe(0);
     expect(companies.sort).toEqual({ field: 'name', direction: 'asc' });

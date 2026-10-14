@@ -8,7 +8,6 @@
  */
 
 import * as React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
@@ -160,15 +159,17 @@ export const useCommandPaletteLogic = (
   open: boolean,
   onOpenChange: (open: boolean) => void
 ) => {
-  const routerNavigate = useNavigate();
+  // Story 86.9 (AD-116): every result reaches its page through the one way
+  // to a shell route, so a result picked in Graph mode opens in Classic.
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   // Story 86.4: a close that navigates moves focus to #shell-main.
   const { markNavigated, handleCloseAutoFocus } = usePaletteCloseFocus(open);
   const navigate = React.useCallback(
     (to: string) => {
       markNavigated();
-      routerNavigate(to);
+      navigateClassic(to);
     },
-    [markNavigated, routerNavigate]
+    [markNavigated, navigateClassic]
   );
   const { t } = useTranslation();
   const [inputValue, setInputValue] = React.useState('');

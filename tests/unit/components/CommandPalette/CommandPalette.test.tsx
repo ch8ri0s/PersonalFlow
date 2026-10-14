@@ -56,30 +56,28 @@ vi.mock(
   })
 );
 
-// Mock useNavigate
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', async () => {
-  const actual = await vi.importActual('react-router-dom');
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  };
-});
-
-// Mock useUIStore (used by commands and create-from-search, and by the
+// Mock useUIStore (used by commands and create-from-search, by every
+// navigating result through `navigateClassic` — Story 86.9 — and by the
 // shadcn Dialog root's modal presence — Story 86.2)
+const mockNavigateClassic = vi.fn();
 const mockSetShowGlobalAddModal = vi.fn();
 const mockSetShowGlobalAddCompanyModal = vi.fn();
-vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: Object.assign(() => ({}), {
-    getState: () => ({
-      setShowGlobalAddModal: mockSetShowGlobalAddModal,
-      setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
-      incrementModalCount: vi.fn(),
-      decrementModalCount: vi.fn(),
-    }),
-  }),
-}));
+vi.mock('../../../../src/renderer/src/stores/uiStore', () => {
+  const storeState = () => ({
+    navigateClassic: mockNavigateClassic,
+    setShowGlobalAddModal: mockSetShowGlobalAddModal,
+    setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+    incrementModalCount: vi.fn(),
+    decrementModalCount: vi.fn(),
+  });
+  return {
+    useUIStore: Object.assign(
+      (selector: (state: ReturnType<typeof storeState>) => unknown) =>
+        selector(storeState()),
+      { getState: storeState }
+    ),
+  };
+});
 
 // Mock react-i18next
 vi.mock('react-i18next', () => ({
@@ -305,7 +303,9 @@ describe('CommandPalette', () => {
       const companyItem = screen.getByTestId('contact-item-company-123');
       fireEvent.click(companyItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/company-123');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/companies/company-123'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -355,7 +355,7 @@ describe('CommandPalette', () => {
       const contactItem = screen.getByTestId('contact-item-contact-123');
       fireEvent.click(contactItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/contact-123');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/contact-123');
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -412,7 +412,7 @@ describe('CommandPalette', () => {
       const settingsItem = screen.getByTestId('command-item-settings');
       fireEvent.click(settingsItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -433,7 +433,7 @@ describe('CommandPalette', () => {
       fireEvent.click(createContactItem);
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -454,7 +454,7 @@ describe('CommandPalette', () => {
       fireEvent.click(createCompanyItem);
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });
@@ -685,7 +685,9 @@ describe('CommandPalette', () => {
       const recentItem = screen.getByTestId('recent-item-contact-recent-1');
       fireEvent.click(recentItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/contact-recent-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/contacts/contact-recent-1'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
@@ -710,7 +712,9 @@ describe('CommandPalette', () => {
       const recentItem = screen.getByTestId('recent-item-company-recent-1');
       fireEvent.click(recentItem);
 
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/company-recent-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(
+        '/companies/company-recent-1'
+      );
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
   });

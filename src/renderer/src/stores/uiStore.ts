@@ -61,7 +61,6 @@ export {
   selectGlobalAddModal,
   selectGlobalLoading,
   selectGraphMode,
-  selectLastClassicRoute,
   selectLayerOpen,
   selectModalOpen,
   selectNavRailState,

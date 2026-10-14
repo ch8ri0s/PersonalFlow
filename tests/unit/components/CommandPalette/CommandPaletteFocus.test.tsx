@@ -5,14 +5,17 @@
  * Command palette close focus (Story 86.4, AD-113, NFR-A4).
  *
  * - A selection that navigates (an entity, a navigation command) moves focus
- *   to `#shell-main`; without `#shell-main` (Graph mode) Radix's default
- *   applies.
+ *   to `#shell-main`; without `#shell-main` Radix's default applies.
  * - Escape returns focus to the trigger (or the field ⌘K was pressed in).
  * - A create command that opens a modal leaves focus in that modal.
+ * - A result picked in Graph mode opens its page in Classic mode, through
+ *   `navigateClassic` (Story 86.9, AD-116), and still moves focus to
+ *   `#shell-main`.
  *
- * The real palette, Radix dialog, router and uiStore are exercised; only the
- * search and history data hooks are stubbed (with stable references, so the
- * palette's effects do not loop).
+ * The real palette, Radix dialog, router and uiStore are exercised — with
+ * AppRoutes' router registration, which `navigateClassic` navigates through;
+ * only the search and history data hooks are stubbed (with stable
+ * references, so the palette's effects do not loop).
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -62,7 +65,9 @@ import {
   DialogTitle,
 } from '../../../../src/renderer/src/ui/shadcn/dialog';
 import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
+import { initialGraphMode } from '../../../../src/renderer/src/stores/ui/graphSlice';
 import { useShellShortcuts } from '../../../../src/renderer/src/hooks/ui/useShellShortcuts';
+import { useClassicRouterRegistration } from '../../../../src/renderer/src/layout/useClassicRouterRegistration';
 
 /** Blurs of the modal's field — a stolen-then-trapped focus shows up here. */
 const modalFieldBlurs = { count: 0 };
@@ -94,6 +99,7 @@ const AddContactModal: React.FC = () => {
 
 /** Mirrors the shell: the trigger inside `<main id="shell-main">`. */
 const Harness: React.FC<{ withMain: boolean }> = ({ withMain }) => {
+  useClassicRouterRegistration();
   const open = useUIStore((state) => state.commandPaletteOpen);
   const setOpen = useUIStore((state) => state.setCommandPaletteOpen);
   const content = (
@@ -150,11 +156,21 @@ const waitForPaletteClosed = () =>
 const location = () =>
   screen.getByTestId('location').getAttribute('data-pathname');
 
+const RECENT_CONTACT = {
+  entityId: 'c-1',
+  entityType: 'Contact',
+  entityName: 'Ada Lovelace',
+  lastVisited: '2026-10-01T12:00:00Z',
+  visitCount: 3,
+};
+
 describe('CommandPalette close focus', () => {
   beforeEach(() => {
     stubs.history.recentEntries = [];
     modalFieldBlurs.count = 0;
     useUIStore.setState({
+      viewMode: 'classic',
+      graphMode: initialGraphMode,
       commandPaletteOpen: false,
       showGlobalAddModal: false,
       modalCount: 0,
@@ -209,15 +225,7 @@ describe('CommandPalette close focus', () => {
   });
 
   it('selecting an entity moves focus to #shell-main', async () => {
-    stubs.history.recentEntries = [
-      {
-        entityId: 'c-1',
-        entityType: 'Contact',
-        entityName: 'Ada Lovelace',
-        lastVisited: '2026-10-01T12:00:00Z',
-        visitCount: 3,
-      },
-    ];
+    stubs.history.recentEntries = [RECENT_CONTACT];
     renderHarness();
     await openFromTrigger();
 
@@ -230,7 +238,56 @@ describe('CommandPalette close focus', () => {
     );
   });
 
-  it('without #shell-main (Graph mode) a navigation keeps Radix’s default', async () => {
+  it('a result picked in Graph mode opens its page in Classic, resets that table and focuses #shell-main', async () => {
+    stubs.history.recentEntries = [RECENT_CONTACT];
+    const { companies } = useUIStore.getState().paginationState;
+    useUIStore.setState({
+      viewMode: 'graph',
+      paginationState: {
+        contacts: { pageIndex: 5, pageSize: 50, sort: null },
+        companies: { ...companies, pageIndex: 3 },
+      },
+    });
+    renderHarness();
+    await openFromTrigger();
+
+    fireEvent.click(await screen.findByTestId('recent-item-c-1'));
+    await waitForPaletteClosed();
+
+    expect(location()).toBe('/contacts/c-1');
+    expect(useUIStore.getState().viewMode).toBe('classic');
+    expect(useUIStore.getState().paginationState.contacts).toEqual({
+      pageIndex: 0,
+      pageSize: 50,
+      sort: null,
+    });
+    expect(useUIStore.getState().paginationState.companies.pageIndex).toBe(3);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByTestId('shell-main'))
+    );
+  });
+
+  it('a navigation command in Classic leaves the page index alone', async () => {
+    const { companies } = useUIStore.getState().paginationState;
+    useUIStore.setState({
+      paginationState: {
+        contacts: { pageIndex: 5, pageSize: 50, sort: null },
+        companies,
+      },
+    });
+    renderHarness();
+    const input = await openFromTrigger();
+    typeCommandMode(input);
+
+    fireEvent.click(await screen.findByTestId('command-item-settings'));
+    await waitForPaletteClosed();
+
+    expect(location()).toBe('/settings');
+    expect(useUIStore.getState().viewMode).toBe('classic');
+    expect(useUIStore.getState().paginationState.contacts.pageIndex).toBe(5);
+  });
+
+  it('without #shell-main a navigation keeps Radix’s default', async () => {
     renderHarness({ withMain: false });
     const input = await openFromTrigger();
     typeCommandMode(input);

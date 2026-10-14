@@ -7,9 +7,9 @@ import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// Mock react-router-dom before any imports that use it
+// Mock react-router-dom before any imports that use it. No `useNavigate`:
+// the graph reaches shell routes through `navigateClassic` (Story 86.9).
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
   useParams: () => ({}),
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   useLocation: () => ({

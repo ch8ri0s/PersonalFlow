@@ -12,10 +12,10 @@
  * uiStore. The top bar is the shared `helpers/shellStubs` stub, whose
  * `view-mode-classic` button calls the shell's `onViewModeChange('classic')`.
  *
- * The toggle calls `navigateClassic()` with no path — never
- * `switchToClassic` — so it lands on the route the URL already holds (the
- * registered router's `navigate` is never called) with that table's page
- * index reset, sort and size kept.
+ * The toggle calls `navigateClassic()` with no path, so it lands on the
+ * route the URL already holds (the registered router's `navigate` is never
+ * called) with that table's page index reset, sort and size kept. The store
+ * has no other way out of Graph mode (Story 86.9: `switchToClassic` is gone).
  */
 import { renderModeSwitchHarness } from './helpers/modeSwitchHarness';
 import React from 'react';
@@ -59,10 +59,8 @@ const renderShellAt = (path: string) =>
   );
 
 const state = () => useUIStore.getState();
-const realSwitchToClassic = useUIStore.getState().switchToClassic;
 const realRegister = useUIStore.getState().registerClassicRouter;
 const realSwitchToGraph = useUIStore.getState().switchToGraph;
-const switchToClassicSpy = vi.fn(realSwitchToClassic);
 const registerSpy = vi.fn(realRegister);
 const switchToGraphSpy = vi.fn(realSwitchToGraph);
 
@@ -79,14 +77,12 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
   let navigateClassicSpy: ReturnType<typeof spyOnNavigateClassic>;
 
   beforeEach(() => {
-    switchToClassicSpy.mockClear();
     registerSpy.mockClear();
     switchToGraphSpy.mockClear();
     resetShellState({
       viewMode: 'graph',
       graphMode: { ...initialGraphMode, searchOverlayOpen: true },
       paginationState: { contacts: CONTACTS_PAGE, companies: COMPANIES_PAGE },
-      switchToClassic: switchToClassicSpy,
       registerClassicRouter: registerSpy,
       switchToGraph: switchToGraphSpy,
     });
@@ -95,7 +91,6 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
 
   afterEach(() => {
     useUIStore.setState({
-      switchToClassic: realSwitchToClassic,
       registerClassicRouter: realRegister,
       switchToGraph: realSwitchToGraph,
     });
@@ -113,7 +108,6 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
     const page = await screen.findByTestId('page-content');
     expect(navigateClassicSpy).toHaveBeenCalledTimes(1);
     expect(navigateClassicSpy).toHaveBeenCalledWith();
-    expect(switchToClassicSpy).not.toHaveBeenCalled();
     expect(routerNavigate).not.toHaveBeenCalled();
     expect(state().viewMode).toBe('classic');
     expect(state().graphMode.searchOverlayOpen).toBe(false);
@@ -143,7 +137,7 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
     expect(state().paginationState.contacts).toEqual(CONTACTS_PAGE);
   });
 
-  it('entering Graph mode does not navigate: switchToGraph(pathname), URL unchanged', async () => {
+  it('entering Graph mode does not navigate: switchToGraph(), URL unchanged', async () => {
     useUIStore.setState({ viewMode: 'classic' });
     renderShellAt('/contacts');
     await screen.findByTestId('page-content');
@@ -153,7 +147,7 @@ describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () 
 
     await screen.findByTestId('mock-graph-canvas');
     expect(switchToGraphSpy).toHaveBeenCalledTimes(1);
-    expect(switchToGraphSpy).toHaveBeenCalledWith('/contacts');
+    expect(switchToGraphSpy).toHaveBeenCalledWith();
     expect(navigateClassicSpy).not.toHaveBeenCalled();
     expect(routerNavigate).not.toHaveBeenCalled();
     expect(state().viewMode).toBe('graph');

@@ -156,12 +156,10 @@ vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
 vi.mock('../../../../../src/renderer/src/components/sidebar', () => ({
   default: ({
     collapsed,
-    currentPath,
     activeNavRoute,
     contextVariant,
   }: {
     collapsed: boolean;
-    currentPath: string;
     activeNavRoute: string | null;
     contextVariant?: string;
   }) => {
@@ -170,7 +168,6 @@ vi.mock('../../../../../src/renderer/src/components/sidebar', () => ({
       <nav
         data-testid="classic-sidebar"
         data-collapsed={String(collapsed)}
-        data-current-path={currentPath}
         data-active-nav-route={String(activeNavRoute)}
         data-context-variant={contextVariant ?? 'none'}
       >

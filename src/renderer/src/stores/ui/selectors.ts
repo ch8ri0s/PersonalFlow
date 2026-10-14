@@ -63,6 +63,3 @@ export const selectGlobalAddCompanyModal = (state: UIStore) => ({
 export const selectViewMode = (state: UIStore) => state.viewMode;
 
 export const selectGraphMode = (state: UIStore) => state.graphMode;
-
-export const selectLastClassicRoute = (state: UIStore) =>
-  state.lastClassicRoute;

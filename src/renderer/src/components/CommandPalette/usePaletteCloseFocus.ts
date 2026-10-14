@@ -5,8 +5,8 @@
  *
  * - A close that navigated (an entity or a navigation command was selected):
  *   focus moves to the shell's `<main id="shell-main">`, the new page's
- *   landmark. Without `#shell-main` (Graph mode, until Story 86.7) Radix's
- *   default applies.
+ *   landmark — in both modes, since the shell mounts it in Graph mode too
+ *   (Story 86.7). Without `#shell-main` Radix's default applies.
  * - Any other close (Escape, an outside click, a create command that opens a
  *   modal): focus returns to the element that had it when the palette opened —
  *   the trigger, or the field ⌘K was pressed in. The palette opens without a

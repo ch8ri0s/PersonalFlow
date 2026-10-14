@@ -251,11 +251,11 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(providers[0]).toContainElement(getMain());
     });
 
-    it('renders the classic rail from the registry: shared rail state, pathname, no context variant', async () => {
+    it('renders the classic rail from the registry: shared rail state, active nav route, no context variant', async () => {
       renderShell('/contacts');
       const sidebar = await screen.findByTestId('classic-sidebar');
       expect(sidebar).toHaveAttribute('data-collapsed', 'false');
-      expect(sidebar).toHaveAttribute('data-current-path', '/contacts');
+      expect(sidebar).toHaveAttribute('data-active-nav-route', '/contacts');
       expect(sidebar).toHaveAttribute('data-context-variant', 'none');
 
       fireEvent.click(screen.getByTestId('sidebar-toggle-btn'));
@@ -267,7 +267,7 @@ describe('AppShell — one shell for Classic pages', () => {
       fireEvent.click(screen.getByTestId('nav-companies'));
       await screen.findByTestId('companies-page');
       expect(screen.getByTestId('classic-sidebar')).toHaveAttribute(
-        'data-current-path',
+        'data-active-nav-route',
         '/companies'
       );
     });

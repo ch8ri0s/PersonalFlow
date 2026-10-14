@@ -723,3 +723,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
   summary: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root `CLAUDE.md` CI-gate list, `tests/CLAUDE.md` and `src/renderer/CLAUDE.md`.
   evidence: none of the agent-context guides mention the gate; agent-context files, so deferred.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+  summary: Record in `src/renderer/CLAUDE.md` that Graph-reachable surfaces navigate only through `navigateClassic` (lint-enforced), that a leave with a path waits for the router commit, and that a descendant `useLayoutEffect` must not call `navigateClassic`.
+  evidence: the nested renderer guide is silent on AD-116; agent-context file, so deferred.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+  summary: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`.
+  evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).

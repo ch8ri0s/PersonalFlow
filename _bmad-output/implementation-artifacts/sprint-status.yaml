@@ -775,6 +775,45 @@ development_status:
   85-5-copy-and-vision-cleanup: backlog
   epic-85-retrospective: optional
 
+  # ── App Shell & Navigation Rail (Epics 86–88) ─────────────────────────────
+  # Added 2026-10-03 with the program document
+  # _bmad-output/planning-artifacts/epics-app-shell-nav-rail.md (whole-document
+  # format, not sharded). Inputs: ux-designs/ux-PersonalFlow-2026-10-02 and
+  # architecture/architecture-PersonalFlow-shell-2026-10-03. Order 86 → 87 → 88.
+  # Renumbered 2026-10-05 from 69–71: 69–79 are taken on dev, 80–85 by the
+  # Assistant Front-End reconciliation (sprint-change-proposal-2026-10-05).
+  epic-86: backlog # One shell across Classic and Graph mode (10 stories)
+  86-1-sidebar-state-survives-a-mode-switch: backlog
+  86-2-one-modal-open-signal-and-one-text-entry-check: backlog
+  86-3-one-shell-for-classic-pages: backlog
+  86-4-shell-owned-shortcuts-and-page-context: backlog
+  86-5-the-graph-stays-current-after-a-create: backlog
+  86-6-one-action-to-leave-graph-mode: backlog
+  86-7-graph-mode-inside-the-same-shell: backlog
+  86-8-graph-code-stays-out-of-the-startup-bundle: backlog
+  86-9-one-way-out-of-graph-mode: backlog
+  86-10-escape-in-graph-mode-respects-open-dialogs: backlog
+  epic-86-retrospective: optional
+  epic-87: backlog # The new navigation rail (hover-expand, pin, ⌘B) (12 stories)
+  87-1-the-sidebar-follows-my-palette-and-dark-mode: backlog
+  87-2-stable-sidebar-test-ids-on-todays-sidebar: backlog
+  87-3-the-new-rail-and-its-groups: backlog
+  87-4-badge-names-and-keyboard-navigation-in-the-rail: backlog
+  87-5-linkedin-enrichment-opens-beside-the-contact: backlog
+  87-6-hover-and-keyboard-expand-the-rail-by-pushing-content: backlog
+  87-7-wide-windows-open-pinned-smaller-ones-on-the-rail: backlog
+  87-8-pin-the-sidebar-with-the-pin-the-menu-button-or-cmd-b: backlog
+  87-9-the-command-pill-and-an-ordered-top-bar: backlog
+  87-10-the-same-rail-in-graph-mode: backlog
+  87-11-the-expand-sidebar-on-hover-setting-and-the-first-run-hint: backlog
+  87-12-keyboard-into-and-out-of-the-linkedin-profile-view: backlog # split from 87-5 on 2026-10-05; depends on 87-5
+  epic-87-retrospective: optional
+  epic-88: backlog # Knowing what runs in the background (3 stories)
+  88-1-one-announcement-region-for-screen-readers: backlog
+  88-2-the-compact-activity-row-and-the-offline-row: backlog
+  88-3-the-activity-popover: backlog
+  epic-88-retrospective: optional
+
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:
   - epic: 53

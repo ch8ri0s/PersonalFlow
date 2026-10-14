@@ -375,7 +375,7 @@ Key domain components in `src/renderer/src/components/`:
 └──────────┴──────────────────────────────────────┘
 ```
 
-**Component:** `AppLayout.tsx` → Sidebar + TopBar + Content
+**Component:** `layout/AppShell.tsx` → TopBar (`ShellTopBar`) + Sidebar (`railRegistry.classic`) + Content (`ShellContent`, `<main id="shell-main">`)
 
 ### Sidebar States
 

@@ -28,7 +28,11 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 ### 2. RouteErrorBoundary (Page-Level)
 
-Specialized for route/page-level errors with navigation options.
+Specialized for route/page-level errors with navigation options. Render it
+inside the router: Go home navigates to `/` through the router (never
+`window.location.href`), the fallback fills its container (`h-full`, the
+shell's content slot) — or the window with `fill="screen"`, for shell-less
+routes — and a caught error clears on every navigation (`location.key`).
 
 ```tsx
 import { RouteErrorBoundary } from '@/components/ErrorBoundary'
@@ -37,7 +41,7 @@ import { RouteErrorBoundary } from '@/components/ErrorBoundary'
   <Dashboard />
 </RouteErrorBoundary>
 
-// With custom navigation
+// With custom navigation (overrides the router's Go home)
 <RouteErrorBoundary
   routeName="Profile"
   onNavigateHome={() => navigate('/')}

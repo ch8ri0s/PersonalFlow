@@ -690,3 +690,18 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
   summary: Record in `tests/CLAUDE.md` that `stores/uiStore` mocks must keep `getState` (partial `importOriginal` mocks), and in `src/renderer/CLAUDE.md` that hand-rolled modals/layers call `useModalPresence` / `useLayerPresence` and shortcuts use `isTextEntryTarget`.
   evidence: 7 test files mock `stores/uiStore` without `getState`; the shared primitives now call `useUIStore.getState()` in an effect, so the first such test that opens a layer fails far from the cause. Agent-context files, so deferred by the workflow rules.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: RESOLVED in Story 86.3 — the shared layout `vi.mock` stubs now live in `tests/unit/renderer/components/helpers/shellStubs.tsx`.
+  evidence: `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx` both import the helper.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window.
+  evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`).
+  evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Build the plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS` too; its hand copy lacks the `IEntityRepository` `Entity` ban.
+  evidence: `eslint.config.js` plugin block (~:425) vs `SRC_RESTRICTED_IMPORT_PATTERNS`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname.
+  evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.

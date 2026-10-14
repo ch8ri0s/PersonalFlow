@@ -2,7 +2,7 @@
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 
-import React, { Suspense, lazy, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -30,7 +30,7 @@ const Suggestions = lazy(() => import('../pages/Suggestions'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
-// Onboarding pages (rendered outside AppLayout)
+// Onboarding pages (rendered outside the AppShell)
 const Welcome = lazy(() =>
   import('../pages/Welcome').then((m) => ({ default: m.Welcome }))
 );
@@ -58,14 +58,15 @@ const OnboardingComplete = lazy(() =>
 // Development-only pages
 const ErrorBoundaryTest = lazy(() => import('../pages/ErrorBoundaryTest'));
 
-// Layout
-import { AppLayout } from './AppLayout';
+// Shell
+import { AppShell } from './AppShell';
 
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
 
-// Lightweight loading component for faster initial render
+// Lightweight loading component for faster initial render. Used outside the
+// shell only — inside it, the shell's slot boundary shows its own spinner.
 const PageLoading = () => (
   <div className="flex items-center justify-center min-h-screen">
     <LoadingSpinner size="md" centered={false} />
@@ -103,23 +104,6 @@ export const AppRoutes: React.FC = () => {
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
   const devBypass = useDevWelcomeBypass();
 
-  // Shared element for / and /dashboard — avoids duplication
-  const dashboardOrWelcome = useMemo(
-    () =>
-      isCompleted ? (
-        <AppLayout>
-          <RouteErrorBoundary routeName="Dashboard">
-            <Suspense fallback={<PageLoading />}>
-              <Dashboard />
-            </Suspense>
-          </RouteErrorBoundary>
-        </AppLayout>
-      ) : (
-        <Navigate to="/welcome" replace />
-      ),
-    [isCompleted]
-  );
-
   // Graph mode completely bypasses React Router page routing
   if (viewMode === 'graph') {
     return (
@@ -134,281 +118,217 @@ export const AppRoutes: React.FC = () => {
     return <PageLoading />;
   }
 
+  // Onboarding pages send a returning user to the dashboard (unless the
+  // DEV-only ?dev-welcome bypass is on). Shell-less routes have no sized
+  // ancestor, so their error fallback fills the window (`fill="screen"`).
+  const onboardingRoute = (routeName: string, page: React.ReactNode) =>
+    isCompleted && !devBypass ? (
+      <Navigate to="/dashboard" replace />
+    ) : (
+      <RouteErrorBoundary routeName={routeName} fill="screen">
+        <Suspense fallback={<PageLoading />}>{page}</Suspense>
+      </RouteErrorBoundary>
+    );
+
+  // Shared element for / and /dashboard once onboarding is complete
+  const dashboard = (
+    <RouteErrorBoundary routeName="Dashboard">
+      <Dashboard />
+    </RouteErrorBoundary>
+  );
+
   return (
     <Routes>
-      {/* Onboarding gate: redirect / and /dashboard to /welcome for new users */}
-      <Route path="/" element={dashboardOrWelcome} />
-      <Route path="/dashboard" element={dashboardOrWelcome} />
-      {/* Welcome route — rendered outside AppLayout, no sidebar */}
+      {/* Onboarding gate: new users opening / or /dashboard go to /welcome.
+          Evaluated before the shell route, so AppShell never mounts for it. */}
+      {!isCompleted && (
+        <>
+          <Route path="/" element={<Navigate to="/welcome" replace />} />
+          <Route
+            path="/dashboard"
+            element={<Navigate to="/welcome" replace />}
+          />
+        </>
+      )}
+
+      {/* Shell-less routes — no top bar, no sidebar */}
       <Route
         path="/welcome"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Welcome">
-              <Suspense fallback={<PageLoading />}>
-                <Welcome />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
+        element={onboardingRoute('Welcome', <Welcome />)}
       />
-      {/* Gmail onboarding flow — rendered outside AppLayout (Story 8-2) */}
+      {/* Gmail onboarding flow (Story 8-2) */}
       <Route
         path="/onboarding/gmail"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Gmail Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <GmailOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
+        element={onboardingRoute('Gmail Onboarding', <GmailOnboarding />)}
       />
-      {/* LinkedIn onboarding flow — rendered outside AppLayout (Story 8-5) */}
+      {/* LinkedIn onboarding flow (Story 8-5) */}
       <Route
         path="/onboarding/linkedin"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="LinkedIn Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <LinkedInOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
+        element={onboardingRoute('LinkedIn Onboarding', <LinkedInOnboarding />)}
       />
       <Route
         path="/onboarding/manual"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Manual Onboarding">
-              <Suspense fallback={<PageLoading />}>
-                <ManualOnboarding />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
+        element={onboardingRoute('Manual Onboarding', <ManualOnboarding />)}
       />
-      {/* Onboarding completion — rendered outside AppLayout (Story 8-4) */}
+      {/* Onboarding completion (Story 8-4) */}
       <Route
         path="/onboarding/complete"
-        element={
-          isCompleted && !devBypass ? (
-            <Navigate to="/dashboard" replace />
-          ) : (
-            <RouteErrorBoundary routeName="Onboarding Complete">
-              <Suspense fallback={<PageLoading />}>
-                <OnboardingComplete />
-              </Suspense>
-            </RouteErrorBoundary>
-          )
-        }
-      />
-      <Route
-        path="/contacts"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Contacts">
-              <Suspense fallback={<PageLoading />}>
-                <Contacts />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/contacts/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Contact Detail">
-              <Suspense fallback={<PageLoading />}>
-                <ContactDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/import-contacts"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Import Contacts">
-              <Suspense fallback={<PageLoading />}>
-                <ImportContacts />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/companies"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Companies">
-              <Suspense fallback={<PageLoading />}>
-                <Companies />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/companies/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Company Detail">
-              <Suspense fallback={<PageLoading />}>
-                <CompanyDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/organizations"
-        element={<Navigate to="/companies" replace />}
-      />
-      <Route path="/reports" element={<Navigate to="/network" replace />} />
-      <Route
-        path="/network"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Network">
-              <Suspense fallback={<PageLoading />}>
-                <Network />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/duplicates"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Duplicates">
-              <Suspense fallback={<PageLoading />}>
-                <Duplicates />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/recheck-queue"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Re-check Queue">
-              <Suspense fallback={<PageLoading />}>
-                <ReCheckQueue />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/suggestions"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Suggestions">
-              <Suspense fallback={<PageLoading />}>
-                <Suggestions />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/bookmarks"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Bookmarks">
-              <Suspense fallback={<PageLoading />}>
-                <Bookmarks />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      <Route
-        path="/bookmarks/:id"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Bookmark Detail">
-              <Suspense fallback={<PageLoading />}>
-                <BookmarkDetail />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
-      {/* Redirect old batch-review route to duplicates page */}
-      <Route
-        path="/batch-review/:batchId"
-        element={<Navigate to="/duplicates" replace />}
-      />
-      {/* Redirect old merge-history route to new duplicates tab */}
-      <Route
-        path="/merge-history"
-        element={<Navigate to="/duplicates?tab=history" replace />}
-      />
-      <Route
-        path="/settings"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="Settings">
-              <Suspense fallback={<PageLoading />}>
-                <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
-              </Suspense>
-            </RouteErrorBoundary>
-          </AppLayout>
-        }
+        element={onboardingRoute('Onboarding Complete', <OnboardingComplete />)}
       />
       <Route
         path="/oauth/callback"
         element={
-          <RouteErrorBoundary routeName="OAuth Callback">
+          <RouteErrorBoundary routeName="OAuth Callback" fill="screen">
             <Suspense fallback={<PageLoading />}>
               <OAuthCallback />
             </Suspense>
           </RouteErrorBoundary>
         }
       />
-      {/* Development-only routes */}
-      {process.env.NODE_ENV === 'development' && (
+
+      {/* One shell for every Classic page (Story 86.3): a pathless layout
+          route, so the chrome mounts once. Its slot boundary covers the lazy
+          pages' loading state. */}
+      <Route
+        element={<AppShell themeMode={themeMode} setThemeMode={setThemeMode} />}
+      >
+        {isCompleted && (
+          <>
+            <Route path="/" element={dashboard} />
+            <Route path="/dashboard" element={dashboard} />
+          </>
+        )}
         <Route
-          path="/dev/error-boundary-test"
+          path="/contacts"
           element={
-            <AppLayout>
-              <RouteErrorBoundary routeName="Error Boundary Test">
-                <Suspense fallback={<PageLoading />}>
-                  <ErrorBoundaryTest />
-                </Suspense>
-              </RouteErrorBoundary>
-            </AppLayout>
+            <RouteErrorBoundary routeName="Contacts">
+              <Contacts />
+            </RouteErrorBoundary>
           }
         />
-      )}
-      <Route
-        path="*"
-        element={
-          <AppLayout>
-            <RouteErrorBoundary routeName="404">
-              <Suspense fallback={<PageLoading />}>
-                <NotFound />
-              </Suspense>
+        <Route
+          path="/contacts/:id"
+          element={
+            <RouteErrorBoundary routeName="Contact Detail">
+              <ContactDetail />
             </RouteErrorBoundary>
-          </AppLayout>
-        }
-      />
+          }
+        />
+        <Route
+          path="/import-contacts"
+          element={
+            <RouteErrorBoundary routeName="Import Contacts">
+              <ImportContacts />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/companies"
+          element={
+            <RouteErrorBoundary routeName="Companies">
+              <Companies />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/companies/:id"
+          element={
+            <RouteErrorBoundary routeName="Company Detail">
+              <CompanyDetail />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/organizations"
+          element={<Navigate to="/companies" replace />}
+        />
+        <Route path="/reports" element={<Navigate to="/network" replace />} />
+        <Route
+          path="/network"
+          element={
+            <RouteErrorBoundary routeName="Network">
+              <Network />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/duplicates"
+          element={
+            <RouteErrorBoundary routeName="Duplicates">
+              <Duplicates />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/recheck-queue"
+          element={
+            <RouteErrorBoundary routeName="Re-check Queue">
+              <ReCheckQueue />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/suggestions"
+          element={
+            <RouteErrorBoundary routeName="Suggestions">
+              <Suggestions />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/bookmarks"
+          element={
+            <RouteErrorBoundary routeName="Bookmarks">
+              <Bookmarks />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/bookmarks/:id"
+          element={
+            <RouteErrorBoundary routeName="Bookmark Detail">
+              <BookmarkDetail />
+            </RouteErrorBoundary>
+          }
+        />
+        {/* Redirect old batch-review route to duplicates page */}
+        <Route
+          path="/batch-review/:batchId"
+          element={<Navigate to="/duplicates" replace />}
+        />
+        {/* Redirect old merge-history route to new duplicates tab */}
+        <Route
+          path="/merge-history"
+          element={<Navigate to="/duplicates?tab=history" replace />}
+        />
+        <Route
+          path="/settings"
+          element={
+            <RouteErrorBoundary routeName="Settings">
+              <Settings themeMode={themeMode} setThemeMode={setThemeMode} />
+            </RouteErrorBoundary>
+          }
+        />
+        {/* Development-only routes */}
+        {process.env.NODE_ENV === 'development' && (
+          <Route
+            path="/dev/error-boundary-test"
+            element={
+              <RouteErrorBoundary routeName="Error Boundary Test">
+                <ErrorBoundaryTest />
+              </RouteErrorBoundary>
+            }
+          />
+        )}
+        <Route
+          path="*"
+          element={
+            <RouteErrorBoundary routeName="404">
+              <NotFound />
+            </RouteErrorBoundary>
+          }
+        />
+      </Route>
     </Routes>
   );
 };

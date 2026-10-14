@@ -31,7 +31,7 @@ const INITIAL_FORM_DATA: FormData = {
 };
 
 /**
- * ManualOnboarding page — renders OUTSIDE AppLayout (no sidebar, no header).
+ * ManualOnboarding page — renders OUTSIDE the AppShell (no sidebar, no header).
  * Provides a simplified contact creation form for onboarding.
  * States: form -> success (with add another / continue) or error (with retry).
  */

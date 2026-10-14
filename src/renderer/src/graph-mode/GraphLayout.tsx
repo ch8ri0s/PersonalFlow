@@ -3,7 +3,7 @@
  * GraphLayout - Full-screen graph mode shell
  *
  * Renders the shared TopBar (with viewMode="graph") and GraphModeCanvas.
- * Layout mirrors AppLayout: TopBar full-width on top, sidebar + canvas in body row.
+ * Layout mirrors the AppShell: TopBar full-width on top, sidebar + canvas in body row.
  */
 
 import React, { Suspense, lazy } from 'react';

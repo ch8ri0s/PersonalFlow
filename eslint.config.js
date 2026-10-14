@@ -8,6 +8,35 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 import unicorn from 'eslint-plugin-unicorn';
 
+// The src/** no-restricted-imports patterns. Shared by every block that
+// sets the rule for a src/ subset, because flat config replaces — not
+// merges — the same rule key for the files a later block matches.
+const SRC_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: [
+      '**/ContactService.original',
+      '**/GmailAuthenticationService.original',
+    ],
+    message:
+      'Legacy duplicate detected. Use the unified service module instead.',
+  },
+  {
+    group: [
+      '**/IEntityRepository',
+      '**/repositories/interfaces/IEntityRepository',
+    ],
+    importNames: ['Entity'],
+    message:
+      'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
+  },
+  {
+    regex:
+      '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+    message:
+      "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+  },
+];
+
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
@@ -199,39 +228,44 @@ export default [
 
   // Node.js built-in modules must use the `node:` protocol specifier
   // (Sonar typescript:S7772). Scoped to src/ — the src/ tree was codemodded;
-  // tests/ and scripts/ are intentionally out of scope for now. This block
-  // repeats the base no-restricted-imports patterns because flat config
-  // replaces — not merges — the same rule key (see the plugin block below,
-  // which carries its own copy of the builtin regex for src/plugins/**).
+  // tests/ and scripts/ are intentionally out of scope for now. Because flat
+  // config replaces — not merges — the same rule key, this block sets the
+  // full src/** pattern list from SRC_RESTRICTED_IMPORT_PATTERNS (the base
+  // block's patterns plus the builtin regex); the layout/ import-direction
+  // block below spreads the same list, and the plugin block carries its own
+  // copy of the builtin regex for src/plugins/**.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
+        { patterns: SRC_RESTRICTED_IMPORT_PATTERNS },
+      ],
+    },
+  },
+
+  // Import direction (Story 86.3, AD-103): content never imports the shell.
+  // `layout/` composes pages, graph-mode, components and stores; none of
+  // them may import `layout/` back. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: [
+      'src/renderer/src/{pages,graph-mode,components,stores}/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
         {
           patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
-              group: [
-                '**/ContactService.original',
-                '**/GmailAuthenticationService.original',
-              ],
-              message:
-                'Legacy duplicate detected. Use the unified service module instead.',
-            },
-            {
-              group: [
-                '**/IEntityRepository',
-                '**/repositories/interfaces/IEntityRepository',
-              ],
-              importNames: ['Entity'],
-              message:
-                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
-            },
-            {
+              // Relative (`../layout`, `../../layout/AppShell`) and aliased
+              // (`@renderer/layout`, `@/renderer/src/layout`) imports of the
+              // renderer's layout/ directory.
               regex:
-                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+                '^(?:(?:\\.\\./)+|@renderer/|@/renderer/src/)layout(?:/.*)?$',
               message:
-                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+                'pages/, graph-mode/, components/ and stores/ must not import layout/ — the shell composes content, never the reverse (Story 86.3, AD-103). Move the shared piece out of layout/ or pass it in.',
             },
           ],
         },

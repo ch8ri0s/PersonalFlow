@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Shared `vi.mock` stubs for the shell's heavy children (Story 86.3).
+ *
+ * Used by `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx`, which used to
+ * carry their own copies of the same ~11 stubs (Sonar counts test files in its
+ * new-code duplication gate). Importing this module registers the mocks, so
+ * import it BEFORE the module under test.
+ *
+ * The stubs keep the real test ids the shell wiring relies on
+ * (`sidebar-toggle-btn`, `view-mode-classic`, `view-mode-graph`), call the
+ * props they receive, expose state through `data-*` attributes, and count
+ * their mounts in `shellMounts` so a test can prove the chrome mounts once.
+ */
+import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { vi } from 'vitest';
+
+const { shellMounts } = vi.hoisted(() => ({
+  shellMounts: {} as Record<string, number>,
+}));
+
+/** Counts one mount of `name` in `shellMounts`. */
+function useMountCount(name: string): void {
+  useEffect(() => {
+    shellMounts[name] = (shellMounts[name] ?? 0) + 1;
+  }, [name]);
+}
+
+/** Clears the mount counts; call in `beforeEach`. */
+function resetShellMounts(): void {
+  for (const name of Object.keys(shellMounts)) {
+    delete shellMounts[name];
+  }
+}
+
+export { shellMounts, resetShellMounts };
+
+// ── Hooks ───────────────────────────────────────────────────────────────────
+vi.mock('../../../../../src/renderer/src/hooks/app/useTheme', () => ({
+  useTheme: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
+}));
+
+// ── Any create mutation from a layout would land here ──────────────────────
+vi.mock('../../../../../src/renderer/src/services/UnifiedDataService', () => {
+  const query = vi.fn();
+  return { dataService: { query }, default: { query } };
+});
+
+// ── Top bar: real test ids, wired to the props the layout passes ──────────
+vi.mock('../../../../../src/renderer/src/components/TopBar', () => ({
+  TopBar: ({
+    themeMode,
+    setThemeMode,
+    onToggleSidebar,
+    onToggleAiAssistant,
+    aiToggleRef,
+    onViewModeChange,
+  }: {
+    themeMode: string;
+    setThemeMode: (theme: 'light' | 'dark' | 'system') => void;
+    onToggleSidebar: () => void;
+    onToggleAiAssistant?: () => void;
+    aiToggleRef?: React.Ref<HTMLButtonElement>;
+    onViewModeChange?: (mode: 'classic' | 'graph') => void;
+  }) => {
+    useMountCount('topBar');
+    return (
+      <div data-testid="mock-topbar" data-theme-mode={themeMode}>
+        <button
+          type="button"
+          data-testid="sidebar-toggle-btn"
+          onClick={onToggleSidebar}
+        >
+          menu
+        </button>
+        <button
+          type="button"
+          data-testid="mock-ai-toggle"
+          ref={aiToggleRef}
+          onClick={onToggleAiAssistant}
+        >
+          ai
+        </button>
+        <button
+          type="button"
+          data-testid="mock-topbar-theme-light"
+          onClick={() => setThemeMode('light')}
+        >
+          light
+        </button>
+        <button
+          type="button"
+          data-testid="view-mode-classic"
+          onClick={() => onViewModeChange?.('classic')}
+        >
+          classic
+        </button>
+        <button
+          type="button"
+          data-testid="view-mode-graph"
+          onClick={() => onViewModeChange?.('graph')}
+        >
+          graph
+        </button>
+      </div>
+    );
+  },
+}));
+
+// ── Sidebars: expose the props they receive; the Classic one links pages ──
+vi.mock('../../../../../src/renderer/src/components/sidebar', () => ({
+  default: ({
+    collapsed,
+    currentPath,
+    contextVariant,
+  }: {
+    collapsed: boolean;
+    currentPath: string;
+    contextVariant?: string;
+  }) => {
+    useMountCount('sidebar');
+    return (
+      <nav
+        data-testid="classic-sidebar"
+        data-collapsed={String(collapsed)}
+        data-current-path={currentPath}
+        data-context-variant={contextVariant ?? 'none'}
+      >
+        <Link to="/" data-testid="nav-home">
+          home
+        </Link>
+        <Link to="/contacts" data-testid="nav-contacts">
+          contacts
+        </Link>
+        <Link to="/companies" data-testid="nav-companies">
+          companies
+        </Link>
+      </nav>
+    );
+  },
+}));
+vi.mock(
+  '../../../../../src/renderer/src/components/sidebar/GraphSidebar',
+  () => ({
+    GraphSidebar: ({ collapsed }: { collapsed: boolean }) => (
+      <div data-testid="graph-sidebar" data-collapsed={String(collapsed)} />
+    ),
+  })
+);
+
+// ── Panels and overlays ─────────────────────────────────────────────────────
+vi.mock('../../../../../src/renderer/src/graph-mode/GraphModeCanvas', () => ({
+  GraphModeCanvas: () => <div data-testid="mock-graph-canvas" />,
+}));
+vi.mock('../../../../../src/renderer/src/components/AiChatSidebar', () => ({
+  AiChatSidebar: ({
+    onClose,
+    currentPage,
+    selectedData,
+    triggerRef,
+  }: {
+    onClose: () => void;
+    currentPage?: string;
+    selectedData?: { entity_id?: string };
+    triggerRef?: React.RefObject<HTMLElement | null>;
+  }) => {
+    useMountCount('aiChat');
+    // Like the real panel (Story 38.5 AC #6): focus returns to the trigger
+    // when the panel unmounts.
+    useEffect(() => {
+      const trigger = triggerRef?.current;
+      return () => trigger?.focus();
+    }, [triggerRef]);
+    return (
+      <div
+        data-testid="mock-ai-chat"
+        data-current-page={currentPage}
+        data-entity-id={selectedData?.entity_id ?? ''}
+      >
+        <button
+          type="button"
+          data-testid="mock-ai-chat-close"
+          onClick={onClose}
+        >
+          close
+        </button>
+      </div>
+    );
+  },
+}));
+vi.mock('../../../../../src/renderer/src/components/Drawer', () => ({
+  ContextualDrawer: ({ entityType }: { entityType: string }) => {
+    useMountCount('drawer');
+    return <div data-testid="mock-drawer" data-entity-type={entityType} />;
+  },
+}));
+vi.mock('../../../../../src/renderer/src/components/CommandPalette', () => ({
+  CommandPalette: ({ open }: { open: boolean }) => {
+    useMountCount('commandPalette');
+    return <div data-testid="mock-command-palette" data-open={String(open)} />;
+  },
+}));
+vi.mock('../../../../../src/renderer/src/components/FeedbackWidget', () => ({
+  default: () => {
+    useMountCount('feedbackWidget');
+    return <div data-testid="mock-feedback-widget" />;
+  },
+}));
+vi.mock('../../../../../src/renderer/src/components/CompanyModal', () => ({
+  CompanyModal: ({
+    open,
+    onOpenChange,
+    initialData,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    initialData?: { name?: string };
+  }) => {
+    useMountCount('companyModal');
+    return (
+      <div data-testid="mock-company-modal" data-open={String(open)}>
+        <span data-testid="mock-company-modal-prefill">
+          {initialData?.name ?? ''}
+        </span>
+        <button
+          type="button"
+          data-testid="mock-company-modal-close"
+          onClick={() => onOpenChange(false)}
+        >
+          close
+        </button>
+      </div>
+    );
+  },
+}));
+vi.mock('../../../../../src/renderer/src/components/UpdateNotification', () => {
+  const UpdateNotification = () => {
+    useMountCount('updateNotification');
+    return <div data-testid="mock-update-notification" />;
+  };
+  return { UpdateNotification, default: UpdateNotification };
+});
+
+// ContactModal stub: exposes `open` and the prefill, closes through
+// `onOpenChange(false)`, and — when open — a button fires the post-create
+// callback the way the real modal does after FormVariant's workflow create
+// succeeded (legacy 1-arg payload shape).
+vi.mock('../../../../../src/renderer/src/components/ContactModal', () => ({
+  ContactModal: ({
+    open,
+    onOpenChange,
+    onSubmit,
+    initialData,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    onSubmit: (data: unknown) => void | Promise<void>;
+    initialData?: { firstName?: string };
+  }) => {
+    useMountCount('contactModal');
+    return (
+      <div data-testid="mock-contact-modal" data-open={String(open)}>
+        <span data-testid="mock-contact-modal-prefill">
+          {initialData?.firstName ?? ''}
+        </span>
+        <button
+          type="button"
+          data-testid="mock-contact-modal-close"
+          onClick={() => onOpenChange(false)}
+        >
+          close
+        </button>
+        {open && (
+          <button
+            type="button"
+            data-testid="mock-contact-modal-submit"
+            onClick={() =>
+              onSubmit({
+                streamlinedData: {
+                  first_name: 'Key',
+                  last_name: 'Only',
+                  emails: [{ address: '', type: 'work', is_primary: false }],
+                  phones: [],
+                },
+                workflowOptions: { backgroundMode: false },
+              })
+            }
+          >
+            submit
+          </button>
+        )}
+      </div>
+    );
+  },
+}));

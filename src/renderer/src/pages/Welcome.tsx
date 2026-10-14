@@ -33,7 +33,7 @@ function getSystemLanguage(): SupportedLanguage {
 }
 
 /**
- * Welcome page — renders OUTSIDE AppLayout (no sidebar, no header).
+ * Welcome page — renders OUTSIDE the AppShell (no sidebar, no header).
  * Shown on first launch. Guides the user to choose an onboarding path:
  * - Connect Gmail (discover contacts from email)
  * - Add First Contact (manual entry)

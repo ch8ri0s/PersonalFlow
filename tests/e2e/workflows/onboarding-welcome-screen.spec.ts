@@ -41,7 +41,7 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
 
     // Wait for the Welcome screen to render. The language selector button is
-    // unique to the Welcome page (not present in AppLayout) and is a reliable
+    // unique to the Welcome page (not present in the AppShell) and is a reliable
     // indicator that the Welcome screen is active.
     const languageSelector = mainWindow.locator(
       '[data-testid="language-selector"]'

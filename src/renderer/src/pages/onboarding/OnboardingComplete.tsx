@@ -316,7 +316,7 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
 );
 
 /**
- * OnboardingComplete page — renders OUTSIDE AppLayout (no sidebar, no header).
+ * OnboardingComplete page — renders OUTSIDE the AppShell (no sidebar, no header).
  * Shows completion stats and connection revelations based on onboarding path.
  *
  * URL params:

@@ -23,7 +23,7 @@ type WizardStep = 'install' | 'connect' | 'capture';
 
 /**
  * LinkedInOnboarding — Multi-step wizard for LinkedIn Chrome Extension onboarding.
- * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ * Renders OUTSIDE the AppShell (full-screen, no sidebar).
  *
  * Steps:
  *   1. install   — Sideloading instructions + open extension folder

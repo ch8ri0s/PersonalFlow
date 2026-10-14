@@ -6,7 +6,7 @@ Shipped with Story 38.5 (mount AIContextualChat in the right rail).
 
 - **Shortcut:** `⌘⇧A` on macOS, `Ctrl+Shift+A` on Windows/Linux.
 - **Button:** the sparkles icon in `TopBar` already mapped to `toggleAiAssistant` in `uiStore`.
-- **Hook:** [`useAiChatShortcut`](../../src/renderer/src/hooks/ui/useAiChatShortcut.ts). Wired once in `AppLayout` and once in `GraphLayout` so the shortcut is live in both view modes.
+- **Hook:** [`useAiChatShortcut`](../../src/renderer/src/hooks/ui/useAiChatShortcut.ts). Wired once in `AppShell` (`src/renderer/src/layout/AppShell.tsx`) and once in `GraphLayout` so the shortcut is live in both view modes.
 
 ### Why `⌘⇧A`, not `⌘/` or `⌘J`?
 
@@ -17,7 +17,7 @@ Shipped with Story 38.5 (mount AIContextualChat in the right rail).
 
 ## Contextual entry — contact detail
 
-When the panel is opened on `/contacts/:id`, `AppLayout` forwards:
+When the panel is opened on `/contacts/:id`, the shell (`src/renderer/src/layout/ShellSidePanels.tsx`) forwards:
 
 - `currentPage="contact-detail"`
 - `selectedData={ entity_id: <currentContactId> }`

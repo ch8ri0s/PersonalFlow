@@ -32,7 +32,7 @@ interface LatestProgressState {
 
 /**
  * GmailOnboarding — Multi-step wizard for Gmail-based onboarding.
- * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ * Renders OUTSIDE the AppShell (full-screen, no sidebar).
  *
  * Steps:
  *   1. explanation  — Privacy info + Connect CTA

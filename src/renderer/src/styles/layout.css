@@ -7,19 +7,9 @@
    MAIN CONTENT ADJUSTMENTS
    ============================================================================= */
 
-/* Main content wrapper and toolbar adjustments for various sidebars */
-.main-content-wrapper {
-  transition: margin-right 0.3s ease;
-}
-
 /* Toolbar container that holds the top navigation */
 .toolbar-container {
   transition: margin-right 0.3s ease;
-}
-
-/* Specific class for the contact details page when enhancement sidebar is open */
-.contact-details-page.enhancement-sidebar-open .main-content-wrapper {
-  margin-right: 450px; /* Default sidebar width */
 }
 
 /* =============================================================================
@@ -217,10 +207,6 @@
 
 /* Small tablets */
 @media (max-width: 1024px) {
-  .contact-details-page.enhancement-sidebar-open .main-content-wrapper {
-    margin-right: 350px;
-  }
-
   .split-layout {
     flex-direction: column;
     gap: 0.75rem;
@@ -322,7 +308,6 @@
     display: none !important;
   }
   
-  .main-content-wrapper,
   .toolbar-container {
     margin-right: 0 !important;
   }

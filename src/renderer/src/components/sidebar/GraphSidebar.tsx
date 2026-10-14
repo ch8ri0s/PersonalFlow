@@ -26,7 +26,13 @@ const CollapsedGraphSidebar: React.FC<{
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
   onSettingsClick: () => void;
-}> = ({ graphViewMode, setGraphViewMode, tGraphMode, tNavigation, onSettingsClick }) => {
+}> = ({
+  graphViewMode,
+  setGraphViewMode,
+  tGraphMode,
+  tNavigation,
+  onSettingsClick,
+}) => {
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
@@ -192,7 +198,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
 
   const { graphStats, graphViewMode } = graphMode;
 
-  // Settings lives under AppLayout's classic routing; AppRoutes bypasses
+  // Settings lives under the AppShell's classic routing; AppRoutes bypasses
   // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
   // leaving graph view is required before the /settings route can mount.
   const handleSettingsClick = () => {

@@ -4,38 +4,70 @@
  * Specialized error boundary for route-level errors
  * Shows a page-level error UI with navigation options
  *
+ * Renders inside a router. By default the fallback fills its container (the
+ * shell's content slot), so the chrome stays usable; shell-less routes pass
+ * `fill="screen"` for a full-window fallback. Go home navigates through the
+ * router, never `window.location.href` (Story 86.3), and the error clears on
+ * every navigation (a new `location.key`), so navigating away — or
+ * re-clicking the current page — renders the page again.
+ *
  * @example
  * <RouteErrorBoundary>
  *   <ContactsPage />
  * </RouteErrorBoundary>
  */
 
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { logger } from '../../utils/logger';
 import { Home, RefreshCw, AlertTriangle } from 'lucide-react';
+
+const HOME_PATH = '/';
+
+/** Fallback sizing: the shell's content slot, or the whole window. */
+const FILL_CLASS = {
+  slot: 'h-full',
+  screen: 'min-h-[calc(100vh-4rem)]',
+} as const;
 
 export interface RouteErrorBoundaryProps {
   children: ReactNode;
   routeName?: string;
+  /** Overrides the default Go home (router navigation to `/`). */
   onNavigateHome?: () => void;
+  /**
+   * `slot` (default) fills the shell's content slot; `screen` fills the
+   * window, for shell-less routes that have no sized ancestor.
+   */
+  fill?: keyof typeof FILL_CLASS;
 }
 
 export interface RouteErrorBoundaryState {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  /** The `resetKey` the current state belongs to. */
+  resetKey: string;
 }
 
-export class RouteErrorBoundary extends Component<
-  RouteErrorBoundaryProps,
+interface RouteErrorBoundaryInnerProps extends RouteErrorBoundaryProps {
+  /** The current `location.key`; a change (any navigation) clears an error. */
+  resetKey: string;
+  /** Router navigation to `/`. */
+  navigateHome: () => void;
+}
+
+class RouteErrorBoundaryInner extends Component<
+  RouteErrorBoundaryInnerProps,
   RouteErrorBoundaryState
 > {
-  constructor(props: RouteErrorBoundaryProps) {
+  constructor(props: RouteErrorBoundaryInnerProps) {
     super(props);
     this.state = {
       hasError: false,
       error: null,
       errorInfo: null,
+      resetKey: props.resetKey,
     };
   }
 
@@ -45,6 +77,24 @@ export class RouteErrorBoundary extends Component<
     return {
       hasError: true,
       error,
+    };
+  }
+
+  /**
+   * A navigation clears the error before the next page renders. The same
+   * boundary instance serves every sibling route, so without this an error
+   * would outlive the navigation away from the page that threw.
+   */
+  static getDerivedStateFromProps(
+    props: RouteErrorBoundaryInnerProps,
+    state: RouteErrorBoundaryState
+  ): Partial<RouteErrorBoundaryState> | null {
+    if (props.resetKey === state.resetKey) return null;
+    return {
+      hasError: false,
+      error: null,
+      errorInfo: null,
+      resetKey: props.resetKey,
     };
   }
 
@@ -71,20 +121,24 @@ export class RouteErrorBoundary extends Component<
   };
 
   handleGoHome = (): void => {
-    if (this.props.onNavigateHome) {
-      this.props.onNavigateHome();
+    const { onNavigateHome, navigateHome } = this.props;
+    if (onNavigateHome) {
+      onNavigateHome();
     } else {
-      window.location.href = '/';
+      navigateHome();
     }
   };
 
   render(): ReactNode {
     const { hasError, error, errorInfo } = this.state;
-    const { children, routeName } = this.props;
+    const { children, routeName, fill = 'slot' } = this.props;
 
     if (hasError) {
       return (
-        <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] p-6">
+        <div
+          className={`flex items-center justify-center ${FILL_CLASS[fill]} p-6`}
+          data-testid="route-error-fallback"
+        >
           <div className="max-w-lg w-full">
             <div className="text-center mb-8">
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-destructive/10 mb-4">
@@ -155,5 +209,21 @@ export class RouteErrorBoundary extends Component<
     return children;
   }
 }
+
+export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
+  props
+) => {
+  const { key } = useLocation();
+  const navigate = useNavigate();
+  const navigateHome = useCallback(() => navigate(HOME_PATH), [navigate]);
+
+  return (
+    <RouteErrorBoundaryInner
+      {...props}
+      resetKey={key}
+      navigateHome={navigateHome}
+    />
+  );
+};
 
 export default RouteErrorBoundary;

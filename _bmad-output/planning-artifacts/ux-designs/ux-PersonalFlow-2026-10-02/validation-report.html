@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>UX Design Validation: PersonalFLOW Shell — Update 2026-10-05</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --surface: #ffffff;
+    --border: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+
+    --verdict-strong: #16a34a;
+    --verdict-adequate: #65a30d;
+    --verdict-thin: #d97706;
+    --verdict-broken: #dc2626;
+
+    --sev-low: #64748b;
+    --sev-medium: #ca8a04;
+    --sev-high: #ea580c;
+    --sev-critical: #dc2626;
+
+    --res-resolved: #16a34a;
+    --res-partial: #d97706;
+    --res-open: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+  .container { max-width: 960px; margin: 0 auto; padding: 32px 24px 64px; }
+
+  header.report-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .title .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+
+  .synthesis {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--muted);
+    border-radius: 8px;
+    padding: 18px 22px;
+    margin-bottom: 24px;
+    font-size: 15.5px;
+  }
+  .synthesis p { margin: 0 0 10px; }
+  .synthesis p:last-child { margin-bottom: 0; }
+
+  .dimension-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+  .dim-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .dim-card .dim-name { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .dim-card .dim-verdict { font-size: 14px; font-weight: 600; }
+  .dim-card .dim-res { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .resolution-summary {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 20px;
+    margin-bottom: 24px;
+    font-size: 14px;
+  }
+  .resolution-summary h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .resolution-summary table { border-collapse: collapse; width: 100%; }
+  .resolution-summary th, .resolution-summary td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--border); }
+  .resolution-summary th { font-weight: 600; color: var(--muted); font-size: 12.5px; }
+  .resolution-summary p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+
+  section.dimension, section.reviewer-section { margin-bottom: 14px; }
+  section.dimension details, section.reviewer-section details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  section summary {
+    padding: 14px 20px;
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  section summary::-webkit-details-marker { display: none; }
+  section summary::before {
+    content: "▸";
+    display: inline-block;
+    color: var(--muted);
+    transition: transform 0.15s ease;
+  }
+  section details[open] summary::before { transform: rotate(90deg); }
+  section summary h2 {
+    display: inline;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    flex: 1;
+  }
+  .verdict-pill {
+    font-size: 11px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: white;
+  }
+  .verdict-strong { background: var(--verdict-strong); }
+  .verdict-adequate { background: var(--verdict-adequate); }
+  .verdict-thin { background: var(--verdict-thin); }
+  .verdict-broken { background: var(--verdict-broken); }
+
+  .dim-body { padding: 4px 20px 18px; }
+  .dim-judgment { color: var(--text); font-size: 14.5px; }
+  .dim-judgment p { margin: 0 0 10px; }
+
+  .findings-list { padding: 0 20px 4px; }
+  article.finding {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+  }
+  article.finding:first-child { border-top: none; }
+  article.finding header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .badge {
+    font-size: 10.5px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    line-height: 1.4;
+  }
+  .badge-sev-low { background: rgba(100, 116, 139, 0.12); color: var(--sev-low); }
+  .badge-sev-medium { background: rgba(202, 138, 4, 0.14); color: var(--sev-medium); }
+  .badge-sev-high { background: rgba(234, 88, 12, 0.14); color: var(--sev-high); }
+  .badge-sev-critical { background: rgba(220, 38, 38, 0.14); color: var(--sev-critical); }
+  .badge-res-resolved { background: rgba(22, 163, 74, 0.12); color: var(--res-resolved); }
+  .badge-res-partial { background: rgba(217, 119, 6, 0.14); color: var(--res-partial); }
+  .badge-res-open { background: rgba(220, 38, 38, 0.14); color: var(--res-open); }
+  .finding-title { margin: 0; font-size: 15px; font-weight: 500; flex: 1; min-width: 200px; }
+  .finding-location { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .finding-note, .finding-fix { margin-top: 6px; font-size: 14px; }
+  .finding-fix strong { color: var(--muted); font-weight: 500; }
+  .finding-resolution { margin-top: 8px; font-size: 14px; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+  .finding-resolution strong { font-weight: 600; }
+
+  .reviewer-source {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
+
+  .mechanical {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 20px;
+    margin-top: 24px;
+    font-size: 14px;
+  }
+  .mechanical h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mechanical ul { margin: 0; padding-left: 20px; }
+  .mechanical li { margin-bottom: 4px; color: var(--text); }
+
+  footer.report-footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  footer .meta { display: flex; gap: 24px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+  <div class="container">
+
+    <header class="report-header">
+      <div class="title">
+        <h1>PersonalFLOW Shell — UX Design Validation Report (Update 2026-10-05)</h1>
+        <div class="subtitle">_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/{DESIGN.md, EXPERIENCE.md}</div>
+      </div>
+    </header>
+
+    <div class="synthesis">
+      <p><strong>At review time (rubric, 2026-10-05):</strong> the amendments for M1, M3–M6, the brand mark, the floored ratios and the LinkedIn column were mechanically clean. All 112 unique DESIGN token references and 9 EXPERIENCE references resolved, the 22 component names matched across the pair, and the new keys had en/fr values with <code>_one</code>/<code>_other</code> plurals. The amendments had been applied locally and not carried through the pair, which left four high-severity contradictions: M6 auto-close against the rule that completed cards are kept; no M6 focus target in Graph mode; the M1 LinkedIn-column hold missing from the effective-state formula and transitions; and the sidebar-pin row still describing the old tab order. None was critical; State coverage was rated thin.</p>
+      <p><strong>The accessibility lens changed that picture.</strong> It found one critical gap the rubric did not: the column's native WebContentsView profile could not be reached by keyboard, could trap focus once clicked, and sat outside the column's landmark for VoiceOver (WCAG 2.1.1 / 2.1.2, Level A). It also raised three highs: M6 auto-close on completion, the missing Graph-mode fallback, and "swap in place" removing the focused button without announcing anything. Its six mediums covered the pin's accessible name, silent hold changes, bypass blocks, zero-count labels, Enrich semantics and tooltips painted under the native view.</p>
+      <p><strong>Resolution pass (current spines + 2026-10-05 memlog decisions):</strong> 25 of the 45 findings are resolved, 19 partial and 1 open. The substance of the critical and of every high is now in the spines: key forwarding and a focusable profile stop, completion that never closes the popover, a per-mode focus target, the hold in the formula plus held-rail transitions, and the corrected pin tab position. What remains is mostly drift where an amendment reached one place in the pair but not every place that restates it:</p>
+      <ul>
+        <li>the motion lists;</li>
+        <li>the tooltip user lists;</li>
+        <li>the brand-orange exception list;</li>
+        <li>the Tab-row nav entry in Graph mode.</li>
+      </ul>
+      <p>A short tail of unspecified edges is also left: focus when the native view detaches while it holds focus, the column hold off <code>/contacts/:id</code>, a zero-count status label, <code>aria-pressed</code> stored versus effective, and the column's <code>Esc</code> guard.</p>
+    </div>
+
+    <div class="dimension-summary">
+      <div class="dim-card"><div class="dim-name">Flow coverage</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 2 resolved · 0 partial</div></div>
+      <div class="dim-card"><div class="dim-name">Token completeness</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 2 resolved · 2 partial</div></div>
+      <div class="dim-card"><div class="dim-name">Component coverage</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 5 resolved · 2 partial</div></div>
+      <div class="dim-card"><div class="dim-name">State coverage</div><div class="dim-verdict" style="color: var(--verdict-thin)">thin</div><div class="dim-res">now: 7 resolved · 3 partial</div></div>
+      <div class="dim-card"><div class="dim-name">Visual reference coverage</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 1 resolved</div></div>
+      <div class="dim-card"><div class="dim-name">Bloat &amp; overspecification</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 0 resolved · 2 partial</div></div>
+      <div class="dim-card"><div class="dim-name">Inheritance discipline</div><div class="dim-verdict" style="color: var(--verdict-adequate)">adequate</div><div class="dim-res">now: 0 resolved · 1 partial</div></div>
+      <div class="dim-card"><div class="dim-name">Shape fit</div><div class="dim-verdict" style="color: var(--verdict-strong)">strong</div><div class="dim-res">no findings</div></div>
+    </div>
+
+    <div class="resolution-summary">
+      <h3>Resolution status — severity × status (both reviewers)</h3>
+      <table>
+        <thead><tr><th>Severity</th><th>Resolved</th><th>Partial</th><th>Open</th><th>Total</th></tr></thead>
+        <tbody>
+          <tr><td>Critical</td><td>0</td><td>1</td><td>0</td><td>1</td></tr>
+          <tr><td>High</td><td>4</td><td>3</td><td>0</td><td>7</td></tr>
+          <tr><td>Medium</td><td>9</td><td>9</td><td>0</td><td>18</td></tr>
+          <tr><td>Low</td><td>12</td><td>6</td><td>1</td><td>19</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>25</strong></td><td><strong>19</strong></td><td><strong>1</strong></td><td><strong>45</strong></td></tr>
+        </tbody>
+      </table>
+      <p>Category verdicts are the rubric's verdicts at review time; they are not re-graded. Status is judged against the current DESIGN.md / EXPERIENCE.md and the 2026-10-05 <code>.memlog.md</code> decisions. "Resolved" is used only where the spine text itself settles the point; a decision recorded only in the memlog counts as partial. Line references in the status boxes are to the current spines; locations in the headers are as cited by the reviewer.</p>
+    </div>
+
+    <!-- 1. Flow coverage -->
+    <section class="dimension">
+      <details>
+        <summary><h2>1. Flow coverage</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The closure table (8 needs) was checked against the Key Flows. All three flows had a protagonist, numbered steps, a bold climax and a failure path. The new Flow 3 Tab count was right only for a rail sidebar, and the LinkedIn column, the most stateful addition, had no journey.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R1] Flow 3 setup contradicts the default-mode rule</h3><span class="finding-location">EXPERIENCE.md:420–426 vs 206, 386</span></header>
+            <div class="finding-note">At 1440px with no stored preference the sidebar defaults to <code>pinned</code>. The pin is then a tab stop, so the "seventh Tab" count and step 2 ("expands and pushes content") fail.</div>
+            <div class="finding-fix"><strong>Fix:</strong> state a stored <code>rail</code> preference, or use a 1280px window.</div>
+            <div class="finding-resolution"><strong>Now:</strong> Flow 3 heading reads "1440px window, rail preference stored" (EXPERIENCE.md:451). Step 2 is recounted to the eighth Tab to allow for the new skip link (:454).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R2] LinkedIn column has no Key Flow and no closure-table row</h3><span class="finding-location">EXPERIENCE.md:89–98, 304; DESIGN.md:411</span></header>
+            <div class="finding-note">No journey exercises open → Check for updates → review → Apply → view returns → close, or the pin-blocked path.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add a closure row and a short Flow 4 at about 1280px whose failure path is <code>⌘B</code> while the column holds the rail.</div>
+            <div class="finding-resolution"><strong>Now:</strong> a closure row "Refresh this contact from LinkedIn → Flow 4 — Léa" (:93). Flow 4 (:461–471) runs at 1280px with the sidebar pinned and covers the full open → review → Apply → close loop. The pin-unavailable state appears at step 2. The failure path is offline, not <code>⌘B</code>; the user accepted it as drafted (memlog, 2026-10-05 journey).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 2. Token completeness -->
+    <section class="dimension">
+      <details>
+        <summary><h2>2. Token completeness</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>Every <code>{path}</code> resolved (373 references, 112 unique), and every colour had a hex and a <code>-dark</code> partner except the declared mode-invariant five. The floored ratios and the note (5) OKLab stops recomputed correctly. The gaps were the brand mark lagging behind note (5), and new components without tokens.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R3] Per-palette brand-mark gradient has no DESIGN token</h3><span class="finding-location">DESIGN.md:273–278, 507</span></header>
+            <div class="finding-note">The frontmatter resolves to <code>accent-orange</code> / <code>-deep</code>, while note (5) names <code>--shell-brand-mark-from/-to</code> with no matching token (AD-114 naming). A machine consumer gets an orange mark on every palette.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add <code>brand-mark-from</code> / <code>brand-mark-to</code> tokens and point <code>components.brand-mark</code> at them.</div>
+            <div class="finding-resolution"><strong>Now:</strong> tokens added (DESIGN.md:37–39). <code>components.brand-mark.gradient-start/end</code> reference them (:283–284), and note (5) ties them to <code>--shell-brand-mark-from/-to</code> (:530).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R4] Brand-mark glow stays orange on every palette</h3><span class="finding-location">DESIGN.md:575, 423</span></header>
+            <div class="finding-note">On the ocean and slate palettes this puts an orange halo around a teal or indigo mark, which contradicts "one accent per palette".</div>
+            <div class="finding-fix"><strong>Fix:</strong> derive the glow from <code>brand-mark-from</code> at 35% alpha, or declare an exception.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the glow is the from-stop at 35% alpha on every palette (frontmatter comment :286–287, Elevation row :598, note (5) :530). Memlog records this as an accent follow-up decision.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R5] Dark graph-stats numerals use palette-invariant <code>accent-orange</code>; the file disagrees with itself</h3><span class="finding-location">DESIGN.md:406, 442, 484, 690</span></header>
+            <div class="finding-note">The ocean and slate palettes in dark mode show orange numerals beside a teal or indigo accent. The invariant row drops the numerals, so Rule A's "exactly the same three places" is false in graph mode.</div>
+            <div class="finding-fix"><strong>Fix:</strong> derive the numerals from the palette accent, or name them as a second brand-orange exception.</div>
+            <div class="finding-resolution"><strong>Now:</strong> decided — the numerals stay <code>accent-orange</code> on every palette (memlog accent follow-ups), and the <code>accent-orange</code> story lists them (:466). <strong>Still missing:</strong> the exception is not written where the rubric asked:
+              <ul>
+                <li>the invariant sentence at :484 still names only the wordmark and the <code>default</code> brand mark;</li>
+                <li>the table (1) row at :507 does the same;</li>
+                <li>Rule A at :446 still says the accent appears in the same three places and lists only the wordmark as staying orange.</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R6] New components have untokenised geometry and no frontmatter entries</h3><span class="finding-location">DESIGN.md:199–406, 599, 694–698</span></header>
+            <div class="finding-note">The 380px / 350px column widths and the 760px threshold were hardcoded, and neither <code>contact-enrich-button</code> nor <code>linkedin-column</code> had a <code>components:</code> entry (AD-114 forbids hardcoded widths).</div>
+            <div class="finding-fix"><strong>Fix:</strong> add spacing tokens, plus frontmatter entries with <code>background</code>, <code>background-dark</code>, <code>width</code> and <code>width-compact</code>.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the spacing tokens <code>linkedin-column-width</code>, <code>linkedin-column-width-compact</code> and <code>header-icon-only-threshold</code> are added (:202–205), and both components have entries (:421–429). <strong>Still missing:</strong> <code>linkedin-column</code> has no <code>background-dark</code>, although every other surface component has one.</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. Component coverage -->
+    <section class="dimension">
+      <details>
+        <summary><h2>3. Component coverage</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The 22 names matched across the DESIGN index, the DESIGN headings and the EXPERIENCE rows, and every row had real rules. The findings are new rows that were not cross-read against the rest of the pair.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R7] sidebar-pin row still describes the superseded tab order</h3><span class="finding-location">EXPERIENCE.md:217 vs 337</span></header>
+            <div class="finding-note">It says "reachable with <code>Tab</code> from the Menu button", but M4 puts the command pill there. Story 87.8's pin criterion would be written from this row.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "after the AI chat panel toggle, or <code>Shift+Tab</code> from the nav", or point to Interaction Primitives › Keyboard.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "once the sidebar is expanded it is the tab stop after the AI chat panel toggle (Interaction Primitives › Keyboard), or <code>Shift+Tab</code> from the nav" (EXPERIENCE.md:227). This matches the Tab row (:365).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R8] Disabled look for pin / Menu button names only the 1024px trigger</h3><span class="finding-location">DESIGN.md:662, 666</span></header>
+            <div class="finding-note">The M1 <code>aria-disabled</code> state (column open, under 1400px) had no visual treatment.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "whenever <code>aria-disabled</code> (below 1024px, or below 1400px while the LinkedIn column is open)".</div>
+            <div class="finding-resolution"><strong>Now:</strong> both components use exactly that wording (DESIGN.md:685, :689). The EXPERIENCE rows cite both rules (:227, :238).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R9] Tooltip usage lists not extended to the new users</h3><span class="finding-location">EXPERIENCE.md:230, 165, 234; DESIGN.md:450, 571, 686, 694</span></header>
+            <div class="finding-note">The icon-only header actions and the column close button use the shell tooltip, but the owner rows did not list them. The variant used by neighbouring header actions was also unstated.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add these users to the tooltip owner row in both files, and state the variant.</div>
+            <div class="finding-resolution"><strong>Now:</strong> these places now list the new users:
+              <ul>
+                <li>the EXPERIENCE tooltip row (:240) and timing row (:344);</li>
+                <li>the DESIGN tooltip "Used by" list (:709) and the <code>tooltip-bg</code> story (:473).</li>
+              </ul>
+              The variant is settled: every header action is icon-only with the shell tooltip below the threshold (:244). <strong>Still stale:</strong>
+              <ul>
+                <li>the DESIGN Elevation row "Shell tooltip (pin / Menu button / top bar / first-run hint)" (:594);</li>
+                <li>the Typography tooltip row (:550);</li>
+                <li>the frontmatter tooltip comment (:61).</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R10] "Content area narrower than 760px" is ambiguous</h3><span class="finding-location">DESIGN.md:694; EXPERIENCE.md:234, 304</span></header>
+            <div class="finding-note">The content column and the details pane give opposite results at a 1024px window with the column open. This decides whether readiness M3's e2e criterion passes.</div>
+            <div class="finding-fix"><strong>Fix:</strong> name the measured element (the details pane, excluding the column; container query or <code>ResizeObserver</code>).</div>
+            <div class="finding-resolution"><strong>Now:</strong> "the contact-details pane (the page width minus the column)" (EXPERIENCE.md:244, :291; DESIGN.md:717). The measuring method is not stated, which does not block anything.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R11] Two controls named "Enrich"; <code>linkedinTab.tabLabel</code> becomes dead</h3><span class="finding-location">EXPERIENCE.md:163–164</span></header>
+            <div class="finding-note">The header toggle "Enrich" sits beside "Enrich with AI" inside the column. <code>tabLabel</code> dies with the tab, and <code>column.title</code> duplicates its value.</div>
+            <div class="finding-fix"><strong>Fix:</strong> give the toggle an accessible name such as "Enrich from LinkedIn", and record what happens to <code>tabLabel</code>.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the accessible name and tooltip are "Enrich from LinkedIn" (<code>linkedinTab.column.openLabel</code>, :167, :244). <strong>Still missing:</strong> neither spine records whether <code>linkedinTab.tabLabel</code> is deleted or reused.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R12] <code>contact-enrich-button</code> uses <code>aria-pressed</code> in a garbled clause</h3><span class="finding-location">EXPERIENCE.md:234</span></header>
+            <div class="finding-note">A button that shows and hides a region follows the disclosure pattern.</div>
+            <div class="finding-fix"><strong>Fix:</strong> <code>aria-expanded</code> + <code>aria-controls</code>, and rewrite the clause.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "Disclosure button: <code>&lt;button aria-expanded aria-controls="linkedin-column"&gt;</code>" (:244).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R13] No test ids for Enrich, the column or its close button</h3><span class="finding-location">EXPERIENCE.md:271–281</span></header>
+            <div class="finding-note">The removal of the tab trigger was also not noted for the e2e page-object migration.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add <code>contact-enrich-btn</code>, <code>linkedin-column</code> and <code>linkedin-column-close</code>.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the Test hooks row adds those three plus <code>linkedin-profile-stop</code> and <code>skip-to-content</code>. It also notes that <code>contact-tab-linkedin</code> is removed and that the page object switches to <code>contact-enrich-btn</code> (:307).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 4. State coverage -->
+    <section class="dimension">
+      <details open>
+        <summary><h2>4. State coverage</h2><span class="verdict-pill verdict-thin">thin</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The shell surfaces from the earlier run remained well covered. The weakness was in the amended areas: M6, the M1 hold and the new column. Three of the four rubric highs sat here.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R14] M6 contradicts the popover content rule and misses the case it was raised for</h3><span class="finding-location">EXPERIENCE.md:244 vs 245, 224, 290</span></header>
+            <div class="finding-note">The popover closed when the last card "completes", yet completed cards are "never lost". The row became non-interactive while a completed card's View was still showing, which is exactly the readiness-M6 bug.</div>
+            <div class="finding-fix"><strong>Fix:</strong> choose one model. Either the row stays interactive while the popover holds any card, or completion removes the card. Then state the row's interactivity in terms of the same condition.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the contradiction is settled. Completion never removes a card or closes the popover, auto-close happens only when the user dismisses the last card, and the row stays a button while the popover is open (:254–256, :234). <strong>Residual:</strong> the row's interactivity is still tied to task status, not to cards:
+              <ul>
+                <li>it is interactive only while something is running or failed (:234);</li>
+                <li>it goes empty "once the popover has been opened since that completion" (:318).</li>
+              </ul>
+              So after the popover closes, a completed card's View action cannot be reached, which conflicts with "never lost" (:256).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R15] M6 focus target undefined in Graph mode</h3><span class="finding-location">EXPERIENCE.md:244 vs 219, 233</span></header>
+            <div class="finding-note">In Graph mode nothing is <code>aria-current</code>, and the graph rail has no Dashboard item.</div>
+            <div class="finding-fix"><strong>Fix:</strong> in Graph mode, use the checked view-mode radio.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "the <code>aria-current</code> nav item, else Dashboard (Classic); the checked view-mode radio (Graph)" (:255).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R16] M1 LinkedIn-column hold missing from the formula and the transitions</h3><span class="finding-location">EXPERIENCE.md:177, 189, 195, 216</span></header>
+            <div class="finding-note">A stored <code>pinned</code> with the column open at 1200px evaluated to <code>pinned</code>. These transitions had no rows:
+              <ul>
+                <li>the column opening while pinned;</li>
+                <li>the column closing;</li>
+                <li>the window crossing 1400px;</li>
+                <li>a route change away from <code>/contacts/:id</code>.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> add the column clause to the formula, add 3–4 transition rows, and extend the <code>sidebar-pinned</code> exit list.</div>
+            <div class="finding-resolution"><strong>Now:</strong>
+              <ul>
+                <li>the formula includes the hold (:185);</li>
+                <li>new rows cover "pinned → column opens &lt; 1400 → rail (held)" and "rail (held) → column closes / window reaches 1400 → pinned" (:206–207);</li>
+                <li>the exit list is updated (:226).</li>
+              </ul>
+              <strong>Still missing:</strong>
+              <ul>
+                <li>a row for crossing 1400px downward with the column open, where pin and Menu button flip <code>aria-disabled</code> (the analogue of :203);</li>
+                <li>leaving <code>/contacts/:id</code>. This is sharper now that the column "stays open across contacts for the session" (:289) and the formula's hold (:185) is not scoped to <code>/contacts/:id</code>.</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R17] The <code>⌘B</code> row and the Responsive table state only the 1024px rule</h3><span class="finding-location">EXPERIENCE.md:342, 382–386; DESIGN.md:559</span></header>
+            <div class="finding-note">DESIGN delegates "breakpoints and the no-op rules" to the Responsive table, but that table had no 1400px column row and no 760px header threshold.</div>
+            <div class="finding-fix"><strong>Fix:</strong> extend the <code>⌘B</code> row, and add a Responsive row covering the 1400px priority, the widths and the 760px header.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the <code>⌘B</code> row reads "No-op below 1024px and while the LinkedIn column holds the rail" (:370), and Responsive gains a bullet for the 1024–1400px hold (:425). <strong>Still missing:</strong> the Responsive section does not carry the 380/350px widths or the 760px icon-only threshold, although DESIGN :582 still points there.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R18] The LinkedIn column lacks focus-on-open, offline and lifetime states</h3><span class="finding-location">EXPERIENCE.md:235, 292, 304</span></header>
+            <div class="finding-note">The profile view and Check for updates need the network, and the M1 hold lasts as long as the column is open.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add State Patterns rows for offline and lifetime, plus focus on open.</div>
+            <div class="finding-resolution"><strong>Now:</strong>
+              <ul>
+                <li>Focus: to the heading on open (:293).</li>
+                <li>Offline: the column opens and shows a message, and Enrich stays enabled (:296).</li>
+                <li>Lifetime: stays open across contacts for the session and is not persisted across restarts (:289).</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R19] The failed status label drops the running count and percent</h3><span class="finding-location">EXPERIENCE.md:152, 269</span></header>
+            <div class="finding-note">A screen-reader user loses information that a sighted user sees.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add a combined form.</div>
+            <div class="finding-resolution"><strong>Now:</strong> <code>activity.statusAriaMixed</code> "1 background task failed, 2 background tasks running, 41 percent complete" (:155, :234).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R20] <code>retryFailed</code> toast is a second live region; card after a failed Retry is unspecified</h3><span class="finding-location">EXPERIENCE.md:154, 250, 291</span></header>
+            <div class="finding-note">This contradicts "only live region".</div>
+            <div class="finding-fix"><strong>Fix:</strong> name the exception, and add a Retry-fails row.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the Failed activity row says "Retry fails → the card stays failed and the product toast shows <code>activity.retryFailed</code> (the toast system is the product-level exception…)" (:319).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R21] Sidebar state after the M6 auto-close is unspecified</h3><span class="finding-location">EXPERIENCE.md:186, 244, 246</span></header>
+            <div class="finding-note">The latch is not armed, and the panel collapses after 300ms with focus on an icon-only item.</div>
+            <div class="finding-fix"><strong>Fix:</strong> one sentence on the latch and the leave timer.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the Hold-open row says "The auto-close behaves the same [restarts the 300ms leave timer], and moving focus into the nav from the popover does not arm the focus latch" (:257).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R22] Two width transitions run at once when the column opens below 1400px</h3><span class="finding-location">EXPERIENCE.md:322–331, 304</span></header>
+            <div class="finding-note">The push mitigations cover only the sidebar.</div>
+            <div class="finding-fix"><strong>Fix:</strong> state whether the two run together, and which transitioning flag applies.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "runs both width changes together; <code>data-sidebar-transitioning</code> covers the overlap <code>[ASSUMPTION]</code>" (:290).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R23] <code>Esc</code> and <code>⌘B</code> inside the native view never reach the shell</h3><span class="finding-location">EXPERIENCE.md:235</span></header>
+            <div class="finding-note">Keyboard focus inside the <code>WebContentsView</code> belongs to that view's web contents, so the shell never sees those keys.</div>
+            <div class="finding-fix"><strong>Fix:</strong> name the guaranteed paths, or route <code>before-input-event</code>.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the main process forwards <code>Esc</code>, <code>⌘B</code>, <code>⌘K</code>, <code>⌘⇧A</code> and <code>Tab</code> / <code>Shift+Tab</code> at the view's edges (:294).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 5. Visual reference coverage -->
+    <section class="dimension">
+      <details>
+        <summary><h2>5. Visual reference coverage</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>All three mockups were linked inline with named content and no orphans, and "spines win" was stated. The new components had no visual reference.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[R24] Decision mock <code>contact-enrich-options.html</code> not promoted or linked</h3><span class="finding-location">DESIGN.md:692–698; EXPERIENCE.md:234–235, 304</span></header>
+            <div class="finding-note">The mock was still in <code>.working/</code>, and its open B1 question had since been decided.</div>
+            <div class="finding-fix"><strong>Fix:</strong> promote it to <code>mockups/</code> with a link naming option 1.</div>
+            <div class="finding-resolution"><strong>Now:</strong> moved to <code>mockups/contact-enrich-options.html</code> (git rename) and linked from EXPERIENCE › LinkedIn column ("option 1 is the chosen layout; its open questions were decided…", :285) and from DESIGN <code>linkedin-column</code> (:721).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 6. Bloat -->
+    <section class="dimension">
+      <details>
+        <summary><h2>6. Bloat &amp; overspecification</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The rule for when the pin is blocked was restated in many places, and those restatements were already drifting. Motion claims contradicted the motions the spec actually lists.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R25] ~260-word State Patterns cell; the pin-block rule restated in seven places</h3><span class="finding-location">EXPERIENCE.md:304; 142, 189, 217, 228, 262, 318, 371</span></header>
+            <div class="finding-note">Two places that still said only 1024px showed the drift.</div>
+            <div class="finding-fix"><strong>Fix:</strong> split the cell into an aspect table, make the state-machine row the single owner, and turn the other mentions into pointers.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the cell became the aspect table EXPERIENCE › LinkedIn column (:283–296), and the State Patterns row is a pointer (:332). <strong>Still restated</strong> in prose instead of pointing to the state-machine row (:197):
+              <ul>
+                <li>LinkedIn column › Sidebar priority (:292);</li>
+                <li>the hover paragraph (:346);</li>
+                <li>Responsive (:425).</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R26] "Transition only…" and "the only motion…" are contradicted by other motions</h3><span class="finding-location">DESIGN.md:712, 421</span></header>
+            <div class="finding-note">Motions the spec specifies elsewhere but these lists omit:
+              <ul>
+                <li>the toggle-thumb slide;</li>
+                <li>the 200ms nav hover colour;</li>
+                <li>the label fade and slide;</li>
+                <li>the popover fade and zoom.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> "Animate only these: …" listing all five.</div>
+            <div class="finding-resolution"><strong>Now:</strong> Brand &amp; Style adds the popover fade (DESIGN.md:444). <strong>Still open:</strong>
+              <ul>
+                <li>the Do row (:739) is unchanged;</li>
+                <li>neither list names the 200ms thumb slide (:701), the 200ms hover colour (:644) or the label fade/slide (:633).</li>
+              </ul></div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 7. Inheritance -->
+    <section class="dimension">
+      <details>
+        <summary><h2>7. Inheritance discipline</h2><span class="verdict-pill verdict-adequate">adequate</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The sources resolved, the vocabulary blocks were identical, component names matched, the cited code identifiers were verified, and the AD-114/115 cross-references held.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[R27] Frontmatter descriptions are shell-only; the column has three names</h3><span class="finding-location">DESIGN.md:3, 411; EXPERIENCE.md:3, 189, 304</span></header>
+            <div class="finding-note">The names were "LinkedIn column", "LinkedIn enrichment column" and "contact-detail LinkedIn column".</div>
+            <div class="finding-fix"><strong>Fix:</strong> add the column to both descriptions, and add "LinkedIn column" to the Vocabulary paragraph.</div>
+            <div class="finding-resolution"><strong>Now:</strong> both descriptions include the column (DESIGN.md:3, EXPERIENCE.md:3), and "LinkedIn enrichment column" is gone. <strong>Still missing:</strong> the Vocabulary paragraphs (EXPERIENCE.md:20, DESIGN.md:618) do not define "LinkedIn column".</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <!-- 8. Shape fit -->
+    <section class="dimension">
+      <details>
+        <summary><h2>8. Shape fit</h2><span class="verdict-pill verdict-strong">strong</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p>The DESIGN body order is canonical, and EXPERIENCE has every required section plus Open Questions. Inspiration sits second, which predates this update and is harmless. No findings.</p>
+        </div></div>
+      </details>
+    </section>
+
+    <!-- Accessibility reviewer -->
+    <section class="reviewer-section">
+      <details open>
+        <summary><h2>Accessibility review</h2><span class="reviewer-source">review-accessibility-2026-10-05.md</span></summary>
+        <div class="dim-body"><div class="dim-judgment">
+          <p><em>"The shell edits are sound; the LinkedIn column is not yet an AA contract."</em> M1, M4 and M5 were judged correct in substance. The blocking problems were the native WebContentsView profile and M6. The reviewer confirmed the native-view risk against code: <code>src/</code> has no <code>before-input-event</code> and no <code>webContents.focus()</code>. Counts: 1 critical, 3 high, 6 medium, 8 low.</p>
+        </div></div>
+        <div class="findings-list">
+          <article class="finding">
+            <header><span class="badge badge-sev-critical">critical</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A1] Native profile view: unreachable by keyboard, can trap focus, outside the column landmark</h3><span class="finding-location">EXPERIENCE.md:304, 235, 337</span></header>
+            <div class="finding-note">Breaks WCAG 2.1.1, 2.1.2, 1.3.2 and 2.4.3:
+              <ul>
+                <li>Tab never enters the sibling <code>webContents</code>.</li>
+                <li>Once focus is inside, every shell key is dead.</li>
+                <li>VoiceOver reads the profile after the whole app.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong>
+              <ol>
+                <li>A focusable placeholder that calls <code>view.webContents.focus()</code>.</li>
+                <li><code>before-input-event</code> forwarding of <code>Esc</code>, <code>⌘B</code>, <code>⌘K</code>, <code>⌘⇧A</code> and the Tab edges.</li>
+                <li><code>Esc</code> closes the column and returns focus to Enrich.</li>
+                <li>When the view is hidden while focused, focus moves to the placeholder first.</li>
+                <li>A Banned line.</li>
+              </ol></div>
+            <div class="finding-resolution"><strong>Now:</strong> the Level A keyboard gaps are settled:
+              <ul>
+                <li>a "LinkedIn profile" stop moves focus into the view;</li>
+                <li>the main process forwards <code>Esc</code>, <code>⌘B</code>, <code>⌘K</code>, <code>⌘⇧A</code> and <code>Tab</code> / <code>Shift+Tab</code> at the edges;</li>
+                <li><code>Esc</code> closes the column, and closing returns focus to Enrich.</li>
+              </ul>
+              References: EXPERIENCE.md:293–294, :401; key :168; test id :307. <strong>Still missing:</strong>
+              <ul>
+                <li>where focus goes when the view detaches while it holds focus (modal, palette, popover, menu). :294 lists only the detach triggers;</li>
+                <li>the Banned line (:388);</li>
+                <li>the screen-reader reading-order point (SC 1.3.2).</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A2] Auto-closing the popover on completion contradicts the spine and moves focus without user action</h3><span class="finding-location">EXPERIENCE.md:243–245, 290, 255</span></header>
+            <div class="finding-note">The completed card becomes unreachable, the dialog vanishes mid-read, and dismissing the last failed card announces nothing.</div>
+            <div class="finding-fix"><strong>Fix:</strong> auto-close only on the user's dismiss, add a "last card dismissed → <code>statusEmpty</code>" row, and focus the emptied row (with the nav item as fallback).</div>
+            <div class="finding-resolution"><strong>Now:</strong> completion never closes the popover, and auto-close happens only on the user's dismiss (:255). The status-region row was added (:270). By decision, the focus target is the nav item rather than the emptied row.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A3] Auto-close focus fallback does not exist in Graph mode</h3><span class="finding-location">EXPERIENCE.md:244 vs 219, 233, 297</span></header>
+            <div class="finding-note">Focus falls to <code>&lt;body&gt;</code>, and the next Tab restarts 8+ stops away (SC 2.4.3).</div>
+            <div class="finding-fix"><strong>Fix:</strong> give a target per mode in the Focus row, and add the same per-mode entry rule to the <code>Tab</code> row.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the Focus row gives a target per mode (:255). <strong>Still missing:</strong> the <code>Tab</code> row still says nav entry is "the <code>aria-current</code> item, else Dashboard", with no Graph-mode entry (:365).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-high">high</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A4] "Swap in place" moves context with no focus or announcement rule</h3><span class="finding-location">EXPERIENCE.md:304</span></header>
+            <div class="finding-note">Three gaps (SC 4.1.3, 2.4.3):
+              <ul>
+                <li>results are not announced;</li>
+                <li>Apply/Dismiss removes the focused button;</li>
+                <li>the trap returns if focus goes back to the view.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> a polite region owned by the column, focus to the review heading, and focus to Check for updates after Apply/Dismiss.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the column's polite region announces <code>linkedinTab.review.found_*</code>. Focus stays on Check for updates and returns there after Apply or Dismiss, never to the view (:295; keys :170–171). By decision, the "Updates applied" / "Suggestions dismissed" announcements were not adopted.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A5] Pin and Menu button lose their identity: the name becomes the instruction</h3><span class="finding-location">EXPERIENCE.md:142, 189, 217, 228, 230, 371</span></header>
+            <div class="finding-note">Problems (SC 4.1.2, 3.2.4, 2.5.3):
+              <ul>
+                <li>VoiceOver hears an instruction instead of the control's name;</li>
+                <li>Voice Control can no longer match "Pin sidebar";</li>
+                <li>the control has three names depending on context;</li>
+                <li><code>aria-pressed</code> is ambiguous between the stored and the effective state.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> keep the name, put the reason in <code>aria-describedby</code>, and write "<code>aria-pressed</code> = effective state (<code>selectPinPressed</code>), <code>false</code> while blocked".</div>
+            <div class="finding-resolution"><strong>Now:</strong> the name stays "Pin sidebar" / "Unpin sidebar", and for both rules the reason is <code>aria-describedby</code> plus the tooltip (:138, :143, :196–197, :399). <strong>Still unsettled:</strong>
+              <ul>
+                <li><code>topbar-menu-button</code> still says <code>aria-pressed</code> "mirroring <code>pinned</code>" (:238), without saying stored or effective;</li>
+                <li>the tooltip rule (:240) does not say how a name-plus-reason tooltip avoids being read twice alongside <code>aria-describedby</code>.</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A6] Formula omits the column hold; both hold changes are silent</h3><span class="finding-location">EXPERIENCE.md:177, 259–260, 304</span></header>
+            <div class="finding-note">EXPERIENCE wins over the architecture spine, so the drift is binding.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add the clause to the formula, and either add status rows or state that the changes are intentionally silent.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the formula includes the hold (:185). The silence is stated explicitly by decision: "Not announced" (:206–207) and "None of this is announced" (:292).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A7] Bypass blocks depend on landmarks the spine never names</h3><span class="finding-location">EXPERIENCE.md:29, 337, 366, 423</span></header>
+            <div class="finding-note">There are 8–9 Tab stops before content, no <code>&lt;main&gt;</code> and no banner, and no help for sighted keyboard users (SC 2.4.1).</div>
+            <div class="finding-fix"><strong>Fix:</strong> name the landmarks, label or replace the sidebar <code>&lt;aside&gt;</code>, add a skip link, and recount Flow 3.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "Skip to content" is the first Tab stop, with a <code>&lt;header&gt;</code> banner and a <code>&lt;main&gt;</code> landmark (:246, :400, :365; DESIGN skip-link :725). Flow 3 is recounted (:454). <strong>Still missing:</strong> the sidebar <code>&lt;aside&gt;</code> is still unnamed.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A8] Status-row <code>aria-label</code> undefined at zero count; mixed case drops running</h3><span class="finding-location">EXPERIENCE.md:150–153, 224, 290</span></header>
+            <div class="finding-note">In the 5s window after the last completion, running = 0 and failed = 0. The mean of an empty set gives NaN percent.</div>
+            <div class="finding-fix"><strong>Fix:</strong> add <code>activity.statusAriaDone</code>, guard the percent, and add a mixed failed+running form.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the mixed case is covered by <code>activity.statusAriaMixed</code> (:155). <strong>Still missing:</strong> the zero-count window, where the row stays a button for up to 5s (:318), has no defined label, and the empty-set percent is not guarded (:234).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A9] Enrich button semantics and focus-on-open underspecified</h3><span class="finding-location">EXPERIENCE.md:234, 235</span></header>
+            <div class="finding-note">Problems (APG Disclosure; SC 2.4.3, 4.1.2):
+              <ul>
+                <li><code>aria-pressed</code> where the disclosure pattern applies;</li>
+                <li>an <code>aria-controls</code> that can dangle;</li>
+                <li>the name does not match the region's name;</li>
+                <li>no focus target on open.</li>
+              </ul></div>
+            <div class="finding-fix"><strong>Fix:</strong> <code>aria-expanded</code>, set <code>aria-controls</code> only while the column is mounted (or keep it mounted and hidden), and move focus to the heading on open.</div>
+            <div class="finding-resolution"><strong>Now:</strong>
+              <ul>
+                <li>disclosure pattern with <code>aria-expanded</code> (:244);</li>
+                <li>focus moves to the heading on open (:293);</li>
+                <li>name "Enrich from LinkedIn" (:167).</li>
+              </ul>
+              <strong>Still missing:</strong> <code>aria-controls="linkedin-column"</code> is static, and the spine does not say whether the column stays mounted while closed, so the IDREF can dangle.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-medium">medium</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A10] Tooltips render beneath the native view by rule</h3><span class="finding-location">EXPERIENCE.md:230, 235, 304; DESIGN.md:698</span></header>
+            <div class="finding-note">The close button's tooltip opens below it, under the WebContentsView (SC 1.4.13, 2.4.6).</div>
+            <div class="finding-fix"><strong>Fix:</strong> open column tooltips <code>side="left"</code>, or hide the view when a tooltip overlaps it.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "tooltips do not [detach the view], so tooltips of column controls open away from it" (:294). The close-button tooltip opens to the left (DESIGN.md:709, :721).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A11] "Once per press" and the 3s clear contradict each other</h3><span class="finding-location">EXPERIENCE.md:261–262, 267–268</span></header>
+            <div class="finding-note">A second identical no-op press within 3s is silent.</div>
+            <div class="finding-fix"><strong>Fix:</strong> clear the region and set the text on the next frame.</div>
+            <div class="finding-resolution"><strong>Now:</strong> "an identical message arriving within those 3s clears the region first and sets the text on the next frame, so it announces again" (:280).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A12] Flow 3 precondition unstated; Settings sits visually below the status row</h3><span class="finding-location">EXPERIENCE.md:337, 420–425</span></header>
+            <div class="finding-note">From Settings, Tab moves focus up.</div>
+            <div class="finding-fix"><strong>Fix:</strong> state "stored preference is <code>rail</code>", and note the Settings exception in the Tab row (or reorder).</div>
+            <div class="finding-resolution"><strong>Now:</strong> the precondition is stated (:451). <strong>Still missing:</strong> the Tab row (:365) still runs nav (Settings included) → status row, with no note about Settings being drawn below the status row.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-open">open</span><h3 class="finding-title">[A13] Column <code>Esc</code> races Radix layers and text inputs</h3><span class="finding-location">EXPERIENCE.md:235</span></header>
+            <div class="finding-note">A handler that ignores <code>defaultPrevented</code> closes the column, and any pending suggestion selections, in the same press.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "closes on <code>Esc</code> unless <code>defaultPrevented</code> or <code>isTextEntryTarget</code>; never with unsaved review selections without confirming".</div>
+            <div class="finding-resolution"><strong>Now:</strong> unchanged. The Open / close row still says "<code>Esc</code> with focus in the column also close[s] it" (:289), with no guard and no rule for unsaved selections.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A14] Popover reduced motion incomplete; DESIGN contradicts EXPERIENCE</h3><span class="finding-location">EXPERIENCE.md:300; DESIGN.md:712</span></header>
+            <div class="finding-note">The animate-out is not covered, and the DESIGN Do row does not allow the popover fade at all.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "opens and closes without fade/zoom", and list (or ban) the fade in DESIGN's Do row.</div>
+            <div class="finding-resolution"><strong>Now:</strong> EXPERIENCE reads "opens and closes without the shadcn fade and zoom" (:328). <strong>Still missing:</strong> the DESIGN Do row (:739) still allows only the widths and the tooltip opacity, although Brand &amp; Style (:444) now lists the popover fade.</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A15] Icon-only header actions must keep their text names</h3><span class="finding-location">EXPERIENCE.md:234; DESIGN.md:694</span></header>
+            <div class="finding-note">Voice Control and consistent identification depend on it (SC 2.5.3, 3.2.4).</div>
+            <div class="finding-fix"><strong>Fix:</strong> the same i18n key as the visible label.</div>
+            <div class="finding-resolution"><strong>Now:</strong> every header action "is icon-only and keeps its name" (:244, :291).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A16] Brand-mark exemption cites the wrong SC and the wrong weakest palettes</h3><span class="finding-location">DESIGN.md:507, 642; EXPERIENCE.md:221</span></header>
+            <div class="finding-note">The logotype exception covers text, but the mark is non-text. The weakest palette is navy light at 2.19:1.</div>
+            <div class="finding-fix"><strong>Fix:</strong> cite SC 1.4.11 ("not required to understand content") and give the lowest ratio, 2.19:1.</div>
+            <div class="finding-resolution"><strong>Now:</strong> note (5): "a non-text brand mark, named by <code>role="img"</code> and not needed to understand content, so SC 1.4.11 does not bind; its lowest white-on-stop ratio is 2.19:1 (navy light)" (DESIGN.md:530).</div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-partial">partial</span><h3 class="finding-title">[A17] "Unified on the floored method" is incomplete</h3><span class="finding-location">DESIGN.md:437–450, 445</span></header>
+            <div class="finding-note">About ten § Colors values were still rounded half-up. None crosses a threshold.</div>
+            <div class="finding-fix"><strong>Fix:</strong> floor those cells, or state that the § Colors table rounds and only table (2) floors.</div>
+            <div class="finding-resolution"><strong>Now:</strong> the second option was taken. "the § Colors token table above rounds half-up; tests assert each pair is at least its target" (DESIGN.md:511), and memlog reverts 4.68/4.82 to 4.69/4.83. <strong>Still mixed:</strong>
+              <ul>
+                <li>table (1) gives white on the dark badge as 4.82:1 (:500) against 4.83:1 in the token table (:467);</li>
+                <li>skip-link gives 14.22:1 (:725) against 14.23:1 for the same pair (:473, :501).</li>
+              </ul></div>
+          </article>
+          <article class="finding">
+            <header><span class="badge badge-sev-low">low</span><span class="badge badge-res-resolved">resolved</span><h3 class="finding-title">[A18] <code>activity.retryFailed</code> "Retry failed" reads as a command</h3><span class="finding-location">EXPERIENCE.md:154</span></header>
+            <div class="finding-note">The French says something different.</div>
+            <div class="finding-fix"><strong>Fix:</strong> "Couldn't retry the task".</div>
+            <div class="finding-resolution"><strong>Now:</strong> "Couldn't retry. Try again later." / "Impossible de relancer. Réessayez plus tard." (:156).</div>
+          </article>
+        </div>
+      </details>
+    </section>
+
+    <div class="mechanical">
+      <h3>Mechanical notes</h3>
+      <ul>
+        <li><strong>Inputs.</strong> <code>review-rubric-2026-10-05.md</code> (0C · 4H · 12M · 11L) and <code>review-accessibility-2026-10-05.md</code> (1C · 3H · 6M · 8L), 45 findings in total. The 2026-10-02 review files (<code>review-rubric.md</code>, <code>review-accessibility.md</code>, <code>review-editorial.md</code>, <code>review-feasibility.md</code>) exist from the original run and are not part of this synthesis.</li>
+        <li><strong>Overlaps between reviewers</strong> are counted once per reviewer: R14≈A2 (M6 completion), R15≈A3 (Graph focus target), R16≈A6 (formula), R12≈A9 (Enrich semantics), R1≈A12 (Flow 3 precondition), R26≈A14 (motion list), R23⊂A1 (native-view keys).</li>
+        <li><strong>Resolution sources:</strong> current DESIGN.md (741 lines) and EXPERIENCE.md (476 lines), plus the <code>.memlog.md</code> entries dated 2026-10-05, ending with "review follow-ups applied (rubric 4 high / a11y 1 critical + 3 high)".</li>
+        <li><strong>Seen during the resolution pass</strong> (not reviewer findings): the new <code>skip-link</code> frontmatter entry has no <code>-dark</code> keys although tooltip colours invert in dark mode (DESIGN.md:416–420), and <code>linkedin-column</code> has no <code>background-dark</code> (:424–429).</li>
+        <li><strong>Mock:</strong> <code>.working/contact-enrich-options.html</code> → <code>mockups/contact-enrich-options.html</code> (staged git rename). <code>mockups/</code> now holds 4 files, all linked.</li>
+      </ul>
+    </div>
+
+    <footer class="report-footer">
+      <div class="meta">
+        <span>Rubric: review-rubric-2026-10-05.md</span>
+        <span>Accessibility: review-accessibility-2026-10-05.md</span>
+        <span>Run: Update 2026-10-05</span>
+        <span>Generated: 2026-10-05T18:41:18+02:00</span>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

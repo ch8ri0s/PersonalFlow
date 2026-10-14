@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1480">
+<title>PersonalFLOW — Contact detail: LinkedIn enrichment, option 3 vs option 1</title>
+<style>
+/* ---- Ground truth read for this mock -------------------------------------------
+   Page      src/renderer/src/pages/ContactDetail.tsx → ContactDetailLoadedView.tsx
+             DetailPageHeader (← Back to Contacts · actions · ‹ n of N ›) + EntityCard
+             header actions (contactDetailHeaderActions.tsx): Add Note · Add Tag · Delete · Edit Contact
+   Tabs      ContactDetailTabs.tsx, grid-cols-4: Information (contacts.information) · Company
+             (contacts.company) · Notes + count badge (contacts.notes) · LinkedIn (linkedinTab.tabLabel)
+             active trigger = bg-action-primary #F2994A / fg #092C4C (ui/Tabs.tsx)
+   Info tab  ContactInfoTab.tsx: "Contact Information" card (emails, phones, Job Title, Location,
+             Bio, Tags) + "Metadata" card (Created, Last Updated, Last verified, Mark verified)
+   LinkedIn  tabs/LinkedInTab.tsx + useLinkedInTabController.ts + LinkedInTabCheckUpdatesDialog.tsx
+             + LinkedInTabCheckUpdatesPanel.tsx + LinkedInEnrichPanel.tsx:
+             · not connected → "Connect your LinkedIn account" + Connect LinkedIn + privacy note
+             · connected, no URL saved → embedded LinkedIn (native WebContentsView) opens a people
+               search for the contact; chrome bar: Current page · Save this URL to contact ·
+               Search instead · Sign out of LinkedIn
+             · connected, URL saved → embedded view opens the saved profile (chrome bar hidden);
+               "Check for updates" opens a modal "LinkedIn profile updates": per-field checkbox
+               (Company · Job title · Headline · Location), "Currently saved" vs "From LinkedIn
+               profile loaded just now", Dismiss / Apply selected updates. The webview is DETACHED
+               while the modal is open; closing the modal dismisses the diff.
+             · "Enrich with AI" panel: headline, About, Experience (+ Add to career history), Skills
+   Shell     mockups/key-screen-app-shell.html + DESIGN.md (final):
+             sidebar/top bar #F0F2F6 · content #FBFBFF · border #E4E9EE · fg #092C4C
+             muted fg #2F6B9D · nav-active-bg #F0E6DE + 2px bar #C2410C · nav-hover #F0EBE8
+             pill #FBFBFF / border #D7DCE4 · toggle track #E4E9EE / thumb #FBFBFF
+             badge/destructive #D4183D · focus ring #3F88C5 · app border rgba(9,44,76,.15)
+             Rethink Sans, root 14px (1rem = 14px) · window 6px inset, outer radius 18 / shell 12
+             top bar 52px (Menu · ⌘K pill · Classic|Graph · right icons) · rail 64px, 40px items
+   Mock rules: inline CSS only, no JavaScript, no network. Interactions are pure CSS
+             (:checked / :hover): diff checkboxes, option-3 dialog toggle, option-1 column toggle.
+---------------------------------------------------------------------------------- */
+:root{font-size:14px}
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 96px;font-family:"Rethink Sans",-apple-system,sans-serif;background:#F3F4F7;color:#092C4C;font-size:14px;line-height:1.45}
+.sr{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+kbd{font:11px/1 -apple-system,sans-serif;border:1px solid #D7DCE4;border-radius:5px;padding:2px 5px;background:#FBFBFF;color:#2F6B9D}
+code{font:12px ui-monospace,Menlo,monospace;background:#E4E9EE;border-radius:4px;padding:1px 5px}
+.toc{position:sticky;top:0;z-index:90;background:rgba(251,251,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid #E4E9EE;padding:10px 24px;display:flex;gap:8px;align-items:center;font-size:13px;flex-wrap:wrap}
+.toc b{margin-right:auto}.toc b span{color:#F2994A}
+.toc a{color:#092C4C;text-decoration:none;padding:4px 10px;border-radius:8px;border:1px solid #E4E9EE;background:#FBFBFF}
+.toc a:hover{background:#F0EBE8}
+/* ---- Section chrome ---- */
+.fr{width:1440px;margin:48px auto 0;position:relative;scroll-margin-top:60px}
+.fr>h3,.decision{scroll-margin-top:60px}
+.fr>h2{font-size:22px;margin:0 0 6px;font-weight:800}.fr>h2 em{font-style:normal;color:#C2410C;margin-right:10px}
+.fr>h3{font-size:16px;margin:28px 0 6px;font-weight:700}.fr>h3 em{font-style:normal;color:#C2410C;margin-right:8px}
+.desc{color:#2F6B9D;margin:0 0 12px;max-width:1040px;font-size:14px}.desc b{color:#092C4C}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1040px;margin:0 0 16px}
+.pc div{background:#FBFBFF;border:1px solid #E4E9EE;border-radius:10px;padding:10px 14px}
+.pc h4{margin:0 0 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#2F6B9D}
+.pc ul{margin:0;padding-left:18px;font-size:13px}.pc li{margin:3px 0}
+.hint{font-size:12.5px;color:#2F6B9D;margin:0 0 10px}.hint label{color:#092C4C;font-weight:600;text-decoration:underline;cursor:pointer}
+/* ---- Window ---- */
+.win{width:1440px;height:900px;background:#F0F2F6;padding:6px;border-radius:18px;position:relative;box-shadow:0 20px 50px rgba(9,44,76,.12);border:1px solid #E4E9EE;font-size:14px}
+.shell{height:100%;background:#FBFBFF;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;border:1px solid #E4E9EE;position:relative}
+.top{height:52px;flex:none;position:relative;border-bottom:1px solid #E4E9EE;background:#F0F2F6}
+.lights{position:absolute;left:14px;top:20px;display:flex;gap:8px}.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.btn{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#2F6B9D;background:none;border:0;cursor:pointer}
+.btn:hover{background:#F0EBE8;color:#092C4C}
+.menu{position:absolute;left:80px;top:10px;color:#092C4C}
+.srch{position:absolute;left:124px;top:10px;height:32px;width:420px;border:1px solid #D7DCE4;border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 10px;color:#2F6B9D;background:#FBFBFF;font-size:13px}
+.srch kbd{margin-left:auto}
+.seg{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;background:#E4E9EE;border-radius:10px;padding:2px}
+.seg span{padding:0 14px;line-height:28px;border-radius:8px;font-size:12px;color:#2F6B9D}
+.seg .on{background:#FBFBFF;color:#092C4C;font-weight:600;box-shadow:0 1px 2px rgba(9,44,76,.12)}
+.tr{position:absolute;right:14px;top:10px;display:flex;gap:4px}
+.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.btn .ic{width:18px;height:18px}
+.body{flex:1;display:flex;min-height:0;position:relative}
+/* ---- Rail (64px, idle) ---- */
+.rail{width:64px;flex:none;background:#F0F2F6;border-right:1px solid #E4E9EE;display:flex;flex-direction:column;align-items:center;padding:10px 0 12px;gap:2px}
+.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#F2994A,#E07740);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:22px;margin-bottom:8px}
+.ri{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;position:relative;color:#092C4C;cursor:pointer}
+.ri .ic{width:18px;height:18px}
+.ri:hover{background:#F0EBE8}
+.ri.act{background:#F0E6DE}
+.ri.act::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:#C2410C}
+.ri .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#D4183D;border:1.5px solid #F0F2F6}
+.rd{width:32px;border-top:1px solid #E4E9EE;margin:7px 0}
+.rail .ft{margin-top:auto}
+/* ---- Contact detail page ---- */
+.page{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:#FBFBFF;position:relative}
+.hdr{border-bottom:1px solid rgba(9,44,76,.15);flex:none}
+.hrow{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;gap:12px}
+.ghost{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:6px;color:#2F6B9D;font-size:13px;font-weight:500;margin-left:-10px;white-space:nowrap}
+.acts{display:flex;align-items:center;gap:8px}
+.b{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:6px;border:1px solid rgba(9,44,76,.15);background:#FBFBFF;font-size:13px;font-weight:500;color:#092C4C;white-space:nowrap;cursor:pointer;font-family:inherit}
+.b:hover{background:#F0EBE8}
+.b .ic{width:15px;height:15px}
+.b.del{color:#D4183D}
+.b.pri{background:#092C4C;color:#FBFBFF;border-color:#092C4C}
+.b.dim{opacity:.5;cursor:default}
+.b.enr .li{color:#0A66C2}
+.b.enr.on{background:#F0E6DE;border-color:#C2410C}
+.b.io{width:32px;padding:0;justify-content:center}
+.li{width:15px;height:15px;flex:none}
+.vsep{width:1px;height:24px;background:rgba(9,44,76,.15);margin:0 2px}
+.ib{width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#092C4C}
+.ib.dis{opacity:.4}
+.pos{font-size:13px;color:#2F6B9D;padding:0 6px;white-space:nowrap}
+.ent{display:flex;gap:16px;padding:0 24px 22px;align-items:flex-start}
+.avl{width:64px;height:64px;border-radius:50%;background:#E4E9EE;font-size:18px;font-weight:600;display:flex;align-items:center;justify-content:center;flex:none}
+.nmr{display:flex;align-items:center;gap:8px;margin-bottom:2px}
+.nm{font-size:24px;font-weight:600;line-height:1.25}
+.act-badge{background:#000;color:#fff;font-size:12px;font-weight:600;border-radius:6px;padding:1px 8px}
+.sub{font-size:14px;color:rgba(9,44,76,.6);margin-bottom:6px}
+.lint{font-size:13px;color:#2F6B9D;display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tg{background:#E4E9EE;border-radius:6px;padding:1px 9px;font-size:12px}
+.cnt{padding:24px;flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:24px;flex:none}
+.tabs.t3{grid-template-columns:repeat(3,1fr)}
+.tab{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;border-radius:6px;font-size:14px;font-weight:500;color:#2F6B9D;cursor:pointer}
+.tab:hover{background:#E4E9EE;color:#092C4C}
+.tab.on{background:#F2994A;color:#092C4C;box-shadow:0 1px 2px rgba(9,44,76,.12)}
+.tab small{font-size:12px;font-weight:600}
+/* Info tab */
+.card{border:1px solid rgba(9,44,76,.15);border-radius:8px;background:#FBFBFF;padding:18px 20px;margin-bottom:20px}
+.card h4{font-size:18px;font-weight:600;margin:0 0 12px}
+.cmh{font-size:12px;font-weight:600;color:#2F6B9D;margin:2px 0 4px}
+.cml{display:flex;align-items:center;gap:10px;font-size:14px;margin-bottom:8px}
+.prim{font-size:11px;border:1px solid rgba(9,44,76,.15);border-radius:6px;padding:0 6px;color:#2F6B9D}
+.fld{display:flex;gap:12px;padding:10px 0;border-top:1px solid #E4E9EE;position:relative}
+.fld>.ic{color:#2F6B9D;margin-top:2px}
+.fl{font-size:12px;color:#2F6B9D}
+.fv{font-size:14px}
+.phd{color:#2F6B9D;opacity:.75;font-style:italic}
+.meta{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:4px 40px;font-size:13px}
+.meta span{color:#2F6B9D;font-size:12px;display:block}
+/* LinkedIn tab (today) */
+.trow{display:flex;justify-content:flex-end;padding:8px 12px}
+.enp{border:1px solid rgba(9,44,76,.15);border-radius:6px;padding:12px;margin-bottom:0}
+.wv{position:relative;flex:1;min-height:448px;border:1px solid rgba(9,44,76,.15);border-radius:6px;background:rgba(228,233,238,.3);overflow:hidden;margin-top:12px}
+.wvtag{position:absolute;right:8px;top:8px;z-index:3;font-size:11px;background:#092C4C;color:#fff;border-radius:6px;padding:2px 8px}
+.wvdet{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#2F6B9D;font-size:13px;font-style:italic}
+/* Mock of the LinkedIn page rendered inside the native view (LinkedIn's own UI, not ours) */
+.lk{position:absolute;inset:0;background:#F4F2EE;padding:16px;font-family:-apple-system,"Segoe UI",sans-serif;color:#191919}
+.lk .lkc{background:#fff;border-radius:8px;border:1px solid #DDD;overflow:hidden;margin-bottom:10px}
+.lk .cov{height:84px;background:linear-gradient(120deg,#A0B4C8,#D8C9B6)}
+.lk .pa{width:96px;height:96px;border-radius:50%;background:#7B8DA0;border:4px solid #fff;margin:-52px 0 0 20px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:28px;font-weight:600}
+.lk .pb{padding:6px 20px 16px}
+.lk .pn{font-size:22px;font-weight:600}
+.lk .ph{font-size:14px;margin:2px 0}
+.lk .pl{font-size:13px;color:#666}
+.lk .pl b{color:#0A66C2;font-weight:600}
+.lk .pbt{display:flex;gap:8px;margin-top:10px}
+.lk .pbt span{border-radius:16px;padding:4px 14px;font-size:13px;font-weight:600;border:1px solid #0A66C2;color:#0A66C2}
+.lk .pbt span:first-child{background:#0A66C2;color:#fff}
+.lk .ex{padding:12px 20px}
+.lk .ex h5{font-size:16px;margin:0 0 8px}
+.lk .xr{display:flex;gap:10px;margin-bottom:9px;font-size:13px}
+.lk .xr i{width:36px;height:36px;border-radius:4px;background:#E9E5DF;flex:none}
+.lk .xr b{display:block;font-size:13.5px}.lk .xr span{color:#666;display:block}
+.lk.narrow{padding:8px}.lk.narrow .pn{font-size:18px}.lk.narrow .pa{width:72px;height:72px;margin:-38px 0 0 14px;font-size:22px}.lk.narrow .pb{padding:4px 14px 12px}.lk.narrow .ex{padding:10px 14px}
+/* Dialog (option 3) — shadcn Dialog: overlay bg-background/80 + backdrop-blur-sm; content max-w-2xl */
+.ovl{display:none;position:absolute;inset:6px;border-radius:12px;background:rgba(251,251,255,.8);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:20}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:672px;background:#FBFBFF;border:1px solid rgba(9,44,76,.15);border-radius:8px;box-shadow:0 10px 30px rgba(9,44,76,.18);padding:24px;z-index:21}
+.dlg .x{position:absolute;right:16px;top:16px;color:#2F6B9D;cursor:pointer;opacity:.7}.dlg .x:hover{opacity:1}
+.dlg h4{font-size:18px;font-weight:600;margin:0 0 16px}
+#o3dlg:checked~.win .ovl{display:block}
+#o3dlg:checked~.win .lk3{visibility:hidden}
+#o3dlg:checked~.win .wvdet{display:flex}
+/* Diff preview card (CheckUpdatesPanel → PreviewBody) */
+.pv{border:1px solid rgba(9,44,76,.15);border-radius:6px;background:#FBFBFF;padding:12px;display:flex;flex-direction:column;gap:12px}
+.pv h5{font-size:14px;font-weight:600;margin:0}
+.dr{display:flex;gap:12px;align-items:flex-start;padding-top:10px;border-top:1px solid #E4E9EE}
+.dr:first-of-type{border-top:0;padding-top:0}
+.dr input{margin:3px 0 0;width:15px;height:15px;accent-color:#092C4C;cursor:pointer;flex:none}
+.drb{flex:1;min-width:0}
+.drl{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:#2F6B9D;cursor:pointer}
+.st{margin-left:8px;font-size:11px;font-weight:600;border-radius:999px;padding:1px 8px}
+.dr input:checked~.drb .st{background:#F0E6DE;color:#C2410C}
+.dr input:checked~.drb .st::after{content:"Accept"}
+.dr input:not(:checked)~.drb .st{background:#E4E9EE;color:#2F6B9D}
+.dr input:not(:checked)~.drb .st::after{content:"Reject"}
+.dr input:not(:checked)~.drb .nv{text-decoration:line-through;color:#2F6B9D;font-weight:400}
+.dr dl{margin:4px 0 0}
+.dr dt{font-size:12px;color:#2F6B9D;margin-top:3px}
+.dr dd{margin:0;font-size:14px;word-break:break-word}
+.dr dd.nv{font-weight:600}
+.pvf{display:flex;justify-content:flex-end;gap:8px}
+.pvf .b{border-color:transparent}
+.pvf .b.pri{border-color:#092C4C}
+.pv:not(:has(input:checked)) .apply{opacity:.5}
+.pv.cmp .dr dl{display:grid;grid-template-columns:auto 1fr;gap:0 8px;align-items:baseline}
+.pv.cmp .dr dt{margin:0}
+/* Option 1 column */
+.col{width:380px;flex:none;border-left:1px solid rgba(9,44,76,.15);background:#FBFBFF;display:flex;flex-direction:column;min-height:0;position:relative}
+.colh{height:48px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 16px;border-bottom:1px solid #E4E9EE;font-weight:700;font-size:14px}
+.colh .li{width:16px;height:16px;color:#0A66C2}
+.colh .xb{margin-left:auto;width:32px;height:32px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;color:#2F6B9D;cursor:pointer}
+.colh .xb:hover{background:#F0EBE8;color:#092C4C}
+.colb{flex:1;min-height:0;overflow:hidden;padding:12px 16px;display:flex;flex-direction:column;gap:10px}
+.colb .trow{padding:0;justify-content:space-between;align-items:center;font-size:12px;color:#2F6B9D}
+.colb .wv{min-height:0;flex:1;margin-top:0}
+#o1col:not(:checked)~.win .col{display:none}
+#o1col:not(:checked)~.win .enr{background:#FBFBFF;border-color:rgba(9,44,76,.15)}
+/* Markers + annotations */
+.mk{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#C2410C;color:#fff;font-size:11px;font-weight:700;flex:none}
+.fld .mk{position:absolute;right:0;top:12px}
+.co{position:absolute;z-index:40;background:#fff;color:#D4183D;border:1.5px solid #D4183D;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.12);white-space:normal;line-height:1.35}
+.dim-line{position:absolute;z-index:40;height:16px;border-left:1.5px solid #D4183D;border-right:1.5px solid #D4183D;display:flex;align-items:center;justify-content:center}
+.dim-line::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed #D4183D}
+.dim-line span{position:relative;background:#fff;color:#D4183D;font-size:11px;font-weight:700;padding:0 6px;border-radius:4px}
+/* Insets */
+.row{display:flex;gap:20px;align-items:flex-start;margin-top:18px}
+.panel{background:#FBFBFF;border:1px solid #E4E9EE;border-radius:12px;padding:14px 16px}
+.panel h5{margin:0 0 8px;font-size:13px;font-weight:700}
+.panel p{margin:0 0 6px;font-size:12.5px;color:#2F6B9D}.panel p b{color:#092C4C}
+.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;flex:1}
+.stc{border:1px solid rgba(9,44,76,.15);border-radius:8px;background:#FBFBFF;overflow:hidden;font-size:12px}
+.stc .sth{padding:6px 10px;font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#2F6B9D;border-bottom:1px solid #E4E9EE;background:#F0F2F6}
+.stc .stb{padding:10px;min-height:180px;display:flex;flex-direction:column;gap:8px}
+.chrome{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px solid #E4E9EE;background:rgba(228,233,238,.3);border-radius:6px;padding:6px}
+.chrome .u{font:11px ui-monospace,Menlo,monospace;color:#2F6B9D;flex:1 1 100%}
+.chrome .ul{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#2F6B9D}
+.sb{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:5px;border:1px solid rgba(9,44,76,.15);font-size:11px;font-weight:500;background:#FBFBFF;white-space:nowrap}
+.sb.pri{background:#092C4C;color:#fff;border-color:#092C4C}.sb.dim{opacity:.5}
+.mini-wv{flex:1;border:1px dashed rgba(9,44,76,.25);border-radius:6px;background:#F4F2EE;display:flex;align-items:center;justify-content:center;color:#666;font-size:11px;text-align:center;padding:6px;min-height:70px}
+.thumb{width:440px;height:300px;overflow:hidden;border:1px solid rgba(9,44,76,.15);border-radius:8px;background:#FBFBFF;position:relative;flex:none}
+.thumb .sc{width:800px;transform:scale(.55);transform-origin:0 0;padding:16px 20px}
+.flow{display:flex;flex-direction:column;gap:6px;font-size:12.5px;margin-top:6px}
+.flow div{display:flex;gap:8px;align-items:flex-start}
+.flow .n{display:inline-flex;width:18px;height:18px;border-radius:50%;background:#092C4C;color:#fff;font-size:10px;font-weight:700;align-items:center;justify-content:center;flex:none;margin-top:1px}
+.flow .warn{color:#D4183D;font-weight:600}
+/* 1024 inset */
+.w1024{width:1024px;height:640px}
+.inset-wrap{width:564px;height:353px;overflow:hidden;flex:none;border-radius:10px;box-shadow:0 10px 26px rgba(9,44,76,.12)}
+.inset-wrap .win{transform:scale(.55);transform-origin:0 0;box-shadow:none}
+.w1024 .srch{width:260px}
+.w1024 .col{width:350px}
+.bars{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+.bar{display:flex;height:26px;border-radius:6px;overflow:hidden;font-size:11px;font-weight:600;position:relative;width:512px}
+.bar>div{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.bar .r{background:#F0E6DE;color:#C2410C}
+.bar .s{background:#F0E6DE;color:#C2410C}
+.bar .c{background:#E4E9EE;color:#092C4C}
+.bar .k{background:#DCE8F5;color:#0A66C2;border-left:1px solid rgba(9,44,76,.25)}
+.bar .bad{background:#FDE7EB;color:#D4183D}
+.minline{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed #D4183D}
+.decision{width:1440px;margin:56px auto 0;background:#FBFBFF;border:1px solid #E4E9EE;border-radius:14px;padding:18px 22px}
+.decision h2{font-size:18px;margin:0 0 4px}
+.decision>p{margin:0 0 12px;color:#2F6B9D;font-size:13px}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.dgrid h3{font-size:14px;margin:0 0 6px}
+.dgrid ul{margin:0;padding-left:18px;font-size:13px}.dgrid li{margin:4px 0}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5 5M12 11.5l5 5"/></symbol>
+<symbol id="i-bm" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></symbol>
+<symbol id="i-cl" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+<symbol id="i-cr" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M20.6 13.4L13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></symbol>
+<symbol id="i-brief" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+<symbol id="i-shieldok" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="i-li" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor" stroke="none"/><path d="M7.5 10.5V17M7.5 7.2v.01M11.5 17v-6.5M11.5 13.6c0-1.9 1.1-3.1 2.7-3.1s2.6 1.1 2.6 3.1V17" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+</svg>
+
+<nav class="toc"><b>Personal<span>FLOW</span> · Contact detail — LinkedIn enrichment: option 3 vs option 1</b><a href="#o3">Option 3 · Keep the LinkedIn tab</a><a href="#o1">Option 1 · Side column</a><a href="#o1-1024">1024px inset</a><a href="#notes">Decision notes</a></nav>
+
+<!-- ================================================================================= -->
+<!-- OPTION 3 — KEEP THE LINKEDIN TAB (TODAY)                                          -->
+<!-- ================================================================================= -->
+<section class="fr" id="o3">
+<h2><em>Option 3</em>Keep the LinkedIn tab (today)</h2>
+<p class="desc">The contact page as it ships now: header, then four tabs — <b>Information · Company · Notes · LinkedIn</b>. The LinkedIn tab hosts the embedded LinkedIn view (a native window owned by the main process); <b>Check for updates</b> opens a modal, <b>LinkedIn profile updates</b>, with one checkbox per field showing "Currently saved" against "From LinkedIn profile loaded just now", applied together with <b>Apply selected updates</b>. While the modal is open the page behind it is blurred and the embedded view is detached, so the modal's "Currently saved" line is the only view of the contact's current data.</p>
+<div class="pc">
+ <div><h4>Pros</h4><ul>
+  <li>Nothing to build: shipped and covered by unit tests (Stories 44.1–44.4, 56.3).</li>
+  <li>The embedded LinkedIn view gets the full content width, so LinkedIn shows its desktop layout.</li>
+  <li>The modal already shows current and suggested values for the four fields it compares.</li>
+  <li>Story 70.4 and the rail hover guard can leave the plan.</li>
+ </ul></div>
+ <div><h4>Cons</h4><ul>
+  <li>Reading the full contact (bio, tags, Company tab history) while deciding means leaving the LinkedIn tab.</li>
+  <li>Closing the modal calls <code>handleDismissDiff</code>, so the diff is thrown away and comparing means running <b>Check for updates</b> again (the profile is read again).</li>
+  <li>LinkedIn takes a quarter of the tab bar even for contacts that were never linked.</li>
+  <li>The page is blurred while the modal is open (shadcn overlay <code>bg-background/80 backdrop-blur-sm</code>).</li>
+ </ul></div>
+</div>
+<input class="sr" type="checkbox" id="o3dlg" checked>
+<p class="hint">Live demo (pure CSS): <label for="o3dlg">toggle the Check-for-updates dialog</label>. With it closed you see the LinkedIn tab underneath; the dialog's X, Dismiss and the tab's <b>Check for updates</b> button also toggle it. Click any field's checkbox to switch it between accept and reject.</p>
+<div class="win">
+ <div class="shell">
+  <div class="top"><span class="lights"><i></i><i></i><i></i></span>
+   <span class="btn menu" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></span>
+   <div class="srch" role="button" aria-label="Search or create"><svg class="ic"><use href="#i-search"/></svg>Search or create…<kbd>⌘K</kbd></div>
+   <div class="seg" role="radiogroup" aria-label="View mode"><span class="on">Classic</span><span>Graph</span></div>
+   <div class="tr"><span class="btn" aria-label="Theme"><svg class="ic"><use href="#i-sun"/></svg></span><span class="btn" aria-label="Notifications"><svg class="ic"><use href="#i-bell"/></svg></span><span class="btn" aria-label="AI assistant"><svg class="ic"><use href="#i-spark"/></svg></span></div>
+  </div>
+  <div class="body">
+   <aside class="rail" aria-label="Primary">
+    <span class="mark">◎</span>
+    <div class="ri" aria-label="Dashboard"><svg class="ic"><use href="#i-home"/></svg></div>
+    <div class="ri act" aria-current="page" aria-label="Contacts"><svg class="ic"><use href="#i-users"/></svg></div>
+    <div class="ri" aria-label="Companies"><svg class="ic"><use href="#i-bld"/></svg></div>
+    <div class="ri" aria-label="Network"><svg class="ic"><use href="#i-net"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri" aria-label="Duplicates, 3 to review"><svg class="ic"><use href="#i-copy"/></svg><i class="dot"></i></div>
+    <div class="ri" aria-label="AI Suggestions"><svg class="ic"><use href="#i-bulb"/></svg></div>
+    <div class="ri" aria-label="Re-check Queue"><svg class="ic"><use href="#i-shield"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri" aria-label="Bookmarks"><svg class="ic"><use href="#i-bm"/></svg></div>
+    <div class="ri ft" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></div>
+   </aside>
+   <main class="page" data-testid="contact-detail-page">
+    <div class="hdr">
+     <div class="hrow">
+      <span class="ghost"><svg class="ic"><use href="#i-back"/></svg>Back to Contacts</span>
+      <div class="acts">
+       <span class="b"><svg class="ic"><use href="#i-file"/></svg>Add Note</span>
+       <span class="b"><svg class="ic"><use href="#i-tag"/></svg>Add Tag</span>
+       <span class="b del"><svg class="ic"><use href="#i-trash"/></svg>Delete</span>
+       <span class="b"><svg class="ic"><use href="#i-edit"/></svg>Edit Contact</span>
+       <span class="vsep"></span>
+       <span class="ib" aria-label="Previous entity"><svg class="ic"><use href="#i-cl"/></svg></span><span class="pos">3 of 1,248</span><span class="ib" aria-label="Next entity"><svg class="ic"><use href="#i-cr"/></svg></span>
+      </div>
+     </div>
+     <div class="ent">
+      <span class="avl">AK</span>
+      <div>
+       <div class="nmr"><span class="nm">Anna Keller</span><span class="act-badge">active</span></div>
+       <div class="sub">Head of Sales</div>
+       <div class="lint"><svg class="ic"><use href="#i-clock"/></svg>Last interaction: Email · 2 days ago</div>
+       <div class="tags"><span class="tg">client</span><span class="tg">insurance</span><span class="tg">Q4 renewal</span></div>
+      </div>
+     </div>
+    </div>
+    <div class="cnt">
+     <div class="tabs" role="tablist" data-testid="contact-tabs-list">
+      <span class="tab" role="tab">Information</span>
+      <span class="tab" role="tab">Company</span>
+      <span class="tab" role="tab">Notes <small>2</small></span>
+      <span class="tab on" role="tab" aria-selected="true">LinkedIn</span>
+     </div>
+     <div style="display:flex;flex-direction:column;flex:1;min-height:0" data-testid="linkedin-tab">
+      <div class="trow" data-testid="linkedin-tab-check-updates-trigger-row"><label class="b" for="o3dlg"><svg class="ic"><use href="#i-refresh"/></svg>Check for updates</label></div>
+      <div class="enp" data-testid="linkedin-enrich-panel"><span class="b">Enrich with AI</span></div>
+      <div class="wv" data-testid="linkedin-tab-webview-container">
+       <span class="wvtag">Embedded LinkedIn view · native WebContentsView</span>
+       <div class="wvdet">Embedded view detached while the dialog is open</div>
+       <div class="lk lk3">
+        <div class="lkc"><div class="cov"></div><div class="pa">AK</div>
+         <div class="pb"><div class="pn">Anna Keller</div><div class="ph">VP Sales at Helvetia Group | Distribution &amp; partnerships</div><div class="pl">Zürich, Switzerland · <b>500+ connections</b></div><div class="pbt"><span>Message</span><span>More</span></div></div></div>
+        <div class="lkc ex"><h5>Experience</h5>
+         <div class="xr"><i></i><div><b>VP Sales</b><span>Helvetia Group · Full-time</span><span>Jun 2026 – Present · Zürich</span></div></div>
+         <div class="xr"><i></i><div><b>Head of Sales</b><span>Helvetia</span><span>Mar 2021 – Jun 2026 · St. Gallen</span></div></div>
+        </div>
+       </div>
+      </div>
+     </div>
+    </div>
+   </main>
+  </div>
+ </div>
+ <!-- Modal: LinkedInTabCheckUpdatesDialog → CheckUpdatesPanel (preview state) -->
+ <div class="ovl" aria-hidden="false">
+  <div class="dlg" role="dialog" aria-labelledby="o3-dt" aria-describedby="o3-dd" data-testid="linkedin-tab-check-updates-dialog">
+   <label class="x" for="o3dlg" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></label>
+   <h4 id="o3-dt">LinkedIn profile updates</h4>
+   <p id="o3-dd" class="sr">Check for updates</p>
+   <div class="pv" data-testid="linkedin-tab-check-updates-preview">
+    <h5>LinkedIn profile updates</h5>
+    <div class="dr"><input type="checkbox" id="o3-co" checked><div class="drb"><label class="drl" for="o3-co">Company</label><span class="st"></span><dl><dt>Currently saved</dt><dd>Helvetia</dd><dt>From LinkedIn profile loaded just now</dt><dd class="nv">Helvetia Group</dd></dl></div></div>
+    <div class="dr"><input type="checkbox" id="o3-jt" checked><div class="drb"><label class="drl" for="o3-jt">Job title</label><span class="st"></span><dl><dt>Currently saved</dt><dd>Head of Sales</dd><dt>From LinkedIn profile loaded just now</dt><dd class="nv">VP Sales</dd></dl></div></div>
+    <div class="dr"><input type="checkbox" id="o3-hl"><div class="drb"><label class="drl" for="o3-hl">Headline</label><span class="st"></span><dl><dt>Currently saved</dt><dd>—</dd><dt>From LinkedIn profile loaded just now</dt><dd class="nv">VP Sales at Helvetia Group | Distribution &amp; partnerships</dd></dl></div></div>
+    <div class="dr"><input type="checkbox" id="o3-lo" checked><div class="drb"><label class="drl" for="o3-lo">Location</label><span class="st"></span><dl><dt>Currently saved</dt><dd>—</dd><dt>From LinkedIn profile loaded just now</dt><dd class="nv">Zürich, Switzerland</dd></dl></div></div>
+    <div class="pvf"><label class="b" for="o3dlg">Dismiss</label><span class="b pri apply" title="Toggle at least one field to apply">Apply selected updates</span></div>
+   </div>
+  </div>
+ </div>
+ <div class="co" style="left:1070px;top:300px;width:300px">▲ Page blurred while the dialog is open. Closing it with X or Dismiss throws the diff away (<code>handleDismissDiff</code>).</div>
+ <div class="co" style="left:90px;top:470px;width:270px">◀ Bio, tags and the Company tab's employment history are not visible from here</div>
+</div>
+
+<div class="row">
+ <div class="panel" style="flex:1">
+  <h5>LinkedIn tab, main states (today)</h5>
+  <div class="states">
+   <div class="stc"><div class="sth">A · Not connected</div><div class="stb" style="align-items:center;text-align:center">
+    <svg class="li" style="width:22px;height:22px;color:#2F6B9D"><use href="#i-li"/></svg>
+    <b style="font-size:13px">Connect your LinkedIn account</b>
+    <span style="color:#2F6B9D">View this contact's LinkedIn profile inline. You stay signed in across app restarts.</span>
+    <span class="sb pri">Connect LinkedIn</span>
+    <span style="font-size:10.5px;color:#2F6B9D;border:1px solid #E4E9EE;border-radius:5px;padding:4px 6px;text-align:left">PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window.</span>
+   </div></div>
+   <div class="stc"><div class="sth">B · Connected, no URL saved</div><div class="stb">
+    <div class="chrome"><span class="ul">Current page</span><span class="u">linkedin.com/search/results/people</span><span class="sb dim" title="Open a LinkedIn profile to enable saving">Save this URL to contact</span><span class="sb">Sign out of LinkedIn</span></div>
+    <div style="display:flex;justify-content:flex-end"><span class="sb dim">Check for updates</span></div>
+    <span class="sb" style="align-self:flex-start">Enrich with AI</span>
+    <div class="mini-wv"><span>Embedded view runs a people search for “Anna Keller Helvetia”; open the right profile, then <b>&nbsp;Save this URL to contact</b></span></div>
+   </div></div>
+   <div class="stc"><div class="sth">C · Connected, URL saved</div><div class="stb">
+    <div style="font-size:11px;color:#2F6B9D">No chrome bar on the saved profile (it is hidden when the page is the saved URL). It comes back with <b>Search instead</b> when you browse away.</div>
+    <div style="display:flex;justify-content:flex-end"><span class="sb">⟳ Check for updates</span></div>
+    <span class="sb" style="align-self:flex-start">Enrich with AI</span>
+    <div class="mini-wv"><span>Saved profile linkedin.com/in/anna-keller-hv: <b>&nbsp;Check for updates</b>&nbsp;opens the dialog shown above</span></div>
+   </div></div>
+  </div>
+ </div>
+</div>
+
+<div class="row">
+ <div class="thumb" aria-label="Information tab thumbnail">
+  <div class="sc">
+   <div class="tabs"><span class="tab on">Information</span><span class="tab">Company</span><span class="tab">Notes <small>2</small></span><span class="tab">LinkedIn</span></div>
+   <div class="card"><h4>Contact Information</h4>
+    <div class="cmh">Emails (1)</div><div class="cml"><svg class="ic"><use href="#i-mail"/></svg>anna.keller@helvetia.ch <span class="prim">Primary</span></div>
+    <div class="cmh">Phones (1)</div><div class="cml"><svg class="ic"><use href="#i-phone"/></svg>+41 58 280 14 62 <span class="prim">Primary</span></div>
+    <div class="fld"><svg class="ic"><use href="#i-brief"/></svg><div><div class="fl">Job Title</div><div class="fv">Head of Sales</div></div></div>
+    <div class="fld"><svg class="ic"><use href="#i-map"/></svg><div><div class="fl">Location</div><div class="fv phd">Add location...</div></div></div>
+    <div class="fld"><svg class="ic"><use href="#i-file"/></svg><div><div class="fl">Bio</div><div class="fv">Leads B2B sales for Helvetia's corporate insurance line in eastern Switzerland.</div></div></div>
+   </div>
+  </div>
+ </div>
+ <div class="panel" style="flex:1">
+  <h5>The cost: checking the rest of the contact while reviewing a suggestion</h5>
+  <p>The dialog shows <b>Currently saved</b> only for the four fields it compares. Everything else (bio, tags, other employment on the Company tab) lives on other tabs, behind the blurred overlay.</p>
+  <div class="flow">
+   <div><span class="n">1</span>LinkedIn tab → <b>Check for updates</b> → dialog opens and the profile is read</div>
+   <div><span class="n">2</span><b>Dismiss</b> or X → <span class="warn">the diff is discarded</span></div>
+   <div><span class="n">3</span>Click <b>Information</b> (thumbnail on the left) or <b>Company</b> → read the current values (the embedded view detaches)</div>
+   <div><span class="n">4</span>Back to <b>LinkedIn</b> → the view re-attaches → <b>Check for updates</b> again → choose the fields → <b>Apply selected updates</b></div>
+  </div>
+  <p style="margin-top:8px">One round trip is 4 clicks plus a second profile read for each comparison. Job title also shows in the header subtitle, so that one field can be compared from any tab.</p>
+ </div>
+</div>
+</section>
+
+<!-- ================================================================================= -->
+<!-- OPTION 1 — LINKEDIN AS A SIDE COLUMN                                              -->
+<!-- ================================================================================= -->
+<section class="fr" id="o1">
+<h2><em>Option 1</em>LinkedIn as a side column</h2>
+<p class="desc">The LinkedIn tab leaves the tab bar (<b>Information · Company · Notes</b>). An <b>Enrich</b> button in the contact header (LinkedIn icon + "Enrich") opens an <b>in-flow</b> right-hand column, 380px at 1440 (350px below 1400px, 450px max), behind a 1px border. The page narrows to make room and nothing is covered. The column holds exactly what the LinkedIn tab holds today (embedded profile, Check for updates with per-field accept/reject, Enrich with AI), so the Information tab's Job Title and Location sit next to the suggested values.</p>
+<div class="pc">
+ <div><h4>Pros</h4><ul>
+  <li>Current and suggested values are visible together (Job title, Location on Information; Company on the Company tab while the column stays open).</li>
+  <li>The column does not depend on the active tab: switching Information / Company / Notes leaves it open and keeps the diff.</li>
+  <li>The tab bar drops to 3 tabs, and LinkedIn becomes a tool you open rather than a place you go.</li>
+  <li>The diff can render inline (<code>CheckUpdatesPanel</code> is already an inline component; the modal only wraps it).</li>
+ </ul></div>
+ <div><h4>Cons</h4><ul>
+  <li>At 350–450px the embedded LinkedIn view gets LinkedIn's narrow layout.</li>
+  <li>The native view paints above the DOM, so its bounds must follow the column opening and closing, the rail's hover push and window resizes.</li>
+  <li>At 1024px with the sidebar pinned (264px) the content area falls to about 398px (see inset).</li>
+  <li>New story, new open-flag wiring for the hover guard, and the LinkedIn tab tests have to move.</li>
+ </ul></div>
+</div>
+
+<h3><em>1a</em>Closed: Enrich button in the header, page at full width</h3>
+<div class="win">
+ <div class="shell">
+  <div class="top"><span class="lights"><i></i><i></i><i></i></span>
+   <span class="btn menu" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></span>
+   <div class="srch"><svg class="ic"><use href="#i-search"/></svg>Search or create…<kbd>⌘K</kbd></div>
+   <div class="seg"><span class="on">Classic</span><span>Graph</span></div>
+   <div class="tr"><span class="btn" aria-label="Theme"><svg class="ic"><use href="#i-sun"/></svg></span><span class="btn" aria-label="Notifications"><svg class="ic"><use href="#i-bell"/></svg></span><span class="btn" aria-label="AI assistant"><svg class="ic"><use href="#i-spark"/></svg></span></div>
+  </div>
+  <div class="body">
+   <aside class="rail" aria-label="Primary">
+    <span class="mark">◎</span>
+    <div class="ri"><svg class="ic"><use href="#i-home"/></svg></div>
+    <div class="ri act" aria-current="page"><svg class="ic"><use href="#i-users"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-bld"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-net"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri"><svg class="ic"><use href="#i-copy"/></svg><i class="dot"></i></div>
+    <div class="ri"><svg class="ic"><use href="#i-bulb"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-shield"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri"><svg class="ic"><use href="#i-bm"/></svg></div>
+    <div class="ri ft"><svg class="ic"><use href="#i-gear"/></svg></div>
+   </aside>
+   <main class="page">
+    <div class="hdr">
+     <div class="hrow">
+      <span class="ghost"><svg class="ic"><use href="#i-back"/></svg>Back to Contacts</span>
+      <div class="acts">
+       <span class="b enr" aria-pressed="false"><svg class="li"><use href="#i-li"/></svg>Enrich</span>
+       <span class="b"><svg class="ic"><use href="#i-file"/></svg>Add Note</span>
+       <span class="b"><svg class="ic"><use href="#i-tag"/></svg>Add Tag</span>
+       <span class="b del"><svg class="ic"><use href="#i-trash"/></svg>Delete</span>
+       <span class="b"><svg class="ic"><use href="#i-edit"/></svg>Edit Contact</span>
+       <span class="vsep"></span>
+       <span class="ib"><svg class="ic"><use href="#i-cl"/></svg></span><span class="pos">3 of 1,248</span><span class="ib"><svg class="ic"><use href="#i-cr"/></svg></span>
+      </div>
+     </div>
+     <div class="ent">
+      <span class="avl">AK</span>
+      <div>
+       <div class="nmr"><span class="nm">Anna Keller</span><span class="act-badge">active</span></div>
+       <div class="sub">Head of Sales</div>
+       <div class="lint"><svg class="ic"><use href="#i-clock"/></svg>Last interaction: Email · 2 days ago</div>
+       <div class="tags"><span class="tg">client</span><span class="tg">insurance</span><span class="tg">Q4 renewal</span></div>
+      </div>
+     </div>
+    </div>
+    <div class="cnt">
+     <div class="tabs t3" role="tablist"><span class="tab on" aria-selected="true">Information</span><span class="tab">Company</span><span class="tab">Notes <small>2</small></span></div>
+     <div class="card"><h4>Contact Information</h4>
+      <div class="cmh">Emails (1)</div><div class="cml"><svg class="ic"><use href="#i-mail"/></svg>anna.keller@helvetia.ch <span class="prim">Primary</span></div>
+      <div class="cmh">Phones (1)</div><div class="cml"><svg class="ic"><use href="#i-phone"/></svg>+41 58 280 14 62 <span class="prim">Primary</span></div>
+      <div class="fld"><svg class="ic"><use href="#i-brief"/></svg><div><div class="fl">Job Title</div><div class="fv">Head of Sales</div></div></div>
+      <div class="fld"><svg class="ic"><use href="#i-map"/></svg><div><div class="fl">Location</div><div class="fv phd">Add location...</div></div></div>
+      <div class="fld"><svg class="ic"><use href="#i-file"/></svg><div><div class="fl">Bio</div><div class="fv">Leads B2B sales for Helvetia's corporate insurance line in eastern Switzerland.</div></div></div>
+      <div class="fld"><svg class="ic"><use href="#i-tag"/></svg><div><div class="fl">Tags</div><div class="tags" style="margin-top:4px"><span class="tg">client</span><span class="tg">insurance</span><span class="tg">Q4 renewal</span></div></div></div>
+     </div>
+     <div class="card"><h4>Metadata</h4>
+      <div class="meta"><div><span>Created</span>12 Mar 2025</div><div><span>Last Updated</span>18 Sep 2026</div><div><span>Source</span>Manual</div><div><span>Last verified</span>Never verified</div></div>
+     </div>
+    </div>
+   </main>
+  </div>
+ </div>
+ <div class="co" style="left:600px;top:122px;width:250px">▲ New: Enrich (LinkedIn icon + label). It toggles the column, <code>aria-pressed</code> follows the open state</div>
+ <div class="co" style="left:740px;top:252px;width:220px">▼ 3 tabs. LinkedIn is no longer a tab</div>
+</div>
+
+<h3><em>1b</em>Open: column in flow, 380px at 1440. Current values (left) beside suggestions (right)</h3>
+<input class="sr" type="checkbox" id="o1col" checked>
+<p class="hint" style="margin-bottom:28px">Live demo (pure CSS): the column's X and the header's <b>Enrich</b> button <label for="o1col">toggle the column</label>. The page widens back to full width when it closes. Checkboxes switch fields between accept and reject.</p>
+<div class="win">
+ <div class="shell">
+  <div class="top"><span class="lights"><i></i><i></i><i></i></span>
+   <span class="btn menu" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></span>
+   <div class="srch"><svg class="ic"><use href="#i-search"/></svg>Search or create…<kbd>⌘K</kbd></div>
+   <div class="seg"><span class="on">Classic</span><span>Graph</span></div>
+   <div class="tr"><span class="btn" aria-label="Theme"><svg class="ic"><use href="#i-sun"/></svg></span><span class="btn" aria-label="Notifications"><svg class="ic"><use href="#i-bell"/></svg></span><span class="btn" aria-label="AI assistant"><svg class="ic"><use href="#i-spark"/></svg></span></div>
+  </div>
+  <div class="body">
+   <aside class="rail" aria-label="Primary">
+    <span class="mark">◎</span>
+    <div class="ri"><svg class="ic"><use href="#i-home"/></svg></div>
+    <div class="ri act" aria-current="page"><svg class="ic"><use href="#i-users"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-bld"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-net"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri"><svg class="ic"><use href="#i-copy"/></svg><i class="dot"></i></div>
+    <div class="ri"><svg class="ic"><use href="#i-bulb"/></svg></div>
+    <div class="ri"><svg class="ic"><use href="#i-shield"/></svg></div>
+    <div class="rd"></div>
+    <div class="ri"><svg class="ic"><use href="#i-bm"/></svg></div>
+    <div class="ri ft"><svg class="ic"><use href="#i-gear"/></svg></div>
+   </aside>
+   <main class="page">
+    <div class="hdr">
+     <div class="hrow">
+      <span class="ghost"><svg class="ic"><use href="#i-back"/></svg>Back to Contacts</span>
+      <div class="acts">
+       <label class="b enr on" for="o1col" aria-pressed="true"><svg class="li"><use href="#i-li"/></svg>Enrich</label>
+       <span class="b"><svg class="ic"><use href="#i-file"/></svg>Add Note</span>
+       <span class="b"><svg class="ic"><use href="#i-tag"/></svg>Add Tag</span>
+       <span class="b del"><svg class="ic"><use href="#i-trash"/></svg>Delete</span>
+       <span class="b"><svg class="ic"><use href="#i-edit"/></svg>Edit Contact</span>
+       <span class="vsep"></span>
+       <span class="ib"><svg class="ic"><use href="#i-cl"/></svg></span><span class="pos">3 of 1,248</span><span class="ib"><svg class="ic"><use href="#i-cr"/></svg></span>
+      </div>
+     </div>
+     <div class="ent">
+      <span class="avl">AK</span>
+      <div>
+       <div class="nmr"><span class="nm">Anna Keller</span><span class="act-badge">active</span></div>
+       <div class="sub">Head of Sales</div>
+       <div class="lint"><svg class="ic"><use href="#i-clock"/></svg>Last interaction: Email · 2 days ago</div>
+       <div class="tags"><span class="tg">client</span><span class="tg">insurance</span><span class="tg">Q4 renewal</span></div>
+      </div>
+     </div>
+    </div>
+    <div class="cnt">
+     <div class="tabs t3" role="tablist"><span class="tab on" aria-selected="true">Information</span><span class="tab">Company</span><span class="tab">Notes <small>2</small></span></div>
+     <div class="card"><h4>Contact Information</h4>
+      <div class="cmh">Emails (1)</div><div class="cml"><svg class="ic"><use href="#i-mail"/></svg>anna.keller@helvetia.ch <span class="prim">Primary</span></div>
+      <div class="cmh">Phones (1)</div><div class="cml"><svg class="ic"><use href="#i-phone"/></svg>+41 58 280 14 62 <span class="prim">Primary</span></div>
+      <div class="fld"><svg class="ic"><use href="#i-brief"/></svg><div><div class="fl">Job Title</div><div class="fv">Head of Sales</div></div><span class="mk">2</span></div>
+      <div class="fld"><svg class="ic"><use href="#i-map"/></svg><div><div class="fl">Location</div><div class="fv phd">Add location...</div></div><span class="mk">4</span></div>
+      <div class="fld"><svg class="ic"><use href="#i-file"/></svg><div><div class="fl">Bio</div><div class="fv">Leads B2B sales for Helvetia's corporate insurance line in eastern Switzerland.</div></div></div>
+      <div class="fld"><svg class="ic"><use href="#i-tag"/></svg><div><div class="fl">Tags</div><div class="tags" style="margin-top:4px"><span class="tg">client</span><span class="tg">insurance</span><span class="tg">Q4 renewal</span></div></div></div>
+     </div>
+     <div class="card"><h4>Metadata</h4>
+      <div class="meta"><div><span>Created</span>12 Mar 2025</div><div><span>Last Updated</span>18 Sep 2026</div><div><span>Source</span>Manual</div><div><span>Last verified</span>Never verified</div></div>
+     </div>
+    </div>
+   </main>
+   <aside class="col" aria-label="LinkedIn" data-testid="contact-linkedin-column">
+    <div class="colh"><svg class="li"><use href="#i-li"/></svg>LinkedIn<label class="xb" for="o1col" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></label></div>
+    <div class="colb">
+     <div class="trow"><span>Saved profile · linkedin.com/in/anna-keller-hv</span><span class="b" style="height:28px;font-size:12px"><svg class="ic"><use href="#i-refresh"/></svg>Check for updates</span></div>
+     <div class="pv cmp" data-testid="linkedin-tab-check-updates-preview">
+      <h5>LinkedIn profile updates</h5>
+      <div class="dr"><input type="checkbox" id="o1-co" checked><div class="drb"><label class="drl" for="o1-co">Company</label><span class="mk" style="width:15px;height:15px;font-size:9px;margin-left:6px;vertical-align:-2px">1</span><span class="st"></span><dl><dt>Currently saved</dt><dd>Helvetia</dd><dt>LinkedIn</dt><dd class="nv">Helvetia Group</dd></dl></div></div>
+      <div class="dr"><input type="checkbox" id="o1-jt" checked><div class="drb"><label class="drl" for="o1-jt">Job title</label><span class="mk" style="width:15px;height:15px;font-size:9px;margin-left:6px;vertical-align:-2px">2</span><span class="st"></span><dl><dt>Currently saved</dt><dd>Head of Sales</dd><dt>LinkedIn</dt><dd class="nv">VP Sales</dd></dl></div></div>
+      <div class="dr"><input type="checkbox" id="o1-hl"><div class="drb"><label class="drl" for="o1-hl">Headline</label><span class="mk" style="width:15px;height:15px;font-size:9px;margin-left:6px;vertical-align:-2px">3</span><span class="st"></span><dl><dt>Currently saved</dt><dd>—</dd><dt>LinkedIn</dt><dd class="nv">VP Sales at Helvetia Group | Distribution &amp; partnerships</dd></dl></div></div>
+      <div class="dr"><input type="checkbox" id="o1-lo" checked><div class="drb"><label class="drl" for="o1-lo">Location</label><span class="mk" style="width:15px;height:15px;font-size:9px;margin-left:6px;vertical-align:-2px">4</span><span class="st"></span><dl><dt>Currently saved</dt><dd>—</dd><dt>LinkedIn</dt><dd class="nv">Zürich, Switzerland</dd></dl></div></div>
+      <div class="pvf"><span class="b">Dismiss</span><span class="b pri apply">Apply selected updates</span></div>
+     </div>
+     <div class="enp" style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between"><span class="b" style="height:28px;font-size:12px">Enrich with AI</span><span style="font-size:11px;color:#2F6B9D">About · Experience · Skills</span></div>
+     <div class="wv"><span class="wvtag">Embedded LinkedIn view · narrow layout</span>
+      <div class="lk narrow">
+       <div class="lkc"><div class="cov" style="height:56px"></div><div class="pa">AK</div>
+        <div class="pb"><div class="pn">Anna Keller</div><div class="ph" style="font-size:13px">VP Sales at Helvetia Group | Distribution &amp; partnerships</div><div class="pl">Zürich, Switzerland · <b>500+</b></div></div></div>
+      </div>
+     </div>
+    </div>
+   </aside>
+  </div>
+ </div>
+ <div class="dim-line" style="left:1053px;width:380px;top:-20px"><span>380px @1440 · 350px &lt;1400 · max 450px</span></div>
+ <div class="co" style="left:620px;top:390px;width:300px">▶ <b>2</b> Job Title and <b>4</b> Location: the current values sit level with their suggestions in the column. No tab switch.</div>
+ <div class="co" style="left:620px;top:600px;width:300px">▶ <b>1</b> Company lives on the Company tab: one click, the column stays open and the diff is kept. <b>3</b> Headline is not shown on any tab.</div>
+ <div class="co" style="left:1068px;top:700px;width:330px">▲ [OPEN QUESTION] The native view must re-bound when the column opens or closes and when the rail pushes the page. Inline diff, or keep the modal (which detaches the view)?</div>
+ <div class="co" style="left:800px;top:150px;width:240px">▶ 1px border, in flow: the page narrows (about 982px of content), nothing is covered</div>
+</div>
+
+<h3 id="o1-1024"><em>1c</em>Narrow window: 1024px, rail + content + 350px column</h3>
+<div class="row">
+ <div class="inset-wrap">
+  <div class="win w1024">
+   <div class="shell">
+    <div class="top"><span class="lights"><i></i><i></i><i></i></span>
+     <span class="btn menu"><svg class="ic"><use href="#i-menu"/></svg></span>
+     <div class="srch"><svg class="ic"><use href="#i-search"/></svg>Search or create…<kbd>⌘K</kbd></div>
+     <div class="seg"><span class="on">Classic</span><span>Graph</span></div>
+     <div class="tr"><span class="btn"><svg class="ic"><use href="#i-sun"/></svg></span><span class="btn"><svg class="ic"><use href="#i-bell"/></svg></span><span class="btn"><svg class="ic"><use href="#i-spark"/></svg></span></div>
+    </div>
+    <div class="body">
+     <aside class="rail">
+      <span class="mark">◎</span>
+      <div class="ri"><svg class="ic"><use href="#i-home"/></svg></div>
+      <div class="ri act"><svg class="ic"><use href="#i-users"/></svg></div>
+      <div class="ri"><svg class="ic"><use href="#i-bld"/></svg></div>
+      <div class="ri"><svg class="ic"><use href="#i-net"/></svg></div>
+      <div class="rd"></div>
+      <div class="ri"><svg class="ic"><use href="#i-copy"/></svg><i class="dot"></i></div>
+      <div class="ri"><svg class="ic"><use href="#i-bulb"/></svg></div>
+      <div class="ri ft"><svg class="ic"><use href="#i-gear"/></svg></div>
+     </aside>
+     <main class="page">
+      <div class="hdr">
+       <div class="hrow">
+        <span class="ghost"><svg class="ic"><use href="#i-back"/></svg>Back to Contacts</span>
+        <div class="acts">
+         <span class="b enr on io" aria-label="Enrich"><svg class="li"><use href="#i-li"/></svg></span>
+         <span class="b io" aria-label="Add Note"><svg class="ic"><use href="#i-file"/></svg></span>
+         <span class="b io" aria-label="Add Tag"><svg class="ic"><use href="#i-tag"/></svg></span>
+         <span class="b del io" aria-label="Delete"><svg class="ic"><use href="#i-trash"/></svg></span>
+         <span class="b io" aria-label="Edit Contact"><svg class="ic"><use href="#i-edit"/></svg></span>
+         <span class="vsep"></span><span class="ib"><svg class="ic"><use href="#i-cl"/></svg></span><span class="ib"><svg class="ic"><use href="#i-cr"/></svg></span>
+        </div>
+       </div>
+       <div class="ent" style="padding-bottom:16px">
+        <span class="avl">AK</span>
+        <div><div class="nmr"><span class="nm">Anna Keller</span><span class="act-badge">active</span></div><div class="sub">Head of Sales</div><div class="tags"><span class="tg">client</span><span class="tg">insurance</span></div></div>
+       </div>
+      </div>
+      <div class="cnt" style="padding:16px">
+       <div class="tabs t3" style="margin-bottom:16px"><span class="tab on">Information</span><span class="tab">Company</span><span class="tab">Notes <small>2</small></span></div>
+       <div class="card" style="padding:14px 16px"><h4>Contact Information</h4>
+        <div class="cml"><svg class="ic"><use href="#i-mail"/></svg>anna.keller@helvetia.ch</div>
+        <div class="fld"><svg class="ic"><use href="#i-brief"/></svg><div><div class="fl">Job Title</div><div class="fv">Head of Sales</div></div></div>
+        <div class="fld"><svg class="ic"><use href="#i-map"/></svg><div><div class="fl">Location</div><div class="fv phd">Add location...</div></div></div>
+        <div class="fld"><svg class="ic"><use href="#i-file"/></svg><div><div class="fl">Bio</div><div class="fv">Leads B2B sales for Helvetia's corporate insurance line.</div></div></div>
+       </div>
+      </div>
+     </main>
+     <aside class="col">
+      <div class="colh"><svg class="li"><use href="#i-li"/></svg>LinkedIn<span class="xb"><svg class="ic"><use href="#i-x"/></svg></span></div>
+      <div class="colb">
+       <div class="trow"><span></span><span class="b" style="height:28px;font-size:12px"><svg class="ic"><use href="#i-refresh"/></svg>Check for updates</span></div>
+       <div class="pv cmp">
+        <h5>LinkedIn profile updates</h5>
+        <div class="dr"><input type="checkbox" checked tabindex="-1"><div class="drb"><span class="drl">Company</span><span class="st"></span><dl><dt>Currently saved</dt><dd>Helvetia</dd><dt>LinkedIn</dt><dd class="nv">Helvetia Group</dd></dl></div></div>
+        <div class="dr"><input type="checkbox" checked tabindex="-1"><div class="drb"><span class="drl">Job title</span><span class="st"></span><dl><dt>Currently saved</dt><dd>Head of Sales</dd><dt>LinkedIn</dt><dd class="nv">VP Sales</dd></dl></div></div>
+        <div class="dr"><input type="checkbox" checked tabindex="-1"><div class="drb"><span class="drl">Location</span><span class="st"></span><dl><dt>Currently saved</dt><dd>—</dd><dt>LinkedIn</dt><dd class="nv">Zürich, Switzerland</dd></dl></div></div>
+        <div class="pvf"><span class="b">Dismiss</span><span class="b pri">Apply selected updates</span></div>
+       </div>
+      </div>
+     </aside>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div class="panel" style="flex:1">
+  <h5>1024 × 640 window, scaled to 55%: rail 64 · content ≈ 596px · column 350px</h5>
+  <p>With the rail idle the page stays usable: the Information card and its fields fit at about 596px. <b>[ASSUMPTION]</b> Below about 760px of content the header's five labelled actions don't fit on one row, so the inset shows them icon-only (each with its <code>aria-label</code>). The alternative is an overflow menu.</p>
+  <p><b>Minimum widths [ASSUMPTION]:</b> content ≥ 560px (Information card, tab bar, header in icon-only form); column ≥ 350px (the diff rows and the inline Apply / Dismiss row stay readable).</p>
+  <div class="bars">
+   <div>
+    <div style="font-size:11.5px;color:#2F6B9D;margin-bottom:3px">Rail (idle), 1024px window: fits</div>
+    <div class="bar"><div class="r" style="width:32px">64</div><div class="c" style="width:298px">content ≈ 596</div><div class="k" style="width:175px">column 350</div><span class="minline" style="left:312px" title="content min 560"></span></div>
+   </div>
+   <div>
+    <div style="font-size:11.5px;color:#2F6B9D;margin-bottom:3px">Pinned sidebar at exactly 1024px (pin applies at ≥ 1024): content ≈ 398px, below the 560 minimum</div>
+    <div class="bar"><div class="s" style="width:132px">sidebar 264</div><div class="bad" style="width:199px">content ≈ 398</div><div class="k" style="width:175px">column 350</div><span class="minline" style="left:412px"></span></div>
+   </div>
+   <div>
+    <div style="font-size:11.5px;color:#2F6B9D;margin-bottom:3px">Rail hover-expanded (push) with the column open, 1024px: content ≈ 398px while the pointer rests on the rail</div>
+    <div class="bar"><div class="s" style="width:132px">264 (hover)</div><div class="bad" style="width:199px">content ≈ 398</div><div class="k" style="width:175px">column 350</div><span class="minline" style="left:412px"></span></div>
+   </div>
+  </div>
+  <p style="margin-top:8px">Dashed red line = 560px content minimum. Story 70.4's acceptance criteria already test 1024/1280/1440 with the sidebar pinned. <b>[OPEN QUESTION]</b> for the pinned and hover cases at 1024: does the column narrow below 350, does the sidebar fall back to the rail while the column is open, or does the content scroll horizontally (which breaks the "scrollWidth ≤ clientWidth" check)?</p>
+ </div>
+</div>
+</section>
+
+<!-- ================================================================================= -->
+<!-- DECISION NOTES                                                                    -->
+<!-- ================================================================================= -->
+<section class="decision" id="notes">
+<h2>Decision notes: what each option changes in the plan</h2>
+<p>A neutral list of what each choice changes. No recommendation. Story numbers refer to <code>_bmad-output/planning-artifacts/epics-app-shell-nav-rail.md</code>.</p>
+<div class="dgrid">
+ <div>
+  <h3>If option 1: LinkedIn as a side column</h3>
+  <ul>
+   <li><b>A new story replaces 70.4.</b> Today 70.4 says "the enhancement panel becomes an in-flow column instead of the <code>EnhancementSidebarPortal</code> overlay". It would instead read: move the LinkedIn tab content (<code>LinkedInTab</code>: embedded view, Check for updates, Enrich with AI) into an in-flow right column opened from an <b>Enrich</b> header button, 350px below 1400px, 380px at 1440, 450px max.</li>
+   <li><b>The LinkedIn tab leaves the tab bar</b> (<code>ContactDetailTabs</code> goes from <code>grid-cols-4</code> to 3; the <code>contact-tab-linkedin</code> trigger and the <code>isActive</code> tab gating go away and the column's open state takes over).</li>
+   <li><b>The sidebar hover guard reads the column's open flag.</b> The column owner writes <code>enhancementSidebarOpen</code> (sidebarSlice) as true, false and false on open, close and unmount, as 70.4's second criterion already describes. Only the writer changes.</li>
+   <li><b>The tab tests move:</b> the e2e tab checks (the 70.4 bounding-box test at 1024/1280/1440, the <code>ContactDetailPage</code> page object's <code>contact-tab-*</code> helpers) and the unit tests that drive the tab (<code>LinkedInTab.test.tsx</code>, <code>LinkedInTabCheckUpdatesPanel.test.tsx</code>, <code>ContactDetail.test.tsx</code>) re-target the column, which you open with Enrich.</li>
+   <li>Open decisions it brings: the 1024-pinned / hover-push width rule; inline diff vs. modal; keeping the native view's bounds in sync with the column and the rail push.</li>
+  </ul>
+ </div>
+ <div>
+  <h3>If option 3: keep the LinkedIn tab (today)</h3>
+  <ul>
+   <li><b>Drop Story 70.4.</b> No contact-detail column is built. The LinkedIn tab and its Check-for-updates modal stay as they are.</li>
+   <li><b>Drop the hover guard.</b> Nothing would write <code>enhancementSidebarOpen</code>. The guard and its <code>enhancement-sidebar-open</code> rules are already dead today (70.x notes say nothing writes the flag), so they go rather than get wired up.</li>
+   <li><b>Later: delete the dead <code>components/ContactEnhancement/</code> folder</b> (<code>EnhancementSidebarPortal</code>, <code>EnhancedEnhancementSidebar</code>, <code>InlineEnhancementView</code>…). Only its own <code>index.ts</code> references it.</li>
+   <li>No test moves. The comparison cost described above (closing the modal discards the diff, other contact data sits on other tabs) stays as it is.</li>
+  </ul>
+ </div>
+</div>
+</section>
+</body></html>

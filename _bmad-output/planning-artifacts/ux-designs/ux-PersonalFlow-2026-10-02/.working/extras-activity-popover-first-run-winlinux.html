@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1320">
+<title>PersonalFLOW — Extras: activity popover · first-run affordance · Windows/Linux top bar</title>
+<style>
+/* ---- Companion to key-screen-app-shell.html (same tokens, same markup) ---------------
+   Decisions honoured (.memlog.md): "Activity list opens as a popover anchored to the status
+   row (up to 5 cards + 'View all')", "Background activity: compact status row", "one-time
+   'Hover for labels' tooltip on first launch after upgrade", "pin shortcut = ⌘B (Ctrl+B on
+   Win/Linux)", "Command-palette pill moves INTO the top bar, left of the Classic|Graph toggle".
+   Tokens: light page #FFFFFF · sidebar #F0F2F6 · fg #092C4C · border #E4E9EE · muted #6B7280
+           orange #F2994A · hover tint rgba(242,153,74,.08) · active/pressed tint rgba(242,153,74,.14)
+           focus #3F88C5 · destructive #E5484D · success #2E9E5B · tooltip bg #092C4C
+           dark page = sidebar #0B1220 · fg #E4E9EE · border #092C4C · muted #8B95A5
+   Geometry: rail 64 / pinned 264 · top bar 52 · popover 320 wide, 10px radius, opens upward,
+           anchored to the status row (left edge aligned to the row, 8px gap)
+   Demo controls (pure CSS): #act checkbox (status row = label) opens frame A popover;
+           Windows close glyph :hover turns red (#E81123) in frame C.
+------------------------------------------------------------------------------------------- */
+*{box-sizing:border-box}
+body{margin:0;padding:0 0 80px;font-family:-apple-system,"Rethink Sans",sans-serif;background:#F7F8FA;color:#092C4C;font-size:14px;line-height:1.45}
+.toc{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border-bottom:1px solid #E4E9EE;padding:10px 24px;display:flex;gap:8px;align-items:center;font-size:13px;flex-wrap:wrap}
+.toc b{margin-right:auto}.toc b span{color:#F2994A}
+.toc a{color:#092C4C;text-decoration:none;padding:4px 10px;border-radius:8px;border:1px solid #E4E9EE;background:#fff}
+.toc a:hover{background:rgba(242,153,74,.08)}
+.fr{width:1312px;margin:44px auto 0;padding:0 16px;position:relative}
+.fr h2{font-size:20px;margin:0 0 4px}.fr h2 em{font-style:normal;color:#F2994A;margin-right:8px}
+.fr p.cap{color:#6B7280;margin:0 0 14px;max-width:1100px;font-size:13.5px}.fr p.cap b{color:#092C4C}
+.sr{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+kbd{font:11px/1 -apple-system,sans-serif;border:1px solid #D7DCE3;border-radius:5px;padding:2px 5px;background:#fff}
+.row{display:flex;gap:28px;align-items:flex-start}
+.lab{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#6B7280;margin:0 0 8px}
+/* ---- Crop container (1:1, no window chrome) ---- */
+.crop{--bg:#FFFFFF;--sb:#F0F2F6;--fg:#092C4C;--bd:#E4E9EE;--muted:#6B7280;--tint:rgba(242,153,74,.08);--tint2:rgba(242,153,74,.14);
+ position:relative;background:var(--bg);color:var(--fg);font-size:13px;border:1px solid var(--bd);border-radius:12px;overflow:hidden;box-shadow:0 20px 50px rgba(9,44,76,.12);display:flex}
+.crop.dark{--bg:#0B1220;--sb:#0B1220;--fg:#E4E9EE;--bd:#092C4C;--muted:#8B95A5;--tint:rgba(242,153,74,.06);--tint2:rgba(242,153,74,.10)}
+.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* ---- Sidebar (pinned 264 / rail 64) — copied from app shell, no hover logic needed ---- */
+.sb{width:264px;flex:none;background:var(--sb);border-right:1px solid var(--bd);display:flex;flex-direction:column;padding:10px 12px;position:relative;z-index:5}
+.sb.rail{width:64px}.sb.rail .f{display:none}
+.hd{display:flex;align-items:center;gap:10px;height:40px;padding:0 3px;margin-bottom:4px;white-space:nowrap}
+.mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#F2994A,#e07740);display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-size:22px}
+.wm{display:flex;flex-direction:column;line-height:1;gap:2px}.wm i{font-style:normal;font-size:.68rem;opacity:.5}.wm b{font-size:.95rem;font-weight:800;color:#F2994A;letter-spacing:.08em}
+.pin{margin-left:auto;width:28px;height:28px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;color:#F2994A}.pin .ic{fill:#F2994A}
+.nav{display:flex;flex-direction:column;gap:2px}
+.sec{height:28px;position:relative;display:flex;align-items:flex-end;padding:0 10px 5px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.rail .sec::before{content:"";position:absolute;left:8px;right:8px;top:50%;border-top:1px solid var(--bd)}
+.item{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:10px;position:relative;cursor:pointer;white-space:nowrap;color:var(--fg)}
+.item:hover{background:var(--tint)}
+.lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.item.act{background:var(--tint2);font-weight:700}
+.item.act::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;border-radius:2px;background:#F2994A}
+.bdg{position:absolute;right:10px;background:#E5484D;color:#fff;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;min-width:18px;text-align:center;line-height:14px}
+.dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#E5484D;border:1.5px solid var(--sb)}
+.ft{margin-top:auto;display:flex;flex-direction:column;gap:2px;position:relative}
+.status{display:flex;align-items:center;gap:12px;height:34px;padding:0 12px;font-size:12px;color:var(--muted);white-space:nowrap;position:relative;border-radius:10px;cursor:pointer}
+.status:hover{background:var(--tint)}
+.status i{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center}
+.status i::after{content:"";width:8px;height:8px;border-radius:50%;background:#F2994A}
+.status.empty i::after{background:#9CA3AF}.status.empty{color:var(--muted);font-style:normal}
+.status b{color:var(--fg);font-weight:600}
+.pbar{position:absolute;left:40px;right:12px;bottom:4px;height:3px;border-radius:2px;background:var(--bd)}.pbar::after{content:"";display:block;height:100%;width:41%;background:#F2994A;border-radius:2px}
+.chev{margin-left:auto;width:14px;height:14px;opacity:.6}
+/* pressed / open state: driven by #act:checked */
+#act:checked~.row .status.trig,.status.on{background:var(--tint2);color:var(--fg)}
+#act:checked~.row .status.trig .chev,.status.on .chev{opacity:1;transform:rotate(180deg)}
+/* ---- Activity popover ---- */
+.pop{position:absolute;left:0;bottom:calc(100% + 8px);width:320px;background:var(--bg);color:var(--fg);border:1px solid var(--bd);border-radius:10px;box-shadow:0 20px 50px rgba(9,44,76,.18),0 2px 8px rgba(9,44,76,.08);z-index:20;display:none;font-size:13px}
+#act:checked~.row .pop,.pop.open{display:block}
+.pop::after{content:"";position:absolute;left:28px;bottom:-7px;width:12px;height:12px;background:var(--bg);border-right:1px solid var(--bd);border-bottom:1px solid var(--bd);transform:rotate(45deg)}
+.ph{display:flex;align-items:center;height:40px;padding:0 14px;border-bottom:1px solid var(--bd);font-weight:700}
+.ph span{margin-left:auto;font-weight:500;font-size:12px;color:var(--muted)}
+.card{display:flex;gap:10px;padding:10px 14px;border-bottom:1px solid var(--bd)}
+.card:last-of-type{border-bottom:0}
+.card .st{width:18px;height:18px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.st.run{border:2px solid var(--bd);border-top-color:#F2994A}.st.ok{background:#2E9E5B;color:#fff}.st.err{background:#E5484D;color:#fff}
+.st .ic{width:11px;height:11px;stroke-width:2.5}
+.cb{flex:1;min-width:0}
+.ct{display:flex;align-items:baseline;gap:8px}.ct b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct small{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:2px;background:var(--bd);margin:6px 0 5px;overflow:hidden}.bar i{display:block;height:100%;background:#F2994A;border-radius:2px}
+.cm{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.cm a{color:var(--fg);text-decoration:none;font-weight:600;cursor:pointer;margin-left:auto;padding:2px 8px;border-radius:6px}
+.cm a:hover{background:var(--tint)}
+.cm a.sub{margin-left:0;font-weight:500;color:var(--muted)}.cm a.sub:hover{color:var(--fg)}
+.cm a.lnk{color:#3F88C5}
+.pf{display:flex;align-items:center;justify-content:center;height:36px;border-top:1px solid var(--bd);font-size:12px;font-weight:600;color:#3F88C5;cursor:pointer;border-radius:0 0 10px 10px}
+.pf:hover{background:var(--tint)}
+/* ---- Main (placeholder table) ---- */
+.main{flex:1;min-width:0;padding:22px 28px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.pt{display:flex;align-items:baseline;gap:10px}.pt h1{font-size:20px;margin:0;font-weight:700}.pt span{color:var(--muted);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:8px 12px;border-bottom:1px solid var(--bd)}
+td{padding:9px 12px;border-bottom:1px solid var(--bd);vertical-align:middle;white-space:nowrap}
+td small{display:block;color:var(--muted);font-size:12px}
+.who{display:flex;align-items:center;gap:10px}
+.av{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#3F88C5;color:#fff;font-size:11px;font-weight:700;align-items:center;justify-content:center;flex:none}
+/* ---- Side panels (frame A) ---- */
+.mini{background:var(--sb,#F0F2F6);border:1px solid #E4E9EE;border-radius:12px;padding:10px 12px;width:264px;--bg:#FFFFFF;--sb:#F0F2F6;--fg:#092C4C;--bd:#E4E9EE;--muted:#6B7280;--tint:rgba(242,153,74,.08);--tint2:rgba(242,153,74,.14);color:var(--fg);font-size:13px}
+.thumb{width:220px;height:258px;overflow:hidden;border-radius:10px;position:relative;background:#0B1220;border:1px solid #092C4C;box-shadow:0 8px 24px rgba(9,44,76,.18)}
+.thumb .pop{position:absolute;left:12px;top:12px;bottom:auto;zoom:.62;display:block;--bg:#0B1220;--fg:#E4E9EE;--bd:#092C4C;--muted:#8B95A5;--tint:rgba(242,153,74,.06);box-shadow:none}
+.thumb .pop::after{display:none}
+/* ---- First-run tooltip (frame B) ---- */
+.fr-tip{position:absolute;left:88px;top:118px;background:#092C4C;color:#fff;border-radius:8px;padding:10px 12px 10px 14px;display:flex;align-items:center;gap:14px;font-size:13px;font-weight:500;white-space:nowrap;box-shadow:0 8px 24px rgba(9,44,76,.25);z-index:30}
+.fr-tip::before{content:"";position:absolute;left:-6px;top:50%;width:12px;height:12px;background:#092C4C;transform:translateY(-50%) rotate(45deg);border-radius:2px}
+.fr-tip kbd{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.got{font-size:12px;font-weight:600;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:3px 9px;cursor:pointer}
+.got:hover{background:rgba(255,255,255,.24)}
+.got:focus-visible{outline:none;box-shadow:0 0 0 2px #092C4C,0 0 0 4px #3F88C5}
+/* ---- Windows/Linux top bar (frame C) ---- */
+.top{height:52px;flex:none;position:relative;border-bottom:1px solid var(--bd);background:var(--bg);width:100%}
+.btn{width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:var(--muted);background:none;border:0}
+.btn:hover{background:var(--tint);color:var(--fg)}.btn .ic{width:18px;height:18px}
+.menu{position:absolute;left:16px;top:10px;color:var(--fg)}
+.srch{position:absolute;left:60px;top:10px;height:32px;width:min(420px,calc(50% - 160px));border:1px solid var(--bd);border-radius:10px;display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted);background:var(--sb);cursor:text}
+.srch:hover{border-color:#F2994A}.srch kbd{margin-left:auto;background:var(--bg);border-color:var(--bd);color:var(--muted)}
+.seg{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;background:var(--sb);border:1px solid var(--bd);border-radius:10px;padding:2px}
+.seg span{padding:0 14px;line-height:26px;border-radius:8px;font-size:12px;color:var(--muted)}
+.seg .on{background:var(--bg);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(9,44,76,.12)}
+.tr{position:absolute;right:146px;top:10px;display:flex;gap:4px}
+.wc{position:absolute;right:0;top:0;height:52px;display:flex}
+.wc span{width:46px;height:52px;display:flex;align-items:center;justify-content:center;color:var(--fg);cursor:default}
+.wc span:hover{background:rgba(9,44,76,.08)}.wc span.x:hover{background:#E81123;color:#fff}
+.wc .ic{width:10px;height:10px;stroke-width:1.25}
+.cb2{display:flex;width:100%}
+/* ---- Annotations ---- */
+.co{position:absolute;z-index:40;background:#fff;color:#E5484D;border:1.5px solid #E5484D;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.12);white-space:nowrap}
+.ndr{position:absolute;left:58px;top:8px;width:min(424px,calc(50% - 156px));height:36px;border:1.5px dashed #E5484D;border-radius:12px;pointer-events:none;z-index:6}
+.cur{position:absolute;z-index:45;width:22px;height:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.3h6c0-1 .4-1.8 1-2.3A7 7 0 0 0 12 2z"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM12 8v4M12 16h.01"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5 5M12 11.5l5 5"/></symbol>
+<symbol id="i-bm" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 7 3 3H7l3-3z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></symbol>
+<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 17l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-min" viewBox="0 0 24 24"><path d="M3 12h18"/></symbol>
+<symbol id="i-max" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/></symbol>
+<symbol id="i-cur" viewBox="0 0 24 24"><path d="M5 3l14 9-6 1.5L16 20l-3 1.3-3-6.5L5 19z" fill="#fff" stroke="#092C4C" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+</svg>
+
+<nav class="toc"><b>Personal<span>FLOW</span> · Extras — activity popover · first-run affordance · Windows/Linux top bar</b><a href="#fa">A Activity popover</a><a href="#fb">B First-run affordance</a><a href="#fc">C Windows/Linux top bar</a></nav>
+
+<!-- ===================== FRAME A · activity popover (pinned sidebar, light) ===================== -->
+<section class="fr" id="fa">
+<h2><em>A</em>Activity popover · pinned sidebar · light · live demo</h2>
+<p class="cap"><b>Click the status row</b> ("2 running · 41%") to toggle the popover: 320px, anchored to the row's left edge, opening upward with the sidebar shadow and a 10px radius; up to 5 cards (running with stage + Cancel, completed with View, failed with Retry · Dismiss) and a "View all activity" footer. Right: the empty-state row and a dark-mode thumbnail.</p>
+<input class="sr" type="checkbox" id="act" checked>
+<div class="row">
+<div class="crop" style="width:700px;height:560px">
+   <aside class="sb" aria-label="Primary">
+    <div class="hd"><span class="mark">◎</span><span class="wm f"><i>Personal</i><b>FLOW</b></span><span class="pin f" role="button" aria-pressed="true" title="Unpin sidebar · ⌘B"><svg class="ic"><use href="#i-pin"/></svg></span></div>
+    <nav class="nav">
+     <div class="sec"><span class="f">Views</span></div>
+     <div class="item"><svg class="ic"><use href="#i-home"/></svg><span class="lb f">Dashboard</span></div>
+     <div class="item act" aria-current="page"><svg class="ic"><use href="#i-users"/></svg><span class="lb f">Contacts</span></div>
+     <div class="item"><svg class="ic"><use href="#i-bld"/></svg><span class="lb f">Companies</span></div>
+     <div class="item"><svg class="ic"><use href="#i-net"/></svg><span class="lb f">Network</span></div>
+     <div class="sec"><span class="f">Smart lists</span></div>
+     <div class="item"><svg class="ic"><use href="#i-copy"/></svg><span class="lb f">Duplicates</span><span class="bdg f">3</span></div>
+     <div class="item"><svg class="ic"><use href="#i-bulb"/></svg><span class="lb f">AI Suggestions</span></div>
+     <div class="item"><svg class="ic"><use href="#i-shield"/></svg><span class="lb f">Re-check Queue</span></div>
+     <div class="sec"><span class="f">Library</span></div>
+     <div class="item"><svg class="ic"><use href="#i-bm"/></svg><span class="lb f">Bookmarks</span></div>
+    </nav>
+    <div class="ft">
+     <div class="pop" role="dialog" aria-label="Background activity">
+      <div class="ph">Background activity<span>2 running · 41%</span></div>
+      <div class="card"><span class="st run" aria-hidden="true"></span><div class="cb">
+       <div class="ct"><b>Importing 240 contacts</b><small>63%</small></div><div class="bar"><i style="width:63%"></i></div>
+       <div class="cm">Deduplicating 3/4<a role="button">Cancel</a></div></div></div>
+      <div class="card"><span class="st run" aria-hidden="true"></span><div class="cb">
+       <div class="ct"><b>Enriching Anna Keller from LinkedIn</b><small>20%</small></div><div class="bar"><i style="width:20%"></i></div>
+       <div class="cm">Fetching profile<a role="button">Cancel</a></div></div></div>
+      <div class="card"><span class="st ok"><svg class="ic"><use href="#i-check"/></svg></span><div class="cb">
+       <div class="ct"><b>Gmail sync — 12 new suggestions</b><small>2 min ago</small></div>
+       <div class="cm">Completed<a class="lnk" role="link">View</a></div></div></div>
+      <div class="card"><span class="st err"><svg class="ic"><use href="#i-x"/></svg></span><div class="cb">
+       <div class="ct"><b>CSV import — file unreadable</b><small>5 min ago</small></div>
+       <div class="cm" style="justify-content:flex-end">Failed<a role="button" style="margin-left:auto">Retry</a><span>·</span><a class="sub" role="button">Dismiss</a></div></div></div>
+      <div class="pf" role="link">View all activity</div>
+     </div>
+     <label class="status trig" for="act" role="button" aria-haspopup="dialog" aria-expanded="true" aria-label="Background activity: 2 running, 41%"><i></i><span class="f"><b>2 running</b> · 41%</span><svg class="ic chev f"><use href="#i-chev"/></svg><span class="pbar f"></span></label>
+     <div class="item"><svg class="ic"><use href="#i-gear"/></svg><span class="lb f">Settings</span></div>
+    </div>
+   </aside>
+   <main class="main">
+    <div class="pt"><h1>Contacts</h1><span>5 of 1,248</span></div>
+    <table><thead><tr><th>Name</th><th>Company</th></tr></thead><tbody>
+     <tr><td><div class="who"><span class="av">AK</span><div>Anna Keller<small>Head of Sales</small></div></div></td><td>Helvetia</td></tr>
+     <tr><td><div class="who"><span class="av">MD</span><div>Marc Dubois<small>CTO</small></div></div></td><td>Softcom</td></tr>
+     <tr><td><div class="who"><span class="av">PN</span><div>Priya Nair<small>Product</small></div></div></td><td>Swisscom</td></tr>
+     <tr><td><div class="who"><span class="av">LF</span><div>Luca Ferrari<small>Founder</small></div></div></td><td>Viadukt</td></tr>
+     <tr><td><div class="who"><span class="av">SM</span><div>Sophie Martin<small>Partner</small></div></div></td><td>Lemania Capital</td></tr>
+    </tbody></table>
+   </main>
+   <div class="co" style="left:380px;top:300px;white-space:normal;max-width:290px">◀ Popover escapes the sidebar: left-aligned to the row, 8px gap, arrow over the status dot · Esc / outside click closes · focus returns to the row</div>
+   <svg class="cur" style="left:120px;top:498px"><use href="#i-cur"/></svg>
+</div>
+<div>
+ <p class="lab">Status row · empty state</p>
+ <div class="mini">
+  <div class="status empty" role="button" aria-label="No background activity"><i></i><span class="f">No background activity</span></div>
+  <div class="item"><svg class="ic"><use href="#i-gear"/></svg><span class="lb f">Settings</span></div>
+ </div>
+ <p class="lab" style="margin-top:22px">Popover · dark mode (thumbnail, 62%)</p>
+ <div class="thumb">
+  <div class="pop" role="presentation">
+   <div class="ph">Background activity<span>2 running · 41%</span></div>
+   <div class="card"><span class="st run"></span><div class="cb"><div class="ct"><b>Importing 240 contacts</b><small>63%</small></div><div class="bar"><i style="width:63%"></i></div><div class="cm">Deduplicating 3/4<a>Cancel</a></div></div></div>
+   <div class="card"><span class="st run"></span><div class="cb"><div class="ct"><b>Enriching Anna Keller from LinkedIn</b><small>20%</small></div><div class="bar"><i style="width:20%"></i></div><div class="cm">Fetching profile<a>Cancel</a></div></div></div>
+   <div class="card"><span class="st ok"><svg class="ic"><use href="#i-check"/></svg></span><div class="cb"><div class="ct"><b>Gmail sync — 12 new suggestions</b><small>2 min ago</small></div><div class="cm">Completed<a class="lnk">View</a></div></div></div>
+   <div class="card"><span class="st err"><svg class="ic"><use href="#i-x"/></svg></span><div class="cb"><div class="ct"><b>CSV import — file unreadable</b><small>5 min ago</small></div><div class="cm">Failed<a style="margin-left:auto">Retry</a><span>·</span><a class="sub">Dismiss</a></div></div></div>
+   <div class="pf">View all activity</div>
+  </div>
+ </div>
+</div>
+</div>
+</section>
+
+<!-- ===================== FRAME B · first-run affordance (rail, light) ===================== -->
+<section class="fr" id="fb">
+<h2><em>B</em>First-run affordance · rail · light · static</h2>
+<p class="cap">Shown <b>once per install after the upgrade</b>: an inverted navy tooltip anchored at the Contacts rail item; dismissed by clicking "Got it", pressing <kbd>Esc</kbd>, or the first hover-expand — then never again (ordinary rail tooltips stay suppressed while it is visible).</p>
+<div class="row">
+<div class="crop" style="width:560px;height:380px">
+   <aside class="sb rail" aria-label="Primary">
+    <div class="hd"><span class="mark">◎</span></div>
+    <nav class="nav">
+     <div class="sec"></div>
+     <div class="item"><svg class="ic"><use href="#i-home"/></svg></div>
+     <div class="item act" aria-current="page" aria-describedby="frtip"><svg class="ic"><use href="#i-users"/></svg></div>
+     <div class="item"><svg class="ic"><use href="#i-bld"/></svg></div>
+     <div class="item"><svg class="ic"><use href="#i-net"/></svg></div>
+     <div class="sec"></div>
+     <div class="item"><svg class="ic"><use href="#i-copy"/></svg><i class="dot"></i></div>
+     <div class="item"><svg class="ic"><use href="#i-bulb"/></svg></div>
+     <div class="item"><svg class="ic"><use href="#i-shield"/></svg></div>
+    </nav>
+   </aside>
+   <main class="main">
+    <div class="pt"><h1>Contacts</h1><span>5 of 1,248 · sorted by last contact</span></div>
+    <table><thead><tr><th>Name</th><th>Company</th><th>Last contact</th></tr></thead><tbody>
+     <tr><td><div class="who"><span class="av">AK</span><div>Anna Keller<small>Head of Sales</small></div></div></td><td>Helvetia</td><td>2 days ago</td></tr>
+     <tr><td><div class="who"><span class="av">MD</span><div>Marc Dubois<small>CTO</small></div></div></td><td>Softcom</td><td>Yesterday</td></tr>
+     <tr><td><div class="who"><span class="av">PN</span><div>Priya Nair<small>Product</small></div></div></td><td>Swisscom</td><td>1 week ago</td></tr>
+     <tr><td><div class="who"><span class="av">LF</span><div>Luca Ferrari<small>Founder</small></div></div></td><td>Viadukt</td><td>3 weeks ago</td></tr>
+    </tbody></table>
+   </main>
+   <div class="fr-tip" id="frtip" role="status">Hover the rail for labels · Pin with <kbd>⌘B</kbd><button class="got" type="button" aria-label="Got it — dismiss this tip">Got it</button></div>
+   <div class="co" style="left:88px;top:322px;white-space:normal;max-width:440px">▲ One-time callout (navy #092C4C, 8px radius, 6px arrow) · stored flag <code>firstRunRailTipSeen</code> · never re-shown</div>
+</div>
+</div>
+</section>
+
+<!-- ===================== FRAME C · Windows / Linux top bar ===================== -->
+<section class="fr" id="fc">
+<h2><em>C</em>Windows / Linux top bar · 52px · light · 1:1</h2>
+<p class="cap">No traffic lights: Menu sits 16px from the left (title reads <kbd>Ctrl+B</kbd> for pin), the "Search or create…" pill (max-width 420px, <b>no-drag region</b>) renders <kbd>Ctrl+K</kbd> left of the centred Classic|Graph toggle; theme / bell / AI ghost icons then native min / max / close glyphs (46px cells) at the far right — hover close to see the red Windows state. Everything else in the bar is a drag region.</p>
+<div class="crop" style="width:1280px;height:112px;flex-direction:column;border-radius:8px">
+  <div class="top">
+   <span class="btn menu" role="button" title="Menu — pin sidebar · Ctrl+B" aria-label="Menu"><svg class="ic"><use href="#i-menu"/></svg></span>
+   <div class="srch" role="button" aria-label="Search or create"><svg class="ic"><use href="#i-search"/></svg>Search or create…<kbd>Ctrl+K</kbd></div>
+   <div class="seg" role="radiogroup" aria-label="View mode"><span class="on">Classic</span><span>Graph</span></div>
+   <div class="tr"><span class="btn" aria-label="Theme"><svg class="ic"><use href="#i-sun"/></svg></span><span class="btn" aria-label="Notifications"><svg class="ic"><use href="#i-bell"/></svg></span><span class="btn" aria-label="AI assistant"><svg class="ic"><use href="#i-spark"/></svg></span></div>
+   <div class="wc" role="group" aria-label="Window controls"><span aria-label="Minimize"><svg class="ic"><use href="#i-min"/></svg></span><span aria-label="Maximize"><svg class="ic"><use href="#i-max"/></svg></span><span class="x" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></span></div>
+   <div class="ndr" aria-hidden="true"></div>
+  </div>
+  <div class="cb2" style="flex:1">
+   <aside class="sb rail" style="padding-top:8px"><nav class="nav"><div class="item act" style="height:32px"><svg class="ic"><use href="#i-users"/></svg></div></nav></aside>
+   <main class="main" style="padding:12px 28px"><div class="pt"><h1 style="font-size:16px">Contacts</h1><span>5 of 1,248</span></div></main>
+  </div>
+  <div class="co" style="left:60px;top:58px">▲ -webkit-app-region: no-drag (pill, Menu, toggle, icons, window controls) · the rest of the bar drags the window</div>
+  <div class="co" style="right:14px;top:58px">native controls = 46×52 cells, glyphs 10px ▲</div>
+</div>
+</section>
+</body></html>

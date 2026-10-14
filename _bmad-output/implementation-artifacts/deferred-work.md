@@ -690,3 +690,24 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
   summary: A failed settings load is never shown to the user, because the `settings.loadFailed` message stored in `useSettings`'s `saveMessage` is rendered by no component.
   evidence: `src/renderer/src/hooks/app/useSettings.ts` (`loadSettings` → `showMessage('error', …)`) sets it, and `useSettingsLogic.ts:272` returns it, but no `src/renderer` component reads `saveMessage`. This predates the change: the old spinner swap didn't show it either, and a failed load leaves defaults or stale settings on screen silently. Fix: toast the load failure or render the message, and pin it with a test.
+- source_spec: none
+  summary: Stabilize the consent disclosure lifecycle in the running app and add an Electron fresh-DB disclosure and detail-refresh regression (Epic 62 retro item 19).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08, which covered six independently shippable retro items; item 20 (atomic consent + audit) was chosen first. Source: epic-62-retro-2026-09-13.md finding 1 / action 1.
+- source_spec: none
+  summary: Harden consent backfill inputs, unavailable startup wiring, and the absent Diagnostics failure counter (Epic 62 retro item 22).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md findings 5 and 10 / action 4.
+- source_spec: none
+  summary: Fail closed on malformed consent and seal payloads through one strict decoder shared by Gmail, Apple, and the renderer (Epic 62 retro item 23).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md finding 6 / action 5.
+- source_spec: none
+  summary: Close consent snapshot, request sequencing, pending-dialog replacement, and OAuth completion race gaps (Epic 62 retro item 24).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; couples with item 19 (same hooks), recommended to ship together next. Source: epic-62-retro-2026-09-13.md findings 7 and 8 / action 6.
+- source_spec: none
+  summary: Preserve Apple consent refusal codes (CONSENT_REQUIRED / CONSENT_UNAVAILABLE) through AppleContactsConnector.fetchData (Epic 62 retro item 25).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md finding 9 / action 7.
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+  summary: Async transactions on the single shared SQLite connection are not isolated from each other, so any write that runs while another flow's async `TransactionManager.withTransaction` is open joins it and is undone by that flow's rollback, and a consent transaction nested in a foreign one only RELEASEs a savepoint (severity medium, unverified reachability).
+  evidence: `MainDatabaseService` tracks nesting with one depth counter per connection (`src/main/db/MainDatabaseService.ts:419-517`), not per owner. Retro-20 serialized consent transactions against each other with a global key, but cannot isolate them from non-consent writers without changing `TransactionManager` or `recordDecline`, which that spec forbids. The same exposure already applied to every plain auto-commit write made while another async transaction was open. To settle: audit every async `withTransaction` body (`ContactNoteWorkflow.ts:91`, `ContactCreationWorkflow.ts:159`, `BulkImportEngine.ts:125`, `linkedinCaptureReconcile.ts:360`, `SyncStateOperations.ts:329`, …) for awaits on network, file, or timer I/O while the transaction is open. Any hit makes the hazard reachable and calls for a connection-level async transaction queue.
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+  summary: `MainDatabaseService.commit` decrements `transactionDepth` before running COMMIT, so a COMMIT that throws leaves depth 0 with the SQLite transaction still open; `TransactionManager`'s rollback then throws "No active transaction to rollback", masking the real error and wedging the connection for later `BEGIN IMMEDIATE` calls.
+  evidence: `src/main/db/MainDatabaseService.ts:455-470` (`transactionDepth--` precedes `COMMIT`) and `:488-494` (rollback throws at depth 0); `TransactionManager.attemptTransaction` calls `rollback()` in its catch. This predates retro-20 and affects every transaction user. Fix shape: run COMMIT before decrementing, and in the catch only roll back while the raw handle reports `inTransaction`.

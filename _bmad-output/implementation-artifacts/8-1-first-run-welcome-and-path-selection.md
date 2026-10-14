@@ -153,10 +153,10 @@ so that I understand what to do first and can begin using PersonalFlow immediate
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 8.1]
-- [Source: _bmad-output/planning-artifacts/prd.md#FR73]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Journey 1: Léa's First Hour]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Empty States]
+- [Source: _bmad-output/planning-artifacts/epics/epic-08-onboarding-first-run.md#Story 8.1]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#FR73]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Journey 1: Léa's First Hour]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Empty States]
 - [Source: src/types/database.ts#User]
 - [Source: src/types/ipc.ts#user:getOnboarding]
 - [Source: src/types/services.ts#IUserService]

@@ -6,9 +6,15 @@
  * integration_type, status, account identity, timestamps, scopes and tenant.
  * Tokens live exclusively in the keychain (`personalflow-outlook-oauth`).
  *
- * Status lifecycle: `pending` (flow started) → `connected` (callback fully
- * succeeded) | `error` (denied / exchange or `/me` failed); `disconnected`
- * after Disconnect or when the keychain blob is found missing.
+ * Status lifecycle (first connect): `pending` (flow started) → `connected`
+ * (callback fully succeeded) | `error` (denied, refused by consent, or the
+ * exchange or `/me` failed); `disconnected` after Disconnect or when the
+ * keychain blob is found missing.
+ *
+ * Reconnect of a `connected` account: the entity stays `connected` from the
+ * start of the attempt through any denial or failure, and the previous grant
+ * stays in the keychain (see `resolveIntegrationEntity` and
+ * `outlookOAuthRollback`). Only a successful callback rewrites it.
  */
 import type { PluginContext, PluginEntityChange } from '../../../core/types';
 import type { OutlookUserInfo } from './outlookOAuthTypes';
@@ -20,7 +26,12 @@ export type OutlookIntegrationEntity = NonNullable<
 
 export const OUTLOOK_PROVIDER = 'outlook';
 
-/** The (single, v1) Outlook Integration entity, or null when none exists. */
+/**
+ * The (single, v1) Outlook Integration entity, or null when none exists.
+ * Throws when the KG read fails: a failed lookup is not "no integration" —
+ * treating it as one would report a false Disconnect or create a duplicate
+ * entity that orphans the connected one's keychain grant.
+ */
 export async function getOutlookIntegration(
   entityService: OutlookEntityService
 ): Promise<OutlookIntegrationEntity | null> {
@@ -28,7 +39,10 @@ export async function getOutlookIntegration(
     type: 'Integration',
     properties: { provider: OUTLOOK_PROVIDER },
   });
-  if (!result.success || !result.data?.entities?.length) return null;
+  if (!result.success) {
+    throw new Error(result.error || 'Outlook integration lookup failed');
+  }
+  if (!result.data?.entities?.length) return null;
   return result.data.entities[0];
 }
 

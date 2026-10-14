@@ -172,7 +172,7 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 54.2: Per-Folder Delta Sync into the Engine" (lines 724–738); FR-AR22 (67), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127), NFR-AR9 (131), ADR-E2 (252).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md` § "Story 54.2: Per-Folder Delta Sync into the Engine" (lines 724–738); FR-AR22 (67), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127), NFR-AR9 (131), ADR-E2 (252).
 - Graph delta research (authoritative): `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 "Outlook: Microsoft Graph delta query" (99–107) and cross-cutting invariants #1/#3 (122–124).
 - Engine + `SyncConnector`/`LocalStore`/`ConnectorEvent` contract: `_bmad-output/implementation-artifacts/53-1-two-way-sync-engine-with-base-snapshot-status-db.md` (AC3 interface, AC4 decision table, Task 5.6 token-persist-after-run).
 - Contract fixture the connector must pass: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md` (AC1 `FakeGraphDeltaConnector`, resync-first, flat-ident Open Q3); fixture path `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts`, test `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts`.

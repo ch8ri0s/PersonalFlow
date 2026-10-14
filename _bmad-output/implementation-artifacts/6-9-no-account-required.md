@@ -51,12 +51,12 @@ So that I don't have to provide personal information to use the product.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| UserService | `src/services/kg/UserService.ts` | Already creates local-only user |
-| SettingsService | `src/services/kg/SettingsService.ts` | Already works without account |
-| EntityService | `src/services/kg/EntityServiceFacade.ts` | Already works without account |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Handlers have no auth layer |
+| What            | Location                                     | Use Instead Of                  |
+| --------------- | -------------------------------------------- | ------------------------------- |
+| UserService     | `src/services/kg/UserService.ts`             | Already creates local-only user |
+| SettingsService | `src/services/kg/SettingsService.ts`         | Already works without account   |
+| EntityService   | `src/services/kg/EntityServiceFacade.ts`     | Already works without account   |
+| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Handlers have no auth layer     |
 
 ### Architecture Compliance
 
@@ -71,7 +71,7 @@ So that I don't have to provide personal information to use the product.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - No account required, local-first
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.9] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.9] - Acceptance criteria
 
 ## Dev Agent Record
 
@@ -99,6 +99,7 @@ N/A
 ### File List
 
 **Modified:**
+
 - `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` - Added "No Account Required" assurance card (Story 6.9)
 - `src/renderer/src/i18n/locales/en.json` - Added 3 privacy assurance i18n keys (3 unused keys removed in review)
 - `src/renderer/src/i18n/locales/fr.json` - Added 3 French translation keys with corrected accents
@@ -108,6 +109,7 @@ N/A
 - `_bmad-output/implementation-artifacts/6-9-no-account-required.md` - Updated story status
 
 **Created:**
+
 - `tests/unit/security/story-6-9-no-account-required.test.ts` - 18 tests across 9 describe blocks
 
 ## Senior Developer Review (AI)

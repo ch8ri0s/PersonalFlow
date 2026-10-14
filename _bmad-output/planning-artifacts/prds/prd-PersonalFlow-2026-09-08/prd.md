@@ -3,7 +3,7 @@ title: PersonalFLOW Assistant Front-End
 status: final
 created: 2026-09-08
 updated: 2026-09-08
-parent_prd: _bmad-output/planning-artifacts/prd.md
+parent_prd: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
 inputs:
   - _bmad-output/brainstorming/brainstorm-drop-gmail-for-ai-skill-frontend-2026-09-08/brainstorm-intent.md
   - docs/architecture-decisions/ADR-013-external-agent-surface.md

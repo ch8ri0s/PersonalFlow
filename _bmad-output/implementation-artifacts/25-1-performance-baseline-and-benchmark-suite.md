@@ -183,7 +183,7 @@ No previous story exists in Epic 25 — this IS the first story. However, the ex
 
 ### References
 
-- Epic 25 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-25-expressive-graph-queries), lines 3949–4095
+- Epic 25 specification: [`_bmad-output/planning-artifacts/epics/epic-25-expressive-graph-queries.md`](../planning-artifacts/epics/epic-25-expressive-graph-queries.md#epic-25-expressive-graph-queries), lines 3949–4095
 - ADR-001 (Layered Hybrid architecture): referenced in Epic 25, not read directly in this story
 - Existing benchmark pattern: [`tests/benchmarks/AppleSyncStateRepository.benchmark.ts`](../../tests/benchmarks/AppleSyncStateRepository.benchmark.ts)
 - Existing seed infrastructure: [`scripts/seed-database.cjs`](../../scripts/seed-database.cjs), invoked via `npm run seed:*`

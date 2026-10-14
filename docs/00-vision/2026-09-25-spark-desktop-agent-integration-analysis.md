@@ -5,7 +5,7 @@
 > `SparklyRemote` CLI binary, the `Spark.mcpb` extension installed in Claude
 > Desktop, and the `use-spark` skill installed in `~/.claude/skills`. Serves as
 > the design reference for the PersonalFLOW *AI Agent CLI* program
-> (`_bmad-output/planning-artifacts/epics-ai-agent-cli.md`).
+> (`_bmad-output/planning-artifacts/archive/epics-ai-agent-cli.md`).
 
 | Field | Value |
 |---|---|
@@ -141,4 +141,4 @@ each declaring the access level it needs. Installable with `npx skills add <repo
 | Hand-off deep links + recipes | None | Contact-page hand-off; recipe catalog |
 | Self-updating skill | Version stamped, no update protocol in text | Add protocol section |
 
-Full extraction and decomposition: `_bmad-output/planning-artifacts/epics-ai-agent-cli.md`.
+Full extraction and decomposition: `_bmad-output/planning-artifacts/archive/epics-ai-agent-cli.md`.

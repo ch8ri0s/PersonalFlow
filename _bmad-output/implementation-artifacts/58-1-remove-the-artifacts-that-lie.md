@@ -18,7 +18,7 @@ so that neither humans nor AI agents build on misinformation.
 
 ## Acceptance Criteria
 
-Sourced from Epic 58 → Story 58.1 (`_bmad-output/planning-artifacts/epics.md`), FR-AR41, and the origin analysis UU-8 / UU-9 / §4.4 in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`.
+Sourced from Epic 58 → Story 58.1 (`_bmad-output/planning-artifacts/epics/epic-58-repo-truth-context-hygiene.md`), FR-AR41, and the origin analysis UU-8 / UU-9 / §4.4 in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`.
 
 1. **AC1 — Dead root schema file resolved.** `knowledge-graph-schema.sql` at the repo root is **deleted** (default, recommended), OR regenerated from the live migrations with a machine-generated header (e.g. `-- GENERATED from src/database/migrations/ on <date> — DO NOT EDIT BY HAND`). The file today names the wrong relations table (`entity_relations` vs the live table), wrong columns (`metadata` vs `properties`), a lowercase-only `type` CHECK that contradicts the live capitalized entity types, and bridge tables (`contact_entities`, `company_entities`) that do not exist in the live schema. The chosen resolution (delete vs regenerate) is recorded in the story's Completion Notes with a one-line rationale. **Schema truth is `src/database/migrations/` (42+ files) — never a hand-authored root snapshot.**
 
@@ -98,7 +98,7 @@ The origin document (`docs/05-implementation/2026-07-02-architecture-review-unkn
 - **`src/utils/promptLoader.ts` (`PromptLoader` class):** zero importers. `grep -rln "utils/promptLoader" src/ tests/` → empty. The only tree-wide substring matches on `loadPrompt` are the unrelated `ai.config.ts` method (its own separate loader) — NOT an import of this class.
 - **`src/prompts/*.yaml` (4 files):** no runtime `import`/`readFile` targets them by path. Consumed only (would-be) via `PromptLoader.getPrompt(...)`, which nothing calls.
 - **`src/config/ai.config.ts` → `loadPrompt()` + `prompts.baseDir`:** `loadPrompt` has zero callers; `baseDir` resolves to `'./prompts'` (cwd-relative, never a real path at runtime). A second dead loader for the same directory.
-- **`knowledge-graph-schema.sql`:** referenced only in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`, `_bmad-output/project-context.md`, and `_bmad-output/planning-artifacts/epics.md` — never in `src/`, `tests/`, or `scripts/`.
+- **`knowledge-graph-schema.sql`:** referenced only in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`, `_bmad-output/project-context.md`, and `_bmad-output/planning-artifacts/epics/program-architecture-remediation.md` — never in `src/`, `tests/`, or `scripts/`.
 - **Debt docs:** referenced as historical only; no code depends on them.
 
 `_bmad-output/project-context.md` already treats these as resolved-by-Epic-58 (line 38: _"NEVER read root `knowledge-graph-schema.sql` … (Removed by Epic 58.)"_; line 39: _"`src/prompts/*.yaml` + `PromptLoader` are dead code (zero importers) — editing them changes nothing."_). This story executes that removal.
@@ -160,7 +160,7 @@ Files that MUST NOT change (live prompt surface + schema truth):
 
 ### References
 
-- Epic file: `_bmad-output/planning-artifacts/epics.md` § "Epic 58: Repo Truth — Context Hygiene" → "Story 58.1: Remove the Artifacts That Lie" (FR-AR41).
+- Epic file: `_bmad-output/planning-artifacts/epics/epic-58-repo-truth-context-hygiene.md` § "Epic 58: Repo Truth — Context Hygiene" → "Story 58.1: Remove the Artifacts That Lie" (FR-AR41).
 - Origin analysis: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-8 (dead schema file), UU-9 (dead prompt library), §4.4 "Prompting your development" (poisoned artifacts + stamping), §"Dead prompt library" / "Dead schema file" summary table.
 - Project agent context (already assumes this removal): `_bmad-output/project-context.md` → "Source-of-Truth Map" lines 38–42.
 - Dead schema file: `knowledge-graph-schema.sql` (repo root).

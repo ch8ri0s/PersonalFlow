@@ -172,10 +172,10 @@ const contactData = {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 8.3]
-- [Source: _bmad-output/planning-artifacts/prd.md#FR73]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Journey 1: Léa's First Hour]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Dual Onboarding Paths]
+- [Source: _bmad-output/planning-artifacts/epics/epic-08-onboarding-first-run.md#Story 8.3]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#FR73]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Journey 1: Léa's First Hour]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Dual Onboarding Paths]
 - [Source: src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts]
 - [Source: src/renderer/src/components/ContactModal/]
 - [Source: src/electron/handlers/migrated/workflowHandlers.ts]

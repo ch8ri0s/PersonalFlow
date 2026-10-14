@@ -51,6 +51,19 @@ function createFakeSettings(initial: Record<string, unknown> = {}) {
   };
 }
 
+/**
+ * Minimal db for the REAL ConsentService: grant/revoke run inside
+ * `TransactionManager.withTransaction`, which drives these primitives.
+ */
+function createConsentDb() {
+  return {
+    isConnected: () => true,
+    beginTransaction: () => undefined,
+    commit: () => undefined,
+    rollback: () => undefined,
+  };
+}
+
 /** Entity store holding zero or more connected Integration entities. */
 function createFakeIntegrations(providers: string[] = []) {
   return createFakeEntityStore(
@@ -486,7 +499,7 @@ describe('runConsentBackfill', () => {
       );
       const logEventSpy = vi.spyOn(auditLogService, 'logEvent');
       const consentService = new ConsentService(
-        { isConnected: () => true } as any,
+        createConsentDb() as any,
         store.entityService as any,
         auditLogService as any
       );
@@ -527,7 +540,7 @@ describe('runConsentBackfill', () => {
         logEvent: vi.fn(async () => ({ success: true })),
       };
       const consentService = new ConsentService(
-        { isConnected: () => true } as any,
+        createConsentDb() as any,
         store.entityService as any,
         auditLogService as any
       );
@@ -569,7 +582,7 @@ describe('runConsentBackfill', () => {
         },
       ]);
       const consentService = new ConsentService(
-        { isConnected: () => true } as any,
+        createConsentDb() as any,
         store.entityService as any
       );
       const settings = createFakeSettings();

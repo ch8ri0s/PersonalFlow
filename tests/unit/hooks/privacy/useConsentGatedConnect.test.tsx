@@ -25,9 +25,36 @@ import { useConsentGatedConnect } from '../../../../src/renderer/src/hooks/priva
 import {
   consumePendingConsentGrant,
   consumePendingOAuthConsentGrant,
+  noteCompletedOAuthAttempt,
   resetPendingConsentGrants,
 } from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+import { useOutlookOAuthCompleted } from '../../../../src/renderer/src/hooks/app/useOutlookOAuthCompleted';
+import { resetOutlookOAuthCompletionStore } from '../../../../src/renderer/src/hooks/app/outlookOAuthCompletionStore';
+import { OUTLOOK_OAUTH_COMPLETED_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
 import { logger } from '../../../../src/renderer/src/utils/logger';
+
+// Stable toast + identity `t` so the consent-recorded confirmation is
+// assertable by key (useConsentRecordedToast reads react-i18next directly).
+const toast = {
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warning: vi.fn(),
+  dismiss: vi.fn(),
+};
+const translate = (key: string) => key;
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: translate }),
+}));
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => toast,
+}));
+
+/** The consent-recorded confirmations shown so far. */
+const consentRecordedToasts = () =>
+  toast.success.mock.calls.filter(
+    ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
+  );
 
 const hasConsent = vi.fn();
 const declineConsent = vi.fn();
@@ -56,12 +83,6 @@ vi.mock('../../../../src/renderer/src/hooks/app/useTranslation', () => ({
 
 vi.mock('../../../../src/renderer/src/utils/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
-}));
-
-// The "consent recorded" confirmation is a toast; observe it directly.
-const toast = { success: vi.fn(), error: vi.fn() };
-vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
-  useToast: () => toast,
 }));
 
 // Stand-in for the disclosure dialog: this file tests the gate, and
@@ -612,10 +633,12 @@ describe('useConsentGatedConnect', () => {
       await waitFor(() => expect(slowConnect).toHaveBeenCalled());
 
       // `gmail:oauth:completed` lands while the action is still awaiting the
-      // Settings status reloads: no marker yet, so nothing is confirmed.
+      // Settings status reloads: no marker yet, so nothing is confirmed and
+      // the completion is buffered (as `useConsentRecordedToast` does).
       expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
         false
       );
+      noteCompletedOAuthAttempt('gmail', 'oauth-state-1');
       expect(toast.success).not.toHaveBeenCalled();
 
       await act(async () => {
@@ -648,8 +671,8 @@ describe('useConsentGatedConnect', () => {
       await waitFor(() => expect(slowConnect).toHaveBeenCalled());
 
       // A reauth (no grant) and an Outlook attempt complete meanwhile.
-      consumePendingOAuthConsentGrant('gmail', 'reauth-state');
-      consumePendingOAuthConsentGrant('outlook', 'oauth-state-1');
+      noteCompletedOAuthAttempt('gmail', 'reauth-state');
+      noteCompletedOAuthAttempt('outlook', 'oauth-state-1');
       await act(async () => {
         resolveConnect({ oauthAttemptId: 'oauth-state-1' });
       });
@@ -659,6 +682,105 @@ describe('useConsentGatedConnect', () => {
       expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
         true
       );
+    });
+
+    describe('Outlook: a completion that outruns the connect action', () => {
+      let completionHandler: ((data?: unknown) => void) | undefined;
+      const COMPLETION = {
+        integration_id: 'int-1',
+        email: 'ada@contoso.com',
+        oauth_state: 'outlook-state-1',
+      };
+
+      /** The app-root bridge, mounted beside the gate as in the real app. */
+      function CompletionBridge() {
+        useOutlookOAuthCompleted();
+        return null;
+      }
+
+      /** A connect action that stays pending until the test resolves it. */
+      function deferredStart() {
+        let resolve!: (result: { oauthAttemptId: string }) => void;
+        const action = vi.fn(
+          () =>
+            new Promise<{ oauthAttemptId: string }>((r) => {
+              resolve = r;
+            })
+        );
+        return {
+          action,
+          resolve: (id: string) => resolve({ oauthAttemptId: id }),
+        };
+      }
+
+      beforeEach(() => {
+        resetOutlookOAuthCompletionStore();
+        completionHandler = undefined;
+        Object.defineProperty(globalThis, 'kg', {
+          value: {
+            on: vi.fn((channel: string, handler: (data?: unknown) => void) => {
+              if (channel === OUTLOOK_OAUTH_COMPLETED_EVENT)
+                completionHandler = handler;
+              return vi.fn();
+            }),
+          },
+          writable: true,
+          configurable: true,
+        });
+      });
+
+      it('still confirms the grant exactly once', async () => {
+        hasConsent.mockResolvedValue(consentReply(false));
+        const start = deferredStart();
+        render(
+          <>
+            <CompletionBridge />
+            <Harness serviceId="outlook" action={start.action} />
+          </>
+        );
+        fireEvent.click(screen.getByTestId('connect-button'));
+        await waitFor(() =>
+          expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+        );
+        fireEvent.click(screen.getByTestId('dialog-allow'));
+        await waitFor(() =>
+          expect(start.action).toHaveBeenCalledWith('outlook')
+        );
+
+        // Silent Microsoft redirect: the completion lands while the connect
+        // action is still reloading statuses, before the marker exists.
+        expect(completionHandler).toBeDefined();
+        act(() => completionHandler?.(COMPLETION));
+        expect(consentRecordedToasts()).toHaveLength(0);
+
+        await act(async () => start.resolve('outlook-state-1'));
+
+        await waitFor(() => expect(consentRecordedToasts()).toHaveLength(1));
+        // Claimed, not orphaned: nothing left for a later completion.
+        expect(
+          consumePendingOAuthConsentGrant('outlook', 'outlook-state-1')
+        ).toBe(false);
+      });
+
+      it('stays silent for an already-granted reconnect (no grant written)', async () => {
+        const start = deferredStart();
+        render(
+          <>
+            <CompletionBridge />
+            <Harness serviceId="outlook" action={start.action} />
+          </>
+        );
+        fireEvent.click(screen.getByTestId('connect-button'));
+        await waitFor(() =>
+          expect(start.action).toHaveBeenCalledWith('outlook')
+        );
+
+        act(() => completionHandler?.(COMPLETION));
+        await act(async () => start.resolve('outlook-state-1'));
+
+        expect(consentRecordedToasts()).toHaveLength(0);
+        expect(grantConsent).not.toHaveBeenCalled();
+      });
     });
 
     it('AC9: the OAuth-attempt marker survives route unmounting', async () => {

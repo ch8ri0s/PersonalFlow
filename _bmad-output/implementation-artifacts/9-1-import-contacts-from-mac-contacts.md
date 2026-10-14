@@ -292,9 +292,9 @@ tests/unit/components/AppleContactsSyncPanel.test.tsx                     # Comp
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 9: Mac Contacts Sync]
+- [Source: _bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md#Epic 9: Mac Contacts Sync]
 - [Source: _bmad-output/planning-artifacts/architecture.md#Mac Contacts Integration]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#First Import Payoff]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#First Import Payoff]
 - [Source: _bmad-output/implementation-artifacts/5-9-data-source-scan-adapter-backend.md] - DataSourceConfig registry pattern
 - [Source: _bmad-output/implementation-artifacts/15-1-activity-registry-and-first-integration.md] - Activity Center integration
 - [Source: _bmad-output/implementation-artifacts/4-1-ai-powered-duplicate-detection.md] - Duplicate detection patterns

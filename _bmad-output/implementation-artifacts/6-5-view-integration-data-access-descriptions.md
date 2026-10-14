@@ -57,13 +57,13 @@ So that I can make informed consent decisions.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| Gmail integration & scopes | `src/services/kg/integrations/GmailService.ts` | New Gmail integration logic |
-| ConsentService | `src/services/kg/privacy/ConsentService.ts` | New consent storage |
-| Privacy handlers | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file |
-| Settings page tabs | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings page |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
+| What                       | Location                                            | Use Instead Of              |
+| -------------------------- | --------------------------------------------------- | --------------------------- |
+| Gmail integration & scopes | `src/services/kg/integrations/GmailService.ts`      | New Gmail integration logic |
+| ConsentService             | `src/services/kg/privacy/ConsentService.ts`         | New consent storage         |
+| Privacy handlers           | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file            |
+| Settings page tabs         | `src/renderer/src/pages/settings/SettingsTabs.tsx`  | New settings page           |
+| Handler factory            | `src/electron/handlers/IpcHandlerFactory.ts`        | Custom handler registration |
 
 ### Architecture Compliance
 
@@ -77,7 +77,7 @@ So that I can make informed consent decisions.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - Plain-language data access descriptions
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.5] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.5] - Acceptance criteria
 - [Source: GmailService.ts] - Existing Gmail OAuth scopes and data access patterns
 
 ## Dev Agent Record

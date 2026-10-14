@@ -9,59 +9,72 @@
  * those flows would claim a write that never happened, so the confirmation is
  * gated on a marker set only when `grantConsent` actually resolved.
  *
- * The completion can also win the race: the gate installs the marker only
- * after the caller's connect action resolves, and in Settings that action
- * also awaits status reloads. A completion that finds no marker is therefore
- * remembered under its exact attempt id; installing a marker for an attempt
- * that already completed reports it, so the caller confirms once. Nothing is
- * ever inferred from the integration type alone, so a reauth (which never gets
- * a marker) just expires.
+ * The marker is keyed by the attempt id the connect action returns, so it
+ * lands only once that action resolved. A silent provider redirect (Outlook:
+ * live Microsoft session, prior app consent) can complete first; such a
+ * grant-less completion is buffered here and claimed by the marker that
+ * follows, so the confirmation does not depend on which side wins the race.
  *
  * Module-scoped on purpose: route-level gates may unmount while OAuth continues
- * in the system browser. Both maps expire with the main process OAuth state.
+ * in the system browser. The marker expires with the main process OAuth state.
  */
 
 const OAUTH_ATTEMPT_TTL_MS = 10 * 60 * 1000;
 
-interface AttemptEntry {
+interface PendingGrant {
   integrationType: string;
   expiresAt: number;
 }
 
-/** Grants written for an attempt whose completion has not arrived yet. */
-const pendingGrants = new Map<string, AttemptEntry>();
-/** Completions that arrived before any marker existed for their attempt. */
-const earlyCompletions = new Map<string, AttemptEntry>();
+const pendingGrants = new Map<string, PendingGrant>();
+/** OAuth completions that arrived before their attempt's marker. */
+const unclaimedCompletions = new Map<string, PendingGrant>();
 
-function removeExpired(now = Date.now()): void {
-  for (const entries of [pendingGrants, earlyCompletions]) {
-    for (const [attemptId, entry] of entries) {
-      if (entry.expiresAt <= now) entries.delete(attemptId);
-    }
+function removeExpired(
+  entries: Map<string, PendingGrant>,
+  now = Date.now()
+): void {
+  for (const [attemptId, entry] of entries) {
+    if (entry.expiresAt <= now) entries.delete(attemptId);
   }
-}
-
-function entryFor(integrationType: string): AttemptEntry {
-  return { integrationType, expiresAt: Date.now() + OAUTH_ATTEMPT_TTL_MS };
 }
 
 /**
  * Record the OAuth attempt started immediately after a successful grant.
  *
- * Returns true when that attempt's completion already arrived: the marker is
- * then installed for the caller to consume right away (via the same
- * attempt-keyed confirmation path), so the confirmation fires exactly once.
+ * Returns true when this attempt's completion already arrived (see
+ * `noteCompletedOAuthAttempt`): the caller must then replay the confirmation,
+ * which consumes the marker set here.
  */
 export function markPendingConsentGrant(
   integrationType: string,
   attemptId: string
 ): boolean {
-  removeExpired();
-  pendingGrants.set(attemptId, entryFor(integrationType));
-  const completed = earlyCompletions.get(attemptId);
-  if (completed?.integrationType !== integrationType) return false;
-  earlyCompletions.delete(attemptId);
+  removeExpired(pendingGrants);
+  pendingGrants.set(attemptId, {
+    integrationType,
+    expiresAt: Date.now() + OAUTH_ATTEMPT_TTL_MS,
+  });
+  removeExpired(unclaimedCompletions);
+  const completion = unclaimedCompletions.get(attemptId);
+  if (completion?.integrationType !== integrationType) return false;
+  unclaimedCompletions.delete(attemptId);
   return true;
+}
+
+/**
+ * Buffer an OAuth completion that found no marker. Only a marker set after a
+ * real grant can claim it, so reauth and grandfathered reconnects stay silent.
+ */
+export function noteCompletedOAuthAttempt(
+  integrationType: string,
+  attemptId: string
+): void {
+  removeExpired(unclaimedCompletions);
+  unclaimedCompletions.set(attemptId, {
+    integrationType,
+    expiresAt: Date.now() + OAUTH_ATTEMPT_TTL_MS,
+  });
 }
 
 /**
@@ -69,7 +82,7 @@ export function markPendingConsentGrant(
  * fires for the connect that followed the grant and never again.
  */
 export function consumePendingConsentGrant(integrationType: string): boolean {
-  removeExpired();
+  removeExpired(pendingGrants);
   for (const [attemptId, grant] of pendingGrants) {
     if (grant.integrationType === integrationType) {
       pendingGrants.delete(attemptId);
@@ -79,22 +92,14 @@ export function consumePendingConsentGrant(integrationType: string): boolean {
   return false;
 }
 
-/**
- * Consume only the grant associated with this exact OAuth attempt. A miss
- * with no marker for the attempt at all is remembered as an early completion
- * that `markPendingConsentGrant` can still match.
- */
+/** Consume only the grant associated with this exact OAuth attempt. */
 export function consumePendingOAuthConsentGrant(
   integrationType: string,
   attemptId: string
 ): boolean {
-  removeExpired();
+  removeExpired(pendingGrants);
   const grant = pendingGrants.get(attemptId);
-  if (!grant) {
-    earlyCompletions.set(attemptId, entryFor(integrationType));
-    return false;
-  }
-  if (grant.integrationType !== integrationType) return false;
+  if (grant?.integrationType !== integrationType) return false;
   pendingGrants.delete(attemptId);
   return true;
 }
@@ -102,5 +107,5 @@ export function consumePendingOAuthConsentGrant(
 /** Test-only reset so markers never leak between cases. */
 export function resetPendingConsentGrants(): void {
   pendingGrants.clear();
-  earlyCompletions.clear();
+  unclaimedCompletions.clear();
 }

@@ -262,7 +262,7 @@ src/renderer/src/types/window.d.ts                 # Add scan API types
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Gmail API rate limits] - Rate limiting strategy
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-5.2] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-05-gmail-integration.md#Story-5.2] - Acceptance criteria
 - [Source: Story 5.1 (5-1-connect-gmail-via-oauth.md)] - OAuth dependency
 - [Gmail API messages.list](https://developers.google.com/gmail/api/reference/rest/v1/users.messages/list)
 - [Gmail API messages.get](https://developers.google.com/gmail/api/reference/rest/v1/users.messages/get)
@@ -291,6 +291,7 @@ Claude Opus 4.6
 ### File List
 
 **Files Created:**
+
 - `src/services/kg/integrations/GmailScanService.ts` - Scan orchestrator (451 lines)
 - `src/services/kg/integrations/GmailScanService.types.ts` - Types and config constants
 - `src/services/kg/integrations/gmailApiClient.ts` - Low-level Gmail API fetch functions
@@ -303,6 +304,7 @@ Claude Opus 4.6
 - `tests/unit/services/integrations/gmail/emailParser.test.ts` - 20 tests
 
 **Files Modified:**
+
 - `src/types/serviceManager.ts` - Added gmailScanService, suggestionRepository to Services
 - `src/electron/initialization/integration-services.ts` - GmailScanService instantiation
 - `src/electron/serviceManager.ts` - GmailScanService wiring

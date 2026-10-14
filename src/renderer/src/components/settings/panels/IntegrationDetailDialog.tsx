@@ -79,8 +79,9 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
   const integrationType = service ? toIntegrationType(service.id) : '';
-  // Epic 62 activation revoke/re-grant is Gmail + Mac Contacts only.
-  // `linkedin` maps to IntegrationType but must not get this row.
+  // Epic 62 activation revoke/re-grant covers CONSENT_GATED_SERVICE_IDS only
+  // (Gmail, Mac Contacts, Outlook). `linkedin` maps to IntegrationType but
+  // must not get this row.
   const consentIntegrationType =
     service && isConsentGatedService(service.id)
       ? lookupIntegrationType(service.id)

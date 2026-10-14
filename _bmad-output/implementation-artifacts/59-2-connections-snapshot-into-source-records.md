@@ -127,9 +127,9 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 59.2: Connections Snapshot into Source Records" (lines ~1005–1019); FR-AR50 (line ~88).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-59-linkedin-dma-connector.md` § "Story 59.2: Connections Snapshot into Source Records" (lines ~1005–1019); FR-AR50 (line ~88).
 - Foundation: `_bmad-output/implementation-artifacts/52-1-raw-source-record-layer.md` (raw layer, upsert, guard, UNIQUE constraint, connector union).
-- Matcher: `_bmad-output/planning-artifacts/epics.md` § "Story 52.3: Explainable Fellegi-Sunter Matcher" (line ~532); FR-AR16 (aggregation is a computed grouping over source records).
+- Matcher: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.3: Explainable Fellegi-Sunter Matcher" (line ~532); FR-AR16 (aggregation is a computed grouping over source records).
 - Spike contract: `docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md` (from Story 59.1) — headers, pagination, field coverage, quota.
 - Project context: `_bmad-output/project-context.md` → "No wall-clock comparisons in sync decisions — opaque tokens, version counters, content hashes only"; "Never auto-join two records from the same source"; sync operations idempotent under replay (NFR-AR3); new `kg:*` channel = TWO tests red.
 - MEMORY.md → "Paginated backfill flips status BEFORE enqueue / seal is the last write" (backfill-idempotency-seal) for the atomic snapshot seal; "ON CONFLICT(col) needs a UNIQUE constraint"; "Transaction-participating repos omit try/catch"; "Test-setup CREATE TABLE masks missing prod migrations" (make the real migration authoritative).

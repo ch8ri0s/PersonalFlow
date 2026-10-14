@@ -129,8 +129,8 @@ export async function runDirectConnect(
  * Consent was just granted through the dialog: connect, then confirm the
  * grant. Async-OAuth integrations (Gmail, Outlook) authorize later in the
  * browser, so their confirmation is deferred to OAuth completion via
- * `markPendingConsentGrant` — unless that completion already arrived while
- * the action was still resolving, in which case it is confirmed now, once.
+ * `markPendingConsentGrant` — or replayed here when that completion already
+ * arrived while the action was still resolving.
  */
 export async function runGrantedConnect(
   target: PendingConnect,

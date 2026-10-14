@@ -144,7 +144,7 @@ Epic 25's original AC said "generates SQL identical to `NetworkCTEQueryBuilder.b
 
 ### References
 
-- Epic 25 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-25-expressive-graph-queries), lines 4002–4045
+- Epic 25 specification: [`_bmad-output/planning-artifacts/epics/epic-25-expressive-graph-queries.md`](../planning-artifacts/epics/epic-25-expressive-graph-queries.md#epic-25-expressive-graph-queries), lines 4002–4045
 - Previous story (hard dependency): [`25-1-performance-baseline-and-benchmark-suite.md`](./25-1-performance-baseline-and-benchmark-suite.md)
 - Reference implementation to port: [`src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts`](../../src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts) (181 lines)
 - SQLite JSON1 extension docs: built-in since 3.38, available in `better-sqlite3-multiple-ciphers` — no docs link needed; use `json_array`, `json_insert`, `json_extract`, `json_each`

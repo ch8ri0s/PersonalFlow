@@ -156,7 +156,10 @@ if (this.activityId) {
 ### Notification Tier Mapping
 
 ```typescript
-const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'persistent'> = {
+const WORKFLOW_NOTIFICATION_TIERS: Record<
+  WorkflowType,
+  'silent' | 'toast' | 'persistent'
+> = {
   gmail_scan: 'toast',
   data_source_scan: 'toast',
   bulk_import: 'toast',
@@ -172,6 +175,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 ```
 
 **Tier behaviors:**
+
 - **silent**: Badge update in sidebar only. No toast. Used for background operations (embedding, suggestion pipeline).
 - **toast**: Brief toast notification on completion + sidebar entry. Used for user-initiated operations (Gmail scan, bulk import, dedup).
 - **persistent**: Red indicator in sidebar, stays until dismissed or retried. Applied automatically to ANY failed workflow, regardless of normal tier.
@@ -179,6 +183,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 ### Service-Specific Integration Details
 
 #### DataSourceScanOrchestrator
+
 - **File**: `src/services/kg/integrations/scanning/DataSourceScanOrchestrator.ts`
 - **Progress**: Single callback via `onProgress(callback)`. Forward to registry alongside existing callback.
 - **Cancellation**: Built-in `cancelScan()` method sets `this.cancelled` flag. Add `registry?.cancelActivity()`.
@@ -186,6 +191,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 - **Entry point**: `startScan(options?: ScanOptions)` → async pipeline.
 
 #### BulkImportService
+
 - **File**: `src/services/kg/workflows/BulkImportService.ts`
 - **Progress**: Callback array via `onProgress(callback)` + `notifyProgress()` with error isolation.
 - **Cancellation**: None built-in. Mark activity as cancelled if service is interrupted.
@@ -193,6 +199,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 - **Entry point**: `bulkImport(options: BulkImportOptions)` with `items_total` from `options.contacts.length`.
 
 #### DeduplicationOrchestrator
+
 - **File**: `src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.ts`
 - **Progress**: EventEmitter — `this.emit('stage', event)` with 6 stages: preprocessing, hash_matching, blocking, comparison, matching, clustering.
 - **Cancellation**: None built-in. Stateless orchestration — runs to completion.
@@ -201,6 +208,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 - **Stage mapping**: Map 6 internal stages → 3 display stages: preprocessing+hash_matching+blocking = "Scan", comparison+matching = "Compare", clustering = "Group".
 
 #### EmbeddingQueue
+
 - **File**: `src/services/kg/intelligence/EmbeddingQueue.ts`
 - **Progress**: Listener array via `addProgressListener(listener)` + error-isolated `emitProgress()`.
 - **Events**: `'started' | 'completed' | 'failed' | 'batch-complete'`.
@@ -209,6 +217,7 @@ const WORKFLOW_NOTIFICATION_TIERS: Record<WorkflowType, 'silent' | 'toast' | 'pe
 - **Special**: Activity lifecycle is queue-scoped (not request-scoped). Register on first enqueue when idle, complete when queue fully drains.
 
 #### ContactSuggestionPipeline
+
 - **File**: `src/services/kg/integrations/ContactSuggestionPipeline.ts`
 - **Progress**: No built-in callbacks. Add per-batch progress tracking in the batch processing loop.
 - **Cancellation**: None built-in.
@@ -317,16 +326,18 @@ if (activityRegistryService) {
 - [Source: src/services/kg/integrations/GmailScanService.ts] — Reference integration from Story 15.1 (setter pattern, optional chaining)
 - [Source: src/services/kg/orchestration/ActivityRegistryService.ts] — Created in Story 15.1 (registerActivity, updateActivity, completeActivity, failActivity)
 - [Source: src/electron/handlers/migrated/activityHandlers.ts] — IPC handlers created in Story 15.1 (activity:list, activity:cancel)
-- [Source: _bmad-output/planning-artifacts/epics-workflow-orchestration.md] — Story 15.3 acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-15-activity-center.md] — Story 15.3 acceptance criteria
 
 ## Dev Agent Record
 
 ### Agent Model Used
+
 Claude Opus 4.6
 
 ### Debug Log References
 
 ### Completion Notes List
+
 - Code review fix: Added workflow re-invocation to `activity:retry` handler (HIGH-1)
 - Code review fix: Changed `initializeIntelligenceServices` return type to `IntelligenceServiceFacade`, removed `as any` cast (MEDIUM-1)
 - Code review fix: Removed unused `activity.retrying` i18n key from en.json and fr.json (MEDIUM-2/LOW-1)
@@ -334,6 +345,7 @@ Claude Opus 4.6
 - MEDIUM-3 (ContactSuggestionPipeline per-request wiring) accepted as architectural decision — pipeline is per-request
 
 ### File List
+
 - `src/services/kg/orchestration/ActivityRegistry.types.ts` — Added NotificationTier, WORKFLOW_NOTIFICATION_TIERS, notification_tier fields
 - `src/services/kg/orchestration/ActivityRegistryService.ts` — Added retryActivity(), persistent tier override on failure
 - `src/services/kg/integrations/scanning/DataSourceScanOrchestrator.ts` — Activity registry integration (register/progress/complete/fail/cancel)

@@ -267,7 +267,7 @@ const queryParams = {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-5.6] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-05-gmail-integration.md#Story-5.6] - Acceptance criteria
 - [Source: _bmad-output/planning-artifacts/architecture.md#Gmail API rate limits] - Rate limiting
 - [Source: Story 5.2 (5-2-discover-contacts-from-gmail.md)] - Base scan implementation
 - [Gmail API Search Query](https://developers.google.com/gmail/api/guides/filtering)
@@ -309,11 +309,13 @@ Claude Opus 4.6
 ### File List
 
 #### Created
+
 - `src/services/kg/integrations/GmailScanSkipCache.ts` - Duplicate detection cache
 - `src/database/migrations/20260211100000-add-gmail-scan-state.ts` - Scan state tables migration
 - `tests/unit/services/integrations/gmail/GmailScanRefresh.test.ts` - 58 unit tests
 
 #### Modified
+
 - `src/services/kg/integrations/GmailScanService.ts` - Skip cache, auth error with token refresh retry, scan history
 - `src/electron/handlers/migrated/gmailHandlers.ts` - 2 new handlers
 - `src/electron/validation/schemas.ts` - 2 new Zod schemas

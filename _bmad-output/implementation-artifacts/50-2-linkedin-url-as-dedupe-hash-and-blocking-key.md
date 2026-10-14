@@ -135,7 +135,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 50.2" (line ~304).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.2" (line ~304).
 - Arch review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § O-1 (line 81), § UU-10 (line 59) — "the strongest identity key you have — the LinkedIn profile URL — participates in none of it."
 - Previous story artifact (consumed here): `_bmad-output/implementation-artifacts/50-1-canonical-linkedin-url-normalization.md` — provides `normalizeLinkedInUrl` / `normalizeLinkedInUrlOrNull` in `src/shared/linkedin/normalizeUrl.ts`.
 - Index migration to mirror: `src/database/migrations/20251219000000-add-dedupe-key-index.ts`.

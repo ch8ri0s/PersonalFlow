@@ -213,7 +213,7 @@ export const cleanupExpired = internalMutation({
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.6] -- Full epic requirements, FR15
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.6] -- Full epic requirements, FR15
 - [Source: convex/schema.ts] -- `permission_requests` table schema with `status`, `expires_at`
 - [Source: convex/crons.ts] -- Existing cron schedule with `rebuildBloomFilter`
 - [Source: convex/permission_requests.ts] -- `requestPermission` mutation (Story 21.1)

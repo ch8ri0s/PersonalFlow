@@ -1,6 +1,6 @@
 # Story 55.6: Job-Change Hints from Email Domains
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

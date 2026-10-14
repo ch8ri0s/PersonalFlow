@@ -1,6 +1,6 @@
 # Story 34.1: Plugin Core Infrastructure
 
-Status: review
+Status: done
 
 ## Story
 

@@ -1,6 +1,6 @@
 # Story 34.3: End-to-End Validation
 
-Status: review
+Status: done
 
 ## Story
 

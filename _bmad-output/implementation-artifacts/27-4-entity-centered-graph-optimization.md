@@ -1,6 +1,6 @@
 # Story 27.4: Entity-Centered Graph Optimization
 
-Status: ready-for-dev
+Status: backlog <!-- DROPPED 2026-07-06 with Epic 27 (conflicts with the Epic 30 Sigma.js migration); see sprint-status.yaml -->
 
 ## Story
 

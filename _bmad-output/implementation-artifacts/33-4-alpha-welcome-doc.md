@@ -3,7 +3,7 @@
 **Epic:** 33 — Closed Alpha Release Readiness
 **Story ID:** 33-4
 **Story Key:** 33-4-alpha-welcome-doc
-**Status:** review
+**Status:** done
 
 ---
 

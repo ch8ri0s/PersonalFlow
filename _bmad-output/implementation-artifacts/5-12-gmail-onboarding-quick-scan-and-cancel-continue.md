@@ -1,6 +1,6 @@
 # Story 5.12: Gmail Onboarding Lite Scan + Cancel/Continue UX
 
-Status: review
+Status: done
 
 ## Story
 

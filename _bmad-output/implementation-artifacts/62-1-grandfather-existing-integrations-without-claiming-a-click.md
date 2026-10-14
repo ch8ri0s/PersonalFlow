@@ -4,7 +4,7 @@ baseline_commit: 6e39395bf22b9669d6203540aec2ef6762e61238
 
 # Story 62.1: Grandfather existing integrations without claiming a click
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

@@ -1,6 +1,6 @@
 # Story 55.4: Interaction Timestamps from Gmail and Calendar
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

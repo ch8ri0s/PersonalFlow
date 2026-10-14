@@ -1,0 +1,259 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Sprint-status consistency check.
+ *
+ * Compares `development_status` in
+ * _bmad-output/implementation-artifacts/sprint-status.yaml with the story
+ * artifacts in the same directory and reports four kinds of problem:
+ *
+ *   status-mismatch       tracker status != the story file's own Status line
+ *   missing-story-file    a story past `backlog` has no story or spec file
+ *                         (the tracker's own definitions: ready-for-dev means
+ *                         "story file created")
+ *   untracked-story-file  a story or spec file whose key the tracker lacks
+ *   slug-variant          a file and a key share an N-M id but not the slug
+ *
+ * A story's artifact is `<key>.md`, or `spec-<key>.md` (bmad-build/dev-auto
+ * specs) when no story file exists. `*-REVIEW.md` files are review notes.
+ *
+ * Deliberate divergences live in scripts/sprint-status-exceptions.json, each
+ * with a reason. An exception that no longer matches a problem is STALE and
+ * fails the check too, so the list cannot rot.
+ *
+ * The tracker is hand-maintained (BMAD's generator drops orphans and renames
+ * keys), so this script only reads it — fix problems with surgical edits.
+ *
+ * Usage: node scripts/check-sprint-status.cjs   (exit 0 = clean, 1 = problems)
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DEFAULT_DIR = path.join(
+  __dirname,
+  '..',
+  '_bmad-output',
+  'implementation-artifacts'
+);
+const DEFAULT_EXCEPTIONS = path.join(
+  __dirname,
+  'sprint-status-exceptions.json'
+);
+
+// Spelling variants that mean the same tracker state.
+const ALIASES = {
+  complete: 'done',
+  'ready-for-review': 'review',
+  'in-review': 'review',
+};
+
+/** Parse the flat `development_status:` map line by line (keeps line numbers). */
+function parseDevelopmentStatus(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) =>
+    /^development_status:\s*(#.*)?$/.test(l)
+  );
+  if (start === -1)
+    throw new Error('sprint-status: no development_status block found');
+  const map = new Map();
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\S/.test(line)) break; // next top-level key
+    const m = /^\s+([\w.-]+):\s*([^\s#]+)/.exec(line);
+    if (m) map.set(m[1], { status: m[2], line: i + 1 });
+  }
+  return map;
+}
+
+/** Reduce a raw status value to tracker vocabulary. */
+function normalizeStatus(raw) {
+  const value = raw
+    .replaceAll(/<!--.*?-->/g, '')
+    .replace(/\s#.*$/, '') // YAML trailing comment in frontmatter
+    .replaceAll('*', '')
+    .replaceAll(/['"]/g, '')
+    .split(/\s[—(-]\s?|\s\(/)[0]
+    .trim()
+    .toLowerCase();
+  return ALIASES[value] || value;
+}
+
+/**
+ * The story's declared status: the first `Status:` / `**Status:**` line in the
+ * header (before the first `## ` section), else the frontmatter `status:`.
+ */
+function extractStatus(text) {
+  const lines = text.split('\n');
+  let frontmatter = null;
+  let i = 0;
+  if (lines[0] === '---' || (lines[2] === '---' && lines[0].startsWith('#'))) {
+    const open = lines[0] === '---' ? 0 : 2;
+    const close = lines.indexOf('---', open + 1);
+    for (const l of lines.slice(open + 1, close)) {
+      const m = /^status:\s*(\S.*)$/.exec(l);
+      if (m) frontmatter = m[1];
+    }
+    i = close + 1;
+  }
+  for (; i < lines.length; i++) {
+    if (lines[i].startsWith('## ')) break;
+    const m = /^\*{0,2}Status:?\*{0,2}:?\s*(\S.*)$/.exec(lines[i]);
+    if (m) return normalizeStatus(m[1]);
+  }
+  return frontmatter === null ? null : normalizeStatus(frontmatter);
+}
+
+const STORY_FILE = /^(\d+-\d+[a-z]*-.+)\.md$/;
+const SPEC_FILE = /^spec-(\d+-\d+[a-z]*-.+)\.md$/;
+
+/** Story artifacts in `dir`; a story file wins over a spec for the same key. */
+function readStoryArtifacts(dir) {
+  const byKey = new Map();
+  const names = fs.readdirSync(dir).sort();
+  for (const pattern of [STORY_FILE, SPEC_FILE]) {
+    for (const name of names) {
+      const m = pattern.exec(name);
+      if (!m || name.endsWith('-REVIEW.md') || byKey.has(m[1])) continue;
+      const status = extractStatus(
+        fs.readFileSync(path.join(dir, name), 'utf8')
+      );
+      byKey.set(m[1], { key: m[1], file: name, status });
+    }
+  }
+  return [...byKey.values()].sort((a, b) =>
+    a.key.localeCompare(b.key, 'en', { numeric: true })
+  );
+}
+
+const storyId = (key) => /^\d+-\d+[a-z]*/.exec(key)[0];
+const isStoryKey = (key) => /^\d+-\d+/.test(key);
+
+function findProblems(tracked, artifacts) {
+  const problems = [];
+  const byKey = new Map(artifacts.map((a) => [a.key, a]));
+  const unmatchedFiles = artifacts.filter((a) => !tracked.has(a.key));
+  const paired = new Set();
+
+  for (const [key, { status }] of tracked) {
+    if (!isStoryKey(key)) continue;
+    const artifact = byKey.get(key);
+    if (artifact) {
+      if (artifact.status !== status) {
+        problems.push({
+          kind: 'status-mismatch',
+          key,
+          tracker: status,
+          file: artifact.file,
+          fileStatus: artifact.status,
+        });
+      }
+      continue;
+    }
+    const variant = unmatchedFiles.find((a) => storyId(a.key) === storyId(key));
+    if (variant) {
+      paired.add(variant.key);
+      problems.push({
+        kind: 'slug-variant',
+        key,
+        file: variant.file,
+        fileKey: variant.key,
+      });
+    } else if (status !== 'backlog') {
+      problems.push({ kind: 'missing-story-file', key, tracker: status });
+    }
+  }
+  for (const a of unmatchedFiles) {
+    if (paired.has(a.key)) continue;
+    problems.push({
+      kind: 'untracked-story-file',
+      key: a.key,
+      file: a.file,
+      fileStatus: a.status,
+    });
+  }
+  return problems;
+}
+
+/**
+ * Split problems into explained / unexplained. An exception names one `key`
+ * or a `keys` group sharing one reason; every key must still match a problem.
+ */
+function applyExceptions(problems, exceptions) {
+  const flat = [];
+  for (const e of exceptions) {
+    if (!e.reason || !String(e.reason).trim()) {
+      throw new Error(
+        `sprint-status exception ${e.kind}:${e.key || e.keys} has no reason`
+      );
+    }
+    for (const key of e.keys || [e.key])
+      flat.push({ kind: e.kind, key, reason: e.reason });
+  }
+  const id = (x) => `${x.kind}:${x.key}`;
+  const reasons = new Map(flat.map((e) => [id(e), e.reason]));
+  const problemIds = new Set(problems.map(id));
+  return {
+    unexplained: problems.filter((p) => !reasons.has(id(p))),
+    explained: problems
+      .filter((p) => reasons.has(id(p)))
+      .map((p) => ({ ...p, reason: reasons.get(id(p)) })),
+    stale: flat.filter((e) => !problemIds.has(id(e))),
+  };
+}
+
+function runCheck({ dir = DEFAULT_DIR, exceptions } = {}) {
+  const list =
+    exceptions ||
+    JSON.parse(fs.readFileSync(DEFAULT_EXCEPTIONS, 'utf8')).exceptions;
+  const tracked = parseDevelopmentStatus(
+    fs.readFileSync(path.join(dir, 'sprint-status.yaml'), 'utf8')
+  );
+  const result = applyExceptions(
+    findProblems(tracked, readStoryArtifacts(dir)),
+    list
+  );
+  const exitCode = result.unexplained.length || result.stale.length ? 1 : 0;
+  return { ...result, exitCode };
+}
+
+function describe(p) {
+  switch (p.kind) {
+    case 'status-mismatch':
+      return `${p.key}: tracker=${p.tracker}, ${p.file} says ${p.fileStatus ?? '(no status)'}`;
+    case 'missing-story-file':
+      return `${p.key}: tracker=${p.tracker}, no story or spec file`;
+    case 'untracked-story-file':
+      return `${p.file}: (${p.fileStatus ?? 'no status'}) has no tracker key`;
+    default:
+      return `${p.key}: tracker key vs file ${p.file}`;
+  }
+}
+
+function main() {
+  const { unexplained, explained, stale, exitCode } = runCheck();
+  for (const p of unexplained) console.log(`  ✗ [${p.kind}] ${describe(p)}`);
+  for (const e of stale)
+    console.log(
+      `  ✗ [stale-exception] ${e.kind}:${e.key} matches no current problem`
+    );
+  console.log(
+    `\nsprint-status: ${unexplained.length} unexplained, ${stale.length} stale exception(s), ${explained.length} explained.`
+  );
+  if (exitCode === 0)
+    console.log('✅ sprint-status.yaml is consistent with the story files.');
+  process.exit(exitCode);
+}
+
+if (require.main === module) {
+  main();
+}
+
+module.exports = {
+  parseDevelopmentStatus,
+  normalizeStatus,
+  extractStatus,
+  readStoryArtifacts,
+  findProblems,
+  applyExceptions,
+  runCheck,
+};

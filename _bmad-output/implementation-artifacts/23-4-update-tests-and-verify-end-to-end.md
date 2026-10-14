@@ -1,6 +1,6 @@
 # Story 23.4: Update Tests and Verify End-to-End
 
-Status: review
+Status: done
 
 ## Story
 

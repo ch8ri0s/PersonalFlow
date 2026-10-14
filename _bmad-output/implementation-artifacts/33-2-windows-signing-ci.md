@@ -3,7 +3,7 @@
 **Epic:** 33 — Closed Alpha Release Readiness
 **Story ID:** 33-2
 **Story Key:** 33-2-windows-signing-ci
-**Status:** review
+**Status:** done
 
 ---
 

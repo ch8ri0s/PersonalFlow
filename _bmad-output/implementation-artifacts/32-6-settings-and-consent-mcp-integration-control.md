@@ -1,6 +1,6 @@
 # Story 32.6: Settings & Consent — MCP Integration Control in Electron UI
 
-Status: review
+Status: done
 
 ## Story
 

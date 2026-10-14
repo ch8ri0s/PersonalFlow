@@ -1,6 +1,6 @@
 # Story 29.4: Cloud AI Provider Settings UI
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

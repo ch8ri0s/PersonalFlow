@@ -85,6 +85,7 @@
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
     "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
+    "check:sprint-status": "node scripts/check-sprint-status.cjs",
     "coverage:diff": "node scripts/diff-coverage.cjs",
     "mutation": "stryker run",
     "mutation:diff": "node scripts/mutation-diff.cjs",

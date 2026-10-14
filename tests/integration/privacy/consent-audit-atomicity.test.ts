@@ -377,6 +377,40 @@ describe('Consent grant/revoke are atomic with their audit (Epic 62 retro #20)',
       expect(auditActions('gmail')).toEqual([]);
       expect(auditActions('mac_contacts')).toEqual(['grant', 'revoke']);
     });
+
+    it('a failed gmail revoke alongside a mac_contacts grant: each outcome matches its rows', async () => {
+      await expectSucceeded(
+        consentService.grantConsent('gmail', ['read_emails'])
+      );
+      failAuditFor('gmail');
+
+      const [gmail, mac] = await Promise.all([
+        consentService.revokeConsent('gmail'),
+        consentService.grantConsent('mac_contacts'),
+      ]);
+
+      expectNoOpenTransaction();
+      expect(gmail.success).toBe(false);
+      expect(gmail.error).toContain(AUDIT_FAILURE);
+      expect(mac.error).toBeUndefined();
+      expect(mac.success).toBe(true);
+      const persisted = consentByIntegration();
+      expect(Object.keys(persisted).sort()).toEqual(['gmail', 'mac_contacts']);
+      expect(persisted.gmail).toMatchObject({
+        granted: true,
+        scopes: ['read_emails'],
+        source: 'user_granted',
+      });
+      expect(persisted.gmail.revoked_at ?? null).toBeNull();
+      expect(persisted.mac_contacts).toMatchObject({
+        granted: true,
+        source: 'user_granted',
+      });
+      expect(auditActions('gmail')).toEqual(['grant']);
+      expect(auditActions('mac_contacts')).toEqual(['grant']);
+      expect((await consentService.hasConsent('gmail')).data).toBe(true);
+      expect((await consentService.hasConsent('mac_contacts')).data).toBe(true);
+    });
   });
 
   describe('happy paths are unchanged', () => {

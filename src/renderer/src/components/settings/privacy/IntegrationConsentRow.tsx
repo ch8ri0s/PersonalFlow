@@ -2,17 +2,25 @@
 /**
  * IntegrationConsentRow — Story 62.5 (AC1–AC4, AC6, AC7)
  *
- * Three-state consent control for an activation integration inside the
- * detail dialog: Revoke when granted; Review-and-allow when absent or
- * revoked. Owns its own `useConsent()` read so a write refreshes this
- * surface (the parent dialog must not keep a second hook instance).
+ * Consent control for an activation integration inside the detail dialog:
+ * Revoke when granted; Review-and-allow when absent or revoked; BOTH when the
+ * stored record is unreadable (Epic 62 retro item 23), since either write
+ * records the user's choice again (and rewrites a corrupt row). Owns its own
+ * `useConsent()` read so a write refreshes this surface (the parent dialog
+ * must not keep a second hook instance).
  *
  * Review-and-allow reuses the presentational IntegrationConsentDialog with a
  * grant-only handler — never `useConsentGatedConnect`, never a pending-grant
  * marker (those arm connect confirmation for the next OAuth event).
  */
 import { FC, useCallback, useMemo, useState } from 'react';
-import { Loader2, ShieldCheck, ShieldOff } from 'lucide-react';
+import {
+  Loader2,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +41,7 @@ import {
 } from '../../../hooks/useConsent';
 import { privacyClient } from '../../../ipc/clients';
 import { logger } from '../../../utils/logger';
+import { isUnreadableConsentRow } from '../../../utils/consentBlocked';
 import IntegrationConsentDialog from './IntegrationConsentDialog';
 
 export interface IntegrationConsentRowProps {
@@ -41,7 +50,7 @@ export interface IntegrationConsentRowProps {
   onConsentChange?: () => void;
 }
 
-type ConsentUiState = 'granted' | 'revoked' | 'absent';
+type ConsentUiState = 'granted' | 'revoked' | 'absent' | 'unavailable';
 type TSettings = (key: string, vars?: Record<string, string>) => string;
 
 /**
@@ -49,12 +58,15 @@ type TSettings = (key: string, vars?: Record<string, string>) => string;
  * surviving `revokedAt` must surface as revoked (fail closed), never as
  * Granted / Revoke — otherwise Settings offers a control that contradicts the
  * gates.
+ *
+ * An unreadable row ({@link isUnreadableConsentRow}, the same predicate the
+ * status cards use) is `unavailable` — never "Not granted", which would read
+ * as a decision the user made (FR25). A missing row stays absent.
  */
-function deriveState(
-  granted: boolean | undefined,
-  revokedAt: string | null | undefined
-): ConsentUiState {
-  if (granted === true && revokedAt == null) return 'granted';
+function deriveState(consent: IntegrationConsent | undefined): ConsentUiState {
+  if (isUnreadableConsentRow(consent)) return 'unavailable';
+  const revokedAt = consent?.revokedAt;
+  if (consent?.granted === true && revokedAt == null) return 'granted';
   if (revokedAt != null) return 'revoked';
   return 'absent';
 }
@@ -77,6 +89,9 @@ function statusLabel(
   tSettings: TSettings
 ): string {
   if (isLoading && !consent) return tSettings('integrationConsent.loading');
+  if (uiState === 'unavailable') {
+    return tSettings('integrationConsent.unavailable');
+  }
   if (uiState === 'granted') {
     return (
       formatDated(
@@ -103,7 +118,19 @@ function badgeLabelFor(uiState: ConsentUiState, tSettings: TSettings): string {
     return tSettings('integrationConsent.stateGranted');
   if (uiState === 'revoked')
     return tSettings('integrationConsent.stateRevoked');
+  if (uiState === 'unavailable')
+    return tSettings('integrationConsent.stateUnavailable');
   return tSettings('integrationConsent.stateNotGranted');
+}
+
+/**
+ * `unavailable` gets its own icon: ShieldOff is what Revoked and Not granted
+ * show, and an unreadable record is not a decision the user made (FR25).
+ */
+function badgeIconFor(uiState: ConsentUiState): LucideIcon {
+  if (uiState === 'granted') return ShieldCheck;
+  if (uiState === 'unavailable') return ShieldAlert;
+  return ShieldOff;
 }
 
 interface RevokeConfirmDialogProps {
@@ -198,6 +225,11 @@ interface ConsentActionButtonProps {
   onReview: () => void;
 }
 
+/**
+ * Granted → Revoke; absent / revoked → Review-and-allow; unavailable → BOTH.
+ * An unreadable record may still be a live grant the user wants to withdraw,
+ * and either write stores `granted` as a boolean, recording the choice again.
+ */
 const ConsentActionButton: FC<ConsentActionButtonProps> = ({
   uiState,
   busy,
@@ -207,23 +239,21 @@ const ConsentActionButton: FC<ConsentActionButtonProps> = ({
   onReview,
 }) => {
   const { tSettings } = useTranslation();
-  if (uiState === 'granted') {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={controlsDisabled}
-        onClick={onRevoke}
-        data-testid="integration-consent-revoke"
-      >
-        {busy && (
-          <Loader2 className="h-3 w-3 mr-2 animate-spin" aria-hidden="true" />
-        )}
-        {tSettings('integrationConsent.revoke')}
-      </Button>
-    );
-  }
-  return (
+  const revokeButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={controlsDisabled}
+      onClick={onRevoke}
+      data-testid="integration-consent-revoke"
+    >
+      {busy && (
+        <Loader2 className="h-3 w-3 mr-2 animate-spin" aria-hidden="true" />
+      )}
+      {tSettings('integrationConsent.revoke')}
+    </Button>
+  );
+  const reviewButton = (
     <Button
       size="sm"
       disabled={reviewDisabled}
@@ -233,6 +263,16 @@ const ConsentActionButton: FC<ConsentActionButtonProps> = ({
       {tSettings('integrationConsent.reviewAndAllow')}
     </Button>
   );
+  if (uiState === 'granted') return revokeButton;
+  if (uiState === 'unavailable') {
+    return (
+      <div className="flex shrink-0 items-center gap-2">
+        {revokeButton}
+        {reviewButton}
+      </div>
+    );
+  }
+  return reviewButton;
 };
 
 const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
@@ -256,11 +296,12 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
     () => consents.find((c) => c.integrationType === integrationType),
     [consents, integrationType]
   );
-  const uiState = deriveState(consent?.granted, consent?.revokedAt);
+  const uiState = deriveState(consent);
   const controlsDisabled = busy || isLoading;
   const displayError = error ?? loadError;
   const statusText = statusLabel(uiState, consent, isLoading, tSettings);
   const badgeLabel = badgeLabelFor(uiState, tSettings);
+  const BadgeIcon = badgeIconFor(uiState);
   const exportOrDeleteKey =
     integrationType === 'mac_contacts'
       ? 'integrationConsent.revokeConfirmExportOrDeleteMac'
@@ -324,11 +365,7 @@ const IntegrationConsentRow: FC<IntegrationConsentRowProps> = ({
               variant={uiState === 'granted' ? 'default' : 'outline'}
               data-testid="integration-consent-badge"
             >
-              {uiState === 'granted' ? (
-                <ShieldCheck className="h-3 w-3 mr-1" aria-hidden="true" />
-              ) : (
-                <ShieldOff className="h-3 w-3 mr-1" aria-hidden="true" />
-              )}
+              <BadgeIcon className="h-3 w-3 mr-1" aria-hidden="true" />
               {badgeLabel}
             </Badge>
           </div>

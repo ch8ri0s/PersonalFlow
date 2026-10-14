@@ -243,7 +243,7 @@ Without the try/catch, a build failure takes the whole service down. With it, th
 
 ### References
 
-- Epic 26 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-26-instant-graph-navigation), lines 4182–4205 (Story 26.4 ACs)
+- Epic 26 specification: [`_bmad-output/planning-artifacts/epics/epic-26-instant-graph-navigation.md`](../planning-artifacts/epics/epic-26-instant-graph-navigation.md#epic-26-instant-graph-navigation), lines 4182–4205 (Story 26.4 ACs)
 - Previous stories (hard dependencies):
   - [`25-4-graphrecipes-drop-in-replacements.md`](./25-4-graphrecipes-drop-in-replacements.md)
   - [`26-1-in-memory-adjacency-list-build-and-populate.md`](./26-1-in-memory-adjacency-list-build-and-populate.md)

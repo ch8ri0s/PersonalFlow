@@ -194,7 +194,7 @@ does not provide but LinkedIn requires...
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 34.4] — Story requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-34-plugin-core-gmail.md#Story 34.4] — Story requirements
 - [Source: _bmad-output/implementation-artifacts/34-1-plugin-core-infrastructure.md] — IPluginContext definition
 - [Source: _bmad-output/implementation-artifacts/34-2-gmail-plugin-extraction.md] — Gmail extraction (IPluginContext gaps identified)
 - [Source: src/services/kg/integrations/LinkedInService.ts] — LinkedIn OAuth service

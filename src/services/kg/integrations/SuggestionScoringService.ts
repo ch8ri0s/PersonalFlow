@@ -15,6 +15,7 @@ import type {
   ScoringInput,
   ScoringResult,
 } from './SuggestionScoringService.types';
+import { RECENCY_HALF_LIFE_DAYS, MS_PER_DAY } from './recencyConstants';
 
 /** log2(50) pre-computed for frequency normalization */
 const LOG2_50 = Math.log2(50);
@@ -22,11 +23,11 @@ const LOG2_50 = Math.log2(50);
 /** ln(2) for recency decay calculation */
 const LN2 = 0.693;
 
-/** Recency half-life in days */
-const HALF_LIFE_DAYS = 90;
-
-/** Milliseconds per day */
-const MS_PER_DAY = 86400000;
+/**
+ * Recency half-life in days. Shared with the gap-analysis `stale_interaction`
+ * rule (Story 49.1) via `recencyConstants` so the two never diverge.
+ */
+const HALF_LIFE_DAYS = RECENCY_HALF_LIFE_DAYS;
 
 export class SuggestionScoringService {
   /**

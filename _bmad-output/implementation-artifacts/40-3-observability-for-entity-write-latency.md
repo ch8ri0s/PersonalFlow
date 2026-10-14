@@ -75,7 +75,7 @@ vi.spyOn(performance, 'now').mockImplementation(() =>
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-observation-sourced.md` §"Story 40.3"
+- Epic spec: `_bmad-output/planning-artifacts/epics/epic-40-universal-audit-log.md` §"Story 40.3"
 - `EntityAuditWriter`: `src/services/kg/audit/EntityAuditWriter.ts` (created in Story 40.2)
 - Logger: `src/utils/logger.ts`
 - NFR1 budget: `.scratch/2026-05-XX-entity-write-callsite-inventory.md` (from Story 40.1)

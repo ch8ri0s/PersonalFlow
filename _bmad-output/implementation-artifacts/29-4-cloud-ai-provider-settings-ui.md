@@ -342,7 +342,7 @@ tests/setup/i18n-setup.ts                                              # Add tra
 - [Source: src/renderer/src/components/settings/types.ts] — Settings panel shared types
 - [Source: src/electron/handlers/migrated/] — Factory-pattern IPC handler examples
 - [Source: _bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md] — Full LLM provider research
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic-29] — Epic 29 stories and acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-29-multi-tier-llm-provider.md#Epic-29] — Epic 29 stories and acceptance criteria
 
 ## Dev Agent Record
 

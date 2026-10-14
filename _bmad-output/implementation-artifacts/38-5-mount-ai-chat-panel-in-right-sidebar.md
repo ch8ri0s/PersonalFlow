@@ -144,9 +144,9 @@ Today `src/renderer/src/components/AiChatSidebar.tsx` is a **placeholder shell**
 
 ### References
 
-- Epic: [epics-ai-chat.md#Epic 38](../planning-artifacts/epics-ai-chat.md)
+- Epic: [epics-ai-chat.md#Epic 38](../planning-artifacts/epics/epic-38-ai-chat.md)
 - Parent FRs: FR-AC1, FR-AC4, FR-AC5 (see epics-ai-chat.md §30-48)
-- UX spec: [ux-design-specification.md](../planning-artifacts/ux-design-specification.md) — right-sidebar patterns
+- UX spec: [ux-design-specification.md](../planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md) — right-sidebar patterns
 - Issue tracker: ch8ri0s/PersonalFlow#242 (closed, documents the stale-preload gotcha)
 - Related PRs: #157 → #237 (Epic 38 code-review remediation chain), #241 (sonar fix)
 

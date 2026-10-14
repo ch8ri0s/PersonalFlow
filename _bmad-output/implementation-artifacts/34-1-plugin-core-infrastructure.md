@@ -157,7 +157,7 @@ src/plugins/
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 34] — Epic overview, architecture decisions, FR coverage map
+- [Source: _bmad-output/planning-artifacts/epics/epic-34-plugin-core-gmail.md#Epic 34] — Epic overview, architecture decisions, FR coverage map
 - [Source: src/services/kg/integrations/connectors/types.ts] — Existing IDataConnector interface
 - [Source: src/services/kg/integrations/connectors/ConnectorRegistry.ts] — Existing connector registry
 - [Source: src/electron/connectorInit.ts] — Current connector bootstrap

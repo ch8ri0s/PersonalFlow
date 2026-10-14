@@ -326,9 +326,9 @@ so that I can capture LinkedIn profiles directly into my Knowledge Graph as I br
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 8] — Original epic definition (2 paths, extended to 3)
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Journey 1: Léa's First Hour]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Dual Onboarding Paths]
+- [Source: _bmad-output/planning-artifacts/epics/epic-08-onboarding-first-run.md#Epic 8] — Original epic definition (2 paths, extended to 3)
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Journey 1: Léa's First Hour]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Dual Onboarding Paths]
 - [Source: src/electron/linkedinApiServer.ts] — LinkedIn API server: health (line 117), contact import (line 124), batch import (line 205)
 - [Source: src/electron/oauthCallbackServer.ts] — HTTP server: port selection (line 48), server creation (line 73), LinkedIn route mounting (line 77), `mainWindow` ref (line 19), `getOAuthCallbackPort` (line 187)
 - [Source: src/electron/linkedinDeepLinkHandler.ts] — Deep link parsing for extension imports

@@ -110,9 +110,9 @@ export const getCurrentLanguage = (): SupportedLanguage => {
 /**
  * Switch only when the language actually differs. `changeLanguage` emits
  * `languageChanged` even for the current language, and react-i18next hands
- * every subscriber a new `t` on that event — re-running any effect keyed on
- * `t` (useSettings' loadSettings, which swaps the settings page for a loading
- * spinner and so unmounts open dialogs).
+ * every subscriber a new `t` on that event — re-rendering every subscriber and
+ * re-running any effect keyed on `t`. (useSettings' load used to be one, and
+ * swapped the settings page for its spinner; it now reads `t` through a ref.)
  */
 async function applyLanguage(language: string): Promise<void> {
   if (i18n.language === language) return;

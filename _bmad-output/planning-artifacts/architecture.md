@@ -12,7 +12,7 @@ binds:
   - prd.md capability contract
   - prds/prd-PersonalFlow-2026-09-08/prd.md Delivery Cut 1 (Server of Record, Proposal-First Agent Writes, Per-Host Consent)
 sources:
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/prd.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/addendum.md
   - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-09-08/reconcile-adr-013.md

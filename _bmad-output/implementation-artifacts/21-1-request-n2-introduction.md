@@ -300,8 +300,8 @@ The `expires_at` timestamp is set server-side during creation. Expiry enforcemen
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.1] — Full story and epic context
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Requirements] — FR10, FR13, FR15, FR16, NFR13, NFR14
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.1] — Full story and epic context
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#Requirements] — FR10, FR13, FR15, FR16, NFR13, NFR14
 - [Source: src/electron/handlers/migrated/networkHandlers.ts] — Existing network status handler (separate concern)
 - [Source: src/electron/handlers/migrated/macContactHandlers.ts] — Factory-pattern handler reference
 - [Source: src/electron/validation/schemas.ts] — Zod schema conventions

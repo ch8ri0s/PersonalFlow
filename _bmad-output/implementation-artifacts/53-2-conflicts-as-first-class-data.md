@@ -133,9 +133,9 @@ Files to UPDATE:
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.2" (lines 629–642), FR-AR20 (line 65), NFR-AR3/AR4 (125–126), UX-DR3 (161), UX-DR7 (165).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.2" (lines 629–642), FR-AR20 (line 65), NFR-AR3/AR4 (125–126), UX-DR3 (161), UX-DR7 (165).
 - CouchDB conflict-siblings model (the right mental model): reference doc §2 "Cross-cutting invariants" #2.
-- Raw source-record layer this writes through: `_bmad-output/planning-artifacts/epics.md` § "Story 52.1" (496–511), FR-AR24 (70).
+- Raw source-record layer this writes through: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.1" (496–511), FR-AR24 (70).
 - Existing sync-state conflict serialization pattern to mirror: `src/plugins/apple-contacts/repositories/AppleSyncStateRepository.ts` (`ConflictDataSchema`, `save`/`rowToSyncState`).
 - Project rules: `_bmad-output/project-context.md` (never spread-merge; every applied field writes a provenance observation; no wall-clock decisions; new `kg:*` channel = two red tests; thin IPC handlers).
 - Previous story (engine + `ConflictOutcome` shape): `_bmad-output/implementation-artifacts/53-1-two-way-sync-engine-with-base-snapshot-status-db.md`.

@@ -281,7 +281,7 @@ The complete UX specification for this story was designed collaboratively and fo
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic-9, Story 9.1] Original import story with "duplicates flagged for review" requirement
+- [Source: _bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md#Epic-9, Story 9.1] Original import story with "duplicates flagged for review" requirement
 - [Source: _bmad-output/implementation-artifacts/9-4-apple-contacts-import-deduplication.md] Dedup story defining 3-bucket outcomes
 - [Source: src/renderer/src/components/settings/panels/AppleContactsSyncPanel.tsx] Current import UI to be refactored
 - [Source: src/renderer/src/components/settings/panels/IntegrationsPanel.tsx] Card rendering to add pre/post states

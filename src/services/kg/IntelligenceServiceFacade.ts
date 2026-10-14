@@ -36,6 +36,8 @@ import type {
   InferredRelation,
   DuplicationGroup,
   InsightGeneration,
+  GapSignal,
+  GapAnalysisOptions,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
 import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
@@ -149,7 +151,8 @@ export class IntelligenceServiceFacade extends BaseService {
     this.insightsService = new InsightsService(
       db,
       entityService,
-      searchService
+      searchService,
+      relationshipService
     );
   }
 
@@ -415,6 +418,17 @@ export class IntelligenceServiceFacade extends BaseService {
     entity_id: string
   ): Promise<ServiceResult<InsightGeneration[]>> {
     return this.insightsService.generateInsights(entity_id);
+  }
+
+  /**
+   * Deterministic per-contact gap analysis (Epic 49)
+   * Delegates to: InsightsService → GapAnalysisService
+   */
+  async gapAnalysis(
+    entity_id: string,
+    options?: GapAnalysisOptions
+  ): Promise<ServiceResult<GapSignal[]>> {
+    return this.insightsService.gapAnalysis(entity_id, options);
   }
 
   /**

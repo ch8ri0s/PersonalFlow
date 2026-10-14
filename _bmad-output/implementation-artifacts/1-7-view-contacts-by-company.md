@@ -407,7 +407,7 @@ await window.kg.contact.list({
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.7] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.7] - Requirements
 - [Source: src/renderer/src/components/CompanyDetail/CompanyDetailView.tsx] - Existing contacts tab
 - [Source: src/renderer/src/hooks/useCompanyDetail.ts] - Data fetching hook
 - [Source: _bmad-output/implementation-artifacts/1-6-link-contact-to-company.md] - works_at relationship

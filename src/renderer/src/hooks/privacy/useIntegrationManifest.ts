@@ -36,6 +36,19 @@ function isDataAccessField(value: unknown): value is DataAccessFieldFrontend {
   );
 }
 
+/**
+ * A disclosure that lists nothing discloses nothing: an empty list is as
+ * malformed as a missing one (`[].every(...)` alone would accept it). Every
+ * real manifest names what it reads and what it never touches.
+ */
+function isDataAccessFieldList(
+  value: unknown
+): value is DataAccessFieldFrontend[] {
+  return (
+    Array.isArray(value) && value.length > 0 && value.every(isDataAccessField)
+  );
+}
+
 /** Runtime guard: disclosure must never authorize from malformed IPC data. */
 function isIntegrationManifest(
   value: unknown
@@ -48,10 +61,8 @@ function isIntegrationManifest(
     typeof manifest.summaryKey === 'string' &&
     typeof manifest.syncDirection === 'string' &&
     typeof manifest.syncDirectionKey === 'string' &&
-    Array.isArray(manifest.accessedData) &&
-    manifest.accessedData.every(isDataAccessField) &&
-    Array.isArray(manifest.notAccessedData) &&
-    manifest.notAccessedData.every(isDataAccessField) &&
+    isDataAccessFieldList(manifest.accessedData) &&
+    isDataAccessFieldList(manifest.notAccessedData) &&
     typeof manifest.dataFlowDescriptionKey === 'string' &&
     typeof manifest.learnMoreContentKey === 'string'
   );

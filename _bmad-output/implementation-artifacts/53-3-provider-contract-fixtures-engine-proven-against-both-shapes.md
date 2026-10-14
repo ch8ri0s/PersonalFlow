@@ -115,7 +115,7 @@ Files to UPDATE (only if the contract exposes a gap):
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.3" (lines 644–656), ADR-E2 (line 252), FR-AR23 (line 69).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.3" (lines 644–656), ADR-E2 (line 252), FR-AR23 (line 69).
 - Provider semantics: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 (Graph delta; Apple CNChangeHistory; cross-cutting invariant #3 resync-first).
 - Real Apple change output to mirror: `native/mac/ContactsHelper/Sources/main.swift` (`handleGetChanges`, `ChangeEvent`, `ChangeResult`).
 - Engine + generic fakes: `_bmad-output/implementation-artifacts/53-1-...md` (Task 6 fakes with TODO hooks for these vocabularies).

@@ -212,6 +212,61 @@ describe('createActivationConsentGate — allow / refuse / fail closed', () => {
       sequence(UNSEALED, { success: false }),
       UNAVAILABLE,
     ],
+    // Epic 62 retro item 23 — malformed payloads decode as unreadable.
+    [
+      'seal payload malformed (number) → unavailable',
+      answers(ok(ABSENT)),
+      answers(ok(1)),
+      UNAVAILABLE,
+    ],
+    [
+      'seal payload malformed (undefined) → unavailable',
+      answers(ok(ABSENT)),
+      answers(ok(undefined)),
+      UNAVAILABLE,
+    ],
+    [
+      'seal payload malformed (object) → unavailable',
+      answers(ok(ABSENT)),
+      answers(ok({})),
+      UNAVAILABLE,
+    ],
+    [
+      'unsealed absence whose re-check payload is malformed → unavailable',
+      answers(ok(ABSENT)),
+      sequence(UNSEALED, ok('true')),
+      UNAVAILABLE,
+    ],
+    [
+      'empty consent record (sealed) → unavailable, not declined',
+      answers(ok({})),
+      answers(SEALED),
+      UNAVAILABLE,
+    ],
+    [
+      'empty consent record (unsealed) → unavailable, not allow',
+      answers(ok({})),
+      answers(UNSEALED),
+      UNAVAILABLE,
+    ],
+    [
+      'granted is a string (sealed) → unavailable',
+      answers(ok({ granted: 'true', revoked_at: null })),
+      answers(SEALED),
+      UNAVAILABLE,
+    ],
+    [
+      'granted is a number (unsealed) → unavailable',
+      answers(ok({ granted: 1, revoked_at: null })),
+      answers(UNSEALED),
+      UNAVAILABLE,
+    ],
+    [
+      'granted is null (sealed) → unavailable',
+      answers(ok({ granted: null, revoked_at: null })),
+      answers(SEALED),
+      UNAVAILABLE,
+    ],
   ];
 
   it.each(scenarios)('%s', async (_label, getConsent, getSetting, expected) => {

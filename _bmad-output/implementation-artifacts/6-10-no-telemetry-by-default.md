@@ -65,13 +65,13 @@ So that my usage patterns remain private.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| SettingsService | `src/services/kg/SettingsService.ts` | Custom telemetry preference storage |
-| ConsentService pattern | `src/services/kg/privacy/ConsentService.ts` | Follow same consent pattern for telemetry |
-| Privacy handlers | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file |
-| Settings page tabs | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings page |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
+| What                   | Location                                            | Use Instead Of                            |
+| ---------------------- | --------------------------------------------------- | ----------------------------------------- |
+| SettingsService        | `src/services/kg/SettingsService.ts`                | Custom telemetry preference storage       |
+| ConsentService pattern | `src/services/kg/privacy/ConsentService.ts`         | Follow same consent pattern for telemetry |
+| Privacy handlers       | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file                          |
+| Settings page tabs     | `src/renderer/src/pages/settings/SettingsTabs.tsx`  | New settings page                         |
+| Handler factory        | `src/electron/handlers/IpcHandlerFactory.ts`        | Custom handler registration               |
 
 ### Architecture Compliance
 
@@ -87,7 +87,7 @@ So that my usage patterns remain private.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - No telemetry by default
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.10] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.10] - Acceptance criteria
 
 ## Dev Agent Record
 
@@ -135,10 +135,12 @@ None
 ### Findings Fixed
 
 **MEDIUM: Missing unit tests for `useTelemetry` hook**
+
 - `useTelemetry.ts` had no tests; component tests mocked it entirely
 - Added `tests/unit/hooks/privacy/useTelemetry.test.ts` with 14 tests covering: initial state (default disabled), `transformStatus` snake_case→camelCase conversion, `fetchStatus` IPC calls, `fetchDataDescription` silent error handling, `setTelemetryEnabled` state updates, and behavior without `window.kg`
 
 **LOW: Unused i18n key `telemetry.offByDefault`**
+
 - Key existed in `en.json` and `fr.json` but was never used in `TelemetrySettings.tsx`
 - Removed from both locale files
 

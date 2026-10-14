@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PersonalFLOW — Shell accent across palettes (Rule A vs Rule B)</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:32px 32px 64px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#F7F8FA;color:#092C4C}
+h1{font-size:22px;margin:0 0 10px}h2{font-size:18px;margin:40px 0 4px}
+.intro{max-width:980px;margin:0 0 8px}
+.lede{max-width:980px;margin:0 0 6px;color:#3A5670}
+.sum{margin:0 0 16px;font-weight:600}.sum.pass{color:#166534}.sum.fail{color:#B42318}
+.muted{color:#5B6B7C;font-weight:400}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.grid{display:flex;flex-direction:column;gap:18px}
+.prow{display:flex;gap:20px;align-items:flex-start}
+.plab{width:64px;flex:none;padding-top:8px;font-weight:700;text-transform:capitalize}
+.cell{margin:0;width:360px}
+figcaption{font-size:12px;margin-top:6px;line-height:1.45}
+.cap1{text-transform:capitalize}.cap3.pass{color:#166534;font-weight:600}.cap3.fail{color:#B42318;font-weight:600}.cap4{color:#5B6B7C}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 6px;border:1px solid rgba(0,0,0,.15)}
+.cap2 .sw:first-child{margin-left:0}
+/* ---- mini shell (rail markup/look from mockups/key-screen-app-shell.html, scaled) ---- */
+.ms{width:360px;height:240px;background:var(--sb);padding:4px;border-radius:12px;border:1px solid var(--bd);color:var(--fg);font-size:11px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 6px 18px rgba(9,44,76,.10)}
+.mtop{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;background:var(--sb)}
+.ms.dark .mtop{border-bottom:1px solid var(--bd)}
+.lights{display:flex;gap:4px}.lights i{width:7px;height:7px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.mpill{margin-left:40px;height:20px;flex:1;max-width:130px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--mu);display:flex;align-items:center;gap:4px;padding:0 6px;font-size:10px}
+.mbtn{margin-left:auto;height:20px;padding:0 9px;border-radius:6px;background:var(--ap);color:var(--apf);font-weight:600;font-size:10.5px;display:inline-flex;align-items:center}
+.mbody{flex:1;display:flex;min-height:0}
+.mrail{width:132px;flex:none;background:var(--sb);border-right:1px solid var(--bd);padding:6px 6px;display:flex;flex-direction:column;gap:2px}
+.mbrand{display:flex;align-items:center;gap:6px;height:24px;padding:0 4px;margin-bottom:4px}
+.mmark{width:18px;height:18px;border-radius:5px;background:linear-gradient(135deg,#F2994A,#E07740);flex:none}
+.mwm{display:flex;flex-direction:column;line-height:1;gap:1px}.mwm i{font-style:normal;font-size:7.5px;opacity:.5}.mwm b{font-size:9.5px;font-weight:800;color:#F2994A;letter-spacing:.08em}
+.mi{position:relative;display:flex;align-items:center;gap:7px;height:24px;padding:0 8px;border-radius:7px;font-weight:500;white-space:nowrap}
+.mi .ic{opacity:.7}
+.mi.hov{background:var(--hov);box-shadow:0 0 0 1.5px var(--sb),0 0 0 3px var(--ring)}
+.mi.act{background:var(--act);font-weight:700}.mi.act .ic{opacity:1}
+.mi.act::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:2px;border-radius:2px;background:var(--bar)}
+.bdg{margin-left:auto;background:var(--bb);color:var(--bf);font-size:9px;font-weight:600;min-width:15px;height:14px;line-height:14px;border-radius:999px;text-align:center;padding:0 4px}
+.mst{margin-top:auto;position:relative;display:flex;align-items:center;gap:6px;height:22px;padding:0 8px;font-size:10px;color:var(--mu);white-space:nowrap}
+.mst i{width:6px;height:6px;border-radius:50%;background:var(--sp);flex:none;margin:0 4px}
+.mst b{color:var(--fg);font-weight:600}
+.pb{position:absolute;left:24px;right:8px;bottom:1px;height:2px;border-radius:2px;background:var(--trk)}
+.pb::after{content:"";display:block;height:100%;width:63%;background:var(--sp);border-radius:2px}
+.ic{width:12px;height:12px;flex:none;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mc{flex:1;min-width:0;background:var(--bg);border-radius:0 0 8px 0;padding:10px 12px;display:flex;flex-direction:column;gap:6px;color:var(--cfg)}
+.mh{font-weight:700;font-size:12px}.mh small{font-weight:400;color:var(--mu);margin-left:4px}
+.row{display:flex;align-items:center;gap:7px;padding-bottom:5px;border-bottom:1px solid var(--bd)}
+.row small{display:block;color:var(--mu);font-size:9.5px}
+.av{width:16px;height:16px;border-radius:50%;background:var(--trk);flex:none}
+table{border-collapse:collapse;font-size:12.5px;background:#fff;border:1px solid #E4E9EE;margin-top:8px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #E4E9EE;vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#3A5670}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.legend{font-size:12.5px;color:#3A5670;max-width:980px;margin:6px 0 0}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+<symbol id="i-bld" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M8 10h.01M16 10h.01M8 14h.01M16 14h.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5v4M12 11.5l-5 5M12 11.5l5 5"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+</svg>
+<h1>PersonalFLOW shell — which accent should the rail use on each palette?</h1>
+<p class="intro">PersonalFLOW lets the user pick one of four colour palettes (default, navy, ocean, slate), each in light and dark. The new shell design (DESIGN.md) gives the active navigation row an orange tint plus a thin 2px orange bar, but it only defines hex values for the default palette. This page shows the two ways to carry that over. <b>Rule A, "accent follows the palette"</b>, tints and marks the active row with each palette's own primary-button colour, so on ocean the rail is teal and on slate it is indigo, matching the "New contact" button in the top bar. <b>Rule B, "orange brand everywhere"</b>, keeps the orange tint and bar on every palette, so the rail always matches the logo but not necessarily the buttons. In both rules the surfaces and text come straight from the palette; every tint is flattened to a solid colour; and any thin indicator (the active bar, the red badge dot) that would be too faint is darkened (light mode) or lightened (dark mode) by the smallest possible step until it reaches the 3:1 contrast floor against both the plain sidebar and the tinted active row. The "Network" row in each mock shows the hover tint with the keyboard focus ring. A ✓ under a mock means every required pair meets WCAG 2.1 AA (4.5:1 text, 3:1 indicators); a ✗ names the pair that fails.</p>
+<p class="legend">Required pairs: nav-fg on sidebar and on active row (4.5) · nav-fg-muted on sidebar (4.5) · active bar on sidebar and active row (3) · badge dot on sidebar and active row (3) · badge text on badge (4.5) · focus ring on sidebar (3) · status-progress on sidebar (3). "Lowest" is the pair closest to (or furthest below) its own target. Data: <code>/tmp/shell-palette-tokens.json</code>.</p>
+<section><h2>Rule A — accent follows the palette</h2><p class="lede">Tints and bar derive from each palette's <code>--action-primary</code> (orange on default/navy, teal on ocean, indigo on slate).</p><p class="sum fail">1 pair(s) below target, in ocean light — all caused by the palette's own variables, not by this rule.</p><div class="grid"><div class="prow"><div class="plab">default</div><figure class="cell">
+<div class="ms light" style="--sb:#F0F2F6;--bg:#FBFBFF;--bd:#E4E9EE;--fg:#092C4C;--mu:#2F6B9D;--hov:#F0EBE8;--act:#F0E6DE;--bar:#C56F13;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#3F88C5;--sp:#2563EB;--trk:#E4E9EE;--ap:#F2994A;--apf:#092C4C;--cfg:#092C4C" role="img" aria-label="default light, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>default</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#C56F13"></span>active bar <code>#C56F13</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 3.01:1 <span class="muted">(nav-active-bar / nav-active-bg, target 3)</span></div>
+ <div class="cap4">bar #F2994A→#C56F13 (ΔL -0.134)</div>
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#060E18;--bg:#060E18;--bd:#092C4C;--fg:#E4E9EE;--mu:#6BA3D6;--hov:#1E1C1D;--act:#352A22;--bar:#F2994A;--bb:#DC2626;--bf:#FFFFFF;--dot:#E02B29;--ring:#3F88C5;--sp:#60A5FA;--trk:#122338;--ap:#F2994A;--apf:#092C4C;--cfg:#E4E9EE" role="img" aria-label="default dark, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>default</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#F2994A"></span>active bar <code>#F2994A</code>
+  <span class="sw" style="background:#E02B29"></span>dot <code>#E02B29</code></div>
+ <div class="cap3 pass">✓ lowest 3.01:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#E02B29 (ΔL +0.01)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">navy</div><figure class="cell">
+<div class="ms light" style="--sb:#E6EAF0;--bg:#FEFEFE;--bd:#C8D0DA;--fg:#1E3D59;--mu:#436C93;--hov:#E8E3DF;--act:#E9DFD2;--bar:#B96D00;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#48749E;--sp:#2563EB;--trk:#E4E9EE;--ap:#FA9819;--apf:#1E3D59;--cfg:#1E3D59" role="img" aria-label="navy light, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>navy</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#B96D00"></span>active bar <code>#B96D00</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 3.03:1 <span class="muted">(nav-active-bar / nav-active-bg, target 3)</span></div>
+ <div class="cap4">bar #FA9819→#B96D00 (ΔL -0.158)</div>
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#111D2E;--bg:#0C1420;--bd:#1E3D59;--fg:#E8EBEF;--mu:#7FA0BB;--hov:#27282B;--act:#3C3328;--bar:#E88A0F;--bb:#DC2626;--bf:#FFFFFF;--dot:#EA3732;--ring:#6BA3D6;--sp:#60A5FA;--trk:#122338;--ap:#E88A0F;--apf:#0C1420;--cfg:#E8EBEF" role="img" aria-label="navy dark, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>navy</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#E88A0F"></span>active bar <code>#E88A0F</code>
+  <span class="sw" style="background:#EA3732"></span>dot <code>#EA3732</code></div>
+ <div class="cap3 pass">✓ lowest 3.00:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#EA3732 (ΔL +0.037)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">ocean</div><figure class="cell">
+<div class="ms light" style="--sb:#F0F8FB;--bg:#FEFEFE;--bd:#E0F2F8;--fg:#005F85;--mu:#24747A;--hov:#E0EEF2;--act:#D4E7EB;--bar:#288086;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#3EBDC6;--sp:#2563EB;--trk:#E4E9EE;--ap:#288086;--apf:#FFFFFF;--cfg:#0078A8" role="img" aria-label="ocean light, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>ocean</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#288086"></span>active bar <code>#288086</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 fail">✗ lowest 2.09:1 <span class="muted">(focus-ring / sidebar-bg, target 3)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#082530;--bg:#041820;--bd:#0078A8;--fg:#E0F2F8;--mu:#5AC8D0;--hov:#0D343F;--act:#13434E;--bar:#3EBDC6;--bb:#DC2626;--bf:#FFFFFF;--dot:#F6453E;--ring:#3EBDC6;--sp:#60A5FA;--trk:#122338;--ap:#3EBDC6;--apf:#041820;--cfg:#E0F2F8" role="img" aria-label="ocean dark, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>ocean</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#3EBDC6"></span>active bar <code>#3EBDC6</code>
+  <span class="sw" style="background:#F6453E"></span>dot <code>#F6453E</code></div>
+ <div class="cap3 pass">✓ lowest 3.00:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#F6453E (ΔL +0.072)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">slate</div><figure class="cell">
+<div class="ms light" style="--sb:#F1F5F9;--bg:#FEFEFE;--bd:#E2E8F0;--fg:#334155;--mu:#59687C;--hov:#E5E9F8;--act:#DCE0F8;--bar:#5E61F1;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#6366F1;--sp:#2563EB;--trk:#E4E9EE;--ap:#5E61F1;--apf:#FFFFFF;--cfg:#334155" role="img" aria-label="slate light, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>slate</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#5E61F1"></span>active bar <code>#5E61F1</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 5.18:1 <span class="muted">(nav-fg-muted / sidebar-bg, target 4.5)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#1E293B;--bg:#0F172A;--bd:#334155;--fg:#E2E8F0;--mu:#94A3B8;--hov:#28334E;--act:#323D61;--bar:#818CF8;--bb:#DC2626;--bf:#FFFFFF;--dot:#F8463F;--ring:#6366F1;--sp:#60A5FA;--trk:#122338;--ap:#818CF8;--apf:#0F172A;--cfg:#E2E8F0" role="img" aria-label="slate dark, rule A">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>slate</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#818CF8"></span>active bar <code>#818CF8</code>
+  <span class="sw" style="background:#F8463F"></span>dot <code>#F8463F</code></div>
+ <div class="cap3 pass">✓ lowest 3.00:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#F8463F (ΔL +0.075)</div>
+</figcaption></figure></div></div></section>
+<section><h2>Rule B — orange brand everywhere</h2><p class="lede">Tints use <code>#F2994A</code> over each palette's sidebar; bar seeded from DESIGN <code>#C2410C</code> (light) / <code>#F2994A</code> (dark). The top-bar button still uses the palette's own <code>--action-primary</code>, so on ocean and slate the rail and the button disagree.</p><p class="sum fail">1 pair(s) below target, in ocean light — all caused by the palette's own variables, not by this rule.</p><div class="grid"><div class="prow"><div class="plab">default</div><figure class="cell">
+<div class="ms light" style="--sb:#F0F2F6;--bg:#FBFBFF;--bd:#E4E9EE;--fg:#092C4C;--mu:#2F6B9D;--hov:#F0EBE8;--act:#F0E6DE;--bar:#C2410C;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#3F88C5;--sp:#2563EB;--trk:#E4E9EE;--ap:#F2994A;--apf:#092C4C;--cfg:#092C4C" role="img" aria-label="default light, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>default</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#C2410C"></span>active bar <code>#C2410C</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 5.04:1 <span class="muted">(nav-fg-muted / sidebar-bg, target 4.5)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#060E18;--bg:#060E18;--bd:#092C4C;--fg:#E4E9EE;--mu:#6BA3D6;--hov:#1E1C1D;--act:#352A22;--bar:#F2994A;--bb:#DC2626;--bf:#FFFFFF;--dot:#E02B29;--ring:#3F88C5;--sp:#60A5FA;--trk:#122338;--ap:#F2994A;--apf:#092C4C;--cfg:#E4E9EE" role="img" aria-label="default dark, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>default</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#F2994A"></span>active bar <code>#F2994A</code>
+  <span class="sw" style="background:#E02B29"></span>dot <code>#E02B29</code></div>
+ <div class="cap3 pass">✓ lowest 3.01:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#E02B29 (ΔL +0.01)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">navy</div><figure class="cell">
+<div class="ms light" style="--sb:#E6EAF0;--bg:#FEFEFE;--bd:#C8D0DA;--fg:#1E3D59;--mu:#436C93;--hov:#E7E4E3;--act:#E8DFD9;--bar:#C2410C;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#48749E;--sp:#2563EB;--trk:#E4E9EE;--ap:#FA9819;--apf:#1E3D59;--cfg:#1E3D59" role="img" aria-label="navy light, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>navy</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#C2410C"></span>active bar <code>#C2410C</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 4.57:1 <span class="muted">(nav-fg-muted / sidebar-bg, target 4.5)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#111D2E;--bg:#0C1420;--bd:#1E3D59;--fg:#E8EBEF;--mu:#7FA0BB;--hov:#282931;--act:#3E3634;--bar:#F2994A;--bb:#DC2626;--bf:#FFFFFF;--dot:#EF3D37;--ring:#6BA3D6;--sp:#60A5FA;--trk:#122338;--ap:#E88A0F;--apf:#0C1420;--cfg:#E8EBEF" role="img" aria-label="navy dark, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>navy</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#F2994A"></span>active bar <code>#F2994A</code>
+  <span class="sw" style="background:#EF3D37"></span>dot <code>#EF3D37</code></div>
+ <div class="cap3 pass">✓ lowest 3.02:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#EF3D37 (ΔL +0.051)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">ocean</div><figure class="cell">
+<div class="ms light" style="--sb:#F0F8FB;--bg:#FEFEFE;--bd:#E0F2F8;--fg:#005F85;--mu:#24747A;--hov:#F0F0ED;--act:#F0EBE2;--bar:#C2410C;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#3EBDC6;--sp:#2563EB;--trk:#E4E9EE;--ap:#288086;--apf:#FFFFFF;--cfg:#0078A8" role="img" aria-label="ocean light, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>ocean</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#C2410C"></span>active bar <code>#C2410C</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 fail">✗ lowest 2.09:1 <span class="muted">(focus-ring / sidebar-bg, target 3)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#082530;--bg:#041820;--bd:#0078A8;--fg:#E0F2F8;--mu:#5AC8D0;--hov:#1F3133;--act:#373C35;--bar:#F2994A;--bb:#DC2626;--bf:#FFFFFF;--dot:#F2413A;--ring:#3EBDC6;--sp:#60A5FA;--trk:#122338;--ap:#3EBDC6;--apf:#041820;--cfg:#E0F2F8" role="img" aria-label="ocean dark, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>ocean</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#F2994A"></span>active bar <code>#F2994A</code>
+  <span class="sw" style="background:#F2413A"></span>dot <code>#F2413A</code></div>
+ <div class="cap3 pass">✓ lowest 3.00:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#F2413A (ΔL +0.061)</div>
+</figcaption></figure></div><div class="prow"><div class="plab">slate</div><figure class="cell">
+<div class="ms light" style="--sb:#F1F5F9;--bg:#FEFEFE;--bd:#E2E8F0;--fg:#334155;--mu:#59687C;--hov:#F1EEEB;--act:#F1E8E1;--bar:#C2410C;--bb:#D4183D;--bf:#FFFFFF;--dot:#D4183D;--ring:#6366F1;--sp:#2563EB;--trk:#E4E9EE;--ap:#5E61F1;--apf:#FFFFFF;--cfg:#334155" role="img" aria-label="slate light, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>slate</b> · light</div>
+ <div class="cap2"><span class="sw" style="background:#C2410C"></span>active bar <code>#C2410C</code>
+  <span class="sw" style="background:#D4183D"></span>dot <code>#D4183D</code></div>
+ <div class="cap3 pass">✓ lowest 5.18:1 <span class="muted">(nav-fg-muted / sidebar-bg, target 4.5)</span></div>
+ 
+</figcaption></figure><figure class="cell">
+<div class="ms dark" style="--sb:#1E293B;--bg:#0F172A;--bd:#334155;--fg:#E2E8F0;--mu:#94A3B8;--hov:#33343D;--act:#483F3E;--bar:#F2994A;--bb:#DC2626;--bf:#FFFFFF;--dot:#FC4A42;--ring:#6366F1;--sp:#60A5FA;--trk:#122338;--ap:#818CF8;--apf:#0F172A;--cfg:#E2E8F0" role="img" aria-label="slate dark, rule B">
+ <div class="mtop"><span class="lights"><i></i><i></i><i></i></span><span class="mpill"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Search…</span><span class="mbtn">+ New contact</span></div>
+ <div class="mbody">
+  <div class="mrail">
+   <div class="mbrand"><span class="mmark"></span><span class="mwm"><i>Personal</i><b>FLOW</b></span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg><span>Dashboard</span></div>
+   <div class="mi act"><svg class="ic" aria-hidden="true"><use href="#i-users"/></svg><span>Contacts</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-bld"/></svg><span>Companies</span></div>
+   <div class="mi hov"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg><span>Network</span></div>
+   <div class="mi"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span>Duplicates</span><b class="bdg">3</b></div>
+   <div class="mst"><i></i><span><b>1 running</b> · 63%</span><span class="pb"></span></div>
+  </div>
+  <div class="mc"><div class="mh">Contacts <small>1,248</small></div>
+   <div class="row"><span class="av"></span><span>Anna Keller<small>Head of Sales</small></span></div>
+   <div class="row"><span class="av"></span><span>Marc Dubois<small>CTO</small></span></div>
+   <div class="row"><span class="av"></span><span>Priya Nair<small>Product</small></span></div>
+  </div>
+ </div>
+</div>
+<figcaption>
+ <div class="cap1"><b>slate</b> · dark</div>
+ <div class="cap2"><span class="sw" style="background:#F2994A"></span>active bar <code>#F2994A</code>
+  <span class="sw" style="background:#FC4A42"></span>dot <code>#FC4A42</code></div>
+ <div class="cap3 pass">✓ lowest 3.01:1 <span class="muted">(badge-dot / nav-active-bg, target 3)</span></div>
+ <div class="cap4">dot #DC2626→#FC4A42 (ΔL +0.086)</div>
+</figcaption></figure></div></div></section>
+<h2>Failures</h2>
+<table><thead><tr><th>Rule</th><th>Palette</th><th>Mode</th><th>Pair</th><th>Colours</th><th>Ratio</th><th>Target</th><th>Cause</th></tr></thead><tbody><tr><td>A</td><td>ocean</td><td>light</td><td>focus-ring / sidebar-bg</td><td><span class="sw" style="background:#3EBDC6"></span><code>#3EBDC6</code> on <span class="sw" style="background:#F0F8FB"></span><code>#F0F8FB</code></td><td class="num">2.09</td><td class="num">3</td><td><b>Palette variable</b> — --ring on --sidebar is 2.09:1 in the palette itself — fails before any shell rule applies</td></tr><tr><td>B</td><td>ocean</td><td>light</td><td>focus-ring / sidebar-bg</td><td><span class="sw" style="background:#3EBDC6"></span><code>#3EBDC6</code> on <span class="sw" style="background:#F0F8FB"></span><code>#F0F8FB</code></td><td class="num">2.09</td><td class="num">3</td><td><b>Palette variable</b> — --ring on --sidebar is 2.09:1 in the palette itself — fails before any shell rule applies</td></tr></tbody></table>
+<h2>Minimal adjustments applied</h2>
+<p class="legend">OKLCH lightness only (0.001 steps; chroma reduced only when needed to stay inside sRGB). Everything not listed kept its source value.</p>
+<table><thead><tr><th>Rule</th><th>Palette</th><th>Mode</th><th>Token</th><th>From → to</th><th>ΔL</th></tr></thead><tbody><tr><td>A</td><td>default</td><td>light</td><td>nav-active-bar</td><td><span class="sw" style="background:#F2994A"></span><code>#F2994A</code> → <span class="sw" style="background:#C56F13"></span><code>#C56F13</code></td><td class="num">-0.134</td></tr><tr><td>A</td><td>default</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#E02B29"></span><code>#E02B29</code></td><td class="num">+0.01</td></tr><tr><td>A</td><td>navy</td><td>light</td><td>nav-active-bar</td><td><span class="sw" style="background:#FA9819"></span><code>#FA9819</code> → <span class="sw" style="background:#B96D00"></span><code>#B96D00</code></td><td class="num">-0.158</td></tr><tr><td>A</td><td>navy</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#EA3732"></span><code>#EA3732</code></td><td class="num">+0.037</td></tr><tr><td>A</td><td>ocean</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#F6453E"></span><code>#F6453E</code></td><td class="num">+0.072</td></tr><tr><td>A</td><td>slate</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#F8463F"></span><code>#F8463F</code></td><td class="num">+0.075</td></tr><tr><td>B</td><td>default</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#E02B29"></span><code>#E02B29</code></td><td class="num">+0.01</td></tr><tr><td>B</td><td>navy</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#EF3D37"></span><code>#EF3D37</code></td><td class="num">+0.051</td></tr><tr><td>B</td><td>ocean</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#F2413A"></span><code>#F2413A</code></td><td class="num">+0.061</td></tr><tr><td>B</td><td>slate</td><td>dark</td><td>badge-dot</td><td><span class="sw" style="background:#DC2626"></span><code>#DC2626</code> → <span class="sw" style="background:#FC4A42"></span><code>#FC4A42</code></td><td class="num">+0.086</td></tr></tbody></table>
+</body></html>

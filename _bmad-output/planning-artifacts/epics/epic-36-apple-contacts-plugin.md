@@ -3,7 +3,7 @@ epicNumber: 36
 title: 'Apple Contacts Plugin Extraction'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 36: Apple Contacts Plugin Extraction

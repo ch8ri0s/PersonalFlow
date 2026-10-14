@@ -34,8 +34,11 @@ export const buildSelectColumn = (
       type="checkbox"
       aria-label={tAccessibility('selectAllContacts')}
       className="h-4 w-4 rounded border-border text-action-primary focus:ring-ring"
-      checked={table.getIsAllPageRowsSelected()}
-      onChange={(e) => table.toggleAllPageRowsSelected(e.target.checked)}
+      // Use all-rows APIs — pagination is owned outside TanStack (no
+      // rowPaginationFeature), so "page" selection would not match the
+      // externally paginated slice and can mis-report header checked state.
+      checked={table.getIsAllRowsSelected()}
+      onChange={(e) => table.toggleAllRowsSelected(e.target.checked)}
     />
   ),
   cell: ({ row }) => (

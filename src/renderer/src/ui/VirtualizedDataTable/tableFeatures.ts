@@ -11,6 +11,9 @@
  * filter/sort resolution keeps v8 behaviour for every column type.
  *
  * Defined once at module scope: v9 requires a stable `features` object.
+ * `sortedRowModel` stays registered always; `manualSorting: true` on the
+ * instance makes `getSortedRowModel()` return the pre-sorted model so
+ * server-ordered pages are not reordered client-side.
  */
 import {
   columnFilteringFeature,

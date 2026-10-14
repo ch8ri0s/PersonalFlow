@@ -18,7 +18,6 @@
 export {
   useTheme,
   useSettings,
-  useSidebar,
   useUserProfile,
   useServiceReadiness,
   useStartupOptimization,

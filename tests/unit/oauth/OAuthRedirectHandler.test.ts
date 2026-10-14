@@ -12,6 +12,10 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OAuthRedirectHandler } from '../../../src/electron/oauth/OAuthRedirectHandler';
+import {
+  LOOPBACK_BUSY_MESSAGE,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../../src/shared/oauthLoopback';
 import { app } from 'electron';
 import * as http from 'http';
 
@@ -269,7 +273,7 @@ describe('OAuthRedirectHandler', () => {
       await handler.startLoopbackServer({ port: 0 });
 
       await expect(handler.startLoopbackServer({ port: 0 })).rejects.toThrow(
-        'Loopback server already running'
+        LOOPBACK_BUSY_MESSAGE
       );
 
       handler.stopLoopbackServer();
@@ -320,6 +324,18 @@ describe('OAuthRedirectHandler', () => {
 
       const uri = handler.getCurrentLoopbackRedirectUri();
       expect(uri).toBeNull();
+    });
+
+    // Outlook infers loopback ownership from this default (it passes no
+    // timeout), so the host must honour the shared constant exactly.
+    it('auto-stops after the shared default timeout when none is passed', async () => {
+      await handler.startLoopbackServer({ port: 0 });
+
+      await vi.advanceTimersByTimeAsync(LOOPBACK_SERVER_TIMEOUT_MS - 1);
+      expect(handler.getCurrentLoopbackRedirectUri()).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(handler.getCurrentLoopbackRedirectUri()).toBeNull();
     });
   });
 

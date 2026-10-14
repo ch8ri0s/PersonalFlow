@@ -250,11 +250,11 @@ src/renderer/src/i18n/locales/fr.json                       # Verify/add csvImpo
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic-10] - Epic definition and ACs
+- [Source: _bmad-output/planning-artifacts/epics/epic-10-csv-import-export.md#Epic-10] - Epic definition and ACs
 - [Source: _bmad-output/implementation-artifacts/5-10-generic-ipc-and-frontend.md] - DataSource generic patterns
 - [Source: _bmad-output/implementation-artifacts/5-11-validate-with-csv-adapter.md] - CsvScanAdapter (distinct path)
 - [Source: _bmad-output/planning-artifacts/architecture.md#FR39-FR46] - CSV Import/Export requirements
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#ImportProgress] - Import progress UX pattern
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#ImportProgress] - Import progress UX pattern
 - [Source: src/services/kg/workflows/BulkImportService.ts] - Core import orchestration (592 lines)
 - [Source: src/services/kg/workflows/CSVParserService.ts] - CSV parsing (347 lines)
 - [Source: src/services/kg/workflows/ColumnMappingService.ts] - Auto-detection (367 lines)

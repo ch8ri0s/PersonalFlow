@@ -1,6 +1,6 @@
 # Story 30.2: Expand/Collapse with Stable Layout
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -123,3 +123,12 @@ Implemented expand/collapse with stable layout for the graphology-backed graph v
   camera resets; verified stable by graph-mode-aware-layout e2e.
 - AC5 (collapse BFS from seeds), AC6 (Cmd+Z undo), AC7 (Graph Sync Contract,
   hook is sole graph writer), AC8 (unit tests): DONE.
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `b18ffd0d6` via PR #78 (`ae964f140`). The
+expand/collapse/undo interaction core this story shipped — including
+`SigmaEventHandlers.tsx` and Cmd+Z — was later deleted on purpose by Story 61.6a-ii
+(`4f8cec7bf`). `useExpandCollapseGraph` survives as the seed/layout hook.

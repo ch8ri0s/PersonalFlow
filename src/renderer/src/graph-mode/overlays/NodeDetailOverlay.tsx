@@ -18,7 +18,6 @@ import {
   Globe,
   Tag,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
@@ -323,9 +322,8 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   graphRevision,
 }) => {
   const { tGraphMode } = useTranslation();
-  const navigate = useNavigate();
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
   const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -374,20 +372,15 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     fetchEntity();
   }, [entityId, knownEntityType]);
 
+  // Story 86.9 (AD-116): the one way to a shell route leaves Graph mode and
+  // lands on the entity's page.
   const handleOpenInClassic = () => {
-    switchToClassic();
     const entityType = entity?.entityType?.toLowerCase() || 'contacts';
     const route =
       entityType === 'company'
         ? `/companies/${entityId}`
         : `/contacts/${entityId}`;
-    navigate(route);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeNodeDetail();
-    }
+    navigateClassic(route);
   };
 
   const entityType = entity?.entityType || 'Contact';
@@ -403,14 +396,19 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   );
 
   return (
-    <div
-      className="absolute top-4 right-4 w-[300px] z-40 bg-background border border-border rounded-xl shadow-2xl overflow-hidden"
+    // A native non-modal <dialog open>: `left-auto h-auto text-foreground`
+    // undo the user-agent dialog styles (inset-inline 0, fit-content,
+    // CanvasText), so the card keeps its top-right placement.
+    <dialog
+      open
+      className="absolute top-4 right-4 left-auto h-auto w-[300px] z-40 bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-hidden"
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
-      role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
-      onKeyDown={handleKeyDown}
       tabIndex={-1}
       data-testid="node-detail-overlay"
+      // Escape is the graph's one handler (Story 86.10): it does not yield
+      // to a graph overlay, and closes this card with the focus and isolation.
+      data-graph-overlay=""
     >
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">
@@ -468,7 +466,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           showOpenInClassic={canOpenInClassic}
         />
       )}
-    </div>
+    </dialog>
   );
 };
 

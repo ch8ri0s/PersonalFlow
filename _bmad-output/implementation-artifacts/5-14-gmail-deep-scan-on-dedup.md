@@ -1,6 +1,6 @@
 # Story 5.14: Auto-Trigger Full-Mailbox Gmail Scan on First AI Dedup
 
-Status: review
+Status: done
 
 ## Story
 

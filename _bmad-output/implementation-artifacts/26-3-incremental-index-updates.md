@@ -255,7 +255,7 @@ If a quick grep reveals an `EntityEventEmitter` or similar, note it in the PR de
 
 ### References
 
-- Epic 26 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-26-instant-graph-navigation), lines 4155–4180 (Story 26.3 ACs)
+- Epic 26 specification: [`_bmad-output/planning-artifacts/epics/epic-26-instant-graph-navigation.md`](../planning-artifacts/epics/epic-26-instant-graph-navigation.md#epic-26-instant-graph-navigation), lines 4155–4180 (Story 26.3 ACs)
 - Previous stories (hard dependencies):
   - [`26-1-in-memory-adjacency-list-build-and-populate.md`](./26-1-in-memory-adjacency-list-build-and-populate.md)
   - [`26-2-multi-hop-traversal-on-in-memory-index.md`](./26-2-multi-hop-traversal-on-in-memory-index.md)

@@ -4,7 +4,7 @@ baseline_commit: 8a17cc7bfc3d6a22398c8bc1094516c58053ae40
 
 # Story 62.2: See what an integration reads before connecting it
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -171,8 +171,8 @@ No gate becomes strict — `getValidAccessToken` and `appleConsentGate` are unto
 ### References
 
 - [Source: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md#Story-62.2] — FR1–FR5, FR20, FR24, FR37, FR38; UX-DR1–UX-DR4
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md:2096-2127] — `ConsentDialog` anatomy ("PersonalFlow will:" / "You can:") and props
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md:2667-2684] — Consent Dialogs pattern + the five-step Integration Consent Flow
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md:2096-2127] — `ConsentDialog` anatomy ("PersonalFlow will:" / "You can:") and props
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md:2667-2684] — Consent Dialogs pattern + the five-step Integration Consent Flow
 - [Source: _bmad-output/implementation-artifacts/62-1-grandfather-existing-integrations-without-claiming-a-click.md#Dev-Agent-Record] — the `getConsentHistory` verification trap, confirmed live
 - [Source: src/renderer/CLAUDE.md] — a11y checklist, component size gate
 - [Source: tests/CLAUDE.md] — vitest projects, CI split, gates (two stale claims corrected above)

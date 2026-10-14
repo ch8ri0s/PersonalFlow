@@ -3,7 +3,7 @@ epicNumber: 28
 title: 'PostHog Telemetry Integration'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 28: PostHog Telemetry Integration

@@ -3,11 +3,14 @@
  * UI Store — Zustand store for UI state management.
  *
  * Composed from focused slices, one per responsibility:
- * - View mode (classic / graph)            → ./ui/viewModeSlice
+ * - View mode (classic / graph), leaving Graph mode (`navigateClassic`)
+ *                                           → ./ui/viewModeSlice
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
- * - Global modals (add contact / company / confirm) → ./ui/modalSlice
+ * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
+ * - Global modals (add contact / company / confirm), command palette,
+ *   modal / layer presence counters      → ./ui/modalSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
  *
@@ -24,6 +27,7 @@ import { createDrawerSlice } from './ui/drawerSlice';
 import { createGraphSlice } from './ui/graphSlice';
 import { createLoadingSlice } from './ui/loadingSlice';
 import { createModalSlice } from './ui/modalSlice';
+import { createNavRailSlice } from './ui/navRailSlice';
 import { createPaginationSlice } from './ui/paginationSlice';
 import { createSidebarSlice } from './ui/sidebarSlice';
 import { createViewModeSlice } from './ui/viewModeSlice';
@@ -32,10 +36,14 @@ import type { UIStore } from './ui/types';
 
 // Public type + value re-exports (preserve existing import paths)
 export type {
+  ClassicRouter,
   ConfirmationOptions,
   GraphModeState,
   GraphStats,
+  NavRailSlice,
+  NavRailState,
   PaginationSort,
+  SidebarMode,
   TablePaginationState,
   UIStore,
   ViewMode,
@@ -53,7 +61,9 @@ export {
   selectGlobalAddModal,
   selectGlobalLoading,
   selectGraphMode,
-  selectLastClassicRoute,
+  selectLayerOpen,
+  selectModalOpen,
+  selectNavRailState,
   selectSidebars,
   selectViewMode,
 } from './ui/selectors';
@@ -65,6 +75,7 @@ export const useUIStore = create<UIStore>()(
       ...createGraphSlice(...a),
       ...createDrawerSlice(...a),
       ...createSidebarSlice(...a),
+      ...createNavRailSlice(...a),
       ...createModalSlice(...a),
       ...createLoadingSlice(...a),
       ...createPaginationSlice(...a),

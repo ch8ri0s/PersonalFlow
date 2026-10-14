@@ -12,24 +12,16 @@ import {
   CollapsedNavItem,
   BrandMark,
 } from './components';
-import { useUIStore } from '../../stores/uiStore';
 
 const FALLBACK_PREFIX = 'sidebar-collapsed';
 
 export const CollapsedSidebar: React.FC<
   SidebarProps & { 'data-testid'?: string }
-> = ({ currentPath, 'data-testid': testIdPrefix }) => {
+> = ({ activeNavRoute, 'data-testid': testIdPrefix }) => {
   const { tNavigation, t } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
-  const switchToGraph = useUIStore((s) => s.switchToGraph);
-  const navItems = buildNavItems(
-    tNavigation,
-    { duplicates: duplicateCount },
-    {
-      onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
-    }
-  );
+  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
   return (
     <div
@@ -46,7 +38,7 @@ export const CollapsedSidebar: React.FC<
           <CollapsedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}
@@ -60,7 +52,7 @@ export const CollapsedSidebar: React.FC<
             <CollapsedNavItem
               key={item.path}
               item={item}
-              currentPath={currentPath}
+              activeNavRoute={activeNavRoute}
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
               tNavigation={tNavigation}
@@ -98,7 +90,7 @@ export const CollapsedSidebar: React.FC<
           <CollapsedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}

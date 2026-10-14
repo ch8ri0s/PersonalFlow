@@ -1,17 +1,13 @@
 /**
  * CompanyTab tests — focused on the "View in Graph" wiring: clicking it must
  * center the graph on this contact and switch into graph mode, so that
- * selecting a contact quickly surfaces their company + coworkers.
+ * selecting a contact quickly surfaces their company + coworkers. Entering
+ * Graph mode takes no route and never navigates (Story 86.9).
  * Child components are mocked to isolate this orchestration behavior.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-
-const mockUseLocation = vi.fn(() => ({ pathname: '/contacts/c1' }));
-vi.mock('react-router-dom', () => ({
-  useLocation: () => mockUseLocation(),
-}));
 
 const setGraphCenterEntity = vi.fn();
 const switchToGraph = vi.fn();
@@ -59,7 +55,6 @@ const contact: Contact = { id: 'c1' } as Contact;
 beforeEach(() => {
   setGraphCenterEntity.mockClear();
   switchToGraph.mockClear();
-  mockUseLocation.mockReturnValue({ pathname: '/contacts/c1' });
 });
 
 describe('CompanyTab — View in Graph wiring', () => {
@@ -79,7 +74,7 @@ describe('CompanyTab — View in Graph wiring', () => {
     fireEvent.click(screen.getByTestId('mock-view-in-graph'));
 
     expect(setGraphCenterEntity).toHaveBeenCalledWith('c1');
-    expect(switchToGraph).toHaveBeenCalledWith('/contacts/c1');
+    expect(switchToGraph).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('does not render the company card (or its View in Graph action) when there is no company', () => {

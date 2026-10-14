@@ -87,7 +87,9 @@ jobs:
           # Workflow definition changes must also run the pipeline they define.
           echo "src=$(echo "$CHANGED" | grep -cE '^src/|^\.github/workflows/' || true)" >> $GITHUB_OUTPUT
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
-          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite' || true)" >> $GITHUB_OUTPUT
+          # scripts/ and eslint.config.js hold CI gates (check:startup-bundle,
+          # the ESLint import bans) whose own tests and Build-job step must run.
+          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite|^scripts/|eslint\.config' || true)" >> $GITHUB_OUTPUT
           # Extension + e2e-suite changes don't match ^src/ but must run e2e —
           # an extensions/-only PR previously ran NO tests at all.
           echo "extension=$(echo "$CHANGED" | grep -cE '^extensions/' || true)" >> $GITHUB_OUTPUT
@@ -189,6 +191,24 @@ jobs:
             echo "Critical vulnerabilities found"
             exit 1
           fi
+
+  # --- BMAD tracker consistency (no install: the checker is dependency-free) ---
+  # Outside Quality on purpose: Quality is skipped when no src/config changed,
+  # and a PR touching only story files or sprint-status.yaml is exactly when
+  # the two drift. sprint-status.yaml is hand-maintained; story files and
+  # tracker rows had drifted by 100+ entries before this ran. Deliberate
+  # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
+  sprint-status:
+    name: Sprint-status consistency
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-sprint-status.cjs
 
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
@@ -410,6 +430,11 @@ jobs:
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run build:electron
+      # Story 86.8 (AR1): Classic mode starts without the graph engine — fail
+      # when the renderer entry chunk's static import closure reaches
+      # vendor-graph, sigma, graphology or components/RelationshipGraph.
+      - name: Check startup bundle stays free of graph code
+        run: npm run check:startup-bundle
       - name: Validate artifacts
         run: |
           test -f dist-electron/main/index.js || { echo "Main process missing"; exit 1; }
@@ -727,8 +752,19 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
-          CSC_LINK: ${{ secrets.APPLE_CERTIFICATE_P12 }}
-          CSC_KEY_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # Signing certs are scoped per platform. electron-builder's Windows
+          # signer reads WIN_CSC_LINK and falls back to CSC_LINK when it is
+          # unset, so an unscoped CSC_LINK made the Windows leg Authenticode-
+          # sign with the Apple Developer ID P12 (v2.0.4 shipped that way).
+          # WIN_CSC_LINK is therefore always set: to the Windows cert when the
+          # secret exists, otherwise to '' — electron-builder treats an empty
+          # string as "set" (chooseNotNull) and an empty link as "do not
+          # sign", so forks, PRs and repos without the secret build unsigned
+          # instead of falling back.
+          CSC_LINK: ${{ matrix.platform == 'macOS' && secrets.APPLE_CERTIFICATE_P12 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          WIN_CSC_LINK: ${{ matrix.platform == 'Windows' && secrets.WINDOWS_CERTIFICATE_P12 || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'Windows' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -737,9 +773,18 @@ jobs:
         if: matrix.platform == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs --strict
 
+      # The Authenticode assertion only runs when the Windows cert secret is
+      # configured — an unsigned build is the expected outcome without it.
       - name: Verify packaged windows bundle
         if: matrix.platform == 'Windows'
-        run: node scripts/verify-packaged-win-app.cjs --strict
+        env:
+          WIN_SIGNING_CONFIGURED: ${{ secrets.WINDOWS_CERTIFICATE_P12 != '' }}
+        run: |
+          if [ "$WIN_SIGNING_CONFIGURED" = "true" ]; then
+            node scripts/verify-packaged-win-app.cjs --strict --require-signature
+          else
+            node scripts/verify-packaged-win-app.cjs --strict
+          fi
 
       # Dispatch builds publish nothing, so surface the installers as workflow
       # artifacts — otherwise a successful reproduction leaves nothing to

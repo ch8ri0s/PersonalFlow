@@ -128,7 +128,7 @@ NO migrations, NO IPC, NO renderer.
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.3" (L424-436); FR-AR10 (L44).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.3" (L424-436); FR-AR10 (L44).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` §Executive-summary theme 3 "inverted rigor" (L21), §4.1 step 3 (L114), §4.2C (L187).
 - Reference retry loop: `src/services/kg/intelligence/NLQueryService.ts:122-179`.
 - Code to change: `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts:65-116`; `src/services/kg/transformers/extraction/EntityExtractionService.ts:50-128` (token cap at :87, silent `[]` at :111-118); `src/services/ai/TransformersProvider.ts:80-98`.

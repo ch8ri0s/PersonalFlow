@@ -1,6 +1,6 @@
 # Story 44.3: Opt-In Diff & Update Contact from Profile
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 

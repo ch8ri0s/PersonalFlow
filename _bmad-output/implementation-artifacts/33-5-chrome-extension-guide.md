@@ -3,7 +3,7 @@
 **Epic:** 33 — Closed Alpha Release Readiness
 **Story ID:** 33-5
 **Story Key:** 33-5-chrome-extension-guide
-**Status:** review
+**Status:** done
 
 ---
 

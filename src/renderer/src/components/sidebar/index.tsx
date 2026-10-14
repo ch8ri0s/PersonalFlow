@@ -12,18 +12,18 @@ export const Sidebar: React.FC<
       | 'contacts'
       | 'settings'
       | 'network';
-    density?: 'compact' | 'spacious';
     'data-testid'?: string;
   }
 > = ({
   collapsed,
-  currentPath,
+  activeNavRoute,
   onCollapse,
   contextVariant = 'default',
-  density = 'compact',
   'data-testid': dataTestId,
 }) => {
-  const className = `sidebar sidebar--${contextVariant} sidebar--${density}`;
+  // Density was removed in Story 86.1: the sidebar always renders the
+  // `spacious` look users got at the default window width.
+  const className = `sidebar sidebar--${contextVariant} sidebar--spacious`;
 
   if (collapsed)
     return (
@@ -34,7 +34,7 @@ export const Sidebar: React.FC<
         className={className}
       >
         <CollapsedSidebar
-          currentPath={currentPath}
+          activeNavRoute={activeNavRoute}
           collapsed={collapsed}
           onCollapse={onCollapse}
           data-testid={
@@ -51,7 +51,7 @@ export const Sidebar: React.FC<
       className={className}
     >
       <ExpandedSidebar
-        currentPath={currentPath}
+        activeNavRoute={activeNavRoute}
         collapsed={collapsed}
         onCollapse={onCollapse}
         data-testid={

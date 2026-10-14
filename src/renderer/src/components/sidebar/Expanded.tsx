@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
 import { SidebarProps } from '../../types';
 import { useTranslation } from '../../hooks';
 import { useDuplicateCount } from '../../hooks/domain/useDuplicateCount';
@@ -23,7 +22,7 @@ export const ExpandedSidebar: React.FC<
 > = ({
   collapsed: _collapsed,
   onCollapse: _onCollapse,
-  currentPath,
+  activeNavRoute,
   'data-testid': testIdPrefix,
 }) => {
   const { tNavigation, tSidebar } = useTranslation();
@@ -36,15 +35,10 @@ export const ExpandedSidebar: React.FC<
     dismissActivity,
     getStageTimestamps,
   } = useActivityCenter();
-  const navigate = useNavigate();
-  const switchToGraph = useUIStore((s) => s.switchToGraph);
-  const navItems = buildNavItems(
-    tNavigation,
-    { duplicates: duplicateCount },
-    {
-      onNetworkClick: () => switchToGraph(currentPath || '/contacts'),
-    }
-  );
+  // Story 86.9 (AD-116): an activity card opens its page through the one
+  // way to a shell route.
+  const navigateClassic = useUIStore((s) => s.navigateClassic);
+  const navItems = buildNavItems(tNavigation, { duplicates: duplicateCount });
 
   return (
     <div
@@ -66,7 +60,7 @@ export const ExpandedSidebar: React.FC<
           <ExpandedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}
@@ -84,7 +78,7 @@ export const ExpandedSidebar: React.FC<
             <ExpandedNavItem
               key={item.path}
               item={item}
-              currentPath={currentPath}
+              activeNavRoute={activeNavRoute}
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
               tNavigation={tNavigation}
@@ -99,7 +93,7 @@ export const ExpandedSidebar: React.FC<
         onCancel={cancelActivity}
         onRetry={retryActivity}
         onDismiss={dismissActivity}
-        onNavigate={navigate}
+        onNavigate={navigateClassic}
         getStageTimestamps={getStageTimestamps}
       />
 
@@ -113,7 +107,7 @@ export const ExpandedSidebar: React.FC<
           <ExpandedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}

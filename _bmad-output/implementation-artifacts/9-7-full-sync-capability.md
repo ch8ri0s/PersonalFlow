@@ -268,7 +268,7 @@ Follow the same mock pattern for `window.kg.invoke`.
 - `tests/unit/stores/uiStore.pagination.test.ts` — updated test to match corrected `switchToClassic` behavior
 - `_bmad-output/implementation-artifacts/9-7-full-sync-capability.md` — story file
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` — status updated
-- `_bmad-output/planning-artifacts/epics.md` — Story 9.7 added
+- `_bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md` — Story 9.7 added
 
 ### Change Log
 

@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { Button } from './shadcn/button';
+import { useModalPresence } from '../hooks/ui/useModalPresence';
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -29,6 +30,8 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   isLoading = false,
   loadingText,
 }) => {
+  useModalPresence(isOpen);
+
   // Handle Escape key
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {

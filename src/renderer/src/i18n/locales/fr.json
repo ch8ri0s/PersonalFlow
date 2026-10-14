@@ -964,7 +964,7 @@
       },
       "consentBlockedLabel": "Bloqué par le consentement",
       "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
-      "consentUnavailableMessage": "L'état du consentement n'a pas pu être lu ; l'accès est suspendu jusqu'à ce que le magasin soit de nouveau disponible.",
+      "consentUnavailableMessage": "L'accès est suspendu car le consentement pour cette intégration n'a pas pu être lu. Utilisez Gérer le consentement pour l'autoriser ou le révoquer.",
       "manageConsent": "Gérer le consentement",
       "manageConsentAria": "Gérer le consentement pour {{name}}"
     },
@@ -1404,9 +1404,11 @@
       "stateGranted": "Accordé",
       "stateRevoked": "Révoqué",
       "stateNotGranted": "Non accordé",
+      "stateUnavailable": "Vérification impossible",
       "grantedAt": "Accordé le {{date}}",
       "revokedAt": "Révoqué le {{date}}",
       "notGranted": "Non accordé",
+      "unavailable": "PersonalFLOW n'a pas pu lire ce consentement. L'autoriser ou le révoquer enregistre à nouveau votre choix.",
       "loading": "Chargement du consentement…",
       "revoke": "Révoquer",
       "reviewAndAllow": "Revoir et autoriser",
@@ -3828,5 +3830,13 @@
     "alreadyResolved": "Ce conflit a déjà été résolu",
     "loadError": "Échec du chargement des conflits de synchronisation",
     "tryAgain": "Réessayer"
+  },
+  "shell": {
+    "railLoadError": "La navigation n'a pas pu être chargée.",
+    "railRetry": "Réessayer"
+  },
+  "graph": {
+    "loadError": "Le graphe n'a pas pu être chargé.",
+    "backToClassic": "Retour à la vue Classique"
   }
 }

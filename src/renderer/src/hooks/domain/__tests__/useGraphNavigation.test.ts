@@ -5,27 +5,49 @@
 /**
  * Tests for useGraphNavigation — double-click navigation from the graph.
  *
- * Graph mode bypasses page routing (AppRoutes renders GraphLayout while
- * viewMode === 'graph'), so navigateToEntity must switch to classic view
- * before navigating or the URL changes invisibly. Types without a classic
- * detail page (Tag, Meeting, Note) must NOT navigate at all — their routes
- * don't exist and would land on NotFound.
+ * Graph mode ignores the route (the shell's content slot renders the graph
+ * while viewMode === 'graph'), so navigateToEntity goes through
+ * `navigateClassic` (Story 86.9, AD-116), which lands the URL and leaves
+ * Graph mode. A fake registered router stands in for AppRoutes' and reports
+ * each navigation committed at once. Types without a classic detail page
+ * (Tag, Meeting, Note) must NOT navigate at all — their routes don't exist
+ * and would land on NotFound.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-
-const mockNavigate = vi.fn();
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
 
 import { useGraphNavigation } from '../useGraphNavigation';
 import { useUIStore } from '../../../stores/uiStore';
+import type { ClassicRouter } from '../../../stores/uiStore';
+
+const mockNavigate = vi.fn<ClassicRouter['navigate']>((_path, onCommitted) =>
+  onCommitted?.()
+);
+
+/** The paths the router was asked to navigate to, in order. */
+const navigatedPaths = () => mockNavigate.mock.calls.map(([path]) => path);
 
 describe('useGraphNavigation.navigateToEntity', () => {
+  let unregister: () => void;
+
   beforeEach(() => {
     mockNavigate.mockClear();
-    useUIStore.getState().switchToGraph('/contacts');
+    unregister = useUIStore.getState().registerClassicRouter({
+      navigate: mockNavigate,
+      getPathname: () => '/contacts',
+    });
+    useUIStore.getState().switchToGraph();
+  });
+
+  afterEach(() => {
+    unregister();
+    localStorage.clear();
+  });
+
+  it('exposes only navigateToEntity', () => {
+    const { result } = renderHook(() => useGraphNavigation());
+
+    expect(Object.keys(result.current)).toEqual(['navigateToEntity']);
   });
 
   it('switches to classic view and navigates for a Company', () => {
@@ -38,7 +60,7 @@ describe('useGraphNavigation.navigateToEntity', () => {
 
     expect(navigated).toBe(true);
     expect(useUIStore.getState().viewMode).toBe('classic');
-    expect(mockNavigate).toHaveBeenCalledWith('/companies/co-1');
+    expect(navigatedPaths()).toEqual(['/companies/co-1']);
   });
 
   it('switches to classic view and navigates for a Contact', () => {
@@ -49,7 +71,7 @@ describe('useGraphNavigation.navigateToEntity', () => {
     });
 
     expect(useUIStore.getState().viewMode).toBe('classic');
-    expect(mockNavigate).toHaveBeenCalledWith('/contacts/c-1');
+    expect(navigatedPaths()).toEqual(['/contacts/c-1']);
   });
 
   it('does not navigate for a Tag (no classic detail page) and stays in graph', () => {
@@ -73,7 +95,6 @@ describe('useGraphNavigation.navigateToEntity', () => {
       result.current.navigateToEntity('p-1', 'Phone');
     });
 
-    expect(mockNavigate).toHaveBeenNthCalledWith(1, '/contacts/e-1');
-    expect(mockNavigate).toHaveBeenNthCalledWith(2, '/contacts/p-1');
+    expect(navigatedPaths()).toEqual(['/contacts/e-1', '/contacts/p-1']);
   });
 });

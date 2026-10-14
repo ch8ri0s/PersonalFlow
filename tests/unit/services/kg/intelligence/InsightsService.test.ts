@@ -8,6 +8,7 @@ describe('InsightsService', () => {
   let mockDb: any;
   let mockEntityService: any;
   let mockSearchService: any;
+  let mockRelationshipService: any;
 
   beforeEach(async () => {
     mockDb = createMockDatabase();
@@ -38,10 +39,18 @@ describe('InsightsService', () => {
       }),
     };
 
+    // Mock RelationshipService (used by GapAnalysisService, Epic 49)
+    mockRelationshipService = {
+      getEntityRelations: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] }),
+    };
+
     service = new InsightsService(
       mockDb as unknown as IDatabaseAccess,
       mockEntityService,
-      mockSearchService
+      mockSearchService,
+      mockRelationshipService
     );
     await service.initialize();
   });
@@ -252,6 +261,25 @@ describe('InsightsService', () => {
     it('should get required fields for Company', () => {
       const fields = service.getRequiredFieldsForEntity('Company');
       expect(Array.isArray(fields)).toBe(true);
+    });
+  });
+
+  describe('gapAnalysis delegation (Epic 49)', () => {
+    it('wraps GapAnalysisService output in a ServiceResult and delegates', async () => {
+      const result = await service.gapAnalysis('test-id');
+      expect(result.success).toBe(true);
+      expect(Array.isArray(result.data)).toBe(true);
+      // Bare contact (empty properties, no relations) yields at least an orphan gap.
+      expect((result.data as any[]).length).toBeGreaterThan(0);
+      expect(mockRelationshipService.getEntityRelations).toHaveBeenCalledWith(
+        'test-id',
+        'both'
+      );
+      expect((result.data as any[])[0]).toMatchObject({
+        entity_id: 'test-id',
+        gap_type: expect.any(String),
+        confidence: 1,
+      });
     });
   });
 });

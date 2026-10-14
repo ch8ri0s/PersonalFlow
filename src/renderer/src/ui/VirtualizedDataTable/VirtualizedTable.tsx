@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Row } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 
 import { Table, TableBody, TableHeader, TableRow } from '../Table';
 import { TableHeaderCell } from './components/TableHeaderCell';
 import { TableBodyContent } from './components/TableBodyContent';
 import { EmptyState } from './components/EmptyState';
+import type { DataTableHeaderGroup, DataTableRow } from './tableFeatures';
 
-interface VirtualizedTableProps<TData> {
-  headerGroups: any[];
-  rows: Row<TData>[];
-  currentPageData: Row<TData>[];
+interface VirtualizedTableProps<TData extends RowData> {
+  headerGroups: DataTableHeaderGroup<TData>[];
+  rows: DataTableRow<TData>[];
+  currentPageData: DataTableRow<TData>[];
   virtualized: boolean;
   estimatedRowHeight: number;
   overscan: number;
@@ -31,7 +32,7 @@ interface VirtualizedTableProps<TData> {
   clearSearchLabel?: string;
 }
 
-export const VirtualizedTable = <TData,>({
+export const VirtualizedTable = <TData extends RowData>({
   headerGroups,
   rows,
   currentPageData,
@@ -80,7 +81,7 @@ export const VirtualizedTable = <TData,>({
           <TableHeader className="sticky top-0 z-10 bg-[var(--action-accent)] dark:bg-[color-mix(in_oklab,var(--card)_80%,var(--primary))]">
             {headerGroups.map((headerGroup) => (
               <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header: any) => (
+                {headerGroup.headers.map((header) => (
                   <TableHeaderCell key={header.id} header={header} />
                 ))}
               </TableRow>

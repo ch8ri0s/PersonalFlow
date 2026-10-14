@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
-import { VisibilityState } from '@tanstack/react-table';
+import type { ColumnVisibilityState } from '@tanstack/react-table';
 import { logger } from '../../utils/logger';
 
 interface ColumnPersistenceOptions {
   key: string;
-  defaultVisibility?: VisibilityState;
+  defaultVisibility?: ColumnVisibilityState;
 }
 
 interface PersistedTableSettings {
-  columnVisibility: VisibilityState;
+  columnVisibility: ColumnVisibilityState;
   columnOrder: string[];
   columnSizing: Record<string, number>;
 }
@@ -56,9 +56,10 @@ export function useColumnPersistence({
   const savedSettings = loadSettings();
 
   // Column visibility state
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
-    savedSettings.columnVisibility || defaultVisibility
-  );
+  const [columnVisibility, setColumnVisibility] =
+    useState<ColumnVisibilityState>(
+      savedSettings.columnVisibility || defaultVisibility
+    );
 
   // Column sizing state
   const [columnSizing, setColumnSizing] = useState<Record<string, number>>(

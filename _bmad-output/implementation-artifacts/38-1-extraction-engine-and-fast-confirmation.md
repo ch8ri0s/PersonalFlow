@@ -188,7 +188,7 @@ function wrapGemmaPrompt(instruction: string): string {
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-ai-chat.md`
+- Epic spec: `_bmad-output/planning-artifacts/epics/epic-38-ai-chat.md`
 - Extraction service: `src/services/kg/intelligence/EntityExtractionService.ts`
 - Suggestion approval: `src/services/kg/workflows/SuggestionApprovalService.ts`
 - Intelligence handlers pattern: `src/electron/handlers/migrated/intelligenceHandlers.ts`

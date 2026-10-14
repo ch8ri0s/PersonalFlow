@@ -119,7 +119,7 @@ NO migrations, NO IPC, NO renderer, NO changes to dedup engines/thresholds.
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.4" (L438-449); FR-AR34 (L95).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.4" (L438-449); FR-AR34 (L95).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` §4.2B "Dedup for Gemma-1B" template (L158-185), UU-10 (L59-64).
 - Code to change: `src/services/kg/transformers/extraction/DuplicationAnalysisService.ts:36-91` (prompt L36-54, token cap L57, substring scoring L70-91).
 - Schema: `src/services/ai/schemas/dedup-analysis-schema.ts` (current shape) + `src/services/ai/schemas/index.ts`.

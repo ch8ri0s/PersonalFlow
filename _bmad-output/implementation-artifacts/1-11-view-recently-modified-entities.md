@@ -387,7 +387,7 @@ No new IPC channels needed. Story uses existing:
 - [Source: src/renderer/src/pages/Dashboard.tsx] - Current implementation with recent contacts
 - [Source: src/renderer/src/hooks/domain/useUnifiedData.ts] - Data fetching hook
 - [Source: src/renderer/src/services/UnifiedDataService.ts] - Data service with caching
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.11] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.11] - Requirements
 - [Source: docs/04-specification/patterns/naming-conventions.md] - Naming conventions
 
 ## Dev Agent Record

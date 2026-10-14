@@ -15,7 +15,10 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { ExpandedNavItem, CollapsedNavItem } from '../../../../src/renderer/src/components/sidebar/components';
+import {
+  ExpandedNavItem,
+  CollapsedNavItem,
+} from '../../../../src/renderer/src/components/sidebar/components';
 import type { NavItem } from '../../../../src/renderer/src/components/sidebar/components';
 
 // Mock logger
@@ -38,7 +41,8 @@ const createNavItem = (badge?: number): NavItem => ({
 describe('Navigation Badge', () => {
   const mockTNavigation = vi.fn((key: string, options?: { count: number }) => {
     if (key === 'badge.pending') return `${options?.count} pending`;
-    if (key === 'badge.pendingDuplicates') return `${options?.count} pending duplicates`;
+    if (key === 'badge.pendingDuplicates')
+      return `${options?.count} pending duplicates`;
     return key;
   });
 
@@ -48,7 +52,7 @@ describe('Navigation Badge', () => {
         <MemoryRouter>
           <ExpandedNavItem
             item={createNavItem(badge)}
-            currentPath="/dashboard"
+            activeNavRoute="/dashboard"
             fallbackPrefix="test"
             tNavigation={mockTNavigation}
           />
@@ -64,12 +68,16 @@ describe('Navigation Badge', () => {
 
     it('should not show badge when count is 0', () => {
       renderExpanded(0);
-      expect(screen.queryByTestId('test-nav-badge-duplicates')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('test-nav-badge-duplicates')
+      ).not.toBeInTheDocument();
     });
 
     it('should not show badge when count is undefined', () => {
       renderExpanded(undefined);
-      expect(screen.queryByTestId('test-nav-badge-duplicates')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('test-nav-badge-duplicates')
+      ).not.toBeInTheDocument();
     });
 
     it('should show 99+ for counts over 99', () => {
@@ -91,7 +99,7 @@ describe('Navigation Badge', () => {
         <MemoryRouter>
           <CollapsedNavItem
             item={createNavItem(badge)}
-            currentPath="/dashboard"
+            activeNavRoute="/dashboard"
             fallbackPrefix="test"
             tNavigation={mockTNavigation}
           />
@@ -107,7 +115,9 @@ describe('Navigation Badge', () => {
 
     it('should not show badge when count is 0', () => {
       renderCollapsed(0);
-      expect(screen.queryByTestId('test-nav-badge-duplicates')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('test-nav-badge-duplicates')
+      ).not.toBeInTheDocument();
     });
 
     it('should show 99+ for counts over 99', () => {

@@ -15,7 +15,7 @@
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import type {
-  ColumnDef,
+  RowData,
   RowSelectionState,
   SortingState,
   OnChangeFn,
@@ -26,9 +26,10 @@ import { useTableInstance } from './hooks/useTableInstance';
 import { usePaginationState } from './hooks/usePaginationState';
 import { TableLayout } from './components/TableLayout';
 import type { TableSettings } from './helpers';
+import type { DataTableColumnDef } from './tableFeatures';
 
-export interface VirtualizedDataTableProps<TData, TValue> {
-  columns: ColumnDef<TData, TValue>[];
+export interface VirtualizedDataTableProps<TData extends RowData> {
+  columns: DataTableColumnDef<TData>[];
   data: TData[];
   searchColumn?: string;
   searchPlaceholder?: string;
@@ -81,7 +82,7 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   ) => void;
 }
 
-export const VirtualizedDataTable = <TData, TValue>({
+export const VirtualizedDataTable = <TData extends RowData>({
   columns,
   data,
   searchColumn,
@@ -108,7 +109,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   onServerPaginationChange,
   serverPagination,
   onSortChange,
-}: VirtualizedDataTableProps<TData, TValue>) => {
+}: VirtualizedDataTableProps<TData>) => {
   // Server-side mode: sorting is handled by the backend
   const isServerSide = serverRowCount !== undefined;
 
@@ -173,7 +174,7 @@ export const VirtualizedDataTable = <TData, TValue>({
     : '';
 
   // Save column sizing when it changes
-  const columnSizing = table.getState().columnSizing;
+  const columnSizing = table.state.columnSizing;
   useEffect(() => {
     if (persistentSettings?.key && Object.keys(columnSizing).length > 0) {
       // Settings save is handled internally by useTableSettings
@@ -251,3 +252,9 @@ export const VirtualizedDataTable = <TData, TValue>({
 
 // Re-export types
 export type { TableSettings } from './helpers';
+export type {
+  DataTableColumnDef,
+  DataTableFeatures,
+  DataTableInstance,
+  DataTableRow,
+} from './tableFeatures';

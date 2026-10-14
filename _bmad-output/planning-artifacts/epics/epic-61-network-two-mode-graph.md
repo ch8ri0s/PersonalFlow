@@ -26,9 +26,9 @@ authoredAt: '2026-07-22'
 inputDocuments:
   - docs/superpowers/specs/2026-07-22-network-graph-two-mode-focus-design.md (primary)
   - _bmad-output/planning-artifacts/architecture.md (constraints/context baseline)
-  - _bmad-output/planning-artifacts/prd.md (constraints/context baseline)
-  - _bmad-output/planning-artifacts/epics.md + epics/index.md (numbering + overlap audit)
-  - _bmad-output/planning-artifacts/ux-design-specification.md (UI conventions baseline)
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md (constraints/context baseline)
+  - _bmad-output/planning-artifacts/epics/program-architecture-remediation.md + epics/index.md (numbering + overlap audit)
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md (UI conventions baseline)
 ---
 
 ## Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera

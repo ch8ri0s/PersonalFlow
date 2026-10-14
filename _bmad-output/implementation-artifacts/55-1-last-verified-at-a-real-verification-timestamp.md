@@ -1,6 +1,6 @@
 # Story 55.1: last_verified_at — a Real Verification Timestamp
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -125,7 +125,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 55.1" (L773-786) and FR-AR25 (L74).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.1" (L773-786) and FR-AR25 (L74).
 - Architecture review (primary motivation): `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-6, O-3, Appendix ("Write-only freshness stamp: `linkedinTabDiff.ts:164-183,241-251`").
 - Naming: `docs/04-specification/patterns/naming-conventions.md`; `CLAUDE.md` → Critical Rules.
 - MEMORY.md → "mutations must broadcast kg:change"; "kg:entity:update double-observation guard" (avoid creating an edit-observation on mark-verified); "new prefix = three synchronized updates" (avoided by reusing `kg:entity:`).

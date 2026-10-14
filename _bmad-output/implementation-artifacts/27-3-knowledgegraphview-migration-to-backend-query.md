@@ -1,6 +1,6 @@
 # Story 27.3: KnowledgeGraphView Migration to Backend Query
 
-Status: ready-for-dev
+Status: backlog <!-- DROPPED 2026-07-06 with Epic 27 (conflicts with the Epic 30 Sigma.js migration); see sprint-status.yaml -->
 
 ## Story
 
@@ -205,7 +205,7 @@ If the LOC reduction is less than 50%, something's wrong. Either:
 
 ### References
 
-- Epic 27 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-27-smart-graph-visualization), lines 4269–4296 (Story 27.3 ACs)
+- Epic 27 specification: [`_bmad-output/planning-artifacts/epics/epic-27-smart-graph-visualization.md`](../planning-artifacts/epics/epic-27-smart-graph-visualization.md#epic-27-smart-graph-visualization), lines 4269–4296 (Story 27.3 ACs)
 - Previous stories (hard dependencies):
   - [`27-1-frontend-performance-baseline.md`](./27-1-frontend-performance-baseline.md) — phase instrumentation, baseline doc
   - [`27-2-backend-graph-query-endpoint.md`](./27-2-backend-graph-query-endpoint.md) — the `kg:graph:visualize` endpoint and response shape

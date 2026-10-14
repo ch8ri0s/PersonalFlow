@@ -16,6 +16,8 @@
  * - Focus camera: clicking a node frames its neighborhood (camera ratio
  *   changes, focus chip appears); Escape clears focus, chip and panel and
  *   restores the full visible extent.
+ * - Escape respects what is in front of the graph (Story 86.10): with the
+ *   command palette open it closes only the palette; the next press clears.
  * - Focus from anywhere (Story 61.4): the classic page's search focuses a
  *   visible match without remounting the graph and flags/no-ops a match that
  *   is hidden in the current mode; a company's member list hops focus to a
@@ -147,11 +149,11 @@ const SIGMA_MARK = 'story-61-4';
  * shells; only its `enter()` / toggle helpers are graph-mode specific.
  */
 async function openClassicNetwork(page: Page): Promise<GraphModePage> {
-  // Graph mode completely bypasses React Router page routing
-  // (AppRoutes.tsx renders GraphLayout instead of <Routes> while
-  // viewMode === 'graph'), so a hash change alone renders nothing when the
-  // suite's beforeEach has entered graph mode. Return to classic via the
-  // TopBar toggle first — it renders in BOTH shells.
+  // Graph mode ignores the route (the shell's content slot renders the
+  // graph instead of the routed page while viewMode === 'graph'), so a hash
+  // change alone renders nothing when the suite's beforeEach has entered
+  // graph mode. Return to classic via the TopBar toggle first — the one
+  // shell renders it in both modes.
   const classicToggle = page.locator('[data-testid="view-mode-classic"]');
   if ((await classicToggle.getAttribute('aria-checked')) !== 'true') {
     await classicToggle.click();
@@ -318,6 +320,36 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // The detail card shows the tag with its Tag badge and tagged contacts.
     await graph.nodeDetailOverlay.waitFor({ timeout: 10_000 });
+    // The card is a native non-modal <dialog open>: its classes must undo the
+    // user-agent dialog styles, so it stays a 300px card in the top-right
+    // corner of the canvas, unpadded, in the app's text colour.
+    const card = await graph.nodeDetailOverlay.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const parent = (el as HTMLElement).offsetParent?.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      return {
+        tag: el.tagName,
+        position: style.position,
+        padding: style.paddingLeft,
+        colorMatchesBody: style.color === getComputedStyle(document.body).color,
+        width: Math.round(box.width),
+        // `top-4` / `right-4` are 1rem (the app's root font size).
+        topInRem: parent ? (box.top - parent.top) / rem : null,
+        rightInRem: parent ? (parent.right - box.right) / rem : null,
+      };
+    });
+    expect(card).toEqual({
+      tag: 'DIALOG',
+      position: 'absolute',
+      padding: '0px',
+      colorMatchesBody: true,
+      width: 300,
+      topInRem: 1,
+      rightInRem: 1,
+    });
     await expect(graph.nodeDetailOverlay).toContainText('Nexus-VIP');
     await expect(graph.nodeDetailOverlay).toContainText('Tag');
     await expect(graph.nodeDetailOverlay).toContainText('Nora Vale');
@@ -598,7 +630,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
 
     // ONE Escape clears all three — isolation, chip and overlay — not just
-    // isolation (the isolate Esc handler must not stop propagation).
+    // isolation (the graph's one Escape handler, Story 86.10).
     await mainWindow.keyboard.press('Escape');
 
     await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
@@ -606,6 +638,41 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.nodeDetailOverlay).toBeHidden({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+  });
+
+  test('Escape with the command palette open closes only the palette; the next Escape clears the graph (Story 86.10)', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Isolate and focus a node.
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Open the palette with its real shortcut (useShellShortcuts).
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await mainWindow.keyboard.press(`${modifier}+k`);
+    const paletteInput = mainWindow.locator(
+      '[data-testid="command-palette-input"]'
+    );
+    await expect(paletteInput).toBeFocused({ timeout: 10_000 });
+
+    // The palette is in front of the graph: Escape closes it alone.
+    await mainWindow.keyboard.press('Escape');
+    await expect(paletteInput).toBeHidden({ timeout: 10_000 });
+    await expect(graph.isolateHint).toBeVisible();
+    await expect(graph.focusChip).toBeVisible();
+    expect(await graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Nothing is in front any more: the next Escape clears the graph.
+    await mainWindow.keyboard.press('Escape');
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
   });
 
   test('click-to-isolate: Reset restores the full view and clears the hint', async ({

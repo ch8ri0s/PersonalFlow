@@ -135,10 +135,10 @@ NO change to `src/services/kg/sync/SyncEngine.ts` or the shared core (AC7).
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.5" (lines 673–687), FR-AR21 (66), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.5" (lines 673–687), FR-AR21 (66), FR-AR23 (69), FR-AR24 (70), NFR-AR5 (127).
 - Apple sync guidance: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 (Apple CNChangeHistory; transactionAuthor; per-container `shouldUnifyResults=false`; resync-first) and §5 (target architecture spine).
 - Engine + interfaces: `_bmad-output/implementation-artifacts/53-1-...md`; conflicts: `53-2-...md`; contract fixtures: `53-3-...md`; addon/bridge: `53-4-...md`.
-- Raw source-record layer (hard dependency): `_bmad-output/planning-artifacts/epics.md` § "Story 52.1" (496–511), FR-AR24.
+- Raw source-record layer (hard dependency): `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.1" (496–511), FR-AR24.
 - Existing Apple sync stack to reuse/route around: `src/plugins/apple-contacts/services/AppleContactsSyncService.ts`, `AppleContactsImportSync.ts`, `AppleContactsWriteBack.ts`, `AppleContactsAutoSyncScheduler.ts`, `native/MacContactsBridge.ts`.
 - Existing write primitives lacking `transactionAuthor`: `native/mac/ContactsHelper/Sources/main.swift` (`handleCreate`/`handleUpdate`/`handleDelete`).
 - Project rules: `_bmad-output/project-context.md` (never spread-merge; deletion is a tombstone; no wall-clock; every applied field writes provenance).

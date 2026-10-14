@@ -1466,6 +1466,15 @@ i18n.use(initReactI18next).init({
           loadError: 'Failed to load sync conflicts',
           tryAgain: 'Try again',
         },
+        // Story 86.7: the rail and graph load-error fallbacks.
+        shell: {
+          railLoadError: 'The navigation could not be loaded.',
+          railRetry: 'Retry',
+        },
+        graph: {
+          loadError: 'The graph could not be loaded.',
+          backToClassic: 'Back to Classic',
+        },
       },
       provenance: {
         badge: {

@@ -49,9 +49,9 @@ test.describe('Sidebar Navigation @regression @navigation', () => {
     expect(url).toContain('#/contacts');
 
     // Active nav links get the action-primary background class
-    // (NavComponents.tsx isActive branch: `bg-[var(--action-primary)]`);
-    // there is no aria-current or data-active marker. Assert the class
-    // directly on the active link and its absence on an inactive one.
+    // (NavComponents.tsx isActive branch: `bg-[var(--action-primary)]`) and,
+    // since Story 86.4, `aria-current="page"`. Assert the class directly on
+    // the active link and its absence on an inactive one.
     const activeLink = sidebar.getNavLink('contacts');
     await expect(activeLink).toHaveClass(/bg-\[var\(--action-primary\)\]/);
 

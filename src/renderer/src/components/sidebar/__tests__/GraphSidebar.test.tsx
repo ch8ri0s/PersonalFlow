@@ -7,11 +7,12 @@
  * - Expanded state rendering with full stats, view mode selector, network stats
  * - View mode selector dispatches setGraphViewMode
  * - Collapse/expand button interactions
+ * - Settings goes through `navigateClassic('/settings')`, the one way to a
+ *   shell route (Story 86.9, AD-116)
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { GraphSidebar } from '../GraphSidebar';
 
 // ---------------------------------------------------------------------------
@@ -19,16 +20,7 @@ import { GraphSidebar } from '../GraphSidebar';
 // ---------------------------------------------------------------------------
 
 const mockSetGraphViewMode = vi.fn();
-const mockSwitchToClassic = vi.fn();
-const mockNavigate = vi.fn();
-
-vi.mock('react-router-dom', async () => {
-  const actual =
-    await vi.importActual<typeof import('react-router-dom')>(
-      'react-router-dom'
-    );
-  return { ...actual, useNavigate: () => mockNavigate };
-});
+const mockNavigateClassic = vi.fn();
 
 const DEFAULT_GRAPH_STATS = {
   nodeCount: 42,
@@ -50,7 +42,7 @@ vi.mock('../../../stores/uiStore', () => ({
     const state = {
       graphMode: mockGraphModeState,
       setGraphViewMode: mockSetGraphViewMode,
-      switchToClassic: mockSwitchToClassic,
+      navigateClassic: mockNavigateClassic,
     };
     return typeof selector === 'function' ? selector(state) : state;
   }),
@@ -144,11 +136,7 @@ const defaultProps = {
 
 function renderGraphSidebar(overrides: Partial<typeof defaultProps> = {}) {
   const props = { ...defaultProps, ...overrides };
-  return render(
-    <MemoryRouter>
-      <GraphSidebar {...props} />
-    </MemoryRouter>
-  );
+  return render(<GraphSidebar {...props} />);
 }
 
 // ---------------------------------------------------------------------------
@@ -223,17 +211,15 @@ describe('GraphSidebar', () => {
 
     it('switches view mode when a button is clicked', () => {
       renderGraphSidebar({ collapsed: true });
-      fireEvent.click(
-        screen.getByTestId('graph-sidebar-collapsed-tagLinked')
-      );
+      fireEvent.click(screen.getByTestId('graph-sidebar-collapsed-tagLinked'));
       expect(mockSetGraphViewMode).toHaveBeenCalledWith('tagLinked');
     });
 
-    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
+    it('opens /settings in Classic through navigateClassic when the settings button is clicked', () => {
       renderGraphSidebar({ collapsed: true });
       fireEvent.click(screen.getByLabelText('navigation.settings'));
-      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+      expect(mockNavigateClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
     });
   });
 
@@ -304,11 +290,11 @@ describe('GraphSidebar', () => {
       ).toBeInTheDocument();
     });
 
-    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
+    it('opens /settings in Classic through navigateClassic when the settings button is clicked', () => {
       renderGraphSidebar();
       fireEvent.click(screen.getByTestId('graph-sidebar-settings'));
-      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+      expect(mockNavigateClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
     });
   });
 

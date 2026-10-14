@@ -20,7 +20,7 @@ const criticalFiles = [
   'src/renderer/src/main.tsx',
   'src/renderer/src/App.tsx',
   'src/renderer/src/layout/AppRoutes.tsx',
-  'src/renderer/src/layout/AppLayout.tsx',
+  'src/renderer/src/layout/AppShell.tsx',
   'src/renderer/src/styles/tailwind.css',
   'src/renderer/src/i18n/index.ts'
 ];

@@ -347,7 +347,7 @@ await window.kg.relation.update({
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.6] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.6] - Requirements
 - [Source: src/services/kg/workflows/ContactRelationService.ts] - Backend implementation
 - [Source: src/renderer/src/components/CompanyAutocomplete.tsx] - Autocomplete UI
 - [Source: src/renderer/src/components/ContactModal/steps/CompanyStep.tsx] - Company step in modal

@@ -176,7 +176,7 @@ const jwt = await new SignJWT(payload)
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 24] — Full epic requirements, FR75-FR90
+- [Source: _bmad-output/planning-artifacts/epics/epic-24-premium-feature-licensing.md#Epic 24] — Full epic requirements, FR75-FR90
 - [Source: src/services/kg/SecureConfigService.ts] — Encrypted storage API
 - [Source: src/electron/handlers/migrated/macContactHandlers.ts] — Factory-pattern handler example
 - [Source: src/electron/validation/schemas.ts] — Zod schema conventions

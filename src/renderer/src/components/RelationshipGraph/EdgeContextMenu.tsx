@@ -7,10 +7,11 @@
  * accessibility no-go) and offers Confirm / Dismiss actions.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useRef } from 'react';
 import { Check, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useTranslation } from '../../hooks';
+import { useContextMenuDismiss } from './useContextMenuDismiss';
 
 export interface EdgeContextMenuProps {
   x: number;
@@ -31,26 +32,9 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
 }) => {
   const { tGraphMode } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    // Close on a click outside the menu. Clicks inside are ignored via a
-    // `contains` check rather than `stopPropagation` on the menu element, so
-    // the non-interactive container needs no click handler (a11y).
-    const handleClick = (e: MouseEvent) => {
-      if (e.target instanceof Node && !ref.current?.contains(e.target)) {
-        onClose();
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('click', handleClick);
-    document.addEventListener('keydown', handleEscape);
-    // Move focus into the menu so keyboard users land on the actions.
-    ref.current?.focus();
-    return () => {
-      document.removeEventListener('click', handleClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [onClose]);
+  // Focus on open and on re-target, close on focus-out or an outside click,
+  // and Escape closes only the menu and restores focus (Story 86.10).
+  useContextMenuDismiss(ref, onClose, `${evidence}@${x},${y}`);
 
   return (
     <div

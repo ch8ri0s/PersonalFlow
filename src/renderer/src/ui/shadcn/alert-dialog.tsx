@@ -8,8 +8,18 @@
 import * as React from 'react';
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { cn } from '../../lib/utils';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
+import { withOpenPresence } from '../withOpenPresence';
 
-const AlertDialog = AlertDialogPrimitive.Root;
+/**
+ * Radix `AlertDialog.Root`, unchanged in props and behaviour, that counts
+ * itself in `modalCount` while open (Story 86.2). Works controlled and
+ * uncontrolled.
+ */
+const AlertDialog = withOpenPresence(
+  AlertDialogPrimitive.Root,
+  useModalPresence
+);
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 

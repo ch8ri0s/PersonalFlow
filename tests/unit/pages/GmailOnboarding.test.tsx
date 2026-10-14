@@ -11,10 +11,14 @@ import {
   act,
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockNavigate = vi.fn();
+// Exits into shell routes go through the store's navigateClassic, so a
+// stored Graph mode lands in Classic (Story 86.7).
+let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
 const mockUpdateStep = vi.fn().mockResolvedValue(undefined);
 
@@ -146,6 +150,7 @@ async function driveToDiscovery() {
 describe('GmailOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigateClassic = spyOnNavigateClassic();
     resetKgMocks();
   });
 
@@ -438,7 +443,7 @@ describe('GmailOnboarding', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/suggestions');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/suggestions');
     }, 10000);
   });
 
@@ -574,7 +579,7 @@ describe('GmailOnboarding', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
     });
 
     it('retries OAuth when Retry is clicked from error state', async () => {

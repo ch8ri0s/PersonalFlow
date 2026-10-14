@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
-import { VisibilityState, SortingState } from '@tanstack/react-table';
+import type {
+  ColumnVisibilityState,
+  SortingState,
+} from '@tanstack/react-table';
 import {
   loadSettings,
   saveSettings as saveToLocalStorage,
@@ -28,9 +31,8 @@ export const useTableSettings = ({
   const [sorting, setSorting] = useState<SortingState>(
     savedSettings.sorting || []
   );
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(
-    savedSettings.columnVisibility || {}
-  );
+  const [columnVisibility, setColumnVisibility] =
+    useState<ColumnVisibilityState>(savedSettings.columnVisibility || {});
   const [currentPageSize, setCurrentPageSize] = useState(
     savedSettings.pageSize || defaultPageSize
   );

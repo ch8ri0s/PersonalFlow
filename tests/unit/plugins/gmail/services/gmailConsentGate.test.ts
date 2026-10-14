@@ -147,6 +147,9 @@ describe('createGmailConsentGate — unreadable store fails CLOSED (AC5)', () =>
   it.each([
     { success: false, data: true },
     { success: true, data: 'true' },
+    { success: true, data: 1 },
+    { success: true, data: undefined },
+    { success: true, data: {} },
     null,
   ])(
     'maps a failed or malformed seal read to CONSENT_UNAVAILABLE',
@@ -173,6 +176,30 @@ describe('createGmailConsentGate — unreadable store fails CLOSED (AC5)', () =>
       await expect(gate()).resolves.toMatchObject({
         code: 'CONSENT_UNAVAILABLE',
       });
+    }
+  );
+
+  it.each([
+    {},
+    { granted: 'true', revoked_at: null },
+    { granted: 1, revoked_at: null },
+    { granted: null, revoked_at: null },
+    { granted_at: null, revoked_at: null },
+  ])(
+    'maps a record whose granted is not a boolean (%j) to CONSENT_UNAVAILABLE on both seal branches (retro item 23)',
+    async (data) => {
+      // Never "declined" on a sealed store, never absence-allows unsealed.
+      for (const sealed of [true, false]) {
+        const gate = makeGate({
+          getConsent: consentReader(data),
+          getSetting: sealReader(sealed),
+        });
+
+        await expect(gate()).resolves.toEqual({
+          code: 'CONSENT_UNAVAILABLE',
+          error: 'Could not verify consent for Gmail',
+        });
+      }
     }
   );
 });
@@ -218,4 +245,24 @@ describe('createGmailConsentGate — never caches (AC8)', () => {
     });
     expect(getSetting).toHaveBeenCalledTimes(2);
   });
+
+  // Epic 62 retro item 23 — the re-check goes through the same strict seal
+  // decoder as the first read. Reading a malformed re-check as "unsealed"
+  // would fall through to the absence-allows branch.
+  it.each([{ success: true, data: 'true' }, { success: false }])(
+    'refuses with CONSENT_UNAVAILABLE when an unsealed absence re-checks to a malformed seal %j',
+    async (recheck) => {
+      const getSetting = vi
+        .fn()
+        .mockResolvedValueOnce({ success: true, data: null })
+        .mockResolvedValueOnce(recheck);
+      const gate = makeGate({ getConsent: consentReader(ABSENT), getSetting });
+
+      await expect(gate()).resolves.toEqual({
+        code: 'CONSENT_UNAVAILABLE',
+        error: 'Could not verify consent for Gmail',
+      });
+      expect(getSetting).toHaveBeenCalledTimes(2);
+    }
+  );
 });

@@ -1,6 +1,6 @@
 # Story 5.13: Two-Stage Gmail Sender Filtering (Headers + Local LLM)
 
-Status: review
+Status: done
 
 ## Story
 

@@ -1,6 +1,6 @@
 # Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -147,8 +147,8 @@ No file should be moved, renamed, or split in this story.
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings" (lines 913–925) and Epic 57 header (line 909); FR-AR43/FR-AR45; NFR-AR1.
-- UX: `_bmad-output/planning-artifacts/epics.md` UX-DR5 (line 163).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-57-capture-health-diagnostics.md` § "Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings" (lines 913–925) and Epic 57 header (line 909); FR-AR43/FR-AR45; NFR-AR1.
+- UX: `_bmad-output/planning-artifacts/epics/program-architecture-remediation.md` UX-DR5 (line 163).
 - Architecture review (the source of this epic's findings): `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-12 (lines 69–72), § O-8 "extraction-telemetry counter" (lines 102–103). Silent-loss site cited as `api-client.js:354`; source-blindness as `extractor.js:66-112`.
 - Silent-loss code: `extensions/linkedin/utils/api-client.js` → `queueContacts()`.
 - Source-branch code: `extensions/linkedin/content/extractor.js` → `voyagerFresh` branch.

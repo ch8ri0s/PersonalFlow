@@ -150,7 +150,7 @@ NO change to the calendar scheduler (mirror only); no change to the extension ca
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 59.4: Cadence + Consent Lifecycle" (lines ~1036–1048); FR-AR51 (line ~89); FR76 "configurable cadence … Consent lasts ≤1 year, is revocable" (prd.md line ~833).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-59-linkedin-dma-connector.md` § "Story 59.4: Cadence + Consent Lifecycle" (lines ~1036–1048); FR-AR51 (line ~89); FR76 "configurable cadence … Consent lasts ≤1 year, is revocable" (prd.md line ~833).
 - Scheduler precedent: `src/plugins/calendar/services/CalendarAutoSyncScheduler.ts`; `src/plugins/calendar/index.ts` (start/stop wiring).
 - Upstream: `_bmad-output/implementation-artifacts/59-1-validation-spike-and-consent-flow.md` (consent read/expiry/re-consent/revoke, connector states, geo-gate); `59-2-connections-snapshot-into-source-records.md` (pull trigger, snapshot `pulled_at`/`in_progress`, audit, error classification); `59-3-snapshot-to-snapshot-job-change-diff.md` (diff auto-runs on seal).
 - Project context: `_bmad-output/project-context.md` → NFR-AR3 "sync operations idempotent under replay; no wall-clock comparisons decide conflicts"; "no contact data leaves the machine without explicit consent … opt-in and clearly labeled"; deletion is a deliberate event.
@@ -194,6 +194,7 @@ claude-sonnet-5, via an orchestrated implementation subagent.
 ### File List
 
 **Created:**
+
 - `src/plugins/linkedin/dma/dmaSchedulerConstants.ts`
 - `src/plugins/linkedin/dma/dmaLifecycleState.ts`
 - `src/plugins/linkedin/dma/LinkedInDmaSnapshotScheduler.ts`
@@ -207,6 +208,7 @@ claude-sonnet-5, via an orchestrated implementation subagent.
 - `tests/unit/plugins/linkedin/dma/dmaLifecycleState.test.ts`
 
 **Modified:**
+
 - `src/plugins/linkedin/dma/LinkedInDmaService.ts`
 - `src/plugins/linkedin/dma/LinkedInDmaSnapshotClient.ts`
 - `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts`

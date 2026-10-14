@@ -9,10 +9,9 @@ const meta: Meta<typeof Sidebar> = {
     layout: 'fullscreen',
   },
   args: {
-    currentPath: '/dashboard',
+    activeNavRoute: '/dashboard',
     onCollapse: () => {},
     contextVariant: 'default',
-    density: 'compact',
   },
 };
 
@@ -35,6 +34,6 @@ export const ContactsContext: Story = {
   args: {
     collapsed: false,
     contextVariant: 'contacts',
-    currentPath: '/contacts',
+    activeNavRoute: '/contacts',
   },
 };

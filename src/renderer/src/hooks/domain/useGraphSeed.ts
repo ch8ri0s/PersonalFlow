@@ -5,6 +5,10 @@
  *
  * - workRelationships: all Contacts + all Companies
  * - tagLinked: all Contacts + all Tags
+ *
+ * While enabled it also refetches on `kg:change` (Story 86.5), stamping the
+ * result `refresh` so the canvas keeps its camera; a failed refresh keeps the
+ * seed on screen.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -13,6 +17,7 @@ import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
 import { entityDirectClient } from '../../ipc/clients';
+import { useGraphChangeRefresh } from './useGraphChangeRefresh';
 
 /**
  * Wire-format row returned by `kg:entity:getByType` (lightweight mode).
@@ -28,6 +33,13 @@ interface LightweightEntityRow {
 
 // Backwards-compat alias — type is only used internally by this module.
 type LightweightEntity = LightweightEntityRow;
+
+/**
+ * Where a seed came from (Story 86.5): `load` for a first fetch, a mode switch
+ * or a re-enable; `refresh` for a `kg:change` refetch of the seed on screen.
+ * Only a `refresh` keeps the canvas camera.
+ */
+export type SeedOrigin = 'load' | 'refresh';
 
 export interface SigmaNodeAttributes {
   id: string;
@@ -159,6 +171,24 @@ function toSigmaNode(
   };
 }
 
+/**
+ * Does `next` draw the same graph as `current` — same ids, labels and entity
+ * types, in any order? A refresh that fetched an equivalent seed keeps the
+ * array on screen, so an unrelated update (enrichment, sync) rebuilds nothing
+ * and the graph keeps its isolation, dimming and drags (Story 86.5).
+ */
+export function isEquivalentSeed(
+  current: readonly SigmaNodeAttributes[],
+  next: readonly SigmaNodeAttributes[]
+): boolean {
+  if (current.length !== next.length) return false;
+  const byId = new Map(current.map((node) => [node.id, node]));
+  return next.every((node) => {
+    const known = byId.get(node.id);
+    return known?.label === node.label && known.entityType === node.entityType;
+  });
+}
+
 /** Newest-first by `updated_at`, so the seed order is stable across refetches. */
 function sortByUpdatedAtDesc(
   entities: LightweightEntity[]
@@ -232,6 +262,7 @@ export function useGraphSeed({
   const [seedNodesMode, setSeedNodesMode] = useState<GraphNodeMode | null>(
     null
   );
+  const [seedOrigin, setSeedOrigin] = useState<SeedOrigin>('load');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -242,37 +273,61 @@ export function useGraphSeed({
    * (edge allowlist, layout tuning, position-cache key) uses the other's.
    */
   const requestSeqRef = useRef(0);
+  /** The seed on screen, read when a refresh lands. */
+  const shownRef = useRef({ nodes: seedNodes, mode: seedNodesMode });
+  shownRef.current = { nodes: seedNodes, mode: seedNodesMode };
 
-  const fetchSeed = useCallback(async () => {
-    const requestId = ++requestSeqRef.current;
-    const isStale = () => requestId !== requestSeqRef.current;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const nodes =
-        viewMode === 'tagLinked'
-          ? await fetchTagSeedNodes()
-          : await fetchWorkSeedNodes();
-      if (isStale()) return;
-      setSeedNodes(nodes);
-      setSeedNodesMode(viewMode);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to fetch seed data';
-      logger.error('useGraphSeed: fetch failed', { error: message });
-      if (isStale()) return;
-      setError(message);
-      setSeedNodes([]);
-      setSeedNodesMode(null);
-    } finally {
-      if (!isStale()) setIsLoading(false);
-    }
-  }, [viewMode]);
+  const fetchSeed = useCallback(
+    async (origin: SeedOrigin) => {
+      const requestId = ++requestSeqRef.current;
+      const isStale = () => requestId !== requestSeqRef.current;
+      setIsLoading(true);
+      if (origin === 'load') setError(null);
+      try {
+        const nodes =
+          viewMode === 'tagLinked'
+            ? await fetchTagSeedNodes()
+            : await fetchWorkSeedNodes();
+        if (isStale()) return;
+        setError(null);
+        const shown = shownRef.current;
+        const unchanged =
+          shown.mode === viewMode && isEquivalentSeed(shown.nodes, nodes);
+        if (origin === 'refresh' && unchanged) return;
+        setSeedNodes(nodes);
+        setSeedNodesMode(viewMode);
+        setSeedOrigin(origin);
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Failed to fetch seed data';
+        logger.error('useGraphSeed: fetch failed', { error: message, origin });
+        // A failed refresh keeps the graph that is on screen (Story 86.5).
+        if (isStale() || origin === 'refresh') return;
+        setError(message);
+        setSeedNodes([]);
+        setSeedNodesMode(null);
+        setSeedOrigin('load');
+      } finally {
+        if (!isStale()) setIsLoading(false);
+      }
+    },
+    [viewMode]
+  );
+
+  const refresh = useCallback(() => {
+    fetchSeed('refresh');
+  }, [fetchSeed]);
+  const trackLoad = useGraphChangeRefresh(enabled, refresh);
+  const refetch = useCallback(() => {
+    const load = fetchSeed('load');
+    trackLoad(load);
+    return load;
+  }, [fetchSeed, trackLoad]);
 
   useEffect(() => {
     if (!enabled) return;
-    fetchSeed();
-  }, [fetchSeed, enabled]);
+    trackLoad(fetchSeed('load'));
+  }, [fetchSeed, enabled, trackLoad]);
 
-  return { seedNodes, seedNodesMode, isLoading, error, refetch: fetchSeed };
+  return { seedNodes, seedNodesMode, seedOrigin, isLoading, error, refetch };
 }

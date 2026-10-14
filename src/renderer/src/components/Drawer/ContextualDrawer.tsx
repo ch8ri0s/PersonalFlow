@@ -64,6 +64,7 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
         data-testid={
           dataTestId ? `${dataTestId}-loading` : 'contextual-drawer-loading'
         }
+        data-shell-panel=""
         className="fixed right-0 top-0 z-30 h-full w-80 border-l bg-card shadow-lg"
       >
         <div
@@ -114,8 +115,11 @@ export const ContextualDrawer: React.FC<ContextualDrawerProps> = ({
   }
 
   return (
+    // `data-shell-panel`: the graph's Escape handler yields to an Escape
+    // pressed inside the drawer (Story 86.10).
     <div
       data-testid={dataTestId || 'contextual-drawer'}
+      data-shell-panel=""
       className="fixed right-0 top-0 z-30 h-full w-80 border-l bg-card shadow-lg"
     >
       {/* Header */}

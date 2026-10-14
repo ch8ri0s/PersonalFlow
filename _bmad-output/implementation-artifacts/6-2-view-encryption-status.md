@@ -13,18 +13,21 @@ so that I can verify my data is secure.
 ## Acceptance Criteria
 
 **AC1: Display Encryption Status**
+
 - **Given** I am in the privacy/security settings
 - **When** I look for encryption information
 - **Then** I see the encryption status (encrypted/not encrypted)
 - **And** I see the encryption method used (e.g., AES-256)
 
 **AC2: Visual Indicator for Encrypted Database**
+
 - **Given** the database is encrypted
 - **When** I view encryption status
 - **Then** I see a green checkmark or "Encrypted" indicator
 - **And** I see when encryption was enabled
 
 **AC3: Warning for Unencrypted Database**
+
 - **Given** the database is not encrypted
 - **When** I view encryption status
 - **Then** I see a warning indicator
@@ -70,25 +73,28 @@ so that I can verify my data is secure.
 ### Architecture Patterns
 
 **PersonalFlow Database Encryption:**
+
 - Uses `better-sqlite3-multiple-ciphers` package for SQLCipher support
 - Encryption is at-rest only (database file is encrypted on disk)
 - Encryption keys stored in OS keychain via `keytar` package
 - Database location: `app.getPath('userData')/personalflow.db`
 
 **Critical Security Requirements:**
+
 - NEVER log encryption keys or key material
 - NEVER store encryption keys in plain text files or environment variables
 - ALWAYS use OS native credential store (macOS Keychain, Windows Credential Manager)
 - Encryption key must be 256-bit (32 bytes) random data
 
 **Detecting Encryption:**
+
 ```typescript
 // Backend: src/services/kg/SettingsService.ts
 async getEncryptionStatus(): Promise<EncryptionStatus> {
   try {
     // Query SQLCipher PRAGMA to check if encryption is active
     const result = db.prepare('PRAGMA cipher_version').get();
-    
+
     if (result) {
       return {
         is_encrypted: true,
@@ -109,6 +115,7 @@ async getEncryptionStatus(): Promise<EncryptionStatus> {
 ```
 
 **Naming Conventions:**
+
 - Backend: `is_encrypted`, `encryption_method`, `enabled_date` (snake_case)
 - Frontend: `isEncrypted`, `encryptionMethod`, `enabledDate` (camelCase)
 - IPC transformation happens at handler boundary
@@ -125,12 +132,14 @@ async getEncryptionStatus(): Promise<EncryptionStatus> {
 6. **Delete backup** after user confirms everything works
 
 **Implementation Note:**
+
 - Story 6.3 (Secure Local Storage) may already implement encryption by default
 - This story focuses on VIEWING status, not necessarily enabling from scratch
 - Check if database is already encrypted during development
 - If enabling encryption is too complex for this story, defer to separate story
 
 **Recommended Approach for MVP:**
+
 - Assume database is already encrypted (handled by Story 6.3)
 - This story focuses on displaying the status
 - "Enable Encryption" button can show "Coming soon" or link to documentation
@@ -138,11 +147,13 @@ async getEncryptionStatus(): Promise<EncryptionStatus> {
 ### UI/UX Requirements
 
 **Location in Settings:**
+
 - Add to Settings → Privacy & Security section
 - Place immediately after "Data Storage Location" (Story 6.1)
 - Heading: "Database Encryption"
 
 **Visual Design:**
+
 - Shield icon with checkmark (encrypted) or warning icon (not encrypted)
 - Green badge: "Encrypted" with AES-256 label
 - Yellow/Red badge: "Not Encrypted" with warning
@@ -150,6 +161,7 @@ async getEncryptionStatus(): Promise<EncryptionStatus> {
 - Tooltip explaining what encryption protects (data at rest)
 
 **Encrypted State UI:**
+
 ```
 🛡️ Database Encryption
 ✅ Encrypted
@@ -160,6 +172,7 @@ Enabled: January 15, 2026
 ```
 
 **Unencrypted State UI:**
+
 ```
 ⚠️ Database Encryption
 ❌ Not Encrypted
@@ -172,33 +185,39 @@ Your database is not encrypted. Consider enabling encryption to protect your dat
 ### Privacy & Security Considerations
 
 **This story builds user trust through transparency:**
+
 - Users can verify their data is encrypted
 - Clear explanation of what encryption protects (at-rest, not in-transit)
 - No false sense of security (be honest about what's encrypted and what isn't)
 
 **Key Storage Security (NFR-S2):**
+
 - Encryption keys MUST be stored in OS native credential store
 - macOS: Keychain Access (via keytar)
 - Windows: Windows Credential Manager (via keytar)
 - Linux: Secret Service API (via keytar)
 
 **Reference Architecture Requirement:**
+
 - NFR-S1: All data at rest encrypted using SQLite encryption (AES-256 or equivalent)
 - NFR-S2: Encryption keys managed through OS native credential store
 
 ### Testing Standards
 
 **Unit Tests Required (>80% coverage):**
+
 - getEncryptionStatus() returns correct status for encrypted DB
 - getEncryptionStatus() returns correct status for unencrypted DB
 - IPC handlers properly transform snake_case ↔ camelCase
 - Component renders correctly in both encrypted and unencrypted states
 
 **Integration Tests:**
+
 - Full flow from UI to service and back
 - Encryption status updates when database state changes
 
 **Manual Testing Checklist:**
+
 - [ ] Verify encryption status shown matches actual database state
 - [ ] Encrypted indicator shows correct method (AES-256)
 - [ ] Enabled date is accurate
@@ -208,6 +227,7 @@ Your database is not encrypted. Consider enabling encryption to protect your dat
 ### Project Structure Notes
 
 **New Files to Create:**
+
 ```
 src/renderer/src/components/settings/EncryptionStatus.tsx
 src/renderer/src/hooks/useEncryption.ts
@@ -215,6 +235,7 @@ src/renderer/src/components/settings/EncryptionStatus.test.tsx
 ```
 
 **Files to Modify:**
+
 ```
 src/services/kg/SettingsService.ts (add getEncryptionStatus method)
 src/electron/handlers/migrated/settingsHandlers.ts (add IPC handler)
@@ -222,6 +243,7 @@ src/renderer/src/pages/Settings.tsx (import and render EncryptionStatus)
 ```
 
 **Dependencies:**
+
 ```typescript
 // Already in package.json:
 import Database from 'better-sqlite3-multiple-ciphers';
@@ -234,11 +256,11 @@ import { Badge } from '@/ui/Badge';
 
 ### References
 
-- [NFR-S1: All data at rest encrypted - _bmad-output/planning-artifacts/epics.md](../_bmad-output/planning-artifacts/epics.md)
-- [NFR-S2: Encryption keys in OS credential store - _bmad-output/planning-artifacts/epics.md](../_bmad-output/planning-artifacts/epics.md)
+- [NFR-S1: All data at rest encrypted - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md](../_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
+- [NFR-S2: Encryption keys in OS credential store - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md](../_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
 - [Story 6.1: View Data Storage Location - 6-1-view-data-storage-location.md](6-1-view-data-storage-location.md)
 - [Story 6.3: Secure Local Storage - TBD (will implement actual encryption)](TBD)
-- [Epic 6: Privacy, Security & Data Sovereignty - _bmad-output/planning-artifacts/epics.md#Epic-6](_bmad-output/planning-artifacts/epics.md)
+- [Epic 6: Privacy, Security & Data Sovereignty - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Epic-6](_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
 
 ## Dev Agent Record
 
@@ -270,6 +292,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 - Full regression: 0 typecheck errors, 0 lint issues, 10,584 tests passing
 
 **Code Review Fixes Applied (2026-02-16):**
+
 - ✅ Fixed AC1/AC2/AC3: Integrated EncryptionStatusPanel into PrivacySettingsPanel (CRITICAL - component now actually renders in UI)
 - ✅ Fixed i18n violation: Replaced hardcoded aria-label="Refresh" with tSettings('refresh')
 - ✅ Fixed missing cipher_version display: Now shows "AES-256 (SQLCipher) (v4.5.6)" in UI
@@ -280,14 +303,15 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### Change Log
 
-| Date | Change |
-|------|--------|
-| 2026-02-15 | Story 6.2 implementation complete - all tasks done |
+| Date       | Change                                                           |
+| ---------- | ---------------------------------------------------------------- |
+| 2026-02-15 | Story 6.2 implementation complete - all tasks done               |
 | 2026-02-16 | Code review fixes applied - 7 issues resolved (4 HIGH, 3 MEDIUM) |
 
 ### File List
 
 **Original Implementation:**
+
 - `src/services/kg/SettingsService.ts` (modified: added `EncryptionStatus` interface, `getEncryptionStatus()` method)
 - `src/electron/handlers/migrated/settingsHandlers.ts` (modified: added `kg:settings:get-encryption-status` IPC handler)
 - `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (new)
@@ -300,6 +324,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `tests/unit/handlers/settingsHandlers.test.ts` (modified: handler count 7 → 8)
 
 **Code Review Fixes (2026-02-16):**
+
 - `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` (modified: integrated DataStoragePanel + EncryptionStatusPanel)
 - `src/renderer/src/components/settings/panels/EncryptionStatusPanel.tsx` (modified: fixed aria-label i18n, added cipher_version display)
 - `src/services/kg/SettingsService.ts` (modified: improved error logging in getEncryptionStatus)

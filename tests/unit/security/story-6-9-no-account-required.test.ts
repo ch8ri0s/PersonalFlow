@@ -132,6 +132,14 @@ describe('Story 6-9: No Account Required', () => {
       // Root path "/" goes to Dashboard, not to a login page
       expect(routesContent).toMatch(/path=["']\/["']/);
       expect(routesContent).toMatch(/Dashboard/);
+      // Story 86.3: "/" renders the Dashboard element as a child of the one
+      // shell layout route; the only gate before it is the onboarding
+      // redirect to /welcome, never a login page.
+      expect(routesContent).toMatch(/<Route\s+element=\{<AppShell\b/);
+      expect(routesContent).toMatch(/path=["']\/["'] element=\{dashboard\}/);
+      expect(routesContent).toMatch(
+        /path=["']\/["'] element=\{<Navigate to=["']\/welcome["'] replace \/>\}/
+      );
       // No redirect from "/" to "/login"
       expect(routesContent).not.toMatch(/Navigate\s+to=["']\/login["']/);
     });

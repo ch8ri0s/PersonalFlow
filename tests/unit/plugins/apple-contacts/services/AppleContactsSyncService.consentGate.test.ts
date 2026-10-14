@@ -30,6 +30,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { AppleContactsSyncService } from '../../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import { AppleContactsConnector } from '../../../../../src/plugins/apple-contacts/connector/AppleContactsConnector';
 import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentService';
 import { PRIVACY_CONSENT_REVOKED_ERROR } from '../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../../../src/plugins/apple-contacts/services/appleConsentGate';
@@ -390,6 +391,43 @@ describe('AppleContactsSyncService — Story 62.4 mac_contacts consent gate', ()
         code: 'CONSENT_UNAVAILABLE',
       });
       expect(dequeue).not.toHaveBeenCalled();
+    });
+  });
+
+  // Epic 62 retro item 25 — the connector:sync path. The REAL service refuses
+  // and the REAL connector wraps it, so this pins the production chain the
+  // retro found broken: fetchData used to rebuild the failure from `error`
+  // alone and drop the code (Gmail's matching pin:
+  // GmailService.consentGate.test.ts, "GmailConnector.fetchData").
+  describe('AppleContactsConnector.fetchData — the refusal code survives', () => {
+    it('carries CONSENT_REQUIRED and its message for an explicit revocation', async () => {
+      const { service, setConsent } = makeService();
+      setConsent(REVOKED);
+
+      const result = await new AppleContactsConnector(service).fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: PRIVACY_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+    });
+
+    it('carries CONSENT_UNAVAILABLE and the OTHER message for an unreadable store', async () => {
+      const { service, failConsentReads } = makeService();
+      failConsentReads();
+
+      const result = await new AppleContactsConnector(service).fetchData({
+        integrationId: 'apple-integration',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: UNAVAILABLE_ERROR,
+        code: 'CONSENT_UNAVAILABLE',
+      });
     });
   });
 

@@ -273,6 +273,116 @@ describe('useIntegrationStatus — persisted consent block reason', () => {
       CONSENT_UNAVAILABLE_CODE
     );
   });
+
+  // Epic 62 retro item 23 — a malformed seal payload is unreadable, not
+  // "unsealed": with a granted row it would otherwise render unblocked.
+  it.each(['true', 1, undefined, {}])(
+    'marks a malformed seal payload %j as unavailable, not unsealed',
+    async (sealData) => {
+      mockSettingsGet.mockImplementation(async ({ key }: { key: string }) => ({
+        success: true,
+        data: key === CONSENT_BACKFILL_SEAL_KEY ? sealData : null,
+      }));
+      mockGetConsents.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            integrationType: 'gmail',
+            granted: true,
+            scopes: [],
+            grantedAt: '2026-09-10T12:01:00.000Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+      });
+      const { result } = renderHook(() => useIntegrationStatus());
+
+      await act(async () => {
+        await result.current.loadAllStatuses();
+      });
+
+      expect(result.current.gmailStatus).toMatchObject({
+        consentBlocked: true,
+        consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+      });
+    }
+  );
+
+  it('marks a consent row whose granted is not a boolean as unavailable, not declined', async () => {
+    mockGetConsents.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          integrationType: 'gmail',
+          granted: 'true',
+          scopes: [],
+          grantedAt: null,
+          revokedAt: null,
+          source: 'user_granted',
+        },
+      ],
+    });
+    const { result } = renderHook(() => useIntegrationStatus());
+
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.gmailStatus?.consentBlockReason).toBe(
+      CONSENT_UNAVAILABLE_CODE
+    );
+  });
+
+  // Epic 62 retro item 23 — the main process lists an integration it cannot
+  // read flagged `unreadable`. Only that card is unavailable; a healthy
+  // granted sibling renders exactly as before and matches its own gate.
+  it.each([true, false])(
+    'marks only the unreadable card unavailable and leaves a healthy granted card unblocked (sealed: %s)',
+    async (sealed) => {
+      mockSettingsGet.mockImplementation(async ({ key }: { key: string }) => ({
+        success: true,
+        data: key === CONSENT_BACKFILL_SEAL_KEY ? sealed : null,
+      }));
+      mockGetConsents.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            integrationType: 'gmail',
+            granted: false,
+            scopes: [],
+            grantedAt: null,
+            revokedAt: null,
+            source: 'user_granted',
+            unreadable: true,
+          },
+          {
+            integrationType: 'mac_contacts',
+            granted: true,
+            scopes: ['read_contacts'],
+            grantedAt: '2026-09-10T12:01:00.000Z',
+            revokedAt: null,
+            source: 'user_granted',
+          },
+        ],
+      });
+      const { result } = renderHook(() => useIntegrationStatus());
+
+      await act(async () => {
+        await result.current.loadAllStatuses();
+      });
+
+      expect(result.current.gmailStatus).toMatchObject({
+        consentBlocked: true,
+        consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+      });
+      expect(result.current.macContactsStatus).not.toBeNull();
+      expect(result.current.macContactsStatus).toMatchObject({
+        consentBlocked: false,
+        consentBlockReason: undefined,
+      });
+    }
+  );
 });
 
 describe('useIntegrationStatus — app-level Gmail completion', () => {

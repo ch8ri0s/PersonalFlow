@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Header, flexRender } from '@tanstack/react-table';
+import { flexRender } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 import { TableHead } from '../../Table';
+import type { DataTableHeader } from '../tableFeatures';
 
-interface TableHeaderCellProps<TData, TValue> {
-  header: Header<TData, TValue>;
+interface TableHeaderCellProps<TData extends RowData, TValue> {
+  header: DataTableHeader<TData, TValue>;
 }
 
-export const TableHeaderCell = <TData, TValue>({
+export const TableHeaderCell = <TData extends RowData, TValue>({
   header,
 }: TableHeaderCellProps<TData, TValue>) => {
   const sortDirection = header.column.getIsSorted();

@@ -1,6 +1,6 @@
 # Story 55.6: Job-Change Hints from Email Domains
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -114,7 +114,7 @@ UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 55.6" (L847-860); FR-AR31 (L83); UX-DR4 (L162), UX-DR7 (L165); FR-AR51 coalescing note (L89, L282).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.6" (L847-860); FR-AR31 (L83); UX-DR4 (L162), UX-DR7 (L165); FR-AR51 coalescing note (L89, L282).
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` O-4.
 - Emit-pattern reference: `src/services/kg/workflows/EmailMetadataTagWorkflow.ts`; Story `_bmad-output/implementation-artifacts/46-1-email-header-envelope-contract.md`.
 - MEMORY.md → "PII-log regex matches by substring, not intent" (careful logging sender domains); "Dup-matching normalizers must not route through validators"; "LLM rescue band bypassed by broad rules"; "as-any + try/catch creates zombie features"; "Zod schema defaults must dispatch behavior".

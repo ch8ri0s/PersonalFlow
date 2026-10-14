@@ -23,7 +23,8 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
-  type ConsentInterlockRecord,
+  decodeConsentRecord,
+  decodeConsentSeal,
 } from '../../services/kg/privacy/consentInterlock';
 import type { PluginContext } from './types';
 
@@ -63,26 +64,13 @@ export interface ActivationConsentRefusal {
 export type ActivationConsentGate =
   () => Promise<ActivationConsentRefusal | null>;
 
-type SealState = 'sealed' | 'unsealed' | 'unavailable';
-
-/**
- * Read the seal as a three-state value. A successful `null`/`false` payload is
- * genuinely unsealed; a failed or malformed read is unavailable and must not
- * activate the compatibility allow branch.
- */
-async function readSeal(
-  settingsService: ActivationConsentSealReader
-): Promise<SealState> {
-  const result = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
-  if (result?.success !== true) return 'unavailable';
-  if (result.data === true) return 'sealed';
-  if (result.data === null || result.data === false) return 'unsealed';
-  return 'unavailable';
-}
-
 /**
  * Compose the activation-consent gate for one `integration_type`.
  * `displayName` names the integration in the refusal messages.
+ *
+ * Both raw payloads go through the interlock's strict decoders: a failed or
+ * malformed seal, or a record whose `granted` is not a boolean, is
+ * unavailable and must not activate the compatibility allow branch.
  */
 export function createActivationConsentGate(
   integrationType: ActivationConsentIntegrationType,
@@ -100,19 +88,16 @@ export function createActivationConsentGate(
 
   return async () => {
     try {
-      const seal = await readSeal(deps.settingsService);
+      const seal = decodeConsentSeal(
+        await deps.settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY)
+      );
       if (seal === 'unavailable') return { ...unavailable };
 
       const result = await deps.consentService.getConsent(integrationType);
-      if (
-        result?.success !== true ||
-        result.data == null ||
-        typeof result.data !== 'object'
-      ) {
-        return { ...unavailable };
-      }
+      const record =
+        result?.success === true ? decodeConsentRecord(result.data) : null;
+      if (record === null) return { ...unavailable };
 
-      const record = result.data as ConsentInterlockRecord;
       let decision = classifyConsentAccess(record, seal === 'sealed');
 
       // The only branch an unsealed store softens is an absent or unstamped
@@ -123,7 +108,9 @@ export function createActivationConsentGate(
         seal === 'unsealed' &&
         record.granted !== true
       ) {
-        const latestSeal = await readSeal(deps.settingsService);
+        const latestSeal = decodeConsentSeal(
+          await deps.settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY)
+        );
         if (latestSeal === 'unavailable') return { ...unavailable };
         decision = classifyConsentAccess(record, latestSeal === 'sealed');
       }

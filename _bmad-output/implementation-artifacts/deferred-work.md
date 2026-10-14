@@ -717,3 +717,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-6-one-action-to-leave-graph-mode.md`
   summary: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts (requirement for Stories 86.7 / 86.9, whose callers pass a path).
   evidence: reproduced in review — Graph at `/companies`, `navigateClassic('/contacts')` mounted Companies then Contacts: `enterClassic` updates zustand synchronously (`useSyncExternalStore`) while HashRouter wraps location updates in `startTransition`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+  summary: Extend the startup-bundle gate to the lazy chunks Classic loads at startup (first page, shell overlays) and add a direction lint ban (Classic code must not import `components/RelationshipGraph/**`, `sigma`, `graphology*` or `hooks/domain/useGraphSeed`), since the barrel ban has no bundle effect on its own.
+  evidence: review of 86.8 — today only `GraphModeCanvas` and `Network` reach `vendor-graph`, but nothing guards Dashboard or the shell's lazy chunks; `useGraphSeed.ts:17` imports `RelationshipGraph/GraphLegend` by module path, which the barrel ban allows.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+  summary: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root `CLAUDE.md` CI-gate list, `tests/CLAUDE.md` and `src/renderer/CLAUDE.md`.
+  evidence: none of the agent-context guides mention the gate; agent-context files, so deferred.

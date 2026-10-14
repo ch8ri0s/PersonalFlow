@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve, join } from 'path';
 import { writeFileSync } from 'fs';
 import { config as dotenvConfig } from 'dotenv';
+import { chunkModuleMapPlugin } from './scripts/chunk-module-map-plugin.mjs';
 
 // Load .env and .env.local so build-time defines pick up Google OAuth credentials
 dotenvConfig({ path: resolve(__dirname, '.env') });
@@ -179,6 +180,10 @@ export default defineConfig({
       emptyOutDir: true,
       sourcemap: process.env.NODE_ENV !== 'production',
       minify: 'terser',
+      // Story 86.8: `.vite/manifest.json` (plus the chunk → module map from
+      // chunkModuleMapPlugin) lets `npm run check:startup-bundle` prove the
+      // entry chunk's static closure stays free of graph code.
+      manifest: true,
       terserOptions: {
         compress: { drop_console: false },
         format: { comments: false },
@@ -253,6 +258,7 @@ export default defineConfig({
       },
     },
     plugins: [
+      chunkModuleMapPlugin({ root: __dirname }),
       react({
         // Configure React Fast Refresh to be more lenient
         fastRefresh: true,

@@ -87,7 +87,9 @@ jobs:
           # Workflow definition changes must also run the pipeline they define.
           echo "src=$(echo "$CHANGED" | grep -cE '^src/|^\.github/workflows/' || true)" >> $GITHUB_OUTPUT
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
-          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite' || true)" >> $GITHUB_OUTPUT
+          # scripts/ and eslint.config.js hold CI gates (check:startup-bundle,
+          # the ESLint import bans) whose own tests and Build-job step must run.
+          echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite|^scripts/|eslint\.config' || true)" >> $GITHUB_OUTPUT
           # Extension + e2e-suite changes don't match ^src/ but must run e2e —
           # an extensions/-only PR previously ran NO tests at all.
           echo "extension=$(echo "$CHANGED" | grep -cE '^extensions/' || true)" >> $GITHUB_OUTPUT
@@ -410,6 +412,11 @@ jobs:
       - run: npm ci --prefer-offline
         if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run build:electron
+      # Story 86.8 (AR1): Classic mode starts without the graph engine — fail
+      # when the renderer entry chunk's static import closure reaches
+      # vendor-graph, sigma, graphology or components/RelationshipGraph.
+      - name: Check startup bundle stays free of graph code
+        run: npm run check:startup-bundle
       - name: Validate artifacts
         run: |
           test -f dist-electron/main/index.js || { echo "Main process missing"; exit 1; }

@@ -8,6 +8,14 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 import unicorn from 'eslint-plugin-unicorn';
 
+// Story 86.8 (AR1): graph hooks never travel through the hooks barrels.
+const GRAPH_HOOK_NAMES = ['useGraphSeed', 'useGraphNavigation'];
+const GRAPH_HOOK_BARREL_MESSAGE =
+  'Import useGraphSeed / useGraphNavigation from their own module (hooks/domain/useGraphSeed, hooks/domain/useGraphNavigation), never through the hooks/ or hooks/domain/ barrel — graph code stays out of the startup bundle (Story 86.8, AR1; npm run check:startup-bundle).';
+// Optional trailing `/` or `/index` (with or without an extension) after a
+// barrel directory.
+const BARREL_INDEX_SUFFIX = '(?:/|/index(?:\\.[cm]?[jt]sx?)?)?$';
+
 // The src/** no-restricted-imports patterns. Shared by every block that
 // sets the rule for a src/ subset, because flat config replaces — not
 // merges — the same rule key for the files a later block matches.
@@ -34,6 +42,21 @@ const SRC_RESTRICTED_IMPORT_PATTERNS = [
       '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
     message:
       "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+  },
+  {
+    // Story 86.8 (AR1): the graph hooks never travel through the renderer
+    // hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`), relative
+    // (`../hooks`, `../../hooks/domain/index`, `./hooks/domain`) or aliased
+    // (`@renderer/hooks`, `@/renderer/src/hooks/domain`). The barrels keep
+    // re-exporting them; module paths (`hooks/domain/useGraphSeed`) and
+    // every other barrel name (`type EntityNodeData`) stay allowed. A bare
+    // `./hooks` is the barrel only from src/renderer/src/ itself (see the
+    // block for those files); elsewhere it is a component's own hooks/ dir,
+    // and with `importNames` set ESLint rejects any `export * from` a
+    // matching path.
+    regex: `^(?:(?:\\.\\./)+hooks(?:/domain)?|\\./hooks/domain|(?:@renderer|@/renderer/src)/hooks(?:/domain)?)${BARREL_INDEX_SUFFIX}`,
+    importNames: GRAPH_HOOK_NAMES,
+    message: GRAPH_HOOK_BARREL_MESSAGE,
   },
 ];
 
@@ -240,6 +263,58 @@ export default [
       'no-restricted-imports': [
         'error',
         { patterns: SRC_RESTRICTED_IMPORT_PATTERNS },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): from src/renderer/src/ itself (App.tsx, main.tsx), a
+  // bare `./hooks` IS the renderer hooks barrel, so these files also ban
+  // the graph hooks through it. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            {
+              regex: `^\\./hooks${BARREL_INDEX_SUFFIX}`,
+              importNames: GRAPH_HOOK_NAMES,
+              message: GRAPH_HOOK_BARREL_MESSAGE,
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
+  // `./domain` or `../domain` (and their `/index` forms), so files there
+  // ban the graph hooks through those too. The barrels themselves are
+  // exempt — `hooks/index.ts` re-exports `useGraphNavigation` from
+  // './domain'. Flat config replaces — not merges — the rule for matched
+  // files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/hooks/**/*.{ts,tsx}'],
+    ignores: [
+      'src/renderer/src/hooks/index.ts',
+      'src/renderer/src/hooks/domain/index.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            {
+              regex: `^(?:\\.\\.?(?:/\\.\\.)*|\\.\\.?/(?:\\.\\./)*domain)${BARREL_INDEX_SUFFIX}`,
+              importNames: GRAPH_HOOK_NAMES,
+              message: GRAPH_HOOK_BARREL_MESSAGE,
+            },
+          ],
+        },
       ],
     },
   },

@@ -86,7 +86,12 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
   return (
     <div
       className="absolute inset-0 z-50 flex justify-center items-center"
-      onClick={closeGraphSearch}
+      onClick={(e) => {
+        // Only a click on the backdrop itself closes; clicks inside the
+        // dialog bubble here with another target, so the dialog needs no
+        // click handler of its own.
+        if (e.target === e.currentTarget) closeGraphSearch();
+      }}
       role="presentation"
       data-graph-overlay=""
     >
@@ -94,7 +99,6 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
           handler yields to any dialog without it (Story 86.10). */}
       <div
         className="w-[560px] max-h-[400px] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
         role="dialog"
         data-graph-overlay=""
         aria-label={tGraphMode('search.title')}

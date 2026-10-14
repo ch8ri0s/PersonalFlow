@@ -110,3 +110,37 @@ describe('GraphSearchOverlay — Escape (Story 86.10)', () => {
     expect(clears.closeNodeDetail).not.toHaveBeenCalled();
   });
 });
+
+describe('GraphSearchOverlay — backdrop click', () => {
+  beforeEach(() => {
+    act(() => {
+      useUIStore.setState({
+        graphMode: { ...initialGraphMode, searchOverlayOpen: true },
+      });
+    });
+  });
+
+  afterEach(() => {
+    act(() => {
+      useUIStore.setState({ graphMode: initialGraphMode });
+    });
+  });
+
+  it('closes on a click on the backdrop itself', () => {
+    render(<GraphSearchOverlay />);
+
+    const backdrop = screen.getByRole('dialog').parentElement as HTMLElement;
+    fireEvent.click(backdrop);
+
+    expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
+  });
+
+  it('stays open on a click inside the dialog', () => {
+    render(<GraphSearchOverlay />);
+
+    fireEvent.click(screen.getByRole('dialog'));
+    fireEvent.click(screen.getByTestId('graph-search-input'));
+
+    expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(true);
+  });
+});

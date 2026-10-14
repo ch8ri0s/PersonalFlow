@@ -333,7 +333,7 @@ vi.mock('../../../../../src/renderer/src/components/ContactModal', () => ({
             data-testid="mock-contact-modal-submit"
             onClick={() => {
               shellFormCreate();
-              onSubmit({
+              void onSubmit({
                 streamlinedData: {
                   first_name: 'Key',
                   last_name: 'Only',

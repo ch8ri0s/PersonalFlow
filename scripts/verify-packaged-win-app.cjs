@@ -127,7 +127,7 @@ function findInstallers(unpackedPath) {
 // path is ever interpolated into the PowerShell command text. PowerShell is
 // invoked by absolute path under %SystemRoot% rather than resolved via PATH.
 function powershellPath() {
-  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  const systemRoot = process.env.SystemRoot || String.raw`C:\Windows`;
   return path.win32.join(
     systemRoot,
     'System32',

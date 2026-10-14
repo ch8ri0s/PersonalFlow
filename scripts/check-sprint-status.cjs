@@ -70,7 +70,7 @@ function normalizeStatus(raw) {
   const value = raw
     .replace(/<!--.*?-->/g, '')
     .replace(/\s#.*$/, '') // YAML trailing comment in frontmatter
-    .replace(/\*/g, '')
+    .replaceAll('*', '')
     .replace(/['"]/g, '')
     .split(/\s[—(-]\s?|\s\(/)[0]
     .trim()
@@ -90,14 +90,18 @@ function extractStatus(text) {
     const open = lines[0] === '---' ? 0 : 2;
     const close = lines.indexOf('---', open + 1);
     for (const l of lines.slice(open + 1, close)) {
-      const m = /^status:\s*(.+)$/.exec(l);
+      // Avoid `.+` (Sonar S8786 backtracking); status values are single-line.
+      const m = /^status:\s*([^\r\n]+)$/.exec(l);
       if (m) frontmatter = m[1];
     }
     i = close + 1;
   }
   for (; i < lines.length; i++) {
     if (lines[i].startsWith('## ')) break;
-    const m = /^\*{0,2}Status:?\*{0,2}:?\s*(.+)$/.exec(lines[i]);
+    // Strip markdown emphasis first so we can use a simple Status: match
+    // (Sonar S8786 flags overlapping `\*{0,2}` / `:?` quantifiers).
+    const header = lines[i].replaceAll('*', '');
+    const m = /^Status:?\s*([^\r\n]+)$/i.exec(header);
     if (m) return normalizeStatus(m[1]);
   }
   return frontmatter === null ? null : normalizeStatus(frontmatter);

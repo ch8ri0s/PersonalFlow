@@ -443,6 +443,7 @@
     "adm-zip": "^0.6.0",
     "onnxruntime-node": "^1.29.0",
     "shell-quote": "^1.12.0",
+    "dotenv": "$dotenv",
     "@rushstack/node-core-library": {
       "ajv": ">=8.18.0"
     },

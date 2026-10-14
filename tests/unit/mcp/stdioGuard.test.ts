@@ -6,9 +6,10 @@
  * byte written there by something other than the transport corrupts the
  * protocol stream. A transitive dependency does exactly that today: `natural`
  * requires `natural/lib/natural/util/storage/Postgres.js`, which calls
- * `dotenv.config()` at import time, and dotenv v17 `console.log`s a five-line
- * banner. Reproduced before this landed: `node dist-mcp/mcp/server.js
- * --print-skill` emitted 5 `[dotenv@17.3.1]` lines onto stdout.
+ * `dotenv.config()` at import time. Historically dotenv v17 `console.log`s a
+ * five-line banner (`[dotenv@17.3.1]` ahead of `--print-skill`). Nested
+ * dotenv is now overridden to the root v18 pin; the guard stays because
+ * stdout safety must not depend on which major `natural` loads.
  *
  * dotenv is only today's offender — the guard is deliberately
  * dependency-agnostic so the next package that logs on import cannot reopen it.

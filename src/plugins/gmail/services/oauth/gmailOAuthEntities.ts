@@ -52,6 +52,43 @@ export async function createIntegrationEntity(
   return result.data;
 }
 
+/** Reuse the Gmail Integration entity or create a fresh one. */
+export async function resolveGmailIntegrationEntity(
+  entityService: EntityService,
+  secureStorage: SecureStorage,
+  config: OAuthConfig
+): Promise<Entity> {
+  const existing = await entityService.queryEntities({
+    type: 'Integration',
+    properties: { provider: 'gmail' },
+  });
+  if (
+    existing.success &&
+    existing.data?.entities &&
+    existing.data.entities.length > 0
+  ) {
+    const integration = existing.data.entities[0];
+    await entityService.updateEntity(integration.id, {
+      client_id: config.client_id,
+      redirect_uri: config.redirect_uri,
+      scopes: config.scopes,
+      status: 'pending',
+    });
+    if (config.client_secret) {
+      await secureStorage.setPassword(
+        GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
+        integration.id,
+        config.client_secret
+      );
+    }
+    logger.info('Reusing existing Integration entity', {
+      integration_id: integration.id.substring(0, 8) + '...',
+    });
+    return integration;
+  }
+  return createIntegrationEntity(entityService, secureStorage, config);
+}
+
 export async function createConsentEntity(
   entityService: EntityService,
   scopes: string[]

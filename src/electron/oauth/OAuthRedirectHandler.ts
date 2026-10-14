@@ -48,8 +48,9 @@ export interface RedirectServerConfig {
  */
 export class OAuthRedirectHandler {
   private static instance: OAuthRedirectHandler;
-  private customScheme = 'com.personalflow.app';
-  private callbackHandlers: Map<string, OAuthCallbackHandler> = new Map();
+  private readonly customScheme = 'com.personalflow.app';
+  private readonly callbackHandlers: Map<string, OAuthCallbackHandler> =
+    new Map();
   private loopbackServer: http.Server | null = null;
   private currentPort: number | null = null;
   private serverTimeoutHandle: ReturnType<typeof setTimeout> | null = null;

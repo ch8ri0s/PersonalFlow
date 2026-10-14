@@ -100,5 +100,5 @@ Epic 86 delivered every surface that 87 and 88 build on. All 22 Epic-86 follow-u
 1. `bmad-code-review` on 49-1, settling the recency source. Then amend 49-2 and fix PersonalFlow-tk8.
 2. Land the 54-2 branch (coordinate with worktree `tiny-eagle`).
 3. Epic 62 retro item 24, second half (dev loop).
-4. Amend 87.3 (M1, M2) and the program's input paths before `bmad-build` starts Epic 87.
+4. ~~Amend 87.3 (M1, M2) and the program's input paths before `bmad-build` starts Epic 87.~~ Done 2026-10-14: M1, M2, the dead `onCollapse` (#1) and the two stale reasons are in 87.3 (87.10's `useNavigate` clause aligned); the PRD and UX spec paths are fixed in the epics file, `DESIGN.md` and `EXPERIENCE.md`. The other 87.x minors stay with their stories.
 5. `bmad-correct-course` for 60-1 against Epic 62 and ADR-0040, when Epic 60 is re-prioritized.

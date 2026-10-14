@@ -14,7 +14,7 @@ inputDocuments:
   - _bmad-output/planning-artifacts/architecture/architecture-PersonalFlow-shell-2026-10-03/ARCHITECTURE-SPINE.md
   - _bmad-output/planning-artifacts/architecture/architecture-PersonalFlow-shell-2026-10-03/shell-explainer.html
   - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
 ---
 
 # PersonalFLOW - Epic Breakdown: App Shell and Navigation Rail
@@ -29,7 +29,7 @@ Scope note: the features behind each navigation entry (duplicates review, search
 
 ### Functional Requirements
 
-Only the PRD (`prd.md`) requirements this program serves are listed. The shell is the entry point for each; the stories cover the shell surfaces, not the underlying features.
+Only the PRD (`prds/prd-PersonalFlow-2026-01-28/prd.md`) requirements this program serves are listed. The shell is the entry point for each; the stories cover the shell surfaces, not the underlying features.
 
 FR5: Users can view AI-detected duplicate contacts and decide whether to merge, dismiss, or defer each suggestion — served by the Duplicates nav item and its pending-count badge
 FR6: Users can search for contacts by name, email, company, or any stored observation using text search — served by the top-bar command pill (⌘K)
@@ -794,24 +794,37 @@ As a PersonalFLOW user,
 I want a compact rail with every place I need, a clear active item and a pending-duplicates cue,
 So that I reach Dashboard, Network, Bookmarks and my smart lists in one click.
 
-_Covers: FR5 (visual badge), FR54 (Network item), FR58; AR3, AR18 (aliases); NFR-A3, NFR-A5; UX-DR34–UX-DR39, UX-DR42, UX-DR44–UX-DR50, UX-DR52–UX-DR57, UX-DR115–UX-DR122, UX-DR125, UX-DR126, UX-DR128, UX-DR129, UX-DR148, UX-DR157, UX-DR167, UX-DR168, UX-DR170, UX-DR171, UX-DR173, UX-DR174, UX-DR177, UX-DR182, UX-DR199, UX-DR200, UX-DR203, UX-DR234._
+_Covers: FR5 (visual badge), FR54 (Network item), FR58; AR3, AR10 (rail boundary inside the frame), AR12 (Dashboard on `/`), AR14 (rail widths), AR18 (aliases); NFR-A3, NFR-A5; UX-DR34–UX-DR39, UX-DR42, UX-DR44–UX-DR50, UX-DR52–UX-DR57, UX-DR115–UX-DR122, UX-DR125, UX-DR126, UX-DR128, UX-DR129, UX-DR148, UX-DR157, UX-DR167, UX-DR168, UX-DR170, UX-DR171, UX-DR173, UX-DR174, UX-DR177, UX-DR182, UX-DR199, UX-DR200, UX-DR203, UX-DR234._
+
+_Amended 2026-10-14 (sprint-planning gate, `implementation-readiness.md` M1, M2): the frame owns the rail boundary and its width; `/` resolves to the Dashboard item; the dead `onCollapse` prop goes; two stale reasons corrected._
 
 **Acceptance Criteria:**
 
 **Given** the sidebar frame in `components/sidebar/`
 **When** `selectNavRailState` is `rail`
-**Then** it renders an `<aside data-testid="sidebar" data-state="rail" aria-label>` named `sidebar.region` ("Sidebar", en and fr) 64px wide (`sidebar-bg`, 1px right border, `rounded.xl` bottom corners) containing `<nav aria-label>` (`sidebar.navLandmark`) with, top to bottom: the 34px brand mark, VIEWS, a divider, SMART LISTS, a divider, LIBRARY, a spacer and the footer with Settings
-**And** when `selectNavRailState` is `pinned` the same DOM renders 264px in flow with labels, the 40px header row with the brand lockup, and no shadow; rows keep the 40 × 36px rail geometry and icons never move between states.
+**Then** it renders an `<aside data-testid="sidebar" data-state="rail" aria-label>` named `sidebar.region` ("Sidebar", en and fr) 64px wide (`--shell-rail-width`; `sidebar-bg`, 1px right border, `rounded.xl` bottom corners) containing `<nav aria-label>` (`sidebar.navLandmark`) with, top to bottom: the 34px brand mark, VIEWS, a divider, SMART LISTS, a divider, LIBRARY, a spacer and the footer with Settings
+**And** when `selectNavRailState` is `pinned` the same DOM renders 264px (`--shell-pinned-width`) in flow with labels, the 40px header row with the brand lockup, and no shadow; rows keep the 40 × 36px rail geometry and icons never move between states.
+
+**Given** the rail boundary from Story 86.7 (`layout/RailBoundary.tsx`) and `AppShell`'s `shell-rail-frame` wrapper around it
+**When** the new frame lands
+**Then** `AppShell` passes `RailBoundary` to the frame as its child (the frame cannot import it: `components/` must not import `layout/`, AD-103), the `shell-rail-frame` wrapper is deleted, and the frame renders the boundary inside `<nav>` between the brand mark and the spacer; the `classic` registry entry renders the three groups only, so a rail-content error or pending load replaces the groups while the frame, brand mark and footer stay (the Story 86.7 criterion that waited for this split; AD-110, EXPERIENCE › Rail content fails to load)
+**And** only the frame sets a width: the boundary's loading placeholder and error fallback fill the frame, and the hard-coded `w-16` / `w-64` in `RailBoundary.tsx` (56px / 224px at the 14px root, not 64px / 264px) are removed (AD-114)
+**And** a test throws from the rail content and asserts the fallback renders inside `<nav>` with the brand mark and footer Settings still present; the Story 86.7 frame assertions in `AppShell.graphMode.test.tsx` (one frame element across a mode switch, fallback inside the frame) target `sidebar` instead of `shell-rail-frame`, and the `w-16` assertion in `RailBoundary.test.tsx` is replaced by one on the frame's width.
 
 **Given** the navigation groups
 **When** the rail renders in Classic mode
 **Then** VIEWS lists Dashboard (`/dashboard`, also active on `/`), Contacts, Companies and Network; SMART LISTS lists Duplicates, AI Suggestions and Re-check Queue; LIBRARY (`sidebar.sectionLibrary`) lists Bookmarks; the footer has Settings
-**And** the other items are router `<Link>`s (no `useNavigate` in `components/sidebar/`, which Story 87.10 enforces), with one exception: footer Settings is a `button` that calls `navigateClassic('/settings')` in both modes (AD-116); Network is a `button` that calls `switchToGraph()` and is never `aria-current`; Merge History, `/import-contacts` and `/network` have no nav item.
+**And** the other items are router `<Link>`s (no `useNavigate` in `components/sidebar/`, which the Story 86.9 ESLint entry already bans), with one exception: footer Settings is a `button` that calls `navigateClassic('/settings')` in both modes (AD-116); Network is a `button` that calls `switchToGraph()` and is never `aria-current`; Merge History, `/import-contacts` and `/network` have no nav item.
 
 **Given** a nav item
 **When** it is at rest, hovered, focused or active
 **Then** it uses the `nav-item` states (icon glyph at 70% at rest, `nav-hover-bg` on hover, 2px `focus-ring` with 2px offset that the rail's overflow never clips) and, when active, `nav-active-bg` with a 2px `nav-active-bar` and bold label (bar and tint only on the rail)
 **And** `aria-current="page"` comes from `activeNavRoute` (Story 86.4); exactly one or no item is current, and none on Not Found or dev routes; clicking the active item navigates to its surface root.
+
+**Given** the index route `/`, which renders Dashboard (`AppRoutes.tsx`)
+**When** the rail renders on `/`
+**Then** Dashboard is current through `activeNavRoute` like every other item: `getNavRoute('/')` in `utils/routeMetadata.ts` returns `/dashboard` instead of `null` (`''` stays `null`), so `activeNavRoute` and `isNavItemActive` agree, and nothing in the rail tests the pathname (AD-112)
+**And** a test renders the rail on `/`, `/dashboard`, each item's route, `/contacts/42`, Not Found and a dev route and asserts exactly one element with `aria-current="page"` on each (none on the last two), and the `/` cases in `useShellContext.test.tsx` (`getNavRoute`, `getShellContext`) expect `/dashboard`.
 
 **Given** pending duplicate groups exist
 **When** the count resolves
@@ -832,17 +845,19 @@ _Covers: FR5 (visual badge), FR54 (Network item), FR58; AR3, AR18 (aliases); NFR
 
 **Given** Graph mode before Story 87.10
 **When** the frame renders the `graph` registry entry (the `GraphSidebar` adapter)
-**Then** the frame renders that entry alone, without its own brand mark, header or footer, and the adapter shows `GraphSidebar` collapsed when `selectNavRailState` is `rail` and expanded otherwise, so the frame width (64px or 264px) applies in both modes and a hover-expand never shows an empty band.
+**Then** the frame renders that entry alone, without its own brand mark, header or footer, and the adapter shows `GraphSidebar` collapsed when `selectNavRailState` is `rail` and expanded otherwise, so the frame width (64px or 264px) applies in both modes and a hover-expand never shows an empty band
+**And** the boundary still sits inside the frame's `<nav>`, so a Graph-rail error or pending load fills the frame at its width; the frame's brand mark and footer join Graph mode in Story 87.10.
 
 **Given** test ids
 **When** the rail renders in any state
 **Then** the root keeps the `data-testid="sidebar"` and `sidebar-nav-link-<first path segment>` ids from Story 87.2 in every state, and the legacy ids (`sidebar-collapsed` / `sidebar-expanded` matching the state, `sidebar-{collapsed|expanded}-content-nav-link-*`) survive one release as hidden inert first children for consumers outside `tests/e2e`
-**And** the old `Sidebar`, `Collapsed`, `Expanded` and `NavComponents` modules, the `contextVariant` prop and the `.sidebar--*` variant and density rules in `layout.css` are deleted, and the e2e suite migrated in Story 87.2 passes unchanged.
+**And** the old `Sidebar`, `Collapsed`, `Expanded` and `NavComponents` modules, the `contextVariant` prop and the `.sidebar--*` variant and density rules in `layout.css` are deleted, and the e2e suite migrated in Story 87.2 passes unchanged
+**And** the dead `onCollapse` prop, which no sidebar ever calls, is removed everywhere: `SidebarProps` (`types/ui/layout.ts`), `ClassicRail`, `GraphRail` and `GraphSidebar` (Epic-86 follow-up, `deferred-work.md`, source_spec `spec-86-1-…`).
 
 **Given** the locale files
 **When** this story lands
 **Then** `sidebar.sectionLibrary`, `sidebar.navLandmark` and `sidebar.region` exist in en and fr and the locale-parity test passes
-**And** `sidebar.aboutPersonalCRM`, used only by the deleted `NavComponents` user menu, is removed from both locales, so the off-brand "About PersonalCRM" string is gone.
+**And** `sidebar.aboutPersonalCRM`, which no code reads any more (an orphan key, not a `NavComponents` dependency), is removed from both locales, so the off-brand "About PersonalCRM" string is gone.
 
 ### Story 87.4: Badge names and keyboard navigation in the rail
 
@@ -1165,7 +1180,7 @@ _Covers: FR54; AR3 (graph registry entry), AR12, AR14 (baseline cleared), AR16 (
 
 **Given** the shared footer's Settings item
 **When** it is activated in Classic or Graph mode
-**Then** it calls `navigateClassic('/settings')` in both modes (AD-116), never a router link — the one footer exception to Story 87.3's `<Link>` items — with a test per mode; `components/sidebar/` is added to the `useNavigate` restriction from Story 86.9.
+**Then** it calls `navigateClassic('/settings')` in both modes (AD-116), never a router link — the one footer exception to Story 87.3's `<Link>` items — with a test per mode; the `useNavigate` restriction on `components/sidebar/` from Story 86.9 stays in force.
 
 **Given** Graph mode and keyboard focus on the AI chat panel toggle or the pin
 **When** the user presses `Tab` through the sidebar

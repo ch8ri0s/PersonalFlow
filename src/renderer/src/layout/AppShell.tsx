@@ -11,11 +11,12 @@
  *
  * The shell only composes; each piece reads its own state, except the theme,
  * which `AppRoutes` passes in so the top bar and Settings share one `useTheme`
- * instance. Nothing is set on `<body>`.
+ * instance. It owns the shell shortcuts (`useShellShortcuts`, Story 86.4).
+ * Nothing is set on `<body>`.
  */
 import React, { useRef } from 'react';
 import { TooltipProvider } from '../ui/Tooltip';
-import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
+import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
 import type { ThemeMode } from '../hooks/app/useTheme';
 import { railRegistry } from './railRegistry';
 import { ShellTopBar } from './ShellTopBar';
@@ -37,9 +38,9 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   // Story 38.5 AC #6: the chat panel returns focus to its top-bar trigger.
   const aiChatTriggerRef = useRef<HTMLButtonElement>(null);
-  // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere (moves to
-  // the shell's shortcut hook in Story 86.4).
-  useAiChatShortcut();
+  // Story 86.4: the shell's one shortcut listener — ⌘K toggles the palette,
+  // ⌘⇧A the AI chat panel, from anywhere.
+  useShellShortcuts();
 
   return (
     <TooltipProvider delayDuration={300}>

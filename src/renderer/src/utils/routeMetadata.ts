@@ -38,3 +38,15 @@ export function isCompaniesPage(pathname: string): boolean {
     pathname.startsWith('/companies') || pathname.startsWith('/organizations')
   );
 }
+
+/**
+ * The nav route a path belongs to: `'/'` plus its first segment
+ * (`/contacts/42` → `/contacts`), or `null` when it has none (`/`).
+ *
+ * Story 86.4 (AD-112): the shell's `activeNavRoute` and the sidebar's
+ * "is this item current" match both go through this, segment by segment.
+ */
+export function getNavRoute(path: string): string | null {
+  const firstSegment = path.split('/')[1];
+  return firstSegment ? `/${firstSegment}` : null;
+}

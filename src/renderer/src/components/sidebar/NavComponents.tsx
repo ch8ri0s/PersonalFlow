@@ -17,7 +17,7 @@ import {
   TooltipTrigger,
 } from '../../ui';
 import { getInitials } from '../../utils/getInitials';
-import { tid, type NavItem } from './navShared';
+import { tid, isNavItemActive, type NavItem } from './navShared';
 
 /** Badge sub-component shared by Collapsed and Expanded nav items */
 const NavBadge: React.FC<{
@@ -51,7 +51,8 @@ const NavBadge: React.FC<{
 
 interface NavItemBaseProps {
   item: NavItem;
-  currentPath?: string;
+  /** The shell's `activeNavRoute`; the item is current iff it matches. */
+  activeNavRoute: string | null;
   testIdPrefix?: string;
   fallbackPrefix: string;
   tNavigation: (key: string, options?: { count: number }) => string;
@@ -59,12 +60,13 @@ interface NavItemBaseProps {
 
 export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
   item,
-  currentPath,
+  activeNavRoute,
   testIdPrefix,
   fallbackPrefix,
   tNavigation,
 }) => {
-  const isActive = currentPath?.startsWith(item.path);
+  const isActive = isNavItemActive(item.path, activeNavRoute);
+  const ariaCurrent = isActive ? ('page' as const) : undefined;
   const sharedClassName = `h-10 w-10 rounded-md flex items-center justify-center transition-colors relative ${
     isActive
       ? 'bg-[var(--action-primary)] text-[var(--action-primary-foreground)]'
@@ -103,6 +105,7 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
           )}
           onClick={item.onClick}
           className={sharedClassName}
+          aria-current={ariaCurrent}
         >
           {content}
         </button>
@@ -115,6 +118,7 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
             fallbackPrefix
           )}
           className={sharedClassName}
+          aria-current={ariaCurrent}
         >
           {content}
         </Link>
@@ -125,12 +129,13 @@ export const CollapsedNavItem: React.FC<NavItemBaseProps> = ({
 
 export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
   item,
-  currentPath,
+  activeNavRoute,
   testIdPrefix,
   fallbackPrefix,
   tNavigation,
 }) => {
-  const isActive = currentPath?.startsWith(item.path);
+  const isActive = isNavItemActive(item.path, activeNavRoute);
+  const ariaCurrent = isActive ? ('page' as const) : undefined;
   const sharedClassName = `relative h-9 mb-0.5 px-3 rounded-md flex items-center gap-2.5 transition-colors ${
     isActive
       ? 'bg-[var(--action-primary)] text-[var(--action-primary-foreground)]'
@@ -182,6 +187,7 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
         )}
         onClick={item.onClick}
         className={sharedClassName}
+        aria-current={ariaCurrent}
       >
         {content}
       </button>
@@ -197,6 +203,7 @@ export const ExpandedNavItem: React.FC<NavItemBaseProps> = ({
         fallbackPrefix
       )}
       className={sharedClassName}
+      aria-current={ariaCurrent}
     >
       {content}
     </Link>

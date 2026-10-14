@@ -17,6 +17,7 @@ export const Sidebar: React.FC<
 > = ({
   collapsed,
   currentPath,
+  activeNavRoute,
   onCollapse,
   contextVariant = 'default',
   'data-testid': dataTestId,
@@ -35,6 +36,7 @@ export const Sidebar: React.FC<
       >
         <CollapsedSidebar
           currentPath={currentPath}
+          activeNavRoute={activeNavRoute}
           collapsed={collapsed}
           onCollapse={onCollapse}
           data-testid={
@@ -52,6 +54,7 @@ export const Sidebar: React.FC<
     >
       <ExpandedSidebar
         currentPath={currentPath}
+        activeNavRoute={activeNavRoute}
         collapsed={collapsed}
         onCollapse={onCollapse}
         data-testid={

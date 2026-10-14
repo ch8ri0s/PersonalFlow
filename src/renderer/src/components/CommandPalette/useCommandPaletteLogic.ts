@@ -15,6 +15,7 @@ import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
 import { useUIStore } from '../../stores/uiStore';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { CommandItem } from './CommandPaletteItems';
+import { usePaletteCloseFocus } from './usePaletteCloseFocus';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 import { isCompany, isContact } from '../../../../services/kg/entityType';
 
@@ -159,7 +160,16 @@ export const useCommandPaletteLogic = (
   open: boolean,
   onOpenChange: (open: boolean) => void
 ) => {
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
+  // Story 86.4: a close that navigates moves focus to #shell-main.
+  const { markNavigated, handleCloseAutoFocus } = usePaletteCloseFocus(open);
+  const navigate = React.useCallback(
+    (to: string) => {
+      markNavigated();
+      routerNavigate(to);
+    },
+    [markNavigated, routerNavigate]
+  );
   const { t } = useTranslation();
   const [inputValue, setInputValue] = React.useState('');
   const [semanticResults, setSemanticResults] = React.useState<
@@ -434,5 +444,6 @@ export const useCommandPaletteLogic = (
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleCloseAutoFocus,
   };
 };

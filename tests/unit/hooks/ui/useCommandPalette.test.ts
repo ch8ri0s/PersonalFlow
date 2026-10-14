@@ -8,6 +8,9 @@
  * Story 86.2: the open state lives in `modalSlice.commandPaletteOpen`, so every
  * caller (Classic content-area trigger, Graph-mode palette, ⌘K) reads and
  * writes the same state.
+ *
+ * Story 86.4: ⌘K moved to the shell's `useShellShortcuts`; this hook only
+ * reads and writes the slice.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -133,91 +136,26 @@ describe('useCommandPalette', () => {
     });
   });
 
-  describe('keyboard shortcut (Cmd+K / Ctrl+K)', () => {
-    it('toggles the slice on Cmd+K (metaKey)', () => {
-      const { result } = renderHook(() => useCommandPalette());
+  describe('no keyboard listener (Story 86.4)', () => {
+    // ⌘K is the shell's (`useShellShortcuts`); its cases moved to
+    // useShellShortcuts.test.ts.
+    it('registers no keydown listener', () => {
+      const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
 
-      pressKey({ key: 'k', metaKey: true });
-
-      expect(sliceOpen()).toBe(true);
-      expect(result.current.isOpen).toBe(true);
-    });
-
-    it('toggles the slice on Ctrl+K (ctrlKey)', () => {
       renderHook(() => useCommandPalette());
 
-      pressKey({ key: 'k', ctrlKey: true });
-
-      expect(sliceOpen()).toBe(true);
+      expect(
+        addEventListenerSpy.mock.calls.filter(([type]) => type === 'keydown')
+      ).toHaveLength(0);
     });
 
-    it('closes the palette on a second Cmd+K press', () => {
+    it('does not toggle the slice on Cmd+K', () => {
       renderHook(() => useCommandPalette());
 
-      pressKey({ key: 'k', metaKey: true });
-      expect(sliceOpen()).toBe(true);
-
-      pressKey({ key: 'k', metaKey: true });
-      expect(sliceOpen()).toBe(false);
-    });
-
-    it('closes a palette opened by the trigger', () => {
-      const { result } = renderHook(() => useCommandPalette());
-      act(() => {
-        result.current.setOpen(true);
-      });
-
-      pressKey({ key: 'k', metaKey: true });
+      const event = pressKey({ key: 'k', metaKey: true });
 
       expect(sliceOpen()).toBe(false);
-    });
-
-    it('does not toggle on K without a modifier key', () => {
-      renderHook(() => useCommandPalette());
-
-      pressKey({ key: 'k' });
-
-      expect(sliceOpen()).toBe(false);
-    });
-
-    it('does not toggle on Cmd+other key', () => {
-      renderHook(() => useCommandPalette());
-
-      pressKey({ key: 'j', metaKey: true });
-
-      expect(sliceOpen()).toBe(false);
-    });
-
-    it('prevents default on Cmd+K only', () => {
-      renderHook(() => useCommandPalette());
-
-      expect(pressKey({ key: 'k', metaKey: true }).defaultPrevented).toBe(true);
-      expect(pressKey({ key: 'j', metaKey: true }).defaultPrevented).toBe(
-        false
-      );
-    });
-  });
-
-  describe('cleanup', () => {
-    it('stops listening for Cmd+K after unmount', () => {
-      const { unmount } = renderHook(() => useCommandPalette());
-      unmount();
-
-      pressKey({ key: 'k', metaKey: true });
-
-      expect(sliceOpen()).toBe(false);
-    });
-
-    it('removes the keydown listener on unmount', () => {
-      const removeEventListenerSpy = vi.spyOn(window, 'removeEventListener');
-
-      const { unmount } = renderHook(() => useCommandPalette());
-      unmount();
-
-      expect(removeEventListenerSpy).toHaveBeenCalledWith(
-        'keydown',
-        expect.any(Function)
-      );
+      expect(event.defaultPrevented).toBe(false);
     });
   });
 

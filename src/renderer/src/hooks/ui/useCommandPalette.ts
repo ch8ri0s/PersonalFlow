@@ -5,15 +5,14 @@
  * The command palette's open state, read from and written to
  * `modalSlice.commandPaletteOpen` (Story 86.2) — every caller shares it, so
  * the Classic content-area trigger, the Graph-mode palette and ⌘K all drive
- * the same state. Also handles the keyboard shortcut (Cmd+K / Ctrl+K) until
- * Story 86.4 moves it to the shell.
+ * the same state. The ⌘K / Ctrl+K shortcut itself is the shell's
+ * (`useShellShortcuts`, Story 86.4); this hook registers no listener.
  *
- * Story 3.3: Cmd+K Command Palette
- * - AC #1: Cmd+K (or Ctrl+K on Windows) opens command palette
- * - AC #4: Escape closes command palette
+ * Story 3.3: Cmd+K Command Palette — the shortcut that opens it (AC #1) is
+ * `useShellShortcuts`; Escape closes it (AC #4) through the Radix dialog.
  */
 
-import { useEffect, useCallback, useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useUIStore } from '../../stores/uiStore';
 
@@ -31,7 +30,7 @@ export interface UseCommandPaletteReturn {
 }
 
 /**
- * Hook for the shared command palette state and its keyboard shortcut.
+ * Hook for the shared command palette state.
  *
  * @example
  * ```tsx
@@ -53,20 +52,6 @@ export function useCommandPalette(): UseCommandPaletteReturn {
 
   const open = useCallback(() => setOpen(true), [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
-
-  // Global keyboard shortcut listener (Cmd+K / Ctrl+K)
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Cmd+K on Mac, Ctrl+K on Windows/Linux
-      if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
-        event.preventDefault();
-        toggle();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggle]);
 
   return useMemo(
     () => ({

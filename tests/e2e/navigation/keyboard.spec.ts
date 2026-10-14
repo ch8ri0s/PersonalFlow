@@ -37,9 +37,9 @@ test.describe('Keyboard Navigation @regression @navigation', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // Cmd+K on macOS, Ctrl+K elsewhere (useCommandPalette.ts listens for
-    // metaKey || ctrlKey + 'k' globally, mounted once by the AppShell's
-    // layout/ShellOverlays.tsx).
+    // Cmd+K on macOS, Ctrl+K elsewhere (useShellShortcuts.ts listens for
+    // metaKey || ctrlKey + 'k' globally — the shell's one keydown listener,
+    // mounted once by layout/AppShell.tsx).
     const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
     await mainWindow.keyboard.press(`${modifier}+k`);
 

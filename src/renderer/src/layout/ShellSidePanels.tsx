@@ -2,30 +2,18 @@
 /**
  * ShellSidePanels — the right-hand panels of the shell's body row
  * (Story 86.3): the contextual drawer and the AI chat panel. Both are flex
- * children of the body row, after the content.
+ * children of the body row, after the content. The chat panel's page context
+ * comes from `useShellContext` (Story 86.4).
  */
 import React, { Suspense, lazy } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AiChatSidebar } from '../components/AiChatSidebar';
+import { useShellContext } from '../hooks/ui/useShellContext';
 import { useUIStore } from '../stores/uiStore';
-import {
-  getContactDetailId,
-  isCompaniesPage,
-  isContactDetailPage,
-} from '../utils/routeMetadata';
 
 const ContextualDrawer = lazy(() =>
   import('../components/Drawer').then((m) => ({ default: m.ContextualDrawer }))
 );
-
-type AiChatPage = 'contact-detail' | 'companies' | 'dashboard';
-
-/** The AI chat panel's page context for a pathname. */
-function getAiChatPage(pathname: string): AiChatPage {
-  if (isContactDetailPage(pathname)) return 'contact-detail';
-  if (isCompaniesPage(pathname)) return 'companies';
-  return 'dashboard';
-}
 
 interface ShellSidePanelsProps {
   /** The top-bar AI toggle; the chat panel returns focus here on close. */
@@ -37,21 +25,22 @@ export const ShellSidePanels: React.FC<ShellSidePanelsProps> = ({
 }) => {
   const { pathname } = useLocation();
   const drawerOpen = useUIStore((state) => state.drawerOpen);
-  const selectedEntityId = useUIStore((state) => state.selectedEntityId);
+  const drawerEntityId = useUIStore((state) => state.selectedEntityId);
   const closeDrawer = useUIStore((state) => state.closeDrawer);
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
 
-  // Story 38.5 AC #3: the chat panel targets the contact from the route —
-  // `selectedEntityId` is only set by the drawer flow.
-  const contactDetailId = getContactDetailId(pathname);
+  // Story 86.4: the chat panel's page and target entity come from the shell's
+  // page context (the contact on a contact-detail route, Story 38.5 AC #3);
+  // the drawer keeps its own store-held `selectedEntityId`.
+  const { currentPage, selectedEntityId } = useShellContext();
 
   return (
     <>
       {drawerOpen && (
         <Suspense fallback={<div />}>
           <ContextualDrawer
-            entityId={selectedEntityId}
+            entityId={drawerEntityId}
             entityType={
               pathname.includes('/contacts') ? 'contact' : 'organization'
             }
@@ -63,10 +52,10 @@ export const ShellSidePanels: React.FC<ShellSidePanelsProps> = ({
       {aiAssistantOpen && (
         <AiChatSidebar
           onClose={() => setAiAssistantOpen(false)}
-          currentPage={getAiChatPage(pathname)}
+          currentPage={currentPage}
           triggerRef={aiChatTriggerRef}
           selectedData={
-            contactDetailId ? { entity_id: contactDetailId } : undefined
+            selectedEntityId ? { entity_id: selectedEntityId } : undefined
           }
         />
       )}

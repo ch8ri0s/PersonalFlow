@@ -1,5 +1,11 @@
 ---
-stepsCompleted: [step-01-validate-prerequisites, step-02-design-epics, step-03-create-stories, step-04-final-validation]
+stepsCompleted:
+  [
+    step-01-validate-prerequisites,
+    step-02-design-epics,
+    step-03-create-stories,
+    step-04-final-validation,
+  ]
 program: app-shell-nav-rail
 epicNumbering: 'from 86 (renumbered 2026-10-05 from 69–71: 69–79 are taken on origin/dev bfcd163d0 and 80–85 by the uncommitted Assistant Front-End reconciliation in worktree silky-flint, sprint-change-proposal-2026-10-05)'
 inputDocuments:
@@ -344,7 +350,6 @@ UX-DR238: Activity marks differ by shape, not colour alone (NFR-A5), on the rail
 UX-DR239: Skip-link placement: when focused, the "Skip to content" link sits 8px from the top and `{spacing.traffic-light-clearance}` (80px) from the left on macOS, 8px from the left elsewhere, with `-webkit-app-region: no-drag` (decision 2026-10-05, D5). [source: EXPERIENCE § Components › skip-link; DESIGN § Components › skip-link]
 UX-DR240: Below 1400px the AI chat panel and the contact-detail LinkedIn column are mutually exclusive: opening one closes the other, focus follows the one that opened, and the shell status region announces `shell.closedChatForLinkedIn` or `shell.closedLinkedInForChat`; at ≥ 1400px both may be open; narrowing below 1400px with both open closes the column (focus to "Enrich" only if it was inside); a column closed by the exclusion ends its session memory (decision 2026-10-05, D6). [source: EXPERIENCE § State Patterns › Contact detail + LinkedIn column; § Shell status region]
 UX-DR241: While the LinkedIn column is open (`enhancementSidebarOpen`), the top-right `Toaster` container's right offset is the distance from the window's right edge to the column's left edge + 16px, so toasts never cover the column, also with the AI chat panel open (decision 2026-10-05, D7). [source: EXPERIENCE § State Patterns › Contact detail + LinkedIn column]
-
 
 ### FR Coverage Map
 
@@ -1231,7 +1236,7 @@ Builds on Story 87.5 (the column and its native profile view).
 
 **Given** a `linkedin-tab:key-forwarded` event in the renderer
 **When** it arrives
-**Then** the LinkedIn column, its one subscriber while mounted (unsubscribed on unmount), calls the action directly, never by dispatching a synthetic `keydown`: `escape` moves focus to the "LinkedIn profile" stop, where a second `Esc` closes the column through Story 87.5's `Esc` rule; `cmd-k` opens the command palette; `cmd-shift-a` runs the AI chat toggle from `useAiChatShortcut`; an overlay these open takes focus itself and returns it to the stop when it closes.
+**Then** the LinkedIn column, its one subscriber while mounted (unsubscribed on unmount), calls the action directly, never by dispatching a synthetic `keydown`: `escape` moves focus to the "LinkedIn profile" stop, where a second `Esc` closes the column through Story 87.5's `Esc` rule; `cmd-k` opens the command palette; `cmd-shift-a` runs the AI chat toggle of the shell's ⌘⇧A shortcut (`toggleAiAssistant`, in `useShellShortcuts` since Story 86.4); an overlay these open takes focus itself and returns it to the stop when it closes.
 
 **Given** the native view holds keyboard focus
 **When** it detaches (a modal, the palette, a popover, a menu or the suggestions review)

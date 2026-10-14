@@ -38,8 +38,7 @@ const UpdateNotification = lazy(() =>
 );
 
 export const ShellOverlays: React.FC = () => {
-  // The palette's ⌘K listener lives in this hook until Story 86.4, so the
-  // shell calls it exactly once, here.
+  // The palette's shared open state; ⌘K is the shell's (`useShellShortcuts`).
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
   const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);

@@ -24,6 +24,7 @@ export const ExpandedSidebar: React.FC<
   collapsed: _collapsed,
   onCollapse: _onCollapse,
   currentPath,
+  activeNavRoute,
   'data-testid': testIdPrefix,
 }) => {
   const { tNavigation, tSidebar } = useTranslation();
@@ -66,7 +67,7 @@ export const ExpandedSidebar: React.FC<
           <ExpandedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}
@@ -84,7 +85,7 @@ export const ExpandedSidebar: React.FC<
             <ExpandedNavItem
               key={item.path}
               item={item}
-              currentPath={currentPath}
+              activeNavRoute={activeNavRoute}
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
               tNavigation={tNavigation}
@@ -113,7 +114,7 @@ export const ExpandedSidebar: React.FC<
           <ExpandedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}

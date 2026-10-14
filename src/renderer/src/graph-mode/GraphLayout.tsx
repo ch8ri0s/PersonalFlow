@@ -14,7 +14,8 @@ import { GraphSidebar } from '../components/sidebar/GraphSidebar';
 import { AiChatSidebar } from '../components/AiChatSidebar';
 import { useTheme } from '../hooks/app/useTheme';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
-import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
+import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
+import { useShellContext } from '../hooks/ui/useShellContext';
 import {
   useUIStore,
   selectNavRailState,
@@ -22,6 +23,7 @@ import {
 } from '../stores/uiStore';
 import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
+import { isContact } from '../../../services/kg/entityType';
 
 const ContactModal = lazy(() =>
   import('../components/ContactModal').then((m) => ({
@@ -53,8 +55,20 @@ export const GraphLayout: React.FC = () => {
   const togglePinned = useUIStore((state) => state.togglePinned);
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
-  // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
-  useAiChatShortcut();
+  // Story 86.4: the shell's one shortcut listener (⌘K, ⌘⇧A). AppRoutes
+  // renders this layout or AppShell, never both, until Story 86.7.
+  useShellShortcuts();
+  // Graph-mode page context: `graph`, and the node whose detail is open. The
+  // panel's enrichment handles contacts only, so only a contact node is its
+  // target (Story 86.4, amended).
+  const { currentPage, selectedEntityId } = useShellContext();
+  const selectedNodeEntityType = useUIStore(
+    (state) => state.graphMode.selectedNodeEntityType
+  );
+  const chatTargetId =
+    selectedEntityId && isContact({ type: selectedNodeEntityType })
+      ? selectedEntityId
+      : null;
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
@@ -145,8 +159,11 @@ export const GraphLayout: React.FC = () => {
           {aiAssistantOpen && (
             <AiChatSidebar
               onClose={() => setAiAssistantOpen(false)}
-              currentPage="graph"
+              currentPage={currentPage}
               triggerRef={aiChatTriggerRef}
+              selectedData={
+                chatTargetId ? { entity_id: chatTargetId } : undefined
+              }
             />
           )}
         </div>

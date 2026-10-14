@@ -6,8 +6,8 @@
  * operable END-TO-END with the keyboard alone — no pointer input after the
  * initial page navigation:
  *
- *   Cmd/Ctrl+K opens the command palette (useCommandPalette.ts global
- *   keydown listener) → typing "/create contact" enters command mode and
+ *   Cmd/Ctrl+K opens the command palette (useShellShortcuts.ts, the shell's
+ *   one keydown listener) → typing "/create contact" enters command mode and
  *   filters COMMANDS to the create-contact item
  *   (useCommandPaletteLogic.ts:180-192, label "/create contact" in en.json)
  *   → Enter selects it → handleSelectCommand opens the global ContactModal
@@ -92,7 +92,7 @@ test.describe('Keyboard-Only CRUD @regression @navigation @keyboard', () => {
     const fullName = `${firstName} ${lastName}`;
 
     // ── Open the command palette with the keyboard shortcut ───────────────
-    // useCommandPalette.ts accepts metaKey OR ctrlKey + 'k'.
+    // useShellShortcuts.ts accepts metaKey OR ctrlKey + 'k'.
     await mainWindow.keyboard.press('ControlOrMeta+k');
 
     const paletteInput = mainWindow.locator(

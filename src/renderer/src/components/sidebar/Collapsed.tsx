@@ -18,7 +18,7 @@ const FALLBACK_PREFIX = 'sidebar-collapsed';
 
 export const CollapsedSidebar: React.FC<
   SidebarProps & { 'data-testid'?: string }
-> = ({ currentPath, 'data-testid': testIdPrefix }) => {
+> = ({ currentPath, activeNavRoute, 'data-testid': testIdPrefix }) => {
   const { tNavigation, t } = useTranslation();
   const { count: duplicateCount } = useDuplicateCount();
   const { activeCount } = useActivityCenter();
@@ -46,7 +46,7 @@ export const CollapsedSidebar: React.FC<
           <CollapsedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}
@@ -60,7 +60,7 @@ export const CollapsedSidebar: React.FC<
             <CollapsedNavItem
               key={item.path}
               item={item}
-              currentPath={currentPath}
+              activeNavRoute={activeNavRoute}
               testIdPrefix={testIdPrefix}
               fallbackPrefix={FALLBACK_PREFIX}
               tNavigation={tNavigation}
@@ -98,7 +98,7 @@ export const CollapsedSidebar: React.FC<
           <CollapsedNavItem
             key={item.path}
             item={item}
-            currentPath={currentPath}
+            activeNavRoute={activeNavRoute}
             testIdPrefix={testIdPrefix}
             fallbackPrefix={FALLBACK_PREFIX}
             tNavigation={tNavigation}

@@ -705,3 +705,6 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
   summary: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname.
   evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-4-shell-owned-shortcuts-and-page-context.md`
+  summary: When Epic 87's rail adds a Dashboard item, make `/` resolve to the `/dashboard` nav route and enforce "exactly one current item" (first-segment matching can mark sibling items such as `/settings/a` and `/settings/b` both current).
+  evidence: `utils/routeMetadata.ts` `getNavRoute('/')` is `null` while `/dashboard` gives `'/dashboard'`; `sidebar/navShared.ts` `isNavItemActive` compares first segments; no nav item has a multi-segment path today.

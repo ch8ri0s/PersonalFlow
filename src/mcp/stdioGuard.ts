@@ -8,9 +8,11 @@
  * A transitive dependency does exactly that today: the dedup services import
  * `natural` (BlockingKeyService, FellegiSunterMatcher), `natural` requires
  * `natural/lib/natural/util/storage/Postgres.js`, and that module calls
- * `dotenv.config()` at import time — which in dotenv v17 `console.log`s a
- * five-line banner. `node dist-mcp/mcp/server.js --print-skill` reproduced it:
- * five `[dotenv@17.3.1]` lines ahead of the document.
+ * `dotenv.config()` at import time. Historically dotenv v17 `console.log`s a
+ * five-line banner (reproduced as five `[dotenv@17.3.1]` lines ahead of
+ * `--print-skill`). The root `dotenv` override now pins nested copies to v18
+ * (stderr messaging + tips removed), but the guard remains — stdout must stay
+ * clean regardless of which dotenv major `natural` loads next.
  *
  * ## Why a guard rather than only silencing dotenv
  *

@@ -132,10 +132,23 @@ export class OAuthTokenProvider {
       token_url: profile.tokenUrl,
     };
 
+    // Capture the write epoch before the network call. Gmail Disconnect
+    // (and a Calendar reconnect) bump it on the shared keychain service;
+    // a late persist must not restore or overwrite that grant.
+    const generation = tokenStore.currentGeneration(integration_id);
     const refreshed = await performTokenRefresh(refresh_token, config);
-    // Persist so the blob (shared with the owning provider, e.g. Gmail for
-    // Google Calendar) reflects the refreshed token for the next reader.
-    await tokenStore.store(integration_id, refreshed);
+    const persisted = await tokenStore.storeIfGeneration(
+      integration_id,
+      refreshed,
+      generation
+    );
+    if (!persisted) {
+      return {
+        success: false,
+        error:
+          'OAuth credentials changed during refresh. Reconnect the account.',
+      };
+    }
     return { success: true, data: refreshed.access_token };
   }
 }

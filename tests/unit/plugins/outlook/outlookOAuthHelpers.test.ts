@@ -104,7 +104,7 @@ describe('buildOutlookOAuthProfile', () => {
         'https://login.microsoftonline.com/organizations/oauth2/v2.0/token',
       scopes: OUTLOOK_OAUTH_SCOPES,
       usesClientSecret: false,
-      extraAuthParams: { response_mode: 'query' },
+      extraAuthParams: { response_mode: 'query', prompt: 'select_account' },
     });
   });
 });
@@ -123,7 +123,7 @@ describe('buildOutlookOAuthConfig + buildOutlookAuthUrl', () => {
     );
   });
 
-  it('builds the PKCE S256 authorize URL with response_mode=query', () => {
+  it('builds the PKCE S256 authorize URL with response_mode=query and an account picker', () => {
     const url = new URL(buildOutlookAuthUrl(config, 'state-xyz', 'challenge'));
     expect(`${url.origin}${url.pathname}`).toBe(
       'https://login.microsoftonline.com/common/oauth2/v2.0/authorize'
@@ -139,6 +139,9 @@ describe('buildOutlookOAuthConfig + buildOutlookAuthUrl', () => {
     expect(params.get('code_challenge')).toBe('challenge');
     expect(params.get('code_challenge_method')).toBe('S256');
     expect(params.get('response_mode')).toBe('query');
+    // Never sign in silently as the browser's only Microsoft session: the
+    // user must be able to pick a work or a personal account.
+    expect(params.get('prompt')).toBe('select_account');
     expect(params.has('client_secret')).toBe(false);
   });
 });

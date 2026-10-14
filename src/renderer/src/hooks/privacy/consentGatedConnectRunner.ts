@@ -27,7 +27,10 @@ export interface PendingConnect {
 }
 
 export interface GrantedConnectDeps {
-  confirmConsentRecorded: (integrationType: string) => void;
+  confirmConsentRecorded: (
+    integrationType: string,
+    oauthAttemptId?: string
+  ) => void;
   /** Shared per-service re-entrancy guard owned by the hook. */
   connectInFlight: Set<string>;
 }
@@ -60,7 +63,8 @@ export async function runDirectConnect(
  * Consent was just granted through the dialog: connect, then confirm the
  * grant. Async-OAuth integrations (Gmail, Outlook) authorize later in the
  * browser, so their confirmation is deferred to OAuth completion via
- * `markPendingConsentGrant`.
+ * `markPendingConsentGrant` — or replayed here when that completion already
+ * arrived while the action was still resolving.
  */
 export async function runGrantedConnect(
   target: PendingConnect,
@@ -69,8 +73,11 @@ export async function runGrantedConnect(
   try {
     const result = await target.action(target.serviceId);
     if (isAsyncOAuthIntegration(target.integrationType)) {
-      if (result?.oauthAttemptId) {
-        markPendingConsentGrant(target.integrationType, result.oauthAttemptId);
+      const attemptId = result?.oauthAttemptId;
+      if (attemptId) {
+        if (markPendingConsentGrant(target.integrationType, attemptId)) {
+          deps.confirmConsentRecorded(target.integrationType, attemptId);
+        }
       } else {
         logger.error(
           'Consent granted and OAuth started without an attempt id',

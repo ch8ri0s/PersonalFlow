@@ -17,7 +17,8 @@ export interface Message {
 export interface IntegrationStatus {
   /**
    * False when the integration's OAuth app is not configured in this build
-   * (Outlook without MICROSOFT_CLIENT_ID) — its card is then hidden.
+   * (Outlook without MICROSOFT_CLIENT_ID) — its card is then hidden unless
+   * already connected (so it can still be disconnected).
    * Absent means "not reported" (every other integration).
    */
   configured?: boolean;

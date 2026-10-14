@@ -10,8 +10,9 @@
  *     resolves into `src/services/**` or `src/repositories/**`, type-only
  *     imports included;
  * (b) no Exchange Web Services / legacy Outlook REST host anywhere in `src/`;
- * (c) the only `https://` hosts in the outlook tree are the identity platform
- *     and Microsoft Graph;
+ * (c) the only hosts in URL literals in the outlook tree (any scheme case,
+ *     http or https, or protocol-relative) are the identity platform and
+ *     Microsoft Graph — URLs assembled at runtime are out of static reach;
  * (d) the public-client flow never references a client secret or a contacts
  *     write scope.
  *
@@ -140,10 +141,18 @@ function legacyHostViolations(source: string): string[] {
   return violations;
 }
 
+/**
+ * URL literals in any scheme case — `http://`, `https://`, or protocol-relative
+ * `//host` right after an opening quote/backtick (so `//` line comments never
+ * match). Hosts are compared lower-cased.
+ */
+const URL_HOST_PATTERN = /(?:\bhttps?:|['"`])\/\/([A-Za-z0-9.-]+)/gi;
+
 function hostViolations(source: string): string[] {
   const violations: string[] = [];
-  for (const match of source.matchAll(/https:\/\/([A-Za-z0-9.-]+)/g)) {
-    if (!ALLOWED_HOSTS.has(match[1])) violations.push(`host ${match[1]}`);
+  for (const match of source.matchAll(URL_HOST_PATTERN)) {
+    const host = match[1].toLowerCase();
+    if (!ALLOWED_HOSTS.has(host)) violations.push(`host ${host}`);
   }
   return violations;
 }
@@ -234,6 +243,24 @@ describe('outlook boundary — checker self-test (negative controls)', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ['plain http', "fetch('http://evil.example.com/x')"],
+    ['protocol-relative', 'fetch(`//evil.example.com/x`)'],
+    ['upper-case scheme', "const u = 'HTTPS://evil.example.com';"],
+    ['upper-case host', "const u = 'https://EVIL.example.com';"],
+  ])('flags a non-Graph host in a URL literal (%s)', (_kind, line) => {
+    expect(hostViolations(line)).toEqual(['host evil.example.com']);
+  });
+
+  it('accepts upper-case allowed hosts and ignores line comments', () => {
+    expect(
+      hostViolations("const a = 'HTTPS://Graph.Microsoft.com/v1.0/me';")
+    ).toEqual([]);
+    expect(
+      hostViolations('//eslint-disable-next-line\n// comment\nconst a = 1;')
+    ).toEqual([]);
+  });
+
   it('flags a client secret and a contacts write scope', () => {
     for (const literal of SECRET_OR_WRITE_LITERALS) {
       expect(secretOrWriteViolations(`const x = '${literal}';`)).toEqual([
@@ -285,6 +312,24 @@ describe('outlook boundary — src/plugins/outlook/**', () => {
       expect(secretOrWriteViolations(f.source)).toEqual([]);
     }
   );
+});
+
+describe('outlook boundary — .env.example app-registration guidance', () => {
+  const envExample = fs.readFileSync(join(ROOT, '.env.example'), 'utf-8');
+  const redirectHandlerSource = fs.readFileSync(
+    join(ROOT, 'src/electron/oauth/OAuthRedirectHandler.ts'),
+    'utf-8'
+  );
+
+  it('documents the loopback redirect URI with the path the host serves', () => {
+    // Entra ignores the port on loopback redirect URIs but matches the path,
+    // so a registration without it fails with AADSTS50011.
+    const servedPath = /url\.pathname !== '([^']+)'/.exec(
+      redirectHandlerSource
+    )?.[1];
+    expect(servedPath).toBe('/callback');
+    expect(envExample).toContain(`http://127.0.0.1${servedPath}`);
+  });
 });
 
 describe('outlook boundary — no legacy Outlook host anywhere in src/**', () => {

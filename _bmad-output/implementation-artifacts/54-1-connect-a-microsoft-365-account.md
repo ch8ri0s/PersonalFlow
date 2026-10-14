@@ -4,6 +4,15 @@ Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
+> **Shipped (2026-10-06/07) as specified by [`spec-54-1-connect-a-microsoft-365-account.md`](spec-54-1-connect-a-microsoft-365-account.md), which wins where this file disagrees** — PRs #918, #921, #922, plus the bmad-review follow-up of 2026-10-09 (branch `fix/54-1-review-findings`). Owner decisions of 2026-10-06 superseded these planned items:
+>
+> - **AC1/AC4, Task 4.1:** strict plugin boundary — zero `src/services`/`src/repositories` imports (type-only included); `OutlookConnector` implements `IDataConnector` from `src/plugins/core` re-exports, no `BaseDataConnector`, every capability `false` until 54.2, `sourceType: 'crm'`.
+> - **AC5(b), Task 5.3:** "delete synced Outlook data" deferred to Story 54.2 (its first writer); Disconnect deletes the keychain grant only.
+> - **Task 3.1:** oauth-core `OAuthTokenStore`/`OAuthTokenProvider` reused instead of a new `OutlookOAuthTokenStore`.
+> - **Task 4.2:** channels are `outlook:startOAuth`, `outlook:getStatus`, `outlook:disconnect` + the `outlook:oauth:completed` event — no `completeOAuth` channel, no typed IPC client (the `integrationStatusChannels.ts` convention).
+> - **Task 6.5:** the no-EWS guard lives in `outlook-boundary.test.ts` and covers all of `src/`.
+> - **Added:** Outlook joins Epic-62 activation consent end to end; the card is hidden while `MICROSOFT_CLIENT_ID` is unset (DW-4 tracks CI injection).
+
 ## Story
 
 As a user with contacts in Outlook,
@@ -215,6 +224,8 @@ NO file moved/renamed/split. NO engine file touched.
 
 ## Open Questions for Architect (resolve before merging the story PR)
 
+> **Resolved (owner, 2026-10-06):** (1) raw `fetch` + oauth-core, no MSAL; (2) neither — strict boundary, connector types via `src/plugins/core` type-only re-exports; (3) `sourceType: 'crm'` as shipped; (4) tenant `common`, overridable via `MICROSOFT_TENANT`.
+
 1. **MSAL vs. raw fetch for OAuth.** The story recommends hand-rolled PKCE (`fetch`) mirroring Gmail — zero new deps, full control, matches the `gmailApiClient` posture. The alternative is `@azure/msal-node` (handles PKCE, token cache, tenant discovery). Recommendation: **raw fetch** (consistency + dependency minimalism), but if the team prefers MSAL's battle-tested token handling, the token-store shape (AC3) still holds. Decide before Task 2.
 2. **Where does `OutlookConnector` import `BaseDataConnector` from — direct or via context?** `GmailConnector` imports `BaseDataConnector` and connector `types` directly from `src/services/…`, which appears to be a sanctioned exception to the plugin boundary. Confirm the boundary/architecture test (AC7a) whitelists the connector base so the Outlook connector can do the same, OR route it through context. (Recommended: match Gmail exactly.)
 3. **`sourceType` for a contacts connector.** `ConnectorMetadata.sourceType` union is `'email' | 'social' | 'crm' | 'file' | 'calendar' | 'messaging'` — no `'contacts'`. Use `'email'` (Outlook is a mail+contacts source, like Gmail) or widen the union to add `'contacts'`? (Recommended: `'email'` to avoid touching shared types; revisit if it misleads the UI grouping.)
@@ -224,10 +235,17 @@ NO file moved/renamed/split. NO engine file touched.
 
 ### Agent Model Used
 
-(populate when implementing)
+bmad-build (build-auto run 2, 2026-10-06); review follow-up by Claude Opus 5.5 via bmad-review, 2026-10-09.
 
 ### Debug Log References
 
+- Spec run log, review triage and Auto Run Result: `spec-54-1-connect-a-microsoft-365-account.md`.
+- bmad-review 2026-10-09 (adversarial + edge-case-hunter + verification-gap over #918/#921/#922): 29 findings → 20 actions; 11 confirmed, 3 plausible, 4 out of scope (A9/A12 → DW-4/DW-5; A10/A11 → Story 54.2), 2 refuted.
+
 ### Completion Notes List
 
+- 2026-10-09 bmad-review follow-up, PR #926 (rebased onto #925, which carries the Gmail half of the loopback fix, the shared `src/shared/oauthLoopback.ts` constants and the `.env.example` wording). TDD, each test proven to fail without its fix: in-flight callback cancelled by Disconnect/dispose (A1); Outlook-side loopback ownership tracked by `OutlookLoopbackSlot` (A2); monotonic clock for the ownership window and attempt TTL (A4); a failed KG lookup is an error, never "no integration" (A5); a connected account stays reachable in an unconfigured build (A6); a drift test pins the .env.example redirect path (A8); shell-quote back to an override only (A13); `prompt=select_account` (A15); order-independent consent-grant confirmation (A16); stricter host scan in the boundary test (A17); mutation-killing Disconnect/cleanup tests (A19, A20).
+
 ### File List
+
+See the spec's Code Map for the shipped set; the 2026-10-09 follow-up touched `src/plugins/outlook/services/oauth/*` (incl. new `OutlookLoopbackSlot.ts`), `src/plugins/outlook/handlers/outlookHandlers.ts`, `src/renderer/src/hooks/privacy/*`, `src/renderer/src/pages/settings/integrationServices.ts`, `src/renderer/src/components/settings/{types.ts,panels/IntegrationDetailDialog.tsx}`, `package.json`, `package-lock.json`, and their tests.

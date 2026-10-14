@@ -314,7 +314,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
-    "dompurify": "^3.4.15",
+    "dompurify": "^3.4.17",
     "dotenv": "^18.0.7",
     "electron-updater": "^6.6.2",
     "fuzzball": "^2.2.3",

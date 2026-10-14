@@ -203,7 +203,7 @@ describe('navRailSlice', () => {
       const { useUIStore: freshStore } = await import('../uiStore');
 
       expect(freshStore.getState().sidebarMode).toBe('pinned');
-      expect(localStorage.length).toBe(0);
+      expect(localStorage).toHaveLength(0);
     });
 
     it('creates the store from a stored rail preference, with storage untouched', async () => {
@@ -214,7 +214,7 @@ describe('navRailSlice', () => {
 
       expect(freshStore.getState().sidebarMode).toBe('rail');
       expect(localStorage.getItem(MODE_KEY)).toBe('rail');
-      expect(localStorage.length).toBe(1);
+      expect(localStorage).toHaveLength(1);
     });
   });
 

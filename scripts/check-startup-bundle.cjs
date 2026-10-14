@@ -63,7 +63,7 @@ const isGraphModule = (moduleId) =>
 function entryFiles(manifest, chunkMap) {
   const entries = new Set();
   for (const item of Object.values(manifest)) {
-    if (item?.isEntry === true && /\.js$/.test(item.file)) {
+    if (item?.isEntry === true && item.file?.endsWith('.js') === true) {
       entries.add(item.file);
     }
   }
@@ -284,11 +284,19 @@ function runCheck({
     return 1;
   }
   if (result.lazyGraph.chunk === null || result.lazyGraph.module === null) {
+    const chunkLine =
+      result.lazyGraph.chunk === null
+        ? 'no vendor-graph chunk'
+        : `vendor-graph chunk ${result.lazyGraph.chunk}`;
+    const moduleLine =
+      result.lazyGraph.module === null
+        ? 'no module matching the graph patterns'
+        : `graph module ${result.lazyGraph.module}`;
     error(
       [
         'check:startup-bundle: FAIL — positive control: the build reachable from the entry has',
-        `  ${result.lazyGraph.chunk === null ? 'no vendor-graph chunk' : `vendor-graph chunk ${result.lazyGraph.chunk}`}`,
-        `  ${result.lazyGraph.module === null ? 'no module matching the graph patterns' : `graph module ${result.lazyGraph.module}`}`,
+        `  ${chunkLine}`,
+        `  ${moduleLine}`,
         'so the check cannot tell clean from broken. Has the module-id format in',
         `${CHUNK_MAP_FILE} or the vendor-graph manualChunks name changed?`,
       ].join('\n')

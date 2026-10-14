@@ -359,7 +359,9 @@ describe('NodeDetailOverlay', () => {
 
     // Marked, so the graph's Escape does not yield to this dialog…
     expect(overlay).toHaveAttribute('data-graph-overlay');
-    expect(overlay).toHaveAttribute('role', 'dialog');
+    // A native non-modal <dialog open>: the dialog role is implicit.
+    expect(overlay.tagName).toBe('DIALOG');
+    expect(screen.getByRole('dialog')).toBe(overlay);
     // …and it has no Escape of its own: alone, Escape leaves it open.
     fireEvent.keyDown(overlay, { key: 'Escape' });
     expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(true);

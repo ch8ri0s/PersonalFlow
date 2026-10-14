@@ -320,6 +320,36 @@ test.describe('Graph view interactions @regression @graph', () => {
 
     // The detail card shows the tag with its Tag badge and tagged contacts.
     await graph.nodeDetailOverlay.waitFor({ timeout: 10_000 });
+    // The card is a native non-modal <dialog open>: its classes must undo the
+    // user-agent dialog styles, so it stays a 300px card in the top-right
+    // corner of the canvas, unpadded, in the app's text colour.
+    const card = await graph.nodeDetailOverlay.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const parent = (el as HTMLElement).offsetParent?.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      return {
+        tag: el.tagName,
+        position: style.position,
+        padding: style.paddingLeft,
+        colorMatchesBody: style.color === getComputedStyle(document.body).color,
+        width: Math.round(box.width),
+        // `top-4` / `right-4` are 1rem (the app's root font size).
+        topInRem: parent ? (box.top - parent.top) / rem : null,
+        rightInRem: parent ? (parent.right - box.right) / rem : null,
+      };
+    });
+    expect(card).toEqual({
+      tag: 'DIALOG',
+      position: 'absolute',
+      padding: '0px',
+      colorMatchesBody: true,
+      width: 300,
+      topInRem: 1,
+      rightInRem: 1,
+    });
     await expect(graph.nodeDetailOverlay).toContainText('Nexus-VIP');
     await expect(graph.nodeDetailOverlay).toContainText('Tag');
     await expect(graph.nodeDetailOverlay).toContainText('Nora Vale');

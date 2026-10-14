@@ -396,10 +396,13 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   );
 
   return (
-    <div
-      className="absolute top-4 right-4 w-[300px] z-40 bg-background border border-border rounded-xl shadow-2xl overflow-hidden"
+    // A native non-modal <dialog open>: `left-auto h-auto text-foreground`
+    // undo the user-agent dialog styles (inset-inline 0, fit-content,
+    // CanvasText), so the card keeps its top-right placement.
+    <dialog
+      open
+      className="absolute top-4 right-4 left-auto h-auto w-[300px] z-40 bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-hidden"
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
-      role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
       tabIndex={-1}
       data-testid="node-detail-overlay"
@@ -463,7 +466,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
           showOpenInClassic={canOpenInClassic}
         />
       )}
-    </div>
+    </dialog>
   );
 };
 

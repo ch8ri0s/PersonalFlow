@@ -47,7 +47,8 @@ const TOOLTIP = '[role="tooltip"]';
  * Layers in front of the graph that own an Escape pressed inside them.
  * `data-shell-panel` marks the shell's side panels; `data-shell-popover` is
  * set by Story 88.3; graph overlays mark their dialog with
- * `data-graph-overlay`, so only non-graph dialogs match.
+ * `data-graph-overlay`, so only non-graph dialogs match (ARIA or native
+ * `<dialog>`).
  */
 const FRONT_LAYER = [
   '[data-shell-panel]',
@@ -55,6 +56,7 @@ const FRONT_LAYER = [
   '[role="menu"]',
   '[data-graph-disclosure]',
   '[role="dialog"]:not([data-graph-overlay])',
+  'dialog:not([data-graph-overlay])',
 ].join(', ');
 
 export interface UseGraphEscapeOptions {

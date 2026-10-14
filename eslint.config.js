@@ -14,11 +14,11 @@ const GRAPH_HOOK_BARREL_MESSAGE =
   'Import useGraphSeed / useGraphNavigation from their own module (hooks/domain/useGraphSeed, hooks/domain/useGraphNavigation), never through the hooks/ or hooks/domain/ barrel — graph code stays out of the startup bundle (Story 86.8, AR1; npm run check:startup-bundle).';
 // Optional trailing `/` or `/index` (with or without an extension) after a
 // barrel directory.
-const BARREL_INDEX_SUFFIX = '(?:/|/index(?:\\.[cm]?[jt]sx?)?)?$';
+const BARREL_INDEX_SUFFIX = String.raw`(?:/|/index(?:\.[cm]?[jt]sx?)?)?$`;
 // The renderer hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`)
 // reached from outside hooks/: relative (`../hooks`, `../../hooks/domain/index`,
 // `./hooks/domain`) or aliased (`@renderer/hooks`, `@/renderer/src/hooks/domain`).
-const HOOKS_BARREL_REGEX = `^(?:(?:\\.\\./)+hooks(?:/domain)?|\\./hooks/domain|(?:@renderer|@/renderer/src)/hooks(?:/domain)?)${BARREL_INDEX_SUFFIX}`;
+const HOOKS_BARREL_REGEX = String.raw`^(?:(?:\.\./)+hooks(?:/domain)?|\./hooks/domain|(?:@renderer|@/renderer/src)/hooks(?:/domain)?)${BARREL_INDEX_SUFFIX}`;
 
 // The src/** no-restricted-imports patterns. Shared by every block that
 // sets the rule for a src/ subset, because flat config replaces — not
@@ -67,7 +67,7 @@ const SRC_RESTRICTED_IMPORT_PATTERNS = [
 // Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
 // `./domain` or `../domain` (and their `/index` forms).
 const HOOKS_INTERNAL_BARREL_PATTERN = {
-  regex: `^(?:\\.\\.?(?:/\\.\\.)*|\\.\\.?/(?:\\.\\./)*domain)${BARREL_INDEX_SUFFIX}`,
+  regex: String.raw`^(?:\.\.?(?:/\.\.)*|\.\.?/(?:\.\./)*domain)${BARREL_INDEX_SUFFIX}`,
   importNames: GRAPH_HOOK_NAMES,
   message: GRAPH_HOOK_BARREL_MESSAGE,
 };
@@ -76,7 +76,7 @@ const HOOKS_INTERNAL_BARREL_PATTERN = {
 // `../../layout/AppShell`) and aliased (`@renderer/layout`,
 // `@/renderer/src/layout`) imports of the renderer's layout/ directory.
 const LAYOUT_IMPORT_PATTERN = {
-  regex: '^(?:(?:\\.\\./)+|@renderer/|@/renderer/src/)layout(?:/.*)?$',
+  regex: String.raw`^(?:(?:\.\./)+|@renderer/|@/renderer/src/)layout(?:/.*)?$`,
   message:
     'pages/, graph-mode/, components/ and stores/ must not import layout/ — the shell composes content, never the reverse (Story 86.3, AD-103). Move the shared piece out of layout/ or pass it in.',
 };
@@ -105,7 +105,7 @@ const NAVIGATION_HOOK_NAMES = ['useEntityNavigation', 'useContactNavigation'];
 // The wrapper hooks by module path (`../../hooks/domain/useEntityNavigation`,
 // `./useContactNavigation`, aliased)...
 const NAVIGATION_HOOK_MODULE_PATTERN = {
-  regex: '(?:^|/)use(?:Entity|Contact)Navigation(?:\\.[cm]?[jt]sx?)?$',
+  regex: String.raw`(?:^|/)use(?:Entity|Contact)Navigation(?:\.[cm]?[jt]sx?)?$`,
   message: GRAPH_NAVIGATION_BAN_MESSAGE,
 };
 // ...and by name through the hooks barrels, from outside hooks/ (the same
@@ -342,7 +342,7 @@ export default [
           patterns: [
             ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
-              regex: `^\\./hooks${BARREL_INDEX_SUFFIX}`,
+              regex: String.raw`^\./hooks${BARREL_INDEX_SUFFIX}`,
               importNames: GRAPH_HOOK_NAMES,
               message: GRAPH_HOOK_BARREL_MESSAGE,
             },

@@ -463,88 +463,25 @@ describe('useCommandPaletteLogic', () => {
       expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
 
-    it('should navigate to /dashboard for "recent" command', () => {
+    it.each([
+      ['recent', '/dashboard'],
+      ['activity', '/dashboard'],
+      ['settings', '/settings'],
+      ['dashboard', '/dashboard'],
+      ['contacts', '/contacts'],
+      ['companies', '/companies'],
+    ])('should navigate to %s → %s', (commandId, route) => {
       const { result } = renderHook(() =>
         useCommandPaletteLogic(true, mockOnOpenChange)
       );
 
       act(() => {
         result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'recent')!
+          COMMANDS.find((c) => c.id === commandId)!
         );
       });
 
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /dashboard for "activity" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'activity')!
-        );
-      });
-
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /settings for "settings" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'settings')!
-        );
-      });
-
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/settings');
-    });
-
-    it('should navigate to /dashboard for "dashboard" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'dashboard')!
-        );
-      });
-
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /contacts for "contacts" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'contacts')!
-        );
-      });
-
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts');
-    });
-
-    it('should navigate to /companies for "companies" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'companies')!
-        );
-      });
-
-      expect(mockNavigateClassic).toHaveBeenCalledWith('/companies');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(route);
     });
 
     it('should call command.action() for unknown command ids', () => {

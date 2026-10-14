@@ -2248,7 +2248,7 @@ describe('graph refresh after a kg:change (Story 86.5)', () => {
       await changeBurst();
       await waitForRefresh(graphBefore);
 
-      expect(network.mock.calls.length).toBe(networkFetches + 1);
+      expect(network.mock.calls).toHaveLength(networkFetches + 1);
       expect(currentGraph()?.hasNode(NEW_NODE_ID)).toBe(true);
       expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
       expect(reframeScheduled()).toBe(false);

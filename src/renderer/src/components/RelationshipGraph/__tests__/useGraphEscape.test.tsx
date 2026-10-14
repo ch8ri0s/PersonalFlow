@@ -321,6 +321,10 @@ describe('useGraphEscape', () => {
         '<div data-graph-disclosure><button data-target>x</button></div>',
       ],
       ['a non-graph dialog', '<div role="dialog"><input data-target /></div>'],
+      [
+        'a native non-graph dialog',
+        '<dialog open><input data-target /></dialog>',
+      ],
     ])('target inside %s: graph untouched', (_label, html) => {
       const clears = makeClears();
       renderHook(() => useGraphEscape(clears));
@@ -328,19 +332,29 @@ describe('useGraphEscape', () => {
       expectUntouched(clears, pressEscape(mount(html)));
     });
 
-    it('target inside a graph overlay dialog: the graph clears', () => {
-      const clears = makeClears();
-      renderHook(() => useGraphEscape(clears));
-      const button = mount(
-        '<div role="dialog" data-graph-overlay><button data-target>x</button></div>'
-      );
+    it.each([
+      [
+        'an ARIA',
+        '<div role="dialog" data-graph-overlay><button data-target>x</button></div>',
+      ],
+      [
+        'a native',
+        '<dialog open data-graph-overlay><button data-target>x</button></dialog>',
+      ],
+    ])(
+      'target inside %s graph overlay dialog: the graph clears',
+      (_kind, html) => {
+        const clears = makeClears();
+        renderHook(() => useGraphEscape(clears));
+        const button = mount(html);
 
-      const event = pressEscape(button);
+        const event = pressEscape(button);
 
-      expect(clears.clearIsolation).toHaveBeenCalledTimes(1);
-      expect(clears.closeNodeDetail).toHaveBeenCalledTimes(1);
-      expect(event.defaultPrevented).toBe(true);
-    });
+        expect(clears.clearIsolation).toHaveBeenCalledTimes(1);
+        expect(clears.closeNodeDetail).toHaveBeenCalledTimes(1);
+        expect(event.defaultPrevented).toBe(true);
+      }
+    );
   });
 
   describe('real ui primitives', () => {

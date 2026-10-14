@@ -69,6 +69,20 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
     return () => clearSearch();
   }, [clearSearch]);
 
+  // A click on the backdrop itself closes the search; clicks inside the
+  // dialog bubble up with another target. Attached here rather than as a JSX
+  // `onClick`, so the backdrop stays a plain non-interactive element (a11y).
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) return undefined;
+    const handleClick = (event: MouseEvent) => {
+      if (event.target === backdrop) closeGraphSearch();
+    };
+    backdrop.addEventListener('click', handleClick);
+    return () => backdrop.removeEventListener('click', handleClick);
+  }, [closeGraphSearch]);
+
   /**
    * Focus the match — it used to call `setGraphCenterEntity`, which re-seeds a
    * 2-hop ego network: an entirely different semantic from "frame this node"
@@ -85,21 +99,17 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
 
   return (
     <div
+      ref={backdropRef}
       className="absolute inset-0 z-50 flex justify-center items-center"
-      onClick={(e) => {
-        // Only a click on the backdrop itself closes; clicks inside the
-        // dialog bubble here with another target, so the dialog needs no
-        // click handler of its own.
-        if (e.target === e.currentTarget) closeGraphSearch();
-      }}
-      role="presentation"
       data-graph-overlay=""
     >
       {/* The dialog carries `data-graph-overlay` too: the graph's Escape
-          handler yields to any dialog without it (Story 86.10). */}
-      <div
-        className="w-[560px] max-h-[400px] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        role="dialog"
+          handler yields to any dialog without it (Story 86.10). A native
+          non-modal <dialog open>: `relative h-auto text-foreground` undo the
+          user-agent dialog styles (absolute, fit-content, CanvasText). */}
+      <dialog
+        open
+        className="relative h-auto w-[560px] max-h-[400px] bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
         data-graph-overlay=""
         aria-label={tGraphMode('search.title')}
         aria-describedby="graph-search-desc"
@@ -190,7 +200,7 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
             );
           })}
         </div>
-      </div>
+      </dialog>
     </div>
   );
 };

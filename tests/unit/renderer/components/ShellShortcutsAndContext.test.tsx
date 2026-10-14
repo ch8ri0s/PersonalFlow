@@ -5,8 +5,8 @@
  * Story 86.4 — shell-owned shortcuts and page context.
  *
  * Mounts the same viewMode branch `AppRoutes` uses (`GraphLayout` in Graph
- * mode until Story 86.7, otherwise `AppShell` as the pathless layout route)
- * and drives the real uiStore:
+ * mode until Story 86.7, otherwise `AppShell` as the pathless layout route —
+ * the shared `helpers/modeSwitchHarness`) and drives the real uiStore:
  *
  * - exactly one shell `keydown` listener exists, in either mode and across a
  *   switch: one ⌘K press toggles the palette once;
@@ -17,19 +17,14 @@
  *
  * The chrome children are the shared stubs from `helpers/shellStubs`.
  */
-import './helpers/shellStubs';
+import { renderModeSwitchHarness } from './helpers/modeSwitchHarness';
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { Route } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
-import { AppShell } from '../../../../src/renderer/src/layout/AppShell';
-import { GraphLayout } from '../../../../src/renderer/src/graph-mode/GraphLayout';
-import {
-  useUIStore,
-  selectViewMode,
-} from '../../../../src/renderer/src/stores/uiStore';
+import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import { initialGraphMode } from '../../../../src/renderer/src/stores/ui/graphSlice';
 
 /** A page with text fields, and one that consumes ⌘K itself. */
@@ -47,36 +42,18 @@ const ContactsPage: React.FC = () => (
   </div>
 );
 
-/** The same viewMode branch AppRoutes renders. */
-const ModeSwitchHarness: React.FC = () => {
-  const viewMode = useUIStore(selectViewMode);
-  if (viewMode === 'graph') return <GraphLayout />;
-  return (
-    <Routes>
-      <Route
-        element={<AppShell themeMode="light" setThemeMode={() => undefined} />}
-      >
-        <Route path="/" element={<div data-testid="home-page" />} />
-        <Route path="/contacts" element={<ContactsPage />} />
-        <Route
-          path="/contacts/:id"
-          element={<div data-testid="contact-page" />}
-        />
-        <Route
-          path="/companies"
-          element={<div data-testid="companies-page" />}
-        />
-      </Route>
-    </Routes>
-  );
-};
+/** The Classic pages the shell renders. */
+const classicRoutes = (
+  <>
+    <Route path="/" element={<div data-testid="home-page" />} />
+    <Route path="/contacts" element={<ContactsPage />} />
+    <Route path="/contacts/:id" element={<div data-testid="contact-page" />} />
+    <Route path="/companies" element={<div data-testid="companies-page" />} />
+  </>
+);
 
 const renderHarness = (initialPath: string) =>
-  render(
-    <MemoryRouter initialEntries={[initialPath]}>
-      <ModeSwitchHarness />
-    </MemoryRouter>
-  );
+  renderModeSwitchHarness(initialPath, classicRoutes);
 
 const press = (target: Element | Window, init: KeyboardEventInit) =>
   fireEvent.keyDown(target, init);

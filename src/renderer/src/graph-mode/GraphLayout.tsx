@@ -7,7 +7,7 @@
  */
 
 import React, { Suspense, lazy } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { TopBar } from '../components/TopBar';
 import { GraphModeCanvas } from './GraphModeCanvas';
 import { GraphSidebar } from '../components/sidebar/GraphSidebar';
@@ -45,7 +45,6 @@ const CommandPalette = lazy(() =>
 
 export const GraphLayout: React.FC = () => {
   const location = useLocation();
-  const navigate = useNavigate();
   // Story 38.5 AC #6: chat panel returns focus to its TopBar trigger
   // on close.
   const aiChatTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -71,7 +70,7 @@ export const GraphLayout: React.FC = () => {
       : null;
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const showGlobalAddModal = useUIStore((state) => state.showGlobalAddModal);
   const globalAddModalInitialData = useUIStore(
     (state) => state.globalAddModalInitialData
@@ -96,8 +95,10 @@ export const GraphLayout: React.FC = () => {
     if (mode === 'graph') {
       switchToGraph(location.pathname);
     } else {
-      const route = switchToClassic();
-      navigate(route);
+      // Story 86.6: one action leaves Graph mode. The URL still holds the
+      // Classic location, so no path: it lands on the same route, with that
+      // table's page index reset.
+      navigateClassic();
     }
   };
 

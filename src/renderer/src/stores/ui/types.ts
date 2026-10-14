@@ -77,12 +77,40 @@ export type NavRailState = 'rail' | 'pinned';
 // Slice interfaces
 // =============================================================================
 
+/**
+ * The router `navigateClassic` drives, registered once by `AppRoutes`
+ * (Story 86.6, AD-116). Plain functions, so `stores/` needs no router import.
+ */
+export interface ClassicRouter {
+  /** Navigate to an absolute Classic path. */
+  navigate: (path: string) => void;
+  /** The router's current pathname. */
+  getPathname: () => string;
+}
+
 export interface ViewModeSlice {
   viewMode: ViewMode;
+  /**
+   * Recorded by `switchToGraph`, but no longer read to navigate; removed in
+   * Story 86.9.
+   */
   lastClassicRoute: string;
   setViewMode: (mode: ViewMode) => void;
   switchToGraph: (currentRoute: string) => void;
+  /** @deprecated Use navigateClassic — removed in Story 86.9. */
   switchToClassic: () => string;
+  /**
+   * Register the router `navigateClassic` uses. It is held in the slice's
+   * closure, outside the persisted state. Returns the unregister function,
+   * a no-op once a newer registration replaced this one.
+   */
+  registerClassicRouter: (router: ClassicRouter) => () => void;
+  /**
+   * Leave Graph mode (if in it) and close the graph overlays, then navigate
+   * to `path`; without a path the URL stays. Resets the destination table's
+   * page index only when it actually left Graph mode (AR16).
+   */
+  navigateClassic: (path?: string) => void;
 }
 
 export interface GraphSlice {

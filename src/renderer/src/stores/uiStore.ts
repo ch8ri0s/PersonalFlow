@@ -3,7 +3,8 @@
  * UI Store — Zustand store for UI state management.
  *
  * Composed from focused slices, one per responsibility:
- * - View mode (classic / graph)            → ./ui/viewModeSlice
+ * - View mode (classic / graph), leaving Graph mode (`navigateClassic`)
+ *                                           → ./ui/viewModeSlice
  * - Graph view sub-state + refresh trigger  → ./ui/graphSlice
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
@@ -35,6 +36,7 @@ import type { UIStore } from './ui/types';
 
 // Public type + value re-exports (preserve existing import paths)
 export type {
+  ClassicRouter,
   ConfirmationOptions,
   GraphModeState,
   GraphStats,

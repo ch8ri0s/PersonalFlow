@@ -714,3 +714,6 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
   summary: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit.
   evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-6-one-action-to-leave-graph-mode.md`
+  summary: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts (requirement for Stories 86.7 / 86.9, whose callers pass a path).
+  evidence: reproduced in review — Graph at `/companies`, `navigateClassic('/contacts')` mounted Companies then Contacts: `enterClassic` updates zustand synchronously (`useSyncExternalStore`) while HashRouter wraps location updates in `startTransition`.

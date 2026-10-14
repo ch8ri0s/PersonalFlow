@@ -16,11 +16,20 @@ vi.mock('../../../src/renderer/src/hooks/app/useTheme', () => ({
   useTheme: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
 }));
 
-// Mock uiStore (graph mode off)
-vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: vi.fn(() => 'classic'),
-  selectViewMode: vi.fn((state: any) => state.viewMode),
-}));
+// Mock uiStore (graph mode off). AppRoutes also registers the router with
+// the store (Story 86.6), so selectors run against a minimal state.
+vi.mock('../../../src/renderer/src/stores/uiStore', () => {
+  const state = {
+    viewMode: 'classic',
+    registerClassicRouter: () => () => undefined,
+  };
+  return {
+    useUIStore: vi.fn((selector: (s: typeof state) => unknown) =>
+      selector(state)
+    ),
+    selectViewMode: vi.fn((s: typeof state) => s.viewMode),
+  };
+});
 
 // Mock AppShell: the layout route's element. It counts its mounts and links
 // stand in for the rail.

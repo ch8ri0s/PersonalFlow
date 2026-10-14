@@ -64,6 +64,7 @@ import { AppShell } from './AppShell';
 // Hooks
 import { useTheme } from '../hooks/app/useTheme';
 import { useOnboarding } from '../hooks/app/useOnboarding';
+import { useClassicRouterRegistration } from './useClassicRouterRegistration';
 
 // Lightweight loading component for faster initial render. Used outside the
 // shell only — inside it, the shell's slot boundary shows its own spinner.
@@ -103,6 +104,9 @@ export const AppRoutes: React.FC = () => {
   const viewMode = useUIStore(selectViewMode);
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
   const devBypass = useDevWelcomeBypass();
+  // Story 86.6: give `navigateClassic` the router, once, in both view modes —
+  // before the Graph-mode branch below.
+  useClassicRouterRegistration();
 
   // Graph mode completely bypasses React Router page routing
   if (viewMode === 'graph') {

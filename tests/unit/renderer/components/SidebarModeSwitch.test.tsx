@@ -11,46 +11,28 @@
  * button calls `togglePinned`. This test mounts the same viewMode branch
  * AppRoutes uses and drives the real uiStore through a mode round trip.
  *
- * The heavy children are the shared stubs from `helpers/shellStubs`: the top
- * bar keeps the real test ids (`sidebar-toggle-btn`, `view-mode-classic`,
+ * The harness is the shared `helpers/modeSwitchHarness`, and the heavy
+ * children are the shared stubs from `helpers/shellStubs`: the top bar keeps
+ * the real test ids (`sidebar-toggle-btn`, `view-mode-classic`,
  * `view-mode-graph`) and calls the props each layout passes, which is the
  * wiring under test; the sidebar stubs expose the `collapsed` prop.
  */
-import './helpers/shellStubs';
+import { renderModeSwitchHarness } from './helpers/modeSwitchHarness';
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { screen, fireEvent } from '@testing-library/react';
+import { Route } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
-import { AppShell } from '../../../../src/renderer/src/layout/AppShell';
-import { GraphLayout } from '../../../../src/renderer/src/graph-mode/GraphLayout';
 import {
   useUIStore,
   selectNavRailState,
-  selectViewMode,
 } from '../../../../src/renderer/src/stores/uiStore';
 
-/** The same viewMode branch AppRoutes renders. */
-const ModeSwitchHarness: React.FC = () => {
-  const viewMode = useUIStore(selectViewMode);
-  if (viewMode === 'graph') return <GraphLayout />;
-  return (
-    <Routes>
-      <Route
-        element={<AppShell themeMode="light" setThemeMode={() => undefined} />}
-      >
-        <Route path="/contacts" element={<div data-testid="page-content" />} />
-      </Route>
-    </Routes>
-  );
-};
-
 const renderHarness = () =>
-  render(
-    <MemoryRouter initialEntries={['/contacts']}>
-      <ModeSwitchHarness />
-    </MemoryRouter>
+  renderModeSwitchHarness(
+    '/contacts',
+    <Route path="/contacts" element={<div data-testid="page-content" />} />
   );
 
 const clickMenu = () =>

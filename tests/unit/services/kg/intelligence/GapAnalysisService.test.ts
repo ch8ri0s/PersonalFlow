@@ -64,7 +64,9 @@ describe('GapAnalysisService (Epic 49)', () => {
     );
   }
 
-  async function gapTypesFor(opts: Parameters<typeof setup>[0]): Promise<string[]> {
+  async function gapTypesFor(
+    opts: Parameters<typeof setup>[0]
+  ): Promise<string[]> {
     setup(opts);
     const gaps = await service.analyze(CONTACT_ID);
     return gaps.map((g) => g.gap_type);
@@ -102,7 +104,10 @@ describe('GapAnalysisService (Epic 49)', () => {
 
   it('does NOT emit missing_email when email is in properties.emails[] (no relation)', async () => {
     const types = await gapTypesFor({
-      entity: makeContact({ company: 'Acme', emails: [{ address: 'a@b.com' }] }),
+      entity: makeContact({
+        company: 'Acme',
+        emails: [{ address: 'a@b.com' }],
+      }),
       relations: [rel('works_at', 'co-1')],
     });
     expect(types).not.toContain('missing_email');
@@ -295,7 +300,10 @@ describe('GapAnalysisService (Epic 49)', () => {
   });
 
   it('returns [] when the entity does not exist', async () => {
-    mockEntityService.getEntity.mockResolvedValue({ success: true, data: null });
+    mockEntityService.getEntity.mockResolvedValue({
+      success: true,
+      data: null,
+    });
     const gaps = await service.analyze('missing-id');
     expect(gaps).toEqual([]);
   });

@@ -133,6 +133,72 @@ function primeKeychainTokens(
   );
 }
 
+/**
+ * Map-backed SecureStorage so OAuthTokenStore generation bumps from
+ * store/delete are observable across a suspended refresh (mock getPassword
+ * stubs alone do not clear the blob after deletePassword).
+ */
+function makeMapSecureStorage(): SecureStorage {
+  const blobs = new Map<string, string>();
+  const key = (service: string, account: string) => `${service}::${account}`;
+  return {
+    getPassword: vi.fn(
+      async (service, account) => blobs.get(key(service, account)) ?? null
+    ),
+    setPassword: vi.fn(async (service, account, password) => {
+      blobs.set(key(service, account), password);
+    }),
+    deletePassword: vi.fn(async (service, account) => {
+      blobs.delete(key(service, account));
+      return true;
+    }),
+  };
+}
+
+function buildHarnessWithMapStorage(): Harness {
+  const entityService = {
+    createEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: INTEGRATION_ID, properties: {} },
+    }),
+    getEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        id: INTEGRATION_ID,
+        properties: {
+          provider: 'gmail',
+          status: 'connected',
+          client_id: 'test-client-id',
+          redirect_uri: 'http://127.0.0.1:54321/callback',
+        },
+      },
+    }),
+    updateEntity: vi.fn().mockResolvedValue({ success: true }),
+    queryEntities: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { entities: [] } }),
+    deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+  } as unknown as EntityService;
+
+  const settingsService = {
+    getSetting: vi.fn().mockResolvedValue({ success: false }),
+    setSetting: vi.fn().mockResolvedValue({ success: true }),
+    deleteSetting: vi.fn().mockResolvedValue({ success: true }),
+  } as unknown as SettingsService;
+
+  const secureStorage = makeMapSecureStorage();
+  return {
+    service: new GmailOAuthService(
+      entityService,
+      settingsService,
+      secureStorage
+    ),
+    entityService,
+    settingsService,
+    secureStorage,
+  };
+}
+
 describe('GmailOAuthService', () => {
   withGoogleClientIdEnv();
 
@@ -661,6 +727,119 @@ describe('GmailOAuthService', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('No refresh token');
       expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Generation-guarded persist (shared keychain with Calendar OAuthTokenProvider)
+  // ──────────────────────────────────────────────────────────────────────
+  describe('refreshTokens generation guard', () => {
+    it('does not write a refreshed blob after the grant is deleted mid-refresh', async () => {
+      const { service, secureStorage } = buildHarnessWithMapStorage();
+      const { GmailOAuthTokenStore } =
+        await import('../../../../../../src/plugins/gmail/services/oauth/GmailOAuthTokenStore');
+      const sibling = new GmailOAuthTokenStore(secureStorage);
+      await sibling.store(
+        INTEGRATION_ID,
+        makeTokens({
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      let finishRefresh!: (value: {
+        ok: boolean;
+        json: () => Promise<{
+          access_token: string;
+          expires_in: number;
+          token_type: string;
+        }>;
+      }) => void;
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishRefresh = resolve;
+          })
+      );
+
+      const pending = service.refreshTokens(INTEGRATION_ID);
+      await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+      // Sibling delete mirrors Gmail disconnect / Calendar wiping the shared blob
+      // without hanging on Google's revoke endpoint while fetch is suspended.
+      await sibling.delete(INTEGRATION_ID);
+      finishRefresh({
+        ok: true,
+        json: async () => ({
+          access_token: 'access-new',
+          expires_in: 3600,
+          token_type: 'Bearer',
+        }),
+      });
+
+      const result = await pending;
+      expect(result.success).toBe(false);
+      expect(result.error).toContain(
+        'OAuth credentials changed during refresh'
+      );
+      expect(await sibling.get(INTEGRATION_ID)).toBeNull();
+    });
+
+    it('does not overwrite a newer grant stored while refresh is in flight', async () => {
+      const { service, secureStorage } = buildHarnessWithMapStorage();
+      const { GmailOAuthTokenStore } =
+        await import('../../../../../../src/plugins/gmail/services/oauth/GmailOAuthTokenStore');
+      const sibling = new GmailOAuthTokenStore(secureStorage);
+      await sibling.store(
+        INTEGRATION_ID,
+        makeTokens({
+          refresh_token: 'rt-old',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      let finishRefresh!: (value: {
+        ok: boolean;
+        json: () => Promise<{
+          access_token: string;
+          expires_in: number;
+          token_type: string;
+          refresh_token?: string;
+        }>;
+      }) => void;
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishRefresh = resolve;
+          })
+      );
+
+      const pending = service.refreshTokens(INTEGRATION_ID);
+      await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+      await sibling.delete(INTEGRATION_ID);
+      await sibling.store(
+        INTEGRATION_ID,
+        makeTokens({
+          access_token: 'access-reconnected',
+          refresh_token: 'rt-new',
+        })
+      );
+
+      finishRefresh({
+        ok: true,
+        json: async () => ({
+          access_token: 'access-stale',
+          expires_in: 3600,
+          token_type: 'Bearer',
+        }),
+      });
+
+      const result = await pending;
+      expect(result.success).toBe(false);
+      const stored = await sibling.get(INTEGRATION_ID);
+      expect(stored?.access_token).toBe('access-reconnected');
+      expect(stored?.refresh_token).toBe('rt-new');
     });
   });
 

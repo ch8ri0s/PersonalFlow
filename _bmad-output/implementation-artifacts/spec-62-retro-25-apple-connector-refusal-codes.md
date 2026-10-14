@@ -47,4 +47,3 @@ Blind hunter, 2026-10-09:
 - **No consumer reads `code` today.** Low. True (`connector:sync` has no caller), but informational; the fix would be a spec edit. → reject.
 - **"Item 25" vs "action 7" numbering.** Low. "Item 25" is the canonical sprint key, used the same way by items 20, 22 and 23. → reject.
 - **The truthiness guard drops a `0` or `''` code.** Low. Neither is producible: codes are `CONSENT_*` strings. It matches Gmail's idiom. → reject.
-

@@ -24,7 +24,10 @@ import type {
   GapAnalysisOptions,
 } from '../IntelligenceService.types';
 import { isContact } from '../entityType';
-import { RECENCY_HALF_LIFE_DAYS, MS_PER_DAY } from '../integrations/recencyConstants';
+import {
+  RECENCY_HALF_LIFE_DAYS,
+  MS_PER_DAY,
+} from '../integrations/recencyConstants';
 
 /**
  * Deterministic severity table (Story 49.1 AC8 / 49.5 prioritization). The

@@ -223,4 +223,10 @@ describe('Composition Root Gate', () => {
 
     expect(violations).toEqual([]);
   });
+
+  it('registerServiceHandlers wires startConsentBackfill (Epic 62 retro item 22)', () => {
+    const main = readFileSync(join(SRC_DIR, 'main/index.ts'), 'utf-8');
+    expect(main).toMatch(/startConsentBackfill\s*\(\s*services\s*\)/);
+    expect(main).toMatch(/from ['"].*consent-backfill-wiring['"]/);
+  });
 });

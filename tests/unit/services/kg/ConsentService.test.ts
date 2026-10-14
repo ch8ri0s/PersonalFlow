@@ -576,12 +576,13 @@ describe('ConsentService', () => {
       );
     });
 
-    it('leaves the grandfather branch lenient: a corrupt row still returns success and is not rewritten', async () => {
-      // A strict decode here would throw inside the backfill, which would then
-      // never seal — a wider fail-open than the corrupt row itself.
+    it('rewrites a corrupt row on grandfather instead of projecting granted:false', async () => {
+      // Projecting via toIntegrationConsent hid unreadable state as a soft
+      // success; rewriting leaves a clean grandfather grant the gates can read.
       mockEntityService.queryEntities.mockResolvedValue(
         consentRow({ integration_type: 'gmail', granted: 'x', scopes: [] })
       );
+      mockEntityService.updateEntity.mockResolvedValue({ success: true });
 
       const grant = await consentService.grantConsent(
         'gmail',
@@ -590,11 +591,18 @@ describe('ConsentService', () => {
       );
 
       expect(grant.success).toBe(true);
+      expect(grant.data!.granted).toBe(true);
+      expect(grant.data!.source).toBe('grandfathered');
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+        'consent_corrupt',
+        expect.objectContaining({
+          properties: expect.objectContaining({
+            granted: true,
+            source: 'grandfathered',
+          }),
+        })
+      );
       expect(mockEntityService.createEntity).not.toHaveBeenCalled();
-      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
-      // ...while the read every gate goes through still fails closed.
-      const read = await consentService.getConsent('gmail');
-      expect(read.success).toBe(false);
     });
   });
 

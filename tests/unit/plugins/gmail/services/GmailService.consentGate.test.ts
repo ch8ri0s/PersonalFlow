@@ -396,6 +396,7 @@ describe('AC7 — the in-class bypasses are closed', () => {
     } as any);
 
     expect(result.success).toBe(false);
+    expect(result.code).toBe(CONSENT_REQUIRED_CODE);
     expect(oauthDelegate).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
   });

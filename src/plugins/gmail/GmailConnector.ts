@@ -133,6 +133,9 @@ export class GmailConnector extends BaseDataConnector {
         return {
           success: false,
           error: messagesResult.error || 'Failed to fetch messages',
+          // Preserve CONSENT_* (and any other) codes from the gated getMessages
+          // path — same contract as AppleContactsConnector.createSyncFailure.
+          ...(messagesResult.code ? { code: messagesResult.code } : {}),
         };
       }
 

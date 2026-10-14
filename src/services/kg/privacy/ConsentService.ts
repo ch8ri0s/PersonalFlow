@@ -294,20 +294,25 @@ export class ConsentService extends BaseService {
     const existing = await this.findConsentEntity(integrationType);
 
     // AC3 — provenance never downgrades. A `grandfathered` write against an
-    // existing record leaves it untouched and reports success: the update
-    // branch below unconditionally restamps `granted_at`, which would rewrite
-    // a genuine user grant as a machine inference. This is also what makes the
-    // backfill idempotent (AC9) without a caller-side pre-check.
+    // existing *readable* record leaves it untouched and reports success: the
+    // update branch below unconditionally restamps `granted_at`, which would
+    // rewrite a genuine user grant as a machine inference. This is also what
+    // makes the backfill idempotent (AC9) without a caller-side pre-check.
+    // Corrupt rows (decodeConsentRecord null) fall through and are rewritten
+    // with a clean grandfather grant — projecting them via toIntegrationConsent
+    // would hide unreadable state as a soft granted:false success.
     if (existing && source === 'grandfathered') {
-      const consent = this.toIntegrationConsent(existing, integrationType);
-      if (consent.source === 'grandfathered') {
-        await this.ensureAuditEntry(
-          integrationType,
-          'grandfather',
-          consent.scopes
-        );
+      if (decodeConsentRecord(existing.properties) !== null) {
+        const consent = this.toIntegrationConsent(existing, integrationType);
+        if (consent.source === 'grandfathered') {
+          await this.ensureAuditEntry(
+            integrationType,
+            'grandfather',
+            consent.scopes
+          );
+        }
+        return consent;
       }
-      return consent;
     }
 
     const properties = {
@@ -489,9 +494,9 @@ export class ConsentService extends BaseService {
    * (`success: false`), so every gate reports `CONSENT_UNAVAILABLE`.
    * Projecting it to `granted: false` would read as "declined" on a sealed
    * store and as absence-allows on an unsealed one.
-   * `writeGrant`'s grandfather branch deliberately stays lenient (it reads the
-   * row through `toIntegrationConsent`, not here) so one corrupt row cannot
-   * block the backfill seal for every integration.
+   * `writeGrant`'s grandfather branch rewrites a corrupt row with a clean
+   * grandfather grant (it does not project via `toIntegrationConsent`), so one
+   * bad row cannot soft-succeed as granted:false and still leave garbage stored.
    */
   async getConsent(
     integrationType: IntegrationType

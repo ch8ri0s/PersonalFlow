@@ -28,9 +28,25 @@ export const MAC_WRITE_BACK_SETTING_KEY = 'macContacts.writeBackEnabled';
 /** The narrowed port both gate consumers actually depend on. */
 export type ConsentPortFake = Pick<ConsentService, 'getConsent'>;
 
-/** No Consent record exists — refuses on a SEALED store, allows unsealed. */
+/**
+ * No Consent record exists — refuses on a SEALED store, allows unsealed.
+ *
+ * Returns exactly what the real `getConsent` SYNTHESISES for an absent
+ * entity. A `data: undefined` payload is NOT absence: the gates decode it as
+ * malformed and refuse with `CONSENT_UNAVAILABLE` (Epic 62 retro item 23).
+ */
 export const neverGrantedConsent: ConsentPortFake = {
-  getConsent: async () => ({ success: true as const, data: undefined }),
+  getConsent: async (integrationType) => ({
+    success: true as const,
+    data: {
+      integration_type: integrationType,
+      granted: false,
+      scopes: [],
+      granted_at: null,
+      revoked_at: null,
+      source: 'user_granted',
+    },
+  }),
 };
 
 /** A granted, unrevoked `mac_contacts` consent — allows on both seal branches. */

@@ -11,6 +11,7 @@ PersonalFlow's UX specification and design system are **materially complete** bu
 ### Findings
 
 **User journeys extracted:**
+
 1. **Léa's First Hour (Onboarding Flow)** — lines 1377–1462, ux-design-specification.md
    - Protagonist: ✓ Named ("Léa")
    - Numbered steps: ✓ Yes (entry → source selection → import progress → summary → success)
@@ -41,13 +42,15 @@ PersonalFlow's UX specification and design system are **materially complete** bu
    - Step-by-step table with graph interactions and emotional responses (lines 1672–1680)
 
 **Core action flow** — lines 89–103, ux-design-specification.md
-   - 5-step retrieval loop: Recall → Retrieve → Understand → Act → Discover
-   - No mermaid, but prose is clear and includes success criteria
+
+- 5-step retrieval loop: Recall → Retrieve → Understand → Act → Discover
+- No mermaid, but prose is clear and includes success criteria
 
 **Generic journey patterns** — lines 1696–1774, ux-design-specification.md
-   - Navigation patterns (Cmd+K, Progressive Depth, Breadcrumbs) — high-level, no protagonist
-   - Decision patterns (Soft Suggestion, Preview Before Commit) — reusable patterns, not journeys
-   - These are patterns, not flows with named users
+
+- Navigation patterns (Cmd+K, Progressive Depth, Breadcrumbs) — high-level, no protagonist
+- Decision patterns (Soft Suggestion, Preview Before Commit) — reusable patterns, not journeys
+- These are patterns, not flows with named users
 
 ### Notable Gaps
 
@@ -68,50 +71,56 @@ All four primary personas have complete, detailed journeys with protagonist name
 
 **Critical divergence: Color tokens differ between documents.**
 
-| Token | ux-design-specification.md (lines 963–1012) | design-system.md (lines 30–71) |
-|-------|------|------|
-| `--primary` light | `hsl(222, 47%, 50%)` | `#092C4C` (Deep Navy) |
-| `--primary` dark | `hsl(222, 47%, 60%)` | `#E4E9EE` (Cool Gray) |
-| `--action-primary` | `hsl(38, 90%, 50%)` (Warm Orange) | `#F2994A` (Warm Orange) — **same value, but no mode difference** |
-| `--secondary` | `hsl(222, 30%, 95%)` light / `hsl(222, 30%, 15%)` dark | `#E4E9EE` light / `#1E2D3D` dark — **different values** |
+| Token              | ux-design-specification.md (lines 963–1012)            | design-system.md (lines 30–71)                                   |
+| ------------------ | ------------------------------------------------------ | ---------------------------------------------------------------- |
+| `--primary` light  | `hsl(222, 47%, 50%)`                                   | `#092C4C` (Deep Navy)                                            |
+| `--primary` dark   | `hsl(222, 47%, 60%)`                                   | `#E4E9EE` (Cool Gray)                                            |
+| `--action-primary` | `hsl(38, 90%, 50%)` (Warm Orange)                      | `#F2994A` (Warm Orange) — **same value, but no mode difference** |
+| `--secondary`      | `hsl(222, 30%, 95%)` light / `hsl(222, 30%, 15%)` dark | `#E4E9EE` light / `#1E2D3D` dark — **different values**          |
 
 **Color value formats are inconsistent:**
+
 - ux-spec uses HSL (human-readable, mode-based)
 - design-system uses hex + verbal descriptions
 - No canonical source identified; unclear which is authoritative
 
 **Missing contrast specifications:**
+
 - ux-spec claims "4.5:1 minimum for text" (lines 1163–1167) but provides no validated color pair contrasts
 - design-system provides no contrast ratios for semantic colors (success `#10b981` vs. background — untested)
 - **_Fix:_ Create contrast validation table: each color pair with actual measured ratio**
 
 **Typography tokens conflict:**
 
-| Token | ux-design-specification.md (lines 1050–1062) | design-system.md (lines 100–122) |
-|-------|------|------|
-| Base size | 15px (intentional, not 16px) | 14px (default) |
-| text-xs | 11px | 0.75rem (12px at 14px base) |
-| text-sm | 13px | 0.875rem (12.25px) |
-| text-lg | 18px, weight 500 | 1.125rem (15.75px), weight 500 |
+| Token     | ux-design-specification.md (lines 1050–1062) | design-system.md (lines 100–122) |
+| --------- | -------------------------------------------- | -------------------------------- |
+| Base size | 15px (intentional, not 16px)                 | 14px (default)                   |
+| text-xs   | 11px                                         | 0.75rem (12px at 14px base)      |
+| text-sm   | 13px                                         | 0.875rem (12.25px)               |
+| text-lg   | 18px, weight 500                             | 1.125rem (15.75px), weight 500   |
 
 These **do not align**. 15px base doesn't convert cleanly to rem values in the design-system scale.
 
 **Spacing tokens:**
+
 - ux-spec defines 4px base unit with multipliers (lines 1084–1099): `--space-1` 4px, `--space-2` 8px, etc.
 - design-system mentions no base unit; lists only custom tokens `spacing-18` (4.5rem) and `spacing-88` (22rem)
 - **Missing: Where do Tailwind's default spacing scale (4px, 8px, 12px, 16px...) live?**
 
 **Shadow tokens:**
+
 - ux-spec: `--shadow-sm`, `--shadow-md` (line 661)
 - design-system: No shadow system defined
 - **_Critical gap:_ No shadow specifications anywhere**
 
 **Motion/animation tokens:**
+
 - ux-spec: Duration (150-250ms), easing (ease-out) guidelines (lines 574–579), Framer Motion wrapper components (lines 515–564)
 - design-system: Tailwind keyframes (fade-in, slide-in, slide-out at 0.2s) (lines 302–308), but no design tokens for duration/easing
 - **Conflict: ux-spec says 150-250ms; design-system hardcodes 0.2s in Tailwind**
 
 **All referenced tokens resolve? NO:**
+
 - "Primary buttons use blue" — resolved to `--primary`, but value differs between docs
 - "Accent color for relationship insights" — defined as `--accent` (line 999), referenced in command palette (line 892 "🔒 Local"), but no context for when to use
 - "Semantic colors for status" — Success/Warning/Error defined in both docs with different hex values
@@ -151,6 +160,7 @@ Feature Components: ContactTable, CompaniesTable, ContactDetail, CompanyDetail, 
 ### Coverage Analysis
 
 **Components in ux-spec but NOT in design-system:**
+
 - NetworkGraph, GraphNodeCard (graph visualization)
 - Timeline, TimelineItem
 - ProvenanceBadge, PrivacyIndicator (trust indicators)
@@ -158,12 +168,14 @@ Feature Components: ContactTable, CompaniesTable, ContactDetail, CompanyDetail, 
 - SuggestionsInbox
 
 **Components in design-system but NOT in ux-spec:**
+
 - VirtualizedDataTable, TiptapEditor (implementation detail, not UX)
 - ContactTable, CompaniesTable (may be wrapped ContactCard, unclear)
 - PageHeader, StatCard (undefined in ux-spec)
 - SidePanel (referenced in ux-spec but not defined)
 
 **Behavioral specs present?**
+
 - ContactCard: ✓ Anatomy, props, states, accessibility (lines 1820–1851)
 - CommandPalette: ✓ Anatomy, props, keyboard, privacy badge (lines 1854–1893)
 - NetworkGraph: ✓ Anatomy, props, node types, interaction, library choice (lines 1896–1942)
@@ -171,6 +183,7 @@ Feature Components: ContactTable, CompaniesTable, ContactDetail, CompanyDetail, 
 - **Most critical path components have behavioral specs**
 
 **Real rules or one-word descriptions?**
+
 - Button Hierarchy (lines 2317–2344): ✓ Level/variant/usage/example + states table — real rules
 - Feedback Patterns (lines 2357–2414): ✓ Save/status/progress with specific durations and visual treatments — real rules
 - Form Patterns (lines 2418–2479): ✓ Detailed inline editing behavior, autocomplete logic, validation timing — real rules
@@ -195,25 +208,25 @@ Core UX-critical components (CommandPalette, ContactCard, NetworkGraph, Timeline
 
 **Documented component states:**
 
-| Component | States Documented | Coverage |
-|-----------|---|---|
-| Button | default, hover, active/pressed, disabled, loading (lines 2335–2343) | ✓ Complete |
-| Input | default, focus, error (line 2467–2470) | Minimal — no readonly, placeholder states |
-| Contact Card | default, hover, selected, loading (line 1844) | ✗ Missing: error, empty, offline, archived |
-| Command Palette | open/closed, loading (implicit) | Minimal — no no-results state documented |
-| Timeline | upcoming/recent/earlier grouping (lines 1987–2002) | Minimal — no loading, empty, error states |
-| NetworkGraph | node types (4), filters active/inactive | ✗ Missing: empty graph, loading nodes, error rendering, disconnected state |
-| Form inputs | default, blur validation, focus (lines 2453–2458) | ✓ Adequate |
+| Component       | States Documented                                                   | Coverage                                                                   |
+| --------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Button          | default, hover, active/pressed, disabled, loading (lines 2335–2343) | ✓ Complete                                                                 |
+| Input           | default, focus, error (line 2467–2470)                              | Minimal — no readonly, placeholder states                                  |
+| Contact Card    | default, hover, selected, loading (line 1844)                       | ✗ Missing: error, empty, offline, archived                                 |
+| Command Palette | open/closed, loading (implicit)                                     | Minimal — no no-results state documented                                   |
+| Timeline        | upcoming/recent/earlier grouping (lines 1987–2002)                  | Minimal — no loading, empty, error states                                  |
+| NetworkGraph    | node types (4), filters active/inactive                             | ✗ Missing: empty graph, loading nodes, error rendering, disconnected state |
+| Form inputs     | default, blur validation, focus (lines 2453–2458)                   | ✓ Adequate                                                                 |
 
 **UI surfaces without state documentation:**
 
-| Surface | Expected States | Documented? |
-|---------|---|---|
-| Search results pane | no results, results loading, error, empty query | ✗ No |
-| Suggestions inbox | empty, high confidence/review needed, loading | ✗ No |
-| Detail panel (contact timeline) | empty, loading, error, sync conflict, offline | ✗ No |
-| Graph visualization | empty, loading, sparse (< 10 nodes), dense, error rendering | ✗ No |
-| Sidebar navigation | collapsed, expanded, active section | ✗ No |
+| Surface                         | Expected States                                             | Documented? |
+| ------------------------------- | ----------------------------------------------------------- | ----------- |
+| Search results pane             | no results, results loading, error, empty query             | ✗ No        |
+| Suggestions inbox               | empty, high confidence/review needed, loading               | ✗ No        |
+| Detail panel (contact timeline) | empty, loading, error, sync conflict, offline               | ✗ No        |
+| Graph visualization             | empty, loading, sparse (< 10 nodes), dense, error rendering | ✗ No        |
+| Sidebar navigation              | collapsed, expanded, active section                         | ✗ No        |
 
 **Specific gaps:**
 
@@ -236,12 +249,14 @@ Core interactions (button, input, focus, error on form) have adequate state cove
 **Artifacts referenced in ux-design-specification.md:**
 
 Mermaid flowcharts (inline, executable):
+
 - Journey 1 (lines 1388–1438) — renders as interactive diagram
 - Journey 2 (lines 1477–1510) — renders as interactive diagram
 - Journey 3 (lines 1547–1592) — renders as interactive diagram
 - Journey 4 (lines 1631–1669) — renders as interactive diagram
 
 ASCII text diagrams (anatomy mockups):
+
 - App layout (lines 1103–1120)
 - App shell v2 (lines 1317–1343)
 - Contact Card anatomy (lines 1826–1832)
@@ -256,12 +271,14 @@ ASCII text diagrams (anatomy mockups):
 **Artifacts referenced in design-system.md:**
 
 Text descriptions only:
+
 - Component list (lines 165–228)
 - Color palette (lines 30–72)
 - Typography (lines 98–132)
 - Layout structure diagram (text) (lines 236–247)
 
 **No visual artifacts:**
+
 - ✗ Figma links
 - ✗ Mockup images (.png, .svg)
 - ✗ Screenshot references
@@ -279,6 +296,7 @@ The document shows an anatomy for ContactCard but doesn't reference it from the 
 **Issue: Visuals don't show interaction states or motion.**
 
 ASCII diagrams show static anatomy only. No indication of:
+
 - Hover states (what highlight appears on CommandPalette results?)
 - Animations (does Timeline slide in, fade in, or jump?)
 - Focus rings (what color/thickness on keyboard navigation?)
@@ -298,6 +316,7 @@ Anatomy diagrams use placeholder text ("DataFlow", "3 conn") but don't show actu
 ### Verdict: THIN
 
 Mermaid flowcharts and ASCII diagrams provide functional coverage of journeys and component anatomy, but lack:
+
 1. State/variant visuals (hover, error, offline, loading)
 2. Motion/animation (only described, not shown)
 3. Dark mode comparison
@@ -353,11 +372,13 @@ Developers and designers must infer visuals from prose descriptions and will cre
 ### Verdict: HIGH (Bloat)
 
 The document is **~3,200 lines**. Estimate breakdown:
+
 - **Essential UX spec content:** ~1,400 lines (journeys, component specs, patterns)
 - **Useful context:** ~800 lines (emotional design, mental model, accessibility)
 - **Bloat/restatement/research:** ~1,000 lines (personas, vision, product analysis, design rationale, challenges)
 
 **Specific removals:**
+
 1. Persona definitions (lines 32–47) — trim to one-liners
 2. Product vision restatement (lines 23–30) — delete
 3. Key Design Challenges (lines 49–69) — move to requirements doc
@@ -377,7 +398,7 @@ The document is **~3,200 lines**. Estimate breakdown:
 
 ```yaml
 inputDocuments:
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/architecture.md
   - docs/00-vision/product-vision.md
   - docs/00-vision/personas.md
@@ -395,12 +416,14 @@ CommandPalette, NetworkGraph, Timeline are mentioned in prose (e.g., line 225 "D
 **Glossary consistency:**
 
 Neither document defines core terms:
+
 - "Entity" — used 100+ times. KG model (line 24: "entities, relations, observations") is mentioned but not defined in UX spec. Readers unfamiliar with PersonalFlow architecture won't understand.
 - "Relationship" — core concept. Defined implicitly but never formally: "Relationships are the atomic unit, not contacts" (line 53). No term definition.
 - "Graph" — "network graph," "knowledge graph," "relationship graph" used interchangeably (lines 73, 145, 176...). Unclear if they're the same thing.
 - "Contact" — does it mean person entity or contact method entity? Used both ways.
 
 **_Fix:_ Add glossary section in both docs:**
+
 ```
 ## Glossary
 
@@ -485,7 +508,8 @@ Sources are cited in frontmatter but not inline in text. Glossary is missing, ca
 
 **Recommended restructuring:**
 
-*ux-design-specification.md* → Keep:
+_ux-design-specification.md_ → Keep:
+
 1. Executive Summary (trim personas/vision restatement)
 2. Core User Experience
 3. Desired Emotional Response (condense)
@@ -497,7 +521,8 @@ Sources are cited in frontmatter but not inline in text. Glossary is missing, ca
 9. Responsive Design Strategy
 10. Accessibility Requirements
 
-*design-system.md* → Expand:
+_design-system.md_ → Expand:
+
 1. Design Principles (foundational, top-level)
 2. Brand Identity
 3. Color System (move from ux-spec, add contrast table)
@@ -518,24 +543,24 @@ Sources are cited in frontmatter but not inline in text. Glossary is missing, ca
 
 ### Broken cross-references
 
-| Reference | Status |
-|-----------|--------|
-| Frontmatter cites `docs/00-vision/personas.md` | Source presumably exists; not validated |
-| Frontmatter cites `docs/04-specification/03-contact-modal-workflow-architecture.md` | Source presumably exists; not validated |
-| Frontmatter cites `docs/04-specification/patterns/component-patterns.md` | Source presumably exists; not validated |
-| ux-spec references "design-system.md" (implied) | design-system.md exists ✓ but has no back-reference to ux-spec |
-| ux-spec line 1 frontmatter: `stepsCompleted: [1...14]` | Metadata only; unclear what steps mean |
+| Reference                                                                           | Status                                                         |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Frontmatter cites `docs/00-vision/personas.md`                                      | Source presumably exists; not validated                        |
+| Frontmatter cites `docs/04-specification/03-contact-modal-workflow-architecture.md` | Source presumably exists; not validated                        |
+| Frontmatter cites `docs/04-specification/patterns/component-patterns.md`            | Source presumably exists; not validated                        |
+| ux-spec references "design-system.md" (implied)                                     | design-system.md exists ✓ but has no back-reference to ux-spec |
+| ux-spec line 1 frontmatter: `stepsCompleted: [1...14]`                              | Metadata only; unclear what steps mean                         |
 
 ### Inconsistencies requiring editorial decision
 
-| Issue | Severity |
-|-------|----------|
-| `--primary` color value differs between ux-spec HSL and design-system hex | **Critical** — Blocks implementation |
-| Base font size 14px (design-system) vs. 15px (ux-spec) | **Critical** — Rem scale breaks |
-| Animation duration 0.2s (design-system) vs. 150-250ms (ux-spec) | **High** — Inconsistent feel |
-| Component list divergence (42 in design-system, 32 in ux-spec) | **Medium** — Unclear which is authoritative |
-| Glossary missing (entity, relationship, graph not formally defined) | **Medium** — Ambiguity in communication |
-| Design system content split across two documents | **High** — Maintenance burden |
+| Issue                                                                     | Severity                                    |
+| ------------------------------------------------------------------------- | ------------------------------------------- |
+| `--primary` color value differs between ux-spec HSL and design-system hex | **Critical** — Blocks implementation        |
+| Base font size 14px (design-system) vs. 15px (ux-spec)                    | **Critical** — Rem scale breaks             |
+| Animation duration 0.2s (design-system) vs. 150-250ms (ux-spec)           | **High** — Inconsistent feel                |
+| Component list divergence (42 in design-system, 32 in ux-spec)            | **Medium** — Unclear which is authoritative |
+| Glossary missing (entity, relationship, graph not formally defined)       | **Medium** — Ambiguity in communication     |
+| Design system content split across two documents                          | **High** — Maintenance burden               |
 
 ### Accessibility of the documents themselves
 

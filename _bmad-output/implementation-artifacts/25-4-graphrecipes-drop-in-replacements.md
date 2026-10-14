@@ -196,7 +196,7 @@ No other files in `src/` import these symbols (verified by grep). If dev finds a
 
 ### References
 
-- Epic 25 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-25-expressive-graph-queries), lines 4075–4090 (Story 25.4 ACs)
+- Epic 25 specification: [`_bmad-output/planning-artifacts/epics/epic-25-expressive-graph-queries.md`](../planning-artifacts/epics/epic-25-expressive-graph-queries.md#epic-25-expressive-graph-queries), lines 4075–4090 (Story 25.4 ACs)
 - Previous stories (hard dependencies):
   - [`25-1-performance-baseline-and-benchmark-suite.md`](./25-1-performance-baseline-and-benchmark-suite.md)
   - [`25-2-ctebuilder-recursive-cte-building-blocks.md`](./25-2-ctebuilder-recursive-cte-building-blocks.md)

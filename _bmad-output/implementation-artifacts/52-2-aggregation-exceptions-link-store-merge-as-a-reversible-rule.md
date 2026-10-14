@@ -103,7 +103,7 @@ Files to UPDATE: `src/repositories/RepositoryManager.ts`; merge entry (`EntityMe
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.2" (lines ~513–530) — FR-AR16, NFR-AR4, ADR-E4 foundation-pair.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.2" (lines ~513–530) — FR-AR16, NFR-AR4, ADR-E4 foundation-pair.
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-5 (two "who wins" engines), O-5 (one reconciliation contract). Positive surprise: "merge-undo is genuinely well built" — bridge it, preserve the good.
 - Project context: `_bmad-output/project-context.md` → "Undo flips is_current, never recreate from snapshot"; soft-delete semantics; "Deletion is an event (tombstone)".
 - MEMORY.md → "Undo flips is_current, never recreate from snapshot", "ON CONFLICT(col) needs a UNIQUE constraint", "Fix shipped migrations forward, not in place", "Transaction-participating repos omit try/catch".

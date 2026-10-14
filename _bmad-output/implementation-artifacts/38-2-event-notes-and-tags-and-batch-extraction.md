@@ -183,7 +183,7 @@ return matched
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-ai-chat.md` (FR-AC2, FR-AC6, FR-AC7, FR-AC8)
+- Epic spec: `_bmad-output/planning-artifacts/archive/epics-ai-chat.md` (FR-AC2, FR-AC6, FR-AC7, FR-AC8)
 - Story 38.1: `_bmad-output/implementation-artifacts/38-1-extraction-engine-and-fast-confirmation.md`
 - NoteFileService: `src/services/kg/NoteFileService.ts`
 - Notes path config: `src/electron/appSetup.ts`

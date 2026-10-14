@@ -40,7 +40,7 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 - **Dedup thresholds**: `config/DeduplicationConfig.ts` is canonical (auto 0.93 / review 0.65); the 0.8 service default and 0.7 creation-time values are known legacy divergence _(unified by Story 52.4)_.
 - **Merge semantics**: `MergeOperationsService.mergeProperties` decides stored **values**; `GoldenRecordBuilder` is a pure computation whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored _(unified by Story 52.5)_.
 - Root `TECHNICAL_DEBT_ANALYSIS.md` / `TEST_DEBT_ANALYSIS.md` / `PERFORMANCE_ANALYSIS.md` are **HISTORICAL (2025-11)** — do not cite as current.
-- Active program: **Epics 50–59** in `_bmad-output/planning-artifacts/epics.md` (execution order 58 → 50 ∥ 51 → 52 → 53 → 54; checkpoints R1–R4; issues #563–#576). Historical registry: `_bmad-output/planning-artifacts/epics/index.md` (Epics 1–49).
+- Active program: **Epics 50–59** in `_bmad-output/planning-artifacts/epics/program-architecture-remediation.md` (execution order 58 → 50 ∥ 51 → 52 → 53 → 54; checkpoints R1–R4; issues #563–#576). Epic registry: `_bmad-output/planning-artifacts/epics/index.md` — one `epic-NN-*.md` file per epic, `program-*.md` for what a multi-epic program shares. Folder map: `_bmad-output/planning-artifacts/README.md`.
 
 ### Language-Specific Rules (TypeScript)
 

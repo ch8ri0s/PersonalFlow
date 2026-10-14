@@ -7,11 +7,13 @@
 ## Overall verdict
 
 **Rubric, at review time.** The amendments for M1, M3–M6, the brand mark, the floored ratios and the LinkedIn column were mechanically clean:
+
 - all 112 unique DESIGN token references and 9 EXPERIENCE references resolved;
 - the 22 component names matched across the pair;
 - the new keys had en/fr values with `_one`/`_other` plurals.
 
 The amendments had been applied locally and not carried through the pair. That left four high-severity contradictions:
+
 - M6 auto-close against the rule that completed cards are kept;
 - no M6 focus target in Graph mode;
 - the M1 LinkedIn-column hold missing from the effective-state formula and transitions;
@@ -20,11 +22,13 @@ The amendments had been applied locally and not carried through the pair. That l
 None was critical. State coverage was rated thin.
 
 **Accessibility review.** This lens found one critical gap that the rubric missed. The column's native WebContentsView profile could not be reached by keyboard, could trap focus once clicked, and sat outside the column's landmark for VoiceOver (WCAG 2.1.1 / 2.1.2, Level A). It also raised three highs:
+
 - M6 auto-close on completion;
 - the missing Graph-mode fallback;
 - "swap in place" removing the focused button without any announcement.
 
 **Resolution pass** (current spines plus the 2026-10-05 memlog decisions). Of the 45 findings, 25 are resolved, 19 partial and 1 open. The substance of the critical and of every high is now in the spines:
+
 - a focusable profile stop, with key forwarding back to the app;
 - completion that never closes the popover;
 - a focus target per mode;
@@ -32,12 +36,14 @@ None was critical. State coverage was rated thin.
 - the corrected pin tab position.
 
 Most of what remains is drift: an amendment reached one place but not every place that restates it. Affected places:
+
 - the motion lists;
 - the tooltip user lists;
 - the brand-orange exception list;
 - the Tab-row nav entry in Graph mode.
 
 A short tail of edges is also still unspecified:
+
 - focus when the native view detaches while it holds focus;
 - the column hold outside `/contacts/:id`;
 - a zero-count status label;
@@ -46,15 +52,16 @@ A short tail of edges is also still unspecified:
 
 ### Resolution status — severity × status
 
-| Severity | Resolved | Partial | Open | Total |
-| -------- | -------- | ------- | ---- | ----- |
-| Critical | 0        | 1       | 0    | 1     |
-| High     | 4        | 3       | 0    | 7     |
-| Medium   | 9        | 9       | 0    | 18    |
-| Low      | 12       | 6       | 1    | 19    |
-| **Total** | **25**  | **19**  | **1** | **45** |
+| Severity  | Resolved | Partial | Open  | Total  |
+| --------- | -------- | ------- | ----- | ------ |
+| Critical  | 0        | 1       | 0     | 1      |
+| High      | 4        | 3       | 0     | 7      |
+| Medium    | 9        | 9       | 0     | 18     |
+| Low       | 12       | 6       | 1     | 19     |
+| **Total** | **25**   | **19**  | **1** | **45** |
 
 How to read the status:
+
 - Category verdicts are the rubric's verdicts at review time. They are not re-graded.
 - Status is judged against the current spines. "Resolved" means the spine text itself settles the point; a decision recorded only in the memlog counts as partial.
 - `[R#]` marks rubric findings and `[A#]` accessibility findings.
@@ -82,6 +89,7 @@ How to read the status:
 - VoiceOver reads the profile after the whole app.
 
 Fix (as proposed by the reviewer):
+
 1. A focusable placeholder.
 2. `before-input-event` forwarding of `Esc`, `⌘B`, `⌘K`, `⌘⇧A` and the Tab edges.
 3. `Esc` closes the column and returns focus to Enrich.
@@ -89,12 +97,14 @@ Fix (as proposed by the reviewer):
 5. A Banned line.
 
 Now: the Level A keyboard gaps are settled.
+
 - A "LinkedIn profile" stop moves focus into the view.
 - The main process forwards `Esc`, `⌘B`, `⌘K`, `⌘⇧A` and `Tab` / `Shift+Tab` at the view's edges.
 - `Esc` closes the column, and closing returns focus to Enrich.
 - References: EXPERIENCE.md:293–294, :401; key :168; test id :307.
 
 Still missing:
+
 - Where focus goes when the view detaches while it holds focus. :294 lists only the detach triggers.
 - The Banned line (:388).
 - The screen-reader reading-order point (SC 1.3.2).
@@ -108,12 +118,14 @@ Completion closed the popover, yet completed cards are "never lost". The row als
 Fix: choose one model, and state the row's interactivity in terms of the same condition.
 
 Now: the contradiction is settled.
+
 - Completion never removes a card or closes the popover.
 - Auto-close happens only when the user dismisses the last card.
 - The row stays a button while the popover is open.
 - References: :254–256, :234.
 
 Residual: the row's interactivity is still tied to task status, not to cards.
+
 - It is interactive only while something is running or failed (:234).
 - It goes empty "once the popover has been opened since that completion" (:318).
 - So after the popover closes, a completed card's View action cannot be reached. That conflicts with "never lost" (:256).
@@ -121,6 +133,7 @@ Residual: the row's interactivity is still tied to task status, not to cards.
 **[State coverage] [R16]: M1 LinkedIn-column hold is missing from the formula and the transitions** (EXPERIENCE.md:177, 189, 195, 216) — **PARTIAL**
 
 A stored `pinned` with the column open at 1200px evaluated to `pinned`. These transitions had no rows:
+
 - the column opening;
 - the column closing;
 - the window crossing 1400px;
@@ -129,11 +142,13 @@ A stored `pinned` with the column open at 1200px evaluated to `pinned`. These tr
 Fix: add the clause to the formula, add the transition rows, and extend the exit list.
 
 Now:
+
 - The formula includes the hold (:185).
 - Rows cover "pinned → column opens < 1400 → rail (held)" and "rail (held) → column closes / window reaches 1400 → pinned" (:206–207).
 - The exit list is updated (:226).
 
 Still missing:
+
 - A row for crossing 1400px downward with the column open, where pin and Menu button flip `aria-disabled` (the analogue of :203).
 - Leaving `/contacts/:id`. The column now "stays open across contacts for the session" (:289), and the formula's hold (:185) is not scoped to `/contacts/:id`.
 
@@ -164,6 +179,7 @@ Now: :255 reads "the checked view-mode radio (Graph)".
 Fix: auto-close only on the user's dismiss, add a "last card dismissed" announcement, and focus the emptied row.
 
 Now:
+
 - Completion never closes the popover (:255).
 - The `activity.statusEmpty` row on the last dismiss is added (:270).
 - By decision, the focus target is the nav item rather than the emptied row.
@@ -173,6 +189,7 @@ Now:
 Fix: a polite region owned by the column, plus focus rules for when the review appears and after Apply / Dismiss.
 
 Now:
+
 - The column's polite region announces `linkedinTab.review.found_*`.
 - Focus stays on Check for updates, and returns there after Apply or Dismiss (:295; keys :170–171).
 - By decision, there are no "Updates applied" / "Suggestions dismissed" announcements.
@@ -186,6 +203,7 @@ Fix: derive the numerals from the palette accent, or name them as a second brand
 Now: decided. The numerals stay `accent-orange` on every palette (memlog), and the `accent-orange` story lists them (:466).
 
 Still missing: the exception is not named in these places:
+
 - the invariant sentence (:484);
 - the table (1) row (:507);
 - Rule A's "the same three places … the FLOW wordmark stays brand orange" (:446).
@@ -195,6 +213,7 @@ Still missing: the exception is not named in these places:
 Fix: add spacing tokens, plus frontmatter entries including `background-dark`.
 
 Now:
+
 - Spacing tokens `linkedin-column-width`, `-compact` and `header-icon-only-threshold` are added (:202–205).
 - Both components have entries (:421–429).
 
@@ -205,10 +224,12 @@ Still missing: `linkedin-column` has no `background-dark`.
 Fix: list the icon-only header actions and the column close in the tooltip owner rows of both files, and state the variant.
 
 Now: these places are updated, and the variant is settled at :244.
+
 - EXPERIENCE :240 and :344.
 - DESIGN :709 and :473.
 
 Still stale:
+
 - the DESIGN Elevation row (:594);
 - the Typography tooltip row (:550);
 - the frontmatter comment (:61).
@@ -218,6 +239,7 @@ Still stale:
 Fix: extend the `⌘B` row, and add a Responsive row covering the 1400px priority, the widths and the 760px header.
 
 Now:
+
 - The `⌘B` row covers the column hold (:370).
 - Responsive has a bullet for the 1024–1400px hold (:425).
 
@@ -230,6 +252,7 @@ Fix: an aspect table, with the state-machine row as the single owner.
 Now: the aspect table EXPERIENCE › LinkedIn column (:283–296) exists, and State Patterns is a pointer (:332).
 
 Still restated in prose instead of pointing to :197:
+
 - LinkedIn column › Sidebar priority (:292);
 - the hover paragraph (:346);
 - Responsive (:425).
@@ -241,6 +264,7 @@ Fix: keep the name, give the reason as `aria-describedby`, and define `aria-pres
 Now: the name stays "Pin sidebar" / "Unpin sidebar", and the reason is the description plus the tooltip for both rules (:138, :143, :196–197, :399).
 
 Still unsettled:
+
 - `topbar-menu-button` says `aria-pressed` "mirroring `pinned`" (:238), without saying stored or effective.
 - The tooltip rule (:240) does not say how a name-plus-reason tooltip avoids being read twice alongside `aria-describedby`.
 
@@ -249,6 +273,7 @@ Still unsettled:
 Fix: name the landmarks, label or replace the sidebar `<aside>`, add a skip link, and recount Flow 3.
 
 Now:
+
 - A skip link with the `<header>` banner and `<main>` landmarks (:246, :400, :365; DESIGN :725).
 - Flow 3 is recounted (:454).
 
@@ -261,6 +286,7 @@ Fix: add `activity.statusAriaDone`, guard the percent, and add a mixed form.
 Now: the mixed form `activity.statusAriaMixed` is added (:155).
 
 Still missing:
+
 - The zero-count window has no defined label. The row stays a button for up to 5s (:318).
 - The empty-set percent is not guarded (:234).
 
@@ -269,6 +295,7 @@ Still missing:
 Fix: use `aria-expanded`, set `aria-controls` only while the column is mounted, and move focus to the heading on open.
 
 Now:
+
 - `aria-expanded` disclosure (:244).
 - Focus moves to the heading (:293).
 - Name "Enrich from LinkedIn" (:167).
@@ -286,6 +313,7 @@ Now: "1440px window, rail preference stored" (:451), and the Tab count is recoun
 Fix: add a closure row and a Flow 4.
 
 Now:
+
 - A closure row (:93).
 - Flow 4 — Léa at 1280px, pinned, full open → review → Apply → close loop, with pin unavailable at step 2 (:461–471).
 - The failure path is offline rather than `⌘B`; the user accepted it as drafted.
@@ -355,6 +383,7 @@ Fix: "Animate only these: …", listing all five motions.
 Now: Brand & Style adds the popover fade (:444).
 
 Still missing:
+
 - The Do row (:739) is unchanged.
 - Neither list names the thumb slide (:701), the hover colour (:644) or the label fade/slide (:633).
 
@@ -389,6 +418,7 @@ Fix: floor the remaining cells, or state the convention.
 Now: the convention is stated. The § Colors table rounds half-up, table (2) floors, and tests assert ≥ target (:511).
 
 Still mixed:
+
 - 4.82:1 (:500) vs 4.83:1 (:467) for white on the dark badge.
 - 14.22:1 (skip-link, :725) vs 14.23:1 (:473, :501) for the same pair.
 
@@ -403,6 +433,7 @@ Now: "Disclosure button: `<button aria-expanded aria-controls="linkedin-column">
 Fix: add the ids, and note the removal of the tab trigger.
 
 Now:
+
 - `contact-enrich-btn`, `linkedin-column`, `linkedin-column-close`, `linkedin-profile-stop` and `skip-to-content`.
 - `contact-tab-linkedin` is noted as removed.
 - Reference: :307.

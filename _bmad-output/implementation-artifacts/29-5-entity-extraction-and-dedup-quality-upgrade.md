@@ -276,7 +276,7 @@ Test files:
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 29, Story 29.5]
+- [Source: _bmad-output/planning-artifacts/epics/epic-29-multi-tier-llm-provider.md#Epic 29, Story 29.5]
 - [Source: _bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md#Phase 3: Entity Extraction & Dedup Upgrade]
 - [Source: _bmad-output/planning-artifacts/research/technical-llm-provider-abstraction-research-2026-03-16.md#API Migration Note: generateObject to generateText with output]
 - [Source: _bmad-output/planning-artifacts/architecture.md#AI/LLM Architecture]

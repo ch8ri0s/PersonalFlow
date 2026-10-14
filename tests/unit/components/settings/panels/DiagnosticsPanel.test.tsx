@@ -405,13 +405,43 @@ describe('DiagnosticsPanel — consent backfill failures (Story 62.6 AC11)', () 
     ).toBeNull();
   });
 
-  it('ignores malformed failure counts with numeric prefixes', async () => {
-    mockSettingsGet.mockResolvedValue({ success: true, data: '3broken' });
-    render(<DiagnosticsPanel />);
+  // Epic 62 retro item 22 — the panel decodes through the backfill's own
+  // decoder, so a digit string the backfill would refuse is unreadable here too.
+  it.each(['3broken', '3', -1, 1.5, {}])(
+    'shows "unavailable" for a malformed failure count %j',
+    async (data) => {
+      mockSettingsGet.mockResolvedValue({ success: true, data });
+      render(<DiagnosticsPanel />);
 
-    await screen.findByTestId('diagnostics-consent-backfill-unavailable');
-    expect(
-      screen.queryByTestId('diagnostics-consent-backfill-warning')
-    ).toBeNull();
-  });
+      await screen.findByTestId('diagnostics-consent-backfill-unavailable');
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull();
+    }
+  );
+
+  // An absent counter is the normal state before the first backfill outcome
+  // (and permanent on installs sealed before the counter reset existed).
+  it.each([
+    ['null data', { success: true, data: null }],
+    ['no data key', { success: true }],
+  ])(
+    'shows no consent-backfill alert for an absent counter (%s)',
+    async (_label, result) => {
+      mockSettingsGet.mockResolvedValue(result);
+      render(<DiagnosticsPanel />);
+
+      await screen.findByTestId('diagnostics-capture-health');
+      await waitFor(() => expect(mockSettingsGet).toHaveBeenCalledTimes(1));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-warning')
+      ).toBeNull();
+      expect(
+        screen.queryByTestId('diagnostics-consent-backfill-unavailable')
+      ).toBeNull();
+    }
+  );
 });

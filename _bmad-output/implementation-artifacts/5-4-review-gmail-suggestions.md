@@ -232,7 +232,7 @@ src/main/preload.ts                                # Add IPC channels
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-5.4] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-05-gmail-integration.md#Story-5.4] - Acceptance criteria
 - [Source: src/renderer/src/components/ai/ConfidenceBadge.tsx] - Confidence UI
 - [Source: src/renderer/src/components/ai/BulkApproveConfirmDialog.tsx] - Batch confirm
 - [Source: src/hooks/ai/useSuggestions.ts] - Suggestion hook patterns
@@ -263,9 +263,11 @@ Claude Opus 4.6
 ### File List
 
 **Created:**
+
 - `src/database/migrations/20260211000000-add-dismissed-email-blocklist.ts` — Blocklist table migration
 
 **Modified:**
+
 - `src/services/kg/workflows/SuggestionApprovalService.ts` — Company relationship on approval, email blocklist methods
 - `src/electron/handlers/migrated/suggestionHandlers.ts` — 3 new IPC handlers for blocklist
 - `src/electron/validation/schemas.ts` — 3 new Zod schemas for blocklist handlers

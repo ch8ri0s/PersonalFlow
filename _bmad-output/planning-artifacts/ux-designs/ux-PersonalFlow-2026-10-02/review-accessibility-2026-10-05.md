@@ -13,6 +13,7 @@ method: read today's diff against both spines and the 2026-10-02 review (resolve
 **The shell edits are sound; the LinkedIn column is not yet an AA contract.** M1 (pin blocked by the column) copies the below-1024px pattern correctly: `aria-disabled` but still focusable, the < 1024px rule wins, and the `⌘B` no-op is announced. M4 (Tab order follows what you see) and M5 (pluralised, non-live `aria-label` where the failed form wins, matching the visible text) are correct in substance. What remains on those three is refinement: the button's name should stay its identity, with the reason given as a description; the spine should name a `<main>` landmark, and probably add a skip link, now that 8–9 Tab stops come before content; and the status-row label needs a defined value for a zero count.
 
 The blocking problems are in the column and in M6:
+
 - The column's native profile view (WebContentsView) is a separate web page painted above the DOM. Keyboard focus cannot get into it, and if focus gets there by pointer it cannot get back out. Nothing in the spines covers this, and nothing in `src/` handles it. This is a Level A gap (SC 2.1.1 / 2.1.2).
 - "Swap in place" (decision 2026-10-05) removes the focused button and never announces the suggestions.
 - The popover auto-close (M6) has a fallback target that does not exist in Graph mode. Its "completes" trigger also contradicts the spine's own rule that "completed cards keep their actions — they are never lost".
@@ -40,12 +41,12 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
 
 ### High
 
-- **[high]** Auto-closing the popover when a card *completes* contradicts the spine and moves focus without a user action:
+- **[high]** Auto-closing the popover when a card _completes_ contradicts the spine and moves focus without a user action:
   - **Contradiction.** The Content row says "failed and completed cards keep their Retry / Dismiss / View actions inside the popover — they are never lost". The new Focus rule says the popover closes when the last card "is dismissed or completes".
-  - **The completed card becomes unreachable.** Running activity says the row goes empty "once the popover has been opened since that completion", and the popover *is* open. So the row stops being a button immediately and the completed card's View action has nowhere to live.
+  - **The completed card becomes unreachable.** Running activity says the row goes empty "once the popover has been opened since that completion", and the popover _is_ open. So the row stops being a button immediately and the completed card's View action has nowhere to live.
   - **What a screen-reader user hears.** They are reading the import card; it completes, the dialog vanishes, and they hear "Contacts, link, current page" with no reason.
   - **WCAG reading.** Under AA, SC 3.2.1/3.2.2 are not breached: Dismiss is an activation, not a setting change, and the completion case is SC 3.2.5, which is AAA. It still breaks the APG dialog pattern (close only on user intent) and SC 2.4.3 meaningful focus order.
-  - **Dismiss path has no announcement.** When the last *failed* card is dismissed nothing fires: the status-region table announces `statusEmpty` only when the *running* count reaches 0.
+  - **Dismiss path has no announcement.** When the last _failed_ card is dismissed nothing fires: the status-region table announces `statusEmpty` only when the _running_ count reaches 0.
 
   WCAG 2.4.3, 4.1.3; APG Dialog — (EXPERIENCE.md:243-245, :290, :255).
 
@@ -59,7 +60,7 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
   _Fix:_ in the activity-popover Focus row, state the target per mode. Classic: the `aria-current` item, else Dashboard. Graph: the checked view-mode radio. Not Found and dev routes: Dashboard. Add the same per-mode entry rule to the `Tab` row (:337), which repeats "else Dashboard".
 
 - **[high]** "Swap in place" (decision 2026-10-05) moves the user's context with no focus or announcement rule:
-  - **Results not announced.** When "Check for updates" returns, the review *replaces* the profile view, but no live region announces "N suggested updates" (SC 4.1.3 is AA). The Shell status region is shell-only by definition, and the column is page content.
+  - **Results not announced.** When "Check for updates" returns, the review _replaces_ the profile view, but no live region announces "N suggested updates" (SC 4.1.3 is AA). The Shell status region is shell-only by definition, and the column is page content.
   - **Focus lost to the body.** "Apply selected updates" and "Dismiss" bring the native view back, which removes the review together with the button that holds focus.
   - **Keyboard trap again.** If the implementation focuses the returning native view, the critical finding's trap applies.
 
@@ -72,7 +73,7 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
 
 ### Medium
 
-- **[medium]** The pin and Menu button lose their identity: the name *becomes* the instruction "Close the LinkedIn column to pin".
+- **[medium]** The pin and Menu button lose their identity: the name _becomes_ the instruction "Close the LinkedIn column to pin".
   - **Name vs description.** By the APG and accname practice, the name identifies the control and the reason belongs in the description. VoiceOver on the Menu button (Tab stop 1 on every contact page with the column open) says "Close the LinkedIn column to pin, dimmed, toggle button". The user hears an instruction, not what the button is.
   - **Voice control.** "Click Pin sidebar" stops matching.
   - **Inconsistent names.** The same control carries three different names depending on width and route (`sidebar.pin` / `sidebar.pinTooNarrow` / `sidebar.pinBlockedByColumn`), which weakens SC 3.2.4 consistent identification.
@@ -106,7 +107,7 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
 
 - **[medium]** The status-row `aria-label` is undefined for a zero count, and it drops the running state when a failure coexists.
   - **Zero count.** After the last task completes, the row stays a button "until the popover has been opened since that completion, or after 5s". In that window running = 0 and failed = 0, so neither key applies cleanly. The spine also defines percent as "mean of their `progressPercent`", the mean of an empty set, giving "0 background tasks running, NaN percent complete".
-  - **Mixed failed + running.** The failed form wins and drops "2 running, 40 percent". That matches the row text, so it is *not* an AA failure, provided the progress bar is hidden too. The spine does not say whether the bar stays. If the bar still shows progress, sighted users get information that screen-reader users do not (SC 1.3.1).
+  - **Mixed failed + running.** The failed form wins and drops "2 running, 40 percent". That matches the row text, so it is _not_ an AA failure, provided the progress bar is hidden too. The spine does not say whether the bar stays. If the bar still shows progress, sighted users get information that screen-reader users do not (SC 1.3.1).
   - **Plurals:** fine. French CLDR maps 0 to `_one`, and the English `_other` covers 0.
 
   SC 4.1.2, 1.3.1 — (EXPERIENCE.md:150-153, :224, :290).
@@ -128,7 +129,7 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
   - On open, focus moves to the column heading (`tabindex="-1"`). On close, focus returns to Enrich (already specified).
   - Optionally give the button a description: "Opens the LinkedIn column".
 
-- **[medium]** Tooltips render beneath the native view by rule. The spine says "Tooltips do not hide it". The column's close button sits at the top-right of the header, and shell tooltips open below it, onto the body where the native view paints. So the close button's tooltip, and the tooltips of any column-header icon-only actions, are painted *under* the WebContentsView and are invisible. The same applies to the focus-on-0ms tooltips of contact-header icon-only actions when Radix collision handling pushes them across the column edge. `aria-label` covers assistive technology, but sighted keyboard and low-vision users lose the only visible label of an icon-only button. SC 1.4.13 (content on focus must be perceivable to be "persistent"), 2.4.6 — (EXPERIENCE.md:230, :235, :304; DESIGN.md:698).
+- **[medium]** Tooltips render beneath the native view by rule. The spine says "Tooltips do not hide it". The column's close button sits at the top-right of the header, and shell tooltips open below it, onto the body where the native view paints. So the close button's tooltip, and the tooltips of any column-header icon-only actions, are painted _under_ the WebContentsView and are invisible. The same applies to the focus-on-0ms tooltips of contact-header icon-only actions when Radix collision handling pushes them across the column edge. `aria-label` covers assistive technology, but sighted keyboard and low-vision users lose the only visible label of an icon-only button. SC 1.4.13 (content on focus must be perceivable to be "persistent"), 2.4.6 — (EXPERIENCE.md:230, :235, :304; DESIGN.md:698).
 
   _Fix:_ in EXPERIENCE § State Patterns › Contact detail + LinkedIn column and § Components › tooltip, state that tooltips anchored inside or next to the column open `side="left"` (or inside the header row's bounds) with a collision boundary that excludes the native-view rectangle. Alternatively, say that a tooltip overlapping the view hides it like a popover does.
 
@@ -137,17 +138,19 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
 - **[low]** "Once per press" and the 3s clear contradict each other. If the user presses `⌘B` again 1–3s after the first press, the region still holds the identical text, so no DOM change happens and the press is silent. This applies to `pinBlockedByColumn` and also to `pinTooNarrow`. SC 4.1.3 — (EXPERIENCE.md:261-262, :267-268). _Fix (§ Shell status region › Rules):_ "a no-op press outside the 1s coalesce window clears the region and sets the text on the next frame".
 - **[low]** Flow 3's arithmetic depends on an unstated precondition, and the "follows the visual order" claim is slightly off.
   - **Precondition.** At 1440px with no stored key, the default is `pinned` (:206, :386). The pin is then a tab stop, so the nav arrives on the 8th Tab, not the 7th.
-  - **Visual order.** Settings (in the nav roving set) sits visually *below* the status row, yet the Tab order runs nav (Settings included) → status row. From Settings, Tab moves focus *up*.
+  - **Visual order.** Settings (in the nav roving set) sits visually _below_ the status row, yet the Tab order runs nav (Settings included) → status row. From Settings, Tab moves focus _up_.
 
   SC 2.4.3 — (EXPERIENCE.md:337, :420-425). _Fix:_ Flow 3 step 1 adds "her stored preference is `rail`". The `Tab` row notes that the status row follows the nav set even though Settings is drawn below it, or moves Settings out of the roving set to follow the status row.
+
 - **[low]** _Implementation risk._ The column's `Esc` rule ("with focus inside") will race Radix layers inside the column (selects and menus in the URL search or review UI) and text inputs. Radix dismisses its layer in a document capture-phase handler and calls `preventDefault()`. A column handler that ignores `defaultPrevented` would close the column in the same press, along with any pending suggestion selections. SC 3.2.2 spirit — (EXPERIENCE.md:235). _Fix (§ Components › linkedin-column):_ "closes on `Esc` unless `defaultPrevented` or the target is a text-entry target (`isTextEntryTarget`); never while the suggestions review has unsaved selections without confirming".
-- **[low]** The reduced-motion coverage of the popover is incomplete, and DESIGN contradicts EXPERIENCE. EXPERIENCE removes the shadcn fade and zoom on *open* only, while shadcn also animates out. DESIGN's Do row allows transitions on "only the sidebar's and the LinkedIn column's width … and tooltip opacity", so the popover's fade and zoom are not allowed at all. SC 2.3.3 (AAA; the project goes beyond AA here) — (EXPERIENCE.md:300; DESIGN.md:712). _Fix:_ EXPERIENCE says "opens and closes without fade/zoom". DESIGN's Do row lists the popover fade/zoom (or bans it).
+- **[low]** The reduced-motion coverage of the popover is incomplete, and DESIGN contradicts EXPERIENCE. EXPERIENCE removes the shadcn fade and zoom on _open_ only, while shadcn also animates out. DESIGN's Do row allows transitions on "only the sidebar's and the LinkedIn column's width … and tooltip opacity", so the popover's fade and zoom are not allowed at all. SC 2.3.3 (AAA; the project goes beyond AA here) — (EXPERIENCE.md:300; DESIGN.md:712). _Fix:_ EXPERIENCE says "opens and closes without fade/zoom". DESIGN's Do row lists the popover fade/zoom (or bans it).
 - **[low]** Icon-only header actions below 760px must keep the name they had as text. Otherwise "click Add tag" (Voice Control) and the identity of each control change with window width. SC 2.5.3, 3.2.4 — (EXPERIENCE.md:234; DESIGN.md:694). _Fix:_ "each icon-only action's `aria-label` is the same i18n key as its visible label at ≥ 760px".
 - **[low]** The brand-mark exemption cites the wrong rule, and the "reads lighter" remark points at the wrong palettes.
-  - **Wrong rule.** The SC 1.4.3 logotype exception covers *text* in a logo. The mark is a "white symbol glyph" (non-text), so the relevant SC is 1.4.11. The mark still passes there because it is not "required to understand the content": its name is carried by `role="img"` "PersonalFLOW" and repeated by the brand lockup. "Exempt as a logotype" is the wrong reason for a mark the spine treats as meaningful (`role="img"`, named).
+  - **Wrong rule.** The SC 1.4.3 logotype exception covers _text_ in a logo. The mark is a "white symbol glyph" (non-text), so the relevant SC is 1.4.11. The mark still passes there because it is not "required to understand the content": its name is carried by `role="img"` "PersonalFLOW" and repeated by the brand lockup. "Exempt as a logotype" is the wrong reason for a mark the spine treats as meaningful (`role="img"`, named).
   - **Wrong palettes.** Recomputed white-on-from-stop ratios: navy light **2.19**, default 2.22, ocean dark 2.25, navy dark 2.60, slate dark 2.98, ocean light 4.64, slate light 4.71. The weakest are navy light and default, not "ocean and slate dark".
 
   SC 1.4.3 / 1.4.11 — (DESIGN.md:507, :642; EXPERIENCE.md:221). _Fix (DESIGN § Colors › Palette derivation note (5)):_ "the white glyph is a non-text brand mark not required to understand content (named by `role="img"`), so SC 1.4.11 does not bind; lowest white-on-stop 2.19:1 (navy light)".
+
 - **[low]** "Unified on the floored method" (memlog 2026-10-05) is incomplete. These DESIGN § Colors values are still half-up rounded; the floored value is shown in brackets:
   - `nav-fg-muted` 5.05 [5.04] / 7.23 [7.22]
   - `nav-fg` on `nav-hover-bg` 12.03 [12.02]
@@ -159,6 +162,7 @@ Counts: **1 critical, 3 high, 6 medium, 8 low.**
   - dark `badge-dot` on `sidebar-bg-dark` **7.01 [7.00]**, in the very row edited today
 
   No value crosses a threshold. Table (2) and note (3) recompute exactly; the four "3.00" entries are 3.001–3.009. Contrast claims, consistency only — (DESIGN.md:437-450, :445). _Fix:_ apply the floor to those cells, or say the § Colors table is rounded and only table (2) is floored.
+
 - **[low]** `activity.retryFailed` "Retry failed" reads as a command ("retry the failed ones"), especially when a screen reader speaks it without the toast's visual framing. The French "La nouvelle tentative a échoué" says something different. SC 3.3.1 spirit (clear error text) — (EXPERIENCE.md:154). _Fix (§ New keys):_ EN "Couldn't retry the task", FR "Impossible de relancer la tâche".
 
 ## What the 2026-10-05 changes get right

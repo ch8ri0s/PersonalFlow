@@ -118,6 +118,7 @@ so that I can understand exactly what each workflow is doing, which steps comple
 ### Claude Cowork Inspiration
 
 The expand/collapse pattern should feel like Claude Cowork's task list:
+
 - **Collapsed**: compact single-line showing icon + title + progress summary (current behavior)
 - **Expanded**: vertical step list with per-step status, similar to Claude showing "Reading file...", "Analyzing code...", "Writing changes..." with checkmarks
 
@@ -207,20 +208,32 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/sh
 Add to `src/renderer/src/index.css` or the component's styles:
 
 ```css
-[data-state="open"] {
+[data-state='open'] {
   animation: slideDown 200ms ease-out;
 }
-[data-state="closed"] {
+[data-state='closed'] {
   animation: slideUp 200ms ease-out;
 }
 
 @keyframes slideDown {
-  from { height: 0; opacity: 0; }
-  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
 }
 @keyframes slideUp {
-  from { height: var(--radix-collapsible-content-height); opacity: 1; }
-  to { height: 0; opacity: 0; }
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
 }
 ```
 
@@ -231,6 +244,7 @@ Check if `ContactConnectionsSection` already defines these animations — if so,
 **Important limitation**: The backend does NOT provide per-stage timestamps. The `ActivityProgressEvent` only includes `completedStages: number`. The frontend derives approximate durations by recording when it observes `completedStages` incrementing.
 
 Limitations:
+
 - Timestamps reflect when the frontend processed the event, not when the backend stage actually completed
 - Up to ~1s lag due to `DEBOUNCE_MS = 1000` in `useActivityCenter.ts`
 - Lost on page navigation/reload (stored in `useRef`, not persisted)
@@ -238,11 +252,18 @@ Limitations:
 
 ```typescript
 // In useActivityCenter hook
-const stageTimestampsRef = useRef<Map<string, Array<{ stageIndex: number; completedAt: string }>>>(new Map());
+const stageTimestampsRef = useRef<
+  Map<string, Array<{ stageIndex: number; completedAt: string }>>
+>(new Map());
 
 // In progress event handler, after merging into activities:
-const previousActivity = activitiesRef.current.find(a => a.id === event.activityId);
-if (previousActivity && event.completedStages > previousActivity.completedStages) {
+const previousActivity = activitiesRef.current.find(
+  (a) => a.id === event.activityId
+);
+if (
+  previousActivity &&
+  event.completedStages > previousActivity.completedStages
+) {
   const timestamps = stageTimestampsRef.current.get(event.activityId) || [];
   timestamps.push({
     stageIndex: event.completedStages - 1,
@@ -331,7 +352,8 @@ export const WORKFLOW_STAGES: Record<string, string[]> = {
 
 ```typescript
 function formatDuration(seconds: number, t: TFunction): string {
-  if (seconds < 60) return t('activity.detail.seconds', { count: Math.round(seconds) });
+  if (seconds < 60)
+    return t('activity.detail.seconds', { count: Math.round(seconds) });
   const m = Math.floor(seconds / 60);
   const s = Math.round(seconds % 60);
   if (s === 0) return t('activity.detail.minutes', { count: m });
@@ -342,12 +364,14 @@ function formatDuration(seconds: number, t: TFunction): string {
 ### Accessibility (Handled by Radix)
 
 Using Radix Collapsible gives us automatic:
+
 - `aria-expanded="true|false"` on the trigger
 - `aria-controls` pointing to content panel (auto-generated ids)
 - Keyboard Enter/Space toggle on the trigger
 - Focus management
 
 Additional manual requirements:
+
 - Detail panel: `role="region"` with `aria-label={t('activity.detail.panelLabel', { title: activity.title })}`
 - Step list: `<ol>` (ordered list since steps are sequential)
 - Each step `<li>`: `aria-label` with stage name + status text (e.g., "Scanning - Completed")
@@ -356,6 +380,7 @@ Additional manual requirements:
 ### ESLint Complexity Notes
 
 ActivityCard already had complexity issues in Story 15.2. With Collapsible wrapper, extract:
+
 - **ActivityDetailPanel** → own file (contains step list + completion summary)
 - Keep existing sub-components: `StatusIcon`, `RunningDetails`, `CompletedDetails`, `FailedDetails`
 - The main `ActivityCard` function should stay under ~60 lines with extraction
@@ -383,19 +408,22 @@ ActivityCard already had complexity issues in Story 15.2. With Collapsible wrapp
 - [Source: src/renderer/src/components/Connections/ContactConnectionsSection.tsx:100-165] — Existing Collapsible usage pattern to follow
 - [Source: src/services/kg/orchestration/ActivityRegistry.types.ts] — Backend types (no changes needed)
 - [Source: _bmad-output/implementation-artifacts/15-2-activity-center-ui.md] — Previous story context and learnings
-- [Source: _bmad-output/planning-artifacts/epics-workflow-orchestration.md] — AR4: expandable detail sections
+- [Source: _bmad-output/planning-artifacts/epics/epic-15-activity-center.md] — AR4: expandable detail sections
 
 ## Dev Agent Record
 
 ### Agent Model Used
+
 Claude Opus 4.6
 
 ### Debug Log References
+
 - Bug fix: Completed activity showing running/pending stages — `isStageCompleted` logic needed `isActivityCompleted` guard
 - Test fix: Button selector ambiguity — `/^Gmail Scan/` to avoid matching "Cancel Gmail Scan"
 - Test fix: Hook debounce timing — mock `Date.now` to advance 1100ms between stage events
 
 ### Completion Notes List
+
 - All 7 tasks completed, 76 activity tests pass, 11,231 full suite tests pass
 - Bug fixed: ActivityStepList now forces all stages to 'completed' when activity.status === 'completed', regardless of completedStages count
 - Regression test added: "shows all steps completed even when completedStages < totalStages"
@@ -404,7 +432,9 @@ Claude Opus 4.6
 - Pre-existing typecheck errors in ActivityRegistryService.ts (Story 15.1) — not related to this story
 
 ### File List
+
 **New files:**
+
 - `src/renderer/src/components/activity/activityConstants.ts` — Shared WORKFLOW_STAGES mapping
 - `src/renderer/src/components/activity/ActivityStepList.tsx` — Vertical step list with status icons
 - `src/renderer/src/components/activity/ActivityCompletionSummary.tsx` — Duration + items + context summary
@@ -413,12 +443,13 @@ Claude Opus 4.6
 - `tests/unit/components/activity/ActivityCompletionSummary.test.tsx` — 8 tests
 
 **Modified files:**
+
 - `src/renderer/src/components/activity/ActivityCard.tsx` — Radix Collapsible wrapper, expand state, chevron
 - `src/renderer/src/components/activity/ActivitySection.tsx` — Pass getStageTimestamps to cards
 - `src/renderer/src/components/activity/StageIndicators.tsx` — Import from activityConstants, fix 'Pending'
 - `src/renderer/src/hooks/activity/useActivityCenter.ts` — stageTimestampsRef, activitiesRef, getStageTimestamps
-- `src/renderer/src/i18n/locales/en.json` — activity.detail.* keys
+- `src/renderer/src/i18n/locales/en.json` — activity.detail.\* keys
 - `src/renderer/src/i18n/locales/fr.json` — French translations
-- `tests/setup/i18n-setup.ts` — Test i18n keys for activity.detail.*
+- `tests/setup/i18n-setup.ts` — Test i18n keys for activity.detail.\*
 - `tests/unit/components/activity/ActivityCard.test.tsx` — 25 tests (added expand/collapse + accessibility)
 - `tests/unit/hooks/activity/useActivityCenter.test.ts` — 14 tests (added getStageTimestamps)

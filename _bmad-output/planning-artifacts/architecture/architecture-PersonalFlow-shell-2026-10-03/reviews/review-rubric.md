@@ -23,16 +23,16 @@ The spine picks the right divergence points: one shell, a store-owned rail state
 
 ## Rubric scorecard
 
-| Criterion | Result |
-| --- | --- |
-| Fixes the real divergence points and misses none | Partial: navigation in Graph mode, theme state, body-class side effects, `transitioning` and the graph's kg:change refresh are unowned |
-| Every AD Rule is enforceable and prevents its divergence | Partial: AD-103 (claimed gate not wired), AD-107 (ordering not structural) and AD-111 (scope unenforceable) fail |
-| Nothing under Deferred lets two units diverge | Mostly: Deferred is clean, but the localStorage writers and theme state that are not listed are a gap |
-| Named tech is verified-current | Pass: react-router-dom 7.18.4, react 19.3.0, zustand 5.0.15 and @radix-ui/react-popover 1.1.23 (React 19 peer) all confirmed on npm |
-| Ratifies brownfield code or states the change | Partial: it states the AppLayout/GraphLayout deletion and the AD-102 precedence change. It is silent on the drawer, feedback widget and update notification moving into Graph mode, the dead drawer and enhancement state, and the body classes |
-| Covers the UX spine's architecture-relevant needs | Partial: `transitioning`, the enhancement-panel guard and TooltipProvider hoisting are missing. AD-113 and AD-106 contradict the UX |
-| No new AD weakens or contradicts a parent AD | Pass on substance. AD-103 mis-cites parent AD-20 as gating `check:circular` |
-| Every owned dimension is decided, deferred or open | Fail: no Open Questions section, and the theme state and Graph-mode navigation are neither decided nor deferred |
+| Criterion                                                | Result                                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixes the real divergence points and misses none         | Partial: navigation in Graph mode, theme state, body-class side effects, `transitioning` and the graph's kg:change refresh are unowned                                                                                                          |
+| Every AD Rule is enforceable and prevents its divergence | Partial: AD-103 (claimed gate not wired), AD-107 (ordering not structural) and AD-111 (scope unenforceable) fail                                                                                                                                |
+| Nothing under Deferred lets two units diverge            | Mostly: Deferred is clean, but the localStorage writers and theme state that are not listed are a gap                                                                                                                                           |
+| Named tech is verified-current                           | Pass: react-router-dom 7.18.4, react 19.3.0, zustand 5.0.15 and @radix-ui/react-popover 1.1.23 (React 19 peer) all confirmed on npm                                                                                                             |
+| Ratifies brownfield code or states the change            | Partial: it states the AppLayout/GraphLayout deletion and the AD-102 precedence change. It is silent on the drawer, feedback widget and update notification moving into Graph mode, the dead drawer and enhancement state, and the body classes |
+| Covers the UX spine's architecture-relevant needs        | Partial: `transitioning`, the enhancement-panel guard and TooltipProvider hoisting are missing. AD-113 and AD-106 contradict the UX                                                                                                             |
+| No new AD weakens or contradicts a parent AD             | Pass on substance. AD-103 mis-cites parent AD-20 as gating `check:circular`                                                                                                                                                                     |
+| Every owned dimension is decided, deferred or open       | Fail: no Open Questions section, and the theme state and Graph-mode navigation are neither decided nor deferred                                                                                                                                 |
 
 ## Specific checks requested
 
@@ -40,7 +40,7 @@ The spine picks the right divergence points: one shell, a store-owned rail state
   - the `/` and `/dashboard` `<Navigate to="/welcome">` element would render under the chrome;
   - the per-route `RouteErrorBoundary` + `Suspense` with a `min-h-screen` fallback (`AppRoutes.tsx:69-73`) would then sit inside the slot;
   - in Graph mode, redirect routes (`/organizations`, `/reports`, `/merge-history`, `/batch-review/:id`) never fire because the Outlet is not rendered. That is harmless, but worth stating.
-- **AD-102 precedence of shell-less routes:** this breaks nothing that works today. It fixes a real bug: the main window is reloaded to `#/oauth/callback` (`src/electron/oauthCallbackServer.ts:359-362`), and with a persisted `viewMode=graph`, `AppRoutes.tsx:124-130` renders `GraphLayout`, so `OAuthCallback` never mounts and Gmail OAuth silently never completes. Graph mode likewise skips the onboarding gate and loading state (`AppRoutes.tsx:123-135`) and the `?dev-welcome` bypass. The new gap is what happens *after* a shell-less route navigates back in: `OAuthCallback.tsx:30,60` calls `navigate('/settings')` and lands on the graph canvas (finding H2).
+- **AD-102 precedence of shell-less routes:** this breaks nothing that works today. It fixes a real bug: the main window is reloaded to `#/oauth/callback` (`src/electron/oauthCallbackServer.ts:359-362`), and with a persisted `viewMode=graph`, `AppRoutes.tsx:124-130` renders `GraphLayout`, so `OAuthCallback` never mounts and Gmail OAuth silently never completes. Graph mode likewise skips the onboarding gate and loading state (`AppRoutes.tsx:123-135`) and the `?dev-welcome` bypass. The new gap is what happens _after_ a shell-less route navigates back in: `OAuthCallback.tsx:30,60` calls `navigate('/settings')` and lands on the graph canvas (finding H2).
 - **useSidebar callers:** only `AppLayout.tsx:81` and `GraphLayout.tsx:48`, plus the barrel re-exports `hooks/index.ts:21` and `hooks/app/index.ts:7`, and `tests/unit/renderer/components/AppLayout.test.tsx`. `useSidebarResize` (ContactEnhancement) is unrelated.
 - **Globals per layout:** both layouts mount TopBar, AiChatSidebar, ContactModal, CompanyModal and CommandPalette. Only AppLayout mounts ContextualDrawer, FeedbackWidget and UpdateNotification, plus the content-column palette trigger. `GlobalConfirmationModal` and `Toaster` live in `App.tsx:41-42`, outside all routes.
 - **Body classes:** `AppLayout.tsx:150-170` (effect) plus `:193-200` (duplicate root className). The CSS consumer is `styles/layout.css:21,220`.
@@ -84,7 +84,7 @@ The spine picks the right divergence points: one shell, a store-owned rail state
   - _Fix:_ "The `isTextEntryTarget` and `defaultPrevented` guards apply to `⌘B` (the full EXPERIENCE ⌘B predicate, by reference). `⌘K` and `⌘⇧A` keep their current any-target behaviour. `Esc` follows the sidebar `Esc` rule."
 
 - **[high]** AD-107's "content-level handlers run first" is not guaranteed by the DOM, and the graph's Escape handler swallows the sidebar's Esc (spine AD-107 → `graph-mode/hooks/useGraphModeKeyboard.ts:49-70`, `EXPERIENCE.md:182, 329`).
-  - Both shell and content listeners are on `window` in the bubble phase, so they run in registration order. `useGraphModeKeyboard` re-registers whenever `graphMode.searchOverlayOpen` or `nodeDetailOpen` changes (the `handleEscape` dependency), which moves it *after* the shell's listener.
+  - Both shell and content listeners are on `window` in the bubble phase, so they run in registration order. `useGraphModeKeyboard` re-registers whenever `graphMode.searchOverlayOpen` or `nodeDetailOpen` changes (the `handleEscape` dependency), which moves it _after_ the shell's listener.
   - It also calls `preventDefault()` on **every** Escape, even with nothing open (`closeAllGraphOverlays`). Under the "ignore `defaultPrevented`" rule, the sidebar's Esc collapse is dead in Graph mode.
   - _Fix:_ "Content keyboard handlers register on `document` (or their container); shell handlers register on `window`. The bubble order document → window makes content-first structural. A content handler calls `preventDefault()` only when it consumed the key." Name `useGraphModeKeyboard` as the first conformance target: preventDefault only when an overlay was closed.
 
@@ -176,10 +176,10 @@ The spine picks the right divergence points: one shell, a store-owned rail state
 
 ## Counts
 
-| Severity | Count |
-| --- | --- |
-| critical | 1 |
-| high | 4 |
-| medium | 12 |
-| low | 6 |
+| Severity  | Count  |
+| --------- | ------ |
+| critical  | 1      |
+| high      | 4      |
+| medium    | 12     |
+| low       | 6      |
 | **total** | **23** |

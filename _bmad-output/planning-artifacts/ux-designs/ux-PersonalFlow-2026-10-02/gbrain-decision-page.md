@@ -18,6 +18,7 @@ tags:
 Spines: `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/DESIGN.md` + `EXPERIENCE.md` (status: final). Mocks in `mockups/`, reviews in `review-*.md`, consolidated `validation-report.md`.
 
 ## Chosen direction (inspired by the notis.ai Electron app)
+
 - **Rail + hover flyout, push layout**: 64px icon rail always anchored; pointer rest (150ms) / keyboard focus entry / left-edge hot-zone expands to a 264px panel that PUSHES content (overlay explicitly rejected); collapses 300ms after leave unless pinned.
 - **Pin** control + top-bar Menu button + **⌘B** (Ctrl+B) toggle pinned; `⌘\` rejected (Swiss/French keyboards). ⌘B is not intercepted inside text-entry targets and must never be an Electron Menu accelerator.
 - **States**: `rail` ⇄ `hover-expanded` ⇄ `pinned`; owned by a new `uiStore` `navRailSlice`; persisted key `personalflow:sidebarMode` with migration from `personalflow:sidebarCollapsed`. Below 1024px: rail forced, hover still pushes, pin is a no-op with "Window too narrow to pin". Settings toggle "Expand sidebar on hover" (default on).
@@ -28,7 +29,9 @@ Spines: `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-10-02/D
 - **Graph mode parity**: same shell; graph rail has no Network item and no `aria-current`; Sigma container must ResizeObserver → `sigma.resize()` during push.
 
 ## Architecture handoff
+
 `[NOTE FOR ARCHITECTURE]` the shell (TopBar + sidebar frame + footer) must be mounted ONCE above the Classic/Graph switch (an `AppShell`); today `AppRoutes.tsx` mounts `GraphLayout` above `<Routes>` and each layout owns its own `useSidebar()`.
 
 ## Test hooks
+
 Keep `sidebar-toggle-btn`, `view-mode-*`, `topbar-*`; new `sidebar` + `data-state`, `sidebar-nav-link-<route>`; alias old state-prefixed ids and `content-command-palette-trigger` → `topbar-command-pill` for one release; first-run hint suppressed when `window.__E2E__`.

@@ -5,7 +5,7 @@ status: 'validated'
 dependencies: []
 enhancementDependencies:
   - 49 # Profile Gap Analysis — Story 32.8 gap-analysis tool delegates to InsightsService.gapAnalysis
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 addendum: 'Stories 32.7 (`think`) and 32.8 (`gap-analysis`) added 2026-06-14 from gbrain company-brain analysis — draft, additive to the validated 32.1–32.6 baseline'
 ---
 

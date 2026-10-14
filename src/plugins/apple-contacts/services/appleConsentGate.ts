@@ -23,11 +23,9 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
-  type ConsentInterlockRecord,
+  decodeConsentRecord,
+  decodeConsentSeal,
 } from '../../../services/kg/privacy/consentInterlock';
-
-/** The `Consent` entity shape this gate reads (subset). */
-export type ConsentRecordLike = ConsentInterlockRecord;
 
 /**
  * The gate's verdict. `CONSENT_UNAVAILABLE` is produced HERE, by the
@@ -77,27 +75,34 @@ export class ConsentSealUnreadableError extends Error {
  *
  * `AppSettingsService.getSetting` wraps its whole body in `safeExecute` and
  * therefore NEVER throws: a broken store resolves `{ success: false }` and an
- * absent key resolves `{ success: true, data: null }`. So the `success` flag,
- * not throw-vs-resolve, is what carries the branch:
+ * absent key resolves `{ success: true, data: null }`. So the result itself,
+ * not throw-vs-resolve, carries the branch, decoded by the shared
+ * `decodeConsentSeal`:
  *
  * - `success === true && data === true` → SEALED: absence refuses.
- * - `success === true` and anything else → genuinely unsealed: absence allows.
- * - `success === false` → UNREADABLE: `CONSENT_UNAVAILABLE`, signalled by
- *   throwing {@link ConsentSealUnreadableError} for the gate's catch to map.
+ * - `success === true` and `data` `null` / `false` → genuinely unsealed:
+ *   absence allows.
+ * - anything else — `success === false`, a missing result, or a malformed
+ *   payload (`'true'`, `1`, `undefined`, `{}`) → UNREADABLE:
+ *   `CONSENT_UNAVAILABLE`, signalled by throwing
+ *   {@link ConsentSealUnreadableError} for the gate's catch to map. A
+ *   malformed payload must never read as "unsealed", which would open the
+ *   absence-allows branch for a whole session.
  *
- * This diverges deliberately from `consent-backfill.ts`'s own `isSealed`,
- * which collapses "unreadable" into "not sealed" — correct for an idempotent
- * backfill that will simply retry, a fail-OPEN for a gate that would then
- * ungate every Apple entrypoint for a whole session.
+ * `consent-backfill.ts`'s own `isSealed` decodes through the same function
+ * but collapses "unreadable" into "not sealed" — correct for an idempotent
+ * backfill that will simply retry, a fail-OPEN for this gate.
  */
 export async function readConsentSeal(
   settingsService: ConsentSealReader
 ): Promise<boolean> {
-  const result = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
-  if (result?.success !== true) {
+  const seal = decodeConsentSeal(
+    await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY)
+  );
+  if (seal === 'unavailable') {
     throw new ConsentSealUnreadableError();
   }
-  return result.data === true;
+  return seal === 'sealed';
 }
 
 /**
@@ -115,7 +120,8 @@ export async function readConsentSeal(
  *   Its absence means "we do not know yet" — the backfill is fire-and-forget
  *   and runs after handler registration, so the first engine tick of a
  *   session can legitimately observe an unset seal.
- * - An unreadable consent store or an unreadable seal is
+ * - An unreadable consent store, a record `decodeConsentRecord` rejects (not
+ *   an object, or a non-boolean `granted`), or an unreadable seal is
  *   `CONSENT_UNAVAILABLE`, never `CONSENT_REQUIRED` and never "allow".
  *
  * The pre-62.4 gate fired only on an explicit revocation and argued that
@@ -132,14 +138,13 @@ export async function evaluateMacContactsConsent(
     const sealPresent = await isSealed();
 
     const result = await consentService.getConsent('mac_contacts');
-    if (result?.success !== true) {
+    const record =
+      result?.success === true ? decodeConsentRecord(result.data) : null;
+    if (record === null) {
       return CONSENT_UNAVAILABLE_CODE;
     }
 
-    return classifyConsentAccess(
-      result.data as ConsentRecordLike | undefined,
-      sealPresent
-    );
+    return classifyConsentAccess(record, sealPresent);
   } catch {
     // A THROWN read — from either store — is still an unread store, not a
     // declined one.

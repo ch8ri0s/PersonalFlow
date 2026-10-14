@@ -116,7 +116,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Epic 52 … Story 52.1: Raw Source-Record Layer" (lines ~496–511) — FR-AR15; foundation-pair note ADR-E4.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Epic 52 … Story 52.1: Raw Source-Record Layer" (lines ~496–511) — FR-AR15; foundation-pair note ADR-E4.
 - Architecture Review (authoritative for this remediation epic): `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-2 (import manufactures duplicates), UU-3 (stale-wins spread `ContactCreationWorkflow.ts:469`), UU-5 (provenance ≠ values), O-2/O-5 (one reconciliation contract).
 - Project context: `_bmad-output/project-context.md` → "NEVER spread-merge contact data", soft-delete = `is_current=0`+`deleted_at`, snake_case DB / camelCase renderer, `kg.entity.get` returns flat camelCase Contact.
 - MEMORY.md → "ON CONFLICT(col) needs a UNIQUE constraint", "Transaction-participating repos omit try/catch", "IDatabaseAccess `this.db.prepare` already LRU-caches", "Test-setup CREATE TABLE masks missing prod migrations" (make the real migration authoritative, not just test setup).

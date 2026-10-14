@@ -15,6 +15,10 @@ import { app, dialog } from 'electron';
 import * as http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { logger } from '../../utils/logger';
+import {
+  LOOPBACK_BUSY_MESSAGE,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../shared/oauthLoopback';
 import { parseLinkedinImportUrl } from '../../plugins/linkedin/linkedinDeepLinkHandler';
 
 export interface OAuthCallbackData {
@@ -141,11 +145,11 @@ export class OAuthRedirectHandler {
     const {
       port = 0, // 0 = random port (RFC 8252 recommended)
       host = '127.0.0.1', // Loopback interface
-      timeout = 300000, // 5 minutes
+      timeout = LOOPBACK_SERVER_TIMEOUT_MS,
     } = config;
 
     if (this.loopbackServer) {
-      throw new Error('Loopback server already running');
+      throw new Error(LOOPBACK_BUSY_MESSAGE);
     }
 
     return new Promise((resolve, reject) => {

@@ -20,6 +20,7 @@ import {
   readCachedPositions,
   writeCachedPositions,
 } from './useExpandCollapseGraph.positionCache';
+import { placeNewNodes } from './useExpandCollapseGraph.carryOver';
 
 /**
  * Run the seed layout for the active mode and call `onSettled` once positions
@@ -96,6 +97,11 @@ export function runSeedLayoutForMode(
  * `cacheable` is false for seeds that are not mode-scoped (the focused-entity
  * path): the cache holds one entry per mode, so caching a curated 2-hop
  * network under the default mode would evict the full graph's entry.
+ *
+ * `carriedNewIds` marks a refresh rebuild (Story 86.5): surviving nodes
+ * already hold their live positions, so only the new ones are placed — no
+ * layout, and no cache read, which would undo drags — and the result is
+ * cached.
  */
 export function layoutOrRestoreSeedPositions(
   graph: MultiGraph,
@@ -104,6 +110,8 @@ export function layoutOrRestoreSeedPositions(
     cacheable: boolean;
     mode: GraphNodeMode;
     signature: string;
+    /** New node ids of a refresh rebuild (see above), or `null`. */
+    carriedNewIds?: ReadonlySet<string> | null;
     /** Fires once on the first layout frame; never fires on a cache restore. */
     onLayoutStart?: () => void;
     onSettled: () => void;
@@ -111,6 +119,13 @@ export function layoutOrRestoreSeedPositions(
 ): { cancel: () => void } | null {
   const { cache, cacheable, mode, signature, onLayoutStart, onSettled } =
     options;
+
+  if (options.carriedNewIds) {
+    placeNewNodes(graph, options.carriedNewIds);
+    if (cacheable) writeCachedPositions(cache, mode, signature, graph);
+    onSettled();
+    return null;
+  }
 
   const cachedPositions = cacheable
     ? readCachedPositions(cache, mode, signature)

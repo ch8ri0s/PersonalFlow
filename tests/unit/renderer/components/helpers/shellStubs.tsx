@@ -16,8 +16,12 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { vi } from 'vitest';
 
-const { shellMounts } = vi.hoisted(() => ({
+const { shellMounts, shellFormCreate } = vi.hoisted(() => ({
   shellMounts: {} as Record<string, number>,
+  // Stands in for FormVariant's own workflow create (Story 86.5): the stub's
+  // submit calls it once before the post-create callback, so a test can prove
+  // a submit creates exactly once — and never again from a layout.
+  shellFormCreate: vi.fn(),
 }));
 
 /** Counts one mount of `name` in `shellMounts`. */
@@ -34,7 +38,36 @@ function resetShellMounts(): void {
   }
 }
 
-export { shellMounts, resetShellMounts };
+/**
+ * Every create-shaped call that reached `window.kg` (Story 86.5): a direct
+ * method whose path names a create (`entity.create`, `createContact`, …) and
+ * every `invoke` channel naming one — the path every `createIPCClient`
+ * client (contact workflow, streamlined create) takes. Compare before/after
+ * a submit to prove a layout reached no create path of its own.
+ */
+function kgCreateCalls(): string[] {
+  const calls: string[] = [];
+  const visit = (node: unknown, path: string, depth: number): void => {
+    if (vi.isMockFunction(node)) {
+      if (path === 'invoke') {
+        for (const [channel] of node.mock.calls) {
+          if (/create/i.test(String(channel))) calls.push(`invoke ${channel}`);
+        }
+      } else if (/create/i.test(path)) {
+        node.mock.calls.forEach(() => calls.push(path));
+      }
+      return;
+    }
+    if (depth > 3 || node === null || typeof node !== 'object') return;
+    for (const [key, value] of Object.entries(node)) {
+      visit(value, path ? `${path}.${key}` : key, depth + 1);
+    }
+  };
+  visit(window.kg, '', 0);
+  return calls;
+}
+
+export { shellMounts, resetShellMounts, shellFormCreate, kgCreateCalls };
 
 // ── Hooks ───────────────────────────────────────────────────────────────────
 vi.mock('../../../../../src/renderer/src/hooks/app/useTheme', () => ({
@@ -246,9 +279,10 @@ vi.mock('../../../../../src/renderer/src/components/UpdateNotification', () => {
 });
 
 // ContactModal stub: exposes `open` and the prefill, closes through
-// `onOpenChange(false)`, and — when open — a button fires the post-create
-// callback the way the real modal does after FormVariant's workflow create
-// succeeded (legacy 1-arg payload shape).
+// `onOpenChange(false)`, and — when open — a button runs the form's create
+// (`shellFormCreate`) then fires the post-create callback, the way the real
+// modal does after FormVariant's workflow create succeeded (legacy 1-arg
+// payload shape).
 vi.mock('../../../../../src/renderer/src/components/ContactModal', () => ({
   ContactModal: ({
     open,
@@ -278,7 +312,8 @@ vi.mock('../../../../../src/renderer/src/components/ContactModal', () => ({
           <button
             type="button"
             data-testid="mock-contact-modal-submit"
-            onClick={() =>
+            onClick={() => {
+              shellFormCreate();
               onSubmit({
                 streamlinedData: {
                   first_name: 'Key',
@@ -287,8 +322,8 @@ vi.mock('../../../../../src/renderer/src/components/ContactModal', () => ({
                   phones: [],
                 },
                 workflowOptions: { backgroundMode: false },
-              })
-            }
+              });
+            }}
           >
             submit
           </button>

@@ -15,6 +15,7 @@ export type {
   UnifiedQuery,
   QueryResult,
   Change,
+  SubscribableEntityType,
 } from './unifiedData/UnifiedDataFacade.types';
 
 export { dataService, default } from './unifiedData/UnifiedDataFacade';

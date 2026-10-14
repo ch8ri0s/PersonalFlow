@@ -63,6 +63,12 @@ export interface SigmaGraphCanvasProps {
    * animation (Story 61.3).
    */
   focusActive?: boolean;
+  /**
+   * True when `seedNodes` is a `kg:change` refresh of the seed on screen
+   * (Story 86.5): the rebuilt renderer restores the previous camera instead
+   * of reframing the graph.
+   */
+  keepCamera?: boolean;
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
   /** Ref callback to receive the resetToSeedView function from the graph hook */
   resetToSeedRef?: RefObject<(() => void) | null>;

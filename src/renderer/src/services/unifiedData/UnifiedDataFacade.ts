@@ -21,6 +21,7 @@ import type {
   Change,
   EntityType,
   QueryResult,
+  SubscribableEntityType,
   UnifiedQuery,
 } from './UnifiedDataFacade.types';
 import { UnifiedDataCache } from './UnifiedDataCache';
@@ -237,7 +238,7 @@ export class UnifiedDataFacade {
   }
 
   subscribe(
-    entityType: EntityType,
+    entityType: SubscribableEntityType,
     callback: (changes: Change[]) => void
   ): () => void {
     return this.subscriptionManager.subscribe(entityType, callback);

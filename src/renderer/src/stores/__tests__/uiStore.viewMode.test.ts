@@ -377,18 +377,6 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // triggerGraphRefresh
-  // ---------------------------------------------------------------------------
-
-  describe('triggerGraphRefresh', () => {
-    it('increments the graphRefreshTrigger counter', () => {
-      const before = useUIStore.getState().graphRefreshTrigger;
-      useUIStore.getState().triggerGraphRefresh();
-      expect(useUIStore.getState().graphRefreshTrigger).toBe(before + 1);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // localStorage persistence
   // ---------------------------------------------------------------------------
 

@@ -87,7 +87,6 @@ export interface ViewModeSlice {
 
 export interface GraphSlice {
   graphMode: GraphModeState;
-  graphRefreshTrigger: number;
   setGraphCenterEntity: (entityId: string | null) => void;
   setGraphSelectedNode: (nodeId: string | null) => void;
   openGraphSearch: () => void;
@@ -101,7 +100,6 @@ export interface GraphSlice {
   closeAllGraphOverlays: () => void;
   setGraphViewMode: (mode: GraphNodeMode) => void;
   setGraphStats: (stats: GraphStats) => void;
-  triggerGraphRefresh: () => void;
 }
 
 export interface DrawerSlice {

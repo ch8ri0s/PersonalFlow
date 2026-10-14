@@ -708,3 +708,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-4-shell-owned-shortcuts-and-page-context.md`
   summary: When Epic 87's rail adds a Dashboard item, make `/` resolve to the `/dashboard` nav route and enforce "exactly one current item" (first-segment matching can mark sibling items such as `/settings/a` and `/settings/b` both current).
   evidence: `utils/routeMetadata.ts` `getNavRoute('/')` is `null` while `/dashboard` gives `'/dashboard'`; `sidebar/navShared.ts` `isNavItemActive` compares first segments; no nav item has a multi-segment path today.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+  summary: Keep the previous graph when a refresh's node fetch succeeds but its seed-edge fetch fails (e.g. the `getBatch` 50/min rate limit), instead of swapping in a graph without edges.
+  evidence: `hooks/domain/useGraphSeed.ts` swaps `seedNodes` before `fetchSeedRelations` runs in `useExpandCollapseGraph`; refreshes during imports raise the call rate.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+  summary: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit.
+  evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.

@@ -38,6 +38,7 @@ import {
   createFocusCameraOperations,
   scheduleResetView,
 } from './sigmaFocusControls';
+import { createCameraCarryOver } from './sigmaCameraCarryOver';
 
 /**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
@@ -55,6 +56,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   onNodeDoubleClick,
   onPaneClick,
   focusActive = false,
+  keepCamera = false,
   onMirrorStateChange,
   resetToSeedRef,
   cameraRef,
@@ -78,6 +80,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const focusOpsRef = useRef<ReturnType<
     typeof createFocusCameraOperations
   > | null>(null);
+  // Carries the camera across a refresh rebuild (Story 86.5) — one per canvas.
+  const cameraCarryOver = useMemo(createCameraCarryOver, []);
   // Tracks whether click-to-isolate is currently active — read by the
   // capture-phase Esc handler below (Task 6) so it knows whether to
   // intercept the key or let it fall through to the graph-mode handler.
@@ -116,6 +120,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     viewMode,
     layoutCacheEnabled,
     isFocusedNetwork,
+    carryPositions: keepCamera,
   });
 
   // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
@@ -182,11 +187,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // wrongly swallow a keystroke meant for the graph-mode overlay handler.
   useEffect(() => {
     (window as any).__pfGraph = expandCollapse.graph;
+    // The outgoing selection, re-applied if this is a kept refresh (86.5).
+    const { selectedNodeId } = expandCollapse.mirrorState;
+    const selected = isolateActiveRef.current || isFocusedNetwork;
+    cameraCarryOver.noteSelection(selected ? selectedNodeId : null);
     isolateActiveRef.current = false;
     setIsolateActive(false);
     return () => {
       delete (window as any).__pfGraph;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- graph identity only
   }, [expandCollapse.graph]);
 
   // Expose graphology graph to parent via ref (for bridge/community attribute reads)
@@ -420,6 +430,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
   useEffect(() => {
+    if (!hasSeedNodes) cameraCarryOver.discard(); // no replacement (86.5)
     if (!containerRef.current || !hasSeedNodes || !containerWidthReady) return;
 
     const graph = expandCollapse.graph;
@@ -446,6 +457,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     });
 
     sigmaRef.current = renderer;
+    // A refresh keeps the outgoing renderer's camera (Story 86.5).
+    cameraCarryOver.restore(renderer, { graph, mode: viewMode, keepCamera });
     // Expose the Sigma instance for E2E testing (mirrors __pfGraph below) —
     // tests need graphToViewport/camera to click nodes at real coordinates.
     (window as unknown as Record<string, unknown>).__pfSigma = renderer;
@@ -520,6 +533,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       detachGestureCancellation();
       renderer.off('afterRender', overlayHandle.redraw);
       overlayHandle.dispose();
+      cameraCarryOver.capture(renderer);
       renderer.kill();
       sigmaRef.current = null;
       focusOpsRef.current = null;
@@ -547,8 +561,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       expandCollapse.mirrorState.layoutVersion !== prevLayoutVersionRef.current;
     prevLayoutVersionRef.current = expandCollapse.mirrorState.layoutVersion;
     // While a focus is active or queued the camera belongs to the focus
-    // animation — the whole-graph auto-reset would fight it (Story 61.3).
-    if (layoutChanged && !focusActiveRef.current) {
+    // animation — the whole-graph auto-reset would fight it (Story 61.3). A
+    // graph rebuilt by a refresh keeps its restored camera (Story 86.5).
+    const mayReframe = cameraCarryOver.mayReframe(
+      expandCollapse.graph,
+      viewMode
+    );
+    if (layoutChanged && !focusActiveRef.current && mayReframe) {
       const sigma = sigmaRef.current;
       if (sigma) {
         sigma.once('afterRender', () => {
@@ -560,6 +579,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             sigma.getCamera().animatedReset({ duration: 300 });
           }
         });
+      }
+    }
+    // A kept refresh re-applies the outgoing selection once settled (86.5).
+    const carried = expandCollapse.mirrorState.layoutSettled
+      ? cameraCarryOver.takeSelection(expandCollapse.graph)
+      : null;
+    if (carried !== null && expandCollapse.graph.hasNode(carried)) {
+      if (isFocusedNetwork) expandCollapse.selectNode(carried);
+      else {
+        expandCollapse.isolateSelection(carried);
+        isolateActiveRef.current = true;
+        setIsolateActive(true);
       }
     }
     // expandCollapse.graph is read inside the afterRender callback only for

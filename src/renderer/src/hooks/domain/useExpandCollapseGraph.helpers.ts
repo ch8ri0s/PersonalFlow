@@ -83,6 +83,33 @@ export function clearIsolate(graph: MultiGraph): void {
   });
 }
 
+/** Clear selection dimming on every node. */
+export function clearDimming(graph: MultiGraph): void {
+  graph.forEachNode((id, attrs) => {
+    if (attrs.shouldDim) {
+      graph.setNodeAttribute(id, 'shouldDim', false);
+    }
+  });
+}
+
+/**
+ * Dim every visible node outside `nodeId` and its direct neighbors. No-op if
+ * `nodeId` is not in the graph.
+ */
+export function dimOutsideNeighborhood(
+  graph: MultiGraph,
+  nodeId: string
+): void {
+  if (!graph.hasNode(nodeId)) return;
+  const connectedIds = new Set<string>([nodeId]);
+  graph.forEachNeighbor(nodeId, (neighborId) => connectedIds.add(neighborId));
+  graph.forEachNode((id, attrs) => {
+    if (!attrs.hidden && !connectedIds.has(id)) {
+      graph.setNodeAttribute(id, 'shouldDim', true);
+    }
+  });
+}
+
 export interface NetworkNode {
   entity: {
     id: string;

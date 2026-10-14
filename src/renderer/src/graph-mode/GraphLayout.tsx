@@ -91,7 +91,6 @@ export const GraphLayout: React.FC = () => {
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
   const setAiAssistantOpen = useUIStore((state) => state.setAiAssistantOpen);
-  const triggerGraphRefresh = useUIStore((state) => state.triggerGraphRefresh);
 
   const handleViewModeChange = (mode: 'classic' | 'graph') => {
     if (mode === 'graph') {
@@ -102,24 +101,19 @@ export const GraphLayout: React.FC = () => {
     }
   };
 
-  const handleContactCreated = async (data: ContactSubmissionData) => {
-    logger.info('Creating contact from graph mode toolbar', { data });
-    try {
-      const { dataService } = await import('../services/UnifiedDataService');
-      const result = await dataService.query({
-        entityType: 'contact',
-        operation: 'create',
-        data,
-      });
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to create contact');
-      }
-      setShowGlobalAddModal(false);
-      triggerGraphRefresh();
-    } catch (error) {
-      logger.error('Error creating contact from graph mode', { error });
-      throw error;
-    }
+  /**
+   * Post-create notification from the global (top bar / palette) modal —
+   * close-only, like the Classic shell's (Story 86.5). FormVariant's submit
+   * handler has ALREADY created the contact by the time this fires, and the
+   * graph canvas refreshes itself from the `kg:change` broadcast, so a create
+   * here would double-submit every Graph-mode create.
+   */
+  const handleContactCreated = (data: ContactSubmissionData) => {
+    logger.info('Contact created from graph mode toolbar', {
+      hasStreamlinedData: !!data?.streamlinedData,
+      hasWorkflowOptions: !!data?.workflowOptions,
+    });
+    setShowGlobalAddModal(false);
   };
 
   return (

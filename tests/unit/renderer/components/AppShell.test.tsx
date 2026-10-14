@@ -15,7 +15,12 @@
  * E-double-create) that lived in `AppLayout.test.tsx`: the global
  * contact-create callback is a pure post-create notification.
  */
-import { shellMounts, resetShellMounts } from './helpers/shellStubs';
+import {
+  shellMounts,
+  resetShellMounts,
+  shellFormCreate,
+  kgCreateCalls,
+} from './helpers/shellStubs';
 import React, { lazy, useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -516,10 +521,13 @@ describe('AppShell — one shell for Classic pages', () => {
 
   describe('global contact-create callback', () => {
     it('only closes the modal — FormVariant owns creation, no second create', async () => {
+      shellFormCreate.mockClear();
       useUIStore.setState({ showGlobalAddModal: true });
       renderShell('/contacts');
 
-      fireEvent.click(await screen.findByTestId('mock-contact-modal-submit'));
+      const submit = await screen.findByTestId('mock-contact-modal-submit');
+      const createsBefore = kgCreateCalls();
+      fireEvent.click(submit);
 
       await waitFor(() => {
         expect(useUIStore.getState().showGlobalAddModal).toBe(false);
@@ -528,6 +536,9 @@ describe('AppShell — one shell for Classic pages', () => {
         screen.queryByTestId('mock-contact-modal-submit')
       ).not.toBeInTheDocument();
       expect(dataService.query).not.toHaveBeenCalled();
+      // One create per submit: the form's own, and no other path (86.5).
+      expect(shellFormCreate).toHaveBeenCalledTimes(1);
+      expect(kgCreateCalls()).toEqual(createsBefore);
     });
   });
 });

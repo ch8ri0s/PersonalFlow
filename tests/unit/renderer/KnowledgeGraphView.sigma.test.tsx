@@ -57,6 +57,8 @@ const mockCamera = {
   // Story 61.3 — the focus camera drives animate/getState/isAnimated.
   animate: vi.fn(),
   getState: vi.fn(() => mockCameraState),
+  // Story 86.5 — a refresh rebuild restores the captured camera state.
+  setState: vi.fn(),
   isAnimated: vi.fn(() => false),
 };
 // Story 61.3 — wheel / stage-drag cancellation hooks.
@@ -144,14 +146,22 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock uiStore
+// Mock uiStore. `mockGraphMode.current` is the graph slice a test can preset
+// (Story 86.5: an open node detail); `closeNodeDetail` is observable.
+const { mockGraphMode, mockCloseNodeDetail } = vi.hoisted(() => ({
+  mockGraphMode: {
+    current: { centerEntityId: null } as Record<string, unknown>,
+  },
+  mockCloseNodeDetail: vi.fn(),
+}));
 vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       setGraphStats: vi.fn(),
       setGraphCenterEntity: vi.fn(),
+      closeNodeDetail: mockCloseNodeDetail,
       graphStats: {},
-      graphMode: { centerEntityId: null },
+      graphMode: mockGraphMode.current,
     }),
   selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
 }));
@@ -171,6 +181,7 @@ vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
 import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { SigmaCameraControls } from '../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas';
+import { dataService } from '../../../src/renderer/src/services/UnifiedDataService';
 
 // ── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -1593,5 +1604,293 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
         .slice(onceCallsBefore)
         .find(([e]) => e === 'afterRender')
     ).toBeUndefined();
+  });
+});
+
+// ── Story 86.5 — the graph stays current after a create ─────────────────────
+// A `kg:change` refetches the seed and the canvas is rebuilt WITH the camera it
+// had: the captured state is restored on the new renderer and the
+// layoutVersion reframe (`once('afterRender') → animatedReset`) is skipped.
+// The KnowledgeGraphView tests drive the REAL renderer change path —
+// `dataService.notifyExternalChange` → the subscription manager's 150 ms
+// debounce → the seed hook's 500 ms one — so they run on real timers.
+describe('graph refresh after a kg:change (Story 86.5)', () => {
+  const NEW_NODE_ID = '00000000-0000-0000-0000-000000000009';
+  const VIEWED = { x: 0.31, y: 0.72, ratio: 0.4, angle: 0.1 };
+  let contactRows: Array<{ id: string; name: string; updated_at: string }>;
+
+  const row = (id: string, name: string) => ({
+    id,
+    name,
+    updated_at: '2026-01-01',
+  });
+  const contactFetches = () =>
+    (window.kg.entity.getByType as ReturnType<typeof vi.fn>).mock.calls.filter(
+      ([options]) => (options as { type: string }).type === 'Contact'
+    ).length;
+  const reframeScheduled = () =>
+    mockSigmaOnce.mock.calls.some(([event]) => event === 'afterRender');
+  const currentGraph = () =>
+    (window as unknown as { __pfGraph?: import('graphology').MultiGraph })
+      .__pfGraph;
+  const layoutSettled = () =>
+    (window as unknown as { __pfLayoutSettled?: boolean }).__pfLayoutSettled ===
+    true;
+
+  /** Wait `ms` of real time with React free to render (no act scope). */
+  async function waitQuietly(ms: number) {
+    const start = Date.now();
+    await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(ms), {
+      timeout: ms + 2000,
+    });
+  }
+
+  /** Pretend the user panned/zoomed away from the default camera. */
+  function lookAway() {
+    Object.assign(mockCameraState, VIEWED);
+    mockSigmaOnce.mockClear();
+    mockCamera.setState.mockClear();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    contactRows = [row(SEED_NODE_ID, 'Seed Contact')];
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) =>
+        channel === 'kg:settings:get' &&
+        payload?.key === 'experimental.sigmaGraphHintDismissed'
+          ? { success: true, data: true }
+          : { success: true, data: null }
+    );
+    (window.kg.entity.getByType as ReturnType<typeof vi.fn>).mockImplementation(
+      async (options: { type: string }) => ({
+        success: true,
+        data: options.type === 'Contact' ? contactRows : [],
+      })
+    );
+  });
+
+  afterEach(() => {
+    Object.assign(mockCameraState, { x: 0, y: 0, ratio: 1, angle: 0 });
+    mockGraphMode.current = { centerEntityId: null };
+  });
+
+  describe('SigmaGraphCanvas rebuild', () => {
+    async function mountSettled() {
+      const { SigmaGraphCanvas } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+      const states: GraphMirrorState[] = [];
+      const canvas = (seedNodes: typeof FOCUS_SEED_NODES, keep: boolean) => (
+        <SigmaGraphCanvas
+          data={{ nodes: [], edges: [] }}
+          options={{ showLabels: true }}
+          seedNodes={seedNodes}
+          viewMode="workRelationships"
+          keepCamera={keep}
+          onMirrorStateChange={(state) => states.push(state)}
+        />
+      );
+      const view = render(canvas(FOCUS_SEED_NODES, false));
+      await waitFor(() =>
+        expect(states.some((s) => s.layoutSettled)).toBe(true)
+      );
+      // The initial load framed the graph, as before.
+      expect(reframeScheduled()).toBe(true);
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+
+      /** Re-seed with a NEW array of the same nodes and wait for it to settle. */
+      const reseed = async (keep: boolean) => {
+        lookAway();
+        states.length = 0;
+        view.rerender(canvas([...FOCUS_SEED_NODES], keep));
+        await waitFor(() =>
+          expect(states.some((s) => s.layoutSettled)).toBe(true)
+        );
+      };
+      return reseed;
+    }
+
+    it('a refresh restores the captured camera and schedules no reframe', async () => {
+      const reseed = await mountSettled();
+
+      await reseed(true);
+
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      // The reframe is `once('afterRender') → animatedReset`; the mock never
+      // runs the callback, so "not scheduled" is the pin.
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('a load re-seed frames the graph as before', async () => {
+      const reseed = await mountSettled();
+
+      await reseed(false);
+
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+      expect(reframeScheduled()).toBe(true);
+    });
+  });
+
+  // Real timers: each refresh waits out the 150 ms + 500 ms debounces.
+  describe('KnowledgeGraphView', { timeout: 15_000 }, () => {
+    /** Mount, wait for the seed layout, look away; returns the fetch count. */
+    async function mountViewed() {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+      render(<KnowledgeGraphView />);
+      await waitFor(
+        () => {
+          expect(currentGraph()?.hasNode(SEED_NODE_ID)).toBe(true);
+          expect(layoutSettled()).toBe(true);
+        },
+        { timeout: 3000 }
+      );
+      lookAway();
+      return { fetchesBefore: contactFetches(), graphBefore: currentGraph() };
+    }
+
+    /** Twenty `contact` changes within ~300 ms, through the real change path. */
+    async function changeBurst() {
+      for (let i = 0; i < 20; i += 1) {
+        dataService.notifyExternalChange({
+          entityType: 'contact',
+          operation: 'created',
+          entityId: NEW_NODE_ID,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+
+    /** Wait for the refreshed graph to replace `graphBefore` and settle. */
+    async function waitForRefresh(graphBefore: unknown) {
+      await waitFor(
+        () => {
+          expect(currentGraph()).not.toBe(graphBefore);
+          expect(layoutSettled()).toBe(true);
+        },
+        { timeout: 3000 }
+      );
+      // Let the rebuilt graph's seed pipeline finish (it may bump
+      // layoutVersion) before asserting that nothing reframed the camera.
+      await waitQuietly(300);
+    }
+
+    it('a burst of changes refetches the seed once and keeps the camera', async () => {
+      const { fetchesBefore, graphBefore } = await mountViewed();
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(currentGraph()?.hasNode(NEW_NODE_ID)).toBe(true);
+      expect(contactFetches()).toBe(fetchesBefore + 1);
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('a focused network (centerEntityId) refreshes through its own seed and keeps the camera', async () => {
+      mockGraphMode.current = { centerEntityId: SEED_NODE_ID };
+      const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+      network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+      const { graphBefore } = await mountViewed();
+      const networkFetches = network.mock.calls.length;
+
+      const grown = buildNetworkResponse(SEED_NODE_ID);
+      grown.data.nodes.push({
+        entity: {
+          id: NEW_NODE_ID,
+          name: 'New Contact',
+          type: 'Contact',
+          properties: {},
+        },
+        depth: 1,
+      });
+      network.mockResolvedValue(grown);
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(network.mock.calls.length).toBe(networkFetches + 1);
+      expect(currentGraph()?.hasNode(NEW_NODE_ID)).toBe(true);
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('re-applies the isolation of a surviving clicked node on the rebuilt graph', async () => {
+      const { graphBefore } = await mountViewed();
+      await act(async () => {
+        fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      });
+      expect(
+        currentGraph()?.getNodeAttribute(SEED_NODE_ID, 'isolateState')
+      ).toBe('in');
+
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      const rebuilt = currentGraph();
+      expect(rebuilt).not.toBe(graphBefore);
+      expect(rebuilt?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
+        'in'
+      );
+      expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+    });
+
+    it('keeps node detail open when the selected node survives the refresh', async () => {
+      mockGraphMode.current = {
+        centerEntityId: null,
+        nodeDetailOpen: true,
+        selectedNodeId: SEED_NODE_ID,
+      };
+      const { graphBefore } = await mountViewed();
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+    });
+
+    it('closes node detail when the refresh removed the selected node', async () => {
+      mockGraphMode.current = {
+        centerEntityId: null,
+        nodeDetailOpen: true,
+        selectedNodeId: SEED_NODE_ID,
+      };
+      const { graphBefore } = await mountViewed();
+      contactRows = [row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(currentGraph()?.hasNode(SEED_NODE_ID)).toBe(false);
+      expect(mockCloseNodeDetail).toHaveBeenCalledTimes(1);
+      // The camera is still the one the user had.
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+    });
+
+    it('keeps the focus while the focused node survives, and drops it once a refresh removes it', async () => {
+      const { graphBefore } = await mountViewed();
+      await act(async () => {
+        fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      });
+      expect(await screen.findByTestId('graph-focus-chip')).toBeDefined();
+
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+      expect(screen.getByTestId('graph-focus-chip').textContent).toContain(
+        'Seed Contact'
+      );
+
+      const graphWithSeed = currentGraph();
+      mockCamera.animate.mockClear();
+      contactRows = [row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphWithSeed);
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+      // Cleared through `clearFocus`: the camera is reset to the full extent.
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
   });
 });

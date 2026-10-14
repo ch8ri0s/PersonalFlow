@@ -2,9 +2,12 @@
 /**
  * Story 62.3 — the shared consent interlock.
  *
- * One pure decision function over `(consent record, seal present)`, plus the
- * two `ServiceResult.code` constants the gates emit and the backfill seal key
- * the interlock reads through its `sealPresent` argument.
+ * One pure decision function over `(consent record, seal present)`, the two
+ * strict decoders every reader routes its raw seal and consent payloads
+ * through, the two `ServiceResult.code` constants the gates emit, and the
+ * backfill seal key the interlock reads through its `sealPresent` argument.
+ * The backfill's failure-counter key and decoder sit here too, so the
+ * backfill and the renderer Diagnostics panel read the counter one way.
  *
  * Placement: a gate under `src/plugins/gmail/` and (from Story 62.4) one under
  * `src/plugins/apple-contacts/` both consume this, so it cannot live in either
@@ -13,8 +16,8 @@
  * to import `src/electron/**`; that module re-exports it for its existing
  * importers.
  *
- * Pure — no I/O, no `ServiceResult`, no logging. The reading of consent and of
- * the seal belongs to each plugin's gate.
+ * Pure — no I/O, no imports, no logging. The reading of consent and of the
+ * seal belongs to each gate; deciding what a raw payload means lives here.
  */
 
 /** Settings key: set to `true` once the Story 62.1 backfill has completed. */
@@ -30,6 +33,30 @@ export const CONSENT_BACKFILL_FAILURE_COUNT_KEY =
 
 /** Consecutive failures before the Diagnostics panel surfaces the condition. */
 export const CONSENT_BACKFILL_FAILURE_THRESHOLD = 3;
+
+/**
+ * Decode the `data` of a successful settings read of
+ * {@link CONSENT_BACKFILL_FAILURE_COUNT_KEY}.
+ *
+ * - `null` / `undefined` → `0`. An absent key is the normal state before the
+ *   first backfill outcome, and the permanent state on installs sealed before
+ *   the counter reset existed — not an unreadable counter.
+ * - a non-negative safe integer → itself.
+ * - anything else (`-1`, `1.5`, `'3'`, `{}`) → `null`: unreadable. The
+ *   backfill then logs its marker without overwriting the value, and
+ *   Diagnostics shows "status unavailable"; neither guesses a number.
+ *
+ * Takes the payload, not the `ServiceResult`: a failed read is already
+ * "unreadable" to both readers before this runs.
+ */
+export function decodeConsentBackfillFailureCount(
+  data: unknown
+): number | null {
+  if (data === null || data === undefined) return 0;
+  return typeof data === 'number' && Number.isSafeInteger(data) && data >= 0
+    ? data
+    : null;
+}
 
 /**
  * `ServiceResult.code` for "consent is missing or withdrawn".
@@ -75,6 +102,59 @@ export interface ConsentInterlockRecord {
 }
 
 /**
+ * The three states a backfill-seal read can produce. Only `unsealed` softens
+ * the interlock (absence allows); `unavailable` must map to
+ * {@link CONSENT_UNAVAILABLE_CODE} and never to the compatibility allow branch.
+ */
+export type ConsentSealState = 'sealed' | 'unsealed' | 'unavailable';
+
+/**
+ * Decode a settings read of {@link CONSENT_BACKFILL_SEAL_KEY}.
+ *
+ * - `success: true` and `data === true` → `sealed`.
+ * - `success: true` and `data` `null` / `false` → `unsealed` (an absent key
+ *   arrives as `data: null`).
+ * - anything else — a failed or missing result, or a successful payload that
+ *   is neither of the above (`'true'`, `1`, `undefined`, `{}`) → `unavailable`.
+ *
+ * The one seal decision for every reader. For the gates (Gmail, the plugin
+ * activation gate, Apple) and the renderer, a malformed payload must never
+ * read as "unsealed", which would open the absence-allows branch (FR25). The
+ * backfill's own `isSealed` deliberately treats `unavailable` as "not
+ * sealed": it re-runs and rewrites the seal, which self-heals a malformed one.
+ */
+export function decodeConsentSeal(
+  result: { success?: boolean; data?: unknown } | null | undefined
+): ConsentSealState {
+  if (result?.success !== true) return 'unavailable';
+  if (result.data === true) return 'sealed';
+  if (result.data === null || result.data === false) return 'unsealed';
+  return 'unavailable';
+}
+
+/**
+ * Decode a consent payload (`getConsent`'s `data`, or a renderer row) into
+ * the record {@link classifyConsentAccess} reads.
+ *
+ * Returns `null` — "unreadable", which every caller maps to
+ * {@link CONSENT_UNAVAILABLE_CODE} — when the payload is not an object or its
+ * `granted` is not a boolean. `getConsent` synthesises `granted: false` for an
+ * absent record, so a missing or non-boolean `granted` is corruption, not
+ * absence: classifying it would read as "declined" on a sealed store and as
+ * "allow" on an unsealed one (FR25).
+ *
+ * `revoked_at` passes through unvalidated on purpose: the interlock treats any
+ * non-null stamp as a revocation, which already fails closed.
+ */
+export function decodeConsentRecord(
+  data: unknown
+): ConsentInterlockRecord | null {
+  if (data === null || typeof data !== 'object') return null;
+  const { granted } = data as { granted?: unknown };
+  return typeof granted === 'boolean' ? (data as ConsentInterlockRecord) : null;
+}
+
+/**
  * Verdict of {@link classifyConsentAccess}.
  * `CONSENT_UNAVAILABLE` is produced only by the gate (unread store), never here.
  */
@@ -99,10 +179,10 @@ export type ConsentAccessDecision = 'allow' | typeof CONSENT_REQUIRED_CODE;
  *   legitimately means "we do not know yet".
  *
  * The final branch also absorbs `null` / `undefined`. That input is
- * unreachable through `getConsent` (see above); the nullable parameter exists
- * for direct callers and for parity with Apple/Gmail gate wrappers that pass
- * through `getConsent`'s nullable result, and deliberately gets no separate
- * handling path.
+ * unreachable through `getConsent` (see above), and the gates decode through
+ * {@link decodeConsentRecord} first, mapping a null decode to
+ * `CONSENT_UNAVAILABLE` before this runs. The nullable parameter exists for
+ * direct callers and deliberately gets no separate handling path.
  */
 export function classifyConsentAccess(
   consent: ConsentInterlockRecord | null | undefined,

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { ColumnDef } from '@tanstack/react-table';
 import { VirtualizedDataTable } from '../VirtualizedDataTable';
+import type { DataTableColumnDef } from '../VirtualizedDataTable';
 
 type Person = {
   id: string;
@@ -10,7 +10,7 @@ type Person = {
   email: string;
 };
 
-const meta: Meta<typeof VirtualizedDataTable<Person, unknown>> = {
+const meta: Meta<typeof VirtualizedDataTable<Person>> = {
   title: 'Tables/VirtualizedDataTable',
   component: VirtualizedDataTable as any,
   parameters: {
@@ -19,9 +19,9 @@ const meta: Meta<typeof VirtualizedDataTable<Person, unknown>> = {
 };
 
 export default meta;
-type Story = StoryObj<typeof VirtualizedDataTable<Person, unknown>>;
+type Story = StoryObj<typeof VirtualizedDataTable<Person>>;
 
-const columns: ColumnDef<Person>[] = [
+const columns: DataTableColumnDef<Person>[] = [
   {
     id: 'name',
     header: 'Name',
@@ -43,7 +43,7 @@ const data: Person[] = Array.from({ length: 100 }, (_, i) => ({
 export const Default: Story = {
   render: () => (
     <div style={{ padding: 16 }}>
-      <VirtualizedDataTable<Person, unknown>
+      <VirtualizedDataTable<Person>
         columns={columns}
         data={data}
         searchColumn="name"
@@ -62,7 +62,7 @@ export const Default: Story = {
 export const Empty: Story = {
   render: () => (
     <div style={{ padding: 16 }}>
-      <VirtualizedDataTable<Person, unknown>
+      <VirtualizedDataTable<Person>
         columns={columns}
         data={[]}
         searchColumn="name"

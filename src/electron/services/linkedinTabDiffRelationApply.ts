@@ -219,6 +219,23 @@ export function emitFieldAppliedObservations(
   return 1;
 }
 
+function companyNameMatches(entity: Entity, name: string): boolean {
+  const wanted = name.trim().toLocaleLowerCase();
+  if (!wanted) return false;
+  const column = (entity.name ?? '').trim().toLocaleLowerCase();
+  const raw =
+    entity.properties && typeof entity.properties === 'object'
+      ? (entity.properties as { name?: unknown }).name
+      : undefined;
+  const fromProps =
+    typeof raw === 'string' ? raw.trim().toLocaleLowerCase() : '';
+  // When properties.name is present it is authoritative — a LIMIT 1 row
+  // whose entities.name matches but JSON name does not must not become the
+  // employer. Legacy rows with only the column name still match via column.
+  if (fromProps) return fromProps === wanted;
+  return column === wanted;
+}
+
 /**
  * Look up a Company entity by exact name, creating one when absent.
  *
@@ -231,21 +248,34 @@ export async function findOrCreateCompany(
   name: string,
   entityService: EntityWriteServiceLike
 ): Promise<ServiceResult<Entity>> {
+  const key = name.trim();
+  if (!key) {
+    return { success: false, error: 'INVALID_COMPANY_NAME' };
+  }
+
   const queryResult = await entityService.queryEntities(
-    { type: 'Company' as EntityType, properties: { name } },
+    { type: 'Company' as EntityType, properties: { name: key } },
     { limit: 1 }
   );
-  if (
-    queryResult.success &&
-    queryResult.data &&
-    queryResult.data.entities.length > 0
-  ) {
-    return { success: true, data: queryResult.data.entities[0] };
+  if (!queryResult.success) {
+    return {
+      success: false,
+      error: queryResult.error ?? 'COMPANY_LOOKUP_FAILED',
+    };
+  }
+
+  const hits = queryResult.data?.entities;
+  const candidate = hits && hits.length > 0 ? hits[0] : undefined;
+  // `properties.name` must actually match. A dropped allowlist filter (or
+  // LIMIT 1 on an unfiltered Company scan) used to return the first company
+  // in the graph and attach the contact's works_at to the wrong employer.
+  if (candidate && companyNameMatches(candidate, key)) {
+    return { success: true, data: candidate };
   }
   return entityService.createEntity({
     type: 'Company' as EntityType,
-    name,
-    data: { name },
+    name: key,
+    data: { name: key },
     source: 'linkedin_diff',
   });
 }

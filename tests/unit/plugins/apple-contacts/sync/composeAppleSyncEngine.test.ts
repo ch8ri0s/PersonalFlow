@@ -372,6 +372,143 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     scheduler.stop();
   });
 
+  describe('natural-key entity resolver (Patch B)', () => {
+    function entityIdsForAppleCards(): string[] {
+      return (
+        rawDb
+          .prepare(
+            "SELECT entity_id FROM contact_source_records WHERE connector = 'apple' ORDER BY remote_id"
+          )
+          .all() as Array<{ entity_id: string }>
+      ).map((row) => row.entity_id);
+    }
+
+    it('does not collapse two same-name cards with different emails onto one entity', async () => {
+      // Sequential uniqueness trap: the first Jane Doe is the only name
+      // match when the second arrives, so a name fallback after a failed
+      // email match would silently merge two different people.
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({
+        type: 'add',
+        contact_id: 'jane-acme',
+        contact: {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          methods: [
+            { method_type: 'email', value: 'jane@acme.com', is_primary: true },
+          ],
+        },
+      });
+      bridge.change({
+        type: 'add',
+        contact_id: 'jane-personal',
+        contact: {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          methods: [
+            {
+              method_type: 'email',
+              value: 'jane@personal.com',
+              is_primary: true,
+            },
+          ],
+        },
+      });
+
+      const composition = await composeAppleSyncEngine({
+        db,
+        bridge,
+        writePort: makeWritePort(),
+        settings: makeFakeSettings(),
+        entityService: makeFakeEntityService(rawDb),
+      });
+      const summary = await runAppleSyncOnce(composition);
+
+      expect(summary.applied).toBe(2);
+      const entityIds = entityIdsForAppleCards();
+      expect(entityIds).toHaveLength(2);
+      expect(new Set(entityIds).size).toBe(2);
+    });
+
+    it('still reuses the entity when a new ident carries the same email', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({
+        type: 'add',
+        contact_id: 'ada-legacy',
+        contact: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          methods: [
+            {
+              method_type: 'email',
+              value: 'ada@lovelace.test',
+              is_primary: true,
+            },
+          ],
+        },
+      });
+
+      const composition = await composeAppleSyncEngine({
+        db,
+        bridge,
+        writePort: makeWritePort(),
+        settings: makeFakeSettings(),
+        entityService: makeFakeEntityService(rawDb),
+      });
+      await runAppleSyncOnce(composition);
+
+      bridge.change({
+        type: 'add',
+        contact_id: 'ada-per-container',
+        contact: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          methods: [
+            {
+              method_type: 'email',
+              value: 'ada@lovelace.test',
+              is_primary: true,
+            },
+          ],
+        },
+      });
+      await runAppleSyncOnce(composition);
+
+      const entityIds = entityIdsForAppleCards();
+      expect(entityIds).toHaveLength(2);
+      expect(new Set(entityIds).size).toBe(1);
+    });
+
+    it('still reuses a unique name match when neither card has an email', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({
+        type: 'add',
+        contact_id: 'katherine-legacy',
+        contact: { first_name: 'Katherine', last_name: 'Johnson' },
+      });
+
+      const composition = await composeAppleSyncEngine({
+        db,
+        bridge,
+        writePort: makeWritePort(),
+        settings: makeFakeSettings(),
+        entityService: makeFakeEntityService(rawDb),
+      });
+      await runAppleSyncOnce(composition);
+
+      bridge.change({
+        type: 'add',
+        contact_id: 'katherine-per-container',
+        contact: { first_name: 'Katherine', last_name: 'Johnson' },
+      });
+      await runAppleSyncOnce(composition);
+
+      const entityIds = entityIdsForAppleCards();
+      expect(entityIds).toHaveLength(2);
+      expect(new Set(entityIds).size).toBe(1);
+    });
+  });
+
   describe('cursor store wiring (Story 54.0 AC8)', () => {
     it('persists the cursor into sync_cursors under the apple source', async () => {
       const bridge = new MockAppleChangeHistoryBridge();

@@ -6,16 +6,16 @@ Reviewed 2026-10-03 against `package.json` + `package-lock.json`, the npm regist
 
 ## Version table
 
-| Tech | package.json | lockfile | registry latest | Spine says | Result |
-| ---- | ------------ | -------- | --------------- | ---------- | ------ |
-| react / react-dom | ^19.1.0 | 19.2.4 | 19.3.0 | ^19.1.0; 19.3.0 current | Confirmed |
-| react-router-dom | ^7.6.3 | 7.18.2 | 7.18.4 (`react-router` latest is **8.4.0**) | ^7.6.3; 7.18.4 current | **Issue 1** |
-| zustand | ^5.0.11 | 5.0.12 | 5.0.15 | ^5.0.11; 5.0.15 current | Confirmed |
-| zod | ^4.3.6 | 4.3.6 | 4.6.5 | ^4.3.6 | Confirmed (no "current" given) |
-| @radix-ui/react-popover | absent | absent | 1.1.23 | 1.1.23, new dep, peer includes React 19 | Confirmed, **Issue 2** |
-| tailwindcss | ^4.2.1 | 4.2.2 | 4.3.3 | ^4.2.1 | Confirmed |
-| sigma | ^3.0.2 | 3.0.3 | 3.0.3 (4.0.0-beta.7 on `beta`) | ^3.0.2 | Confirmed, **Issue 3** |
-| electron | ^42.0.0 | 42.9.0 | 44.5.1 | not in Stack table | **Issue 5** |
+| Tech                    | package.json | lockfile | registry latest                             | Spine says                              | Result                         |
+| ----------------------- | ------------ | -------- | ------------------------------------------- | --------------------------------------- | ------------------------------ |
+| react / react-dom       | ^19.1.0      | 19.2.4   | 19.3.0                                      | ^19.1.0; 19.3.0 current                 | Confirmed                      |
+| react-router-dom        | ^7.6.3       | 7.18.2   | 7.18.4 (`react-router` latest is **8.4.0**) | ^7.6.3; 7.18.4 current                  | **Issue 1**                    |
+| zustand                 | ^5.0.11      | 5.0.12   | 5.0.15                                      | ^5.0.11; 5.0.15 current                 | Confirmed                      |
+| zod                     | ^4.3.6       | 4.3.6    | 4.6.5                                       | ^4.3.6                                  | Confirmed (no "current" given) |
+| @radix-ui/react-popover | absent       | absent   | 1.1.23                                      | 1.1.23, new dep, peer includes React 19 | Confirmed, **Issue 2**         |
+| tailwindcss             | ^4.2.1       | 4.2.2    | 4.3.3                                       | ^4.2.1                                  | Confirmed                      |
+| sigma                   | ^3.0.2       | 3.0.3    | 3.0.3 (4.0.0-beta.7 on `beta`)              | ^3.0.2                                  | Confirmed, **Issue 3**         |
+| electron                | ^42.0.0      | 42.9.0   | 44.5.1                                      | not in Stack table                      | **Issue 5**                    |
 
 ## Issues
 
@@ -62,15 +62,15 @@ Registry latest is 44.5.1; Electron supports the latest three stable majors, so 
 
 - **React 19** — nothing version-specific asserted. `Suspense` + error boundary (AD-110) still needs a class boundary in 19; the repo has `RouteErrorBoundary`.
 - **zustand 5 slices** — official guide: slices are combined with `create((...a) => ({ ...sliceA(...a), ...sliceB(...a) }))`, and "you should only apply middlewares in the combined store. Applying them inside individual slices can lead to unexpected issues." `uiStore.ts` does exactly this with `devtools`. AD-106's hand-written helper (instead of `persist` inside `navRailSlice`) is therefore the correct shape. Peer `react >= 18`.
-- **zod 4** — 4.3.6 locked; "validate with a default on failure" is plain `safeParse` / `.catch()`. Note the default for `sidebarMode` is width-based, so the helper needs a default *function*, not a constant.
+- **zod 4** — 4.3.6 locked; "validate with a default on failure" is plain `safeParse` / `.catch()`. Note the default for `sidebarMode` is width-based, so the helper needs a default _function_, not a constant.
 - **tailwindcss 4 theme variables** — v4.3 docs: theme variables are emitted as regular CSS variables; "when defining theme variables that reference other variables, use the `inline` option". `globals.css` already follows this (`@theme inline { --color-x: var(--x) }` over `:root` / `.dark` / `[data-palette]` blocks). AD-114 is consistent. Gap: AD-114 says "reference the property only" but not how — `bg-(--nav-active-bg)` versus a mapped utility `bg-nav-active-bg` via a new `@theme inline` entry. Pick one. The docs page does not cover per-selector overrides; that part rests on plain CSS cascade plus the existing repo pattern.
 - **ResizeObserver** — web standard, available in Electron 42's Chromium; already used in `useContainerWidthReady`.
 
 ## Could not confirm
 
-| Claim | Why |
-| ----- | --- |
-| Electron default menu binds no ⌘B | source file fetch failed; docs list roles only |
-| Menu accelerators pre-empt renderer `keydown` | docs fetched state it for `before-input-event`, not for accelerators in those words |
-| Radix `Popover.Content` renders `role="dialog"` | not on the docs page; package not installed yet |
-| sigma camera behaviour on resize | docs silent; verified from 3.0.3 source only |
+| Claim                                           | Why                                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Electron default menu binds no ⌘B               | source file fetch failed; docs list roles only                                      |
+| Menu accelerators pre-empt renderer `keydown`   | docs fetched state it for `before-input-event`, not for accelerators in those words |
+| Radix `Popover.Content` renders `role="dialog"` | not on the docs page; package not installed yet                                     |
+| sigma camera behaviour on resize                | docs silent; verified from 3.0.3 source only                                        |

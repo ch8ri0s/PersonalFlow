@@ -3,6 +3,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
+import i18n from 'i18next';
 import { useSettings } from '../../../src/renderer/src/hooks/app/useSettings';
 
 // Mock logger
@@ -142,6 +143,30 @@ describe('useSettings', () => {
       // Should keep default values when backend returns empty
       expect(result.current.settings.language).toBe('en');
       expect(result.current.settings.theme).toBe('system');
+    });
+
+    // A language change hands every `useTranslation` subscriber a new `t`.
+    // Keying the load on it re-ran `getAll`, and the Settings page swapped to
+    // its spinner — unmounting the open consent / integration dialogs.
+    it('loads once on mount and never reloads on a language change', async () => {
+      const getAllCalls = () =>
+        vi
+          .mocked(window.kg.invoke)
+          .mock.calls.filter(([channel]) => channel === 'kg:settings:getAll')
+          .length;
+      const { result } = renderHook(() => useSettings());
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(getAllCalls()).toBe(1);
+
+      await act(async () => {
+        await i18n.changeLanguage('fr');
+      });
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+
+      expect(getAllCalls()).toBe(1);
+      expect(result.current.isLoading).toBe(false);
     });
   });
 

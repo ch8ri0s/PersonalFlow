@@ -18,6 +18,7 @@ import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 import { AsyncMutex } from '../../../utils/AsyncMutex';
 import { TransactionManager } from '../TransactionManager';
+import { decodeConsentRecord } from './consentInterlock';
 
 /** Known integration types */
 export type IntegrationType =
@@ -178,6 +179,16 @@ export interface IntegrationConsent {
   revoked_at: string | null;
   /** Provenance of the grant (Story 62.1). */
   source: ConsentSource;
+  /**
+   * Set only by {@link ConsentService.getAllConsents} on a placeholder for an
+   * integration whose stored row could not be read (Epic 62 retro item 23).
+   * Its `granted: false` is NOT a decision. The renderer's status cards (via
+   * `consentBlocked.ts`) and the Settings consent row map the marker to
+   * `CONSENT_UNAVAILABLE` / "Could not verify", matching that integration's
+   * own gate. `useConsent().hasConsent` does not read the marker and treats
+   * the placeholder as not granted (Epic 62 retro item 24 scope).
+   */
+  unreadable?: boolean;
 }
 
 /** Outcome of an audit-only decline (Story 62.2). No Consent entity exists. */
@@ -206,6 +217,29 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
   ai_cloud_openai: ['text_generation'],
   ai_cloud_mistral: ['text_generation'],
 };
+
+/** The record synthesised when no Consent entity exists for an integration. */
+function absentConsent(integrationType: IntegrationType): IntegrationConsent {
+  return {
+    integration_type: integrationType,
+    granted: false,
+    scopes: [],
+    granted_at: null,
+    revoked_at: null,
+    source: 'user_granted',
+  };
+}
+
+/**
+ * The bulk-list placeholder for an integration whose stored row could not be
+ * read: the absent shape plus `unreadable: true`, which is the part readers
+ * must act on — `granted: false` only fills the shape.
+ */
+function unreadableConsent(
+  integrationType: IntegrationType
+): IntegrationConsent {
+  return { ...absentConsent(integrationType), unreadable: true };
+}
 
 export class ConsentService extends BaseService {
   constructor(
@@ -345,14 +379,7 @@ export class ConsentService extends BaseService {
     const existing = await this.findConsentEntity(integrationType);
 
     if (!existing) {
-      return {
-        integration_type: integrationType,
-        granted: false,
-        scopes: [],
-        granted_at: null,
-        revoked_at: null,
-        source: 'user_granted',
-      };
+      return absentConsent(integrationType);
     }
 
     const previousScopes = existing.properties?.scopes || [];
@@ -455,7 +482,16 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Get current consent state for a specific integration
+   * Get current consent state for a specific integration.
+   *
+   * Strict on a stored row (FR25): one whose properties are not an object, or
+   * whose `granted` is not a boolean, is UNREADABLE and fails the read
+   * (`success: false`), so every gate reports `CONSENT_UNAVAILABLE`.
+   * Projecting it to `granted: false` would read as "declined" on a sealed
+   * store and as absence-allows on an unsealed one.
+   * `writeGrant`'s grandfather branch deliberately stays lenient (it reads the
+   * row through `toIntegrationConsent`, not here) so one corrupt row cannot
+   * block the backfill seal for every integration.
    */
   async getConsent(
     integrationType: IntegrationType
@@ -465,14 +501,13 @@ export class ConsentService extends BaseService {
         const existing = await this.findConsentEntity(integrationType);
 
         if (!existing) {
-          return {
-            integration_type: integrationType,
-            granted: false,
-            scopes: [],
-            granted_at: null,
-            revoked_at: null,
-            source: 'user_granted' as ConsentSource,
-          };
+          return absentConsent(integrationType);
+        }
+
+        if (decodeConsentRecord(existing.properties) === null) {
+          throw new Error(
+            `Consent record for ${integrationType} is unreadable: not an object or granted is not a boolean`
+          );
         }
 
         return this.toIntegrationConsent(existing, integrationType);
@@ -485,7 +520,15 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Get all consent states for all integrations
+   * Get all consent states for all integrations.
+   *
+   * Never drops a row and never fails the list on one bad integration (Epic 62
+   * retro item 23). An integration whose `getConsent` fails — a malformed row
+   * or a failed query — comes back as an {@link unreadableConsent} placeholder
+   * flagged `unreadable: true`, so only that integration reads as
+   * `CONSENT_UNAVAILABLE`. Dropping it would look absent ("declined" on a
+   * sealed store, unblocked on an unsealed one); failing the list would make
+   * every healthy integration look unknown and hide its Revoke control.
    */
   async getAllConsents(): Promise<ServiceResult<IntegrationConsent[]>> {
     return safeExecute(
@@ -497,7 +540,13 @@ export class ConsentService extends BaseService {
           const result = await this.getConsent(integration);
           if (result.success && result.data) {
             consents.push(result.data);
+            continue;
           }
+          logger.warn(
+            `Consent for ${integration} is unreadable; listing it as unreadable: ${result.error ?? 'unknown error'}`,
+            { integration_type: integration }
+          );
+          consents.push(unreadableConsent(integration));
         }
 
         return consents;

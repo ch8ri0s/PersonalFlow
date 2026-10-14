@@ -59,6 +59,11 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // silently dropped and every synced event matched the first Meeting row.
     'externalId',
     'calendarAccountId',
+    // LinkedIn tab / capture-reconcile company lookup
+    // (`findOrCreateCompany`) filters Company entities on `properties.name`.
+    // Absent here, the filter was dropped and `{ type: Company, limit: 1 }`
+    // reused the first company in the graph for every apply.
+    'name',
     // Story 62.1 — Consent discriminators. `Consent` is two stores wearing one
     // entity type: ConsentService keys on `integration_type`, six other
     // production paths (gmailOAuthEntities, extensionCaptureConsent,

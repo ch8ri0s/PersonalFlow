@@ -186,4 +186,109 @@ describe('OAuthTokenProvider', () => {
     expect(result.success).toBe(false);
     expect(global.fetch).not.toHaveBeenCalled();
   });
+
+  it('does not write a refreshed blob after the grant is deleted mid-refresh', async () => {
+    await store.store(
+      'acct',
+      tokens({ expires_at: new Date(Date.now() + 1000) })
+    );
+    let finishRefresh!: (value: {
+      ok: boolean;
+      json: () => Promise<{ access_token: string; expires_in: number }>;
+    }) => void;
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        })
+    );
+    const provider = build();
+
+    const pending = provider.getValidAccessToken('acct');
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+    await store.delete('acct');
+    finishRefresh({
+      ok: true,
+      json: async () => ({ access_token: 'access-new', expires_in: 3600 }),
+    });
+
+    const result = await pending;
+    expect(result.success).toBe(false);
+    expect(await store.get('acct')).toBeNull();
+  });
+
+  it('does not overwrite a newer grant stored while refresh is in flight', async () => {
+    await store.store(
+      'acct',
+      tokens({ expires_at: new Date(Date.now() + 1000) })
+    );
+    let finishRefresh!: (value: {
+      ok: boolean;
+      json: () => Promise<{ access_token: string; expires_in: number }>;
+    }) => void;
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        })
+    );
+    const provider = build();
+
+    const pending = provider.getValidAccessToken('acct');
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+    const replacement = tokens({
+      access_token: 'access-reconnected',
+      refresh_token: 'refresh-2',
+    });
+    await store.delete('acct');
+    await store.store('acct', replacement);
+
+    finishRefresh({
+      ok: true,
+      json: async () => ({ access_token: 'access-stale', expires_in: 3600 }),
+    });
+
+    const result = await pending;
+    expect(result.success).toBe(false);
+    const stored = await store.get('acct');
+    expect(stored?.access_token).toBe('access-reconnected');
+    expect(stored?.refresh_token).toBe('refresh-2');
+  });
+
+  it('sees a delete from a sibling store instance on the same keychain service', async () => {
+    await store.store(
+      'acct',
+      tokens({ expires_at: new Date(Date.now() + 1000) })
+    );
+    let finishRefresh!: (value: {
+      ok: boolean;
+      json: () => Promise<{ access_token: string; expires_in: number }>;
+    }) => void;
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        })
+    );
+    const provider = build();
+    const gmailOwnedStore = new OAuthTokenStore(secure, SERVICE);
+
+    const pending = provider.getValidAccessToken('acct');
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+    // Calendar's provider and Gmail's disconnect each construct their own
+    // OAuthTokenStore over personalflow-gmail-oauth.
+    await gmailOwnedStore.delete('acct');
+    finishRefresh({
+      ok: true,
+      json: async () => ({ access_token: 'access-new', expires_in: 3600 }),
+    });
+
+    const result = await pending;
+    expect(result.success).toBe(false);
+    expect(await store.get('acct')).toBeNull();
+    expect(await gmailOwnedStore.get('acct')).toBeNull();
+  });
 });

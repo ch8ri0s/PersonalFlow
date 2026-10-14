@@ -68,10 +68,10 @@ function parseDevelopmentStatus(text) {
 /** Reduce a raw status value to tracker vocabulary. */
 function normalizeStatus(raw) {
   const value = raw
-    .replace(/<!--.*?-->/g, '')
+    .replaceAll(/<!--.*?-->/g, '')
     .replace(/\s#.*$/, '') // YAML trailing comment in frontmatter
     .replaceAll('*', '')
-    .replace(/['"]/g, '')
+    .replaceAll(/['"]/g, '')
     .split(/\s[—(-]\s?|\s\(/)[0]
     .trim()
     .toLowerCase();

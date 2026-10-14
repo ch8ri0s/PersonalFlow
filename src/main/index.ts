@@ -46,8 +46,7 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
-import { scheduleConsentBackfill } from '../electron/initialization/consent-backfill';
-import { buildConsentBackfillDeps } from '../electron/initialization/consent-backfill-wiring';
+import { startConsentBackfill } from '../electron/initialization/consent-backfill-wiring';
 import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
@@ -338,10 +337,8 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   // consent-on-activation existed. Uses the host ConsentService from the
   // Services bag (ElectronAdapter.privacy) — single consent authority.
   // Fire-and-forget and internally isolated — a throw here would abort bootstrap.
-  const consentBackfillDeps = buildConsentBackfillDeps(services);
-  if (consentBackfillDeps) {
-    scheduleConsentBackfill(consentBackfillDeps);
-  }
+  // A missing service counts as a failed run (Epic 62 retro item 22).
+  startConsentBackfill(services);
 
   // Notify renderer AFTER handlers are registered (prevents race condition
   // where renderer calls kg:settings:getAll before handler exists)

@@ -20,6 +20,7 @@ vi.mock('lucide-react', () => ({
   ),
   Trash2: (props: any) => <div data-testid="trash2-icon" {...props} />,
   Loader2: (props: any) => <div data-testid="loader-icon" {...props} />,
+  ShieldAlert: (props: any) => <div data-testid="shield-alert" {...props} />,
   ShieldCheck: (props: any) => <div data-testid="shield-check" {...props} />,
   ShieldOff: (props: any) => <div data-testid="shield-off" {...props} />,
 }));

@@ -26,6 +26,72 @@ export interface PendingConnect {
   action: ConsentGatedConnectAction;
 }
 
+/**
+ * Bookkeeping one gate instance shares across its callbacks. A plain mutable
+ * object rather than React state: `requestConnect` and a resolving grant must
+ * see each other's writes synchronously, not on the next render.
+ */
+export interface ConnectGateState {
+  /** Per-service re-entrancy guard: held from the click to the connect's end. */
+  connectInFlight: Set<string>;
+  /**
+   * Bumped by every dialog opened, every decision and unmount. An Allow whose
+   * claimed id is no longer current lost its dialog and must not act.
+   */
+  decisionId: number;
+  /** The decision id whose grant is being written, if any. */
+  allowInFlight: number | null;
+  /** The dialog on screen, mirrored synchronously for `requestConnect`. */
+  pending: PendingConnect | null;
+}
+
+export function createConnectGateState(): ConnectGateState {
+  return {
+    connectInFlight: new Set(),
+    decisionId: 0,
+    allowInFlight: null,
+    pending: null,
+  };
+}
+
+/** True while the dialog on screen has a grant being written for it. */
+export function isAllowInFlight(gate: ConnectGateState): boolean {
+  return gate.allowInFlight === gate.decisionId;
+}
+
+/** Claim the dialog on screen for an Allow; returns the decision id. */
+export function claimAllowDecision(gate: ConnectGateState): number {
+  gate.decisionId += 1;
+  gate.allowInFlight = gate.decisionId;
+  return gate.decisionId;
+}
+
+/**
+ * Put `next` on screen as a new decision. A dialog it displaces was never
+ * answered, so no decline is recorded for it; its service is released for a
+ * fresh Connect, and its decision is invalidated so an Allow already in
+ * flight for it can neither close `next` nor connect when its grant lands.
+ */
+export function replacePendingConnect(
+  gate: ConnectGateState,
+  next: PendingConnect
+): PendingConnect {
+  if (gate.pending) gate.connectInFlight.delete(gate.pending.serviceId);
+  gate.decisionId += 1;
+  gate.pending = next;
+  return next;
+}
+
+/** The user dismissed the dialog: close the decision and free its service. */
+export function releasePendingConnect(
+  gate: ConnectGateState,
+  dismissed: PendingConnect
+): void {
+  gate.decisionId += 1;
+  gate.connectInFlight.delete(dismissed.serviceId);
+  if (gate.pending === dismissed) gate.pending = null;
+}
+
 export interface GrantedConnectDeps {
   confirmConsentRecorded: (
     integrationType: string,

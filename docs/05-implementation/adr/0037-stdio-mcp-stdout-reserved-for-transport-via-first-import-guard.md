@@ -8,7 +8,9 @@
 
 The MCP server (`src/mcp/server.ts`) speaks JSON-RPC over `StdioServerTransport`, which writes protocol frames directly to process stdout. Any other byte on that stream is a protocol error for the connected AI client. `src/mcp/audit.ts` already stated the rule in prose: "stdio MCP process: stderr is the only channel available for diagnostics." Nothing enforced it.
 
-A transitive dependency violated it on every start. The dedup services (`BlockingKeyService`, `FellegiSunterMatcher`) import `natural`; `natural` requires `natural/lib/natural/util/storage/Postgres.js`; that module calls `dotenv.config()` at import time; dotenv v17 prints a five-line `[dotenv@17.3.1] injecting env ...` banner with `console.log`. Reproduced with `node dist-mcp/mcp/server.js --print-skill > out.txt 2>/dev/null`: five banner lines ahead of the payload, and the same five would precede the first JSON-RPC frame on a normal start. Producing a byte-identical `SKILL.md` via `--print-skill` had silently required `DOTENV_CONFIG_QUIET=true` in the environment.
+A transitive dependency violated it on every start. The dedup services (`BlockingKeyService`, `FellegiSunterMatcher`) import `natural`; `natural` requires `natural/lib/natural/util/storage/Postgres.js`; that module calls `dotenv.config()` at import time; dotenv v17 printed a five-line `[dotenv@17.3.1] injecting env ...` banner with `console.log`. Reproduced with `node dist-mcp/mcp/server.js --print-skill > out.txt 2>/dev/null`: five banner lines ahead of the payload, and the same five would precede the first JSON-RPC frame on a normal start. Producing a byte-identical `SKILL.md` via `--print-skill` had silently required `DOTENV_CONFIG_QUIET=true` in the environment.
+
+**Addendum (dotenv 18):** the root `package.json` now overrides nested `dotenv` to the app's `^18.x` pin (`"dotenv": "$dotenv"`), so `natural` no longer keeps a private 17.x copy. v18 moved its inject messaging to stderr and dropped the tips, but the first-import guard remains mandatory — the invariant is dependency-agnostic, not dotenv-version-specific.
 
 Two properties of the failure forced a structural answer rather than a one-off fix:
 

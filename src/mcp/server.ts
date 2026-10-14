@@ -27,8 +27,9 @@
  */
 
 // MUST be first: installs the stdout guard before any transitive import can
-// log to stdout, which is the JSON-RPC channel. `natural` -> dotenv v17 prints
-// a banner at import time. See src/mcp/stdioGuard.ts.
+// log to stdout, which is the JSON-RPC channel. `natural` still calls
+// dotenv.config() at import time (historically a v17 stdout banner). See
+// src/mcp/stdioGuard.ts.
 import './stdioGuard.install';
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

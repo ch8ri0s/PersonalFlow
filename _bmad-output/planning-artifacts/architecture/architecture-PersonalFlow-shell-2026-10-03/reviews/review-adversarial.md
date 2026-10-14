@@ -3,7 +3,7 @@
 - **Target:** `../ARCHITECTURE-SPINE.md` (draft, 2026-10-03, AD-101..AD-114)
 - **Method:** for each seam, build two units one level down (stories owned by different developers or agents) that each obey every AD to the letter and still do not fit together.
 - **Read:** the spine, `EXPERIENCE.md` (the bound behaviour contract), and the live code under `src/renderer/src/{layout,graph-mode,stores,hooks/app,hooks/ui,components/sidebar,components/TopBar,components/activity}`. The parent spine was not re-read; nothing below depends on it.
-- **Verdict:** the spine fixes *where* things live but not the *contracts between* them. The sidebar state machine, focus, `Esc`, and persistence each have two legitimate, incompatible builds. Three holes are direct contradictions between the spine and the `EXPERIENCE.md` sections it lists under `binds`.
+- **Verdict:** the spine fixes _where_ things live but not the _contracts between_ them. The sidebar state machine, focus, `Esc`, and persistence each have two legitimate, incompatible builds. Three holes are direct contradictions between the spine and the `EXPERIENCE.md` sections it lists under `binds`.
 - **Count:** 27 holes — 8 critical, 11 major, 8 minor.
 
 Ordered by damage. "Unit A / Unit B" are stories that could be assigned separately. Proposed wording keeps existing AD ids; new ids continue from AD-115.

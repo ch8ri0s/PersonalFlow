@@ -5,7 +5,13 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import IntegrationConsentRow from '../../../../../src/renderer/src/components/settings/privacy/IntegrationConsentRow';
@@ -17,6 +23,7 @@ import {
 
 vi.mock('lucide-react', () => ({
   Loader2: (props: any) => <div data-testid="loader-icon" {...props} />,
+  ShieldAlert: (props: any) => <div data-testid="shield-alert" {...props} />,
   ShieldCheck: (props: any) => <div data-testid="shield-check" {...props} />,
   ShieldOff: (props: any) => <div data-testid="shield-off" {...props} />,
 }));
@@ -243,6 +250,109 @@ describe('IntegrationConsentRow', () => {
     expect(
       screen.queryByTestId('integration-consent-revoke')
     ).not.toBeInTheDocument();
+  });
+
+  // Epic 62 retro item 23 — the main process lists an integration it cannot
+  // read flagged `unreadable`. That row reads "could not verify" (never "Not
+  // granted", which would read as a user decision) and offers BOTH actions,
+  // because either write rewrites the row; a healthy sibling is untouched.
+  it('renders an unreadable row as unavailable with both Revoke and Review-and-allow, leaving a healthy sibling row unchanged', () => {
+    mockUseConsent.mockReturnValue(
+      fullHookReturn([
+        consentFixture({ unreadable: true }),
+        consentFixture({
+          integrationType: 'mac_contacts',
+          granted: true,
+          grantedAt: '2025-01-01T00:00:00Z',
+        }),
+      ])
+    );
+    render(
+      <>
+        <IntegrationConsentRow integrationType="gmail" />
+        <IntegrationConsentRow integrationType="mac_contacts" />
+      </>
+    );
+    const [gmailRow, macRow] = screen.getAllByTestId('integration-consent-row');
+
+    const gmail = within(gmailRow);
+    expect(gmail.getByTestId('integration-consent-badge')).toHaveTextContent(
+      'integrationConsent.stateUnavailable'
+    );
+    // Not ShieldOff: that is what Revoked and Not granted show (FR25).
+    expect(gmail.getByTestId('shield-alert')).toBeInTheDocument();
+    expect(gmail.queryByTestId('shield-off')).not.toBeInTheDocument();
+    expect(gmail.getByTestId('integration-consent-status')).toHaveTextContent(
+      'integrationConsent.unavailable'
+    );
+    expect(gmail.getByTestId('integration-consent-revoke')).toBeEnabled();
+    expect(
+      gmail.getByTestId('integration-consent-review-and-allow')
+    ).toBeEnabled();
+    expect(gmailRow.textContent).not.toContain('integrationConsent.notGranted');
+
+    const mac = within(macRow);
+    expect(mac.getByTestId('integration-consent-badge')).toHaveTextContent(
+      'integrationConsent.stateGranted'
+    );
+    expect(mac.getByTestId('integration-consent-revoke')).toBeInTheDocument();
+    expect(
+      mac.queryByTestId('integration-consent-review-and-allow')
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(['true', 1, null])(
+    'renders a present row whose granted is %j as unavailable, never Not granted',
+    (granted) => {
+      mockUseConsent.mockReturnValue(
+        fullHookReturn([consentFixture({ granted })])
+      );
+      render(<IntegrationConsentRow integrationType="gmail" />);
+
+      expect(screen.getByTestId('integration-consent-badge')).toHaveTextContent(
+        'integrationConsent.stateUnavailable'
+      );
+      expect(
+        screen.getByTestId('integration-consent-revoke')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByTestId('integration-consent-review-and-allow')
+      ).toBeInTheDocument();
+    }
+  );
+
+  // The heal itself (a readable record afterwards) is pinned against real
+  // SQLite by tests/integration/privacy/consent-unreadable-repair.test.ts.
+  it('calls revokeConsent from Revoke and grantConsent from Review-and-allow on an unreadable row', async () => {
+    mockUseConsent.mockReturnValue(
+      fullHookReturn([consentFixture({ unreadable: true })])
+    );
+    render(<IntegrationConsentRow integrationType="gmail" />);
+
+    fireEvent.click(screen.getByTestId('integration-consent-revoke'));
+    fireEvent.click(screen.getByTestId('integration-consent-revoke-confirm'));
+    await waitFor(() => {
+      expect(revokeConsent).toHaveBeenCalledWith('gmail');
+    });
+
+    fireEvent.click(screen.getByTestId('integration-consent-review-and-allow'));
+    fireEvent.click(screen.getByTestId('integration-consent-allow'));
+    await waitFor(() => {
+      expect(grantConsent).toHaveBeenCalledWith('gmail');
+    });
+  });
+
+  it('ships the unavailable copy in en and fr', () => {
+    for (const locale of ['en', 'fr']) {
+      const copy = JSON.parse(
+        readFileSync(
+          join(process.cwd(), `src/renderer/src/i18n/locales/${locale}.json`),
+          'utf8'
+        )
+      ).settings.integrationConsent;
+      expect(copy.stateUnavailable).toEqual(expect.any(String));
+      expect(copy.unavailable).toEqual(expect.any(String));
+    }
   });
 
   it('cancel review records decline and does not grant', async () => {

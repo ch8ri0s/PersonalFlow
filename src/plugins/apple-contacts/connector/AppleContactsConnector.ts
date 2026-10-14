@@ -206,7 +206,7 @@ export class AppleContactsConnector extends BaseDataConnector {
       const syncResult = await this.appleSyncService.syncFromApple(syncOptions);
 
       if (!syncResult.success) {
-        return this.createSyncFailure(syncResult.error);
+        return this.createSyncFailure(syncResult.error, syncResult.code);
       }
 
       return this.createSyncSuccess(syncResult.data);
@@ -229,12 +229,20 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Create sync failure result
+   * Create sync failure result. A `code` from the sync service (e.g. the
+   * consent gate's CONSENT_REQUIRED / CONSENT_UNAVAILABLE) is carried through
+   * so a generic connector caller can tell a refusal from an unreadable store
+   * (Epic 62 retro item 25) — the same pass-through `GmailConnector.authenticate`
+   * uses.
    */
-  private createSyncFailure(error?: string): ServiceResult<SyncResult> {
+  private createSyncFailure(
+    error?: string,
+    code?: ServiceResult<SyncResult>['code']
+  ): ServiceResult<SyncResult> {
     return {
       success: false,
       error: error || 'Sync failed',
+      ...(code ? { code } : {}),
     };
   }
 

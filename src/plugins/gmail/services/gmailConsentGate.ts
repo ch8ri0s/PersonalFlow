@@ -25,7 +25,8 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
-  type ConsentInterlockRecord,
+  decodeConsentRecord,
+  decodeConsentSeal,
 } from '../../../services/kg/privacy/consentInterlock';
 
 /** Human-readable messages paired with each refusal code. */
@@ -62,30 +63,19 @@ export interface GmailConsentGateDependencies {
 }
 
 /**
- * Read the seal as a three-state value. A successful `null`/`false` payload is
- * genuinely unsealed; a failed or malformed read is unavailable and must not
- * activate the compatibility allow branch.
- */
-async function readSeal(
-  settingsService: ConsentSealReader
-): Promise<'sealed' | 'unsealed' | 'unavailable'> {
-  const result = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
-  if (result?.success !== true) return 'unavailable';
-  if (result.data === true) return 'sealed';
-  if (result.data === null || result.data === false) return 'unsealed';
-  return 'unavailable';
-}
-
-/**
  * Compose the `gmail` consent gate over an injected consent reader and seal
- * reader.
+ * reader. Both raw payloads go through the interlock's strict decoders: a
+ * failed or malformed seal, or a record whose `granted` is not a boolean, is
+ * unavailable and must not activate the compatibility allow branch.
  */
 export function createGmailConsentGate(
   deps: GmailConsentGateDependencies
 ): GmailConsentGate {
   return async () => {
     try {
-      const seal = await readSeal(deps.settingsService);
+      const seal = decodeConsentSeal(
+        await deps.settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY)
+      );
       if (seal === 'unavailable') {
         return {
           code: CONSENT_UNAVAILABLE_CODE,
@@ -94,18 +84,15 @@ export function createGmailConsentGate(
       }
 
       const result = await deps.consentService.getConsent('gmail');
-      if (
-        result?.success !== true ||
-        result.data == null ||
-        typeof result.data !== 'object'
-      ) {
+      const record =
+        result?.success === true ? decodeConsentRecord(result.data) : null;
+      if (record === null) {
         return {
           code: CONSENT_UNAVAILABLE_CODE,
           error: CONSENT_UNAVAILABLE_MESSAGE,
         };
       }
 
-      const record = result.data as ConsentInterlockRecord;
       let decision = classifyConsentAccess(record, seal === 'sealed');
 
       // The only policy branch softened by an unsealed store is an absent or
@@ -116,7 +103,9 @@ export function createGmailConsentGate(
         seal === 'unsealed' &&
         record.granted !== true
       ) {
-        const latestSeal = await readSeal(deps.settingsService);
+        const latestSeal = decodeConsentSeal(
+          await deps.settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY)
+        );
         if (latestSeal === 'unavailable') {
           return {
             code: CONSENT_UNAVAILABLE_CODE,

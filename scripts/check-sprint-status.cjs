@@ -79,6 +79,28 @@ function normalizeStatus(raw) {
 }
 
 /**
+ * Value after a YAML `status:` key on a single line (no regex — Sonar S8786).
+ */
+function yamlStatusValue(line) {
+  if (!line.startsWith('status:')) return null;
+  const value = line.slice('status:'.length).trimStart().replaceAll('\r', '');
+  return value.length > 0 ? value : null;
+}
+
+/**
+ * Value after a markdown `Status:` / `**Status:**` header line.
+ * Asterisks are stripped first; the colon after Status is optional.
+ */
+function markdownStatusValue(line) {
+  const header = line.replaceAll('*', '').replaceAll('\r', '');
+  if (!header.toLowerCase().startsWith('status')) return null;
+  let rest = header.slice('status'.length);
+  if (rest.startsWith(':')) rest = rest.slice(1);
+  rest = rest.trimStart();
+  return rest.length > 0 ? rest : null;
+}
+
+/**
  * The story's declared status: the first `Status:` / `**Status:**` line in the
  * header (before the first `## ` section), else the frontmatter `status:`.
  */
@@ -90,19 +112,15 @@ function extractStatus(text) {
     const open = lines[0] === '---' ? 0 : 2;
     const close = lines.indexOf('---', open + 1);
     for (const l of lines.slice(open + 1, close)) {
-      // Avoid `.+` (Sonar S8786 backtracking); status values are single-line.
-      const m = /^status:\s*([^\r\n]+)$/.exec(l);
-      if (m) frontmatter = m[1];
+      const value = yamlStatusValue(l);
+      if (value !== null) frontmatter = value;
     }
     i = close + 1;
   }
   for (; i < lines.length; i++) {
     if (lines[i].startsWith('## ')) break;
-    // Strip markdown emphasis first so we can use a simple Status: match
-    // (Sonar S8786 flags overlapping `\*{0,2}` / `:?` quantifiers).
-    const header = lines[i].replaceAll('*', '');
-    const m = /^Status:?\s*([^\r\n]+)$/i.exec(header);
-    if (m) return normalizeStatus(m[1]);
+    const value = markdownStatusValue(lines[i]);
+    if (value !== null) return normalizeStatus(value);
   }
   return frontmatter === null ? null : normalizeStatus(frontmatter);
 }

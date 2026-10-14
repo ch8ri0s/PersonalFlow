@@ -198,7 +198,7 @@ NO file moved/renamed/split. NO engine file touched.
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 54.1: Connect a Microsoft 365 Account" (lines 708–722); Epic 54 header (704–706); FR-AR47 (68), NFR-AR1 (123), NFR-AR6 (128), NFR-AR9 (131), ADR-011 (149).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md` § "Story 54.1: Connect a Microsoft 365 Account" (lines 708–722); Epic 54 header (704–706); FR-AR47 (68), NFR-AR1 (123), NFR-AR6 (128), NFR-AR9 (131), ADR-011 (149).
 - Outlook/Graph research (authoritative): `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 "Outlook: Microsoft Graph delta query" (lines 99–107) — scope, EWS deadline, endpoints; §5 target architecture (148–168).
 - OAuth pattern to mirror: `src/plugins/gmail/services/oauth/GmailOAuthService.ts` (PKCE loopback, refresh single-flight, `reconcileMissingCredentials`, disconnect), `gmailOAuthHelpers.ts` (PKCE crypto, auth-URL, token exchange), `GmailOAuthTokenStore.ts`, `GmailOAuthStateStore.ts`, `gmailOAuthEntities.ts`.
 - Plugin lifecycle to mirror: `src/plugins/gmail/index.ts` (`onLoad`/`onUnload`/`rollbackLoad`, `registeredChannels`, connector registration).

@@ -228,7 +228,7 @@ src/renderer/src/pages/SettingsPage.tsx            # Add Integrations section
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Integration] - OAuth2 token management, rate limiting
 - [Source: _bmad-output/planning-artifacts/architecture.md#Security] - OS keychain storage requirement
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-5.1] - Acceptance criteria and user story
+- [Source: _bmad-output/planning-artifacts/epics/epic-05-gmail-integration.md#Story-5.1] - Acceptance criteria and user story
 - [Google OAuth2 for Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)
 - [Gmail API Scopes Reference](https://developers.google.com/gmail/api/auth/scopes)
 
@@ -241,6 +241,7 @@ Claude Sonnet 4.5 (claude-sonnet-4-5-20250929)
 ### Debug Log References
 
 **Initial Assessment (2026-02-11):**
+
 - Discovered existing GmailService implementation at `src/services/kg/integrations/GmailService.ts`
 - Gmail IPC handlers already registered at `src/electron/handlers/migrated/gmailHandlers.ts`
 - Gmail UI components exist in `src/renderer/src/components/ContactIntelligence/`
@@ -248,6 +249,7 @@ Claude Sonnet 4.5 (claude-sonnet-4-5-20250929)
 - Google credentials configured in `.env.local`
 
 **Key Finding:** Implementation exists but differs from story structure:
+
 - Story asked for separate `GmailOAuthService` + `KeychainService`
 - Actual implementation: integrated `GmailService` with RFC 8252 compliant OAuth + keychain
 - Approach: Verify existing implementation with comprehensive tests, validate ACs
@@ -285,11 +287,13 @@ The Gmail OAuth integration was already implemented prior to this story executio
    - Test coverage: Comprehensive (OAuth, IPC handlers, UI components)
 
 **Implementation Approach:**
+
 - Existing implementation uses integrated GmailService (not separate OAuth+Keychain services)
 - This is a superior design: fewer dependencies, better cohesion
 - All story requirements met despite different structure
 
 **Session Work Completed (2026-02-11):**
+
 1. ✅ Discovered and verified existing implementation
 2. ✅ Added missing test directories to vitest.config.ts (`tests/unit/oauth/`, `tests/unit/connectors/`)
 3. ✅ Fixed 6 failing OAuth tests to match keychain-based implementation
@@ -305,6 +309,7 @@ The Gmail OAuth integration was already implemented prior to this story executio
 ✅ **Test fixes applied** - Updated OAuth tests to match keychain-based implementation (not safeStorage)
 
 **Overall Test Suite Status:**
+
 - Total: 9,821 tests
 - Passed: 9,530 (97.1%)
 - Failed: 101 (1.0% - pre-existing issues per MEMORY.md)
@@ -318,6 +323,7 @@ The Gmail OAuth integration was already implemented prior to this story executio
 **Issues Deferred:** 3 (technical debt, not blocking)
 
 ✅ **Fixed Issues (8 total):**
+
 1. **Updated File List** - Documented all 12 modified files including serviceInitialization.ts, preload.ts, window.d.ts, serviceManager.ts, vitest.config.ts, validation/schemas.ts
 2. **Documented Untracked Files** - Added "Files NOT Committed" section explaining Story 5.2+ scope files (integrations/ directories, GmailScanService, etc.)
 3. **Corrected Story Status** - Changed from "review" to "done" (consistent with completion notes)
@@ -328,12 +334,14 @@ The Gmail OAuth integration was already implemented prior to this story executio
 8. **Added Error Handling** - Wrapped shell.openExternal() in try/catch with user-friendly error message
 
 ✅ **Verification:**
+
 - TypeScript: ✅ No errors (npm run typecheck)
 - ESLint: ✅ No errors (npm run lint)
 - Tests: ✅ 31/31 OAuth tests passing
 - Overall: ✅ 9,530/9,821 tests passing (97.1%)
 
 ⚠️ **Known Technical Debt (3 deferred):**
+
 1. **OAuth callback server dual implementation** (Medium severity)
    - **Issue:** OAuthRedirectHandler + oauthCallbackServer both exist
    - **Impact:** Potential port conflicts or callback routing confusion
@@ -352,36 +360,43 @@ The Gmail OAuth integration was already implemented prior to this story executio
 ### File List
 
 **Services:**
+
 - `src/services/kg/integrations/GmailService.ts` (OAuth + API)
 - `src/utils/keychain.ts` (OS keychain wrapper)
 - `src/electron/oauth/OAuthRedirectHandler.ts` (loopback server)
 
 **IPC Handlers:**
+
 - `src/electron/handlers/migrated/gmailHandlers.ts` (7 handlers + Story 5.2 scan handlers)
 - `src/electron/handlers/registerHandlers.ts` (handler registration)
 - `src/electron/validation/schemas.ts` (Zod schemas for OAuth + scan)
 
 **Service Initialization:**
+
 - `src/electron/initialization/integration-services.ts` (GmailService init)
 - `src/electron/serviceInitialization.ts` (service initialization orchestration)
 - `src/electron/serviceManager.ts` (service container)
 
 **Preload & Types:**
+
 - `src/main/preload.ts` (Gmail IPC channel definitions)
 - `src/renderer/src/types/window.d.ts` (Gmail API type definitions)
 - `src/types/serviceManager.ts` (GmailService type in Services interface)
 
 **UI Components:**
+
 - `src/renderer/src/components/ContactIntelligence/components/GmailConnectionStatus.tsx`
 - `src/renderer/src/components/ContactIntelligence/components/GmailPanelContent.tsx`
 - `src/renderer/src/components/ContactIntelligence/components/GmailPanelHeader.tsx`
 - `src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx`
 
 **Hooks:**
+
 - `src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus.ts`
 - `src/renderer/src/components/ContactIntelligence/hooks/useGmailSuggestions.ts`
 
 **Tests:**
+
 - `tests/unit/oauth/GmailService.oauth.test.ts` (OAuth flow, PKCE - 31 tests)
 - `tests/unit/handlers/gmailHandlers.test.ts` (IPC handlers - 22 tests)
 - `tests/unit/renderer/hooks/useGmailSuggestions.test.ts` (React hooks)
@@ -389,10 +404,12 @@ The Gmail OAuth integration was already implemented prior to this story executio
 - `tests/e2e/gmail-auth-validation.test.ts` (end-to-end)
 
 **Configuration:**
+
 - `.env.local` (Google OAuth credentials configured)
 - `vitest.config.ts` (Updated: Added oauth/ and connectors/ test patterns)
 
 **Files NOT Committed (Story 5.2+ Scope):**
+
 - `src/renderer/src/components/integrations/` (untracked - future story)
 - `src/renderer/src/hooks/integrations/` (untracked - future story)
 - `src/services/kg/integrations/GmailScanService.ts` (untracked - Story 5.2)

@@ -173,8 +173,8 @@ No UI, renderer code, or i18n. No gate becomes strict (62.3/62.4). No `CONSENT_R
 
 - [Source: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md#Story-62.1] — FR12–FR19, FR28–FR29
 - [Source: docs/superpowers/specs/2026-08-13-consent-on-activation-design.md#Backfill] — seal rationale
-- [Source: _bmad-output/planning-artifacts/implementation-readiness-report-2026-08-14.md#Addendum-1] — F9 threshold
-- [Source: _bmad-output/planning-artifacts/prd.md#Privacy-Security-Consent] — FR37, FR38; NFR-S9, NFR-S10
+- [Source: _bmad-output/planning-artifacts/reviews/implementation-readiness-report-2026-08-14.md#Addendum-1] — F9 threshold
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#Privacy-Security-Consent] — FR37, FR38; NFR-S9, NFR-S10
 - [Source: tests/CLAUDE.md] — vitest projects, CI split, gates
 
 ## Open Questions for Architect

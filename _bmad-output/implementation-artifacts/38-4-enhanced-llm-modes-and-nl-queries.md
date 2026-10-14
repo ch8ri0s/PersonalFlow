@@ -162,7 +162,7 @@ Note: The `'enrich'` intent is detected by the existing pronoun check in `useCha
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-ai-chat.md` (FR-AC13, FR-AC15, FR-AC16)
+- Epic spec: `_bmad-output/planning-artifacts/archive/epics-ai-chat.md` (FR-AC13, FR-AC15, FR-AC16)
 - Story 38.1: `_bmad-output/implementation-artifacts/38-1-extraction-engine-and-fast-confirmation.md`
 - Story 38.2: `_bmad-output/implementation-artifacts/38-2-event-notes-and-tags-and-batch-extraction.md`
 - Story 38.3: `_bmad-output/implementation-artifacts/38-3-multi-turn-conversation-and-enrichment.md`

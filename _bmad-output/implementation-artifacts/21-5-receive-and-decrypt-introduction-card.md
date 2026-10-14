@@ -392,11 +392,11 @@ it('does not render email or phone even if present in data', () => {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.5] — Story acceptance criteria from epic breakdown
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#FR14] — Receive and decrypt introduction card requirement
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#FR22] — N+2 cards show only configured fields
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#NFR2] — E2E encryption specification
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#NFR9] — Strict N+2 boundary
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.5] — Story acceptance criteria from epic breakdown
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#FR14] — Receive and decrypt introduction card requirement
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#FR22] — N+2 cards show only configured fields
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#NFR2] — E2E encryption specification
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#NFR9] — Strict N+2 boundary
 - [Source: _bmad-output/implementation-artifacts/19-1-convex-project-setup-and-clerk-authentication.md] — Convex schema, INetworkBackend interface
 - [Source: _bmad-output/implementation-artifacts/19-2-e2e-encryption-service-and-key-management.md] — E2EEncryptionService API and crypto details
 - [Source: _bmad-output/implementation-artifacts/19-3-join-the-personalflow-network.md] — NetworkService, network.key_id Setting entity

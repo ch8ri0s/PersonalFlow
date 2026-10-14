@@ -123,7 +123,7 @@ NO `src/` runtime change, NO migrations, NO IPC, NO renderer. `optimized-unified
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.7" (L478-490); FR-AR32 (L93), FR-AR33 (L94), NFR-AR8 (L130), NFR-AR2 (L124).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.7" (L478-490); FR-AR32 (L93), FR-AR33 (L94), NFR-AR8 (L130), NFR-AR2 (L124).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` §4.3 "the missing safety net" — ratchet like `.sentrux`/Stryker, nightly not PR (L189-193).
 - Nightly-job pattern to mirror: `.github/workflows/nightly-tests.yml` (schedule cron `0 3 * * 1-5`, `workflow_dispatch`, `--ignore-scripts` + `postinstall` + `rebuild:node`, `upload-artifact`).
 - Ratchet precedent: `stryker.config.json` (break thresholds), `.sentrux` (cycle/god-file caps) — per `_bmad-output/project-context.md` "`.sentrux` ratchets gate CI".

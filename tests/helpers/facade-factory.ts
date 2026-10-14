@@ -307,11 +307,18 @@ export function createTransactionEnabledDatabaseWrapper(
 
 /**
  * Create EntityServiceFacade with all specialized services
+ *
+ * @param dbWrapper - Optional wrapper to share with other services under test
+ *   (e.g. `createTransactionEnabledDatabaseWrapper(db)`), so their manual
+ *   transactions and the facade's own nest on ONE depth counter, as on the
+ *   production `MainDatabaseService`. Defaults to `createDatabaseWrapper(db)`.
  */
 export function createEntityServiceFacade(
-  db: Database.Database
+  db: Database.Database,
+  dbWrapper: ReturnType<typeof createDatabaseWrapper> = createDatabaseWrapper(
+    db
+  )
 ): EntityServiceFacade {
-  const dbWrapper = createDatabaseWrapper(db);
   const transactionManager = new TransactionManager(dbWrapper);
 
   // Create specialized services (order matters - dependencies first)

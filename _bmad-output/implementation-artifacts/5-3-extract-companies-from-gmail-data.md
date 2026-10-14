@@ -236,7 +236,7 @@ src/renderer/src/components/integrations/GmailScan/GmailScanSummary.tsx  # Show 
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Company Intelligence] - FR11-FR16
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-5.3] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-05-gmail-integration.md#Story-5.3] - Acceptance criteria
 - [Source: Story 5.2 (5-2-discover-contacts-from-gmail.md)] - Scan service dependency
 - [Source: src/services/kg/IntelligenceServiceFacade.ts] - AI patterns to follow
 - [Public Suffix List](https://publicsuffix.org/) - For proper TLD handling
@@ -263,6 +263,7 @@ Claude Opus 4.6
 ### File List
 
 **New files:**
+
 - `src/config/publicEmailProviders.ts` - Public email provider blocklist (80+ domains)
 - `src/services/kg/integrations/CompanyExtractionService.ts` - Company extraction from email domains
 - `src/services/kg/integrations/CompanyExtractionService.types.ts` - Types for company extraction
@@ -270,6 +271,7 @@ Claude Opus 4.6
 - `tests/unit/services/integrations/gmail/CompanyExtractionService.test.ts` - Tests for extraction service (28 tests)
 
 **Modified files:**
+
 - `src/services/kg/integrations/GmailScanService.ts` - Integrated company extraction into scan pipeline
 - `src/services/kg/integrations/GmailScanService.types.ts` - Added DiscoveredCompany type, company fields
 - `tests/unit/services/integrations/gmail/GmailScanService.test.ts` - Added 5 company extraction integration tests

@@ -117,7 +117,7 @@ NO migrations, NO new IPC channel (only an additive payload field if needed).
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.2" (L408-422); FR-AR9 (L43), FR-AR11 (L45).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.2" (L408-422); FR-AR9 (L43), FR-AR11 (L45).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-1 (L29-30), §4.1 step 1 (L112), Appendix "Local chat() gap" (L246).
 - Code: `src/services/ai/TransformersProvider.ts:164-168` (the throw), `src/services/ai/AIProviderManager.ts:305-342` (chat + supportsChatInterface), `:391-405` (getAIStatus), `src/services/ai/types.ts:177-188` (AIStatus), `src/services/kg/transformers/text/TextGenerationService.ts` (generation path), `src/services/kg/intelligence/linkedin/LinkedInProfileEnricher.ts` (enricher gate), `src/services/kg/IntelligenceServiceFacade.ts:237-256` (enrich facade).
 - Previous story: `_bmad-output/implementation-artifacts/51-1-prompt-eval-harness-baseline-the-current-prompts.md`.

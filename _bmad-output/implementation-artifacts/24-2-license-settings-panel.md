@@ -301,8 +301,8 @@ Recent work has been in the MCP server (Epic 32) and CSV import/export (Epic 10)
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 24] — Full FR75-FR90 requirements
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 24.2] — Story acceptance criteria and tasks
+- [Source: _bmad-output/planning-artifacts/epics/epic-24-premium-feature-licensing.md#Epic 24] — Full FR75-FR90 requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-24-premium-feature-licensing.md#Story 24.2] — Story acceptance criteria and tasks
 - [Source: _bmad-output/implementation-artifacts/24-1-license-types-verification-service-and-ipc-handlers.md] — Backend service details, LicensePayload type, PremiumFeature enum, IPC channel names
 - [Source: src/renderer/src/pages/settings/SettingsTabs.tsx] — Exact tab structure to extend
 - [Source: src/main/preload.ts] — Preload bridge pattern for adding licenseAPI

@@ -148,7 +148,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Epic 56 → Story 56.2"; FR-AR40 ("asOf(date) employment query API"); NFR-AR5 (EXPLAIN QUERY PLAN index verification).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-56-queryable-career-history.md` § "Epic 56 → Story 56.2"; FR-AR40 ("asOf(date) employment query API"); NFR-AR5 (EXPLAIN QUERY PLAN index verification).
 - Previous story (hard dep): `_bmad-output/implementation-artifacts/56-1-temporal-columns-decided-and-enforced.md` + its ADR + migration.
 - Facade + query layer: `src/services/kg/RelationshipServiceFacade.ts`, `src/services/kg/relationship/RelationshipQueryService.ts`, `helpers/EntityTransformer.ts`.
 - Job-rotation write path (AC3 truth): `src/electron/services/linkedinTabDiff.ts`, `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts`.

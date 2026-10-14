@@ -526,7 +526,7 @@ src/renderer/src/components/DetailPage/DetailPageHeader.tsx        # Make name/t
 ### References
 
 - [Source: CLAUDE.md#Naming Conventions] - snake_case/camelCase rules
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Inline Editing] - UX patterns
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Inline Editing] - UX patterns
 - [Source: _bmad-output/planning-artifacts/architecture.md#Undo/Redo Architecture] - Command pattern (future)
 - [Source: src/renderer/src/components/shared/EditableCell.tsx] - Existing inline edit (EXTRACT FROM)
 - [Source: src/renderer/src/components/ContactDetail/tabs/ContactInfoTab.tsx] - Target component

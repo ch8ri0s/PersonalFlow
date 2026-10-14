@@ -399,7 +399,7 @@ No new IPC channels needed. Uses existing:
 - [Source: src/renderer/src/ui/VirtualizedDataTable/components/EmptyState.tsx] - Current empty state
 - [Source: src/renderer/src/components/ContactModal/ContactModal.tsx:58] - initialData prop
 - [Source: src/renderer/src/pages/contacts/useContactsLogic.ts] - Contact page logic
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.12] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.12] - Requirements
 - [Source: docs/04-specification/patterns/naming-conventions.md] - Naming conventions
 
 ## Dev Agent Record

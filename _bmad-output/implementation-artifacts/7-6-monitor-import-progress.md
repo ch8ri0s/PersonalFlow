@@ -13,24 +13,28 @@ so that I know how long the import will take and if it's working.
 ## Acceptance Criteria
 
 **AC1: Progress Display During Import**
+
 - **Given** a data import is in progress (Gmail, CSV, Mac Contacts)
 - **When** I view the import status
 - **Then** I see a progress bar or percentage
 - **And** I see counts (e.g., "Processing 127 of 500 contacts")
 
 **AC2: Persistent Progress Indicator**
+
 - **Given** an import is running
 - **When** I navigate away from the import screen
 - **Then** I see a persistent progress indicator in the UI (sidebar or header)
 - **And** I can return to the import detail view by clicking it
 
 **AC3: Completion Summary**
+
 - **Given** an import completes
 - **When** it finishes
 - **Then** I see a summary (e.g., "Imported 247 contacts, 12 duplicates found")
 - **And** I see a notification if I'm not on the import screen
 
 **AC4: Error Handling During Import**
+
 - **Given** an import encounters errors
 - **When** errors occur
 - **Then** the import continues with valid items
@@ -102,8 +106,8 @@ so that I know how long the import will take and if it's working.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.6]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#ImportProgress]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.6]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#ImportProgress]
 - [FR72: Import progress monitoring]
 
 ## Dev Agent Record

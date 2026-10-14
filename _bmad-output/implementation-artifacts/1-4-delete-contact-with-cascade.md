@@ -377,7 +377,7 @@ src/services/kg/EntityCRUDService.ts          # Delete exists (enhance it)
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.4] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.4] - Requirements
 - [Source: _bmad-output/planning-artifacts/architecture.md#Undo/Redo Architecture] - Command pattern
 - [Source: src/services/kg/EntityCRUDService.ts:482-557] - Existing delete implementation
 - [Source: src/renderer/src/pages/ContactDetail.tsx:521-549] - Existing delete UI

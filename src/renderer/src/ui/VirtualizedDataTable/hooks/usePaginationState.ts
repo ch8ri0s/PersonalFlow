@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { Row } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 
-interface UsePaginationStateProps<TData> {
-  rows: Row<TData>[];
+import type { DataTableRow } from '../tableFeatures';
+
+interface UsePaginationStateProps<TData extends RowData> {
+  rows: DataTableRow<TData>[];
   currentPageSize: number;
   virtualized: boolean;
   pagination: boolean;
@@ -18,7 +20,7 @@ interface UsePaginationStateProps<TData> {
   }) => void;
 }
 
-export const usePaginationState = <TData>({
+export const usePaginationState = <TData extends RowData>({
   rows,
   currentPageSize,
   virtualized,

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Row, Table as ReactTable } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 import { useTranslation } from 'react-i18next';
 
 import { DataTableToolbar } from '../../DataTableToolbar';
 import { PageSizeSelector } from './PageSizeSelector';
 import { TopPaginationBar } from './TopPaginationBar';
 import { VirtualizedTable } from '../VirtualizedTable';
+import type { DataTableInstance, DataTableRow } from '../tableFeatures';
 
-interface TableLayoutProps<TData> {
-  table: ReactTable<TData>;
-  rows: Row<TData>[];
+interface TableLayoutProps<TData extends RowData> {
+  table: DataTableInstance<TData>;
+  rows: DataTableRow<TData>[];
   searchColumn?: string;
   searchPlaceholder: string;
   currentPageSize: number;
@@ -22,7 +23,7 @@ interface TableLayoutProps<TData> {
   virtualized: boolean;
   estimatedRowHeight: number;
   overscan: number;
-  currentPageData: Row<TData>[];
+  currentPageData: DataTableRow<TData>[];
   pagination: boolean;
   paginationState: { pageIndex: number; pageSize: number };
   totalPages: number;
@@ -45,7 +46,7 @@ interface TableLayoutProps<TData> {
   clearSearchLabel?: string;
 }
 
-export const TableLayout = <TData,>({
+export const TableLayout = <TData extends RowData>({
   table,
   rows,
   searchColumn,

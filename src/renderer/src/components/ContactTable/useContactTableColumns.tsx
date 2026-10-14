@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo } from 'react';
-import { ColumnDef } from '@tanstack/react-table';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
 import { useTranslation } from '../../hooks';
 import {
   MoreHorizontal,
@@ -69,9 +69,9 @@ export const useContactTableColumns = ({
   trackContactAction,
   onTagClick,
   highlightMap,
-}: UseContactTableColumnsProps): ColumnDef<Contact>[] => {
+}: UseContactTableColumnsProps): DataTableColumnDef<Contact>[] => {
   const { tContacts, tAccessibility } = useTranslation();
-  return useMemo<ColumnDef<Contact>[]>(
+  return useMemo<DataTableColumnDef<Contact>[]>(
     () => [
       buildSelectColumn(tAccessibility),
       buildAvatarColumn(),

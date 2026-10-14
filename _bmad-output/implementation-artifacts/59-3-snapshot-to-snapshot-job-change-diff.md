@@ -1,6 +1,6 @@
 # Story 59.3: Snapshot-to-Snapshot Job-Change Diff
 
-Status: ready-for-review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

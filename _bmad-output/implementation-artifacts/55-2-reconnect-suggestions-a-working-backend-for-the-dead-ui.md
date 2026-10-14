@@ -10,7 +10,7 @@ resolution: 'Unblocked by maintainer decision (2026-07-13): ship as backend-only
 
 # Story 55.2: Reconnect Suggestions — a Working Backend for the Dead UI
 
-Status: in-progress
+Status: done
 
 <!-- Auto-run decisions (open questions resolved per Dev Notes recommendations):
   1. Urgency: days_since_contact > 365 → high, > 180 → medium, else low.

@@ -1,6 +1,6 @@
 # Story 23.0: Hardware Compatibility Gate — Local LLM Feasibility Check
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

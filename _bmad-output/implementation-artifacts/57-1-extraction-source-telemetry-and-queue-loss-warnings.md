@@ -1,6 +1,6 @@
 # Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

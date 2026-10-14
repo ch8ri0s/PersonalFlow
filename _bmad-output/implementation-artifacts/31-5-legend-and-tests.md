@@ -3,7 +3,7 @@
 **Epic:** 31 — Graph Intelligence Layer
 **Story ID:** 31-5
 **Story Key:** 31-5-legend-and-tests
-**Status:** ready-for-dev
+**Status:** done
 
 ---
 

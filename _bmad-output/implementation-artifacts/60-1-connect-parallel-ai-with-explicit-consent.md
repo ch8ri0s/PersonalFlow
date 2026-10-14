@@ -159,7 +159,7 @@ Files to UPDATE:
 - Registration/wiring: `src/electron/initialization/integration-services.ts:117-148, 168-268`
 - Precedent plugin: `src/plugins/gmail/index.ts`; api_key store precedent: `src/plugins/linkedin/services/LinkedInApiHelpers.ts:88-103`
 - Connector types: `src/services/kg/integrations/connectors/types.ts:13-19, 216-270`
-- Consent: `src/services/kg/privacy/ConsentService.ts` (Story 6.4); AI-cloud extension precedent: Story 29.2 `_bmad-output/implementation-artifacts/29-2-privacy-middleware-audit-logging.md`
+- Consent: `src/services/kg/privacy/ConsentService.ts` (Story 6.4); AI-cloud extension precedent: Story 29.2 `_bmad-output/implementation-artifacts/29-2-privacy-middleware-and-audit-logging.md`
 - Audit: `src/services/kg/privacy/AuditLogService.ts:20-26, 88-96`
 - Egress guard: `src/services/kg/privacy/NetworkAllowlistService.ts` (Story 6-11)
 - ESLint boundary: `eslint.config.js:357-413`

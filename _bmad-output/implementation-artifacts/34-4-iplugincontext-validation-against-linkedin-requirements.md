@@ -1,6 +1,6 @@
 # Story 34.4: IPluginContext Validation Against LinkedIn Requirements
 
-Status: review
+Status: done
 
 ## Story
 

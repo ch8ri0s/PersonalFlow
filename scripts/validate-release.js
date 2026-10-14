@@ -207,7 +207,7 @@ const validations = {
     logSection('Code Signing Environment Check');
 
     const macOSSecrets = ['APPLE_ID', 'APPLE_TEAM_ID', 'MACOS_CERTIFICATE'];
-    const windowsSecrets = ['WINDOWS_CERTIFICATE'];
+    const windowsSecrets = ['WINDOWS_CERTIFICATE_P12', 'WINDOWS_CERTIFICATE_PASSWORD'];
 
     let allPresent = true;
 

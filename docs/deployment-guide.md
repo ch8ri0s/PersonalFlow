@@ -303,7 +303,9 @@ npm run build:win
 
 #### Code Signing
 
-Windows code signing uses Authenticode with a PFX certificate. The password is provided via the `WINDOWS_CERTIFICATE_PASSWORD` environment variable. In CI, the certificate is provided as a base64-encoded secret (`WINDOWS_CERTIFICATE`) and decoded to a `.pfx` file at build time.
+Windows code signing uses Authenticode with a PFX certificate. In CI, the release job passes the base64-encoded PFX secret `WINDOWS_CERTIFICATE_P12` and its password `WINDOWS_CERTIFICATE_PASSWORD` to electron-builder as `WIN_CSC_LINK` / `WIN_CSC_KEY_PASSWORD`, on the Windows matrix leg only. Without the secret, `WIN_CSC_LINK` is set to an empty string and the Windows build is unsigned (it must not fall back to `CSC_LINK`, which carries the Apple certificate). When the secret is present, `scripts/verify-packaged-win-app.cjs --require-signature` asserts a `Valid` Authenticode signature on `PersonalFLOW.exe` and the installer.
+
+> **Auto-update:** `verifyUpdateCodeSignature` is on, so an installed Windows app only accepts updates signed by the publisher recorded in its own `app-update.yml`. Changing the signing identity — including v2.0.4's Apple-certificate signature to unsigned or to a Windows certificate — means existing Windows installs must reinstall once manually.
 
 ### 4.3 Linux
 
@@ -702,8 +704,8 @@ The CI pipeline includes:
 | `APPLE_TEAM_ID`           | Apple Developer Team ID                      |
 | `APPLE_CERTIFICATE_P12`   | Base64-encoded signing certificate           |
 | `APPLE_CERTIFICATE_PASSWORD` | Certificate password                      |
-| `WINDOWS_CERTIFICATE`     | Base64-encoded Windows signing certificate   |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Windows certificate password             |
+| `WINDOWS_CERTIFICATE_P12` | Base64-encoded Windows PFX (→ `WIN_CSC_LINK`) |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Windows PFX password (→ `WIN_CSC_KEY_PASSWORD`) |
 | `CODECOV_TOKEN`           | Token for coverage upload                    |
 | `TIMESTAMP_SERVER`        | Override timestamp server URL                |
 

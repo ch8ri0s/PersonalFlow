@@ -1,6 +1,6 @@
 # Story 35.1: LinkedIn Plugin Extraction
 
-Status: review
+Status: done
 
 ## Senior Developer Review (AI)
 

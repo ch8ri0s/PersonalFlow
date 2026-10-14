@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { Table } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 import { Search } from 'lucide-react';
 import { Input } from './shadcn/input';
+import type { DataTableInstance } from './VirtualizedDataTable/tableFeatures';
 
-interface DataTableToolbarProps<TData> {
-  table: Table<TData>;
+interface DataTableToolbarProps<TData extends RowData> {
+  table: DataTableInstance<TData>;
   searchColumn?: string;
   searchPlaceholder?: string;
   'data-testid'?: string;
 }
 
 // eslint-disable-next-line react/function-component-definition -- Generic component requires function declaration syntax
-export function DataTableToolbar<TData>({
+export function DataTableToolbar<TData extends RowData>({
   table,
   searchColumn,
   searchPlaceholder = 'Search...',
   'data-testid': dataTestId,
-}: DataTableToolbarProps<TData>) {
+}: Readonly<DataTableToolbarProps<TData>>) {
   if (!searchColumn) {
     return null;
   }

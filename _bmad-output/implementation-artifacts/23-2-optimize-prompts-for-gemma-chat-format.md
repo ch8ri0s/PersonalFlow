@@ -1,6 +1,6 @@
 # Story 23.2: Optimize Prompts for Gemma Chat Format
 
-Status: review
+Status: done
 
 ## Story
 

@@ -245,9 +245,9 @@ development_status:
   epic-28-retrospective: optional
 
   # Epic 29: Multi-Tier LLM Provider Abstraction (5 stories)
-  epic-29: done
+  epic-29: done # 4/5 stories done; 29-2 was never implemented (corrected 2026-10-14, see its row). The cloud path it guards sits behind CLOUD_AI_PROVIDERS_ENABLED=false
   29-1-llm-provider-registry-foundation: done
-  29-2-privacy-middleware-and-audit-logging: done
+  29-2-privacy-middleware-and-audit-logging: ready-for-dev # CORRECTED 2026-10-14 from done. No implementation on dev: its deliverables src/services/ai/privacy/{PrivacyMiddleware,PIISanitizer,types}.ts never existed (git log -S PIISanitizer finds docs commits a0c38e2b4/e8a561242 only), and LLMProviderRegistry/AIProviderManager do no sanitizing or audit logging. Story file renamed from 29-2-privacy-middleware-audit-logging.md to match this key
   29-3-natural-language-knowledge-graph-query: done
   29-4-cloud-ai-provider-settings-ui: done
   29-5-entity-extraction-and-dedup-quality-upgrade: done
@@ -264,6 +264,16 @@ development_status:
   32-7-intelligence-plugin-think-tool: backlog
   32-8-intelligence-plugin-gap-analysis-tool: backlog
   epic-32-retrospective: optional
+
+  # Epic 33: Closed Alpha Release Readiness (6 stories) — registered 2026-10-14 by the sprint-status consistency check; source tech-spec-closed-alpha-release-readiness.md
+  epic-33: done # all 6 stories shipped in one commit, 092c329e1 feat(alpha): Epic 33 closed alpha release readiness (2026-03-22); ⚠️ 33.2's deliverable has since regressed, see its row
+  33-1-pre-migration-db-backup: done # 092c329e1: copyFileSync backup before migrator.up() + 30-day cleanup in MainDatabaseService.ts; MainDatabaseService.backup.test.ts still on dev 2026-10-14
+  33-2-windows-signing-ci: done # shipped in 092c329e1 (WIN_CSC_LINK/WIN_CSC_KEY_PASSWORD in release.yml, reading secrets that were never created). b1dcf1cda (2026-03-29) deleted release.yml when folding into optimized-unified-ci-cd.yml; from then the Windows leg fell back to CSC_LINK and Authenticode-signed with the Apple Developer ID P12 (v2.0.4 release log). RESTORED 2026-10-14 on feature/restore-windows-signing: CSC_LINK scoped to macOS; WIN_CSC_LINK/WIN_CSC_KEY_PASSWORD mapped from WINDOWS_CERTIFICATE_P12/WINDOWS_CERTIFICATE_PASSWORD on the Windows leg, '' when absent (unsigned, no Apple fallback); verify-packaged-win-app.cjs --require-signature asserts Valid Authenticode when the secret exists; stray WINDOWS_CERTIFICATE_PASSWORD config read removed. ⚠️ Windows builds stay unsigned until Olivier adds the WINDOWS_CERTIFICATE_* secrets (OV/EV cert not yet purchased)
+  33-3-feedback-widget-alpha-url: done # 092c329e1: FeedbackWidget.tsx points at the alpha-feedback GitHub issue form; .github/ISSUE_TEMPLATE/alpha-feedback.md still on dev 2026-10-14
+  33-4-alpha-welcome-doc: done # 092c329e1: docs/alpha/welcome.md, still on dev 2026-10-14
+  33-5-chrome-extension-guide: done # 092c329e1: docs/alpha/chrome-extension-install.md, still on dev 2026-10-14
+  33-6-alpha-rollout-plan: done # 092c329e1: docs/alpha/rollout-plan.md, still on dev 2026-10-14
+  epic-33-retrospective: optional
 
   # Epic 19: Network Identity & Registration (6 stories) — Network stack v1
   epic-19: backlog # spec-complete, never started; network phase (post-ARR)
@@ -324,6 +334,15 @@ development_status:
   30-4-real-sigma-webgl-canvas: done # verified in dev 2026-10-06: f7a463dfb via #78
   30-5-filter-lens-connected-seed: done # verified in dev 2026-10-06: d53f2b813 + 30afdd27c (#162/#167) via #78
   epic-30-retrospective: optional
+
+  # Epic 31: Graph Intelligence Layer (5 stories) — registered 2026-10-14 by the sprint-status consistency check; story files existed since 2026-03-21 but were never tracked here
+  epic-31: done # all 5 stories implemented on dev 2026-03-21 (one commit per story, below). Later graph work reshaped parts of it: 61-6d made the legend informational, retiring 31.5 AC3's filter toggle
+  31-1-edge-visual-encoding: done # 27a5d9561 feat(graph): edge visual encoding by relation type (Story 31.1) + review fixes 74dfde9fe; ancestor of origin/dev, verified 2026-10-14
+  31-2-mode-aware-layout: done # e3d07c2a7 feat(graph): mode-aware layout — hub-spoke and layered bands (Story 31.2); ancestor of origin/dev, verified 2026-10-14
+  31-3-community-halos: done # 77ffe87c1 feat(graph): community halos via Louvain detection (Story 31.3) + review fixes 74dfde9fe; drawCommunityHalos.ts still on dev 2026-10-14
+  31-4-bridge-highlighting-degree-sizing: done # 653d015f6 feat(graph): bridge highlighting, degree sizing, halo overlay (Story 31.4) + 21b27797e review-finding test updates; ancestor of origin/dev, verified 2026-10-14
+  31-5-legend-and-tests: done # a5b0328ff (Story 31.5) + e2dc71a74 (Story 31.5 AC3 legend filter toggle); AC3's toggle later retired on purpose by 61-6d-retire-legend-filtering
+  epic-31-retrospective: optional
 
   # Epic 27: Smart Graph Visualization (4 stories)
   epic-27: backlog # DROPPED 2026-07-06 — conflicts with Epic 30 Sigma.js migration; 27.1-2 ready-for-dev deprioritized
@@ -829,7 +848,7 @@ action_items:
       specs are done but sprint-status.yaml still lags (dev-auto updates spec frontmatter,
       not the tracker).'
     owner: 'tooling'
-    status: open
+    status: done # 2026-10-14: scripts/check-sprint-status.cjs runs in the CI Quality job on every PR and fails when a story file and its tracker row disagree. That is stricter than an epic-close step, because drift is caught when it is introduced
   - epic: 53
     action:
       'Land the isFullResync unconditional-trust hardening story early in Epic
@@ -1017,5 +1036,5 @@ action_items:
       'Automate epic-close reconciliation across story specs, sprint status,
       and landed revisions'
     owner: 'Olivier / BMAD workflow'
-    status: open
+    status: open # partly covered 2026-10-14: check:sprint-status automates story specs ↔ sprint status; checking that landed revisions are ancestors of dev is still manual
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'

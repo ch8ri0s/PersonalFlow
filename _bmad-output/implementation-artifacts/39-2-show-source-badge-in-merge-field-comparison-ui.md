@@ -1,6 +1,6 @@
 # Story 39.2: Show Source Badge in Merge Field Comparison UI
 
-Status: review
+Status: done
 
 ## Story
 

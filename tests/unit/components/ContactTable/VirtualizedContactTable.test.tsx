@@ -371,9 +371,10 @@ describe('VirtualizedContactTable', () => {
     // Search for John
     fireEvent.change(searchInput, { target: { value: 'john' } });
 
-    // Should show John but not Jane
+    // Must exclude non-matches — presence-only would pass if filtering is a no-op.
     await waitFor(() => {
       expect(screen.getByText('John Doe')).toBeInTheDocument();
+      expect(screen.queryByText('Jane Smith')).not.toBeInTheDocument();
     });
   });
 
@@ -571,6 +572,35 @@ describe('VirtualizedContactTable', () => {
       expect(onSelectedIdsChange).toHaveBeenCalledWith(['2']);
     });
 
+    it('select-all uses all-rows APIs and selects every visible contact id', () => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(
+        screen.getByTestId('virtualized-contact-table-select-all')
+      );
+
+      expect(onSelectedIdsChange).toHaveBeenCalledWith(
+        expect.arrayContaining(['1', '2'])
+      );
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-all')
+      ).toBeChecked();
+    });
+
     it('should keep selection attached to the same contact after row order changes', () => {
       const { rerender } = render(
         <MemoryRouter>
@@ -713,6 +743,59 @@ describe('VirtualizedContactTable', () => {
     );
 
     expect(screen.getByText('No results found.')).toBeInTheDocument();
+  });
+
+  it('survives remounts with a fresh empty contacts array each render (v9 no page-reset loop)', () => {
+    const Parent = ({ tick }: { tick: number }) => (
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          // New [] reference every render — the v8 autoResetPageIndex loop.
+          contacts={[]}
+          key={`empty-${tick}`}
+        />
+      </MemoryRouter>
+    );
+
+    const { rerender } = render(<Parent tick={0} />);
+    expect(screen.getByText('No results found.')).toBeInTheDocument();
+
+    for (let i = 1; i <= 5; i++) {
+      rerender(<Parent tick={i} />);
+      expect(screen.getByText('No results found.')).toBeInTheDocument();
+    }
+  });
+
+  it('keeps server-provided row order when manualSorting is on (header click)', () => {
+    // John before Jane in data; "Jane Smith" sorts before "John Doe" client-side.
+    // With serverRowCount set, client must not reorder after a sort click.
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          totalContacts={100}
+          serverPagination={{ pageIndex: 0, pageSize: 20 }}
+          onServerPaginationChange={vi.fn()}
+          onSortChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    const johnBefore = screen.getByText('John Doe');
+    const janeBefore = screen.getByText('Jane Smith');
+    expect(
+      johnBefore.compareDocumentPosition(janeBefore) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Name'));
+
+    const johnAfter = screen.getByText('John Doe');
+    const janeAfter = screen.getByText('Jane Smith');
+    expect(
+      johnAfter.compareDocumentPosition(janeAfter) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
   });
 
   it('should persist column settings to localStorage', () => {

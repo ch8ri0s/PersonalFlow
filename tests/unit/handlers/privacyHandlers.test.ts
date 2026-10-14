@@ -36,6 +36,10 @@ describe('Privacy IPC Handlers', () => {
 
     const db = {
       isConnected: vi.fn().mockReturnValue(true),
+      // grant/revoke run inside TransactionManager.withTransaction.
+      beginTransaction: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
     };
     const kgEntityService = {
       createEntity: vi.fn().mockResolvedValue({

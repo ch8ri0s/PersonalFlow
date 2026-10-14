@@ -1,6 +1,6 @@
 # Story 39.3: Honest Empty State for Pre-Audit Entities
 
-Status: review
+Status: done
 
 ## Story
 

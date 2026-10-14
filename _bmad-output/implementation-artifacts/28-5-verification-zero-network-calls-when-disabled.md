@@ -1,6 +1,6 @@
 # Story 28.5: Verification — Zero Network Calls When Telemetry Disabled
 
-Status: review
+Status: done
 
 ## Story
 

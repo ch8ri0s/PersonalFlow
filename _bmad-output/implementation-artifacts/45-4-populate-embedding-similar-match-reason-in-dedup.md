@@ -1,6 +1,6 @@
 # Story 45.4: Populate `embedding_similar` Match Reason in Dedup
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

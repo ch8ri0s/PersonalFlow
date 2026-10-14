@@ -190,6 +190,24 @@ jobs:
             exit 1
           fi
 
+  # --- BMAD tracker consistency (no install: the checker is dependency-free) ---
+  # Outside Quality on purpose: Quality is skipped when no src/config changed,
+  # and a PR touching only story files or sprint-status.yaml is exactly when
+  # the two drift. sprint-status.yaml is hand-maintained; story files and
+  # tracker rows had drifted by 100+ entries before this ran. Deliberate
+  # divergences live in scripts/sprint-status-exceptions.json, each with a reason.
+  sprint-status:
+    name: Sprint-status consistency
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-sprint-status.cjs
+
   # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
     name: Tests

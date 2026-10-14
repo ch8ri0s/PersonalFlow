@@ -1,0 +1,84 @@
+{
+  "$comment": "Deliberate divergences between _bmad-output/implementation-artifacts/sprint-status.yaml and its story files, read by scripts/check-sprint-status.cjs. Each entry needs a reason with its evidence. An entry that no longer matches a problem fails the check as stale, so delete it when the divergence is resolved. Reconciled 2026-10-14.",
+  "exceptions": [
+    {
+      "kind": "status-mismatch",
+      "keys": ["7-4-view-graph-statistics", "7-5-display-connectivity-status"],
+      "reason": "Story files say deferred; the tracker vocabulary has no deferred, so the stories stay frozen backlog. Deliberate, recorded by the 2026-10-13 sprint-planning run."
+    },
+    {
+      "kind": "status-mismatch",
+      "keys": [
+        "19-1-convex-project-setup-and-clerk-authentication",
+        "19-2-e2e-encryption-service-and-key-management",
+        "19-3-join-the-personalflow-network",
+        "19-4-leave-the-personalflow-network",
+        "19-5-configure-shared-contact-card",
+        "19-6-network-privacy-controls",
+        "20-1-bloom-filter-server-side-generation",
+        "20-2-download-bloom-filter-and-local-contact-check",
+        "20-3-phase-2-hash-confirmation",
+        "20-4-discovery-results-display"
+      ],
+      "reason": "Network-stack story files are drafts (Status: draft). The tracker has no draft value and records them ready-for-dev, meaning the story file exists. Epics 19 and 20 were never started (epic rows: backlog, post-ARR), so there is no evidence to approve the drafts or demote the rows."
+    },
+    {
+      "kind": "status-mismatch",
+      "key": "49-1-gapanalysisservice-deterministic-per-contact-gap-signals",
+      "reason": "Implementation is in PR #933, still open on 2026-10-14. That PR flips both this story file and the tracker row to review, so it should remove this entry when it lands. Editing the file here would only add a conflict to #933."
+    },
+    {
+      "kind": "status-mismatch",
+      "key": "59-1-validation-spike-and-consent-flow",
+      "reason": "The story file truthfully says partially-complete: AC1, the live LinkedIn DMA grant, is human-owned. The tracker closed the story as done with that caveat recorded on its row (verified in dev 2026-10-06, 80d0bc965)."
+    },
+    {
+      "kind": "missing-story-file",
+      "keys": [
+        "32-1-mcp-server-foundation-headless-boot-and-plugin-loader",
+        "32-2-contacts-plugin-core-contact-management-tools",
+        "32-3-relationships-plugin-link-contacts-and-explore-network",
+        "32-4-maintenance-plugin-duplicates-merge-and-crm-summary",
+        "32-5-mcp-prompts-ai-agent-workflow-playbooks"
+      ],
+      "reason": "No story files were ever written for 32.1-32.5; only 32.6 has one. All five shipped in one commit, 362d06a44 (2026-03-20, headless boot, plugin loader, and the contacts/relationships/maintenance plugins with prompts under src/mcp/). Its subject says Epic 30, the MCP epic's number before renumbering."
+    },
+    {
+      "kind": "missing-story-file",
+      "keys": [
+        "64-1-set-up-personalflowbroker-swift-package-target",
+        "64-2-implement-app-group-container-setup-and-team-prefix-validation",
+        "64-3-create-unix-domain-socket-listener",
+        "64-4-implement-json-rpc-2-0-frame-parser-and-router",
+        "64-5-register-broker-as-launchd-agent-via-smappservice",
+        "64-6-implement-electron-ipc-handler-for-kg-extension-intent",
+        "64-7-establish-two-way-broker-electron-communication",
+        "64-8-implement-intent-queuing-if-electron-is-closed",
+        "64-9-integrated-testing-and-validation-unit-integration"
+      ],
+      "reason": "Epic 64 was built from one epic-level plan, epic-64-plan.md (status complete) and specs/001-macos-extensions-phase1/, with no per-story files. Each tracker row names the source file verified in dev on 2026-10-06 (#814, #830, #911, #914)."
+    },
+    {
+      "kind": "missing-story-file",
+      "keys": [
+        "65-1-set-up-app-intents-swift-target-and-framework",
+        "65-3-implement-loginteractionintent",
+        "65-4-implement-searchnetworkintent",
+        "65-5-implement-spotlight-indexing-and-corespotlight-integration",
+        "65-6-test-coverage-for-app-intents-and-spotlight",
+        "65-7-integration-tests-app-store-submission-prep"
+      ],
+      "reason": "Epic 65 was built in phases from specs/001-macos-extensions-phase1/, with no per-story files. The tracker rows carry per-story commit evidence, verified by content after squash PRs #825 and #830."
+    },
+    {
+      "kind": "slug-variant",
+      "key": "65-2-implement-addcontactintent",
+      "reason": "spec-65-2-app-intents-phase2.md is the Epic 65 Phase 2 spec (test coverage and App Store prep, i.e. 65.6/65.7, final_revision 849bc1065), not story 65.2's file; the shared 65-2 prefix is a coincidence. 65.2 itself (AddContactIntent, b566a10d2) has no story file, like the rest of Epic 65."
+    },
+    {
+      "kind": "untracked-story-file",
+      "keys": ["61-6-retire-the-old-graph", "61-6a-retire-expand-on-click"],
+      "reason": "Split parents, kept as reference. 61-6 was split into 61-6a…e and 61-6a into 61-6a-i/ii/iii (tracker comments, 2026-07-30). Only the leaves are tracked, all done."
+    }
+  ]
+}

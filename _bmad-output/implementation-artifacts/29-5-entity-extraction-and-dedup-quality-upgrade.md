@@ -1,6 +1,6 @@
 # Story 29.5: Entity Extraction and Dedup Quality Upgrade
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

@@ -1,6 +1,6 @@
 # Story 29.3: Natural Language Knowledge Graph Query
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 

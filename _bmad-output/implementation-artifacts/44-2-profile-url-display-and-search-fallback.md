@@ -1,6 +1,6 @@
 # Story 44.2: Profile-URL-Based Display + Search Fallback
 
-Status: review
+Status: done
 
 ## Story
 

@@ -4,7 +4,7 @@ baseline_commit: 8a17cc7bfc3d6a22398c8bc1094516c58053ae40
 
 # Story 62.2: See what an integration reads before connecting it
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

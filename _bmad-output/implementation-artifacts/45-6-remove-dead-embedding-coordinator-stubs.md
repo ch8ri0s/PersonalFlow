@@ -1,6 +1,6 @@
 # Story 45.6: Remove Dead Embedding-Coordinator Stubs
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

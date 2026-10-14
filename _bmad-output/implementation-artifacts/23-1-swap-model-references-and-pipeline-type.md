@@ -1,6 +1,6 @@
 # Story 23.1: Swap Model References and Pipeline Type
 
-Status: review
+Status: done
 
 ## Story
 

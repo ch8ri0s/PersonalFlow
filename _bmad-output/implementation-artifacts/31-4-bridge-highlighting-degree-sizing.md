@@ -3,7 +3,7 @@
 **Epic:** 31 — Graph Intelligence Layer
 **Story ID:** 31-4
 **Story Key:** 31-4-bridge-highlighting-degree-sizing
-**Status:** ready-for-dev
+**Status:** done
 
 ---
 

@@ -6,6 +6,7 @@ import { LinkedInIcon } from '../components/icons/LinkedInIcon';
 import { useTranslation } from '../hooks/app/useTranslation';
 import logoColor from '../assets/logo-color.png';
 import { useOnboarding } from '../hooks/app/useOnboarding';
+import { useUIStore } from '../stores/uiStore';
 import type { SupportedLanguage } from '../i18n';
 
 /** Language option including "system" auto-detect */
@@ -33,7 +34,7 @@ function getSystemLanguage(): SupportedLanguage {
 }
 
 /**
- * Welcome page — renders OUTSIDE AppLayout (no sidebar, no header).
+ * Welcome page — renders OUTSIDE the AppShell (no sidebar, no header).
  * Shown on first launch. Guides the user to choose an onboarding path:
  * - Connect Gmail (discover contacts from email)
  * - Add First Contact (manual entry)
@@ -41,6 +42,8 @@ function getSystemLanguage(): SupportedLanguage {
  */
 export const Welcome: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t, setLanguage, currentLanguage } = useTranslation();
   const { completeOnboarding } = useOnboarding();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -102,8 +105,8 @@ export const Welcome: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic]);
 
   return (
     <div

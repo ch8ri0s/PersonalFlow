@@ -3,6 +3,7 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { FieldSelections } from '../../../../contracts/dedup/merge-operations.contract';
 import type { Entity } from '../../../../types/kg/entity.types';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
 import {
   FaCheck,
   FaTimes,
@@ -40,6 +41,8 @@ export const MergePreviewPanel: React.FC<MergePreviewPanelProps> = ({
   onCancel,
 }) => {
   const { t } = useTranslation();
+  // Shown whenever mounted, so it counts as an open modal while mounted
+  useModalPresence(true);
   // Build the merged entity preview
   const mergedFields = useMemo<MergedFieldPreview[]>(() => {
     const primaryData = primaryEntity.properties || {};

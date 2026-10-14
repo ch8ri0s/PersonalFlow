@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle, XCircle } from 'lucide-react';
 import { logger } from '../utils/logger';
 import { gmailClient } from '../ipc/clients';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { useUIStore } from '../stores/uiStore';
+
+const SETTINGS_PATH = '/settings';
 
 export const OAuthCallback: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
+  // Every exit goes to Settings in Classic mode (Story 86.7): a stored Graph
+  // mode would otherwise show the graph over the Settings route.
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const [status, setStatus] = useState<'processing' | 'success' | 'error'>(
     'processing'
   );
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   useEffect(() => {
+    const toSettings = () => navigateClassic(SETTINGS_PATH);
     const handleCallback = async () => {
       try {
         // Extract OAuth parameters from URL
@@ -27,7 +33,7 @@ export const OAuthCallback: React.FC = () => {
           logger.error('OAuth error:', { error });
           setStatus('error');
           setErrorMessage(`Authentication failed: ${error}`);
-          setTimeout(() => navigate('/settings'), 3000);
+          setTimeout(toSettings, 3000);
           return;
         }
 
@@ -39,7 +45,7 @@ export const OAuthCallback: React.FC = () => {
           });
           setStatus('error');
           setErrorMessage('Invalid OAuth callback - missing parameters');
-          setTimeout(() => navigate('/settings'), 3000);
+          setTimeout(toSettings, 3000);
           return;
         }
 
@@ -57,25 +63,25 @@ export const OAuthCallback: React.FC = () => {
         if (result.success) {
           logger.info('Gmail OAuth completed successfully');
           setStatus('success');
-          setTimeout(() => navigate('/settings'), 2000);
+          setTimeout(toSettings, 2000);
         } else {
           logger.error('Gmail OAuth completion failed:', {
             error: result.error,
           });
           setStatus('error');
           setErrorMessage(result.error || 'Failed to complete authentication');
-          setTimeout(() => navigate('/settings'), 3000);
+          setTimeout(toSettings, 3000);
         }
       } catch (err) {
         logger.error('OAuth callback error:', err as Record<string, any>);
         setStatus('error');
         setErrorMessage('An unexpected error occurred');
-        setTimeout(() => navigate('/settings'), 3000);
+        setTimeout(toSettings, 3000);
       }
     };
 
     handleCallback();
-  }, [searchParams, navigate]);
+  }, [searchParams, navigateClassic]);
 
   return (
     <div

@@ -2,6 +2,7 @@
 import React from 'react';
 import { AlertTriangle, Clock } from 'lucide-react';
 import { Button } from '../ui';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
 
 export interface ConfirmationData {
   duplicates?: Array<{
@@ -81,7 +82,11 @@ export const StreamlinedConfirmationDialog: React.FC<
   onProceed,
   onCancel,
 }) => {
-  if (!open || !confirmationData) {
+  // One condition for both rendering and modal presence (Story 86.2)
+  const visible = open && confirmationData !== null;
+  useModalPresence(visible);
+
+  if (!visible) {
     return null;
   }
 

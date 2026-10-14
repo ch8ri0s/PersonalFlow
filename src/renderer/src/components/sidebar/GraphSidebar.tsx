@@ -8,7 +8,6 @@
 
 import React from 'react';
 import { Network, Settings, Tag } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats } from '../../stores/uiStore';
 import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
@@ -26,7 +25,13 @@ const CollapsedGraphSidebar: React.FC<{
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
   onSettingsClick: () => void;
-}> = ({ graphViewMode, setGraphViewMode, tGraphMode, tNavigation, onSettingsClick }) => {
+}> = ({
+  graphViewMode,
+  setGraphViewMode,
+  tGraphMode,
+  tNavigation,
+  onSettingsClick,
+}) => {
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
@@ -185,19 +190,16 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   onCollapse: _onCollapse,
 }) => {
   const { tGraphMode, tNavigation } = useTranslation();
-  const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const switchToClassic = useUIStore((state) => state.switchToClassic);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
 
   const { graphStats, graphViewMode } = graphMode;
 
-  // Settings lives under AppLayout's classic routing; AppRoutes bypasses
-  // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
-  // leaving graph view is required before the /settings route can mount.
+  // Settings is a Classic page: the one way to a shell route leaves Graph
+  // mode and lands on /settings (Story 86.9, AD-116).
   const handleSettingsClick = () => {
-    switchToClassic();
-    navigate('/settings');
+    navigateClassic('/settings');
   };
 
   if (collapsed) {

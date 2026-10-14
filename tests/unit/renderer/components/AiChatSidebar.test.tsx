@@ -9,8 +9,9 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent } from '@testing-library/react';
 import { AiChatSidebar } from '../../../../src/renderer/src/components/AiChatSidebar';
+import { useGraphEscape } from '../../../../src/renderer/src/components/RelationshipGraph/useGraphEscape';
 
 vi.mock(
   '../../../../src/renderer/src/components/AIAssistant/components/AIContextualChat',
@@ -88,5 +89,39 @@ describe('AiChatSidebar', () => {
     unmount();
     expect(trigger).toHaveFocus();
     trigger.remove();
+  });
+
+  // Story 86.10: the graph's Escape is a `window` capture listener, so the
+  // panel's `stopPropagation()` cannot shield the graph — the marker does.
+  it('marks its aside as a shell panel', () => {
+    render(<AiChatSidebar onClose={vi.fn()} />);
+    expect(screen.getByRole('complementary')).toHaveAttribute(
+      'data-shell-panel'
+    );
+  });
+
+  it('Escape in the chat input closes the chat and leaves the graph alone', () => {
+    const clears = {
+      clearIsolation: vi.fn(() => true),
+      clearFocus: vi.fn(() => true),
+      closeNodeDetail: vi.fn(() => true),
+    };
+    renderHook(() => useGraphEscape(clears));
+    const onClose = vi.fn();
+    render(<AiChatSidebar onClose={onClose} />);
+    const input = screen.getByTestId('mock-chat-input');
+    expect(input).toHaveFocus();
+
+    const notCancelled = fireEvent.keyDown(input, {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(clears.clearIsolation).not.toHaveBeenCalled();
+    expect(clears.clearFocus).not.toHaveBeenCalled();
+    expect(clears.closeNodeDetail).not.toHaveBeenCalled();
+    expect(notCancelled).toBe(true);
   });
 });

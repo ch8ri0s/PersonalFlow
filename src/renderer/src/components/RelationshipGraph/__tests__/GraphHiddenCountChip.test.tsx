@@ -19,9 +19,10 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, renderHook, screen, fireEvent } from '@testing-library/react';
 
 import { GraphHiddenCountChip } from '../GraphHiddenCountChip';
+import { useGraphEscape } from '../useGraphEscape';
 
 vi.mock('../../../hooks', () => ({
   useTranslation: () => ({ tGraphMode: (key: string) => key }),
@@ -112,5 +113,76 @@ describe('GraphHiddenCountChip — Escape', () => {
     // Disclosure never opened: the chip must NOT swallow Escape.
     const stopped = pressEscapeOnChip();
     expect(stopped).toBe(false);
+  });
+
+  it('carries data-graph-disclosure only while the disclosure is open (Story 86.10)', () => {
+    render(
+      <GraphHiddenCountChip
+        mode="workRelationships"
+        hiddenContactCount={2}
+        hiddenHubCount={0}
+        filtersActive={false}
+      />
+    );
+    const chip = screen.getByTestId('graph-hidden-count-chip');
+    // Closed: a focused trigger must not block the graph's Escape.
+    expect(chip.hasAttribute('data-graph-disclosure')).toBe(false);
+
+    openDisclosure();
+    expect(chip.hasAttribute('data-graph-disclosure')).toBe(true);
+
+    pressEscapeOnChip();
+    expect(chip.hasAttribute('data-graph-disclosure')).toBe(false);
+  });
+
+  it('with the graph Escape mounted, Escape in the open disclosure closes only it and keeps the focused node', () => {
+    const clears = {
+      clearIsolation: vi.fn(() => true),
+      clearFocus: vi.fn(() => true),
+      closeNodeDetail: vi.fn(() => true),
+    };
+    renderHook(() => useGraphEscape(clears));
+    render(
+      <GraphHiddenCountChip
+        mode="workRelationships"
+        hiddenContactCount={3}
+        hiddenHubCount={0}
+        filtersActive={false}
+      />
+    );
+    const trigger = openDisclosure();
+    trigger.focus();
+
+    // Real dispatch from the focused trigger: window capture runs first.
+    fireEvent.keyDown(trigger, { key: 'Escape', bubbles: true });
+
+    expect(screen.queryByTestId('graph-hidden-count-details')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(clears.clearFocus).not.toHaveBeenCalled();
+    expect(clears.clearIsolation).not.toHaveBeenCalled();
+    expect(clears.closeNodeDetail).not.toHaveBeenCalled();
+  });
+
+  it('with the disclosure closed, Escape on the focused trigger reaches the graph', () => {
+    const clears = {
+      clearIsolation: vi.fn(() => false),
+      clearFocus: vi.fn(() => true),
+      closeNodeDetail: vi.fn(() => false),
+    };
+    renderHook(() => useGraphEscape(clears));
+    render(
+      <GraphHiddenCountChip
+        mode="workRelationships"
+        hiddenContactCount={3}
+        hiddenHubCount={0}
+        filtersActive={false}
+      />
+    );
+    const trigger = screen.getByTestId('graph-hidden-count-trigger');
+    trigger.focus();
+
+    fireEvent.keyDown(trigger, { key: 'Escape', bubbles: true });
+
+    expect(clears.clearFocus).toHaveBeenCalledTimes(1);
   });
 });

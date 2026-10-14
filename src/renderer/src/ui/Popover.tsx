@@ -2,6 +2,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../utils/cn';
+import { useLayerPresence } from '../hooks/ui/useLayerPresence';
 
 interface PopoverProps {
   open?: boolean;
@@ -36,6 +37,8 @@ const Popover: React.FC<PopoverProps> = ({
   const triggerRef = useRef<HTMLElement>(null);
 
   const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  // Counted in `layerCount` while open (Story 86.2) — never a modal.
+  useLayerPresence(open);
   const setOpen = (newOpen: boolean) => {
     if (onOpenChange) {
       onOpenChange(newOpen);

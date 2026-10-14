@@ -77,32 +77,46 @@ describe('uiStore - pagination', () => {
     });
   });
 
-  describe('switchToClassic resets pagination', () => {
-    it('should reset pageIndex for contacts when lastClassicRoute is /contacts', () => {
-      useUIStore.setState({ lastClassicRoute: '/contacts' });
+  // Leaving Graph mode is navigateClassic alone (Story 86.9); the router
+  // stands in for AppRoutes' registration and commits each navigation at once.
+  describe('navigateClassic out of Graph mode resets pagination', () => {
+    let unregister: () => void;
+
+    const leaveGraphFor = (pathname: string, path?: string) => {
+      unregister = useUIStore.getState().registerClassicRouter({
+        navigate: (_path, onCommitted) => onCommitted?.(),
+        getPathname: () => pathname,
+      });
+      useUIStore.getState().switchToGraph();
+      useUIStore.getState().navigateClassic(path);
+    };
+
+    afterEach(() => {
+      unregister();
+    });
+
+    it('should reset pageIndex for contacts when the URL is /contacts', () => {
       useUIStore.getState().setPaginationFor('contacts', {
         pageIndex: 5,
         pageSize: 20,
         sort: { field: 'name', direction: 'asc' },
       });
-      useUIStore.getState().switchToClassic();
+      leaveGraphFor('/contacts');
       const state = useUIStore.getState().paginationState.contacts;
       expect(state.pageIndex).toBe(0);
     });
 
-    it('should reset pageIndex for companies when lastClassicRoute is /companies', () => {
-      useUIStore.setState({ lastClassicRoute: '/companies' });
+    it('should reset pageIndex for companies when going to /companies', () => {
       useUIStore.getState().setPaginationFor('companies', {
         pageIndex: 3,
         pageSize: 20,
         sort: { field: 'name', direction: 'asc' },
       });
-      useUIStore.getState().switchToClassic();
+      leaveGraphFor('/contacts', '/companies');
       expect(useUIStore.getState().paginationState.companies.pageIndex).toBe(0);
     });
 
-    it('should reset both when lastClassicRoute is unknown', () => {
-      useUIStore.setState({ lastClassicRoute: '/dashboard' });
+    it('should reset both when the destination shows neither table', () => {
       useUIStore.getState().setPaginationFor('contacts', {
         pageIndex: 3,
         pageSize: 20,
@@ -113,19 +127,18 @@ describe('uiStore - pagination', () => {
         pageSize: 20,
         sort: null,
       });
-      useUIStore.getState().switchToClassic();
+      leaveGraphFor('/dashboard');
       expect(useUIStore.getState().paginationState.contacts.pageIndex).toBe(0);
       expect(useUIStore.getState().paginationState.companies.pageIndex).toBe(0);
     });
 
     it('should preserve sort state when switching from graph to classic', () => {
-      useUIStore.setState({ lastClassicRoute: '/contacts' });
       useUIStore.getState().setPaginationFor('contacts', {
         pageIndex: 3,
         pageSize: 20,
         sort: { field: 'last_name', direction: 'asc' },
       });
-      useUIStore.getState().switchToClassic();
+      leaveGraphFor('/contacts');
       const after = useUIStore.getState().paginationState.contacts;
       expect(after.sort).toEqual({ field: 'last_name', direction: 'asc' });
       expect(after.pageIndex).toBe(0);

@@ -3,8 +3,14 @@ import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
+import { withOpenPresence } from '../withOpenPresence';
 
-const Dialog = DialogPrimitive.Root;
+/**
+ * Radix `Dialog.Root`, unchanged in props and behaviour, that counts itself in
+ * `modalCount` while open (Story 86.2). Works controlled and uncontrolled.
+ */
+const Dialog = withOpenPresence(DialogPrimitive.Root, useModalPresence);
 
 const DialogTrigger = DialogPrimitive.Trigger;
 

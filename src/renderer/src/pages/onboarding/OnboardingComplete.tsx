@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   CheckCircle,
   Users,
@@ -14,6 +14,7 @@ import {
 import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
 
 /**
  * Connection revelation data — companies with multiple contacts
@@ -316,7 +317,7 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
 );
 
 /**
- * OnboardingComplete page — renders OUTSIDE AppLayout (no sidebar, no header).
+ * OnboardingComplete page — renders OUTSIDE the AppShell (no sidebar, no header).
  * Shows completion stats and connection revelations based on onboarding path.
  *
  * URL params:
@@ -327,7 +328,8 @@ const NextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
  * - connections: JSON string — array of ConnectionRevelation objects (gmail path)
  */
 export const OnboardingComplete: React.FC = () => {
-  const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const [searchParams] = useSearchParams();
   const { t } = useTranslation();
   const { completeOnboarding } = useOnboarding();
@@ -364,8 +366,8 @@ export const OnboardingComplete: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic]);
 
   const isGmail = path === 'gmail';
   const isLinkedIn = path === 'linkedin';

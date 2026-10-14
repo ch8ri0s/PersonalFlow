@@ -25,6 +25,8 @@ import {
   resetBridgeFingerprint,
   markIsolate,
   clearIsolate,
+  clearDimming,
+  dimOutsideNeighborhood,
 } from './useExpandCollapseGraph.helpers';
 import { summarizeDeclutterSurvivors } from './graphDeclutterPolicy';
 import {
@@ -41,6 +43,7 @@ import {
   refreshCachedPositions,
 } from './useExpandCollapseGraph.positionCache';
 import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayout';
+import { carrySurvivingPositions } from './useExpandCollapseGraph.carryOver';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -143,6 +146,12 @@ export interface UseExpandCollapseGraphOptions {
    * on a curated ego network, and a wrong guess blanks the whole canvas.
    */
   isFocusedNetwork?: boolean;
+  /**
+   * True when `seedNodes` is a `kg:change` refresh of the graph on screen
+   * (Story 86.5): surviving nodes keep their live positions and only new
+   * nodes are placed — see `useExpandCollapseGraph.carryOver`.
+   */
+  carryPositions?: boolean;
 }
 
 export interface UseExpandCollapseGraphReturn {
@@ -163,6 +172,7 @@ export function useExpandCollapseGraph({
   viewMode,
   layoutCacheEnabled,
   isFocusedNetwork = false,
+  carryPositions = false,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
   // Stable graph instance — recreated only when seedNodes identity changes.
   // Reset community fingerprint so detectCommunities re-runs on the new graph.
@@ -231,8 +241,13 @@ export function useExpandCollapseGraph({
    * exist without the mode it was measured under. */
   const seededModeRef = useRef<GraphNodeMode | null>(null);
   const prevGraphRef = useRef<MultiGraph | null>(null);
+  /** The replaced graph, if its layout had settled — a refresh carries its positions (86.5). */
+  const settledOutgoingRef = useRef<MultiGraph | null>(null);
   if (prevGraphRef.current !== graph) {
     // Synchronous reset during render — before any effects run.
+    settledOutgoingRef.current = seedEdgesLoadedRef.current
+      ? prevGraphRef.current
+      : null;
     prevGraphRef.current = graph;
     seedEdgesLoadedRef.current = false;
     seedEdgesCompleteRef.current = true;
@@ -424,6 +439,10 @@ export function useExpandCollapseGraph({
     if (seedNodes.length === 0) return;
     let cancelled = false;
     let chunkedLayoutHandle: { cancel: () => void } | null = null;
+    // Before the renderer's first frame: survivors start where they were.
+    const carriedNewIds = carryPositions
+      ? carrySurvivingPositions(graph, settledOutgoingRef.current)
+      : null;
 
     // The mode THIS graph was seeded under, captured synchronously before any
     // await. A mode toggle flips `graphNodeModeRef` immediately while the
@@ -515,6 +534,7 @@ export function useExpandCollapseGraph({
         cacheable: cacheableRef.current,
         mode,
         signature: seedSignature,
+        carriedNewIds,
         // PERF-01: once, not per frame — see `runSeedLayoutForMode`.
         onLayoutStart: () => {
           if (!cancelled) syncMirror();
@@ -585,38 +605,16 @@ export function useExpandCollapseGraph({
   ]);
 
   /** Clear dimming on all visible nodes. */
-  const clearAllDimming = useCallback(() => {
-    graph.forEachNode((id, attrs) => {
-      if (attrs.shouldDim) {
-        graph.setNodeAttribute(id, 'shouldDim', false);
-      }
-    });
-  }, [graph]);
+  const clearAllDimming = useCallback(() => clearDimming(graph), [graph]);
 
   /** Select a node (for details panel) and dim non-connected nodes. */
   const selectNode = useCallback(
     (nodeId: string | null) => {
-      // Clear any existing dimming first
-      clearAllDimming();
-
-      if (nodeId && graph.hasNode(nodeId)) {
-        // Build set of connected node IDs (selected + neighbors)
-        const connectedIds = new Set<string>([nodeId]);
-        graph.forEachNeighbor(nodeId, (neighborId) => {
-          connectedIds.add(neighborId);
-        });
-
-        // Dim all visible nodes NOT in connected set
-        graph.forEachNode((id, attrs) => {
-          if (!attrs.hidden && !connectedIds.has(id)) {
-            graph.setNodeAttribute(id, 'shouldDim', true);
-          }
-        });
-      }
-
+      clearDimming(graph);
+      if (nodeId) dimOutsideNeighborhood(graph, nodeId);
       syncMirror(nodeId);
     },
-    [graph, clearAllDimming, syncMirror]
+    [graph, syncMirror]
   );
 
   /** Isolate a node: mark it + its 1-hop neighbors `'in'`, everything else

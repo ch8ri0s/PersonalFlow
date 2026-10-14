@@ -9,6 +9,7 @@ import {
   UndoDialogFooter,
 } from './components/undoDialog';
 import { PostMergeModificationWarning } from './components/undoDialog/PostMergeModificationWarning';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
 
 interface UndoConfirmationDialogProps {
   open: boolean;
@@ -36,6 +37,9 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
   const [reason, setReason] = useState('');
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<Element | null>(null);
+  // One condition for both rendering and modal presence (Story 86.2)
+  const visible = open && merge !== null;
+  useModalPresence(visible);
 
   const handleConfirm = useCallback(() => {
     if (merge) {
@@ -72,7 +76,7 @@ export const UndoConfirmationDialog: React.FC<UndoConfirmationDialogProps> = ({
     }
   }, [open]);
 
-  if (!open || !merge) {
+  if (!visible) {
     return null;
   }
 

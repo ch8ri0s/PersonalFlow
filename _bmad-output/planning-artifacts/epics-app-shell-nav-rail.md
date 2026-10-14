@@ -1236,7 +1236,7 @@ Builds on Story 87.5 (the column and its native profile view).
 
 **Given** a `linkedin-tab:key-forwarded` event in the renderer
 **When** it arrives
-**Then** the LinkedIn column, its one subscriber while mounted (unsubscribed on unmount), calls the action directly, never by dispatching a synthetic `keydown`: `escape` moves focus to the "LinkedIn profile" stop, where a second `Esc` closes the column through Story 87.5's `Esc` rule; `cmd-k` opens the command palette; `cmd-shift-a` runs the AI chat toggle from `useAiChatShortcut`; an overlay these open takes focus itself and returns it to the stop when it closes.
+**Then** the LinkedIn column, its one subscriber while mounted (unsubscribed on unmount), calls the action directly, never by dispatching a synthetic `keydown`: `escape` moves focus to the "LinkedIn profile" stop, where a second `Esc` closes the column through Story 87.5's `Esc` rule; `cmd-k` opens the command palette; `cmd-shift-a` runs the AI chat toggle of the shell's ⌘⇧A shortcut (`toggleAiAssistant`, in `useShellShortcuts` since Story 86.4); an overlay these open takes focus itself and returns it to the stop when it closes.
 
 **Given** the native view holds keyboard focus
 **When** it detaches (a modal, the palette, a popover, a menu or the suggestions review)

@@ -28,7 +28,11 @@
  */
 import { logger } from '../../utils/logger';
 import { kgChangeClient } from '../../ipc/clients';
-import type { Change, EntityType } from './UnifiedDataFacade.types';
+import type {
+  Change,
+  EntityType,
+  SubscribableEntityType,
+} from './UnifiedDataFacade.types';
 
 type ChangeCallback = (changes: Change[]) => void;
 
@@ -74,7 +78,10 @@ export class UnifiedDataSubscriptionManager {
    * the same callback can be subscribed multiple times and each call
    * returns its own teardown handle.
    */
-  subscribe(entityType: EntityType, callback: ChangeCallback): () => void {
+  subscribe(
+    entityType: SubscribableEntityType,
+    callback: ChangeCallback
+  ): () => void {
     const key = `${entityType}:*`;
 
     if (!this.subscribers.has(key)) {
@@ -147,7 +154,9 @@ export class UnifiedDataSubscriptionManager {
     });
   }
 
-  private async subscribeToBackend(entityType: EntityType): Promise<void> {
+  private async subscribeToBackend(
+    entityType: SubscribableEntityType
+  ): Promise<void> {
     if (!this.initialized || this.backendSubscriptions.has(entityType)) {
       return;
     }
@@ -175,7 +184,9 @@ export class UnifiedDataSubscriptionManager {
     }
   }
 
-  private async unsubscribeFromBackend(entityType: EntityType): Promise<void> {
+  private async unsubscribeFromBackend(
+    entityType: SubscribableEntityType
+  ): Promise<void> {
     if (!this.initialized || !this.backendSubscriptions.has(entityType)) {
       return;
     }

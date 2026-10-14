@@ -3830,5 +3830,13 @@
     "alreadyResolved": "Ce conflit a déjà été résolu",
     "loadError": "Échec du chargement des conflits de synchronisation",
     "tryAgain": "Réessayer"
+  },
+  "shell": {
+    "railLoadError": "La navigation n'a pas pu être chargée.",
+    "railRetry": "Réessayer"
+  },
+  "graph": {
+    "loadError": "Le graphe n'a pas pu être chargé.",
+    "backToClassic": "Retour à la vue Classique"
   }
 }

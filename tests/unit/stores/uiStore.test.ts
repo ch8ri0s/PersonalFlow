@@ -1032,23 +1032,6 @@ describe('uiStore', () => {
         expect(useUIStore.getState().graphMode.centerEntityId).toBeNull();
       });
     });
-
-    describe('closeAllGraphOverlays', () => {
-      it('closes all graph overlays at once', () => {
-        act(() => {
-          useUIStore.getState().openGraphSearch();
-          useUIStore.getState().openNodeDetail('node-1');
-        });
-
-        act(() => {
-          useUIStore.getState().closeAllGraphOverlays();
-        });
-
-        const gm = useUIStore.getState().graphMode;
-        expect(gm.searchOverlayOpen).toBe(false);
-        expect(gm.nodeDetailOpen).toBe(false);
-      });
-    });
   });
 
   // =========================================================================

@@ -726,3 +726,69 @@ status: open
 - source*spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
   summary: `AppleContactsConnector.testConnection` reports healthy ("Connected to Apple Contacts") while `mac_contacts` consent is withdrawn, and `authenticate` / `testConnection` rebuild their failures without `code`, so `connector:test-connection` contradicts every `connector:sync` refusal (severity low).
   evidence: `testConnection` (`src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167`) derives health from `getStatus()` alone (`available && connected`) and never consults the consent gate. Story 62.5 keeps TCC and the connected flag on withdrawal, so `connected` stays true. Settling it means deciding whether connector health should reflect consent (a CONSENT*\* code on the health result) or stay a pure connectivity probe.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar` (no sidebar ever calls it).
+  evidence: `components/sidebar/Expanded.tsx:25` and `GraphSidebar.tsx:185` destructure it as `_onCollapse`; it predates Story 86.1. Story 87.3 replaces these sidebars, which is the natural place to drop it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: De-duplicate the ~11 layout `vi.mock` stubs shared by `AppLayout.test.tsx` and `SidebarModeSwitch.test.tsx` when Story 86.3 rewrites the mode-switch test around `AppShell`.
+  evidence: Sonar's new-code duplication gate (≤3%) counts test files; `tests/unit/**` is not in `sonar.cpd.exclusions`. The test imports `AppLayout`, which 86.3 deletes.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+  summary: Feed `layerCount` from the remaining floating layers that can open on the contact page next to the LinkedIn column — the tippy WikiLink suggestion popup and any hand-rolled `role="menu"` / `listbox` dropdown — when Story 87.5 makes `selectLayerOpen` detach the native view.
+  evidence: `components/Notes/wikiLinkSuggestion.ts:71` appends a tippy popup to `document.body`; `selectLayerOpen` has no consumer until 87.5, which owns the "nothing draws over the native view" rule.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+  summary: Record in `tests/CLAUDE.md` that `stores/uiStore` mocks must keep `getState` (partial `importOriginal` mocks), and in `src/renderer/CLAUDE.md` that hand-rolled modals/layers call `useModalPresence` / `useLayerPresence` and shortcuts use `isTextEntryTarget`.
+  evidence: 7 test files mock `stores/uiStore` without `getState`; the shared primitives now call `useUIStore.getState()` in an effect, so the first such test that opens a layer fails far from the cause. Agent-context files, so deferred by the workflow rules.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+  summary: RESOLVED in Story 86.3 — the shared layout `vi.mock` stubs now live in `tests/unit/renderer/components/helpers/shellStubs.tsx`.
+  evidence: `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx` both import the helper.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window.
+  evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`).
+  evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Build the plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS` too; its hand copy lacks the `IEntityRepository` `Entity` ban.
+  evidence: `eslint.config.js` plugin block (~:425) vs `SRC_RESTRICTED_IMPORT_PATTERNS`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+  summary: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname.
+  evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-4-shell-owned-shortcuts-and-page-context.md`
+  summary: When Epic 87's rail adds a Dashboard item, make `/` resolve to the `/dashboard` nav route and enforce "exactly one current item" (first-segment matching can mark sibling items such as `/settings/a` and `/settings/b` both current).
+  evidence: `utils/routeMetadata.ts` `getNavRoute('/')` is `null` while `/dashboard` gives `'/dashboard'`; `sidebar/navShared.ts` `isNavItemActive` compares first segments; no nav item has a multi-segment path today.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+  summary: Keep the previous graph when a refresh's node fetch succeeds but its seed-edge fetch fails (e.g. the `getBatch` 50/min rate limit), instead of swapping in a graph without edges.
+  evidence: `hooks/domain/useGraphSeed.ts` swaps `seedNodes` before `fetchSeedRelations` runs in `useExpandCollapseGraph`; refreshes during imports raise the call rate.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+  summary: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit.
+  evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-6-one-action-to-leave-graph-mode.md`
+  summary: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts (requirement for Stories 86.7 / 86.9, whose callers pass a path).
+  evidence: reproduced in review — Graph at `/companies`, `navigateClassic('/contacts')` mounted Companies then Contacts: `enterClassic` updates zustand synchronously (`useSyncExternalStore`) while HashRouter wraps location updates in `startTransition`.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+  summary: Extend the startup-bundle gate to the lazy chunks Classic loads at startup (first page, shell overlays) and add a direction lint ban (Classic code must not import `components/RelationshipGraph/**`, `sigma`, `graphology*` or `hooks/domain/useGraphSeed`), since the barrel ban has no bundle effect on its own.
+  evidence: review of 86.8 — today only `GraphModeCanvas` and `Network` reach `vendor-graph`, but nothing guards Dashboard or the shell's lazy chunks; `useGraphSeed.ts:17` imports `RelationshipGraph/GraphLegend` by module path, which the barrel ban allows.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+  summary: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root `CLAUDE.md` CI-gate list, `tests/CLAUDE.md` and `src/renderer/CLAUDE.md`.
+  evidence: none of the agent-context guides mention the gate; agent-context files, so deferred.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+  summary: Record in `src/renderer/CLAUDE.md` that Graph-reachable surfaces navigate only through `navigateClassic` (lint-enforced), that a leave with a path waits for the router commit, and that a descendant `useLayoutEffect` must not call `navigateClassic`.
+  evidence: the nested renderer guide is silent on AD-116; agent-context file, so deferred.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+  summary: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`.
+  evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press).
+  evidence: `components/RelationshipGraph/useGraphEscape.ts` calls `preventDefault()` when it cleared something (frozen rule), and Radix `DismissableLayer` dismisses only when `!event.defaultPrevented` (`@radix-ui/react-dismissable-layer`, escape branch).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container.
+  evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone.
+  evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption.
+  evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`).
+  evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.

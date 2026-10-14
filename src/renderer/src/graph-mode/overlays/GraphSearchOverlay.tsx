@@ -3,7 +3,9 @@
  * GraphSearchOverlay - Cmd+K search overlay for graph mode
  *
  * Centers graph on selected entity instead of navigating to a page.
- * Reuses the contact search logic from useContactTextSearch.
+ * Reuses the contact search logic from useContactTextSearch. Escape is handled
+ * by the graph's one Escape handler (`useGraphEscape`, Story 86.10), which
+ * closes this overlay alone.
  */
 
 import React, {
@@ -67,6 +69,20 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
     return () => clearSearch();
   }, [clearSearch]);
 
+  // A click on the backdrop itself closes the search; clicks inside the
+  // dialog bubble up with another target. Attached here rather than as a JSX
+  // `onClick`, so the backdrop stays a plain non-interactive element (a11y).
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const backdrop = backdropRef.current;
+    if (!backdrop) return undefined;
+    const handleClick = (event: MouseEvent) => {
+      if (event.target === backdrop) closeGraphSearch();
+    };
+    backdrop.addEventListener('click', handleClick);
+    return () => backdrop.removeEventListener('click', handleClick);
+  }, [closeGraphSearch]);
+
   /**
    * Focus the match — it used to call `setGraphCenterEntity`, which re-seeds a
    * 2-hop ego network: an entirely different semantic from "frame this node"
@@ -81,26 +97,20 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
     [onFocusEntity, closeGraphSearch]
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeGraphSearch();
-      }
-    },
-    [closeGraphSearch]
-  );
-
   return (
     <div
+      ref={backdropRef}
       className="absolute inset-0 z-50 flex justify-center items-center"
-      onClick={closeGraphSearch}
-      role="presentation"
+      data-graph-overlay=""
     >
-      <div
-        className="w-[560px] max-h-[400px] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
+      {/* The dialog carries `data-graph-overlay` too: the graph's Escape
+          handler yields to any dialog without it (Story 86.10). A native
+          non-modal <dialog open>: `relative h-auto text-foreground` undo the
+          user-agent dialog styles (absolute, fit-content, CanvasText). */}
+      <dialog
+        open
+        className="relative h-auto w-[560px] max-h-[400px] bg-background text-foreground border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
+        data-graph-overlay=""
         aria-label={tGraphMode('search.title')}
         aria-describedby="graph-search-desc"
       >
@@ -115,7 +125,6 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            onKeyDown={handleKeyDown}
             placeholder={tGraphMode('search.placeholder')}
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             data-testid="graph-search-input"
@@ -191,7 +200,7 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
             );
           })}
         </div>
-      </div>
+      </dialog>
     </div>
   );
 };

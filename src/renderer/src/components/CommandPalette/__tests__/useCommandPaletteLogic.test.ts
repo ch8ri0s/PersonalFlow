@@ -7,6 +7,9 @@
  * - parseSearchQueryToContactData: pure function tests (no hooks)
  * - useFormatLastInteraction: hook returning a date-formatting callback
  * - useCommandPaletteLogic: orchestrator hook (navigation, commands, search)
+ *
+ * Every navigating result goes through the store's `navigateClassic` — the
+ * one way to a shell route, in both modes (Story 86.9, AD-116).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -17,14 +20,14 @@ import { renderHook, act } from '@testing-library/react';
 // ---------------------------------------------------------------------------
 
 const {
-  mockNavigate,
+  mockNavigateClassic,
   mockSetSearchQuery,
   mockClearSearch,
   mockRefreshRecent,
   mockSetShowGlobalAddModal,
   mockSetShowGlobalAddCompanyModal,
 } = vi.hoisted(() => ({
-  mockNavigate: vi.fn(),
+  mockNavigateClassic: vi.fn(),
   mockSetSearchQuery: vi.fn(),
   mockClearSearch: vi.fn(),
   mockRefreshRecent: vi.fn(),
@@ -35,10 +38,6 @@ const {
 // ---------------------------------------------------------------------------
 // Module mocks
 // ---------------------------------------------------------------------------
-
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => mockNavigate,
-}));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -66,14 +65,20 @@ vi.mock('../../../hooks/domain/useNavigationHistory', () => ({
   }),
 }));
 
-vi.mock('../../../stores/uiStore', () => ({
-  useUIStore: Object.assign(vi.fn(), {
-    getState: () => ({
-      setShowGlobalAddModal: mockSetShowGlobalAddModal,
-      setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
-    }),
-  }),
-}));
+vi.mock('../../../stores/uiStore', () => {
+  const storeState = () => ({
+    navigateClassic: mockNavigateClassic,
+    setShowGlobalAddModal: mockSetShowGlobalAddModal,
+    setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+  });
+  return {
+    useUIStore: Object.assign(
+      (selector: (state: ReturnType<typeof storeState>) => unknown) =>
+        selector(storeState()),
+      { getState: storeState }
+    ),
+  };
+});
 
 // ---------------------------------------------------------------------------
 // Imports (after mocks are declared)
@@ -440,7 +445,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockSetShowGlobalAddModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
 
     it('should open company modal for "create-company" command', () => {
@@ -455,91 +460,28 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockSetShowGlobalAddCompanyModal).toHaveBeenCalledWith(true);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
 
-    it('should navigate to /dashboard for "recent" command', () => {
+    it.each([
+      ['recent', '/dashboard'],
+      ['activity', '/dashboard'],
+      ['settings', '/settings'],
+      ['dashboard', '/dashboard'],
+      ['contacts', '/contacts'],
+      ['companies', '/companies'],
+    ])('should navigate to %s → %s', (commandId, route) => {
       const { result } = renderHook(() =>
         useCommandPaletteLogic(true, mockOnOpenChange)
       );
 
       act(() => {
         result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'recent')!
+          COMMANDS.find((c) => c.id === commandId)!
         );
       });
 
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /dashboard for "activity" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'activity')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /settings for "settings" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'settings')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/settings');
-    });
-
-    it('should navigate to /dashboard for "dashboard" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'dashboard')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
-    });
-
-    it('should navigate to /contacts for "contacts" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'contacts')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts');
-    });
-
-    it('should navigate to /companies for "companies" command', () => {
-      const { result } = renderHook(() =>
-        useCommandPaletteLogic(true, mockOnOpenChange)
-      );
-
-      act(() => {
-        result.current.handleSelectCommand(
-          COMMANDS.find((c) => c.id === 'companies')!
-        );
-      });
-
-      expect(mockNavigate).toHaveBeenCalledWith('/companies');
+      expect(mockNavigateClassic).toHaveBeenCalledWith(route);
     });
 
     it('should call command.action() for unknown command ids', () => {
@@ -558,7 +500,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockAction).toHaveBeenCalledTimes(1);
-      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(mockNavigateClassic).not.toHaveBeenCalled();
     });
   });
 
@@ -577,7 +519,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/entity-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/entity-1');
     });
 
     it('should navigate to /companies/:id for Company type', () => {
@@ -590,7 +532,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/entity-2');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/companies/entity-2');
     });
   });
 
@@ -609,7 +551,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/contacts/entity-1');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/contacts/entity-1');
     });
 
     it('should navigate to /companies/:id for Company type', () => {
@@ -622,7 +564,7 @@ describe('useCommandPaletteLogic', () => {
       });
 
       expect(mockOnOpenChange).toHaveBeenCalledWith(false);
-      expect(mockNavigate).toHaveBeenCalledWith('/companies/entity-2');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/companies/entity-2');
     });
   });
 

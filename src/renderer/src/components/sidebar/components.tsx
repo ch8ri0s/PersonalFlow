@@ -4,7 +4,6 @@ import symbolSvg from '../../assets/symbol.svg';
 import {
   Users,
   Building2,
-  // Network,
   Settings,
   Copy,
   Lightbulb,
@@ -69,8 +68,7 @@ export const ENTITY_ACCENT_COLORS: Record<NavEntityType, string> = {
 /** Build navigation items organized by section */
 export function buildNavItems(
   tNavigation: (key: string) => string,
-  badges?: { duplicates?: number },
-  _actions?: { onNetworkClick?: () => void }
+  badges?: { duplicates?: number }
 ): NavItem[] {
   return [
     {
@@ -87,15 +85,6 @@ export function buildNavItems(
       entityType: 'company',
       section: 'views',
     },
-    // Network nav item hidden until feature is ready
-    // {
-    //   path: '/network',
-    //   label: tNavigation('network'),
-    //   icon: <Network size={16} />,
-    //   entityType: 'contact',
-    //   section: 'views',
-    //   onClick: actions?.onNetworkClick,
-    // },
     {
       path: '/duplicates',
       label: tNavigation('duplicates'),
@@ -223,7 +212,6 @@ export const BrandLockup: React.FC = () => (
 export {
   CollapsedNavItem,
   ExpandedNavItem,
-  UserDropdownMenu,
   CollapsedUserTrigger,
   ExpandedUserTrigger,
 } from './NavComponents';

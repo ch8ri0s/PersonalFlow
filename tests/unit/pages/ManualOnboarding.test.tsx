@@ -6,9 +6,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
+import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
 import { workflowCreateContactSchema } from '../../../src/electron/validation/workflowSchemas';
 
 const mockNavigate = vi.fn();
+// Exits into shell routes go through the store's navigateClassic, so a
+// stored Graph mode lands in Classic (Story 86.7).
+let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
 const mockUpdateStep = vi.fn().mockResolvedValue(undefined);
 
@@ -37,6 +41,7 @@ const getField = (labelText: string) =>
 describe('ManualOnboarding page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigateClassic = spyOnNavigateClassic();
     // workflowContactClient calls window.kg.invoke('kg:workflow:createContact', ...)
     (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
       success: true,
@@ -466,7 +471,7 @@ describe('ManualOnboarding page', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
     });
   });
 });

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RowSelectionState } from '@tanstack/react-table';
 import { Contact, ContactUpdateResponse } from '../../types/contacts';
 import { logger } from '../../utils/logger';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { VirtualizedDataTable } from '../ui';
 import { useContactTableActions } from './hooks/useContactTableActions';
 import { useContactTableAnalytics } from '../ContactTable.analytics';
@@ -85,7 +85,6 @@ export const VirtualizedContactTable: React.FC<
   onSelectedIdsChange,
 }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { t, tContacts } = useTranslation();
   const density = useDisplayDensity();
   const estimatedRowHeight =
@@ -388,7 +387,7 @@ export const VirtualizedContactTable: React.FC<
       const openTagGraph = (centerId: string | null) => {
         setGraphCenterEntity(centerId);
         setGraphViewMode('tagLinked');
-        switchToGraph(location.pathname);
+        switchToGraph();
       };
 
       try {
@@ -424,14 +423,7 @@ export const VirtualizedContactTable: React.FC<
         openTagGraph(null);
       }
     },
-    [
-      switchToGraph,
-      setGraphViewMode,
-      setGraphCenterEntity,
-      location.pathname,
-      toast,
-      tContacts,
-    ]
+    [switchToGraph, setGraphViewMode, setGraphCenterEntity, toast, tContacts]
   );
 
   // Get column definitions from hook

@@ -6,7 +6,7 @@
  * by `npm run check:components`. `SigmaGraphCanvas` re-exports
  * `SigmaCameraControls`, so existing importers keep resolving unchanged.
  */
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { MultiGraph } from 'graphology';
 
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
@@ -26,6 +26,12 @@ export interface SigmaCameraControls {
   focusNode: (nodeId: string) => void;
   /** Frame the full visible extent (Story 61.3). */
   resetView: () => void;
+  /**
+   * Clear click-to-isolate and frame the restored full extent. Returns
+   * whether isolation was active; a no-op otherwise. The graph's Escape
+   * handler calls it (Story 86.10).
+   */
+  clearIsolation: () => boolean;
   /**
    * Run the canvas's OWN node-click path — dimming, the inferred-edge overlay
    * and `onNodeClick` (Story 61.4). Search results and member lists call this
@@ -63,6 +69,12 @@ export interface SigmaGraphCanvasProps {
    * animation (Story 61.3).
    */
   focusActive?: boolean;
+  /**
+   * True when `seedNodes` is a `kg:change` refresh of the seed on screen
+   * (Story 86.5): the rebuilt renderer restores the previous camera instead
+   * of reframing the graph.
+   */
+  keepCamera?: boolean;
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
   /** Ref callback to receive the resetToSeedView function from the graph hook */
   resetToSeedRef?: RefObject<(() => void) | null>;
@@ -70,4 +82,9 @@ export interface SigmaGraphCanvasProps {
   cameraRef?: RefObject<SigmaCameraControls | null>;
   /** Ref callback to expose the graphology graph for reading bridge/community attrs */
   graphRef?: RefObject<MultiGraph | null>;
+  /**
+   * Shown instead of the default message when Sigma fails (Story 86.7):
+   * Graph mode passes its load-error panel; `/network` keeps the message.
+   */
+  errorFallback?: ReactNode;
 }

@@ -13,6 +13,7 @@ import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
 import { useOpenLinkedInExtensionFolder } from '../../hooks/app/useOpenLinkedInExtensionFolder';
@@ -23,7 +24,7 @@ type WizardStep = 'install' | 'connect' | 'capture';
 
 /**
  * LinkedInOnboarding — Multi-step wizard for LinkedIn Chrome Extension onboarding.
- * Renders OUTSIDE AppLayout (full-screen, no sidebar).
+ * Renders OUTSIDE the AppShell (full-screen, no sidebar).
  *
  * Steps:
  *   1. install   — Sideloading instructions + open extension folder
@@ -32,6 +33,8 @@ type WizardStep = 'install' | 'connect' | 'capture';
  */
 export const LinkedInOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
 
@@ -112,8 +115,8 @@ export const LinkedInOnboarding: React.FC = () => {
     } catch {
       // Best-effort
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate, stopPolling]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic, stopPolling]);
 
   const handleTryDifferent = useCallback(() => {
     stopPolling();

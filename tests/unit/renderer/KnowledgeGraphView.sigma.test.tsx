@@ -7,9 +7,9 @@ import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// Mock react-router-dom before any imports that use it
+// Mock react-router-dom before any imports that use it. No `useNavigate`:
+// the graph reaches shell routes through `navigateClassic` (Story 86.9).
 vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
   useParams: () => ({}),
   useSearchParams: () => [new URLSearchParams(), vi.fn()],
   useLocation: () => ({
@@ -57,6 +57,8 @@ const mockCamera = {
   // Story 61.3 — the focus camera drives animate/getState/isAnimated.
   animate: vi.fn(),
   getState: vi.fn(() => mockCameraState),
+  // Story 86.5 — a refresh rebuild restores the captured camera state.
+  setState: vi.fn(),
   isAnimated: vi.fn(() => false),
 };
 // Story 61.3 — wheel / stage-drag cancellation hooks.
@@ -89,8 +91,13 @@ const mockSigmaOff = vi.fn();
 const mockSigmaOnce = vi.fn();
 const mockSigmaRefresh = vi.fn();
 const mockSigmaKill = vi.fn();
+/** Story 86.7: set to make `new Sigma` throw, the way a WebGL failure does. */
+const sigmaInit = { fail: false };
 vi.mock('sigma', () => ({
   default: class MockSigma {
+    constructor() {
+      if (sigmaInit.fail) throw new Error('WebGL context unavailable');
+    }
     on = mockSigmaOn;
     off = mockSigmaOff;
     once = mockSigmaOnce;
@@ -144,17 +151,40 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock uiStore
-vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      setGraphStats: vi.fn(),
-      setGraphCenterEntity: vi.fn(),
-      graphStats: {},
-      graphMode: { centerEntityId: null },
-    }),
-  selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
+// Mock uiStore. `mockGraphMode.current` is the graph slice a test can preset
+// (Story 86.5: an open node detail); `closeNodeDetail` is observable.
+// `mockShell.current` holds the modal signal the graph's Escape reads at
+// event time through `getState()` (Story 86.10).
+const { mockGraphMode, mockCloseNodeDetail, mockShell } = vi.hoisted(() => ({
+  mockGraphMode: {
+    current: { centerEntityId: null } as Record<string, unknown>,
+  },
+  mockCloseNodeDetail: vi.fn(),
+  mockShell: {
+    current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
+  },
 }));
+vi.mock('../../../src/renderer/src/stores/uiStore', () => {
+  const state = () => ({
+    setGraphStats: vi.fn(),
+    setGraphCenterEntity: vi.fn(),
+    closeNodeDetail: mockCloseNodeDetail,
+    graphStats: {},
+    graphMode: mockGraphMode.current,
+    ...mockShell.current,
+  });
+  const useUIStore = Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) => selector(state()),
+    { getState: state }
+  );
+  return {
+    useUIStore,
+    selectGraphMode: (s: { graphMode: unknown }) => s.graphMode,
+    selectModalOpen: (s: { modalCount: number; commandPaletteOpen: boolean }) =>
+      s.modalCount > 0 || s.commandPaletteOpen,
+    selectLayerOpen: (s: { layerCount: number }) => s.layerCount > 0,
+  };
+});
 
 // Mock LoadingSpinner
 vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
@@ -171,6 +201,7 @@ vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
 import { useExpandCollapseGraph } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph';
 import type { SigmaCameraControls } from '../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas';
+import { dataService } from '../../../src/renderer/src/services/UnifiedDataService';
 
 // ── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -351,6 +382,91 @@ describe('SigmaGraphCanvas container width guard', () => {
       )
     );
   });
+
+  describe('container resize (Story 86.7)', () => {
+    let height: number;
+    let restoreOffsetHeight: PropertyDescriptor | undefined;
+
+    beforeEach(() => {
+      height = 600;
+      restoreOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'offsetHeight'
+      );
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get: () => height,
+      });
+    });
+
+    afterEach(() => {
+      if (restoreOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          'offsetHeight',
+          restoreOffsetHeight
+        );
+      } else {
+        delete (HTMLElement.prototype as { offsetHeight?: number })
+          .offsetHeight;
+      }
+    });
+
+    const fireResize = () =>
+      act(async () => {
+        roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
+      });
+
+    /** Refreshes the resize hook made: the empty-`partialGraph` kind. */
+    const resizeRefreshes = () =>
+      mockSigmaRefresh.mock.calls.filter(
+        ([opts]: unknown[]) =>
+          (opts as { partialGraph?: { nodes?: string[] } } | undefined)
+            ?.partialGraph?.nodes?.length === 0
+      ).length;
+
+    /** Lets a pending animation frame run. */
+    const nextFrames = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+    it('refreshes Sigma, without re-indexing, when the container resizes, and never resets the view', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+      render(<KnowledgeGraphView />);
+      await waitFor(() =>
+        expect(window.kg.entity.getByType).toHaveBeenCalled()
+      );
+      width = 800;
+      await fireResize();
+      await waitFor(() =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        )
+      );
+      await nextFrames();
+      mockSigmaRefresh.mockClear();
+      mockCamera.animatedReset.mockClear();
+      mockCamera.animate.mockClear();
+      mockCamera.setState.mockClear();
+
+      // The sidebar unpins: the graph container grows.
+      width = 1040;
+      await fireResize();
+
+      await waitFor(() => expect(resizeRefreshes()).toBe(1));
+      expect(mockCamera.animatedReset).not.toHaveBeenCalled();
+      expect(mockCamera.animate).not.toHaveBeenCalled();
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+
+      // Same size again: nothing to do.
+      await fireResize();
+      await nextFrames();
+      expect(resizeRefreshes()).toBe(1);
+    });
+  });
 });
 
 describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
@@ -452,6 +568,51 @@ describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
     expect(registeredEvents).toContain('moveBody');
     expect(registeredEvents).toContain('upNode');
     expect(registeredEvents).toContain('upStage');
+  });
+
+  describe('Sigma fails to initialise (Story 86.7)', () => {
+    beforeEach(() => {
+      sigmaInit.fail = true;
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      sigmaInit.fail = false;
+      vi.mocked(console.error).mockRestore();
+    });
+
+    it('shows the host fallback in place of the canvas (Graph mode passes its load error)', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+      render(
+        <KnowledgeGraphView
+          canvasErrorFallback={<div data-testid="host-fallback" />}
+        />
+      );
+
+      expect(
+        await screen.findByTestId('host-fallback', {}, { timeout: 3000 })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('sigma-canvas-container')
+      ).not.toBeInTheDocument();
+    });
+
+    it('keeps the default Sigma message without one (Classic /network)', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+      render(<KnowledgeGraphView />);
+
+      expect(
+        await screen.findByText(
+          /Graph visualization failed to load/,
+          {},
+          { timeout: 3000 }
+        )
+      ).toBeInTheDocument();
+    });
   });
 });
 
@@ -693,17 +854,24 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
     await screen.findByTestId('graph-focus-chip');
 
     mockCamera.animate.mockClear();
+    const onceBefore = mockSigmaOnce.mock.calls.length;
 
-    // A node click also isolates the neighborhood (click-to-isolate). Because
-    // the isolate Escape handler no longer stops propagation, a SINGLE Escape
-    // clears isolation AND the focus chip together (the pre-isolate one-press
-    // behavior) — the bubble-phase focus handler runs on the same press.
+    // A node click also isolates the neighborhood (click-to-isolate). The
+    // graph's one Escape handler (Story 86.10) clears isolation AND the focus
+    // chip in a SINGLE press.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
 
     await waitFor(() => {
       expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+    // The full-extent frame lands once the reducer has restored the node
+    // set (Sigma's next render).
+    await act(async () => {
+      for (const [e, cb] of mockSigmaOnce.mock.calls.slice(onceBefore)) {
+        if (e === 'afterRender') (cb as () => void)();
+      }
     });
     expect(mockCamera.animate).toHaveBeenCalled();
   });
@@ -760,6 +928,237 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
 
     expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
     expect(mockCamera.animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMouseCaptor.isMouseDown = false;
+    mockGraphMode.current = { centerEntityId: null };
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: false,
+    };
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  afterEach(() => {
+    mockGraphMode.current = { centerEntityId: null };
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: false,
+    };
+  });
+
+  /** Mount the graph, click the seed node (isolate + focus), return the graph. */
+  async function mountIsolatedAndFocused(props: Record<string, unknown> = {}) {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView {...props} />);
+    await waitFor(
+      () =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        ),
+      { timeout: 3000 }
+    );
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    return graph!;
+  }
+
+  async function pressEscape(
+    target: EventTarget = document.body
+  ): Promise<KeyboardEvent> {
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      target.dispatchEvent(evt);
+    });
+    return evt;
+  }
+
+  it('one press clears isolation, the focus camera and node detail, with one preventDefault', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    const graph = await mountIsolatedAndFocused();
+
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    const preventDefault = vi.spyOn(evt, 'preventDefault');
+    await act(async () => {
+      document.body.dispatchEvent(evt);
+    });
+
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+    );
+    expect(mockCloseNodeDetail).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('the one-press clear frames the full view once, after the reducer re-runs', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    await mountIsolatedAndFocused();
+    mockCamera.animate.mockClear();
+    const onceBefore = mockSigmaOnce.mock.calls.length;
+
+    await pressEscape();
+
+    // The focus reset clears isolation itself and defers its frame, so
+    // nothing animates against the isolated remnant…
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    const deferred = mockSigmaOnce.mock.calls
+      .slice(onceBefore)
+      .filter(([e]) => e === 'afterRender');
+    expect(deferred).toHaveLength(1);
+    await act(async () => {
+      for (const [, cb] of deferred) (cb as () => void)();
+    });
+    // …and the view is framed exactly once.
+    expect(mockCamera.animate).toHaveBeenCalledTimes(1);
+  });
+
+  it('Classic /network host (no onEscapeOverlays): isolation and focus clear in one press', async () => {
+    const graph = await mountIsolatedAndFocused();
+
+    const evt = await pressEscape();
+
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+    );
+    // Node detail was closed already, so it is left alone.
+    expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+    expect(evt.defaultPrevented).toBe(true);
+  });
+
+  it('Graph mode: a search overlay the host closes takes the whole press', async () => {
+    const onEscapeOverlays = vi.fn(() => true);
+    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
+
+    const evt = await pressEscape();
+
+    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
+    expect(evt.defaultPrevented).toBe(true);
+    // Isolation and focus are kept.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+  });
+
+  it('Graph mode: with no search overlay open the press clears the graph', async () => {
+    const onEscapeOverlays = vi.fn(() => false);
+    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
+
+    await pressEscape();
+
+    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+  });
+
+  it('palette open: the graph is untouched', async () => {
+    const graph = await mountIsolatedAndFocused();
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: true,
+    };
+
+    const evt = await pressEscape();
+
+    expect(evt.defaultPrevented).toBe(false);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+  });
+
+  it('nothing open and nothing selected: no preventDefault', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(
+      () =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        ),
+      { timeout: 3000 }
+    );
+
+    const evt = await pressEscape();
+
+    expect(evt.defaultPrevented).toBe(false);
+    expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+  });
+
+  it('context menu: Escape closes only the menu, restores focus and keeps the selection', async () => {
+    const graph = await mountIsolatedAndFocused();
+    const before = document.createElement('button');
+    document.body.appendChild(before);
+    before.focus();
+
+    await act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node: SEED_NODE_ID,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+    const menu = screen.getByRole('menu');
+    expect(document.activeElement).toBe(menu);
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+
+    await pressEscape(menu);
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(before);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+    before.remove();
   });
 });
 
@@ -1276,7 +1675,7 @@ describe('click-to-isolate wiring', () => {
     expect(mockCamera.animate).toHaveBeenCalled();
   });
 
-  it('Esc while isolated clears isolation WITHOUT stopping propagation, so one press clears all', async () => {
+  it('Esc while isolated clears isolation WITHOUT stopping propagation (Story 86.10)', async () => {
     const { KnowledgeGraphView } =
       await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
     render(<KnowledgeGraphView />);
@@ -1296,18 +1695,20 @@ describe('click-to-isolate wiring', () => {
     ).__pfGraph;
     expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
 
-    // A single Escape clears isolation and MUST NOT stop propagation, so the
-    // bubble-phase focus/overlay Escape handlers still fire on the same press
-    // (one Escape clears isolation + focus chip + detail overlay together).
+    // A single Escape clears isolation, consumes the key and MUST NOT stop
+    // propagation: the rest of the app still sees the event.
     const evt = new KeyboardEvent('keydown', {
       key: 'Escape',
       cancelable: true,
     });
     const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    const stopPropagationSpy = vi.spyOn(evt, 'stopPropagation');
     await act(async () => {
       window.dispatchEvent(evt);
     });
     expect(stopSpy).not.toHaveBeenCalled();
+    expect(stopPropagationSpy).not.toHaveBeenCalled();
+    expect(evt.defaultPrevented).toBe(true);
     expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
   });
 
@@ -1543,6 +1944,57 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 
+  it('clearIsolation under isolation clears isolateState and the hint, then frames after the reducer re-runs (Story 86.10)', async () => {
+    const { cameraRef, graph } = await mountCanvas();
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
+    const onceCallsBefore = mockSigmaOnce.mock.calls.length;
+    mockCamera.animate.mockClear();
+    let cleared: boolean | undefined;
+    await act(async () => {
+      cleared = cameraRef.current?.clearIsolation();
+    });
+
+    expect(cleared).toBe(true);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+    // The full-extent frame waits for the reducer to restore the node set.
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    const deferred = mockSigmaOnce.mock.calls
+      .slice(onceCallsBefore)
+      .find(([e]) => e === 'afterRender');
+    expect(deferred).toBeDefined();
+    await act(async () => {
+      (deferred?.[1] as () => void)();
+    });
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('the canvas binds no Escape of its own (Story 86.10)', async () => {
+    const { graph } = await mountCanvas();
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+
+    // Without `KnowledgeGraphView` (which owns the graph Escape) nothing
+    // clears: the isolation and its hint stay.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
   it('resetToSeedView under isolation clears isolateState and the hint (matrix row 3)', async () => {
     const { resetToSeedRef, graph } = await mountCanvas();
 
@@ -1563,7 +2015,7 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 
-  it('Escape after a Reset-cleared isolation falls through — the capture guard is off (matrix row 4)', async () => {
+  it('clearIsolation after a Reset-cleared isolation reports false and schedules nothing (matrix row 4)', async () => {
     const { cameraRef, graph } = await mountCanvas();
 
     // Arm isolation, then clear it via the wrapped full-extent reset.
@@ -1575,23 +2027,309 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     });
     expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
 
-    // Discriminator: reset must drop the REF the capture-phase Escape handler
-    // guards on, not only the hint state. A stale-true ref would make this
-    // Escape re-run the isolate clear + schedule another camera reset.
+    // Discriminator: reset must drop the REF `clearIsolation` (the graph's
+    // Escape, Story 86.10) guards on, not only the hint state. A stale-true
+    // ref would re-run the isolate clear + schedule another camera reset.
     const onceCallsBefore = mockSigmaOnce.mock.calls.length;
     mockCamera.animate.mockClear();
-    const evt = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      cancelable: true,
-    });
+    let cleared: boolean | undefined;
     await act(async () => {
-      window.dispatchEvent(evt);
+      cleared = cameraRef.current?.clearIsolation();
     });
+    expect(cleared).toBe(false);
     expect(mockCamera.animate).not.toHaveBeenCalled();
     expect(
       mockSigmaOnce.mock.calls
         .slice(onceCallsBefore)
         .find(([e]) => e === 'afterRender')
     ).toBeUndefined();
+  });
+});
+
+// ── Story 86.5 — the graph stays current after a create ─────────────────────
+// A `kg:change` refetches the seed and the canvas is rebuilt WITH the camera it
+// had: the captured state is restored on the new renderer and the
+// layoutVersion reframe (`once('afterRender') → animatedReset`) is skipped.
+// The KnowledgeGraphView tests drive the REAL renderer change path —
+// `dataService.notifyExternalChange` → the subscription manager's 150 ms
+// debounce → the seed hook's 500 ms one — so they run on real timers.
+describe('graph refresh after a kg:change (Story 86.5)', () => {
+  const NEW_NODE_ID = '00000000-0000-0000-0000-000000000009';
+  const VIEWED = { x: 0.31, y: 0.72, ratio: 0.4, angle: 0.1 };
+  let contactRows: Array<{ id: string; name: string; updated_at: string }>;
+
+  const row = (id: string, name: string) => ({
+    id,
+    name,
+    updated_at: '2026-01-01',
+  });
+  const contactFetches = () =>
+    (window.kg.entity.getByType as ReturnType<typeof vi.fn>).mock.calls.filter(
+      ([options]) => (options as { type: string }).type === 'Contact'
+    ).length;
+  const reframeScheduled = () =>
+    mockSigmaOnce.mock.calls.some(([event]) => event === 'afterRender');
+  const currentGraph = () =>
+    (window as unknown as { __pfGraph?: import('graphology').MultiGraph })
+      .__pfGraph;
+  const layoutSettled = () =>
+    (window as unknown as { __pfLayoutSettled?: boolean }).__pfLayoutSettled ===
+    true;
+
+  /** Wait `ms` of real time with React free to render (no act scope). */
+  async function waitQuietly(ms: number) {
+    const start = Date.now();
+    await waitFor(() => expect(Date.now() - start).toBeGreaterThanOrEqual(ms), {
+      timeout: ms + 2000,
+    });
+  }
+
+  /** Pretend the user panned/zoomed away from the default camera. */
+  function lookAway() {
+    Object.assign(mockCameraState, VIEWED);
+    mockSigmaOnce.mockClear();
+    mockCamera.setState.mockClear();
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    contactRows = [row(SEED_NODE_ID, 'Seed Contact')];
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) =>
+        channel === 'kg:settings:get' &&
+        payload?.key === 'experimental.sigmaGraphHintDismissed'
+          ? { success: true, data: true }
+          : { success: true, data: null }
+    );
+    (window.kg.entity.getByType as ReturnType<typeof vi.fn>).mockImplementation(
+      async (options: { type: string }) => ({
+        success: true,
+        data: options.type === 'Contact' ? contactRows : [],
+      })
+    );
+  });
+
+  afterEach(() => {
+    Object.assign(mockCameraState, { x: 0, y: 0, ratio: 1, angle: 0 });
+    mockGraphMode.current = { centerEntityId: null };
+  });
+
+  describe('SigmaGraphCanvas rebuild', () => {
+    async function mountSettled() {
+      const { SigmaGraphCanvas } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+      const states: GraphMirrorState[] = [];
+      const canvas = (seedNodes: typeof FOCUS_SEED_NODES, keep: boolean) => (
+        <SigmaGraphCanvas
+          data={{ nodes: [], edges: [] }}
+          options={{ showLabels: true }}
+          seedNodes={seedNodes}
+          viewMode="workRelationships"
+          keepCamera={keep}
+          onMirrorStateChange={(state) => states.push(state)}
+        />
+      );
+      const view = render(canvas(FOCUS_SEED_NODES, false));
+      await waitFor(() =>
+        expect(states.some((s) => s.layoutSettled)).toBe(true)
+      );
+      // The initial load framed the graph, as before.
+      expect(reframeScheduled()).toBe(true);
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+
+      /** Re-seed with a NEW array of the same nodes and wait for it to settle. */
+      const reseed = async (keep: boolean) => {
+        lookAway();
+        states.length = 0;
+        view.rerender(canvas([...FOCUS_SEED_NODES], keep));
+        await waitFor(() =>
+          expect(states.some((s) => s.layoutSettled)).toBe(true)
+        );
+      };
+      return reseed;
+    }
+
+    it('a refresh restores the captured camera and schedules no reframe', async () => {
+      const reseed = await mountSettled();
+
+      await reseed(true);
+
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      // The reframe is `once('afterRender') → animatedReset`; the mock never
+      // runs the callback, so "not scheduled" is the pin.
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('a load re-seed frames the graph as before', async () => {
+      const reseed = await mountSettled();
+
+      await reseed(false);
+
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+      expect(reframeScheduled()).toBe(true);
+    });
+  });
+
+  // Real timers: each refresh waits out the 150 ms + 500 ms debounces.
+  describe('KnowledgeGraphView', { timeout: 15_000 }, () => {
+    /** Mount, wait for the seed layout, look away; returns the fetch count. */
+    async function mountViewed() {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+      render(<KnowledgeGraphView />);
+      await waitFor(
+        () => {
+          expect(currentGraph()?.hasNode(SEED_NODE_ID)).toBe(true);
+          expect(layoutSettled()).toBe(true);
+        },
+        { timeout: 3000 }
+      );
+      lookAway();
+      return { fetchesBefore: contactFetches(), graphBefore: currentGraph() };
+    }
+
+    /** Twenty `contact` changes within ~300 ms, through the real change path. */
+    async function changeBurst() {
+      for (let i = 0; i < 20; i += 1) {
+        dataService.notifyExternalChange({
+          entityType: 'contact',
+          operation: 'created',
+          entityId: NEW_NODE_ID,
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+
+    /** Wait for the refreshed graph to replace `graphBefore` and settle. */
+    async function waitForRefresh(graphBefore: unknown) {
+      await waitFor(
+        () => {
+          expect(currentGraph()).not.toBe(graphBefore);
+          expect(layoutSettled()).toBe(true);
+        },
+        { timeout: 3000 }
+      );
+      // Let the rebuilt graph's seed pipeline finish (it may bump
+      // layoutVersion) before asserting that nothing reframed the camera.
+      await waitQuietly(300);
+    }
+
+    it('a burst of changes refetches the seed once and keeps the camera', async () => {
+      const { fetchesBefore, graphBefore } = await mountViewed();
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(currentGraph()?.hasNode(NEW_NODE_ID)).toBe(true);
+      expect(contactFetches()).toBe(fetchesBefore + 1);
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('a focused network (centerEntityId) refreshes through its own seed and keeps the camera', async () => {
+      mockGraphMode.current = { centerEntityId: SEED_NODE_ID };
+      const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+      network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+      const { graphBefore } = await mountViewed();
+      const networkFetches = network.mock.calls.length;
+
+      const grown = buildNetworkResponse(SEED_NODE_ID);
+      grown.data.nodes.push({
+        entity: {
+          id: NEW_NODE_ID,
+          name: 'New Contact',
+          type: 'Contact',
+          properties: {},
+        },
+        depth: 1,
+      });
+      network.mockResolvedValue(grown);
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(network.mock.calls).toHaveLength(networkFetches + 1);
+      expect(currentGraph()?.hasNode(NEW_NODE_ID)).toBe(true);
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+      expect(reframeScheduled()).toBe(false);
+    });
+
+    it('re-applies the isolation of a surviving clicked node on the rebuilt graph', async () => {
+      const { graphBefore } = await mountViewed();
+      await act(async () => {
+        fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      });
+      expect(
+        currentGraph()?.getNodeAttribute(SEED_NODE_ID, 'isolateState')
+      ).toBe('in');
+
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      const rebuilt = currentGraph();
+      expect(rebuilt).not.toBe(graphBefore);
+      expect(rebuilt?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
+        'in'
+      );
+      expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+    });
+
+    it('keeps node detail open when the selected node survives the refresh', async () => {
+      mockGraphMode.current = {
+        centerEntityId: null,
+        nodeDetailOpen: true,
+        selectedNodeId: SEED_NODE_ID,
+      };
+      const { graphBefore } = await mountViewed();
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+    });
+
+    it('closes node detail when the refresh removed the selected node', async () => {
+      mockGraphMode.current = {
+        centerEntityId: null,
+        nodeDetailOpen: true,
+        selectedNodeId: SEED_NODE_ID,
+      };
+      const { graphBefore } = await mountViewed();
+      contactRows = [row(NEW_NODE_ID, 'New Contact')];
+
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+
+      expect(currentGraph()?.hasNode(SEED_NODE_ID)).toBe(false);
+      expect(mockCloseNodeDetail).toHaveBeenCalledTimes(1);
+      // The camera is still the one the user had.
+      expect(mockCamera.setState).toHaveBeenCalledWith(VIEWED);
+    });
+
+    it('keeps the focus while the focused node survives, and drops it once a refresh removes it', async () => {
+      const { graphBefore } = await mountViewed();
+      await act(async () => {
+        fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      });
+      expect(await screen.findByTestId('graph-focus-chip')).toBeDefined();
+
+      contactRows = [...contactRows, row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphBefore);
+      expect(screen.getByTestId('graph-focus-chip').textContent).toContain(
+        'Seed Contact'
+      );
+
+      const graphWithSeed = currentGraph();
+      mockCamera.animate.mockClear();
+      contactRows = [row(NEW_NODE_ID, 'New Contact')];
+      await changeBurst();
+      await waitForRefresh(graphWithSeed);
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+      // Cleared through `clearFocus`: the camera is reset to the full extent.
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
   });
 });

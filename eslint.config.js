@@ -8,6 +8,120 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 import unicorn from 'eslint-plugin-unicorn';
 
+// Story 86.8 (AR1): graph hooks never travel through the hooks barrels.
+const GRAPH_HOOK_NAMES = ['useGraphSeed', 'useGraphNavigation'];
+const GRAPH_HOOK_BARREL_MESSAGE =
+  'Import useGraphSeed / useGraphNavigation from their own module (hooks/domain/useGraphSeed, hooks/domain/useGraphNavigation), never through the hooks/ or hooks/domain/ barrel — graph code stays out of the startup bundle (Story 86.8, AR1; npm run check:startup-bundle).';
+// Optional trailing `/` or `/index` (with or without an extension) after a
+// barrel directory.
+const BARREL_INDEX_SUFFIX = String.raw`(?:/|/index(?:\.[cm]?[jt]sx?)?)?$`;
+// The renderer hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`)
+// reached from outside hooks/: relative (`../hooks`, `../../hooks/domain/index`,
+// `./hooks/domain`) or aliased (`@renderer/hooks`, `@/renderer/src/hooks/domain`).
+const HOOKS_BARREL_REGEX = String.raw`^(?:(?:\.\./)+hooks(?:/domain)?|\./hooks/domain|(?:@renderer|@/renderer/src)/hooks(?:/domain)?)${BARREL_INDEX_SUFFIX}`;
+
+// The src/** no-restricted-imports patterns. Shared by every block that
+// sets the rule for a src/ subset, because flat config replaces — not
+// merges — the same rule key for the files a later block matches.
+const SRC_RESTRICTED_IMPORT_PATTERNS = [
+  {
+    group: [
+      '**/ContactService.original',
+      '**/GmailAuthenticationService.original',
+    ],
+    message:
+      'Legacy duplicate detected. Use the unified service module instead.',
+  },
+  {
+    group: [
+      '**/IEntityRepository',
+      '**/repositories/interfaces/IEntityRepository',
+    ],
+    importNames: ['Entity'],
+    message:
+      'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
+  },
+  {
+    regex:
+      '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+    message:
+      "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+  },
+  {
+    // Story 86.8 (AR1): the graph hooks never travel through the renderer
+    // hooks barrels (`hooks/index.ts`, `hooks/domain/index.ts`), relative
+    // (`../hooks`, `../../hooks/domain/index`, `./hooks/domain`) or aliased
+    // (`@renderer/hooks`, `@/renderer/src/hooks/domain`). The barrels keep
+    // re-exporting them; module paths (`hooks/domain/useGraphSeed`) and
+    // every other barrel name (`type EntityNodeData`) stay allowed. A bare
+    // `./hooks` is the barrel only from src/renderer/src/ itself (see the
+    // block for those files); elsewhere it is a component's own hooks/ dir,
+    // and with `importNames` set ESLint rejects any `export * from` a
+    // matching path.
+    regex: HOOKS_BARREL_REGEX,
+    importNames: GRAPH_HOOK_NAMES,
+    message: GRAPH_HOOK_BARREL_MESSAGE,
+  },
+];
+
+// Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
+// `./domain` or `../domain` (and their `/index` forms).
+const HOOKS_INTERNAL_BARREL_PATTERN = {
+  regex: String.raw`^(?:\.\.?(?:/\.\.)*|\.\.?/(?:\.\./)*domain)${BARREL_INDEX_SUFFIX}`,
+  importNames: GRAPH_HOOK_NAMES,
+  message: GRAPH_HOOK_BARREL_MESSAGE,
+};
+
+// Import direction (Story 86.3, AD-103): relative (`../layout`,
+// `../../layout/AppShell`) and aliased (`@renderer/layout`,
+// `@/renderer/src/layout`) imports of the renderer's layout/ directory.
+const LAYOUT_IMPORT_PATTERN = {
+  regex: String.raw`^(?:(?:\.\./)+|@renderer/|@/renderer/src/)layout(?:/.*)?$`,
+  message:
+    'pages/, graph-mode/, components/ and stores/ must not import layout/ — the shell composes content, never the reverse (Story 86.3, AD-103). Move the shared piece out of layout/ or pass it in.',
+};
+
+// One way out of Graph mode (Story 86.9, AD-116): the surfaces reachable in
+// Graph mode reach shell routes only through the store's navigateClassic.
+const USE_NAVIGATE_BAN_MESSAGE =
+  "Graph-reachable surfaces never call useNavigate — reach a shell route with the UI store's navigateClassic(path), the one way to a shell route in both modes, which also leaves Graph mode without a stale page (Story 86.9, AD-116).";
+const ROUTER_PACKAGES = ['react-router-dom', 'react-router'];
+const routerImportBans = (importNames, message) =>
+  ROUTER_PACKAGES.map((name) => ({ name, importNames, message }));
+// components/sidebar/ (Classic nav items are <Link>s): useNavigate only.
+const USE_NAVIGATE_BANNED_PATHS = routerImportBans(
+  ['useNavigate'],
+  USE_NAVIGATE_BAN_MESSAGE
+);
+// The Graph-only surfaces: every router navigator, and the wrapper hooks
+// that call one, would change the URL behind the still-rendered canvas.
+const GRAPH_NAVIGATION_BAN_MESSAGE =
+  "Graph-only surfaces never navigate through the router (useNavigate, Link, NavLink, Navigate, useLinkClickHandler) or the hooks that wrap it (useEntityNavigation, useContactNavigation) — the URL would change behind the canvas. Use the UI store's navigateClassic(path), the one way to a shell route (Story 86.9, AD-116).";
+const GRAPH_NAVIGATION_BANNED_PATHS = routerImportBans(
+  ['useNavigate', 'Link', 'NavLink', 'Navigate', 'useLinkClickHandler'],
+  GRAPH_NAVIGATION_BAN_MESSAGE
+);
+const NAVIGATION_HOOK_NAMES = ['useEntityNavigation', 'useContactNavigation'];
+// The wrapper hooks by module path (`../../hooks/domain/useEntityNavigation`,
+// `./useContactNavigation`, aliased)...
+const NAVIGATION_HOOK_MODULE_PATTERN = {
+  regex: String.raw`(?:^|/)use(?:Entity|Contact)Navigation(?:\.[cm]?[jt]sx?)?$`,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+// ...and by name through the hooks barrels, from outside hooks/ (the same
+// barrel forms as the Story 86.8 graph-hooks entry)...
+const NAVIGATION_HOOK_BARREL_PATTERN = {
+  regex: HOOKS_BARREL_REGEX,
+  importNames: NAVIGATION_HOOK_NAMES,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+// ...and from inside hooks/domain/ (`.`, `..`, `./index`).
+const NAVIGATION_HOOK_INTERNAL_BARREL_PATTERN = {
+  ...HOOKS_INTERNAL_BARREL_PATTERN,
+  importNames: NAVIGATION_HOOK_NAMES,
+  message: GRAPH_NAVIGATION_BAN_MESSAGE,
+};
+
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
@@ -199,40 +313,140 @@ export default [
 
   // Node.js built-in modules must use the `node:` protocol specifier
   // (Sonar typescript:S7772). Scoped to src/ — the src/ tree was codemodded;
-  // tests/ and scripts/ are intentionally out of scope for now. This block
-  // repeats the base no-restricted-imports patterns because flat config
-  // replaces — not merges — the same rule key (see the plugin block below,
-  // which carries its own copy of the builtin regex for src/plugins/**).
+  // tests/ and scripts/ are intentionally out of scope for now. Because flat
+  // config replaces — not merges — the same rule key, this block sets the
+  // full src/** pattern list from SRC_RESTRICTED_IMPORT_PATTERNS (the base
+  // block's patterns plus the builtin regex); the layout/ import-direction
+  // block below spreads the same list, and the plugin block carries its own
+  // copy of the builtin regex for src/plugins/**.
   {
     files: ['src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
+        { patterns: SRC_RESTRICTED_IMPORT_PATTERNS },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): from src/renderer/src/ itself (App.tsx, main.tsx), a
+  // bare `./hooks` IS the renderer hooks barrel, so these files also ban
+  // the graph hooks through it. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
         {
           patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
             {
-              group: [
-                '**/ContactService.original',
-                '**/GmailAuthenticationService.original',
-              ],
-              message:
-                'Legacy duplicate detected. Use the unified service module instead.',
+              regex: String.raw`^\./hooks${BARREL_INDEX_SUFFIX}`,
+              importNames: GRAPH_HOOK_NAMES,
+              message: GRAPH_HOOK_BARREL_MESSAGE,
             },
-            {
-              group: [
-                '**/IEntityRepository',
-                '**/repositories/interfaces/IEntityRepository',
-              ],
-              importNames: ['Entity'],
-              message:
-                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
-            },
-            {
-              regex:
-                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
-              message:
-                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
-            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // Story 86.8 (AR1): inside hooks/ the barrels are reached as `.`, `..`,
+  // `./domain` or `../domain` (and their `/index` forms), so files there
+  // ban the graph hooks through those too. The barrels themselves are
+  // exempt — `hooks/index.ts` re-exports `useGraphNavigation` from
+  // './domain'. Flat config replaces — not merges — the rule for matched
+  // files, so this block re-includes the src/** patterns.
+  {
+    files: ['src/renderer/src/hooks/**/*.{ts,tsx}'],
+    ignores: [
+      'src/renderer/src/hooks/index.ts',
+      'src/renderer/src/hooks/domain/index.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            HOOKS_INTERNAL_BARREL_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
+
+  // Import direction (Story 86.3, AD-103): content never imports the shell.
+  // `layout/` composes pages, graph-mode, components and stores; none of
+  // them may import `layout/` back. Flat config replaces — not merges — the
+  // rule for matched files, so this block re-includes the src/** patterns.
+  {
+    files: [
+      'src/renderer/src/{pages,graph-mode,components,stores}/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [...SRC_RESTRICTED_IMPORT_PATTERNS, LAYOUT_IMPORT_PATTERN],
+        },
+      ],
+    },
+  },
+
+  // One way out of Graph mode (Story 86.9, AD-116): the surfaces reachable in
+  // Graph mode reach shell routes only through `navigateClassic`. Flat config
+  // replaces — not merges — the rule for matched files, so each block
+  // re-includes the src/** patterns and the ban its files already had: these
+  // directories sit under the Story 86.3 layout/ block...
+  {
+    files: [
+      'src/renderer/src/graph-mode/**/*.{ts,tsx}',
+      'src/renderer/src/components/{CommandPalette,RelationshipGraph}/**/*.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: GRAPH_NAVIGATION_BANNED_PATHS,
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            LAYOUT_IMPORT_PATTERN,
+            NAVIGATION_HOOK_MODULE_PATTERN,
+            NAVIGATION_HOOK_BARREL_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
+  // ...the sidebar too, where Classic nav items stay <Link>s: useNavigate
+  // only...
+  {
+    files: ['src/renderer/src/components/sidebar/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: USE_NAVIGATE_BANNED_PATHS,
+          patterns: [...SRC_RESTRICTED_IMPORT_PATTERNS, LAYOUT_IMPORT_PATTERN],
+        },
+      ],
+    },
+  },
+  // ...and useGraphNavigation under the Story 86.8 inside-hooks/ block.
+  {
+    files: ['src/renderer/src/hooks/domain/useGraphNavigation.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: GRAPH_NAVIGATION_BANNED_PATHS,
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            HOOKS_INTERNAL_BARREL_PATTERN,
+            NAVIGATION_HOOK_MODULE_PATTERN,
+            NAVIGATION_HOOK_INTERNAL_BARREL_PATTERN,
           ],
         },
       ],

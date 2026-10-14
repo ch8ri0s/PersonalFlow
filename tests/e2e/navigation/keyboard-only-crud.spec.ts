@@ -6,12 +6,12 @@
  * operable END-TO-END with the keyboard alone — no pointer input after the
  * initial page navigation:
  *
- *   Cmd/Ctrl+K opens the command palette (useCommandPalette.ts global
- *   keydown listener) → typing "/create contact" enters command mode and
+ *   Cmd/Ctrl+K opens the command palette (useShellShortcuts.ts, the shell's
+ *   one keydown listener) → typing "/create contact" enters command mode and
  *   filters COMMANDS to the create-contact item
  *   (useCommandPaletteLogic.ts:180-192, label "/create contact" in en.json)
  *   → Enter selects it → handleSelectCommand opens the global ContactModal
- *   (setShowGlobalAddModal, AppLayout.tsx:335) → Tab reaches #firstName,
+ *   (setShowGlobalAddModal, layout/ShellOverlays.tsx) → Tab reaches #firstName,
  *   Tab again reaches #lastName (StreamlinedContactForm.tsx BasicInfoSection)
  *   → Enter triggers implicit form submission (FormVariant.tsx <form> +
  *   type="submit" button) → contact is created and persists.
@@ -19,7 +19,7 @@
  * Persistence is pinned twice: the row appears in the contacts list (live
  * kg:change-driven refresh) AND survives a full renderer reload (DB truth,
  * not optimistic UI). Exactly ONE row must exist for the name — FormVariant's
- * workflow create is the ONLY create on this path; AppLayout's
+ * workflow create is the ONLY create on this path; ShellOverlays'
  * handleContactCreated is a post-create notification (close only). It used
  * to issue a SECOND dataService create (double-submit bug, fixed
  * 2026-08-10); if a duplicate row or the old "Error creating contact from
@@ -72,10 +72,11 @@ test.describe('Keyboard-Only CRUD @regression @navigation @keyboard', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  // Fixed 2026-08-10: AppLayout.handleContactCreated no longer re-creates
-  // via the legacy dataService path — it is a post-create notification
-  // (close only; FormVariant owns creation). The toHaveCount(1) assertions
-  // below are the regression pin for the double-submit.
+  // Fixed 2026-08-10: handleContactCreated (layout/ShellOverlays.tsx since
+  // Story 86.3) no longer re-creates via the legacy dataService path — it is
+  // a post-create notification (close only; FormVariant owns creation). The
+  // toHaveCount(1) assertions below are the regression pin for the
+  // double-submit.
   test('creates a contact end-to-end using only the keyboard (Cmd/Ctrl+K palette → /create contact → form → Enter)', async ({
     mainWindow,
   }) => {
@@ -91,7 +92,7 @@ test.describe('Keyboard-Only CRUD @regression @navigation @keyboard', () => {
     const fullName = `${firstName} ${lastName}`;
 
     // ── Open the command palette with the keyboard shortcut ───────────────
-    // useCommandPalette.ts accepts metaKey OR ctrlKey + 'k'.
+    // useShellShortcuts.ts accepts metaKey OR ctrlKey + 'k'.
     await mainWindow.keyboard.press('ControlOrMeta+k');
 
     const paletteInput = mainWindow.locator(
@@ -117,7 +118,7 @@ test.describe('Keyboard-Only CRUD @regression @navigation @keyboard', () => {
 
     await mainWindow.keyboard.press('Enter');
 
-    // Palette closes and the global ContactModal opens (AppLayout.tsx:335)
+    // Palette closes and the global ContactModal opens (layout/ShellOverlays.tsx)
     await expect(paletteInput).not.toBeVisible();
     const modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
     await expect(modal).toBeVisible();

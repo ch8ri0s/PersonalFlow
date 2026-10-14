@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Route metadata utilities for AppLayout
- * Centralizes page routing logic and title/tooltip management
+ * Route metadata utilities for the app shell
+ * Centralizes the pathname checks the shell's panels use
  */
-
-export interface RouteMetadata {
-  title: string;
-  tooltip: string;
-  sidebarVariant: 'contacts' | 'companies' | 'network' | 'settings' | 'default';
-  currentPage: string;
-}
 
 /**
  * Check if current pathname is a contact detail page
@@ -26,7 +19,7 @@ export function isContactDetailPage(pathname: string): boolean {
  * Extract the contact entity id from a contact-detail pathname
  * (`/contacts/:id`). Returns undefined for non-detail routes.
  *
- * Epic 38 close-out (Story 38.5 AC #3): AppLayout previously read
+ * Epic 38 close-out (Story 38.5 AC #3): the Classic layout previously read
  * `uiStore.selectedEntityId`, which no component ever sets on the
  * contact-detail route — the chat panel's enrichment targeting was
  * inert. The route param is the source of truth.
@@ -47,72 +40,13 @@ export function isCompaniesPage(pathname: string): boolean {
 }
 
 /**
- * Get sidebar variant based on pathname
+ * The nav route a path belongs to: `'/'` plus its first segment
+ * (`/contacts/42` → `/contacts`), or `null` when it has none (`/`).
+ *
+ * Story 86.4 (AD-112): the shell's `activeNavRoute` and the sidebar's
+ * "is this item current" match both go through this, segment by segment.
  */
-export function getSidebarVariant(
-  pathname: string,
-  isCompaniesPageFlag: boolean
-): 'contacts' | 'companies' | 'network' | 'settings' | 'default' {
-  if (isCompaniesPageFlag) return 'companies';
-  if (pathname.startsWith('/contacts')) return 'contacts';
-  if (pathname.startsWith('/network')) return 'network';
-  if (pathname.startsWith('/settings')) return 'settings';
-  return 'default';
-}
-
-/**
- * Get current page identifier for AI Assistant context
- */
-export function getCurrentPage(
-  pathname: string,
-  isContactDetailPageFlag: boolean,
-  isCompaniesPageFlag: boolean
-): string {
-  if (pathname === '/') return 'dashboard';
-  if (pathname === '/contacts') return 'contacts';
-  if (isContactDetailPageFlag) return 'contact-detail';
-  if (pathname.startsWith('/contacts')) return 'contacts';
-  if (isCompaniesPageFlag) return 'companies';
-  if (pathname.startsWith('/network')) return 'network';
-  if (pathname.startsWith('/settings')) return 'settings';
-  return 'dashboard';
-}
-
-/**
- * Get page title and tooltip based on route
- */
-export function getPageMetadata(
-  pathname: string,
-  tNavigation: (key: string) => string,
-  tTooltips: (key: string) => string
-): { title: string; tooltip: string } {
-  if (pathname.startsWith('/dashboard')) {
-    return {
-      title: tNavigation('dashboard'),
-      tooltip: tTooltips('dashboard'),
-    };
-  }
-
-  if (pathname.startsWith('/contacts')) {
-    return {
-      title: tNavigation('contacts'),
-      tooltip: tTooltips('contacts'),
-    };
-  }
-
-  if (pathname.startsWith('/organizations')) {
-    return {
-      title: tNavigation('companies'),
-      tooltip: tTooltips('companies'),
-    };
-  }
-
-  if (pathname.startsWith('/settings')) {
-    return {
-      title: tNavigation('settings'),
-      tooltip: tTooltips('settings'),
-    };
-  }
-
-  return { title: '', tooltip: '' };
+export function getNavRoute(path: string): string | null {
+  const firstSegment = path.split('/')[1];
+  return firstSegment ? `/${firstSegment}` : null;
 }

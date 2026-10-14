@@ -8,6 +8,7 @@ import {
   FaLayerGroup,
   FaCheck,
 } from 'react-icons/fa';
+import { useModalPresence } from '../../hooks/ui/useModalPresence';
 import type {
   DuplicateMatch,
   DuplicateCheckResult,
@@ -177,7 +178,11 @@ export const DuplicateWarningModal: React.FC<DuplicateWarningModalProps> = ({
     }
   }, [selectedMatchId, onMergeWithExisting]);
 
-  if (!open || !duplicateResult || !duplicateResult.isDuplicate) {
+  // One condition for both rendering and modal presence (Story 86.2)
+  const visible = open && duplicateResult?.isDuplicate === true;
+  useModalPresence(visible);
+
+  if (!visible) {
     return null;
   }
 

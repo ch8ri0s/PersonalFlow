@@ -41,6 +41,7 @@ import {
   useFormatLastInteraction,
   COMMANDS,
 } from './useCommandPaletteLogic';
+import { matchShellShortcut } from '../../hooks/ui/useShellShortcuts';
 
 export interface CommandPaletteProps {
   /** Whether the command palette is open */
@@ -280,11 +281,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     handleSelectRecentEntry,
     handleCreateFromSearch,
     handleCreateCompanyFromSearch,
+    handleCloseAutoFocus,
     isNlMode,
     isNlQuerying,
     nlResults,
     nlError,
   } = useCommandPaletteLogic(open, onOpenChange);
+
+  // Story 86.4: ⌘K / Ctrl+K inside the open palette closes it here. cmdk's
+  // vim binding claims Ctrl+K (previous item) and prevents its default, which
+  // the shell listener honours; preventing it first makes cmdk skip that
+  // binding and the shell skip the event — one press, one toggle.
+  const handleCommandKeyDown = React.useCallback(
+    (event: React.KeyboardEvent) => {
+      if (matchShellShortcut(event.nativeEvent) !== 'commandPalette') return;
+      event.preventDefault();
+      onOpenChange(false);
+    },
+    [onOpenChange]
+  );
 
   const hasNoResults =
     !isCommandMode &&
@@ -305,6 +320,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         )}
         overlayClassName="bg-black/20 backdrop-blur-[2px]"
         onOpenAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={handleCloseAutoFocus}
       >
         <DialogTitle className="sr-only">
           {t('commandPalette.title')}
@@ -317,6 +333,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:rounded-none [&_[cmdk-group]]:p-0 [&_[cmdk-group]_[role=presentation]]:p-0"
           loop
           shouldFilter={false}
+          onKeyDown={handleCommandKeyDown}
         >
           <div className="flex items-center border-b px-3 bg-accent">
             <SearchIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />

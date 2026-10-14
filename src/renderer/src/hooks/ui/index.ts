@@ -59,7 +59,4 @@ export { useDeleteConfirmation } from './useDeleteConfirmation';
 
 // Command Palette
 export { useCommandPalette } from './useCommandPalette';
-export type {
-  UseCommandPaletteOptions,
-  UseCommandPaletteReturn,
-} from './useCommandPalette';
+export type { UseCommandPaletteReturn } from './useCommandPalette';

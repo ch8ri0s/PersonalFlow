@@ -5,7 +5,9 @@
  * Renders KnowledgeGraphView at full viewport height minus toolbar.
  * Derives `filterByRelationType` from the active node mode through the shared
  * `relationsForMode` leaf — the same producer the classic `/network` host uses.
- * Manages floating overlays: search, node detail.
+ * Manages floating overlays: search, node detail. If Sigma fails to
+ * initialise, the graph area shows Graph mode's load error with Back to
+ * Classic (Story 86.7).
  */
 
 import React, {
@@ -22,20 +24,34 @@ import { useUIStore, selectGraphMode } from '../stores/uiStore';
 import { relationsForMode } from '../hooks/domain/graphModeRelations';
 import { normalizeGraphNodeMode } from '../hooks/domain/useGraphNodeModePersistence';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
+import { GraphLoadError } from './GraphLoadError';
 
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
+
+/** Shown in the graph area when Sigma fails to initialise. */
+const sigmaErrorFallback = <GraphLoadError />;
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
+  const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
 
   // Register keyboard shortcuts
   useGraphModeKeyboard();
+
+  // The graph's Escape closes the search overlay alone (Story 86.10); node
+  // detail closes with the focus and isolation, inside the graph.
+  const searchOverlayOpen = graphMode.searchOverlayOpen;
+  const handleEscapeOverlays = useCallback((): boolean => {
+    if (!searchOverlayOpen) return false;
+    closeGraphSearch();
+    return true;
+  }, [searchOverlayOpen, closeGraphSearch]);
 
   // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
   // This component is the common parent of the graph, the search overlay and
@@ -89,6 +105,8 @@ export const GraphModeCanvas: React.FC = () => {
           onPaneClick={closeNodeDetail}
           graphFocusRef={graphFocusRef}
           onGraphRevisionChange={setGraphRevision}
+          canvasErrorFallback={sigmaErrorFallback}
+          onEscapeOverlays={handleEscapeOverlays}
         />
       </div>
 

@@ -3830,5 +3830,13 @@
     "alreadyResolved": "This conflict was already resolved",
     "loadError": "Failed to load sync conflicts",
     "tryAgain": "Try again"
+  },
+  "shell": {
+    "railLoadError": "The navigation could not be loaded.",
+    "railRetry": "Retry"
+  },
+  "graph": {
+    "loadError": "The graph could not be loaded.",
+    "backToClassic": "Back to Classic"
   }
 }

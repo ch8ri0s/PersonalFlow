@@ -183,7 +183,8 @@ export function createFocusCameraOperations(
 
 /**
  * Frames the full visible extent once Sigma's next render lands — shared by
- * `handlePaneClick` and the Esc-clears-isolation handler (Task 6).
+ * `handlePaneClick` and the camera controls' isolation clear
+ * (`clearIsolation`, which the graph's Escape calls; Story 86.10).
  */
 export function scheduleResetView(
   sigma: Sigma | null,

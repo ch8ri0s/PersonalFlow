@@ -3,7 +3,7 @@ epicNumber: 27
 title: 'Smart Graph Visualization'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 27: Smart Graph Visualization

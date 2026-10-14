@@ -120,7 +120,7 @@ NO migrations, NO IPC, NO renderer.
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.5" (L451-463); FR-AR12 (L49), FR-AR14 (L51).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.5" (L451-463); FR-AR12 (L49), FR-AR14 (L51).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-4 (L38-39), §4.1 step 4 (L115), §4.2A LinkedIn prompt template (L119-156), §4.2C truncation-cap unification (L187).
 - Code to change: `src/services/kg/transformers/helpers/promptSafety.ts` (denylist L27-31, hard cut L24-25, escaper L59-88); `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts:118-156` (buildMessages, unsanitized inject L137-150, local caps L59-60).
 - Call sites to verify: `src/services/kg/transformers/extraction/{EntityExtractionService,SenderClassificationService,DuplicationAnalysisService}.ts` (all call `sanitizeForPrompt`).

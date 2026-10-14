@@ -166,6 +166,9 @@ export class GmailOAuthService {
     }>
   > {
     let trackedIntegrationId: string | undefined;
+    // The host has ONE loopback slot. A busy error means another sign-in
+    // (e.g. Outlook) holds it, so only a server this flow started is ours.
+    let startedLoopback = false;
     try {
       // Get OAuth config for Gmail
       const config = buildGmailOAuthConfig(credentials);
@@ -214,6 +217,7 @@ export class GmailOAuthService {
         port: 0, // Dynamic port assignment
         host: '127.0.0.1',
       });
+      startedLoopback = true;
 
       // Register callback handler
       this.redirectHandler.registerCallback(state, async (callbackData) => {
@@ -289,8 +293,9 @@ export class GmailOAuthService {
       if (trackedIntegrationId) {
         await abandonLiveAttempt(this.grantSafety(), trackedIntegrationId);
       }
-      // Clean up loopback server if it was started before the error
-      this.redirectHandler.stopLoopbackServer();
+      // Clean up the loopback server only if this flow started it: stopping a
+      // busy slot would kill another flow's in-flight sign-in.
+      if (startedLoopback) this.redirectHandler.stopLoopbackServer();
       logger.error('Gmail OAuth flow start error:', {
         error: error instanceof Error ? error.message : String(error),
       });

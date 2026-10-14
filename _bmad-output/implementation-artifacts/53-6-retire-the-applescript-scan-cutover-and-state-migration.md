@@ -145,14 +145,14 @@ Files to REMOVE (with their tests):
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.6" (lines 689–702), FR-AR21/23/24, NFR-AR4/AR5, UX-DR5 (163), UX-DR6 (164).
-- Cutover safety pattern (5k corpus, reversible, zero loss): `_bmad-output/planning-artifacts/epics.md` § "Story 52.7" (594–607).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.6" (lines 689–702), FR-AR21/23/24, NFR-AR4/AR5, UX-DR5 (163), UX-DR6 (164).
+- Cutover safety pattern (5k corpus, reversible, zero loss): `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.7" (594–607).
 - Legacy tables to migrate/remove: `src/database/migrations/20251004120000-create-apple-sync-state-table.ts`, `20260308000000-create-detected-changes-table.ts`, `20260309000000-create-write-back-queue-table.ts`.
 - Legacy code to remove: `src/plugins/apple-contacts/native/MacContactsBridgeAppleScript.ts` (line 489 TODO), `src/plugins/apple-contacts/services/MacContactsChangeDetector.ts`, `src/plugins/apple-contacts/repositories/ChangeQueueRepository.ts`.
 - Write-back to re-route: `src/plugins/apple-contacts/services/WriteBackQueueService.ts`, `AppleContactsWriteBack.ts`, `repositories/WriteBackQueueRepository.ts`.
 - Connector/engine to go live: `_bmad-output/implementation-artifacts/53-5-apple-connector-on-the-engine-o-changes-sync.md`; conflicts count source: `53-2-...md`.
 - Project rules: `_bmad-output/project-context.md` (dead code is an audit smell; `.sentrux` ratchets cycle 21 / god-file 30; new `kg:*` = two red tests; no wall-clock; timestamps display-only; typecheck+lint before done).
-- Readiness note (do not ship Epic 53 partially; user value lands 53.5→53.6): `_bmad-output/planning-artifacts/implementation-readiness-report-2026-07-03.md` (line 180).
+- Readiness note (do not ship Epic 53 partially; user value lands 53.5→53.6): `_bmad-output/planning-artifacts/reviews/implementation-readiness-report-2026-07-03.md` (line 180).
 
 ## Previous Story Intelligence (from 53.1 → 53.5)
 

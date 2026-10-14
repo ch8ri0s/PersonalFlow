@@ -98,7 +98,7 @@ CREATE/UPDATE (renderer): merge-review panel under `DuplicateManagement/` (+ hoo
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.6" (lines ~580–592) — UX-DR1 (folk star-pick), UX-DR7 (unified Review Inbox), NFR-AR6 (a11y + i18n).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.6" (lines ~580–592) — UX-DR1 (folk star-pick), UX-DR7 (unified Review Inbox), NFR-AR6 (a11y + i18n).
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-6 (hollow freshness UI — build real backends behind UI), the explainability goal of the epic.
 - Project context: `_bmad-output/project-context.md` → React rules (stable-id keys, `DialogDescription`, `aria-label`, color-not-sole, i18n), IPC rules ("A new `kg:*` channel turns TWO tests red"; typed clients never throw; snake_case payloads), "Never run `--coverage` on the blocking renderer suite".
 - MEMORY.md → "userEvent.type starves timers under coverage; use fireEvent.change", "react-i18next mock must export initReactI18next", "aria-label on non-interactive span needs tabIndex", "new prefix = three synchronized updates", "MergeFieldSelections mixed value/ID shape", "Hydrated contacts use plural arrays", "client transform must match consumer key shape".

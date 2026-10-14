@@ -3,7 +3,7 @@ epicNumber: 5
 title: 'Gmail Integration'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 5: Gmail Integration

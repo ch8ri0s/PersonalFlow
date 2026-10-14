@@ -23,6 +23,7 @@ import type { EntityService } from '../../../../../../src/services/kg/EntityServ
 import type { SettingsService } from '../../../../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../../../../src/plugins/core/types';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
+import { LOOPBACK_BUSY_MESSAGE } from '../../../../../../src/shared/oauthLoopback';
 
 vi.mock('electron', () => ({
   shell: { openExternal: vi.fn().mockResolvedValue(undefined) },
@@ -798,6 +799,47 @@ describe('GmailOAuthService', () => {
 
       expect(handleSpy).not.toHaveBeenCalled();
       expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('leaves a busy loopback slot running — it belongs to another flow', async () => {
+      const { service } = buildHarness();
+      const redirectHandler = (service as unknown as { redirectHandler: any })
+        .redirectHandler;
+      (
+        redirectHandler.startLoopbackServer as ReturnType<typeof vi.fn>
+      ).mockRejectedValueOnce(new Error(LOOPBACK_BUSY_MESSAGE));
+
+      const result = await service.startOAuthFlow({
+        client_id: 'cid',
+        client_secret: 'secret',
+      });
+
+      expect(result.success).toBe(false);
+      expect(redirectHandler.stopLoopbackServer).not.toHaveBeenCalled();
+    });
+
+    it('stops the loopback server it started when a later step fails', async () => {
+      const { service } = buildHarness();
+      const redirectHandler = (service as unknown as { redirectHandler: any })
+        .redirectHandler;
+      (
+        redirectHandler.startLoopbackServer as ReturnType<typeof vi.fn>
+      ).mockResolvedValueOnce('http://127.0.0.1:54321/callback');
+      // Any step after the server is up (here: callback registration) fails.
+      // (`shell` cannot be retuned from here: the global electron mock wins.)
+      (
+        redirectHandler.registerCallback as ReturnType<typeof vi.fn>
+      ).mockImplementationOnce(() => {
+        throw new Error('callback registry unavailable');
+      });
+
+      const result = await service.startOAuthFlow({
+        client_id: 'cid',
+        client_secret: 'secret',
+      });
+
+      expect(result.success).toBe(false);
+      expect(redirectHandler.stopLoopbackServer).toHaveBeenCalledTimes(1);
     });
 
     it('stops notifying after unsubscribe', () => {

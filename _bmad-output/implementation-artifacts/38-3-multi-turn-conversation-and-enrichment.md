@@ -226,7 +226,7 @@ if (hasPronouns && hasContext) {
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-ai-chat.md` (FR-AC5, FR-AC9, FR-AC10, FR-AC11)
+- Epic spec: `_bmad-output/planning-artifacts/archive/epics-ai-chat.md` (FR-AC5, FR-AC9, FR-AC10, FR-AC11)
 - Story 38.1: `_bmad-output/implementation-artifacts/38-1-extraction-engine-and-fast-confirmation.md`
 - Story 38.2: `_bmad-output/implementation-artifacts/38-2-event-notes-and-tags-and-batch-extraction.md`
 - BaseRepository: `src/repositories/BaseRepository.ts`

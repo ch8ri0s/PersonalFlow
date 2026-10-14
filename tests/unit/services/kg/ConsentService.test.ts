@@ -24,8 +24,24 @@ vi.mock('../../../../src/utils/logger', () => ({
 describe('ConsentService', () => {
   let consentService: ConsentService;
   let mockDb: DatabaseService;
+  // Transaction primitives TransactionManager.withTransaction drives on the db.
+  // Stubs only: rollback here is NOT a real undo (fake stores keep their
+  // writes) — tests/integration/privacy/consent-audit-atomicity.test.ts proves
+  // the rollback against real SQLite.
+  let mockTx: {
+    beginTransaction: ReturnType<typeof vi.fn>;
+    commit: ReturnType<typeof vi.fn>;
+    rollback: ReturnType<typeof vi.fn>;
+  };
   let mockEntityService: any;
   let mockAuditLogService: any;
+
+  /** Audit-failure contract: the consent write was rolled back, never committed. */
+  const expectRolledBack = (): void => {
+    expect(mockTx.beginTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTx.rollback).toHaveBeenCalledTimes(1);
+    expect(mockTx.commit).not.toHaveBeenCalled();
+  };
 
   beforeEach(() => {
     mockEntityService = {
@@ -74,8 +90,15 @@ describe('ConsentService', () => {
       logEvent: vi.fn().mockResolvedValue({ success: true }),
     };
 
+    mockTx = {
+      beginTransaction: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
+    };
+
     mockDb = {
       isConnected: vi.fn().mockReturnValue(true),
+      ...mockTx,
     } as any;
 
     consentService = new ConsentService(
@@ -518,6 +541,31 @@ describe('ConsentService', () => {
   });
 
   describe('audit logging', () => {
+    /** Make the next Consent lookup return one granted gmail row. */
+    const withGrantedGmailRow = (): void => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'consent_1',
+              type: 'Consent',
+              properties: {
+                integration_type: 'gmail',
+                granted: true,
+                scopes: ['read_emails'],
+                granted_at: '2026-01-01T00:00:00.000Z',
+                revoked_at: null,
+              },
+            },
+          ],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
+      });
+    };
+
     it('fails the consent operation when audit logging throws', async () => {
       mockAuditLogService.logEvent.mockRejectedValueOnce(
         new Error('Audit log creation failed')
@@ -527,6 +575,7 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Audit log creation failed');
+      expectRolledBack();
     });
 
     it('fails the consent operation when audit logging returns failure', async () => {
@@ -539,6 +588,7 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('audit unavailable');
+      expectRolledBack();
     });
 
     it('fails mutation operations without an AuditLogService', async () => {
@@ -548,7 +598,116 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('AuditLogService is unavailable');
+      expectRolledBack();
     });
+
+    it('fails a revoke when audit logging returns failure', async () => {
+      withGrantedGmailRow();
+      mockAuditLogService.logEvent.mockResolvedValueOnce({
+        success: false,
+        error: 'audit unavailable',
+      });
+
+      const result = await consentService.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('audit unavailable');
+      expect(mockEntityService.updateEntity).toHaveBeenCalledTimes(1);
+      expectRolledBack();
+    });
+
+    it('fails a revoke when audit logging throws', async () => {
+      withGrantedGmailRow();
+      mockAuditLogService.logEvent.mockRejectedValueOnce(
+        new Error('Audit log creation failed')
+      );
+
+      const result = await consentService.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Audit log creation failed');
+      expectRolledBack();
+    });
+
+    it('fails a revoke without an AuditLogService', async () => {
+      withGrantedGmailRow();
+      const serviceWithoutAudit = new ConsentService(mockDb, mockEntityService);
+
+      const result = await serviceWithoutAudit.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('AuditLogService is unavailable');
+      expectRolledBack();
+    });
+
+    it('rolls back a grandfather audit repair whose audit write fails', async () => {
+      // A grandfathered row left without its audit (pre-fix data): the
+      // repair branch writes the audit inside the same transaction.
+      const store = createFakeEntityStore([
+        {
+          id: 'grandfathered',
+          type: 'Consent',
+          properties: {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['read_emails'],
+            source: 'grandfathered',
+            granted_at: '2026-01-01T00:00:00.000Z',
+            revoked_at: null,
+          },
+        },
+      ]);
+      mockAuditLogService.logEvent.mockResolvedValueOnce({
+        success: false,
+        error: 'audit unavailable',
+      });
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      const result = await service.grantConsent(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('audit unavailable');
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledTimes(1);
+      expectRolledBack();
+    });
+
+    it.each([
+      ['grant', (service: ConsentService) => service.grantConsent('gmail')],
+      ['revoke', (service: ConsentService) => service.revokeConsent('gmail')],
+    ] as const)(
+      'commits the %s and its audit in ONE transaction',
+      async (_label, write) => {
+        withGrantedGmailRow();
+
+        const result = await write(consentService);
+
+        expect(result.success).toBe(true);
+        expect(mockTx.beginTransaction).toHaveBeenCalledTimes(1);
+        expect(mockTx.commit).toHaveBeenCalledTimes(1);
+        expect(mockTx.rollback).not.toHaveBeenCalled();
+        // The lookup, the Consent write and the audit all sit between BEGIN
+        // and COMMIT.
+        const begunAt = mockTx.beginTransaction.mock.invocationCallOrder[0];
+        const committedAt = mockTx.commit.mock.invocationCallOrder[0];
+        const insideTransaction = [
+          mockEntityService.queryEntities.mock.invocationCallOrder[0],
+          mockEntityService.updateEntity.mock.invocationCallOrder[0],
+          mockAuditLogService.logEvent.mock.invocationCallOrder[0],
+        ];
+        for (const order of insideTransaction) {
+          expect(order).toBeGreaterThan(begunAt);
+          expect(order).toBeLessThan(committedAt);
+        }
+      }
+    );
   });
 
   // ==================== Story 62.1 — provenance + serialisation ==========
@@ -738,6 +897,13 @@ describe('ConsentService', () => {
       expect(first.success).toBe(false);
       expect(second.success).toBe(true);
       expect(third.success).toBe(true);
+      // The failed first attempt rolled back; the two successes committed.
+      // The fake store cannot undo its write, so the second call still takes
+      // the repair branch — on real SQLite the rollback removes the row and
+      // the repair branch only meets pre-fix data (see
+      // tests/integration/privacy/consent-audit-atomicity.test.ts).
+      expect(mockTx.rollback).toHaveBeenCalledTimes(1);
+      expect(mockTx.commit).toHaveBeenCalledTimes(2);
       expect(auditLogService.logEvent).toHaveBeenCalledTimes(2);
       expect(
         store.entities.filter((entity) => entity.type === 'Consent')
@@ -970,7 +1136,7 @@ describe('ConsentService', () => {
       expect(store.entities[0].properties.granted).toBe(true);
     });
 
-    it('does not serialise writes for DIFFERENT integrations', async () => {
+    it('writes one record per integration for concurrent DIFFERENT-integration grants', async () => {
       const store = createFakeEntityStore();
       const service = new ConsentService(
         mockDb,

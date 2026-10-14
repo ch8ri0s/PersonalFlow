@@ -83,7 +83,10 @@ export function resolveOutlookTenant(raw: string | null | undefined): string {
 /**
  * Outlook provider profile for one tenant. Public client: no secret is ever
  * sent (`usesClientSecret: false`); `response_mode=query` makes the identity
- * platform return the code on the loopback query string.
+ * platform return the code on the loopback query string. `prompt=select_account`
+ * always shows the account picker: with tenant `common` and a single Microsoft
+ * browser session the platform would otherwise sign in silently as that
+ * account, leaving no way to choose a work or a personal one.
  */
 export function buildOutlookOAuthProfile(tenant: string): OAuthProviderProfile {
   return {
@@ -92,7 +95,7 @@ export function buildOutlookOAuthProfile(tenant: string): OAuthProviderProfile {
     tokenUrl: `${IDENTITY_HOST}/${tenant}/oauth2/v2.0/token`,
     scopes: OUTLOOK_OAUTH_SCOPES,
     usesClientSecret: false,
-    extraAuthParams: { response_mode: 'query' },
+    extraAuthParams: { response_mode: 'query', prompt: 'select_account' },
   };
 }
 

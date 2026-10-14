@@ -259,6 +259,38 @@ describe('useSettingsLogic', () => {
     }
   );
 
+  it('keeps a connected Outlook card when the build is unconfigured', () => {
+    // Connected under a build that had MICROSOFT_CLIENT_ID: the card stays so
+    // the account can still be disconnected and its consent withdrawn.
+    (useIntegrationStatus as any).mockReturnValue({
+      gmailStatus: { connected: false },
+      linkedinStatus: { connected: false },
+      macContactsStatus: { connected: false },
+      outlookStatus: {
+        configured: false,
+        connected: true,
+        email: 'ada@contoso.com',
+      },
+      connectIntegration: mockConnectIntegration,
+      disconnectIntegration: mockDisconnectIntegration,
+      refreshIntegration: mockRefreshIntegration,
+      loadAllStatuses: mockLoadAllStatuses,
+    });
+
+    const { result } = renderHook(() =>
+      useSettingsLogic('light', mockSetThemeMode)
+    );
+
+    const outlook = result.current.integrationServices.find(
+      (service) => service.id === 'outlook'
+    );
+    expect(outlook?.status).toEqual({
+      configured: false,
+      connected: true,
+      email: 'ada@contoso.com',
+    });
+  });
+
   it('feeds a configured Outlook card from useIntegrationStatus().outlookStatus', () => {
     (useIntegrationStatus as any).mockReturnValue({
       gmailStatus: { connected: false },

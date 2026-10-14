@@ -70,7 +70,7 @@ const setting = await entityService.create('Setting', {
 
 ## Related Documentation
 
-- [Epic Breakdown](_bmad-output/planning-artifacts/epics.md)
-- [Product Requirements](_bmad-output/planning-artifacts/prd.md)
+- [Epic Breakdown](_bmad-output/planning-artifacts/epics/index.md)
+- [Product Requirements](_bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md)
 - [Data Architecture](/docs/04-specification/02-data-architecture.md)
 - [Service Architecture](/docs/04-specification/01-service-architecture.md)

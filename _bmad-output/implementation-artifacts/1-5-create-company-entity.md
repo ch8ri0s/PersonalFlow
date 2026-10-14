@@ -422,7 +422,7 @@ const result = await window.kg.company.search({
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.5] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.5] - Requirements
 - [Source: src/electron/handlers/migrated/companyHandlers.ts] - Existing company handlers
 - [Source: src/types/company.types.ts] - Company type definitions
 - [Source: src/renderer/src/pages/Companies.tsx] - Companies page

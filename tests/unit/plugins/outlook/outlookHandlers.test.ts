@@ -181,6 +181,16 @@ describe('outlook:getStatus ladder', () => {
     expect(service.reconcileMissingCredentials).toHaveBeenCalledWith('int-1');
   });
 
+  it('rejects (never a false "No integration configured") when the integration lookup fails', async () => {
+    // The real factory turns the rejection into `{success:false, code:'INTERNAL_ERROR'}`.
+    const service = makeService(CONNECTED);
+    service.getIntegration.mockRejectedValueOnce(new Error('SQLITE_BUSY'));
+    const { call } = setup(service);
+    await expect(call('outlook:getStatus')).rejects.toThrow('SQLITE_BUSY');
+    expect(service.hasStoredCredentials).not.toHaveBeenCalled();
+    expect(service.reconcileMissingCredentials).not.toHaveBeenCalled();
+  });
+
   it('connected → email, authenticated and integration_id', async () => {
     const service = makeService(CONNECTED);
     service.isAuthenticated.mockResolvedValue(false);
@@ -250,6 +260,17 @@ describe('outlook:disconnect', () => {
     expect(await call('outlook:disconnect')).toEqual({
       success: true,
       data: { disconnected: false, reason: 'No integration configured' },
+    });
+    expect(service.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('fails (never a false "disconnected") when the integration lookup fails', async () => {
+    const service = makeService(CONNECTED);
+    service.getIntegration.mockRejectedValueOnce(new Error('SQLITE_BUSY'));
+    const { call } = setup(service);
+    expect(await call('outlook:disconnect')).toEqual({
+      success: false,
+      error: 'SQLITE_BUSY',
     });
     expect(service.disconnect).not.toHaveBeenCalled();
   });

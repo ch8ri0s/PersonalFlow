@@ -3,7 +3,7 @@ epicNumber: 6
 title: 'Privacy, Security & Data Sovereignty'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 6: Privacy, Security & Data Sovereignty

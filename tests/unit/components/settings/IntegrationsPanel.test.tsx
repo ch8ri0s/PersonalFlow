@@ -1288,6 +1288,21 @@ describe('IntegrationsPanel', () => {
       expect(screen.getByText(/ada@contoso\.com/)).toBeInTheDocument();
     });
 
+    it('keeps a connected Outlook card reachable when the build is unconfigured', () => {
+      // A build without MICROSOFT_CLIENT_ID still holds an account connected
+      // under another build: its card (Disconnect + consent row) must stay.
+      renderWithOutlook({
+        configured: false,
+        connected: true,
+        email: 'ada@contoso.com',
+      });
+
+      expect(screen.getByTestId('outlook-connected-card')).toBeInTheDocument();
+      expect(screen.getByText(/ada@contoso\.com/)).toBeInTheDocument();
+      // Connected variant: no Connect affordance for the unconfigured build.
+      expect(screen.queryByTestId('outlook-connect-button')).toBeNull();
+    });
+
     it('Connect opens the consent dialog with the outlook manifest first', async () => {
       stubConsent(false);
       renderWithOutlook({ configured: true, connected: false });

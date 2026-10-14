@@ -130,7 +130,7 @@ Possibly a new module for the capture→`LinkedInProfileFieldRead` adapter to ke
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 50.5" (line ~348), FR-AR5/6/7, UX-DR3, UX-DR7.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.5" (line ~348), FR-AR5/6/7, UX-DR3, UX-DR7.
 - Arch review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § O-2 (line 84, "one reconciliation engine, two entry points"), § UU-11 (line 66, extension imports write zero provenance), § UU-5 (line 41, provenance ≠ values trap), § O-5 (line 93, one conflict-resolution contract).
 - Diff engine: `src/electron/services/linkedinTabDiff.ts` (`computeProfileDiff` line 60, `applyProfileDiff` line 195, `LinkedInDiffEntry` line 32).
 - Relation apply: `src/electron/services/linkedinTabDiffRelationApply.ts` (`applyRelationLevelChanges`, `works_at` rotation, `linkedin_diff_applied`).

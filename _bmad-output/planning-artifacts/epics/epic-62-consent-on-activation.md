@@ -8,9 +8,9 @@ stepsCompleted:
   ]
 inputDocuments:
   - docs/superpowers/specs/2026-08-13-consent-on-activation-design.md (primary requirement source)
-  - _bmad-output/planning-artifacts/prd.md (constraints/context baseline)
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md (constraints/context baseline)
   - _bmad-output/planning-artifacts/architecture.md (constraints/context baseline)
-  - _bmad-output/planning-artifacts/ux-design-specification.md (added 2026-08-14 — ConsentDialog spec + Consent Dialogs pattern)
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md (added 2026-08-14 — ConsentDialog spec + Consent Dialogs pattern)
   - _bmad-output/project-context.md (persistent facts — implementation rules)
 workflowType: 'epics'
 scope: 'Consent captured at integration activation, enforced in the main process, for Gmail and Mac Contacts'
@@ -29,7 +29,7 @@ revisions:
 This document decomposes the approved consent-on-activation design into
 implementable epics and stories. Scope is Gmail and Mac Contacts only.
 
-Epic numbering continues the existing registry: `epics.md` holds Epics 50–59,
+Epic numbering continues the existing registry: `epics.md` (now `program-architecture-remediation.md`) held Epics 50–59,
 and `epics/` holds one file per epic — the 01–49 archive plus Epic 60
 (Parallel Contact Research) and Epic 61 (Network Two-Mode Graph). This work
 therefore starts at **Epic 62**. The active Epics 50–59 program in `epics.md`

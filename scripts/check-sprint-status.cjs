@@ -68,10 +68,10 @@ function parseDevelopmentStatus(text) {
 /** Reduce a raw status value to tracker vocabulary. */
 function normalizeStatus(raw) {
   const value = raw
-    .replace(/<!--.*?-->/g, '')
+    .replaceAll(/<!--.*?-->/g, '')
     .replace(/\s#.*$/, '') // YAML trailing comment in frontmatter
-    .replace(/\*/g, '')
-    .replace(/['"]/g, '')
+    .replaceAll('*', '')
+    .replaceAll(/['"]/g, '')
     .split(/\s[—(-]\s?|\s\(/)[0]
     .trim()
     .toLowerCase();
@@ -90,14 +90,14 @@ function extractStatus(text) {
     const open = lines[0] === '---' ? 0 : 2;
     const close = lines.indexOf('---', open + 1);
     for (const l of lines.slice(open + 1, close)) {
-      const m = /^status:\s*(.+)$/.exec(l);
+      const m = /^status:\s*(\S.*)$/.exec(l);
       if (m) frontmatter = m[1];
     }
     i = close + 1;
   }
   for (; i < lines.length; i++) {
     if (lines[i].startsWith('## ')) break;
-    const m = /^\*{0,2}Status:?\*{0,2}:?\s*(.+)$/.exec(lines[i]);
+    const m = /^\*{0,2}Status:?\*{0,2}:?\s*(\S.*)$/.exec(lines[i]);
     if (m) return normalizeStatus(m[1]);
   }
   return frontmatter === null ? null : normalizeStatus(frontmatter);

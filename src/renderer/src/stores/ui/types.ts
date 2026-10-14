@@ -139,7 +139,6 @@ export interface GraphSlice {
     nodeEntityType?: string | null
   ) => void;
   closeNodeDetail: () => void;
-  closeAllGraphOverlays: () => void;
   setGraphViewMode: (mode: GraphNodeMode) => void;
   setGraphStats: (stats: GraphStats) => void;
 }

@@ -15,7 +15,13 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../../src/renderer/src/hooks', () => ({
@@ -336,6 +342,30 @@ describe('NodeDetailOverlay', () => {
 
     await waitFor(() => {
       expect(screen.getByText('nodeDetail.notFound')).toBeInTheDocument();
+    });
+  });
+
+  it('is a graph overlay whose Escape belongs to the graph handler (Story 86.10)', async () => {
+    mockEntityGet.mockResolvedValue({ success: false, error: 'nope' });
+    act(() => {
+      useUIStore.getState().openNodeDetail('missing-1');
+    });
+
+    render(<NodeDetailOverlay entityId="missing-1" />);
+    await waitFor(() => {
+      expect(screen.getByText('nodeDetail.notFound')).toBeInTheDocument();
+    });
+    const overlay = screen.getByTestId('node-detail-overlay');
+
+    // Marked, so the graph's Escape does not yield to this dialog…
+    expect(overlay).toHaveAttribute('data-graph-overlay');
+    expect(overlay).toHaveAttribute('role', 'dialog');
+    // …and it has no Escape of its own: alone, Escape leaves it open.
+    fireEvent.keyDown(overlay, { key: 'Escape' });
+    expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(true);
+
+    act(() => {
+      useUIStore.getState().closeNodeDetail();
     });
   });
 });

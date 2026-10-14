@@ -729,3 +729,18 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
   summary: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`.
   evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press).
+  evidence: `components/RelationshipGraph/useGraphEscape.ts` calls `preventDefault()` when it cleared something (frozen rule), and Radix `DismissableLayer` dismisses only when `!event.defaultPrevented` (`@radix-ui/react-dismissable-layer`, escape branch).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container.
+  evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone.
+  evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption.
+  evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+  summary: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`).
+  evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.

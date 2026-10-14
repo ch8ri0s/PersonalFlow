@@ -3,61 +3,34 @@
  * useGraphModeKeyboard - Keyboard shortcuts for graph mode
  *
  * Registers:
- * - Escape: close all graph overlays (in priority order)
  * - Backspace: clear center entity
+ *
+ * Escape is not handled here: the graph's one Escape handler
+ * (`useGraphEscape`, mounted by `KnowledgeGraphView`) owns it (Story 86.10).
+ * `preventDefault()` is called only when a key is consumed.
  */
 
-import { useEffect, useCallback } from 'react';
+import { useEffect } from 'react';
 import { isTextEntryTarget } from '../../hooks/ui/isTextEntryTarget';
-import { useUIStore, selectGraphMode } from '../../stores/uiStore';
+import { useUIStore } from '../../stores/uiStore';
 
 export const useGraphModeKeyboard = () => {
-  const graphMode = useUIStore(selectGraphMode);
-  const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
-  const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
-  const closeAllGraphOverlays = useUIStore(
-    (state) => state.closeAllGraphOverlays
-  );
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
 
-  const handleEscape = useCallback(() => {
-    if (graphMode.searchOverlayOpen) {
-      closeGraphSearch();
-    } else if (graphMode.nodeDetailOpen) {
-      closeNodeDetail();
-    } else {
-      closeAllGraphOverlays();
-    }
-  }, [
-    graphMode.searchOverlayOpen,
-    graphMode.nodeDetailOpen,
-    closeAllGraphOverlays,
-    closeGraphSearch,
-    closeNodeDetail,
-  ]);
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // While typing, only handle Escape
-      if (isTextEntryTarget(e.target) && e.key !== 'Escape') return;
+      // While typing, keys belong to the text field.
+      if (isTextEntryTarget(e.target)) return;
 
-      switch (e.key) {
-        case 'Escape':
-          e.preventDefault();
-          handleEscape();
-          break;
-        case 'Backspace':
-          if (!e.metaKey && !e.ctrlKey) {
-            e.preventDefault();
-            setGraphCenterEntity(null);
-          }
-          break;
+      if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setGraphCenterEntity(null);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleEscape, setGraphCenterEntity]);
+  }, [setGraphCenterEntity]);
 };

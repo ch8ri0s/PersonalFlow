@@ -36,12 +36,22 @@ export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
+  const closeGraphSearch = useUIStore((state) => state.closeGraphSearch);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
 
   // Register keyboard shortcuts
   useGraphModeKeyboard();
+
+  // The graph's Escape closes the search overlay alone (Story 86.10); node
+  // detail closes with the focus and isolation, inside the graph.
+  const searchOverlayOpen = graphMode.searchOverlayOpen;
+  const handleEscapeOverlays = useCallback((): boolean => {
+    if (!searchOverlayOpen) return false;
+    closeGraphSearch();
+    return true;
+  }, [searchOverlayOpen, closeGraphSearch]);
 
   // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
   // This component is the common parent of the graph, the search overlay and
@@ -96,6 +106,7 @@ export const GraphModeCanvas: React.FC = () => {
           graphFocusRef={graphFocusRef}
           onGraphRevisionChange={setGraphRevision}
           canvasErrorFallback={sigmaErrorFallback}
+          onEscapeOverlays={handleEscapeOverlays}
         />
       </div>
 

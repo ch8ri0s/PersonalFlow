@@ -8,9 +8,10 @@ import { useUIStore } from '../../../stores/uiStore';
  * useGraphModeKeyboard hook tests
  *
  * Tests keyboard shortcut handling for graph mode:
- * - Escape: close overlays in priority order (search > nodeDetail)
- * - Backspace: clear center entity
- * - Input guard: keys other than Escape are ignored while in editable elements
+ * - Backspace: clear center entity (`preventDefault` only when consumed)
+ * - Escape: not bound here — the graph's one handler (`useGraphEscape`)
+ *   owns it (Story 86.10)
+ * - Input guard: keys are ignored while in editable elements
  *
  * Store probes are live `graphMode` members (`searchOverlayOpen`,
  * `nodeDetailOpen`, `centerEntityId`) — the retired filter panel state
@@ -79,70 +80,25 @@ describe('useGraphModeKeyboard', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // Escape key - priority order
+  // Escape key - owned by the graph's one handler (Story 86.10)
   // ---------------------------------------------------------------------------
 
   describe('Escape key', () => {
-    it('should close search overlay first when it is open', () => {
+    it('is not handled here: overlays stay open and the event is not consumed', () => {
       useUIStore.getState().openGraphSearch();
       useUIStore.getState().openNodeDetail('node-1');
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
+      let event: KeyboardEvent | undefined;
       act(() => {
-        fireKey('Escape');
+        event = fireKey('Escape');
       });
 
       const gm = useUIStore.getState().graphMode;
-      // Search should be closed, the lower-priority overlay should remain open
-      expect(gm.searchOverlayOpen).toBe(false);
+      expect(gm.searchOverlayOpen).toBe(true);
       expect(gm.nodeDetailOpen).toBe(true);
-
-      unmount();
-    });
-
-    it('should close node detail when search is closed but node detail is open', () => {
-      useUIStore.getState().openNodeDetail('node-1');
-
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKey('Escape');
-      });
-
-      const gm = useUIStore.getState().graphMode;
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-      expect(gm.selectedNodeId).toBeNull();
-
-      unmount();
-    });
-
-    it('should call closeAllGraphOverlays when no specific overlay is open', () => {
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      // No overlays are open; Escape should still call closeAllGraphOverlays (no-op but safe)
-      act(() => {
-        fireKey('Escape');
-      });
-
-      const gm = useUIStore.getState().graphMode;
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-
-      unmount();
-    });
-
-    it('should still handle Escape when typing in an input element', () => {
-      useUIStore.getState().openGraphSearch();
-
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKeyOnInput('Escape');
-      });
-
-      expect(useUIStore.getState().graphMode.searchOverlayOpen).toBe(false);
+      expect(event?.defaultPrevented).toBe(false);
 
       unmount();
     });
@@ -153,16 +109,18 @@ describe('useGraphModeKeyboard', () => {
   // ---------------------------------------------------------------------------
 
   describe('Backspace key', () => {
-    it('should clear center entity', () => {
+    it('should clear center entity and consume the key', () => {
       useUIStore.getState().setGraphCenterEntity('entity-1');
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
+      let event: KeyboardEvent | undefined;
       act(() => {
-        fireKey('Backspace');
+        event = fireKey('Backspace');
       });
 
       expect(useUIStore.getState().graphMode.centerEntityId).toBeNull();
+      expect(event?.defaultPrevented).toBe(true);
 
       unmount();
     });
@@ -184,11 +142,14 @@ describe('useGraphModeKeyboard', () => {
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
+      let event: KeyboardEvent | undefined;
       act(() => {
-        fireKey('Backspace', { metaKey: true });
+        event = fireKey('Backspace', { metaKey: true });
       });
 
       expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
+      // Not consumed, so not prevented.
+      expect(event?.defaultPrevented).toBe(false);
 
       unmount();
     });
@@ -237,20 +198,6 @@ describe('useGraphModeKeyboard', () => {
       });
 
       expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
-
-      unmount();
-    });
-
-    it('should still handle Escape when an input element is focused', () => {
-      useUIStore.getState().openNodeDetail('node-1');
-
-      const { unmount } = renderHook(() => useGraphModeKeyboard());
-
-      act(() => {
-        fireKeyOnInput('Escape');
-      });
-
-      expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(false);
 
       unmount();
     });
@@ -400,13 +347,17 @@ describe('useGraphModeKeyboard', () => {
 
       const { unmount } = renderHook(() => useGraphModeKeyboard());
 
+      const events: KeyboardEvent[] = [];
       act(() => {
-        fireKey('a');
-        fireKey('f');
-        fireKey('Enter');
-        fireKey('Tab');
+        events.push(
+          fireKey('a'),
+          fireKey('f'),
+          fireKey('Enter'),
+          fireKey('Tab')
+        );
       });
 
+      expect(events.some((event) => event.defaultPrevented)).toBe(false);
       const stateAfter = useUIStore.getState().graphMode;
       expect(stateAfter.centerEntityId).toBe(stateBefore.centerEntityId);
       expect(stateAfter.searchOverlayOpen).toBe(stateBefore.searchOverlayOpen);

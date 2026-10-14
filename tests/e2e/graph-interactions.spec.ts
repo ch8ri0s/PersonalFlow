@@ -16,6 +16,8 @@
  * - Focus camera: clicking a node frames its neighborhood (camera ratio
  *   changes, focus chip appears); Escape clears focus, chip and panel and
  *   restores the full visible extent.
+ * - Escape respects what is in front of the graph (Story 86.10): with the
+ *   command palette open it closes only the palette; the next press clears.
  * - Focus from anywhere (Story 61.4): the classic page's search focuses a
  *   visible match without remounting the graph and flags/no-ops a match that
  *   is hidden in the current mode; a company's member list hops focus to a
@@ -598,7 +600,7 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
 
     // ONE Escape clears all three — isolation, chip and overlay — not just
-    // isolation (the isolate Esc handler must not stop propagation).
+    // isolation (the graph's one Escape handler, Story 86.10).
     await mainWindow.keyboard.press('Escape');
 
     await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
@@ -606,6 +608,41 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.nodeDetailOverlay).toBeHidden({ timeout: 10_000 });
     await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
     await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+  });
+
+  test('Escape with the command palette open closes only the palette; the next Escape clears the graph (Story 86.10)', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Isolate and focus a node.
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Open the palette with its real shortcut (useShellShortcuts).
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+    await mainWindow.keyboard.press(`${modifier}+k`);
+    const paletteInput = mainWindow.locator(
+      '[data-testid="command-palette-input"]'
+    );
+    await expect(paletteInput).toBeFocused({ timeout: 10_000 });
+
+    // The palette is in front of the graph: Escape closes it alone.
+    await mainWindow.keyboard.press('Escape');
+    await expect(paletteInput).toBeHidden({ timeout: 10_000 });
+    await expect(graph.isolateHint).toBeVisible();
+    await expect(graph.focusChip).toBeVisible();
+    expect(await graph.isolateStateOf(seed.currentCo)).toBe('in');
+
+    // Nothing is in front any more: the next Escape clears the graph.
+    await mainWindow.keyboard.press('Escape');
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
   });
 
   test('click-to-isolate: Reset restores the full view and clears the hint', async ({

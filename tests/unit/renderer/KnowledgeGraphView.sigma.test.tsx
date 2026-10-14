@@ -153,23 +153,38 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 
 // Mock uiStore. `mockGraphMode.current` is the graph slice a test can preset
 // (Story 86.5: an open node detail); `closeNodeDetail` is observable.
-const { mockGraphMode, mockCloseNodeDetail } = vi.hoisted(() => ({
+// `mockShell.current` holds the modal signal the graph's Escape reads at
+// event time through `getState()` (Story 86.10).
+const { mockGraphMode, mockCloseNodeDetail, mockShell } = vi.hoisted(() => ({
   mockGraphMode: {
     current: { centerEntityId: null } as Record<string, unknown>,
   },
   mockCloseNodeDetail: vi.fn(),
+  mockShell: {
+    current: { modalCount: 0, layerCount: 0, commandPaletteOpen: false },
+  },
 }));
-vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
-  useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      setGraphStats: vi.fn(),
-      setGraphCenterEntity: vi.fn(),
-      closeNodeDetail: mockCloseNodeDetail,
-      graphStats: {},
-      graphMode: mockGraphMode.current,
-    }),
-  selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
-}));
+vi.mock('../../../src/renderer/src/stores/uiStore', () => {
+  const state = () => ({
+    setGraphStats: vi.fn(),
+    setGraphCenterEntity: vi.fn(),
+    closeNodeDetail: mockCloseNodeDetail,
+    graphStats: {},
+    graphMode: mockGraphMode.current,
+    ...mockShell.current,
+  });
+  const useUIStore = Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) => selector(state()),
+    { getState: state }
+  );
+  return {
+    useUIStore,
+    selectGraphMode: (s: { graphMode: unknown }) => s.graphMode,
+    selectModalOpen: (s: { modalCount: number; commandPaletteOpen: boolean }) =>
+      s.modalCount > 0 || s.commandPaletteOpen,
+    selectLayerOpen: (s: { layerCount: number }) => s.layerCount > 0,
+  };
+});
 
 // Mock LoadingSpinner
 vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
@@ -839,17 +854,24 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
     await screen.findByTestId('graph-focus-chip');
 
     mockCamera.animate.mockClear();
+    const onceBefore = mockSigmaOnce.mock.calls.length;
 
-    // A node click also isolates the neighborhood (click-to-isolate). Because
-    // the isolate Escape handler no longer stops propagation, a SINGLE Escape
-    // clears isolation AND the focus chip together (the pre-isolate one-press
-    // behavior) — the bubble-phase focus handler runs on the same press.
+    // A node click also isolates the neighborhood (click-to-isolate). The
+    // graph's one Escape handler (Story 86.10) clears isolation AND the focus
+    // chip in a SINGLE press.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
 
     await waitFor(() => {
       expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+    // The full-extent frame lands once the reducer has restored the node
+    // set (Sigma's next render).
+    await act(async () => {
+      for (const [e, cb] of mockSigmaOnce.mock.calls.slice(onceBefore)) {
+        if (e === 'afterRender') (cb as () => void)();
+      }
     });
     expect(mockCamera.animate).toHaveBeenCalled();
   });
@@ -906,6 +928,237 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
 
     expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
     expect(mockCamera.animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('KnowledgeGraphView graph Escape (Story 86.10)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMouseCaptor.isMouseDown = false;
+    mockGraphMode.current = { centerEntityId: null };
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: false,
+    };
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  afterEach(() => {
+    mockGraphMode.current = { centerEntityId: null };
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: false,
+    };
+  });
+
+  /** Mount the graph, click the seed node (isolate + focus), return the graph. */
+  async function mountIsolatedAndFocused(props: Record<string, unknown> = {}) {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView {...props} />);
+    await waitFor(
+      () =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        ),
+      { timeout: 3000 }
+    );
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    return graph!;
+  }
+
+  async function pressEscape(
+    target: EventTarget = document.body
+  ): Promise<KeyboardEvent> {
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      target.dispatchEvent(evt);
+    });
+    return evt;
+  }
+
+  it('one press clears isolation, the focus camera and node detail, with one preventDefault', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    const graph = await mountIsolatedAndFocused();
+
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    const preventDefault = vi.spyOn(evt, 'preventDefault');
+    await act(async () => {
+      document.body.dispatchEvent(evt);
+    });
+
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+    );
+    expect(mockCloseNodeDetail).toHaveBeenCalledTimes(1);
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('the one-press clear frames the full view once, after the reducer re-runs', async () => {
+    mockGraphMode.current = {
+      centerEntityId: null,
+      nodeDetailOpen: true,
+      selectedNodeId: SEED_NODE_ID,
+    };
+    await mountIsolatedAndFocused();
+    mockCamera.animate.mockClear();
+    const onceBefore = mockSigmaOnce.mock.calls.length;
+
+    await pressEscape();
+
+    // The focus reset clears isolation itself and defers its frame, so
+    // nothing animates against the isolated remnant…
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    const deferred = mockSigmaOnce.mock.calls
+      .slice(onceBefore)
+      .filter(([e]) => e === 'afterRender');
+    expect(deferred).toHaveLength(1);
+    await act(async () => {
+      for (const [, cb] of deferred) (cb as () => void)();
+    });
+    // …and the view is framed exactly once.
+    expect(mockCamera.animate).toHaveBeenCalledTimes(1);
+  });
+
+  it('Classic /network host (no onEscapeOverlays): isolation and focus clear in one press', async () => {
+    const graph = await mountIsolatedAndFocused();
+
+    const evt = await pressEscape();
+
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull()
+    );
+    // Node detail was closed already, so it is left alone.
+    expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+    expect(evt.defaultPrevented).toBe(true);
+  });
+
+  it('Graph mode: a search overlay the host closes takes the whole press', async () => {
+    const onEscapeOverlays = vi.fn(() => true);
+    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
+
+    const evt = await pressEscape();
+
+    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
+    expect(evt.defaultPrevented).toBe(true);
+    // Isolation and focus are kept.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+  });
+
+  it('Graph mode: with no search overlay open the press clears the graph', async () => {
+    const onEscapeOverlays = vi.fn(() => false);
+    const graph = await mountIsolatedAndFocused({ onEscapeOverlays });
+
+    await pressEscape();
+
+    expect(onEscapeOverlays).toHaveBeenCalledTimes(1);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+  });
+
+  it('palette open: the graph is untouched', async () => {
+    const graph = await mountIsolatedAndFocused();
+    mockShell.current = {
+      modalCount: 0,
+      layerCount: 0,
+      commandPaletteOpen: true,
+    };
+
+    const evt = await pressEscape();
+
+    expect(evt.defaultPrevented).toBe(false);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+  });
+
+  it('nothing open and nothing selected: no preventDefault', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(
+      () =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        ),
+      { timeout: 3000 }
+    );
+
+    const evt = await pressEscape();
+
+    expect(evt.defaultPrevented).toBe(false);
+    expect(mockCloseNodeDetail).not.toHaveBeenCalled();
+  });
+
+  it('context menu: Escape closes only the menu, restores focus and keeps the selection', async () => {
+    const graph = await mountIsolatedAndFocused();
+    const before = document.createElement('button');
+    document.body.appendChild(before);
+    before.focus();
+
+    await act(async () => {
+      fireSigmaEvent('rightClickNode', {
+        node: SEED_NODE_ID,
+        event: { original: new MouseEvent('contextmenu') },
+      });
+    });
+    const menu = screen.getByRole('menu');
+    expect(document.activeElement).toBe(menu);
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+
+    await pressEscape(menu);
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(before);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+    before.remove();
   });
 });
 
@@ -1422,7 +1675,7 @@ describe('click-to-isolate wiring', () => {
     expect(mockCamera.animate).toHaveBeenCalled();
   });
 
-  it('Esc while isolated clears isolation WITHOUT stopping propagation, so one press clears all', async () => {
+  it('Esc while isolated clears isolation WITHOUT stopping propagation (Story 86.10)', async () => {
     const { KnowledgeGraphView } =
       await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
     render(<KnowledgeGraphView />);
@@ -1442,18 +1695,20 @@ describe('click-to-isolate wiring', () => {
     ).__pfGraph;
     expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
 
-    // A single Escape clears isolation and MUST NOT stop propagation, so the
-    // bubble-phase focus/overlay Escape handlers still fire on the same press
-    // (one Escape clears isolation + focus chip + detail overlay together).
+    // A single Escape clears isolation, consumes the key and MUST NOT stop
+    // propagation: the rest of the app still sees the event.
     const evt = new KeyboardEvent('keydown', {
       key: 'Escape',
       cancelable: true,
     });
     const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    const stopPropagationSpy = vi.spyOn(evt, 'stopPropagation');
     await act(async () => {
       window.dispatchEvent(evt);
     });
     expect(stopSpy).not.toHaveBeenCalled();
+    expect(stopPropagationSpy).not.toHaveBeenCalled();
+    expect(evt.defaultPrevented).toBe(true);
     expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
   });
 
@@ -1689,6 +1944,57 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 
+  it('clearIsolation under isolation clears isolateState and the hint, then frames after the reducer re-runs (Story 86.10)', async () => {
+    const { cameraRef, graph } = await mountCanvas();
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
+    const onceCallsBefore = mockSigmaOnce.mock.calls.length;
+    mockCamera.animate.mockClear();
+    let cleared: boolean | undefined;
+    await act(async () => {
+      cleared = cameraRef.current?.clearIsolation();
+    });
+
+    expect(cleared).toBe(true);
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+    // The full-extent frame waits for the reducer to restore the node set.
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    const deferred = mockSigmaOnce.mock.calls
+      .slice(onceCallsBefore)
+      .find(([e]) => e === 'afterRender');
+    expect(deferred).toBeDefined();
+    await act(async () => {
+      (deferred?.[1] as () => void)();
+    });
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('the canvas binds no Escape of its own (Story 86.10)', async () => {
+    const { graph } = await mountCanvas();
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+
+    // Without `KnowledgeGraphView` (which owns the graph Escape) nothing
+    // clears: the isolation and its hint stay.
+    expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
   it('resetToSeedView under isolation clears isolateState and the hint (matrix row 3)', async () => {
     const { resetToSeedRef, graph } = await mountCanvas();
 
@@ -1709,7 +2015,7 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 
-  it('Escape after a Reset-cleared isolation falls through — the capture guard is off (matrix row 4)', async () => {
+  it('clearIsolation after a Reset-cleared isolation reports false and schedules nothing (matrix row 4)', async () => {
     const { cameraRef, graph } = await mountCanvas();
 
     // Arm isolation, then clear it via the wrapped full-extent reset.
@@ -1721,18 +2027,16 @@ describe('full-extent reset clears isolation (Epic 61 retro 1)', () => {
     });
     expect(graph.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
 
-    // Discriminator: reset must drop the REF the capture-phase Escape handler
-    // guards on, not only the hint state. A stale-true ref would make this
-    // Escape re-run the isolate clear + schedule another camera reset.
+    // Discriminator: reset must drop the REF `clearIsolation` (the graph's
+    // Escape, Story 86.10) guards on, not only the hint state. A stale-true
+    // ref would re-run the isolate clear + schedule another camera reset.
     const onceCallsBefore = mockSigmaOnce.mock.calls.length;
     mockCamera.animate.mockClear();
-    const evt = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      cancelable: true,
-    });
+    let cleared: boolean | undefined;
     await act(async () => {
-      window.dispatchEvent(evt);
+      cleared = cameraRef.current?.clearIsolation();
     });
+    expect(cleared).toBe(false);
     expect(mockCamera.animate).not.toHaveBeenCalled();
     expect(
       mockSigmaOnce.mock.calls

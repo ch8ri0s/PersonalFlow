@@ -103,19 +103,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'closeNodeDetail'
     ),
 
-  closeAllGraphOverlays: () =>
-    set(
-      (state) => ({
-        graphMode: {
-          ...state.graphMode,
-          searchOverlayOpen: false,
-          nodeDetailOpen: false,
-        },
-      }),
-      false,
-      'closeAllGraphOverlays'
-    ),
-
   setGraphViewMode: (mode: GraphNodeMode) =>
     set(
       (state) => ({

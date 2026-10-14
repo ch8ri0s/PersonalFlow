@@ -8,8 +8,10 @@
  *   draining it once `layoutSettled` flips;
  * - discarding that queue on graph-identity change and on unmount — the
  *   chunked layout runner's `cancel()` never fires `onComplete`, so a queue
- *   left pending would hang forever;
- * - Escape as the keyboard exit from focus.
+ *   left pending would hang forever.
+ *
+ * Escape is not handled here: the graph's one Escape handler
+ * (`useGraphEscape`, Story 86.10) calls `clearFocus`.
  *
  * Deliberately a leaf module: it only knows a two-method camera contract, so
  * it never imports `SigmaGraphCanvas` (import-cycle budget).
@@ -30,8 +32,6 @@ export interface UseFocusCameraOptions {
   layoutSettled: boolean;
   /** Identity token for the current graph; a change discards focus + queue. */
   graphKey?: unknown;
-  /** Graph mode's search overlay owns Escape while it is open. */
-  searchOverlayOpen?: boolean;
   /** Called when focus actually clears (Escape, pane click, reset button). */
   onFocusCleared?: () => void;
 }
@@ -49,14 +49,13 @@ export function useFocusCamera({
   cameraRef,
   layoutSettled,
   graphKey,
-  searchOverlayOpen = false,
   onFocusCleared,
 }: UseFocusCameraOptions): UseFocusCameraReturn {
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [hasPendingFocus, setHasPendingFocus] = useState(false);
 
-  // Refs mirror the state so the window-level Escape listener and the
-  // queue-drain effect never read a stale closure.
+  // Refs mirror the state so `clearFocus` and the queue-drain effect never
+  // read a stale closure.
   const focusedRef = useRef<string | null>(null);
   const pendingRef = useRef<string | null>(null);
 
@@ -124,20 +123,6 @@ export function useFocusCamera({
     },
     []
   );
-
-  // Escape exits focus. It deliberately does NOT preventDefault or stop
-  // propagation: graph mode's own Escape chain still needs to close the node
-  // detail overlay, so the two clear as one state transition.
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      if (searchOverlayOpen) return;
-      if (focusedRef.current === null && pendingRef.current === null) return;
-      clearFocus();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [searchOverlayOpen, clearFocus]);
 
   return { focusedNodeId, hasPendingFocus, requestFocus, clearFocus };
 }

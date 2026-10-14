@@ -7,18 +7,39 @@
  * `/network` page's plain message. `KnowledgeGraphView` is a stub that
  * renders the fallback it receives, standing in for a Sigma that failed to
  * initialise (the real chain is pinned in `KnowledgeGraphView.sigma.test`).
+ *
+ * It also hands the graph `onEscapeOverlays` (Story 86.10): the graph's one
+ * Escape handler closes the search overlay alone through it.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+
+/** The `onEscapeOverlays` the graph received on its latest render. */
+const { graphProps } = vi.hoisted(() => ({
+  graphProps: { onEscapeOverlays: undefined as undefined | (() => boolean) },
+}));
 
 vi.mock('../../components/RelationshipGraph/KnowledgeGraphView', () => ({
   KnowledgeGraphView: ({
     canvasErrorFallback,
+    onEscapeOverlays,
   }: {
     canvasErrorFallback?: React.ReactNode;
-  }) => <div data-testid="sigma-failed">{canvasErrorFallback}</div>,
+    onEscapeOverlays?: () => boolean;
+  }) => {
+    graphProps.onEscapeOverlays = onEscapeOverlays;
+    return <div data-testid="sigma-failed">{canvasErrorFallback}</div>;
+  },
+}));
+
+// The overlays are lazy; Escape routing is all this file checks.
+vi.mock('../overlays/GraphSearchOverlay', () => ({
+  default: () => <div data-testid="graph-search-overlay" />,
+}));
+vi.mock('../overlays/NodeDetailOverlay', () => ({
+  default: () => <div data-testid="node-detail-overlay" />,
 }));
 
 import { GraphModeCanvas } from '../GraphModeCanvas';
@@ -46,5 +67,41 @@ describe('GraphModeCanvas — Sigma fails to initialise (Story 86.7)', () => {
 
     expect(navigateClassic).toHaveBeenCalledTimes(1);
     expect(navigateClassic).toHaveBeenCalledWith();
+  });
+});
+
+describe('GraphModeCanvas — graph Escape (Story 86.10)', () => {
+  beforeEach(() => {
+    useUIStore.setState({ viewMode: 'graph', graphMode: initialGraphMode });
+    graphProps.onEscapeOverlays = undefined;
+  });
+
+  it('onEscapeOverlays closes the open search overlay alone and reports it', () => {
+    act(() => {
+      useUIStore.getState().openGraphSearch();
+      useUIStore.getState().openNodeDetail('node-1');
+    });
+    render(<GraphModeCanvas />);
+
+    let closed = false;
+    act(() => {
+      closed = graphProps.onEscapeOverlays?.() ?? false;
+    });
+
+    expect(closed).toBe(true);
+    const { graphMode } = useUIStore.getState();
+    expect(graphMode.searchOverlayOpen).toBe(false);
+    // Node detail closes with the focus and isolation, inside the graph.
+    expect(graphMode.nodeDetailOpen).toBe(true);
+  });
+
+  it('onEscapeOverlays reports false when the search overlay is closed', () => {
+    act(() => {
+      useUIStore.getState().openNodeDetail('node-1');
+    });
+    render(<GraphModeCanvas />);
+
+    expect(graphProps.onEscapeOverlays?.()).toBe(false);
+    expect(useUIStore.getState().graphMode.nodeDetailOpen).toBe(true);
   });
 });

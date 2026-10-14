@@ -27,6 +27,12 @@ export interface SigmaCameraControls {
   /** Frame the full visible extent (Story 61.3). */
   resetView: () => void;
   /**
+   * Clear click-to-isolate and frame the restored full extent. Returns
+   * whether isolation was active; a no-op otherwise. The graph's Escape
+   * handler calls it (Story 86.10).
+   */
+  clearIsolation: () => boolean;
+  /**
    * Run the canvas's OWN node-click path — dimming, the inferred-edge overlay
    * and `onNodeClick` (Story 61.4). Search results and member lists call this
    * so their focus is structurally identical to a real click.

@@ -3,7 +3,9 @@
  * GraphSearchOverlay - Cmd+K search overlay for graph mode
  *
  * Centers graph on selected entity instead of navigating to a page.
- * Reuses the contact search logic from useContactTextSearch.
+ * Reuses the contact search logic from useContactTextSearch. Escape is handled
+ * by the graph's one Escape handler (`useGraphEscape`, Story 86.10), which
+ * closes this overlay alone.
  */
 
 import React, {
@@ -81,26 +83,20 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
     [onFocusEntity, closeGraphSearch]
   );
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeGraphSearch();
-      }
-    },
-    [closeGraphSearch]
-  );
-
   return (
     <div
       className="absolute inset-0 z-50 flex justify-center items-center"
       onClick={closeGraphSearch}
       role="presentation"
+      data-graph-overlay=""
     >
+      {/* The dialog carries `data-graph-overlay` too: the graph's Escape
+          handler yields to any dialog without it (Story 86.10). */}
       <div
         className="w-[560px] max-h-[400px] bg-background border border-border rounded-xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
+        data-graph-overlay=""
         aria-label={tGraphMode('search.title')}
         aria-describedby="graph-search-desc"
       >
@@ -115,7 +111,6 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            onKeyDown={handleKeyDown}
             placeholder={tGraphMode('search.placeholder')}
             className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
             data-testid="graph-search-input"

@@ -86,8 +86,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Carries the camera across a refresh rebuild (Story 86.5) — one per canvas.
   const cameraCarryOver = useMemo(createCameraCarryOver, []);
   // Tracks whether click-to-isolate is currently active — read by the
-  // capture-phase Esc handler below (Task 6) so it knows whether to
-  // intercept the key or let it fall through to the graph-mode handler.
+  // guarded isolation clear, so `cameraRef.clearIsolation()` (the graph's
+  // Escape, Story 86.10) reports whether there was anything to clear.
   const isolateActiveRef = useRef(false);
 
   // First-time hint state
@@ -97,8 +97,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Mirrors isolateActiveRef for rendering — the ref alone can't drive a
   // re-render, so the isolate-hint overlay (Task 7) reads this state instead.
   // Kept in lockstep with isolateActiveRef at every write site: armed on
-  // node click; cleared by pane-click, Escape, the graph-identity effect,
-  // and the full-extent reset (clearIsolationForReset).
+  // node click; cleared by pane-click, the graph-identity effect, and
+  // clearIsolationForReset (full-extent reset and Escape).
   const [isolateActive, setIsolateActive] = useState(false);
 
   // Context menu state
@@ -153,7 +153,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   // "Full visible extent" implies "no isolation" (Epic 61 retro item 1):
   // every full-extent reset handed out via the refs below clears the isolate
-  // overlay first — the same transition pane-click and Escape perform.
+  // overlay first — the same transition pane-click performs. Escape clears
+  // through here too, via `cameraRef.clearIsolation()` (Story 86.10).
   // Guarded on `isolateActiveRef` so the common no-isolation path performs
   // no graph writes; returns whether isolation was actually cleared.
   const clearIsolationForReset = useCallback((): boolean => {
@@ -185,9 +186,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Expose graphology graph for E2E testing and debugging. Also doubles as the
   // "new graph identity" hook: a new graph (mode switch / entity navigation /
   // re-seed) has no active isolation, so drop the stale flag here too — this
-  // effect already fires exactly on `expandCollapse.graph` identity change,
-  // which is what the Esc capture-phase handler below needs so it doesn't
-  // wrongly swallow a keystroke meant for the graph-mode overlay handler.
+  // effect already fires exactly on `expandCollapse.graph` identity change, so
+  // `cameraRef.clearIsolation()` never reports a stale isolation as cleared.
   useEffect(() => {
     (window as any).__pfGraph = expandCollapse.graph;
     // The outgoing selection, re-applied if this is a kept refresh (86.5).
@@ -410,26 +410,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     sigmaRef.current?.refresh();
   }, [filterOptions]);
 
-  // Esc clears isolation. Capture phase so isolation clears before the
-  // bubble-phase focus (`useFocusCamera`) and overlay (`useGraphModeKeyboard`)
-  // Escape handlers run — but it deliberately does NOT stop propagation: a
-  // single node click sets isolation, the focus chip AND the detail overlay
-  // together, so one Escape must clear all three (the pre-isolate one-press
-  // behavior), not force a second press. When not isolating, do nothing and
-  // let those handlers own Escape.
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !isolateActiveRef.current) return;
-      isolateActiveRef.current = false;
-      setIsolateActive(false);
-      expandCollapse.clearIsolation();
-      scheduleResetView(sigmaRef.current, focusOpsRef.current);
-    };
-    window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () =>
-      window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, [expandCollapse]);
-
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
   useEffect(() => {
@@ -488,6 +468,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // ── Camera controls ──
     const focusOps = createFocusCameraOperations(renderer, graph);
     focusOpsRef.current = focusOps;
+    // Clears isolation, then frames the restored full node set once the
+    // reducer has re-run (scheduleResetView). False when not isolating.
+    const clearIsolationAndFrame = (): boolean => {
+      if (!clearIsolationForResetRef.current()) return false;
+      scheduleResetView(renderer, focusOps);
+      return true;
+    };
     if (cameraRef) {
       cameraRef.current = {
         zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
@@ -496,14 +483,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         focusNode: focusOps.focusNode,
         // Full extent ⇒ no isolation (Epic 61 retro item 1): every caller
         // (Reset button, clearFocus, resetGraphView, mode handoff) inherits
-        // the isolation-clear at this one seam. When isolation WAS active,
-        // defer the camera math past the reducer re-run (scheduleResetView)
-        // so it frames the restored full node set; otherwise this is exactly
-        // the old focusOps.resetView passthrough.
-        resetView: () =>
-          clearIsolationForResetRef.current()
-            ? scheduleResetView(renderer, focusOps)
-            : focusOps.resetView(),
+        // the isolation-clear at this one seam; without isolation this is
+        // exactly the old focusOps.resetView passthrough.
+        resetView: () => {
+          if (!clearIsolationAndFrame()) focusOps.resetView();
+        },
+        // The graph's Escape (Story 86.10).
+        clearIsolation: clearIsolationAndFrame,
         // Through the same always-current ref sigma's own `clickNode` listener
         // uses — so this IS the click path, not a copy of it (Story 61.4).
         selectNode: (nodeId: string) => handleNodeClickRef.current(nodeId),

@@ -192,54 +192,6 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // closeAllGraphOverlays
-  // ---------------------------------------------------------------------------
-
-  describe('closeAllGraphOverlays', () => {
-    it('should close search overlay', () => {
-      useUIStore.getState().openGraphSearch();
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().searchOverlayOpen).toBe(false);
-    });
-
-    it('should close node detail', () => {
-      useUIStore.getState().openNodeDetail('node-1');
-      useUIStore.getState().closeAllGraphOverlays();
-      expect(getGraphMode().nodeDetailOpen).toBe(false);
-    });
-
-    it('should close all overlays when all are open simultaneously', () => {
-      useUIStore.getState().openGraphSearch();
-      useUIStore.getState().openNodeDetail('node-1');
-
-      useUIStore.getState().closeAllGraphOverlays();
-
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should be safe to call when no overlays are open', () => {
-      useUIStore.getState().closeAllGraphOverlays();
-
-      const gm = getGraphMode();
-      expect(gm.searchOverlayOpen).toBe(false);
-      expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should preserve non-overlay state like centerEntityId and view mode', () => {
-      useUIStore.getState().setGraphCenterEntity('entity-7');
-      useUIStore.getState().setGraphViewMode('tagLinked');
-      useUIStore.getState().openGraphSearch();
-
-      useUIStore.getState().closeAllGraphOverlays();
-
-      expect(getGraphMode().centerEntityId).toBe('entity-7');
-      expect(getGraphMode().graphViewMode).toBe('tagLinked');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // setGraphCenterEntity / setGraphSelectedNode
   // ---------------------------------------------------------------------------
 

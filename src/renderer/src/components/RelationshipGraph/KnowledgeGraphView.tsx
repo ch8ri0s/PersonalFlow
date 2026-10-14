@@ -33,6 +33,7 @@ import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed'
 import { useSeedRefreshFrame } from '../../hooks/domain/useSeedRefreshFrame';
 import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
 import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
+import { useGraphEscape } from './useGraphEscape';
 
 /**
  * The focus seam both shells consume (Story 61.4).
@@ -77,6 +78,12 @@ interface KnowledgeGraphViewProps {
   onGraphRevisionChange?: (revision: number) => void;
   /** Replaces the Sigma failure message — Graph mode's load error (86.7). */
   canvasErrorFallback?: React.ReactNode;
+  /**
+   * Graph mode's overlays get the first Escape (Story 86.10): returns true
+   * only when it closed the search overlay, which ends the press. The
+   * Classic `/network` host passes none.
+   */
+  onEscapeOverlays?: () => boolean;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -88,6 +95,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   graphFocusRef,
   onGraphRevisionChange,
   canvasErrorFallback,
+  onEscapeOverlays,
 }) => {
   const [sigmaMirrorState, setSigmaMirrorState] =
     useState<GraphMirrorState | null>(null);
@@ -115,7 +123,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   // "Select a contact, see their company + coworkers" — set by the graph
   // search overlay (Cmd+K) and double-clicking a node (GraphModeCanvas).
-  const { centerEntityId, searchOverlayOpen, selectedNodeId, nodeDetailOpen } =
+  const { centerEntityId, selectedNodeId, nodeDetailOpen } =
     useUIStore(selectGraphMode);
 
   // The graph node mode (Companies | Tags) comes from `uiStore.graphViewMode`,
@@ -205,9 +213,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       cameraRef,
       layoutSettled: sigmaMirrorState?.layoutSettled ?? false,
       graphKey: seedFrame.focusKey,
-      searchOverlayOpen,
       onFocusCleared: handleFocusCleared,
     });
+
+  // The graph's one Escape (Story 86.10): the search overlay alone, or
+  // isolation, focus and node detail in one press.
+  useGraphEscape({
+    onEscapeOverlays,
+    clearIsolation: () => cameraRef.current?.clearIsolation() ?? false,
+    clearFocus,
+    closeNodeDetail: () => {
+      if (!nodeDetailOpen) return false;
+      closeNodeDetail();
+      return true;
+    },
+  });
 
   /** Label of the focused node, for the focus chip. */
   const focusedNodeLabel = useMemo(() => {

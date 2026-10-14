@@ -383,12 +383,6 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     navigateClassic(route);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      closeNodeDetail();
-    }
-  };
-
   const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
@@ -407,9 +401,11 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
       role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
-      onKeyDown={handleKeyDown}
       tabIndex={-1}
       data-testid="node-detail-overlay"
+      // Escape is the graph's one handler (Story 86.10): it does not yield
+      // to a graph overlay, and closes this card with the focus and isolation.
+      data-graph-overlay=""
     >
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2.5 border-b border-border">

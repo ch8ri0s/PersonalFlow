@@ -28,7 +28,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync } = require('node:child_process');
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
@@ -124,7 +124,19 @@ function findInstallers(unpackedPath) {
 // Get-AuthenticodeSignature reports Valid only for a trusted, intact chain —
 // the same Status === Valid test electron-updater applies before installing
 // an update (verifyUpdateCodeSignature). Paths travel via an env var so no
-// path is ever interpolated into the PowerShell command text.
+// path is ever interpolated into the PowerShell command text. PowerShell is
+// invoked by absolute path under %SystemRoot% rather than resolved via PATH.
+function powershellPath() {
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  return path.win32.join(
+    systemRoot,
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe'
+  );
+}
+
 function readSignatureStatuses(files) {
   const script =
     '$ErrorActionPreference = "Stop"; ' +
@@ -134,7 +146,7 @@ function readSignatureStatuses(files) {
     'signer = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null } } }) ' +
     '| ConvertTo-Json -Compress';
   const out = execFileSync(
-    'powershell.exe',
+    powershellPath(),
     ['-NoProfile', '-NonInteractive', '-Command', script],
     {
       env: { ...process.env, PF_SIGNATURE_PATHS: JSON.stringify(files) },

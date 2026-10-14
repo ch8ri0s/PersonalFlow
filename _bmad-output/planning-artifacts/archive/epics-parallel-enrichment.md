@@ -5,9 +5,9 @@ track: 'parallel-enrichment'
 trackPrefix: 'FR-PE'
 plannedEpicNumbers: [46, 47]
 inputDocuments:
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md
   - _bmad-output/planning-artifacts/epics/index.md
   - 'conversation: Parallel.ai integration cost/benefit review (2026-06-10)'
 mergeTarget: 'epics/epic-46-*.md + epics/epic-47-*.md + index.md update, per sharded one-file-per-epic convention'

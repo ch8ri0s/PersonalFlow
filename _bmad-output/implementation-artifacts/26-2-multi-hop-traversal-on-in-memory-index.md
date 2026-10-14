@@ -219,7 +219,7 @@ If Task 9.4's benchmark fails because of path-copying overhead, switch to storin
 
 ### References
 
-- Epic 26 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-26-instant-graph-navigation), lines 4131–4153 (Story 26.2 ACs)
+- Epic 26 specification: [`_bmad-output/planning-artifacts/epics/epic-26-instant-graph-navigation.md`](../planning-artifacts/epics/epic-26-instant-graph-navigation.md#epic-26-instant-graph-navigation), lines 4131–4153 (Story 26.2 ACs)
 - Previous story (hard dependency): [`26-1-in-memory-adjacency-list-build-and-populate.md`](./26-1-in-memory-adjacency-list-build-and-populate.md)
 - Parity reference (for Task 8): [`25-4-graphrecipes-drop-in-replacements.md`](./25-4-graphrecipes-drop-in-replacements.md) and `GraphRecipes.entityNetwork()`
 - Shared 20-entity fixture: from Story 25.2's test setup helper

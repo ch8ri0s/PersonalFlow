@@ -389,7 +389,7 @@ async mergeEntities(params: MergeParams): Promise<ServiceResult<MergeResult>> {
 - [Source: src/services/kg/workflows/merge/] - Helper services
 - [Source: src/electron/handlers/migrated/mergeHandlers.ts] - IPC handlers
 - [Source: src/renderer/src/ipc/operations/mergeOperations.ts] - Frontend types
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.3] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-04-duplicate-detection-merge.md#Story 4.3] - Requirements
 - [FR4] - Merge duplicate contacts
 - [NFR-D3] - Merge atomicity
 
@@ -452,11 +452,13 @@ All acceptance criteria have been met:
 ### File List
 
 **Created:**
+
 - `src/renderer/src/hooks/mergeOperations/useMergeNotifications.ts` - New notification hook with undo functionality
 - `tests/unit/hooks/mergeOperations/useMergeExecution.test.ts` - Unit tests for merge execution hook
 - `tests/unit/hooks/mergeOperations/useMergeNotifications.test.ts` - Unit tests for notification hook
 
 **Modified:**
+
 - `src/renderer/src/hooks/mergeOperations/index.ts` - Exported useMergeNotifications hook
 - `src/renderer/src/hooks/mergeOperations/types.ts` - Merge operation type definitions
 - `src/renderer/src/components/DuplicateManagement/NWayMergeView.tsx` - Integrated notification system

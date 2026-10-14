@@ -260,7 +260,7 @@ From `RelationshipCRUDService.ts:214-215, 247-255`: SELECT and UPDATE queries wi
 
 ### References
 
-- Epic 27 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-27-smart-graph-visualization), lines 4241–4269 (Story 27.2 ACs)
+- Epic 27 specification: [`_bmad-output/planning-artifacts/epics/epic-27-smart-graph-visualization.md`](../planning-artifacts/epics/epic-27-smart-graph-visualization.md#epic-27-smart-graph-visualization), lines 4241–4269 (Story 27.2 ACs)
 - Previous stories:
   - [`25-4-graphrecipes-drop-in-replacements.md`](./25-4-graphrecipes-drop-in-replacements.md) — `GraphRecipes` L3 API
   - [`26-4-integration-with-graphrecipes.md`](./26-4-integration-with-graphrecipes.md) — optional `InMemoryGraphIndex` passthrough

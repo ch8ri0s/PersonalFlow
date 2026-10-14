@@ -404,8 +404,8 @@ beforeEach(() => {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 24] — FR80-FR82, FR86 requirements
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 24.3] — Story ACs and tasks
+- [Source: _bmad-output/planning-artifacts/epics/epic-24-premium-feature-licensing.md#Epic 24] — FR80-FR82, FR86 requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-24-premium-feature-licensing.md#Story 24.3] — Story ACs and tasks
 - [Source: _bmad-output/implementation-artifacts/24-1-license-types-verification-service-and-ipc-handlers.md] — LicenseStatus type, PremiumFeature enum, IPC handlers
 - [Source: _bmad-output/implementation-artifacts/24-2-license-settings-panel.md] — preload licenseAPI pattern, window.kg.license.\*
 - [Source: src/main/preload.ts] — VALID_EVENT_CHANNELS Set (add license:status-changed), window.kg.on pattern

@@ -13,28 +13,33 @@ so that the app can personalize my experience.
 ## Acceptance Criteria
 
 **AC1: View Profile Information**
+
 - **Given** I am in the Settings section
 - **When** I navigate to Profile
 - **Then** I see my profile information (name, avatar placeholder)
 
 **AC2: Edit Profile Name**
+
 - **Given** I am viewing my profile
 - **When** I edit my name and save
 - **Then** my name appears in the app header/sidebar
 - **And** the change is persisted to the Knowledge Graph as a User entity
 
 **AC3: Set Avatar Image**
+
 - **Given** I want to set an avatar
 - **When** I click the avatar area
 - **Then** I can upload an image from my computer
 - **And** the image is stored locally (not transmitted anywhere)
 
 **AC4: Optional Fields**
+
 - **Given** profile information is optional
 - **When** I leave fields blank
 - **Then** the app works normally with default values
 
 **AC5: Profile Used for Personalization**
+
 - **Given** I have set my profile name
 - **When** I use the app
 - **Then** my name is displayed in the sidebar/header
@@ -77,12 +82,12 @@ so that the app can personalize my experience.
 
 ### Existing Infrastructure
 
-| Component | Path | Purpose |
-|-----------|------|---------|
-| `UserService` | `src/services/kg/UserService.ts` | User entity management in KG |
-| `userHandlers` | `src/electron/handlers/migrated/userHandlers.ts` | IPC handlers for user operations |
-| `SettingsTabs` | `src/renderer/src/pages/settings/SettingsTabs.tsx` | Tab container - add Profile tab |
-| `SettingsService` | `src/services/kg/SettingsService.ts` | Settings with user_id support |
+| Component         | Path                                               | Purpose                          |
+| ----------------- | -------------------------------------------------- | -------------------------------- |
+| `UserService`     | `src/services/kg/UserService.ts`                   | User entity management in KG     |
+| `userHandlers`    | `src/electron/handlers/migrated/userHandlers.ts`   | IPC handlers for user operations |
+| `SettingsTabs`    | `src/renderer/src/pages/settings/SettingsTabs.tsx` | Tab container - add Profile tab  |
+| `SettingsService` | `src/services/kg/SettingsService.ts`               | Settings with user_id support    |
 
 ### Architecture Notes
 
@@ -100,7 +105,7 @@ so that the app can personalize my experience.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.3]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.3]
 - [Source: src/services/kg/UserService.ts]
 - [Source: src/electron/handlers/migrated/userHandlers.ts]
 
@@ -130,28 +135,29 @@ Claude Opus 4.6 (claude-opus-4-6)
 **Issues Deferred**: 1 (M4: avatar path sanitization — deferred with avatar upload subtasks 3.2–3.3)
 **Issues Acknowledged**: 1 (L1: minor — no action required)
 
-| ID | Severity | Category | Description | Resolution |
-|----|----------|----------|-------------|------------|
-| H1 | HIGH | Code Duplication | `getInitials` duplicated in 9+ files | Fixed: extracted shared utility `src/renderer/src/utils/getInitials.ts` |
-| H2 | HIGH | SPA Navigation | `window.location.href` bypasses React Router in sidebar | Fixed: added `onNavigate` prop, callers pass `useNavigate()` |
-| M1 | MEDIUM | Input Validation | No email validation before persisting in UserProfilePanel | Fixed: added `isValidEmail()` regex check on blur |
-| M2 | MEDIUM | Story Accuracy | Task 3 marked `[x]` but subtasks 3.2–3.3 are `[ ]` | Fixed: changed to `[-]` with deferred note |
-| M3 | MEDIUM | Performance | Redundant IPC calls when multiple hook instances mount | Fixed: module-level `pendingLoad` promise deduplication |
-| M4 | MEDIUM | Security | Avatar path not sanitized for `file://` protocol | Deferred: avatar upload itself is deferred (3.2–3.3) |
-| L1 | LOW | Test Gap | No test for cross-instance profile sync | Acknowledged: existing test covers this via CustomEvent |
-| L2 | LOW | Test Gap | Missing test for avatarPath update via IPC | Fixed: added test in useUserProfile.test.ts |
-| L3 | LOW | Edge Case | getInitials doesn't handle whitespace-only strings | Fixed: handled in shared utility + dedicated test file |
+| ID  | Severity | Category         | Description                                               | Resolution                                                              |
+| --- | -------- | ---------------- | --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| H1  | HIGH     | Code Duplication | `getInitials` duplicated in 9+ files                      | Fixed: extracted shared utility `src/renderer/src/utils/getInitials.ts` |
+| H2  | HIGH     | SPA Navigation   | `window.location.href` bypasses React Router in sidebar   | Fixed: added `onNavigate` prop, callers pass `useNavigate()`            |
+| M1  | MEDIUM   | Input Validation | No email validation before persisting in UserProfilePanel | Fixed: added `isValidEmail()` regex check on blur                       |
+| M2  | MEDIUM   | Story Accuracy   | Task 3 marked `[x]` but subtasks 3.2–3.3 are `[ ]`        | Fixed: changed to `[-]` with deferred note                              |
+| M3  | MEDIUM   | Performance      | Redundant IPC calls when multiple hook instances mount    | Fixed: module-level `pendingLoad` promise deduplication                 |
+| M4  | MEDIUM   | Security         | Avatar path not sanitized for `file://` protocol          | Deferred: avatar upload itself is deferred (3.2–3.3)                    |
+| L1  | LOW      | Test Gap         | No test for cross-instance profile sync                   | Acknowledged: existing test covers this via CustomEvent                 |
+| L2  | LOW      | Test Gap         | Missing test for avatarPath update via IPC                | Fixed: added test in useUserProfile.test.ts                             |
+| L3  | LOW      | Edge Case        | getInitials doesn't handle whitespace-only strings        | Fixed: handled in shared utility + dedicated test file                  |
 
 ### Change Log
 
-| Date | Change | Reason |
-|------|--------|--------|
-| 2026-02-20 | Initial implementation of story 7-3 | Story development |
+| Date       | Change                                  | Reason                                                                                                              |
+| ---------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 2026-02-20 | Initial implementation of story 7-3     | Story development                                                                                                   |
 | 2026-02-20 | Adversarial code review: 7 issues fixed | H1: shared getInitials, H2: React Router nav, M1: email validation, M2: story accuracy, M3: IPC dedup, L2+L3: tests |
 
 ### File List
 
 **Created:**
+
 - `src/renderer/src/hooks/app/useUserProfile.ts` — Hook for loading/updating user profile via IPC
 - `src/renderer/src/components/settings/panels/UserProfilePanel.tsx` — Profile settings panel component
 - `src/renderer/src/utils/getInitials.ts` — Shared utility for avatar initials (extracted from 9+ duplicates)
@@ -160,12 +166,13 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `tests/unit/utils/getInitials.test.ts` — 6 utility tests
 
 **Modified:**
+
 - `src/renderer/src/pages/settings/SettingsTabs.tsx` — Added Profile tab with UserCircle icon
 - `src/renderer/src/components/sidebar/components.tsx` — Shared getInitials import, onNavigate prop for React Router
 - `src/renderer/src/components/sidebar/Expanded.tsx` — Wired useUserProfile + onNavigate to sidebar display
 - `src/renderer/src/components/sidebar/Collapsed.tsx` — Wired useUserProfile + useNavigate to sidebar display
 - `src/renderer/src/hooks/app/index.ts` — Barrel export for useUserProfile
 - `src/renderer/src/hooks/index.ts` — Main barrel export for useUserProfile + UserProfile type
-- `src/renderer/src/i18n/locales/en.json` — Profile i18n keys (settings.tabs.profile, settings.profile.*)
+- `src/renderer/src/i18n/locales/en.json` — Profile i18n keys (settings.tabs.profile, settings.profile.\*)
 - `src/renderer/src/i18n/locales/fr.json` — French translations for profile keys
 - `tests/setup/i18n-setup.ts` — Added profile translation keys for test setup

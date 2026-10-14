@@ -106,7 +106,7 @@ Story 55.6 ("Job-Change Hints from Email Domains") emits "possible job change �
 - `src/repositories/aiSuggestion/AISuggestion.types.ts` — `SuggestionType` union (no `job_change` today), `SuggestionStatus` (`pending`/`dismissed`/…), the create/query shapes.
 - `src/repositories/aiSuggestion/AISuggestionRepositoryFacade.ts` (+ CRUD/Query slices) — the write/read path for review-inbox items.
 - `src/renderer/src/components/suggestions/SuggestionsInbox.tsx` + `src/renderer/src/pages/Suggestions.tsx` — the render surface (evidence lines, accept/dismiss).
-- Story 55.6 (`_bmad-output/planning-artifacts/epics.md` § 55.6, line ~847) — the email-domain hint the events coalesce with; if 55.6's story spec exists in `_bmad-output/implementation-artifacts/`, read it for the suggestion type/shape.
+- Story 55.6 (`_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § 55.6, line ~847) — the email-domain hint the events coalesce with; if 55.6's story spec exists in `_bmad-output/implementation-artifacts/`, read it for the suggestion type/shape.
 
 ### Do NOT touch / do NOT reinvent
 
@@ -143,8 +143,8 @@ NO change to `linkedinTabDiff.ts`'s rotation logic (reuse only); no change to th
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 59.3: Snapshot-to-Snapshot Job-Change Diff" (lines ~1021–1034); FR-AR51 (line ~89).
-- Coalescing sibling: `_bmad-output/planning-artifacts/epics.md` § "Story 55.6: Job-Change Hints from Email Domains" (line ~847); FR-AR31 (line ~83).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-59-linkedin-dma-connector.md` § "Story 59.3: Snapshot-to-Snapshot Job-Change Diff" (lines ~1021–1034); FR-AR51 (line ~89).
+- Coalescing sibling: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.6: Job-Change Hints from Email Domains" (line ~847); FR-AR31 (line ~83).
 - Apply-engine precedent (FR-AR6/AR7 rotation + provenance): `src/electron/services/linkedinTabDiff.ts`; epic § Story 50.x diff/apply (line ~360).
 - Review Inbox surface (UX-DR7): `src/renderer/src/components/suggestions/SuggestionsInbox.tsx`; `src/repositories/aiSuggestion/*`; epic UX-DR7 (line ~165).
 - Upstream: `_bmad-output/implementation-artifacts/59-2-connections-snapshot-into-source-records.md` (snapshot store, `snapshot_id`, `source: 'linkedin_dma'`, `remote_id` pairing key).

@@ -330,7 +330,7 @@ No gate is built or changed — `getValidAccessToken` and `appleConsentGate` are
 ### References
 
 - [Source: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md#Story-62.5] — FR21, FR22, FR23, FR39, NFR4, NFR7, NFR9 (three of its nine ACs corrected above)
-- [Source: _bmad-output/planning-artifacts/prd.md:667] — PRD FR27, the second clause of which FR39 closes
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md:667] — PRD FR27, the second clause of which FR39 closes
 - [Source: docs/superpowers/specs/2026-08-13-consent-on-activation-design.md:225-238] — Revocation; its `IntegrationDetailDialog` size premise is wrong (Fact 3)
 - [Source: docs/superpowers/specs/2026-08-13-consent-on-activation-design.md:56-64] — Architecture; its one-store claim and its `useIntegrationConsent` unit are both wrong (Fact 6, Fact 8)
 - [Source: _bmad-output/implementation-artifacts/62-2-see-what-an-integration-reads-before-connecting-it.md] — the dialog this story reuses, the `consentGate.ts` deletion AC9 depends on, and the N-7 boundary that keeps provenance out of this row

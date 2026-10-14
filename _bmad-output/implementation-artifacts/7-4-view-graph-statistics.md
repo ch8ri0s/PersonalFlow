@@ -104,7 +104,7 @@ so that I can understand the size and growth of my network.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.4]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.4]
 - [Source: docs/04-specification/02-data-architecture.md - KG schema]
 - [FR66: Users can view graph statistics]
 

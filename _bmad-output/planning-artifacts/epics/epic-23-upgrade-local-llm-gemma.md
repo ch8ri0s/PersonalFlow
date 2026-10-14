@@ -3,7 +3,7 @@ epicNumber: 23
 title: 'Upgrade Local LLM — Gemma 3 1B IT'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 23: Upgrade Local LLM — Gemma 3 1B IT

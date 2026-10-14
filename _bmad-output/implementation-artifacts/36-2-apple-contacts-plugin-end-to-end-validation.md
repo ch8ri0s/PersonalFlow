@@ -275,7 +275,7 @@ If running in CI or on Linux/Windows, Task 2 and most of Task 4 must be marked S
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 36.2] — Story requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-36-apple-contacts-plugin.md#Story 36.2] — Story requirements
 - [Source: _bmad-output/implementation-artifacts/36-1-apple-contacts-plugin-extraction.md] — Prerequisite story
 - [Source: _bmad-output/implementation-artifacts/34-3-end-to-end-validation.md] — Reference validation pattern
 - [Source: _bmad-output/implementation-artifacts/34-2-gmail-plugin-extraction.md] — Gmail extraction context

@@ -62,14 +62,14 @@ So that my professional relationships remain private.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| Gmail OAuth integration | `src/services/kg/integrations/GmailService.ts` | Already contacts only googleapis.com |
-| OS keychain | `src/utils/keychain.ts` | Token storage already secure |
-| Privacy handlers | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file |
-| Settings page tabs | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings page |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
-| ConsentService | `src/services/kg/privacy/ConsentService.ts` | Integration consent already tracked |
+| What                    | Location                                            | Use Instead Of                       |
+| ----------------------- | --------------------------------------------------- | ------------------------------------ |
+| Gmail OAuth integration | `src/services/kg/integrations/GmailService.ts`      | Already contacts only googleapis.com |
+| OS keychain             | `src/utils/keychain.ts`                             | Token storage already secure         |
+| Privacy handlers        | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file                     |
+| Settings page tabs      | `src/renderer/src/pages/settings/SettingsTabs.tsx`  | New settings page                    |
+| Handler factory         | `src/electron/handlers/IpcHandlerFactory.ts`        | Custom handler registration          |
+| ConsentService          | `src/services/kg/privacy/ConsentService.ts`         | Integration consent already tracked  |
 
 ### Architecture Compliance
 
@@ -87,7 +87,7 @@ So that my professional relationships remain private.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - No third-party data sharing
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.11] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.11] - Acceptance criteria
 - [Electron Security Guide] - Content Security Policy best practices
 
 ## Dev Agent Record
@@ -104,7 +104,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### Completion Notes List
 
-- Created static, frozen network allowlist with 6 permitted domains (googleapis.com, accounts.google.com, github.com, *.github.com, localhost, 127.0.0.1)
+- Created static, frozen network allowlist with 6 permitted domains (googleapis.com, accounts.google.com, github.com, \*.github.com, localhost, 127.0.0.1)
 - Updated Electron CSP connect-src in windowManager.ts to enforce allowlist at browser level
 - Created NetworkAllowlistService with verifyRequest() for URL validation and BLOCKED_DEPENDENCY_PATTERNS (40+ ad/tracking library patterns)
 - Added 2 new IPC handlers: kg:privacy:getNetworkAllowlist and kg:privacy:verifyRequest
@@ -117,6 +117,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### File List
 
 **New Files:**
+
 - `src/services/kg/privacy/NetworkAllowlistService.ts` - Static network allowlist and URL verification
 - `src/renderer/src/hooks/privacy/useNetworkAllowlist.ts` - Frontend hook for allowlist data
 - `src/renderer/src/components/settings/privacy/PrivacyCommitments.tsx` - Privacy commitments and allowlist UI
@@ -124,6 +125,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `tests/unit/electron/csp-config.test.ts` - 9 tests for CSP configuration
 
 **Modified Files:**
+
 - `src/electron/windowManager.ts` - Added CSP connect-src with allowlisted domains
 - `src/electron/validation/schemas.ts` - Added getNetworkAllowlist and verifyRequest schemas
 - `src/electron/handlers/migrated/privacyHandlers.ts` - Added 2 new handler registrations
@@ -139,18 +141,22 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### Findings and Fixes Applied
 
 **MEDIUM - Fixed: Hardcoded "Loading..." string violating i18n requirement**
+
 - `src/renderer/src/components/settings/privacy/PrivacyCommitments.tsx:139`
 - Changed to use `tSettings('privacy.commitments.loading')` with matching key added to `en.json`
 
 **MEDIUM - Fixed: URL schema accepted any non-empty string at IPC boundary**
+
 - `src/electron/validation/schemas.ts:1710-1712`
 - Changed `z.string().min(1)` to `z.string().url()` for `privacyVerifyRequestSchema`, enforcing valid URL format before the service processes it
 
 **LOW - Fixed: Dead code in dependency audit test with misleading posthog exemption**
+
 - `tests/unit/services/kg/privacy/NetworkAllowlistService.test.ts:172`
 - Removed `filteredMatches.filter((m) => !m.includes('posthog'))` - posthog is not in `BLOCKED_DEPENDENCY_PATTERNS` so the filter was never active, giving false impression of an intentional exemption
 
 **LOW - Noted: Task 2.4 partially implemented**
+
 - Task 2.4 claimed "Add CSP violation reporting to AuditLogService". The pre-existing `FrontendLogger.ts:initializeCSPReporting()` captures violations and logs them, but does NOT route them to AuditLogService specifically. Given CSP enforcement is active and violations are tracked, this is an acceptable implementation gap for this story.
 
 ### Verdict: APPROVED - All ACs implemented, MEDIUM issues fixed

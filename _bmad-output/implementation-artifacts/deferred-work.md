@@ -679,37 +679,24 @@ status: open
   summary: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account.
   evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.
 
-## Deferred from: code review of 54-1-connect-a-microsoft-365-account (2026-10-08)
-
-- source_spec: `_bmad-output/implementation-artifacts/spec-54-1-connect-a-microsoft-365-account.md`
-  summary: Plugin registration (`pluginRegistry.register(new OutlookPlugin())`) and the `MICROSOFT_CLIENT_ID`/`MICROSOFT_TENANT` main-bundle defines are unverified; deleting either silently hides the Outlook card with every test green.
-  evidence: `src/electron/initialization/integration-services.ts:135`, `electron.vite.config.js:107-108`. The ipc-contract-integrity snapshot is a static scan, `ElectronAdapter.test.ts` mocks `initializeIntegrationServices`, and nothing references `electron.vite.config`. Re-confirmed by the Verification Gap layer; it is the registration half of DW-3, so do not schedule it twice. (The App-mount half of DW-3 was raised as a patch in the same review.)
-  status: duplicate of DW-3
-- source_spec: `_bmad-output/implementation-artifacts/spec-54-1-connect-a-microsoft-365-account.md`
-  summary: The Outlook consent manifest's "accessed" list (names, emails, phones, company/title, account email) is narrower than what Graph `Contacts.Read` returns, so 54.2's sync must stay inside it or widen it.
-  evidence: `OUTLOOK_MANIFEST` in `src/services/kg/privacy/IntegrationManifest.ts:159`. Graph contacts also carry home/business addresses, birthday, `personalNotes`, `spouseName`, `children` and IM addresses. Accurate for 54.1 (nothing is read yet). Before 54.2 ships its first contacts read, either `$select` only the disclosed fields (pinned by a test) or widen the manifest and its en/fr keys in the same change.
-  status: open
-- source_spec: `_bmad-output/implementation-artifacts/54-1-connect-a-microsoft-365-account.md`
-  summary: The 54.1 story file is stale beyond its Status line: every Task checkbox is unchecked and the Dev Agent Record / File List are empty.
-  evidence: The implementation record lives in `spec-54-1-connect-a-microsoft-365-account.md` (Auto Run Result, Review Triage Log). The #921/#922 follow-ups are recorded in neither file. Fill the record, or point it at the spec, before 54.2 work reads it.
-  status: done 2026-10-09 — PR #926 points the story at the spec, answers its open questions and fills the Dev Agent Record
 - source_spec: none
-  summary: Delete synced Outlook data on disconnect (the epic AC "disconnect … offers deletion of synced source records", plus `'outlook'` in `SourceConnector`). Split out of Story 54.2.
-  evidence: Owner decision 2 (2026-10-06) moved this from 54.1 to 54.2, to land with the first Outlook source-record writer. At 54.2 kickoff (2026-10-09) the bmad-build scope gate found it to be a second, independently shippable deliverable next to "contacts appear and stay current". The owner chose to split it: 54.2 builds the delta sync first, and this becomes the immediate follow-up, once Outlook source records exist to delete.
-  status: open
-
-### DW-4: Release CI never injects MICROSOFT_CLIENT_ID, so Outlook stays hidden in every packaged build
-
-origin: bmad-review of Story 54.1 (PRs #918/#921/#922), 2026-10-09, action A9 (verdict OUT_OF_SCOPE)
-location: .github/workflows/optimized-unified-ci-cd.yml:727
-severity: medium
-reason: The release job injects only GOOGLE_CLIENT_ID. Nothing provisions the Microsoft Entra public-client app registration or injects MICROSOFT_CLIENT_ID (and optionally MICROSOFT_TENANT), so the Outlook card stays hidden (by design, spec-54-1) in every shipped build. Not a 54.1 defect: hiding an unconfigured connector was an owner-approved decision, and a connect-only Outlook has no user value before 54.2. Owner task before Epic 54 closes: register the Entra app (Mobile and desktop platform, redirect http://127.0.0.1/callback, Contacts.Read/User.Read/offline_access/openid/profile, no secret) and add the secret next to GOOGLE_CLIENT_ID.
-status: open
-
-### DW-5: Generic connector:authenticate/connector:disconnect skip audit and accept any integration id
-
-origin: bmad-review of Story 54.1 (PRs #918/#921/#922), 2026-10-09, action A12 (verdict OUT_OF_SCOPE, pre-existing)
-location: src/electron/handlers/migrated/connectorHandlers.ts:250
-severity: low
-reason: connector:disconnect forwards a renderer-supplied integrationId to any connector's disconnect, and OutlookConnector/GmailOAuthService then update that entity without checking it belongs to them; connector:authenticate and connector:disconnect are not in securityConfig.auditSensitiveChannels (only the plugin channels outlook:startOAuth/outlook:disconnect are). Pre-existing for Gmail, not introduced by 54.1, and not a privilege escalation (kg:entity:update already lets the renderer write entity properties); no renderer code calls these channels today. Cross-cutting hardening: audit both channels and have each connector verify the integration id is its own.
-status: open
+  summary: Stabilize the consent disclosure lifecycle in the running app and add an Electron fresh-DB disclosure and detail-refresh regression (Epic 62 retro item 19).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08, which covered six independently shippable retro items; item 20 (atomic consent + audit) was chosen first. Source: epic-62-retro-2026-09-13.md finding 1 / action 1.
+- source_spec: none
+  summary: Harden consent backfill inputs, unavailable startup wiring, and the absent Diagnostics failure counter (Epic 62 retro item 22).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md findings 5 and 10 / action 4.
+- source_spec: none
+  summary: Fail closed on malformed consent and seal payloads through one strict decoder shared by Gmail, Apple, and the renderer (Epic 62 retro item 23).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md finding 6 / action 5.
+- source_spec: none
+  summary: Close consent snapshot, request sequencing, pending-dialog replacement, and OAuth completion race gaps (Epic 62 retro item 24).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; couples with item 19 (same hooks), recommended to ship together next. Source: epic-62-retro-2026-09-13.md findings 7 and 8 / action 6.
+- source_spec: none
+  summary: Preserve Apple consent refusal codes (CONSENT_REQUIRED / CONSENT_UNAVAILABLE) through AppleContactsConnector.fetchData (Epic 62 retro item 25).
+  evidence: Split from the "Epic 62 hardening" Build intent on 2026-10-08; independently shippable from item 20. Source: epic-62-retro-2026-09-13.md finding 9 / action 7.
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+  summary: Async transactions on the single shared SQLite connection are not isolated from each other, so any write that runs while another flow's async `TransactionManager.withTransaction` is open joins it and is undone by that flow's rollback, and a consent transaction nested in a foreign one only RELEASEs a savepoint (severity medium, unverified reachability).
+  evidence: `MainDatabaseService` tracks nesting with one depth counter per connection (`src/main/db/MainDatabaseService.ts:419-517`), not per owner. Retro-20 serialized consent transactions against each other with a global key, but cannot isolate them from non-consent writers without changing `TransactionManager` or `recordDecline`, which that spec forbids. The same exposure already applied to every plain auto-commit write made while another async transaction was open. To settle: audit every async `withTransaction` body (`ContactNoteWorkflow.ts:91`, `ContactCreationWorkflow.ts:159`, `BulkImportEngine.ts:125`, `linkedinCaptureReconcile.ts:360`, `SyncStateOperations.ts:329`, …) for awaits on network, file, or timer I/O while the transaction is open. Any hit makes the hazard reachable and calls for a connection-level async transaction queue.
+- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+  summary: `MainDatabaseService.commit` decrements `transactionDepth` before running COMMIT, so a COMMIT that throws leaves depth 0 with the SQLite transaction still open; `TransactionManager`'s rollback then throws "No active transaction to rollback", masking the real error and wedging the connection for later `BEGIN IMMEDIATE` calls.
+  evidence: `src/main/db/MainDatabaseService.ts:455-470` (`transactionDepth--` precedes `COMMIT`) and `:488-494` (rollback throws at depth 0); `TransactionManager.attemptTransaction` calls `rollback()` in its catch. This predates retro-20 and affects every transaction user. Fix shape: run COMMIT before decrementing, and in the catch only roll back while the raw handle reports `inTransaction`.

@@ -127,7 +127,7 @@ NO file should be moved, renamed, or split.
 
 ### References
 
-- Epic file: `_bmad-output/planning-artifacts/epics.md` § "Story 50.1: Canonical LinkedIn URL Normalization" (line 288)
+- Epic file: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.1: Canonical LinkedIn URL Normalization" (line 288)
 - Architecture-remediation source (authoritative for Epic 50): `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § O-1 (line 81) — "Normalize (`linkedin.com/in/<slug>`, lowercase, strip query)…"; § UU-2/UU-10 for why this matters.
 - Legacy helper to reconcile: `src/utils/contactHelpers.ts:300` `normalizeLinkedInUrl`.
 - Sibling shared modules (style/license reference): `src/shared/linkedin/parsing.ts`, `src/shared/linkedin/extract.ts`.

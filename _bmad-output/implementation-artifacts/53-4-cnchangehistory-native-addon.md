@@ -142,7 +142,7 @@ NO existing engine or connector file is touched in this story.
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 53.4" (lines 658–671), FR-AR21 (line 66).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § "Story 53.4" (lines 658–671), FR-AR21 (line 66).
 - Apple API guidance: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 ("Apple: CNChangeHistoryFetchRequest") and the node-mac-contacts note.
 - Existing Swift change-history impl to upgrade or supersede: `native/mac/ContactsHelper/Sources/main.swift` (`handleGetChanges`, `ChangeEvent`, `ChangeResult`, `allContactKeys`).
 - Existing Node bridge + darwin guard + RPC pattern: `src/plugins/apple-contacts/native/MacContactsBridge.ts` (`getChanges`, `enable`, `call`).

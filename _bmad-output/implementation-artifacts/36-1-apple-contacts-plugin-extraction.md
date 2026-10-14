@@ -306,7 +306,7 @@ src/plugins/apple-contacts/
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 36, Story 36.1]
+- [Source: _bmad-output/planning-artifacts/epics/epic-36-apple-contacts-plugin.md#Epic 36, Story 36.1]
 - [Source: _bmad-output/implementation-artifacts/34-2-gmail-plugin-extraction.md — Gmail extraction pattern]
 - [Source: src/plugins/core/types.ts — IConnectorPlugin, IPluginContext interfaces]
 - [Source: src/plugins/core/ElectronConnectorContext.ts — Electron-specific context with db, factory, etc.]

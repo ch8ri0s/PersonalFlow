@@ -3,10 +3,10 @@ stepsCompleted:
   - step-01-validate-prerequisites
   - step-02-design-epics
 inputDocuments:
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/ux-design-specification.md
-  - _bmad-output/planning-artifacts/epics.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md
+  - _bmad-output/planning-artifacts/archive/epics-monolith-backup-2026-04-26.md
 workflowType: 'epics'
 elicitation: 'first-principles-applied'
 ---

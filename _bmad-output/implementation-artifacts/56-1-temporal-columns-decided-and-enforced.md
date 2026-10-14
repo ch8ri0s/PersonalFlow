@@ -151,7 +151,7 @@ Files to UPDATE (only if real columns chosen — Task 4):
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Epic 56 → Story 56.1"; FR-AR39 (row: "No dead temporal columns (ADR); indexed employment temporality").
+- Epic: `_bmad-output/planning-artifacts/epics/epic-56-queryable-career-history.md` § "Epic 56 → Story 56.1"; FR-AR39 (row: "No dead temporal columns (ADR); indexed employment temporality").
 - Architecture review (source of the finding, PARTIALLY STALE — verify): `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-7, O-6, §5 item 10.
 - Dead entity columns evidence: `src/repositories/entity/EntityCRUDRepository.ts` (`createSync` INSERT, `softDelete`).
 - Live relation temporal writers: `src/services/kg/relationship/RelationshipCRUDService.ts` (`endRelation`/`updateRelation`/`deleteRelation`), `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts`.

@@ -96,7 +96,7 @@ Run `gitnexus_detect_changes()` before committing (CLAUDE.md) — this story's b
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.4" (lines ~549–561) — FR-AR35, FR-AR37; "Uses Epic 45 (embedding substrate)".
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.4" (lines ~549–561) — FR-AR35, FR-AR37; "Uses Epic 45 (embedding substrate)".
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-10 (two engines / three thresholds), UU-2 (duplicate factory at creation-time), §4.4 "dead artifacts that lie", O-5.
 - Project context: `_bmad-output/project-context.md` → "Dedup thresholds: `config/DeduplicationConfig.ts` is canonical … 0.8 service default and 0.7 creation-time are known legacy divergence (unified by Story 52.4)"; "as-any + try/catch creates zombie features"; "Empty switch-case stub vs populated config map"; Stryker baseline.
 - MEMORY.md → "as-any + try/catch creates zombie features", "Setter+fallback inject helpers — BOTH branches dead", "Zod schema defaults must dispatch behavior" (a config value must actually change behavior), "Run typecheck on dev after every merge".

@@ -3,7 +3,7 @@
 **Epic:** 30 — Interactive Knowledge Graph (Sigma.js Migration)
 **Story ID:** 30-4
 **Story Key:** 30-4-real-sigma-webgl-canvas
-**Status:** review
+**Status:** done
 **Created:** 2026-03-21
 **Author:** BMad Story Context Engine
 
@@ -502,7 +502,7 @@ Replaced the ReactFlow HTML bridge inside `SigmaCanvasInner` with the real Sigma
 - `src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx` — add `cameraRef`, wire zoom/reset to sigma camera
 - `tests/unit/renderer/KnowledgeGraphView.sigma.test.tsx` — add sigma mock, canvas WebGL mock, 3 new Phase 2 tests
 
-### Status: review
+### Status: done
 
 ## Review Fixes (2026-07-06, Epic 30 completion pass)
 
@@ -520,3 +520,10 @@ Reviewed against the design spec; defects fixed on `feature/epic30-completion`:
 All 11 ACs verified DONE (AC1's "ReactFlow fallback preserved" is superseded:
 the error boundary now renders an i18n'd error panel). Gates: typecheck, lint
 (zero warnings), 213 graph unit tests, electron-vite production build.
+
+## Reconciliation (2026-10-08)
+
+Status flipped review → done to match `sprint-status.yaml` (Epic 30 closed 2026-10-07).
+
+Verified in `origin/dev` (f41f55a07): `f7a463dfb` via PR #78 (`ae964f140`).
+`new Sigma(` and `SigmaCameraControls` present.

@@ -189,7 +189,7 @@ Option 2 is cleaner. Task 4.3 suggests it. But if the existing code uses option 
 
 ### References
 
-- Epic 27 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-27-smart-graph-visualization), lines 4296–4311 (Story 27.4 ACs)
+- Epic 27 specification: [`_bmad-output/planning-artifacts/epics/epic-27-smart-graph-visualization.md`](../planning-artifacts/epics/epic-27-smart-graph-visualization.md#epic-27-smart-graph-visualization), lines 4296–4311 (Story 27.4 ACs)
 - Previous stories (hard dependencies):
   - [`27-1-frontend-performance-baseline.md`](./27-1-frontend-performance-baseline.md)
   - [`27-2-backend-graph-query-endpoint.md`](./27-2-backend-graph-query-endpoint.md)

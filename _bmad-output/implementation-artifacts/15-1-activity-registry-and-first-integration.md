@@ -114,6 +114,7 @@ so that the system can report what is running, what completed, and what failed �
 ### Throttling Implementation
 
 The IPC throttle (max 1 event/sec per activity) should be implemented in `ActivityRegistryService.emitProgress()`:
+
 ```typescript
 private lastEmitTime = new Map<string, number>();
 private emitProgress(event: ActivityProgressEvent): void {
@@ -126,6 +127,7 @@ private emitProgress(event: ActivityProgressEvent): void {
   }
 }
 ```
+
 **Note**: State transitions (status change, complete, fail, cancel) should ALWAYS emit immediately, bypassing throttle.
 
 ### Migration Pattern
@@ -162,10 +164,13 @@ export async function down(db: Database.Database): Promise<void> {
 ### Preload Channel Registration
 
 Add to `ALLOWED_CHANNEL_PREFIXES` in `src/main/preload.ts`:
+
 ```typescript
 'activity:',
 ```
+
 Add to `VALID_EVENT_CHANNELS`:
+
 ```typescript
 'activity:progress',
 ```
@@ -232,17 +237,20 @@ this.activityRegistryService?.failActivity(this.activityId!, error.message);
 - [Source: src/database/migrations/20260211100000-add-gmail-scan-state.ts] — Migration with data seeding
 - [Source: tests/unit/repositories/EntityRepository.test.ts] — Real SQLite test pattern with vi.unmock, in-memory DB, dbService wrapper
 - [Source: tests/unit/services/SuggestionApprovalService.test.ts] — Service test with real DB, mock dependencies, comprehensive coverage
-- [Source: _bmad-output/planning-artifacts/epics-workflow-orchestration.md] — Epic 15 requirements and acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-15-activity-center.md] — Epic 15 requirements and acceptance criteria
 
 ## Dev Agent Record
 
 ### Agent Model Used
+
 Claude Opus 4.6
 
 ### Debug Log References
+
 - Code review identified and fixed: memory leak in `lastEmitTime` Map, `any` typing in GmailScanService, missing snake_case→camelCase IPC transformation
 
 ### Completion Notes List
+
 - All 33 ActivityRegistryService unit tests pass
 - All 95 migration tests pass (including 7 new workflow_activities tests)
 - TypeScript compiles cleanly (`tsc --noEmit`)
@@ -250,6 +258,7 @@ Claude Opus 4.6
 - Code review fixes applied: memory leak cleanup, proper typing, IPC data transformation
 
 ### File List
+
 - `src/services/kg/orchestration/ActivityRegistry.types.ts` — Type definitions (WorkflowType, ActivityStatus, WorkflowActivity, ActivityProgressEvent, ActivityProgressListener)
 - `src/services/kg/orchestration/ActivityRegistryService.ts` — Core service (in-memory Map + SQLite persistence, throttled emission, crash recovery)
 - `src/database/migrations/20260220000000-add-workflow-activity-tables.ts` — Migration (workflow_activities table + 2 indexes)

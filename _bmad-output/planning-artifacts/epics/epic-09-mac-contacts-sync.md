@@ -3,7 +3,7 @@ epicNumber: 9
 title: 'Mac Contacts Sync (Growth)'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 9: Mac Contacts Sync (Growth)

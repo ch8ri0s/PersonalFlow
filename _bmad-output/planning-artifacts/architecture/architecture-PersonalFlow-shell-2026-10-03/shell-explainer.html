@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PersonalFLOW shell: before and after</title>
+<style>
+  :root {
+    --bg: #fafaf8; --fg: #1d1f23; --muted: #5c6370; --line: #c9ccd2; --card: #ffffff;
+    --box: #f1f2f5; --accent: #e3ecfb; --accent-line: #4a74c9;
+    --warn: #fbe7e3; --warn-line: #c4503f; --good: #e2f3e6; --good-line: #3c8a55;
+    --code: #eceef2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #15171b; --fg: #e6e8ec; --muted: #9aa1ad; --line: #3a3f48; --card: #1c1f25;
+      --box: #252932; --accent: #1f2d47; --accent-line: #7aa2f0;
+      --warn: #3a1f1b; --warn-line: #e07a69; --good: #1b3024; --good-line: #6cc08a;
+      --code: #262a32;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); line-height: 1.5;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 12px; padding-top: 16px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1rem; margin: 0 0 8px; }
+  p { margin: 0 0 12px; }
+  .lede { color: var(--muted); }
+  code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .88em;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .diagrams { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .diagrams { grid-template-columns: 1fr; } }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  figcaption { font-size: .88rem; color: var(--muted); margin-top: 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: var(--fg); font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  svg .t { font-weight: 600; }
+  svg .s { fill: var(--muted); font-size: 11px; }
+  svg .box { fill: var(--box); stroke: var(--line); }
+  svg .acc { fill: var(--accent); stroke: var(--accent-line); }
+  svg .warn { fill: var(--warn); stroke: var(--warn-line); }
+  svg .good { fill: var(--good); stroke: var(--good-line); }
+  svg .ln { stroke: var(--muted); fill: none; stroke-width: 1.2; }
+  svg .dash { stroke-dasharray: 4 3; }
+  svg .cont { fill: none; stroke: var(--accent-line); stroke-width: 1.5; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); font-size: .92rem; }
+  th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--box); width: 14%; }
+  .ad { display: grid; grid-template-columns: 4.2rem 1fr; gap: 4px 10px; margin: 0; padding: 0; list-style: none; }
+  .ad li { display: contents; }
+  .ad b { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .85rem; padding-top: 2px; }
+  .ad span { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  ol.steps > li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .lands { color: var(--muted); font-size: .9rem; display: block; margin-top: 4px; }
+  .note { background: var(--card); border-left: 4px solid var(--accent-line); padding: 8px 12px; border-radius: 4px; font-size: .92rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>PersonalFLOW shell: before and after</h1>
+<p class="lede">A one-page map of the renderer layout today and the layout the shell epic builds, for a contributor about to pick up a shell story. Source of truth: <code>ARCHITECTURE-SPINE.md</code> (decisions AD-101 to AD-117) and the current code in <code>src/renderer/src/layout/</code>, <code>graph-mode/</code> and <code>hooks/app/useSidebar.ts</code>.</p>
+
+<h2>Before and after</h2>
+<div class="diagrams">
+<figure>
+<svg viewBox="0 0 460 440" role="img" aria-labelledby="bt bd">
+  <title id="bt">Layout tree today</title>
+  <desc id="bd">AppRoutes either returns GraphLayout early for stored Graph mode, bypassing all routes, or renders Routes where each page wraps itself in AppLayout. Each layout mounts its own chrome, modals, palette and shortcuts and calls its own useSidebar.</desc>
+  <text class="t" x="10" y="14">BEFORE</text>
+  <rect class="box" x="150" y="22" width="160" height="30" rx="5"/>
+  <text class="t" x="230" y="42" text-anchor="middle">AppRoutes</text>
+  <path class="ln" d="M230 52V64M110 64H350M110 64V76M350 64V76"/>
+  <rect class="warn" x="10" y="76" width="200" height="42" rx="5"/>
+  <text x="110" y="93" text-anchor="middle">if stored viewMode is graph:</text>
+  <text x="110" y="109" text-anchor="middle">return early, no Routes</text>
+  <rect class="box" x="250" y="76" width="200" height="42" rx="5"/>
+  <text x="350" y="93" text-anchor="middle">otherwise</text>
+  <text x="350" y="109" text-anchor="middle">&lt;Routes&gt;</text>
+  <path class="ln" d="M110 118V134M350 118V134"/>
+  <rect class="box" x="10" y="134" width="200" height="30" rx="5"/>
+  <text class="t" x="110" y="154" text-anchor="middle">GraphLayout</text>
+  <rect class="box" x="250" y="134" width="200" height="50" rx="5"/>
+  <text x="350" y="152" text-anchor="middle">/welcome, /onboarding/*</text>
+  <text x="350" y="168" text-anchor="middle">/oauth/callback (no layout)</text>
+  <path class="ln" d="M110 164V180"/>
+  <rect class="box" x="10" y="180" width="200" height="132" rx="5"/>
+  <text class="s" x="20" y="198">mounts its own copy of:</text>
+  <text x="20" y="216">TopBar</text><text x="20" y="232">GraphSidebar</text>
+  <text x="20" y="248">add-contact, add-company modals</text><text x="20" y="264">command palette</text>
+  <text x="20" y="280">shortcut hooks</text><text x="20" y="296">useSidebar()</text>
+  <rect class="warn" x="10" y="324" width="200" height="66" rx="5"/>
+  <text x="20" y="342">Skips every route: the OAuth</text><text x="20" y="358">callback and the onboarding</text><text x="20" y="374">gate never run in Graph mode.</text>
+  <path class="ln" d="M350 184V200"/>
+  <rect class="box" x="250" y="200" width="200" height="44" rx="5"/>
+  <text x="350" y="218" text-anchor="middle">every page route wraps itself:</text>
+  <text x="350" y="234" text-anchor="middle">&lt;AppLayout&gt;&lt;Page/&gt;&lt;/AppLayout&gt;</text>
+  <path class="ln" d="M350 244V258"/>
+  <rect class="box" x="250" y="258" width="200" height="164" rx="5"/>
+  <text class="s" x="260" y="276">AppLayout mounts its own copy of:</text>
+  <text x="260" y="294">TopBar, Sidebar</text><text x="260" y="310">main with padding</text>
+  <text x="260" y="326">drawer, feedback, update notice</text><text x="260" y="342">add-contact, add-company modals</text>
+  <text x="260" y="358">command palette</text><text x="260" y="374">shortcut hooks, body classes</text>
+  <text x="260" y="390">useSidebar()</text><text class="s" x="260" y="412">own state, remounts on mode switch</text>
+</svg>
+<figcaption>Two layout trees. Each repeats the chrome and owns its sidebar state, and Graph mode bypasses the router.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 460 560" role="img" aria-labelledby="at ad">
+  <title id="at">Layout tree after the shell epic</title>
+  <desc id="ad">App.tsx holds Toaster and the confirmation modal above AppRoutes. AppRoutes has shell-less routes and one AppShell layout route. AppShell mounts chrome, globals, the keydown listener and main#shell-main once. The content slot swaps Outlet for Classic and a lazy graph canvas for Graph. State lives in uiStore slices.</desc>
+  <text class="t" x="10" y="14">AFTER</text>
+  <rect class="box" x="100" y="22" width="260" height="38" rx="5"/>
+  <text class="t" x="230" y="39" text-anchor="middle">App.tsx</text>
+  <text class="s" x="230" y="53" text-anchor="middle">Toaster, confirmation modal</text>
+  <path class="ln" d="M230 60V72"/>
+  <rect class="box" x="150" y="72" width="160" height="28" rx="5"/>
+  <text class="t" x="230" y="90" text-anchor="middle">AppRoutes</text>
+  <path class="ln" d="M230 100V110M90 110H325M90 110V122M325 110V122"/>
+  <rect class="good" x="10" y="122" width="160" height="62" rx="5"/>
+  <text class="t" x="90" y="140" text-anchor="middle">Shell-less routes</text>
+  <text x="90" y="156" text-anchor="middle">/welcome, /onboarding/*</text><text x="90" y="172" text-anchor="middle">/oauth/callback</text>
+  <rect class="cont" x="186" y="122" width="266" height="354" rx="8"/>
+  <text class="t" x="198" y="140">AppShell (one pathless layout route)</text>
+  <rect class="acc" x="198" y="150" width="242" height="38" rx="5"/>
+  <text x="208" y="166">Chrome: TopBar, sidebar frame,</text><text x="208" y="181">footer, status region</text>
+  <rect class="acc" x="198" y="196" width="242" height="54" rx="5"/>
+  <text x="208" y="212">Globals: TooltipProvider, add modals,</text><text x="208" y="227">command palette, AI chat, drawer,</text><text x="208" y="242">feedback widget, update notice</text>
+  <rect class="acc" x="198" y="258" width="242" height="38" rx="5"/>
+  <text x="208" y="274">useNavRailController and the one</text><text x="208" y="289">window keydown listener</text>
+  <rect class="box" x="198" y="304" width="242" height="164" rx="5"/>
+  <text class="t" x="208" y="321">&lt;main id="shell-main"&gt;</text>
+  <rect class="box dash" x="208" y="330" width="222" height="40" rx="5"/>
+  <text x="218" y="346">Content slot</text><text class="s" x="218" y="361">Suspense + error boundary (SlotBoundary)</text>
+  <path class="ln" d="M269 370V384M369 370V384"/>
+  <rect class="good" x="208" y="384" width="104" height="76" rx="5"/>
+  <text class="t" x="218" y="402">Classic</text><text x="218" y="418">&lt;Outlet/&gt;</text><text class="s" x="218" y="434">routed page</text>
+  <rect class="good" x="322" y="384" width="108" height="76" rx="5"/>
+  <text class="t" x="332" y="402">Graph</text><text x="332" y="418">GraphModeCanvas</text><text class="s" x="332" y="434">React.lazy</text>
+  <rect class="acc" x="10" y="492" width="442" height="56" rx="6"/>
+  <text class="t" x="20" y="510">uiStore slices (state owners)</text>
+  <text x="20" y="527">navRailSlice, statusSlice, modalSlice, viewModeSlice</text>
+  <text class="s" x="20" y="541">Shell parts and content read selectors and call actions.</text>
+</svg>
+<figcaption>One shell above the Classic/Graph switch. Only the content slot branches on view mode.</figcaption>
+</figure>
+</div>
+
+<h2>What changes for the user</h2>
+<ul>
+  <li>The sidebar and top bar stay mounted when you switch between Classic and Graph, so the switch no longer rebuilds the chrome. The drawer, feedback widget and update notice now exist in Graph mode too.</li>
+  <li>The OAuth callback and onboarding now work even when Graph mode was the last mode used. Today a stored Graph mode skips both.</li>
+  <li>Going to a page from Graph mode (command palette, Settings, a node's detail view) switches to Classic and opens that page, instead of leaving a canvas on screen under a changed URL.</li>
+  <li>Adding a contact from Graph mode no longer creates it a second time, and the graph refreshes itself when the data changes.</li>
+  <li>The sidebar can be pinned or left as a rail that expands on hover, and both choices are remembered on this device. If the Graph canvas fails to load, the chrome stays usable and offers a way back to Classic.</li>
+</ul>
+
+<h2>What changes in the code</h2>
+<table>
+  <tr><th>Deleted</th><td>
+    <code>layout/AppLayout.tsx</code> and <code>AppLayout.test.tsx</code>; <code>graph-mode/GraphLayout.tsx</code>; <code>hooks/app/useSidebar.ts</code> and its barrel exports in <code>hooks/index.ts</code> and <code>hooks/app/index.ts</code>; <code>components/sidebar/GraphSidebar.tsx</code>; <code>graphRefreshTrigger</code> and <code>triggerGraphRefresh</code>; <code>lastClassicRoute</code>; the <code>density</code> prop with the <code>sidebar--compact</code> and <code>sidebar--spacious</code> classes; local state in <code>useCommandPalette</code>; <code>isEditableTarget</code> in the graph keyboard hook; the body-class effect and the <code>layout.css</code> <code>margin-right</code> rules; <code>aria-live</code> on <code>OfflineIndicator</code> and <code>ActivitySection</code>.</td></tr>
+  <tr><th>New</th><td>
+    <code>layout/AppShell.tsx</code>, <code>SlotBoundary.tsx</code>, <code>railRegistry.ts</code>, <code>useShellContext.ts</code>; stores <code>navRailSlice.ts</code>, <code>statusSlice.ts</code>, <code>persistedPref.ts</code>; hooks <code>useNavRailController.ts</code>, <code>useShellAnnouncements.ts</code>, <code>useModalPresence.ts</code>, <code>isTextEntryTarget.ts</code>; <code>utils/platform.ts</code> (<code>formatShortcut</code>, <code>isMac</code>); <code>ui/shadcn/popover.tsx</code> (new <code>@radix-ui/react-popover</code> dependency); <code>components/activity/ActivityPopover.tsx</code>; <code>components/sidebar/RailHint.tsx</code>; <code>--shell-*</code> CSS properties in <code>globals.css</code>; two ESLint <code>no-restricted-imports</code> entries; <code>window.__E2E__</code> init script in <code>tests/e2e/fixtures/</code>.</td></tr>
+  <tr><th>Changed</th><td>
+    <code>App.tsx</code> (keeps Toaster and confirmation modal); <code>AppRoutes.tsx</code> (shell-less routes plus one layout route, registers router <code>navigate</code> with <code>viewModeSlice</code>); <code>modalSlice</code> (adds <code>modalCount</code>, <code>commandPaletteOpen</code>); <code>viewModeSlice</code> (adds <code>navigateClassic</code>); <code>sidebarSlice</code> (<code>enhancementSidebarOpen</code> written by the panel owner); <code>selectors.ts</code> (<code>selectNavRailState</code>, <code>selectModalOpen</code>, <code>selectExpandOnHover</code>); <code>useGraphModeKeyboard</code> (capture phase, no unconditional <code>preventDefault</code>); graph canvas (lazy, <code>kg:change</code> subscription, <code>ResizeObserver</code>, load-error UI); shared <code>Dialog</code>, <code>AlertDialog</code> and <code>ConfirmationModal</code> (feed <code>modalCount</code>); pages (no <code>&lt;main&gt;</code>, own their padding); contact detail (owns its enhancement column); <code>OAuthCallback</code>, onboarding completion, command palette and Settings page (use <code>navigateClassic</code>, <code>selectExpandOnHover</code>); top bar and sidebar components.</td></tr>
+</table>
+
+<h2>Rules a contributor must know</h2>
+<ul class="ad">
+  <li><b>AD-101</b><span>One <code>AppShell</code> is the element of one pathless layout route; it alone renders chrome, globals and <code>main#shell-main</code>. No page renders a layout. <code>AppLayout</code> and <code>GraphLayout</code> are deleted, and the graph code loads lazily.</span></li>
+  <li><b>AD-102</b><span>The Classic/Graph branch exists only in the shell's content slot. Welcome, onboarding and the OAuth callback render outside the shell and win over a stored Graph mode; the onboarding gate still covers <code>/</code> and <code>/dashboard</code> only.</span></li>
+  <li><b>AD-103</b><span>Content (<code>pages/</code>, <code>graph-mode/</code>, <code>components/</code>, <code>stores/</code>) never imports <code>layout/</code>. Rail content comes from one registry, <code>railRegistry.ts</code>, keyed by view mode.</span></li>
+  <li><b>AD-104</b><span>Sidebar state has one owner, <code>navRailSlice</code>, and one derived value, <code>selectNavRailState</code>, which returns the same strings as <code>data-state</code>: <code>rail</code>, <code>hover-expanded</code>, <code>pinned</code>. <code>useSidebar</code> is gone.</span></li>
+  <li><b>AD-105</b><span>Components call intents that only record facts. One controller hook, <code>useNavRailController</code>, commits state, runs every sidebar timer (150 ms in, 300 ms out), owns the resize listener and applies the guards.</span></li>
+  <li><b>AD-106</b><span>Shell and new per-device preferences go through <code>readPref</code> and <code>writePref</code> in <code>stores/ui/persistedPref.ts</code> only: renderer <code>localStorage</code>, raw strings, defaults never written.</span></li>
+  <li><b>AD-107</b><span>The shell registers one <code>keydown</code> listener. Only <code>⌘B</code> is blocked while typing. Content handlers call <code>preventDefault</code> only when they used the key. There is one <code>isTextEntryTarget</code>, and the palette's open state lives in <code>modalSlice</code>. All Graph-mode <code>Escape</code> handling is one capture-phase handler that steps aside while a modal, menu or shell popover is open.</span></li>
+  <li><b>AD-108</b><span>The shell mounts the add-contact and add-company modals once; their post-create callback only closes them. Views refresh from <code>kg:change</code>, and the graph canvas subscribes to it.</span></li>
+  <li><b>AD-109</b><span>Content measures its own container with <code>ResizeObserver</code>. The shell broadcasts no resize event and sets no body classes; the push transition changes only the sidebar's width.</span></li>
+  <li><b>AD-110</b><span>The slot sits inside its own Suspense and error boundary (<code>SlotBoundary</code>), so a content failure or lazy load never blanks the chrome. It resets on path and view-mode change.</span></li>
+  <li><b>AD-111</b><span>The chrome has exactly one always-mounted <code>role="status"</code> region, in the sidebar footer. Announcements go through <code>announce(key, params)</code> in <code>statusSlice</code>.</span></li>
+  <li><b>AD-112</b><span><code>useShellContext()</code> derives <code>currentPage</code>, <code>selectedEntityId</code> and <code>activeNavRoute</code>. View mode beats the path, so Graph mode never leaks a path-derived entity. Content never passes context up.</span></li>
+  <li><b>AD-113</b><span>The shell moves focus to <code>#shell-main</code> only after command-palette navigation. Rail and view-toggle navigation leave focus where it is.</span></li>
+  <li><b>AD-114</b><span>Shell colours are <code>--shell-*</code> CSS custom properties defined per palette and mode, used through <code>@theme inline</code> utilities. No hex values or arbitrary-value colours.</span></li>
+  <li><b>AD-115</b><span><code>selectModalOpen</code> is the only modal-open check. Modal primitives feed <code>modalCount</code> through <code>useModalPresence</code>; nobody queries the DOM for <code>aria-modal</code>. The contact-detail panel's owner writes <code>enhancementSidebarOpen</code>.</span></li>
+  <li><b>AD-116</b><span><code>navigateClassic(path)</code> is the only way to leave Graph mode for a route. <code>lastClassicRoute</code> is removed; pagination resets only when leaving Graph mode. ESLint bans <code>useNavigate</code> in <code>graph-mode/</code>, <code>components/CommandPalette/</code>, <code>components/RelationshipGraph/</code> and <code>useGraphNavigation</code>.</span></li>
+  <li><b>AD-117</b><span><code>RailHint</code> owns the first-run hint and its 8 s timer; <code>navRailSlice.dismissHint()</code> is the only writer of <code>railHintSeen</code>. The hint is suppressed when <code>window.__E2E__</code> is true.</span></li>
+</ul>
+
+<h2>Suggested merge order</h2>
+<p class="note">This order is derived from the spine's dependencies, not stated in it. Each step leaves the app working and can merge alone.</p>
+<ol class="steps">
+  <li><b>State foundations, not yet wired.</b> Add <code>persistedPref.ts</code>, <code>navRailSlice</code> with <code>selectNavRailState</code>, <code>useNavRailController</code> (tested, not mounted) and <code>statusSlice</code>. The existing <code>useSidebar</code> keeps running.<span class="lands">Lands AD-104, AD-105, AD-106; store half of AD-111.</span></li>
+  <li><b>Modal-open signal and text-entry predicate.</b> Add <code>modalCount</code>, <code>commandPaletteOpen</code>, <code>useModalPresence</code> in the dialog primitives, <code>selectModalOpen</code>, and <code>isTextEntryTarget</code> replacing <code>isEditableTarget</code>. The palette and top-bar pill call the slice.<span class="lands">Lands AD-115, the predicate and palette state of AD-107.</span></li>
+  <li><b>AppShell replaces AppLayout.</b> <code>AppRoutes</code> gets shell-less routes and one layout route; the shell mounts chrome, globals, the one listener, <code>#shell-main</code>, <code>SlotBoundary</code> and <code>useShellContext</code>, with <code>railRegistry</code> wrapping the existing sidebars. Graph mode still returns <code>GraphLayout</code> early for now. Delete <code>AppLayout</code> and its test.<span class="lands">Lands AD-101 (Classic), AD-103 registry, AD-107 listener, AD-108 (Classic), AD-110, AD-112, AD-113.</span></li>
+  <li><b>Graph canvas moves into the slot.</b> Lazy canvas in the slot, <code>kg:change</code> subscription, <code>ResizeObserver</code>, load-error UI, <code>navigateClassic</code> and removal of <code>lastClassicRoute</code>, the three graph <code>Escape</code> handlers merged into one capture-phase handler. Delete <code>GraphLayout</code>, <code>useSidebar</code>, <code>graphRefreshTrigger</code>, and in the same change migrate the legacy <code>sidebarCollapsed</code> key into <code>sidebarMode</code>.<span class="lands">Lands AD-101 and AD-102 in full, AD-108, AD-109, AD-110 (graph error UI), AD-116 action, AD-107 graph hook.</span></li>
+  <li><b>One exit from Graph mode, enforced.</b> Move the command palette, Settings item, node detail overlay, graph navigation hooks, <code>OAuthCallback</code> and onboarding completion onto <code>navigateClassic</code>. Add both ESLint entries (<code>useNavigate</code> ban, no <code>layout/</code> imports from content).<span class="lands">Lands AD-116 callers and lint, AD-103 import rule.</span></li>
+  <li><b>New rail and flyout UI.</b> Sidebar frame, rail, flyout, pin, footer status region, <code>ActivityPopover</code>, Radix popover wrapper, <code>useShellAnnouncements</code>, <code>--shell-*</code> colours, graph rail controls in <code>graph-mode/</code>, legacy test-id aliases. Delete <code>GraphSidebar</code> and the <code>density</code> and <code>contextVariant</code> props.<span class="lands">Lands AD-103 content, AD-104 data-state, AD-105 guards live, AD-111 region, AD-114, and the Settings toggle of AD-106.</span></li>
+  <li><b>First-run hint and e2e fixture.</b> Add <code>RailHint</code>, <code>railHintSeen</code>, <code>dismissHint</code>, and the <code>window.__E2E__</code> init script in the e2e fixtures.<span class="lands">Lands AD-117.</span></li>
+</ol>
+</main>
+</body>
+</html>

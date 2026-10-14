@@ -102,6 +102,13 @@ export const useSettings = (
   const toast = useToast();
   const { t } = useTranslation();
   const messageTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // `t` changes identity on every `languageChanged`. `loadSettings` reads it
+  // through this ref so a language switch never re-runs the load (which used
+  // to swap the Settings page for its spinner and drop every open dialog).
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  }, [t]);
 
   // Clean up message timer on unmount
   useEffect(() => {
@@ -182,18 +189,21 @@ export const useSettings = (
         logger.error('Failed to load settings:', { error: result.error });
         showMessage(
           'error',
-          t('settings.loadFailed', 'Failed to load settings')
+          tRef.current('settings.loadFailed', 'Failed to load settings')
         );
       }
     } catch (error) {
       logger.error('Failed to load settings:', {
         error: error instanceof Error ? error.message : String(error),
       });
-      showMessage('error', t('settings.loadFailed', 'Failed to load settings'));
+      showMessage(
+        'error',
+        tRef.current('settings.loadFailed', 'Failed to load settings')
+      );
     } finally {
       setIsLoading(false);
     }
-  }, [mapBackendToUI, showMessage, t]);
+  }, [mapBackendToUI, showMessage]);
 
   /**
    * Save settings to backend
@@ -339,7 +349,7 @@ export const useSettings = (
     [saveSettings]
   );
 
-  // Load settings on mount
+  // Load settings once on mount: every dependency of `loadSettings` is stable.
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);

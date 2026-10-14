@@ -957,7 +957,7 @@ action_items:
       'Stabilize the consent disclosure lifecycle and add an Electron fresh-DB
       disclosure and detail-refresh regression'
     owner: 'dev loop'
-    status: open
+    status: done # fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09): settings page stays mounted after first load, fresh-DB Electron disclosure regression; this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-20-make-consent-grant-and-revoke-mutations'
     epic: 62
@@ -995,7 +995,7 @@ action_items:
       'Close consent snapshot, request sequencing, pending-dialog, and OAuth
       completion race gaps'
     owner: 'dev loop'
-    status: open
+    status: open # partly fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09): pending-dialog replacement and early OAuth completion closed, plus stale/empty manifest readiness (finding 8); consent+seal snapshot and request sequencing remain (deferred-work.md)
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-25-preserve-apple-consent-refusal-codes-thr'
     epic: 62

@@ -118,7 +118,7 @@ Check `.gitignore` for patterns like `.scratch/`. The directory should NOT be gi
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-observation-sourced.md` §"Epic 40: Universal Audit Log" and §"Story 40.1"
+- Epic spec: `_bmad-output/planning-artifacts/epics/epic-40-universal-audit-log.md` §"Epic 40: Universal Audit Log" and §"Story 40.1"
 - Primary entity write path: `src/repositories/entity/EntityCRUDRepository.ts`
 - Known direct SQL write: `src/services/kg/workflows/deduplication/DedupeKeyService.ts:562`
 - Observations table schema: `src/repositories/ObservationRepository.ts`

@@ -130,8 +130,8 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 57.2: Diagnostics Panel" (lines 927–939); UX-DR5 (line 163); FR-AR43.
-- Sync-health seed: `_bmad-output/planning-artifacts/epics.md` § Story 53.6 (line 701) + Epic 54 sync health (line 752).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-57-capture-health-diagnostics.md` § "Story 57.2: Diagnostics Panel" (lines 927–939); UX-DR5 (line 163); FR-AR43.
+- Sync-health seed: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` § Story 53.6 (line 701) + Epic 54 sync health (line 752).
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-12 (lines 69–72), § O-8 (lines 102–103).
 - Tab registry pattern: `src/renderer/src/pages/settings/SettingsTabs.tsx`.
 - Panel structural precedent: `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx`.

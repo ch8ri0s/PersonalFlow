@@ -111,7 +111,7 @@ NO migrations, NO IPC, NO renderer, NO `src/` runtime change.
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.6" (L465-476); FR-AR13 (L50), NFR-AR2 (L124).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.6" (L465-476); FR-AR13 (L50), NFR-AR2 (L124).
 - Authoritative: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-4 (L38-39), §4.1 step 4 (L115), Appendix "dead test `AIPromptBuilder.security.test.ts:8`" (L247).
 - Dead suite to replace: `tests/services/ai/AIPromptBuilder.security.test.ts`.
 - Live defense under test: `src/services/kg/transformers/helpers/promptSafety.ts` (post-51.5), `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts` (post-51.5), the three extraction services (post-51.3/51.4).

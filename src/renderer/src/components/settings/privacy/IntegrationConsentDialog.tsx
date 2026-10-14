@@ -75,6 +75,46 @@ const YouCanSection: FC<{ integrationType: string }> = ({
   );
 };
 
+interface ManifestReadiness {
+  openId: number;
+  integrationType: string;
+}
+
+/**
+ * Manifest readiness scoped to one open of the dialog. A row's dialog stays
+ * mounted and only toggles `open`, so readiness must not outlive a close:
+ * each open gets its own id, and every open/close transition clears
+ * readiness during render — before any reopened frame can show Allow
+ * enabled.
+ */
+function useOpenScopedManifestReadiness(
+  open: boolean,
+  integrationType: string
+) {
+  const [openId, setOpenId] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [ready, setReady] = useState<ManifestReadiness | null>(null);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setReady(null);
+    if (open) setOpenId(openId + 1);
+  }
+  const onReadyChange = useCallback(
+    (type: string, isReady: boolean) => {
+      setReady((current) => {
+        if (isReady) return { openId, integrationType: type };
+        return current?.integrationType === type ? null : current;
+      });
+    },
+    [openId]
+  );
+  const isReady =
+    open &&
+    ready?.openId === openId &&
+    ready.integrationType === integrationType;
+  return { onReadyChange, isReady };
+}
+
 export interface IntegrationConsentDialogProps {
   open: boolean;
   /** Consent/manifest `integration_type` — e.g. `gmail`, `mac_contacts` */
@@ -96,18 +136,8 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
   onCancel,
 }) => {
   const { tSettings } = useTranslation();
-  const [manifestReadyFor, setManifestReadyFor] = useState<string | null>(null);
-  const handleManifestReadyChange = useCallback(
-    (type: string, ready: boolean) => {
-      setManifestReadyFor((current) => {
-        if (ready) return type;
-        if (current === type) return null;
-        return current;
-      });
-    },
-    []
-  );
-  const canAllow = !isGranting && manifestReadyFor === integrationType;
+  const manifest = useOpenScopedManifestReadiness(open, integrationType);
+  const canAllow = !isGranting && manifest.isReady;
 
   return (
     <Dialog
@@ -129,7 +159,7 @@ export const IntegrationConsentDialog: FC<IntegrationConsentDialogProps> = ({
 
         <IntegrationDataAccess
           integrationType={integrationType}
-          onReadyChange={handleManifestReadyChange}
+          onReadyChange={manifest.onReadyChange}
           data-testid="integration-consent-data-access"
         />
 

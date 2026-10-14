@@ -3,7 +3,7 @@ epicNumber: 13
 title: 'Platform Extensibility (Vision)'
 status: 'superseded' # retired 2026-07-06 — 13.1 fully subsumed by shipped Epic 32 (stdio MCP server; residual per-field read-only permissions = small Epic 32 follow-up story). 13.2 folded into Epic 55.2 getEngagementSuggestions (newest spec of the same insight feed; see also Epic 11.2).
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 13: Platform Extensibility (Vision)

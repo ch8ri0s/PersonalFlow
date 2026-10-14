@@ -24,6 +24,11 @@ import { useConsent, type IntegrationType } from '../useConsent';
 import { useTranslation } from '../app/useTranslation';
 import IntegrationConsentDialog from '../../components/settings/privacy/IntegrationConsentDialog';
 import {
+  claimAllowDecision,
+  createConnectGateState,
+  isAllowInFlight,
+  releasePendingConnect,
+  replacePendingConnect,
   runDirectConnect,
   runGrantedConnect,
   type ConsentGatedConnectAction,
@@ -108,19 +113,16 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
   const [grantError, setGrantError] = useState<string | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
-  const decisionIdRef = useRef(0);
-  const allowInFlightRef = useRef(false);
-  const connectInFlightRef = useRef(new Set<string>());
+  const [gate] = useState(createConnectGateState);
 
   useEffect(() => {
-    const connectInFlight = connectInFlightRef.current;
     return () => {
       mountedRef.current = false;
       requestIdRef.current += 1;
-      decisionIdRef.current += 1;
-      connectInFlight.clear();
+      gate.decisionId += 1;
+      gate.connectInFlight.clear();
     };
-  }, []);
+  }, [gate]);
 
   const requestConnect = useCallback(
     async (serviceId: string, action: ConsentGatedConnectAction) => {
@@ -128,30 +130,32 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
         await action(serviceId);
         return;
       }
-      if (connectInFlightRef.current.has(serviceId)) return;
-      connectInFlightRef.current.add(serviceId);
+      if (gate.connectInFlight.has(serviceId)) return;
+      gate.connectInFlight.add(serviceId);
       const requestId = ++requestIdRef.current;
       const integrationType = toIntegrationType(serviceId);
       const hasConsent = await readFreshConsent(integrationType);
       if (!mountedRef.current || requestId !== requestIdRef.current) {
-        connectInFlightRef.current.delete(serviceId);
+        gate.connectInFlight.delete(serviceId);
         return;
       }
       if (hasConsent) {
-        await runDirectConnect(serviceId, action, connectInFlightRef.current);
+        await runDirectConnect(serviceId, action, gate.connectInFlight);
         return;
       }
+      const next = { serviceId, integrationType, action };
+      // A displaced dialog's in-flight Allow no longer owns the one on screen.
+      setIsGranting(false);
       setGrantError(null);
-      setPending({ serviceId, integrationType, action });
+      setPending(replacePendingConnect(gate, next));
     },
-    []
+    [gate]
   );
 
   const handleAllow = useCallback(async () => {
-    if (!pending || allowInFlightRef.current) return;
+    if (!pending || isAllowInFlight(gate)) return;
     const target = pending;
-    const decisionId = ++decisionIdRef.current;
-    allowInFlightRef.current = true;
+    const decisionId = claimAllowDecision(gate);
     setIsGranting(true);
     setGrantError(null);
     try {
@@ -163,32 +167,30 @@ export function useConsentGatedConnect(): UseConsentGatedConnectReturn {
         integrationType: target.integrationType,
         error: error instanceof Error ? error.message : String(error),
       });
-      if (mountedRef.current && decisionId === decisionIdRef.current) {
+      if (mountedRef.current && decisionId === gate.decisionId) {
+        gate.allowInFlight = null;
         setGrantError(tSettings('consentDialog.grantFailed'));
         setIsGranting(false);
       }
-      allowInFlightRef.current = false;
       return;
     }
-    allowInFlightRef.current = false;
-    if (!mountedRef.current || decisionId !== decisionIdRef.current) return;
+    if (!mountedRef.current || decisionId !== gate.decisionId) return;
+    gate.pending = null;
     setIsGranting(false);
     setPending(null);
     await runGrantedConnect(target, {
       confirmConsentRecorded,
-      connectInFlight: connectInFlightRef.current,
+      connectInFlight: gate.connectInFlight,
     });
-  }, [pending, grantConsent, tSettings, confirmConsentRecorded]);
+  }, [pending, gate, grantConsent, tSettings, confirmConsentRecorded]);
 
   const handleCancel = useCallback(() => {
-    if (!pending || allowInFlightRef.current) return;
-    const { integrationType } = pending;
-    decisionIdRef.current += 1;
-    connectInFlightRef.current.delete(pending.serviceId);
+    if (!pending || isAllowInFlight(gate)) return;
+    releasePendingConnect(gate, pending);
     setPending(null);
     setGrantError(null);
-    void recordDecline(integrationType);
-  }, [pending]);
+    void recordDecline(pending.integrationType);
+  }, [pending, gate]);
 
   const consentDialog = renderConsentDialog(pending, {
     isGranting,

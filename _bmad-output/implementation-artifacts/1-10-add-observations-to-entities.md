@@ -461,7 +461,7 @@ Response: {
 - [Source: src/renderer/src/components/Notes/EntityNotesTab.tsx] - Current UI component
 - [Source: src/renderer/src/hooks/domain/useEntityNotes.ts] - Current hook implementation
 - [Source: src/renderer/src/pages/ContactDetail.tsx:143-157,247-252,406-410,536-551] - Notes tab integration
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.10] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.10] - Requirements
 - [Source: docs/04-specification/patterns/naming-conventions.md] - Naming conventions
 - [Source: src/types/kg/entity.types.ts:20] - Note entity type definition
 - [Source: src/database/migrations/20251001000000-create-kg-core-tables.ts:79-81] - has_note index

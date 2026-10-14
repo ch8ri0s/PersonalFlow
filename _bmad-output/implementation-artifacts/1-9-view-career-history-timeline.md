@@ -343,7 +343,7 @@ No new IPC channels needed. Story uses existing:
 
 - [Source: src/renderer/src/components/Employment/EmploymentHistoryCard.tsx] - Current implementation
 - [Source: _bmad-output/implementation-artifacts/1-8-record-employment-history-with-dates.md] - Previous story patterns
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.9] - Requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-01-core-contact-management.md#Story 1.9] - Requirements
 - [Source: docs/04-specification/patterns/naming-conventions.md] - Naming conventions
 
 ## Dev Agent Record

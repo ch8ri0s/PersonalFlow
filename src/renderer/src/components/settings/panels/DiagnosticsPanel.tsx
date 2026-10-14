@@ -26,6 +26,7 @@ import { settingsClient } from '../../../ipc/clients';
 import {
   CONSENT_BACKFILL_FAILURE_COUNT_KEY,
   CONSENT_BACKFILL_FAILURE_THRESHOLD,
+  decodeConsentBackfillFailureCount,
 } from '../../../../../services/kg/privacy/consentInterlock';
 import ConnectorSyncHealthList from './diagnostics/ConnectorSyncHealthList';
 import {
@@ -41,16 +42,6 @@ const toPercent = (ratio: number): number => Math.round(ratio * 100);
 
 const formatTime = (epochMs: number | null): string =>
   epochMs === null ? '' : new Date(epochMs).toLocaleString();
-
-const parseBackfillFailureCount = (raw: unknown): number | null => {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) {
-    return raw;
-  }
-  if (typeof raw === 'string' && /^\d+$/.test(raw)) {
-    return Number(raw);
-  }
-  return null;
-};
 
 // --- Capture health -------------------------------------------------------
 
@@ -279,9 +270,10 @@ const DiagnosticsPanel: FC<DiagnosticsPanelProps> = ({
         return;
       }
 
-      const raw = result.data;
-      const count = parseBackfillFailureCount(raw);
-      if (count === null || !Number.isSafeInteger(count)) {
+      // The backfill's own decoder: an absent counter reads as 0 (no failed
+      // run yet), never as "status unavailable".
+      const count = decodeConsentBackfillFailureCount(result.data);
+      if (count === null) {
         setBackfillReadError(true);
         return;
       }

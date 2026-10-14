@@ -43,11 +43,19 @@ import type { OAuthTokens } from './gmailOAuthTypes';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
 import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
 import {
-  createConsentEntity,
-  createIntegrationEntity,
+  resolveGmailIntegrationEntity,
   revokeConsent,
   revokeGoogleToken,
 } from './gmailOAuthEntities';
+import {
+  abandonLiveAttempt,
+  assertAttemptLive,
+  assertNotDisconnected,
+  assertRefreshStillAllowed,
+  commitGmailGrant,
+  loadIntegration,
+  type GmailGrantSafety,
+} from './gmailOAuthGrantSafety';
 
 export class GmailOAuthService {
   private readonly entityService: EntityService;
@@ -59,6 +67,10 @@ export class GmailOAuthService {
     string,
     Promise<ServiceResult<OAuthTokens>>
   > = new Map();
+  /** integration_id → in-flight OAuth `state` so Disconnect can cancel it. */
+  private readonly liveStateByIntegration = new Map<string, string>();
+  /** Disconnect / unload wins over a callback or refresh that is mid-flight. */
+  private readonly cancelledIntegrations = new Set<string>();
 
   /**
    * Listeners notified after the RFC 8252 loopback callback completes a token
@@ -153,6 +165,10 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
+    let trackedIntegrationId: string | undefined;
+    // The host has ONE loopback slot. A busy error means another sign-in
+    // (e.g. Outlook) holds it, so only a server this flow started is ours.
+    let startedLoopback = false;
     try {
       // Get OAuth config for Gmail
       const config = buildGmailOAuthConfig(credentials);
@@ -170,7 +186,11 @@ export class GmailOAuthService {
       }
 
       // Reuse existing Integration entity or create a new one
-      const integration = await this.resolveIntegrationEntity(config);
+      const integration = await resolveGmailIntegrationEntity(
+        this.entityService,
+        this.secureStorage,
+        config
+      );
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = generateSecureToken();
@@ -184,6 +204,11 @@ export class GmailOAuthService {
         initiated_at: new Date(),
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // 10 minutes
       });
+      // A new attempt un-cancels Disconnect and is the one Disconnect
+      // must be able to find later (Settings keys are keyed by `state`).
+      this.cancelledIntegrations.delete(integration.id);
+      this.liveStateByIntegration.set(integration.id, state);
+      trackedIntegrationId = integration.id;
 
       // RFC 8252 Section 8.3: Use loopback interface for Google OAuth
       // Google does NOT support custom URI schemes - MUST use http://127.0.0.1
@@ -192,6 +217,7 @@ export class GmailOAuthService {
         port: 0, // Dynamic port assignment
         host: '127.0.0.1',
       });
+      startedLoopback = true;
 
       // Register callback handler
       this.redirectHandler.registerCallback(state, async (callbackData) => {
@@ -264,8 +290,12 @@ export class GmailOAuthService {
         },
       };
     } catch (error) {
-      // Clean up loopback server if it was started before the error
-      this.redirectHandler.stopLoopbackServer();
+      if (trackedIntegrationId) {
+        await abandonLiveAttempt(this.grantSafety(), trackedIntegrationId);
+      }
+      // Clean up the loopback server only if this flow started it: stopping a
+      // busy slot would kill another flow's in-flight sign-in.
+      if (startedLoopback) this.redirectHandler.stopLoopbackServer();
       logger.error('Gmail OAuth flow start error:', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -297,33 +327,29 @@ export class GmailOAuthService {
         hasState: !!state,
       });
 
-      // Validate and retrieve state
       const stateData = await this.oauthStateStore.retrieve(state);
       if (!stateData) {
         throw new Error('Invalid or expired OAuth state');
       }
+      const integrationId = stateData.integration_id;
       logger.debug('OAuth state retrieved', {
-        integration_id: stateData.integration_id,
+        integration_id: integrationId,
       });
+      assertAttemptLive(this.grantSafety(), integrationId, state);
 
-      // Get integration entity
-      const integration = await this.entityService.getEntity(
-        stateData.integration_id
+      const integration = await loadIntegration(
+        this.entityService,
+        integrationId
       );
-      if (!integration.success || !integration.data) {
-        throw new Error('Integration not found');
-      }
-      logger.debug('Integration entity loaded');
+      assertNotDisconnected(integration);
 
-      // Retrieve OAuth config from Integration entity + keychain
-      const props = integration.data.properties;
+      const props = integration.properties;
       if (!props) {
         throw new Error('Integration entity has no properties');
       }
-      // Retrieve client_secret from keychain (not stored in entity)
       const clientSecret = await this.secureStorage.getPassword(
         'personalflow-gmail-client-secret',
-        stateData.integration_id
+        integrationId
       );
       const config = buildGmailOAuthConfig({
         client_id: props.client_id,
@@ -331,7 +357,6 @@ export class GmailOAuthService {
         redirect_uri: props.redirect_uri,
       });
 
-      // Exchange code for tokens
       logger.debug('Exchanging code for tokens...');
       const tokens = await exchangeCodeForTokens(
         code,
@@ -340,41 +365,31 @@ export class GmailOAuthService {
       );
       logger.debug('Tokens received from Google');
 
-      // Store tokens securely in system keychain
-      logger.debug('Storing tokens in keychain...');
-      await this.tokenStore.store(stateData.integration_id, tokens);
-      logger.debug('Tokens stored successfully');
-
-      // Get user info
+      // Resolve the account BEFORE touching the keychain: on a reconnect
+      // the blob still holds the working grant, and a failed `/userinfo`
+      // must not overwrite (then lose) it.
       logger.debug('Fetching user info from Google...');
       const userInfo = await getGmailUserInfo(tokens.access_token);
       logger.debug('User info received', { email: userInfo.email });
 
-      // Update Integration entity with metadata only (no tokens!)
-      logger.debug('Updating integration entity...');
-      await this.entityService.updateEntity(stateData.integration_id, {
-        status: 'connected',
-        user_email: userInfo.email,
-        user_id: userInfo.id,
-        user_name: userInfo.name,
-        authorized_at: new Date(),
+      assertAttemptLive(this.grantSafety(), integrationId, state);
+      assertNotDisconnected(
+        await loadIntegration(this.entityService, integrationId)
+      );
+
+      await commitGmailGrant(this.grantSafety(), {
+        integrationId,
+        state,
+        tokens,
+        userInfo,
+        scopes: config.scopes,
       });
-      logger.debug('Integration entity updated');
-
-      // Create consent record
-      logger.debug('Creating consent entity...');
-      await createConsentEntity(this.entityService, config.scopes);
-      logger.debug('Consent entity created');
-
-      // Clean up temporary state
-      await this.oauthStateStore.delete(state);
-      logger.debug('OAuth state cleaned up');
 
       return {
         success: true,
         data: {
           email: userInfo.email,
-          integration_id: stateData.integration_id,
+          integration_id: integrationId,
         },
       };
     } catch (error) {
@@ -436,14 +451,35 @@ export class GmailOAuthService {
         client_secret: clientSecret || undefined,
       });
 
-      // Refresh tokens
+      // Capture the write epoch before the network call. Disconnect (and a
+      // Calendar reconnect that shares this keychain blob) bump it; a late
+      // persist must not restore or overwrite that grant — same contract as
+      // OAuthTokenProvider.refreshOnce.
+      const generation = this.tokenStore.currentGeneration(integration_id);
       const newTokens = await performGmailTokenRefresh(
         currentTokens.refresh_token,
         config
       );
 
-      // Update tokens in keychain
-      await this.tokenStore.store(integration_id, newTokens);
+      // Cancel flag covers Disconnect before keychain delete finishes;
+      // storeIfGeneration covers a sibling wipe of the shared Google blob.
+      assertRefreshStillAllowed(this.grantSafety(), integration_id);
+      const persisted = await this.tokenStore.storeIfGeneration(
+        integration_id,
+        newTokens,
+        generation
+      );
+      if (!persisted) {
+        return {
+          success: false,
+          error:
+            'OAuth credentials changed during refresh. Reconnect the account.',
+        };
+      }
+      if (this.cancelledIntegrations.has(integration_id)) {
+        await this.tokenStore.delete(integration_id);
+        throw new Error('Invalid or expired OAuth state');
+      }
 
       return {
         success: true,
@@ -539,6 +575,11 @@ export class GmailOAuthService {
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
+      // Cancel any in-flight OAuth for this account first. Completing the
+      // already-open Google tab after Disconnect would otherwise write a
+      // new grant and flip the entity back to `connected`.
+      await abandonLiveAttempt(this.grantSafety(), integration_id);
+
       // Revoke token at Google (best-effort, don't block disconnect)
       const tokens = await this.tokenStore.get(integration_id);
       await revokeGoogleToken(tokens);
@@ -631,47 +672,15 @@ export class GmailOAuthService {
 
   // Private helper methods
 
-  /**
-   * Reuse an existing Gmail Integration entity (refreshing its config) or
-   * create a fresh one. Mirrors the prior inline branch verbatim.
-   */
-  private async resolveIntegrationEntity(
-    config: ReturnType<typeof buildGmailOAuthConfig>
-  ): Promise<import('../../../../services/kg/EntityService.types').Entity> {
-    const existing = await this.entityService.queryEntities({
-      type: 'Integration',
-      properties: { provider: 'gmail' },
-    });
-    if (
-      existing.success &&
-      existing.data?.entities &&
-      existing.data.entities.length > 0
-    ) {
-      const integration = existing.data.entities[0];
-      await this.entityService.updateEntity(integration.id, {
-        client_id: config.client_id,
-        // client_secret stored in keychain, NOT in entity properties
-        redirect_uri: config.redirect_uri,
-        scopes: config.scopes,
-        status: 'pending',
-      });
-      // Update client_secret in keychain
-      if (config.client_secret) {
-        await this.secureStorage.setPassword(
-          'personalflow-gmail-client-secret',
-          integration.id,
-          config.client_secret
-        );
-      }
-      logger.info('Reusing existing Integration entity', {
-        integration_id: integration.id.substring(0, 8) + '...',
-      });
-      return integration;
-    }
-    return createIntegrationEntity(
-      this.entityService,
-      this.secureStorage,
-      config
-    );
+  private grantSafety(): GmailGrantSafety {
+    return {
+      entityService: this.entityService,
+      tokenStore: this.tokenStore,
+      oauthStateStore: this.oauthStateStore,
+      unregisterCallback: (state) =>
+        this.redirectHandler.unregisterCallback(state),
+      liveStateByIntegration: this.liveStateByIntegration,
+      cancelledIntegrations: this.cancelledIntegrations,
+    };
   }
 }

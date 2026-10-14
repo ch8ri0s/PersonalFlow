@@ -104,7 +104,7 @@ CREATE: `deduplication/scoring/FellegiSunterMatcher.ts` (+ types), blocking-key 
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.3" (lines ~532–547) — FR-AR36, FR-AR38, NFR-AR5, NFR-AR7; Epic 50 (50.1/50.2) dependency; Epic 45 embedding substrate (used by 52.4).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.3" (lines ~532–547) — FR-AR36, FR-AR38, NFR-AR5, NFR-AR7; Epic 50 (50.1/50.2) dependency; Epic 45 embedding substrate (used by 52.4).
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-10 (two engines / three thresholds / hand-rolled Metaphone / no linkedin_url), O-1 (linkedin_url as identity key).
 - Project context: `_bmad-output/project-context.md` → "Never auto-join two records from the same source", dedup thresholds canonical in `DeduplicationConfig.ts`, Stryker baseline 49.84% `break=45`, SonarCloud `.sort()` comparator rule (S2871) for any sorting of scores.
 - MEMORY.md → "Break a cycle / import a single shared symbol from its leaf", "Dup-matching normalizers must not route through validators" (use matching normalizers, not the validator layer), "GitNexus impact() over-reports for barrel symbols".
@@ -133,7 +133,7 @@ _Code review 2026-07-10 (adversarial, Sonnet 5). The threshold miscalibration be
 
 **defer (cross-story / disclosed)**
 
-- [x] [Review][Defer] AC4 same-source / keep_separate _detection_ marked `[x]` but the matcher only consumes caller-supplied booleans; the actual `contact_source_records.connector` / `isKeepSeparate` lookups are wired in 52.4 — deferred, but the checklist overstates 52.3.
+- [x] [Review][Defer] AC4 same-source / keep*separate \_detection* marked `[x]` but the matcher only consumes caller-supplied booleans; the actual `contact_source_records.connector` / `isKeepSeparate` lookups are wired in 52.4 — deferred, but the checklist overstates 52.3.
 - [x] [Review][Defer] AC1 candidate generation (`getCandidates`) built + indexed but wired into no live path until 52.4; AC5 legacy `doubleMetaphone` swap + Stryker run deferred to 52.4; AC8 `field_scores` shape-compat "demonstrated in tests" claim has no corresponding test.
 
 ## Dev Agent Record

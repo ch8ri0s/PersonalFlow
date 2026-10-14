@@ -117,7 +117,7 @@ Verify (do not hand-edit): `extensions/linkedin/content/_shared-extractor.bundle
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 50.4" (line ~336), UX-DR2.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.4" (line ~336), UX-DR2.
 - Arch review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-2 (line 32, `popup.js:447-475` merge=create_anyway), Appendix (`popup.js:447-475`).
 - Popup: `extensions/linkedin/popup/popup.js` (`init` line ~90, `setUpdateMode` line 249, `handleSaveContact` line 264, `btn-merge` handler line 464, `showDuplicateState` line 330, `btn-save-new` line 401).
 - Popup markup: `extensions/linkedin/popup/popup.html` (`existing-contact-banner` :52, `btn-save` :91, `btn-save-new` :94, `state-duplicate` :123, `btn-merge` :128).

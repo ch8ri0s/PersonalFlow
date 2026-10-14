@@ -130,7 +130,7 @@ NO change to `src/` runtime behavior in this story. No `src/electron/`, no IPC, 
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 51.1" (L393-406) and FR-AR32 (L93), NFR-AR8 (L130).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-51-trustworthy-local-ai.md` § "Story 51.1" (L393-406) and FR-AR32 (L93), NFR-AR8 (L130).
 - Authoritative remediation source: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` §4.3 "The missing safety net: a prompt eval harness" (L189-193), §4.1 (L110-115).
 - Live prompt locations: `src/services/kg/transformers/extraction/{EntityExtractionService,DuplicationAnalysisService,SenderClassificationService}.ts`; `src/services/kg/transformers/text/TextGenerationService.ts`.
 - Nightly-job pattern to mirror in 51.7: `.github/workflows/nightly-tests.yml` (schedule cron, `workflow_dispatch`, artifact upload).

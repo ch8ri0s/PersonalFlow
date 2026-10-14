@@ -28,15 +28,24 @@ vi.mock('lucide-react', () => ({
   RefreshCw: (props: any) => <div data-testid="icon-two-way" {...props} />,
 }));
 
+// Every rendered `disabled` value of Allow, so a test can prove Allow was
+// never enabled — not even for one frame before an effect corrected it.
+const { allowRenders } = vi.hoisted(() => ({ allowRenders: [] as boolean[] }));
+
 vi.mock('../../../../../src/renderer/src/ui', () => ({
   Skeleton: (props: any) => <div data-testid="skeleton" {...props} />,
   Alert: ({ children, ...props }: any) => <div {...props}>{children}</div>,
   AlertDescription: ({ children }: any) => <div>{children}</div>,
-  Button: ({ children, onClick, disabled, ...props }: any) => (
-    <button onClick={onClick} disabled={disabled} {...props}>
-      {children}
-    </button>
-  ),
+  Button: ({ children, onClick, disabled, ...props }: any) => {
+    if (props['data-testid'] === 'integration-consent-allow') {
+      allowRenders.push(Boolean(disabled));
+    }
+    return (
+      <button onClick={onClick} disabled={disabled} {...props}>
+        {children}
+      </button>
+    );
+  },
   // The dismiss button stands in for Escape / overlay click so the
   // onOpenChange path is exercised without Radix.
   Dialog: ({ open, onOpenChange, children }: any) =>
@@ -288,6 +297,56 @@ describe('IntegrationConsentDialog', () => {
     expect(screen.getByTestId('integration-consent-allow')).toBeDisabled();
     fireEvent.click(screen.getByTestId('integration-consent-allow'));
     expect(onAllow).not.toHaveBeenCalled();
+  });
+
+  it("on reopen, keeps Allow disabled until this open's manifest is ready", () => {
+    // A row's dialog stays mounted and only toggles `open`.
+    const { rerender } = renderDialog();
+    expect(screen.getByTestId('integration-consent-allow')).not.toBeDisabled();
+    const props = {
+      integrationType: 'gmail',
+      isGranting: false,
+      error: null,
+      onAllow,
+      onCancel,
+    };
+    rerender(<IntegrationConsentDialog open={false} {...props} />);
+
+    mockUseIntegrationManifest.mockReturnValue({
+      manifest: null,
+      isLoading: true,
+      error: null,
+    });
+    allowRenders.length = 0;
+    rerender(<IntegrationConsentDialog open {...props} />);
+
+    // Never enabled from the previous open's readiness, not even one frame.
+    expect(allowRenders.length).toBeGreaterThan(0);
+    expect(allowRenders.every((disabled) => disabled)).toBe(true);
+    fireEvent.click(screen.getByTestId('integration-consent-allow'));
+    expect(onAllow).not.toHaveBeenCalled();
+
+    mockUseIntegrationManifest.mockReturnValue({
+      manifest,
+      isLoading: false,
+      error: null,
+    });
+    rerender(<IntegrationConsentDialog open {...props} />);
+    expect(screen.getByTestId('integration-consent-allow')).not.toBeDisabled();
+  });
+
+  it('keeps Allow disabled when the manifest failed to load', () => {
+    mockUseIntegrationManifest.mockReturnValue({
+      manifest: null,
+      isLoading: false,
+      error: 'Failed to load integration manifest',
+    });
+    renderDialog();
+
+    expect(
+      screen.getByTestId('integration-consent-data-access-error')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('integration-consent-allow')).toBeDisabled();
   });
 
   it('treats dismissing the dialog as a cancel, never as an allow', () => {

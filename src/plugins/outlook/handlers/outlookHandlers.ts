@@ -15,6 +15,7 @@ import type {
   OutlookOAuthService,
   OutlookOAuthStartData,
 } from '../services/oauth/OutlookOAuthService';
+import type { OutlookIntegrationEntity } from '../services/oauth/outlookOAuthEntities';
 
 /** The slice of the OAuth service the handlers drive. */
 export type OutlookHandlerOAuth = Pick<
@@ -117,7 +118,18 @@ async function disconnectOutlook(
 ): Promise<ServiceResult<OutlookDisconnectData>> {
   if (!service) return { success: false, error: SERVICE_UNAVAILABLE };
 
-  const integration = await service.getIntegration();
+  // A failed lookup must surface as a failed Disconnect — never as "nothing
+  // to disconnect", which would clear the card while the grant survives.
+  let integration: OutlookIntegrationEntity | null;
+  try {
+    integration = await service.getIntegration();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error('Outlook disconnect: integration lookup failed', {
+      error: message,
+    });
+    return { success: false, error: message || 'Failed to disconnect Outlook' };
+  }
   if (!integration) {
     return {
       success: true,

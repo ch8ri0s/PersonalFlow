@@ -25,9 +25,36 @@ import { useConsentGatedConnect } from '../../../../src/renderer/src/hooks/priva
 import {
   consumePendingConsentGrant,
   consumePendingOAuthConsentGrant,
+  noteCompletedOAuthAttempt,
   resetPendingConsentGrants,
 } from '../../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
+import { useOutlookOAuthCompleted } from '../../../../src/renderer/src/hooks/app/useOutlookOAuthCompleted';
+import { resetOutlookOAuthCompletionStore } from '../../../../src/renderer/src/hooks/app/outlookOAuthCompletionStore';
+import { OUTLOOK_OAUTH_COMPLETED_EVENT } from '../../../../src/shared/ipcChannelAllowlist';
 import { logger } from '../../../../src/renderer/src/utils/logger';
+
+// Stable toast + identity `t` so the consent-recorded confirmation is
+// assertable by key (useConsentRecordedToast reads react-i18next directly).
+const toast = {
+  success: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+  warning: vi.fn(),
+  dismiss: vi.fn(),
+};
+const translate = (key: string) => key;
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: translate }),
+}));
+vi.mock('../../../../src/renderer/src/hooks/app/useToast', () => ({
+  useToast: () => toast,
+}));
+
+/** The consent-recorded confirmations shown so far. */
+const consentRecordedToasts = () =>
+  toast.success.mock.calls.filter(
+    ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
+  );
 
 const hasConsent = vi.fn();
 const declineConsent = vi.fn();
@@ -348,6 +375,46 @@ describe('useConsentGatedConnect', () => {
       expect(consumePendingConsentGrant('gmail')).toBe(false);
     });
 
+    it('AC6: Allow can be retried after a failed grant', async () => {
+      grantConsent.mockRejectedValueOnce(new Error('write failed'));
+      render(<Harness />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() =>
+        expect(screen.getByTestId('dialog-error')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+
+      await waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
+      expect(grantConsent).toHaveBeenCalledTimes(2);
+    });
+
+    it('AC6: Cancel still works after a failed grant', async () => {
+      grantConsent.mockRejectedValueOnce(new Error('write failed'));
+      render(<Harness />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() =>
+        expect(screen.getByTestId('dialog-error')).toBeInTheDocument()
+      );
+
+      fireEvent.click(screen.getByTestId('dialog-cancel'));
+
+      await waitFor(() =>
+        expect(declineConsent).toHaveBeenCalledWith({
+          integrationType: 'gmail',
+        })
+      );
+      expect(screen.queryByTestId('consent-dialog')).toBeNull();
+    });
+
     it('drops the marker when the grant succeeded but the connect failed', async () => {
       const failingConnect = vi.fn(async () => {
         throw new Error('oauth channel down');
@@ -548,6 +615,174 @@ describe('useConsentGatedConnect', () => {
       expect(grantConsent).toHaveBeenCalledTimes(1);
     });
 
+    it('confirms exactly once when the OAuth completion beat its marker', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      let resolveConnect!: (value: { oauthAttemptId: string }) => void;
+      const slowConnect = vi.fn(
+        () =>
+          new Promise<{ oauthAttemptId: string }>((resolve) => {
+            resolveConnect = resolve;
+          })
+      );
+      render(<Harness action={slowConnect} />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(slowConnect).toHaveBeenCalled());
+
+      // `gmail:oauth:completed` lands while the action is still awaiting the
+      // Settings status reloads: no marker yet, so nothing is confirmed and
+      // the completion is buffered (as `useConsentRecordedToast` does).
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        false
+      );
+      noteCompletedOAuthAttempt('gmail', 'oauth-state-1');
+      expect(toast.success).not.toHaveBeenCalled();
+
+      await act(async () => {
+        resolveConnect({ oauthAttemptId: 'oauth-state-1' });
+      });
+
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      // The marker installed for the early completion was consumed by it.
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        false
+      );
+      expect(toast.success).toHaveBeenCalledTimes(1);
+    });
+
+    it('never confirms from an early completion of a different attempt', async () => {
+      hasConsent.mockResolvedValue(consentReply(false));
+      let resolveConnect!: (value: { oauthAttemptId: string }) => void;
+      const slowConnect = vi.fn(
+        () =>
+          new Promise<{ oauthAttemptId: string }>((resolve) => {
+            resolveConnect = resolve;
+          })
+      );
+      render(<Harness action={slowConnect} />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+      );
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(slowConnect).toHaveBeenCalled());
+
+      // A reauth (no grant) and an Outlook attempt complete meanwhile.
+      noteCompletedOAuthAttempt('gmail', 'reauth-state');
+      noteCompletedOAuthAttempt('outlook', 'oauth-state-1');
+      await act(async () => {
+        resolveConnect({ oauthAttemptId: 'oauth-state-1' });
+      });
+
+      expect(toast.success).not.toHaveBeenCalled();
+      // This attempt's own completion can still confirm it later.
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        true
+      );
+    });
+
+    describe('Outlook: a completion that outruns the connect action', () => {
+      let completionHandler: ((data?: unknown) => void) | undefined;
+      const COMPLETION = {
+        integration_id: 'int-1',
+        email: 'ada@contoso.com',
+        oauth_state: 'outlook-state-1',
+      };
+
+      /** The app-root bridge, mounted beside the gate as in the real app. */
+      function CompletionBridge() {
+        useOutlookOAuthCompleted();
+        return null;
+      }
+
+      /** A connect action that stays pending until the test resolves it. */
+      function deferredStart() {
+        let resolve!: (result: { oauthAttemptId: string }) => void;
+        const action = vi.fn(
+          () =>
+            new Promise<{ oauthAttemptId: string }>((r) => {
+              resolve = r;
+            })
+        );
+        return {
+          action,
+          resolve: (id: string) => resolve({ oauthAttemptId: id }),
+        };
+      }
+
+      beforeEach(() => {
+        resetOutlookOAuthCompletionStore();
+        completionHandler = undefined;
+        Object.defineProperty(globalThis, 'kg', {
+          value: {
+            on: vi.fn((channel: string, handler: (data?: unknown) => void) => {
+              if (channel === OUTLOOK_OAUTH_COMPLETED_EVENT)
+                completionHandler = handler;
+              return vi.fn();
+            }),
+          },
+          writable: true,
+          configurable: true,
+        });
+      });
+
+      it('still confirms the grant exactly once', async () => {
+        hasConsent.mockResolvedValue(consentReply(false));
+        const start = deferredStart();
+        render(
+          <>
+            <CompletionBridge />
+            <Harness serviceId="outlook" action={start.action} />
+          </>
+        );
+        fireEvent.click(screen.getByTestId('connect-button'));
+        await waitFor(() =>
+          expect(screen.getByTestId('consent-dialog')).toBeInTheDocument()
+        );
+        fireEvent.click(screen.getByTestId('dialog-allow'));
+        await waitFor(() =>
+          expect(start.action).toHaveBeenCalledWith('outlook')
+        );
+
+        // Silent Microsoft redirect: the completion lands while the connect
+        // action is still reloading statuses, before the marker exists.
+        expect(completionHandler).toBeDefined();
+        act(() => completionHandler?.(COMPLETION));
+        expect(consentRecordedToasts()).toHaveLength(0);
+
+        await act(async () => start.resolve('outlook-state-1'));
+
+        await waitFor(() => expect(consentRecordedToasts()).toHaveLength(1));
+        // Claimed, not orphaned: nothing left for a later completion.
+        expect(
+          consumePendingOAuthConsentGrant('outlook', 'outlook-state-1')
+        ).toBe(false);
+      });
+
+      it('stays silent for an already-granted reconnect (no grant written)', async () => {
+        const start = deferredStart();
+        render(
+          <>
+            <CompletionBridge />
+            <Harness serviceId="outlook" action={start.action} />
+          </>
+        );
+        fireEvent.click(screen.getByTestId('connect-button'));
+        await waitFor(() =>
+          expect(start.action).toHaveBeenCalledWith('outlook')
+        );
+
+        act(() => completionHandler?.(COMPLETION));
+        await act(async () => start.resolve('outlook-state-1'));
+
+        expect(consentRecordedToasts()).toHaveLength(0);
+        expect(grantConsent).not.toHaveBeenCalled();
+      });
+    });
+
     it('AC9: the OAuth-attempt marker survives route unmounting', async () => {
       hasConsent.mockResolvedValue(consentReply(false));
       const { unmount } = render(<Harness />);
@@ -564,6 +799,134 @@ describe('useConsentGatedConnect', () => {
       expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
         true
       );
+    });
+  });
+
+  describe('a pending dialog replaced by another Connect', () => {
+    beforeEach(() => {
+      hasConsent.mockResolvedValue(consentReply(false));
+    });
+
+    const dialogFor = (integrationType: string) =>
+      waitFor(() =>
+        expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+          'data-integration-type',
+          integrationType
+        )
+      );
+
+    it('shows the new dialog, frees the displaced service, and records no decline', async () => {
+      const { rerender } = render(<Harness serviceId="gmail" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('gmail');
+
+      rerender(<Harness serviceId="macContacts" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('mac_contacts');
+
+      // Gmail's dialog was never answered: no decline, and Gmail is not
+      // stranded behind its in-flight guard.
+      rerender(<Harness serviceId="gmail" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('gmail');
+      expect(hasConsent).toHaveBeenCalledTimes(3);
+      expect(declineConsent).not.toHaveBeenCalled();
+      expect(grantConsent).not.toHaveBeenCalled();
+    });
+
+    it("a displaced dialog's late grant neither closes the new dialog nor connects", async () => {
+      let resolveGmailGrant!: () => void;
+      grantConsent.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveGmailGrant = resolve;
+        })
+      );
+      const { rerender } = render(<Harness serviceId="gmail" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('gmail');
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      expect(screen.getByTestId('dialog-granting')).toHaveTextContent('true');
+
+      rerender(<Harness serviceId="macContacts" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('mac_contacts');
+      expect(screen.getByTestId('dialog-granting')).toHaveTextContent('false');
+
+      await act(async () => resolveGmailGrant());
+
+      expect(screen.getByTestId('consent-dialog')).toHaveAttribute(
+        'data-integration-type',
+        'mac_contacts'
+      );
+      expect(screen.getByTestId('dialog-open')).toHaveTextContent('true');
+      expect(connect).not.toHaveBeenCalled();
+      expect(consumePendingOAuthConsentGrant('gmail', 'oauth-state-1')).toBe(
+        false
+      );
+    });
+
+    it('a later dialog never releases a granted connect that is still running', async () => {
+      // Gmail undisclosed, then macContacts undisclosed, then Gmail granted.
+      hasConsent
+        .mockResolvedValueOnce(consentReply(false))
+        .mockResolvedValueOnce(consentReply(false))
+        .mockResolvedValue(consentReply(true));
+      let finishGmail!: () => void;
+      const heldConnect = vi.fn(
+        () =>
+          new Promise<{ oauthAttemptId: string }>((resolve) => {
+            finishGmail = () => resolve({ oauthAttemptId: 'oauth-state-1' });
+          })
+      );
+      const { rerender } = render(
+        <Harness serviceId="gmail" action={heldConnect} />
+      );
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('gmail');
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(heldConnect).toHaveBeenCalledTimes(1));
+
+      rerender(<Harness serviceId="macContacts" action={heldConnect} />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('mac_contacts');
+      fireEvent.click(screen.getByTestId('dialog-cancel'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('consent-dialog')).toBeNull()
+      );
+
+      // Gmail's OAuth is still starting: a second click must coalesce.
+      rerender(<Harness serviceId="gmail" action={heldConnect} />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(heldConnect).toHaveBeenCalledTimes(1);
+      await act(async () => finishGmail());
+    });
+
+    it("the new dialog's Allow is not blocked by the displaced dialog's grant", async () => {
+      let resolveGmailGrant!: () => void;
+      grantConsent.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveGmailGrant = resolve;
+        })
+      );
+      const { rerender } = render(<Harness serviceId="gmail" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('gmail');
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      rerender(<Harness serviceId="macContacts" />);
+      fireEvent.click(screen.getByTestId('connect-button'));
+      await dialogFor('mac_contacts');
+
+      fireEvent.click(screen.getByTestId('dialog-allow'));
+      await waitFor(() => expect(connect).toHaveBeenCalledWith('macContacts'));
+      await act(async () => resolveGmailGrant());
+
+      expect(grantConsent).toHaveBeenLastCalledWith('mac_contacts');
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('consent-dialog')).toBeNull();
     });
   });
 });

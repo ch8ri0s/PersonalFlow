@@ -3,7 +3,7 @@ epicNumber: 34
 title: 'Plugin Core Infrastructure & Gmail Plugin Extraction'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction

@@ -3,7 +3,7 @@ epicNumber: 35
 title: 'LinkedIn Plugin Extraction'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 35: LinkedIn Plugin Extraction

@@ -26,6 +26,16 @@ export interface IntegrationConsent {
   grantedAt: string | null;
   revokedAt: string | null;
   source: ConsentSource;
+  /**
+   * Set by the main process on a placeholder row whose stored record could
+   * not be read (Epic 62 retro item 23). Its `granted: false` is not a
+   * decision: the status cards (via `isUnreadableConsentRow` in
+   * `consentBlocked.ts`) and the Settings consent row map it to
+   * `CONSENT_UNAVAILABLE` / "Could not verify". `hasConsent` below does not
+   * read the marker and treats the placeholder as not granted (Epic 62 retro
+   * item 24 scope).
+   */
+  unreadable?: boolean;
 }
 
 export interface UseConsentReturn {

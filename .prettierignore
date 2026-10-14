@@ -25,3 +25,7 @@ src/mcp/skill/SKILL.md
 # Mustache placeholders inside YAML frontmatter are not valid YAML, and
 # Prettier rewrites {{VERSION}} to { { VERSION } }, silently breaking substitution.
 src/mcp/skill/SKILL.template.md
+
+# BMAD memlogs are raw agent logs read as plain text. Prettier parses i18n keys
+# such as statusFinished_* as emphasis and rewrites them to statusFinished*\*.
+**/.memlog.md

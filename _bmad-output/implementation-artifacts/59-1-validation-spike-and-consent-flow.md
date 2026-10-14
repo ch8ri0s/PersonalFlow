@@ -135,8 +135,8 @@ NO file from the extension capture path is moved, renamed, or has its behavior c
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Epic 59 … Story 59.1: Validation Spike + Consent Flow" (lines ~989–1003); FR-AR49 (line ~87); Epic-59 header (line ~279); NFR-AR1 (line ~123).
-- PRD: `_bmad-output/planning-artifacts/prd.md` → FR76 (EEA/CH DMA connector, ≤1yr consent, geo-gated, audit-logged) (line ~833).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-59-linkedin-dma-connector.md` § "Epic 59 … Story 59.1: Validation Spike + Consent Flow" (lines ~989–1003); FR-AR49 (line ~87); Epic-59 header (line ~279); NFR-AR1 (line ~123).
+- PRD: `_bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md` → FR76 (EEA/CH DMA connector, ≤1yr consent, geo-gated, audit-logged) (line ~833).
 - Foundation dependency: `_bmad-output/implementation-artifacts/52-1-raw-source-record-layer.md` — `ContactSourceRecordRepository`, `contact_source_records`, connector union (extend for `linkedin_api`), and connector-scoped `deleteByEntity` used by AC6.
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-1 (core LinkedIn feature needs an out-of-band data channel in default mode — DMA is exactly that consented channel), NFR-AR1 (opt-in cloud paths clearly labeled).
 - Project context: `_bmad-output/project-context.md` → "no contact data leaves the machine without explicit consent (DMA/Parallel-style cloud paths stay opt-in and clearly labeled)"; snake_case backend/camelCase renderer; new `kg:*` channel turns TWO tests red (contract snapshot + registration count) — fix in the same PR.

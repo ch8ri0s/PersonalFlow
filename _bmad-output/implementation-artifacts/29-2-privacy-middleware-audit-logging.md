@@ -216,7 +216,7 @@ if (!consentResult.ok || !consentResult.value) {
 - [Source: src/services/ai/LLMProviderRegistry.ts] — Story 29-1; the registry this middleware wraps
 - [Source: src/services/kg/integrations/OpikService.ts:242] — Real call site for the `hasConsent()` gate pattern
 - [Source: AI SDK middleware docs] — https://ai-sdk.dev/docs/ai-sdk-core/middleware
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 6] — Privacy, Security & Data Sovereignty
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Epic 6] — Privacy, Security & Data Sovereignty
 - [Source: _bmad-output/planning-artifacts/architecture.md] — Audit trail requirements
 
 ### Out of Scope (Explicit)

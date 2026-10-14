@@ -120,7 +120,7 @@ The NFR1 budget is set in `.scratch/2026-05-XX-entity-write-callsite-inventory.m
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-observation-sourced.md` §"Story 40.2"
+- Epic spec: `_bmad-output/planning-artifacts/epics/epic-40-universal-audit-log.md` §"Story 40.2"
 - Story 40.1 inventory: `.scratch/2026-05-XX-entity-write-callsite-inventory.md`
 - Benchmark harness: `scripts/bench-entity-update.ts` (from Story 40.1)
 - Observations repo: `src/repositories/ObservationRepository.ts`

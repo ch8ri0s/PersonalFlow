@@ -212,7 +212,7 @@ Epic 27 is the first **frontend-focused** story in this session. Epics 25 and 26
 
 ### References
 
-- Epic 27 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-27-smart-graph-visualization), lines 4218–4241 (Story 27.1 ACs)
+- Epic 27 specification: [`_bmad-output/planning-artifacts/epics/epic-27-smart-graph-visualization.md`](../planning-artifacts/epics/epic-27-smart-graph-visualization.md#epic-27-smart-graph-visualization), lines 4218–4241 (Story 27.1 ACs)
 - Target component: [`src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx`](../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx) — 750 lines, `fetchShowAllGraphData` at line 40, default export component at line 285
 - Sibling component (read-only): [`src/renderer/src/components/RelationshipGraph/ReactFlowGraph.tsx`](../../src/renderer/src/components/RelationshipGraph/ReactFlowGraph.tsx)
 - React Profiler API: https://react.dev/reference/react/Profiler (core React, no install)

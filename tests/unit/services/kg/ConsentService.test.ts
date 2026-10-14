@@ -24,8 +24,24 @@ vi.mock('../../../../src/utils/logger', () => ({
 describe('ConsentService', () => {
   let consentService: ConsentService;
   let mockDb: DatabaseService;
+  // Transaction primitives TransactionManager.withTransaction drives on the db.
+  // Stubs only: rollback here is NOT a real undo (fake stores keep their
+  // writes) — tests/integration/privacy/consent-audit-atomicity.test.ts proves
+  // the rollback against real SQLite.
+  let mockTx: {
+    beginTransaction: ReturnType<typeof vi.fn>;
+    commit: ReturnType<typeof vi.fn>;
+    rollback: ReturnType<typeof vi.fn>;
+  };
   let mockEntityService: any;
   let mockAuditLogService: any;
+
+  /** Audit-failure contract: the consent write was rolled back, never committed. */
+  const expectRolledBack = (): void => {
+    expect(mockTx.beginTransaction).toHaveBeenCalledTimes(1);
+    expect(mockTx.rollback).toHaveBeenCalledTimes(1);
+    expect(mockTx.commit).not.toHaveBeenCalled();
+  };
 
   beforeEach(() => {
     mockEntityService = {
@@ -74,8 +90,15 @@ describe('ConsentService', () => {
       logEvent: vi.fn().mockResolvedValue({ success: true }),
     };
 
+    mockTx = {
+      beginTransaction: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
+    };
+
     mockDb = {
       isConnected: vi.fn().mockReturnValue(true),
+      ...mockTx,
     } as any;
 
     consentService = new ConsentService(
@@ -393,6 +416,188 @@ describe('ConsentService', () => {
     });
   });
 
+  // Epic 62 retro item 23 — a stored row whose `granted` is not a boolean is
+  // UNREADABLE. Projecting it to `granted: false` read as "declined" on a
+  // sealed store and as absence-allows on an unsealed one.
+  describe('malformed stored rows (retro item 23)', () => {
+    const consentRow = (properties: Record<string, unknown>) => ({
+      success: true,
+      data: {
+        entities: [{ id: 'consent_corrupt', type: 'Consent', properties }],
+        total: 1,
+        limit: 50,
+        offset: 0,
+      },
+    });
+    const NO_ROWS = {
+      success: true,
+      data: { entities: [], total: 0, limit: 50, offset: 0 },
+    };
+
+    it.each([
+      ['a string', { granted: 'true' }],
+      ['a number', { granted: 1 }],
+      ['null', { granted: null }],
+      ['absent', {}],
+    ])(
+      'getConsent fails, naming the integration, when granted is %s',
+      async (_label, granted) => {
+        mockEntityService.queryEntities.mockResolvedValueOnce(
+          consentRow({
+            integration_type: 'gmail',
+            scopes: ['read_emails'],
+            granted_at: '2026-02-16T00:00:00.000Z',
+            revoked_at: null,
+            ...granted,
+          })
+        );
+
+        const result = await consentService.getConsent('gmail');
+
+        expect(result.success).toBe(false);
+        expect(result.data).toBeUndefined();
+        expect(result.error).toContain('gmail');
+      }
+    );
+
+    it('getConsent fails when the stored row has no properties at all', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [{ id: 'consent_bare', type: 'Consent' }],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
+      });
+
+      const result = await consentService.getConsent('mac_contacts');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('mac_contacts');
+    });
+
+    /** The placeholder `getAllConsents` lists for an unreadable integration. */
+    const unreadable = (integration_type: string) => ({
+      integration_type,
+      granted: false,
+      scopes: [],
+      granted_at: null,
+      revoked_at: null,
+      source: 'user_granted',
+      unreadable: true,
+    });
+    const GRANTED_GMAIL = consentRow({
+      integration_type: 'gmail',
+      granted: true,
+      scopes: ['read_emails'],
+      granted_at: '2026-02-16T00:00:00.000Z',
+      revoked_at: null,
+      source: 'user_granted',
+    });
+
+    it('getConsent names the defect for a row whose granted is not a boolean', async () => {
+      mockEntityService.queryEntities.mockResolvedValueOnce(
+        consentRow({ integration_type: 'gmail', granted: 'true' })
+      );
+
+      const result = await consentService.getConsent('gmail');
+
+      expect(result.error).toContain(
+        'Consent record for gmail is unreadable: not an object or granted is not a boolean'
+      );
+    });
+
+    it('getAllConsents lists a malformed row flagged unreadable and leaves every other row unchanged', async () => {
+      const { logger } = await import('../../../../src/utils/logger');
+      mockEntityService.queryEntities
+        .mockResolvedValueOnce(GRANTED_GMAIL) // gmail
+        .mockResolvedValueOnce(
+          consentRow({ integration_type: 'mac_contacts', granted: 'yes' })
+        ); // mac_contacts; every later integration has no row
+
+      const result = await consentService.getAllConsents();
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(7);
+      expect(result.data![0]).toEqual({
+        integration_type: 'gmail',
+        granted: true,
+        scopes: ['read_emails'],
+        granted_at: '2026-02-16T00:00:00.000Z',
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      expect(result.data![1]).toEqual(unreadable('mac_contacts'));
+      // Healthy rows carry no marker at all, not `unreadable: false`.
+      expect(
+        result
+          .data!.filter((row) => 'unreadable' in row)
+          .map((row) => row.integration_type)
+      ).toEqual(['mac_contacts']);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('mac_contacts'),
+        { integration_type: 'mac_contacts' }
+      );
+    });
+
+    it('getAllConsents lists an integration whose query failed flagged unreadable instead of dropping it', async () => {
+      const { logger } = await import('../../../../src/utils/logger');
+      mockEntityService.queryEntities
+        .mockResolvedValueOnce(GRANTED_GMAIL) // gmail
+        .mockResolvedValueOnce(NO_ROWS) // mac_contacts
+        .mockResolvedValueOnce({ success: false, error: 'db locked' }); // linkedin
+
+      const result = await consentService.getAllConsents();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.map((row) => row.integration_type)).toEqual([
+        'gmail',
+        'mac_contacts',
+        'linkedin',
+        'outlook',
+        'ai_cloud_anthropic',
+        'ai_cloud_openai',
+        'ai_cloud_mistral',
+      ]);
+      expect(result.data![0].granted).toBe(true);
+      expect(result.data![1]).toEqual({
+        integration_type: 'mac_contacts',
+        granted: false,
+        scopes: [],
+        granted_at: null,
+        revoked_at: null,
+        source: 'user_granted',
+      });
+      expect(result.data![2]).toEqual(unreadable('linkedin'));
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('db locked'),
+        { integration_type: 'linkedin' }
+      );
+    });
+
+    it('leaves the grandfather branch lenient: a corrupt row still returns success and is not rewritten', async () => {
+      // A strict decode here would throw inside the backfill, which would then
+      // never seal — a wider fail-open than the corrupt row itself.
+      mockEntityService.queryEntities.mockResolvedValue(
+        consentRow({ integration_type: 'gmail', granted: 'x', scopes: [] })
+      );
+
+      const grant = await consentService.grantConsent(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+
+      expect(grant.success).toBe(true);
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      expect(mockEntityService.updateEntity).not.toHaveBeenCalled();
+      // ...while the read every gate goes through still fails closed.
+      const read = await consentService.getConsent('gmail');
+      expect(read.success).toBe(false);
+    });
+  });
+
   describe('getConsentHistory', () => {
     // Story 62.6 AC7 — this suite mocks queryEntities and asserts the rows it
     // was handed back, so it cannot go red against a dropped allowlist filter.
@@ -518,6 +723,31 @@ describe('ConsentService', () => {
   });
 
   describe('audit logging', () => {
+    /** Make the next Consent lookup return one granted gmail row. */
+    const withGrantedGmailRow = (): void => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'consent_1',
+              type: 'Consent',
+              properties: {
+                integration_type: 'gmail',
+                granted: true,
+                scopes: ['read_emails'],
+                granted_at: '2026-01-01T00:00:00.000Z',
+                revoked_at: null,
+              },
+            },
+          ],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
+      });
+    };
+
     it('fails the consent operation when audit logging throws', async () => {
       mockAuditLogService.logEvent.mockRejectedValueOnce(
         new Error('Audit log creation failed')
@@ -527,6 +757,7 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Audit log creation failed');
+      expectRolledBack();
     });
 
     it('fails the consent operation when audit logging returns failure', async () => {
@@ -539,6 +770,7 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('audit unavailable');
+      expectRolledBack();
     });
 
     it('fails mutation operations without an AuditLogService', async () => {
@@ -548,7 +780,116 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('AuditLogService is unavailable');
+      expectRolledBack();
     });
+
+    it('fails a revoke when audit logging returns failure', async () => {
+      withGrantedGmailRow();
+      mockAuditLogService.logEvent.mockResolvedValueOnce({
+        success: false,
+        error: 'audit unavailable',
+      });
+
+      const result = await consentService.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('audit unavailable');
+      expect(mockEntityService.updateEntity).toHaveBeenCalledTimes(1);
+      expectRolledBack();
+    });
+
+    it('fails a revoke when audit logging throws', async () => {
+      withGrantedGmailRow();
+      mockAuditLogService.logEvent.mockRejectedValueOnce(
+        new Error('Audit log creation failed')
+      );
+
+      const result = await consentService.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Audit log creation failed');
+      expectRolledBack();
+    });
+
+    it('fails a revoke without an AuditLogService', async () => {
+      withGrantedGmailRow();
+      const serviceWithoutAudit = new ConsentService(mockDb, mockEntityService);
+
+      const result = await serviceWithoutAudit.revokeConsent('gmail');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('AuditLogService is unavailable');
+      expectRolledBack();
+    });
+
+    it('rolls back a grandfather audit repair whose audit write fails', async () => {
+      // A grandfathered row left without its audit (pre-fix data): the
+      // repair branch writes the audit inside the same transaction.
+      const store = createFakeEntityStore([
+        {
+          id: 'grandfathered',
+          type: 'Consent',
+          properties: {
+            integration_type: 'gmail',
+            granted: true,
+            scopes: ['read_emails'],
+            source: 'grandfathered',
+            granted_at: '2026-01-01T00:00:00.000Z',
+            revoked_at: null,
+          },
+        },
+      ]);
+      mockAuditLogService.logEvent.mockResolvedValueOnce({
+        success: false,
+        error: 'audit unavailable',
+      });
+      const service = new ConsentService(
+        mockDb,
+        store.entityService as any,
+        mockAuditLogService
+      );
+
+      const result = await service.grantConsent(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('audit unavailable');
+      expect(mockAuditLogService.logEvent).toHaveBeenCalledTimes(1);
+      expectRolledBack();
+    });
+
+    it.each([
+      ['grant', (service: ConsentService) => service.grantConsent('gmail')],
+      ['revoke', (service: ConsentService) => service.revokeConsent('gmail')],
+    ] as const)(
+      'commits the %s and its audit in ONE transaction',
+      async (_label, write) => {
+        withGrantedGmailRow();
+
+        const result = await write(consentService);
+
+        expect(result.success).toBe(true);
+        expect(mockTx.beginTransaction).toHaveBeenCalledTimes(1);
+        expect(mockTx.commit).toHaveBeenCalledTimes(1);
+        expect(mockTx.rollback).not.toHaveBeenCalled();
+        // The lookup, the Consent write and the audit all sit between BEGIN
+        // and COMMIT.
+        const begunAt = mockTx.beginTransaction.mock.invocationCallOrder[0];
+        const committedAt = mockTx.commit.mock.invocationCallOrder[0];
+        const insideTransaction = [
+          mockEntityService.queryEntities.mock.invocationCallOrder[0],
+          mockEntityService.updateEntity.mock.invocationCallOrder[0],
+          mockAuditLogService.logEvent.mock.invocationCallOrder[0],
+        ];
+        for (const order of insideTransaction) {
+          expect(order).toBeGreaterThan(begunAt);
+          expect(order).toBeLessThan(committedAt);
+        }
+      }
+    );
   });
 
   // ==================== Story 62.1 — provenance + serialisation ==========
@@ -738,6 +1079,13 @@ describe('ConsentService', () => {
       expect(first.success).toBe(false);
       expect(second.success).toBe(true);
       expect(third.success).toBe(true);
+      // The failed first attempt rolled back; the two successes committed.
+      // The fake store cannot undo its write, so the second call still takes
+      // the repair branch — on real SQLite the rollback removes the row and
+      // the repair branch only meets pre-fix data (see
+      // tests/integration/privacy/consent-audit-atomicity.test.ts).
+      expect(mockTx.rollback).toHaveBeenCalledTimes(1);
+      expect(mockTx.commit).toHaveBeenCalledTimes(2);
       expect(auditLogService.logEvent).toHaveBeenCalledTimes(2);
       expect(
         store.entities.filter((entity) => entity.type === 'Consent')
@@ -970,7 +1318,7 @@ describe('ConsentService', () => {
       expect(store.entities[0].properties.granted).toBe(true);
     });
 
-    it('does not serialise writes for DIFFERENT integrations', async () => {
+    it('writes one record per integration for concurrent DIFFERENT-integration grants', async () => {
       const store = createFakeEntityStore();
       const service = new ConsentService(
         mockDb,

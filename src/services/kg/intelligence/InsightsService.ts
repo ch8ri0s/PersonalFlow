@@ -16,27 +16,54 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
-import type { InsightGeneration } from '../IntelligenceService.types';
+import type {
+  InsightGeneration,
+  GapSignal,
+  GapAnalysisOptions,
+} from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'node:crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { isCompany, isContact, isMeeting } from '../entityType';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
+import { GapAnalysisService } from './GapAnalysisService';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
+  private readonly gapAnalysisService: GapAnalysisService;
 
   constructor(
     db: IDatabaseAccess,
     private readonly entityService: any, // Will be injected
-    private readonly searchService: any // Will be injected
+    private readonly searchService: any, // Will be injected
+    relationshipService: any // injected; used to build GapAnalysisService (Epic 49)
   ) {
     super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
+    this.gapAnalysisService = new GapAnalysisService(
+      db,
+      entityService,
+      relationshipService
+    );
   }
 
   protected async initializeService(): Promise<void> {
     // Initialize any services if needed
+  }
+
+  /**
+   * Deterministic per-contact gap analysis (Epic 49, Story 49.1). Delegates to
+   * the headless-constructible GapAnalysisService; no AI/LLM path is touched.
+   * Returns `GapSignal[]` sorted by severity (high → low).
+   */
+  async gapAnalysis(
+    entityId: string,
+    options?: GapAnalysisOptions
+  ): Promise<ServiceResult<GapSignal[]>> {
+    return safeExecute(
+      async () => this.gapAnalysisService.analyze(entityId, options),
+      { service: this.serviceName, operation: 'gapAnalysis' }
+    );
   }
 
   /**

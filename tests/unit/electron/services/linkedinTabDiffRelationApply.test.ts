@@ -82,4 +82,80 @@ describe('findOrCreateCompany — do not reuse a different company', () => {
     expect(result.data?.id).toBe('co-created');
     expect(entityService.createEntity).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects a LIMIT 1 row when properties.name mismatches even if column matches', async () => {
+    const created = company('co-created', 'Beta Corp');
+    const mismatched = {
+      ...company('co-wrong', 'Beta Corp'),
+      properties: { name: 'Acme' },
+    } as Entity;
+    const entityService = makeEntityService({
+      queryEntities: [mismatched],
+      created,
+    });
+
+    const result = await findOrCreateCompany('Beta Corp', entityService);
+
+    expect(result.success).toBe(true);
+    expect(result.data?.id).toBe('co-created');
+    expect(entityService.createEntity).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a legacy company that only has entities.name (no properties.name)', async () => {
+    const legacy = {
+      ...company('co-legacy', 'Beta Corp'),
+      properties: {},
+    } as Entity;
+    const entityService = makeEntityService({
+      queryEntities: [legacy],
+    });
+
+    const result = await findOrCreateCompany('Beta Corp', entityService);
+
+    expect(result.success).toBe(true);
+    expect(result.data?.id).toBe('co-legacy');
+    expect(entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when queryEntities fails (does not create a duplicate)', async () => {
+    const entityService = makeEntityService({ queryEntities: [] });
+    (entityService.queryEntities as ReturnType<typeof vi.fn>).mockResolvedValue(
+      {
+        success: false,
+        error: 'DB_TIMEOUT',
+      }
+    );
+
+    const result = await findOrCreateCompany('Beta Corp', entityService);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('DB_TIMEOUT');
+    expect(entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('rejects blank or whitespace-only company names', async () => {
+    const entityService = makeEntityService({ queryEntities: [] });
+
+    const result = await findOrCreateCompany('   ', entityService);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('INVALID_COMPANY_NAME');
+    expect(entityService.queryEntities).not.toHaveBeenCalled();
+    expect(entityService.createEntity).not.toHaveBeenCalled();
+  });
+
+  it('trims the requested name for lookup and create', async () => {
+    const entityService = makeEntityService({
+      queryEntities: [company('co-beta', 'Beta Corp')],
+    });
+
+    const result = await findOrCreateCompany('  Beta Corp  ', entityService);
+
+    expect(result.success).toBe(true);
+    expect(result.data?.id).toBe('co-beta');
+    expect(entityService.queryEntities).toHaveBeenCalledWith(
+      { type: 'Company', properties: { name: 'Beta Corp' } },
+      { limit: 1 }
+    );
+  });
 });

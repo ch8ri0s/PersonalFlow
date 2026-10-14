@@ -116,6 +116,13 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const toast = useToast();
   const { t } = useTranslation();
+  // Keep toast/i18n out of loadGmailStatus deps — a new `t` identity on
+  // language change must not re-key loadAllStatuses (which remounted Settings
+  // and closed the consent disclosure). Mirror useSettings' tRef pattern.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   // Story 62.6 AC4/AC5 — consentBlocked comes from the consent record, never
   // from OAUTH_REAUTH_REQUIRED or IntegrationStatus.error.
   const {
@@ -163,9 +170,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         setGmailStatus(status);
 
         if (data.connected && data.authenticated === false) {
-          toast.error(t('companies.gmailSessionExpired'), {
-            description: t('companies.gmailSessionExpiredDescription'),
-          });
+          toastRef.current.error(
+            tRef.current('companies.gmailSessionExpired'),
+            {
+              description: tRef.current(
+                'companies.gmailSessionExpiredDescription'
+              ),
+            }
+          );
         }
         return true;
       } else {
@@ -178,7 +190,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       });
       return false;
     }
-  }, [toast, t]);
+  }, []);
 
   const loadLinkedinStatus = useCallback(async () => {
     const status = await fetchLinkedinStatus();

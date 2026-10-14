@@ -24,11 +24,14 @@ const mockToastApi = {
   dismiss: vi.fn(),
 };
 
-// Mock react-i18next - must return stable t reference
-const mockT = vi.fn((key: string) => key);
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: mockT }),
+// Mutable so tests can swap `t` identity (language change) without a new hook.
+const i18nState = vi.hoisted(() => ({
+  t: vi.fn((key: string) => key) as (key: string) => string,
 }));
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: i18nState.t }),
+}));
+const mockT = i18nState.t;
 
 vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => mockToastApi,
@@ -75,6 +78,7 @@ describe('useIntegrationStatus — calendar channels', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    i18nState.t = vi.fn((key: string) => key);
     mockGetConsents.mockResolvedValue({ success: true, data: [] });
     mockSettingsGet.mockResolvedValue({ success: true, data: null });
     mockInvoke = vi.fn(async (channel: string) => {
@@ -584,5 +588,23 @@ describe('useIntegrationStatus — Outlook (Story 54.1)', () => {
       connected: false,
       configured: true,
     });
+  });
+
+  it('keeps loadAllStatuses stable when t identity changes (no gmail:getStatus refetch)', async () => {
+    const { result, rerender } = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    const loadAll = result.current.loadAllStatuses;
+    const gmailCalls = () =>
+      mockInvoke.mock.calls.filter(([channel]) => channel === 'gmail:getStatus')
+        .length;
+    const before = gmailCalls();
+
+    i18nState.t = vi.fn((key: string) => `fr:${key}`);
+    rerender();
+
+    expect(result.current.loadAllStatuses).toBe(loadAll);
+    expect(gmailCalls()).toBe(before);
   });
 });

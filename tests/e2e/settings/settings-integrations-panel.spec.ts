@@ -181,8 +181,18 @@ test.describe('Settings Gmail consent disclosure on a fresh DB @regression @sett
     const allow = dialog.locator('[data-testid="integration-consent-allow"]');
     await expect(allow).toBeEnabled();
 
-    // The disclosure stays until answered: no reload may remount it away.
-    await mainWindow.waitForTimeout(3_000);
+    // Stamp the live dialog node. A remount (the old spinner-swap bug) would
+    // drop this attribute; a mere visibility check after sleep would not.
+    const anchor = `disclosure-${Date.now()}`;
+    await dialog.evaluate((el, value) => {
+      el.setAttribute('data-e2e-disclosure-anchor', value);
+    }, anchor);
+    await expect
+      .poll(async () => dialog.getAttribute('data-e2e-disclosure-anchor'), {
+        timeout: 3_000,
+        intervals: [200, 400, 800],
+      })
+      .toBe(anchor);
     await expect(dialog).toBeVisible();
     await expect(allow).toBeEnabled();
 

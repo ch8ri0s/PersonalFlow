@@ -4,9 +4,9 @@
  *
  * Story 86.4 — shell-owned shortcuts and page context.
  *
- * Mounts the same viewMode branch `AppRoutes` uses (`GraphLayout` in Graph
- * mode until Story 86.7, otherwise `AppShell` as the pathless layout route —
- * the shared `helpers/modeSwitchHarness`) and drives the real uiStore:
+ * Mounts the shell the way `AppRoutes` does (`AppShell` as the pathless
+ * layout route, in both view modes since Story 86.7 — the shared
+ * `helpers/modeSwitchHarness`) and drives the real uiStore:
  *
  * - exactly one shell `keydown` listener exists, in either mode and across a
  *   switch: one ⌘K press toggles the palette once;
@@ -99,13 +99,29 @@ describe('Shell shortcuts and page context (Story 86.4)', () => {
       expect(keydownListenerCount(addSpy)).toBe(1);
     });
 
-    it('GraphLayout registers exactly one window keydown listener', async () => {
+    it('AppShell in Graph mode registers exactly one window keydown listener', async () => {
       useUIStore.setState({ viewMode: 'graph' });
       const addSpy = vi.spyOn(window, 'addEventListener');
       renderHarness('/contacts');
+      await screen.findByTestId('mock-graph-canvas');
       await screen.findByTestId('mock-command-palette');
 
       expect(keydownListenerCount(addSpy)).toBe(1);
+    });
+
+    it('keeps the one listener across a switch to Graph mode and back', async () => {
+      const addSpy = vi.spyOn(window, 'addEventListener');
+      const removeSpy = vi.spyOn(window, 'removeEventListener');
+      renderHarness('/contacts');
+      await screen.findByTestId('contacts-page');
+
+      fireEvent.click(screen.getByTestId('view-mode-graph'));
+      await screen.findByTestId('mock-graph-canvas');
+      fireEvent.click(screen.getByTestId('view-mode-classic'));
+      await screen.findByTestId('contacts-page');
+
+      expect(keydownListenerCount(addSpy)).toBe(1);
+      expect(keydownListenerCount(removeSpy)).toBe(0);
     });
 
     it('one ⌘K press toggles the palette once in Classic, in Graph mode and back', async () => {

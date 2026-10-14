@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, AlertCircle, UserPlus } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
 import { workflowContactClient } from '../../ipc/clients';
 import { isValidEmail } from '../../../../shared/validation/field';
 
@@ -37,6 +38,8 @@ const INITIAL_FORM_DATA: FormData = {
  */
 export const ManualOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
 
@@ -122,8 +125,8 @@ export const ManualOnboarding: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic]);
 
   const handleFieldChange = useCallback(
     (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement>) => {

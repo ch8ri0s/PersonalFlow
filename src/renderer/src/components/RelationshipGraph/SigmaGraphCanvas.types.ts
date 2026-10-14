@@ -6,7 +6,7 @@
  * by `npm run check:components`. `SigmaGraphCanvas` re-exports
  * `SigmaCameraControls`, so existing importers keep resolving unchanged.
  */
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { MultiGraph } from 'graphology';
 
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
@@ -76,4 +76,9 @@ export interface SigmaGraphCanvasProps {
   cameraRef?: RefObject<SigmaCameraControls | null>;
   /** Ref callback to expose the graphology graph for reading bridge/community attrs */
   graphRef?: RefObject<MultiGraph | null>;
+  /**
+   * Shown instead of the default message when Sigma fails (Story 86.7):
+   * Graph mode passes its load-error panel; `/network` keeps the message.
+   */
+  errorFallback?: ReactNode;
 }

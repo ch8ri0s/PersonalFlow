@@ -3,9 +3,9 @@
  * useShellShortcuts — the shell's one keyboard-shortcut listener
  * (Story 86.4, AD-107/AD-115, AR7, FR74, NFR-A1).
  *
- * One `window` `keydown` listener in the bubble phase, mounted by `AppShell`
- * (and by `GraphLayout` until Story 86.7 — `AppRoutes` renders one or the
- * other, never both, so exactly one listener exists):
+ * One `window` `keydown` listener in the bubble phase, mounted by `AppShell`,
+ * which renders in both view modes (Story 86.7), so exactly one listener
+ * exists:
  *
  * - ⌘K / Ctrl+K (no Shift, no Alt) toggles the command palette.
  * - ⌘⇧A / Ctrl+Shift+A toggles the AI chat panel.

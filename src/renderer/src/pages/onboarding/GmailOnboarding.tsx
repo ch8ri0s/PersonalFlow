@@ -5,6 +5,7 @@ import { Mail, Shield, Users, Building2, ArrowLeft } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
+import { useUIStore } from '../../stores/uiStore';
 import { gmailClient, settingsClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 import { pollOAuthStatus } from './gmailOAuthPolling';
@@ -44,6 +45,8 @@ interface LatestProgressState {
  */
 export const GmailOnboarding: React.FC = () => {
   const navigate = useNavigate();
+  // Exits into shell routes leave a stored Graph mode (Story 86.7).
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const { t } = useTranslation();
   const { completeOnboarding, updateStep } = useOnboarding();
   const { requestConnect, consentDialog } = useConsentGatedConnect();
@@ -405,8 +408,8 @@ export const GmailOnboarding: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/dashboard');
+  }, [completeOnboarding, navigateClassic]);
 
   /**
    * Continue from summary → AI Suggestions review.
@@ -419,8 +422,8 @@ export const GmailOnboarding: React.FC = () => {
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/suggestions');
-  }, [completeOnboarding, navigate]);
+    navigateClassic('/suggestions');
+  }, [completeOnboarding, navigateClassic]);
 
   /** Go back to welcome */
   const handleBackToWelcome = useCallback(() => {

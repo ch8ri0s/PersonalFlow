@@ -2,13 +2,15 @@
 /**
  * @vitest-environment happy-dom
  *
- * Story 86.6 — the Graph-mode view-mode toggle leaves Graph mode through the
- * one store action, `navigateClassic()`.
+ * Stories 86.6, 86.7 — the Graph-mode view-mode toggle leaves Graph mode
+ * through the one store action, `navigateClassic()`. Moved from the deleted
+ * `GraphLayout` to the shell's top bar (`ShellTopBar`), which handles both
+ * directions.
  *
- * Mounts the same viewMode branch `AppRoutes` uses, with AppRoutes' router
+ * Mounts `AppShell` the way `AppRoutes` does, with AppRoutes' router
  * registration (the shared `helpers/modeSwitchHarness`), and drives the real
  * uiStore. The top bar is the shared `helpers/shellStubs` stub, whose
- * `view-mode-classic` button calls the layout's `onViewModeChange('classic')`.
+ * `view-mode-classic` button calls the shell's `onViewModeChange('classic')`.
  *
  * The toggle calls `navigateClassic()` with no path — never
  * `switchToClassic` — so it lands on the route the URL already holds (the
@@ -28,6 +30,7 @@ import type {
   TablePaginationState,
 } from '../../../../src/renderer/src/stores/uiStore';
 import { initialGraphMode } from '../../../../src/renderer/src/stores/ui/graphSlice';
+import { resetShellState, spyOnNavigateClassic } from './helpers/shellStore';
 
 const CONTACTS_PAGE: TablePaginationState = {
   pageIndex: 5,
@@ -46,7 +49,7 @@ const PageProbe: React.FC = () => {
   return <div data-testid="page-content" data-pathname={pathname} />;
 };
 
-const renderInGraphModeAt = (path: string) =>
+const renderShellAt = (path: string) =>
   renderModeSwitchHarness(
     path,
     <>
@@ -56,54 +59,52 @@ const renderInGraphModeAt = (path: string) =>
   );
 
 const state = () => useUIStore.getState();
-const realNavigateClassic = useUIStore.getState().navigateClassic;
 const realSwitchToClassic = useUIStore.getState().switchToClassic;
 const realRegister = useUIStore.getState().registerClassicRouter;
-const navigateClassicSpy = vi.fn(realNavigateClassic);
+const realSwitchToGraph = useUIStore.getState().switchToGraph;
 const switchToClassicSpy = vi.fn(realSwitchToClassic);
 const registerSpy = vi.fn(realRegister);
+const switchToGraphSpy = vi.fn(realSwitchToGraph);
 
-/** Spies on the `navigate` of the one router the harness registered. */
-const spyOnRegisteredNavigate = () => {
+/** The one router the harness registered. */
+const registeredRouter = (): ClassicRouter => {
   expect(registerSpy).toHaveBeenCalledTimes(1);
-  const router: ClassicRouter = registerSpy.mock.calls[0]![0];
-  return vi.spyOn(router, 'navigate');
+  return registerSpy.mock.calls[0]![0];
 };
 
-describe('GraphLayout view-mode toggle leaves Graph mode (Story 86.6)', () => {
+/** Spies on the `navigate` of the one router the harness registered. */
+const spyOnRegisteredNavigate = () => vi.spyOn(registeredRouter(), 'navigate');
+
+describe('AppShell view-mode toggle leaves Graph mode (Stories 86.6, 86.7)', () => {
+  let navigateClassicSpy: ReturnType<typeof spyOnNavigateClassic>;
+
   beforeEach(() => {
-    localStorage.clear();
-    navigateClassicSpy.mockClear();
     switchToClassicSpy.mockClear();
     registerSpy.mockClear();
-    useUIStore.setState({
+    switchToGraphSpy.mockClear();
+    resetShellState({
       viewMode: 'graph',
       graphMode: { ...initialGraphMode, searchOverlayOpen: true },
-      sidebarMode: 'pinned',
-      aiAssistantOpen: false,
-      drawerOpen: false,
-      commandPaletteOpen: false,
-      showGlobalAddModal: false,
-      showGlobalAddCompanyModal: false,
       paginationState: { contacts: CONTACTS_PAGE, companies: COMPANIES_PAGE },
-      navigateClassic: navigateClassicSpy,
       switchToClassic: switchToClassicSpy,
       registerClassicRouter: registerSpy,
+      switchToGraph: switchToGraphSpy,
     });
+    navigateClassicSpy = spyOnNavigateClassic({ callThrough: true });
   });
 
   afterEach(() => {
     useUIStore.setState({
-      navigateClassic: realNavigateClassic,
       switchToClassic: realSwitchToClassic,
       registerClassicRouter: realRegister,
+      switchToGraph: realSwitchToGraph,
     });
     vi.restoreAllMocks();
     localStorage.clear();
   });
 
   it('calls navigateClassic() and lands on the same /contacts route, contacts page index 0', async () => {
-    renderInGraphModeAt('/contacts');
+    renderShellAt('/contacts');
     await screen.findByTestId('mock-graph-canvas');
     const routerNavigate = spyOnRegisteredNavigate();
 
@@ -125,7 +126,7 @@ describe('GraphLayout view-mode toggle leaves Graph mode (Story 86.6)', () => {
   });
 
   it('on a company route, resets the companies page index only', async () => {
-    renderInGraphModeAt('/companies/7');
+    renderShellAt('/companies/7');
     await screen.findByTestId('mock-graph-canvas');
     const routerNavigate = spyOnRegisteredNavigate();
 
@@ -140,5 +141,22 @@ describe('GraphLayout view-mode toggle leaves Graph mode (Story 86.6)', () => {
       pageIndex: 0,
     });
     expect(state().paginationState.contacts).toEqual(CONTACTS_PAGE);
+  });
+
+  it('entering Graph mode does not navigate: switchToGraph(pathname), URL unchanged', async () => {
+    useUIStore.setState({ viewMode: 'classic' });
+    renderShellAt('/contacts');
+    await screen.findByTestId('page-content');
+    const routerNavigate = spyOnRegisteredNavigate();
+
+    fireEvent.click(screen.getByTestId('view-mode-graph'));
+
+    await screen.findByTestId('mock-graph-canvas');
+    expect(switchToGraphSpy).toHaveBeenCalledTimes(1);
+    expect(switchToGraphSpy).toHaveBeenCalledWith('/contacts');
+    expect(navigateClassicSpy).not.toHaveBeenCalled();
+    expect(routerNavigate).not.toHaveBeenCalled();
+    expect(state().viewMode).toBe('graph');
+    expect(registeredRouter().getPathname()).toBe('/contacts');
   });
 });

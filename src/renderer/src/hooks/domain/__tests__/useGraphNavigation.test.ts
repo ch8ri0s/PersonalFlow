@@ -5,8 +5,8 @@
 /**
  * Tests for useGraphNavigation — double-click navigation from the graph.
  *
- * Graph mode bypasses page routing (AppRoutes renders GraphLayout while
- * viewMode === 'graph'), so navigateToEntity must switch to classic view
+ * Graph mode ignores the route (the shell's content slot renders the graph
+ * while viewMode === 'graph'), so navigateToEntity must switch to classic view
  * before navigating or the URL changes invisibly. Types without a classic
  * detail page (Tag, Meeting, Note) must NOT navigate at all — their routes
  * don't exist and would land on NotFound.

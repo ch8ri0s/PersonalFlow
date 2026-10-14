@@ -6,10 +6,6 @@ import React, { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingSpinner } from '../components/LoadingSpinner';
-import { useUIStore, selectViewMode } from '../stores/uiStore';
-
-// Lazy load graph mode
-const GraphLayout = lazy(() => import('../graph-mode/GraphLayout'));
 
 // Lazy load pages for better HMR performance
 const Dashboard = lazy(() => import('../pages/Dashboard'));
@@ -101,21 +97,15 @@ function useDevWelcomeBypass(): boolean {
 
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
-  const viewMode = useUIStore(selectViewMode);
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
   const devBypass = useDevWelcomeBypass();
-  // Story 86.6: give `navigateClassic` the router, once, in both view modes —
-  // before the Graph-mode branch below.
+  // Story 86.6: give `navigateClassic` the router, once, in both view modes.
   useClassicRouterRegistration();
 
-  // Graph mode completely bypasses React Router page routing
-  if (viewMode === 'graph') {
-    return (
-      <Suspense fallback={<PageLoading />}>
-        <GraphLayout />
-      </Suspense>
-    );
-  }
+  // Both view modes route the same way (Story 86.7): the shell-less routes
+  // render outside the shell, so a stored Graph mode never blocks the OAuth
+  // callback or onboarding, and every other route renders the shell, whose
+  // content slot shows the graph in Graph mode.
 
   // Show loading spinner while onboarding status is being fetched
   if (onboardingLoading) {
@@ -190,9 +180,10 @@ export const AppRoutes: React.FC = () => {
         }
       />
 
-      {/* One shell for every Classic page (Story 86.3): a pathless layout
-          route, so the chrome mounts once. Its slot boundary covers the lazy
-          pages' loading state. */}
+      {/* One shell for every Classic page and for Graph mode (Stories 86.3,
+          86.7): a pathless layout route, so the chrome mounts once and stays
+          mounted across a mode switch. Its slot boundary covers the lazy
+          pages' (and the graph canvas's) loading state. */}
       <Route
         element={<AppShell themeMode={themeMode} setThemeMode={setThemeMode} />}
       >

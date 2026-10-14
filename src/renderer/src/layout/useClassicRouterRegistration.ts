@@ -2,8 +2,8 @@
 /**
  * Registers the router with `viewModeSlice`, so the store's
  * `navigateClassic` can navigate and read the current pathname (Story 86.6,
- * AD-116). `AppRoutes` calls it once, before its Graph-mode branch, so the
- * registration exists in both view modes.
+ * AD-116). `AppRoutes` calls it once, above its routes, so the registration
+ * exists in both view modes and on the shell-less routes.
  *
  * It registers once per mount: `useNavigate` returns a new function on every
  * location change, so the registered functions read the latest `navigate`

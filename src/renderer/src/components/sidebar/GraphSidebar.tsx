@@ -198,9 +198,10 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
 
   const { graphStats, graphViewMode } = graphMode;
 
-  // Settings lives under the AppShell's classic routing; AppRoutes bypasses
-  // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
-  // leaving graph view is required before the /settings route can mount.
+  // Settings is a Classic page; while viewMode is 'graph' the shell's content
+  // slot renders the graph instead of the route, so leaving graph view is
+  // required before the /settings page can show (Story 86.9 moves this to
+  // navigateClassic).
   const handleSettingsClick = () => {
     switchToClassic();
     navigate('/settings');

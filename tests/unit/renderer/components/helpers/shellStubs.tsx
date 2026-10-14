@@ -2,10 +2,11 @@
 /**
  * Shared `vi.mock` stubs for the shell's heavy children (Story 86.3).
  *
- * Used by `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx`, which used to
- * carry their own copies of the same ~11 stubs (Sonar counts test files in its
- * new-code duplication gate). Importing this module registers the mocks, so
- * import it BEFORE the module under test.
+ * Used by the shell tests (`AppShell*.test.tsx`, and through
+ * `modeSwitchHarness` the mode-switch ones), which used to carry their own
+ * copies of the same ~11 stubs (Sonar counts test files in its new-code
+ * duplication gate). Importing this module registers the mocks, so import it
+ * BEFORE the module under test.
  *
  * The stubs keep the real test ids the shell wiring relies on
  * (`sidebar-toggle-btn`, `view-mode-classic`, `view-mode-graph`), call the
@@ -16,8 +17,11 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { vi } from 'vitest';
 
-const { shellMounts, shellFormCreate } = vi.hoisted(() => ({
+const { shellMounts, shellFormCreate, shellRailFailure } = vi.hoisted(() => ({
   shellMounts: {} as Record<string, number>,
+  // While `graph` is set, the Graph sidebar stub throws on render (Story
+  // 86.7), so a test can show the shell's rail boundary catching it.
+  shellRailFailure: { graph: false },
   // Stands in for FormVariant's own workflow create (Story 86.5): the stub's
   // submit calls it once before the post-create callback, so a test can prove
   // a submit creates exactly once — and never again from a layout.
@@ -31,11 +35,12 @@ function useMountCount(name: string): void {
   }, [name]);
 }
 
-/** Clears the mount counts; call in `beforeEach`. */
+/** Clears the mount counts and the rail failure; call in `beforeEach`. */
 function resetShellMounts(): void {
   for (const name of Object.keys(shellMounts)) {
     delete shellMounts[name];
   }
+  shellRailFailure.graph = false;
 }
 
 /**
@@ -67,7 +72,13 @@ function kgCreateCalls(): string[] {
   return calls;
 }
 
-export { shellMounts, resetShellMounts, shellFormCreate, kgCreateCalls };
+export {
+  shellMounts,
+  resetShellMounts,
+  shellFormCreate,
+  shellRailFailure,
+  kgCreateCalls,
+};
 
 // ── Hooks ───────────────────────────────────────────────────────────────────
 vi.mock('../../../../../src/renderer/src/hooks/app/useTheme', () => ({
@@ -176,18 +187,27 @@ vi.mock('../../../../../src/renderer/src/components/sidebar', () => ({
     );
   },
 }));
+// The Graph rail (`railRegistry.graph`) is lazy, so find it with `findBy`.
 vi.mock(
   '../../../../../src/renderer/src/components/sidebar/GraphSidebar',
   () => ({
-    GraphSidebar: ({ collapsed }: { collapsed: boolean }) => (
-      <div data-testid="graph-sidebar" data-collapsed={String(collapsed)} />
-    ),
+    GraphSidebar: ({ collapsed }: { collapsed: boolean }) => {
+      useMountCount('graphSidebar');
+      if (shellRailFailure.graph) throw new Error('graph rail exploded');
+      return (
+        <div data-testid="graph-sidebar" data-collapsed={String(collapsed)} />
+      );
+    },
   })
 );
 
 // ── Panels and overlays ─────────────────────────────────────────────────────
+// The canvas is lazy behind the Graph slot (Story 86.7): `findBy` it too.
 vi.mock('../../../../../src/renderer/src/graph-mode/GraphModeCanvas', () => ({
-  GraphModeCanvas: () => <div data-testid="mock-graph-canvas" />,
+  GraphModeCanvas: () => {
+    useMountCount('graphCanvas');
+    return <div data-testid="mock-graph-canvas" />;
+  },
 }));
 vi.mock('../../../../../src/renderer/src/components/AiChatSidebar', () => ({
   AiChatSidebar: ({
@@ -214,6 +234,8 @@ vi.mock('../../../../../src/renderer/src/components/AiChatSidebar', () => ({
         data-current-page={currentPage}
         data-entity-id={selectedData?.entity_id ?? ''}
       >
+        {/* Uncontrolled: a typed draft survives only if the panel does. */}
+        <textarea data-testid="mock-ai-chat-draft" aria-label="draft" />
         <button
           type="button"
           data-testid="mock-ai-chat-close"

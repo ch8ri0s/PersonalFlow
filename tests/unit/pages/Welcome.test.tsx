@@ -5,8 +5,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
 
 const mockNavigate = vi.fn();
+// Exits into shell routes go through the store's navigateClassic, so a
+// stored Graph mode lands in Classic (Story 86.7).
+let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
 const mockSetLanguage = vi.fn().mockResolvedValue(undefined);
 
@@ -61,6 +65,7 @@ const { Welcome } = await import('../../../src/renderer/src/pages/Welcome');
 describe('Welcome page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigateClassic = spyOnNavigateClassic();
   });
 
   describe('AC1: Welcome Screen Rendering', () => {
@@ -124,7 +129,7 @@ describe('Welcome page', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
     });
 
     it('navigates to dashboard even if completeOnboarding fails', async () => {
@@ -137,7 +142,7 @@ describe('Welcome page', () => {
       fireEvent.click(skipLink);
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+        expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
       });
     });
   });

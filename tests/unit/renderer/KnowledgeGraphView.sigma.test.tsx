@@ -91,8 +91,13 @@ const mockSigmaOff = vi.fn();
 const mockSigmaOnce = vi.fn();
 const mockSigmaRefresh = vi.fn();
 const mockSigmaKill = vi.fn();
+/** Story 86.7: set to make `new Sigma` throw, the way a WebGL failure does. */
+const sigmaInit = { fail: false };
 vi.mock('sigma', () => ({
   default: class MockSigma {
+    constructor() {
+      if (sigmaInit.fail) throw new Error('WebGL context unavailable');
+    }
     on = mockSigmaOn;
     off = mockSigmaOff;
     once = mockSigmaOnce;
@@ -362,6 +367,91 @@ describe('SigmaGraphCanvas container width guard', () => {
       )
     );
   });
+
+  describe('container resize (Story 86.7)', () => {
+    let height: number;
+    let restoreOffsetHeight: PropertyDescriptor | undefined;
+
+    beforeEach(() => {
+      height = 600;
+      restoreOffsetHeight = Object.getOwnPropertyDescriptor(
+        HTMLElement.prototype,
+        'offsetHeight'
+      );
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get: () => height,
+      });
+    });
+
+    afterEach(() => {
+      if (restoreOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          'offsetHeight',
+          restoreOffsetHeight
+        );
+      } else {
+        delete (HTMLElement.prototype as { offsetHeight?: number })
+          .offsetHeight;
+      }
+    });
+
+    const fireResize = () =>
+      act(async () => {
+        roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
+      });
+
+    /** Refreshes the resize hook made: the empty-`partialGraph` kind. */
+    const resizeRefreshes = () =>
+      mockSigmaRefresh.mock.calls.filter(
+        ([opts]: unknown[]) =>
+          (opts as { partialGraph?: { nodes?: string[] } } | undefined)
+            ?.partialGraph?.nodes?.length === 0
+      ).length;
+
+    /** Lets a pending animation frame run. */
+    const nextFrames = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+
+    it('refreshes Sigma, without re-indexing, when the container resizes, and never resets the view', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+      render(<KnowledgeGraphView />);
+      await waitFor(() =>
+        expect(window.kg.entity.getByType).toHaveBeenCalled()
+      );
+      width = 800;
+      await fireResize();
+      await waitFor(() =>
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        )
+      );
+      await nextFrames();
+      mockSigmaRefresh.mockClear();
+      mockCamera.animatedReset.mockClear();
+      mockCamera.animate.mockClear();
+      mockCamera.setState.mockClear();
+
+      // The sidebar unpins: the graph container grows.
+      width = 1040;
+      await fireResize();
+
+      await waitFor(() => expect(resizeRefreshes()).toBe(1));
+      expect(mockCamera.animatedReset).not.toHaveBeenCalled();
+      expect(mockCamera.animate).not.toHaveBeenCalled();
+      expect(mockCamera.setState).not.toHaveBeenCalled();
+
+      // Same size again: nothing to do.
+      await fireResize();
+      await nextFrames();
+      expect(resizeRefreshes()).toBe(1);
+    });
+  });
 });
 
 describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
@@ -463,6 +553,51 @@ describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
     expect(registeredEvents).toContain('moveBody');
     expect(registeredEvents).toContain('upNode');
     expect(registeredEvents).toContain('upStage');
+  });
+
+  describe('Sigma fails to initialise (Story 86.7)', () => {
+    beforeEach(() => {
+      sigmaInit.fail = true;
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => {
+      sigmaInit.fail = false;
+      vi.mocked(console.error).mockRestore();
+    });
+
+    it('shows the host fallback in place of the canvas (Graph mode passes its load error)', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+      render(
+        <KnowledgeGraphView
+          canvasErrorFallback={<div data-testid="host-fallback" />}
+        />
+      );
+
+      expect(
+        await screen.findByTestId('host-fallback', {}, { timeout: 3000 })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('sigma-canvas-container')
+      ).not.toBeInTheDocument();
+    });
+
+    it('keeps the default Sigma message without one (Classic /network)', async () => {
+      const { KnowledgeGraphView } =
+        await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+      render(<KnowledgeGraphView />);
+
+      expect(
+        await screen.findByText(
+          /Graph visualization failed to load/,
+          {},
+          { timeout: 3000 }
+        )
+      ).toBeInTheDocument();
+    });
   });
 });
 

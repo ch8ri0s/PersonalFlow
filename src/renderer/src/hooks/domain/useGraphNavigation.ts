@@ -57,8 +57,8 @@ export function useGraphNavigation() {
         return false;
       }
 
-      // Graph mode bypasses page routing entirely (AppRoutes renders
-      // GraphLayout while viewMode === 'graph'), so a bare navigate() would
+      // Graph mode ignores the route (the shell's content slot renders the
+      // graph while viewMode === 'graph'), so a bare navigate() would
       // change the URL without changing what's on screen. Switch to classic
       // first — same pattern as the node detail overlay's "Open in Classic".
       switchToClassic();

@@ -6,10 +6,12 @@
  *
  * Renders inside a router. By default the fallback fills its container (the
  * shell's content slot), so the chrome stays usable; shell-less routes pass
- * `fill="screen"` for a full-window fallback. Go home navigates through the
- * router, never `window.location.href` (Story 86.3), and the error clears on
- * every navigation (a new `location.key`), so navigating away — or
- * re-clicking the current page — renders the page again.
+ * `fill="screen"` for a full-window fallback. Go home goes to `/` in Classic
+ * mode through `navigateClassic('/')` — never `window.location.href` (Story
+ * 86.3), and never onto the graph from a shell-less route under a stored
+ * Graph mode (Story 86.7) — and the error clears on every navigation (a new
+ * `location.key`), so navigating away — or re-clicking the current page —
+ * renders the page again.
  *
  * @example
  * <RouteErrorBoundary>
@@ -18,8 +20,9 @@
  */
 
 import React, { Component, ErrorInfo, ReactNode, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { logger } from '../../utils/logger';
+import { useUIStore } from '../../stores/uiStore';
 import { Home, RefreshCw, AlertTriangle } from 'lucide-react';
 
 const HOME_PATH = '/';
@@ -33,7 +36,7 @@ const FILL_CLASS = {
 export interface RouteErrorBoundaryProps {
   children: ReactNode;
   routeName?: string;
-  /** Overrides the default Go home (router navigation to `/`). */
+  /** Overrides the default Go home (`navigateClassic('/')`). */
   onNavigateHome?: () => void;
   /**
    * `slot` (default) fills the shell's content slot; `screen` fills the
@@ -53,7 +56,7 @@ export interface RouteErrorBoundaryState {
 interface RouteErrorBoundaryInnerProps extends RouteErrorBoundaryProps {
   /** The current `location.key`; a change (any navigation) clears an error. */
   resetKey: string;
-  /** Router navigation to `/`. */
+  /** Classic mode on `/`, through `navigateClassic`. */
   navigateHome: () => void;
 }
 
@@ -214,8 +217,11 @@ export const RouteErrorBoundary: React.FC<RouteErrorBoundaryProps> = (
   props
 ) => {
   const { key } = useLocation();
-  const navigate = useNavigate();
-  const navigateHome = useCallback(() => navigate(HOME_PATH), [navigate]);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
+  const navigateHome = useCallback(
+    () => navigateClassic(HOME_PATH),
+    [navigateClassic]
+  );
 
   return (
     <RouteErrorBoundaryInner

@@ -6,7 +6,7 @@ Shipped with Story 38.5 (mount AIContextualChat in the right rail).
 
 - **Shortcut:** `⌘⇧A` on macOS, `Ctrl+Shift+A` on Windows/Linux.
 - **Button:** the sparkles icon in `TopBar` already mapped to `toggleAiAssistant` in `uiStore`.
-- **Hook:** [`useShellShortcuts`](../../src/renderer/src/hooks/ui/useShellShortcuts.ts) (Story 86.4) — the shell's one `keydown` listener, which also owns `⌘K`. Mounted by `AppShell` (`src/renderer/src/layout/AppShell.tsx`) and, until Story 86.7, by `GraphLayout`; `AppRoutes` renders one or the other, so exactly one listener exists in either view mode. It fires from text fields too and skips an event content already handled (`defaultPrevented`).
+- **Hook:** [`useShellShortcuts`](../../src/renderer/src/hooks/ui/useShellShortcuts.ts) (Story 86.4) — the shell's one `keydown` listener, which also owns `⌘K`. Mounted by `AppShell` (`src/renderer/src/layout/AppShell.tsx`), which renders in both view modes since Story 86.7, so exactly one listener exists in either mode and across a switch. It fires from text fields too and skips an event content already handled (`defaultPrevented`).
 
 ### Why `⌘⇧A`, not `⌘/` or `⌘J`?
 
@@ -30,7 +30,7 @@ In Graph mode the panel gets `currentPage="graph"` and, only while a **contact**
 
 - The close button (`X` in the header) calls the `onClose` prop which maps to `setAiAssistantOpen(false)`.
 - Pressing `Escape` while focus is inside the panel closes it (`AiChatSidebar` `onKeyDown`).
-- On unmount the panel returns focus to the triggering element if a `triggerRef` was supplied. Both layouts (`AppShell` via `ShellSidePanels`, and `GraphLayout`) pass the top-bar AI toggle's `aiChatTriggerRef`, so focus returns to that toggle however the panel was opened — including via `⌘⇧A`.
+- On unmount the panel returns focus to the triggering element if a `triggerRef` was supplied. The shell (`AppShell` via `ShellSidePanels`, in both view modes) passes the top-bar AI toggle's `aiChatTriggerRef`, so focus returns to that toggle however the panel was opened — including via `⌘⇧A`. The panel stays mounted across a mode switch, so a typed draft survives it (Story 86.7).
 
 ## Width persistence
 

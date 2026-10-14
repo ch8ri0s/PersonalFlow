@@ -12,7 +12,14 @@
  * 86.7), and a call after a location change goes through the router's
  * current `navigate`, not the one captured at registration.
  *
- * The real uiStore runs; the shell, the Graph layout and the pages are stubs.
+ * Both view modes route the same way (Story 86.7): the shell-less routes
+ * render outside the shell even with a stored Graph mode, so the OAuth
+ * callback and onboarding still run and finish in Classic through
+ * `navigateClassic`; every other route renders the shell, whose slot shows
+ * the graph in Graph mode.
+ *
+ * The real uiStore runs; the shell and the pages are stubs. The shell stub
+ * branches its slot on `viewMode` the way the real `ShellContent` does.
  */
 import React, { useEffect } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -26,15 +33,19 @@ import type { ClassicRouter } from '../../stores/uiStore';
 import { initialGraphMode } from '../../stores/ui/graphSlice';
 import { logger } from '../../utils/logger';
 
-const { navigateInstances, shellMountNavigation } = vi.hoisted(() => ({
-  /** Every `navigate` `useNavigate` handed out, with its pathname. */
-  navigateInstances: [] as Array<{
-    pathname: string;
-    navigate: ReturnType<typeof vi.fn>;
-  }>,
-  /** When set, the shell stub calls `navigateClassic(path)` on mount. */
-  shellMountNavigation: { path: null as string | null },
-}));
+const { navigateInstances, shellMountNavigation, onboarding } = vi.hoisted(
+  () => ({
+    /** `useOnboarding`'s answer; a test flips it to reach the onboarding pages. */
+    onboarding: { isCompleted: true },
+    /** Every `navigate` `useNavigate` handed out, with its pathname. */
+    navigateInstances: [] as Array<{
+      pathname: string;
+      navigate: ReturnType<typeof vi.fn>;
+    }>,
+    /** When set, the shell stub calls `navigateClassic(path)` on mount. */
+    shellMountNavigation: { path: null as string | null },
+  })
+);
 
 // `useNavigate` hands out a new function per location; tag each with the
 // pathname it was created at, so a test can tell which one a call went
@@ -60,7 +71,10 @@ vi.mock('../../hooks/app/useTheme', () => ({
   useTheme: () => ({ themeMode: 'light', setThemeMode: vi.fn() }),
 }));
 vi.mock('../../hooks/app/useOnboarding', () => ({
-  useOnboarding: () => ({ isCompleted: true, loading: false }),
+  useOnboarding: () => ({
+    isCompleted: onboarding.isCompleted,
+    loading: false,
+  }),
 }));
 vi.mock('../../components/ErrorBoundary', () => ({
   RouteErrorBoundary: ({ children }: { children: React.ReactNode }) => (
@@ -77,18 +91,43 @@ vi.mock('../AppShell', () => ({
         useUIStore.getState().navigateClassic(shellMountNavigation.path);
       }
     }, []);
+    const viewMode = useUIStore((state) => state.viewMode);
     return (
       <div data-testid="app-shell" data-pathname={pathname}>
         <Link to="/companies" data-testid="nav-companies">
           companies
         </Link>
-        <Outlet />
+        {viewMode === 'graph' ? <div data-testid="graph-slot" /> : <Outlet />}
       </div>
     );
   },
 }));
-vi.mock('../../graph-mode/GraphLayout', () => ({
-  default: () => <div data-testid="graph-layout" />,
+// Shell-less pages: each finishes through `navigateClassic`, like the real
+// OAuth callback (to Settings) and onboarding exits (to the dashboard).
+vi.mock('../../pages/OAuthCallback', () => ({
+  default: () => (
+    <button
+      type="button"
+      data-testid="oauth-callback-page"
+      onClick={() => useUIStore.getState().navigateClassic('/settings')}
+    >
+      done
+    </button>
+  ),
+}));
+vi.mock('../../pages/Welcome', () => ({
+  Welcome: () => (
+    <button
+      type="button"
+      data-testid="welcome-page"
+      onClick={() => useUIStore.getState().navigateClassic('/dashboard')}
+    >
+      skip
+    </button>
+  ),
+}));
+vi.mock('../../pages/Settings', () => ({
+  default: () => <div data-testid="settings-page" />,
 }));
 vi.mock('../../pages/Dashboard', () => ({
   default: () => <div data-testid="dashboard-page" />,
@@ -126,6 +165,7 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
     registerSpy.mockClear();
     navigateInstances.length = 0;
     shellMountNavigation.path = null;
+    onboarding.isCompleted = true;
     useUIStore.setState({
       viewMode: 'classic',
       graphMode: initialGraphMode,
@@ -159,7 +199,7 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
     await screen.findByTestId('companies-page');
 
     act(() => state().switchToGraph('/companies'));
-    await screen.findByTestId('graph-layout');
+    await screen.findByTestId('graph-slot');
     expect(registeredRouter().getPathname()).toBe('/companies');
 
     act(() => state().navigateClassic('/contacts'));
@@ -175,7 +215,7 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
   it('registers in Graph mode too: navigateClassic() lands on the current route', async () => {
     useUIStore.setState({ viewMode: 'graph' });
     renderRoutesAt('/companies');
-    await screen.findByTestId('graph-layout');
+    await screen.findByTestId('graph-slot');
     expect(registeredRouter().getPathname()).toBe('/companies');
 
     act(() => state().navigateClassic());
@@ -229,5 +269,54 @@ describe('AppRoutes — router registration for navigateClassic (Story 86.6)', (
 
     expect(navigate).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a stored Graph mode (Story 86.7)', () => {
+    beforeEach(() => {
+      useUIStore.setState({ viewMode: 'graph' });
+    });
+
+    it('renders the shell with the graph slot on a shell route', async () => {
+      renderRoutesAt('/contacts');
+
+      expect(await screen.findByTestId('graph-slot')).toBeInTheDocument();
+      expect(screen.getByTestId('app-shell')).toHaveAttribute(
+        'data-pathname',
+        '/contacts'
+      );
+      expect(screen.queryByTestId('contacts-page')).not.toBeInTheDocument();
+    });
+
+    it('renders the OAuth callback outside the shell, which then lands on Settings in Classic', async () => {
+      renderRoutesAt('/oauth/callback?code=abc&state=xyz');
+
+      const callback = await screen.findByTestId('oauth-callback-page');
+      expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('graph-slot')).not.toBeInTheDocument();
+
+      fireEvent.click(callback);
+
+      expect(await screen.findByTestId('settings-page')).toBeInTheDocument();
+      expect(state().viewMode).toBe('classic');
+      expect(screen.getByTestId('app-shell')).toHaveAttribute(
+        'data-pathname',
+        '/settings'
+      );
+    });
+
+    it('renders /welcome outside the shell, and finishing lands on the dashboard in Classic', async () => {
+      onboarding.isCompleted = false;
+      renderRoutesAt('/welcome');
+
+      const welcome = await screen.findByTestId('welcome-page');
+      expect(screen.queryByTestId('app-shell')).not.toBeInTheDocument();
+
+      // Onboarding marks itself complete before it navigates.
+      onboarding.isCompleted = true;
+      fireEvent.click(welcome);
+
+      expect(await screen.findByTestId('dashboard-page')).toBeInTheDocument();
+      expect(state().viewMode).toBe('classic');
+    });
   });
 });

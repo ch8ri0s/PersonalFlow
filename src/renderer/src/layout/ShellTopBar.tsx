@@ -4,10 +4,12 @@
  *
  * Feeds today's `TopBar` from the stores: the Menu button toggles the shared
  * nav-rail state (Story 86.1), the AI toggle drives the chat panel, and the
- * view-mode toggle enters Graph mode. Leaving Graph mode is handled by the
- * Graph layout until Story 86.7. The theme comes from `AppRoutes`' `useTheme`
- * instance — the one Settings writes — because `useTheme` is per-instance
- * state and the shell no longer remounts on navigation.
+ * view-mode toggle switches modes both ways (Story 86.7): Graph enters Graph
+ * mode without navigating, Classic leaves it through the one action,
+ * `navigateClassic()`, which stays on the route the URL holds (Story 86.6).
+ * The theme comes from `AppRoutes`' `useTheme` instance — the one Settings
+ * writes — because `useTheme` is per-instance state and the shell no longer
+ * remounts on navigation.
  */
 import React, { useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -32,6 +34,7 @@ export const ShellTopBar: React.FC<ShellTopBarProps> = ({
   const togglePinned = useUIStore((state) => state.togglePinned);
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
+  const navigateClassic = useUIStore((state) => state.navigateClassic);
   const aiAssistantOpen = useUIStore((state) => state.aiAssistantOpen);
   const toggleAiAssistant = useUIStore((state) => state.toggleAiAssistant);
 
@@ -39,9 +42,11 @@ export const ShellTopBar: React.FC<ShellTopBarProps> = ({
     (mode: ViewMode) => {
       if (mode === 'graph') {
         switchToGraph(pathname);
+      } else {
+        navigateClassic();
       }
     },
-    [switchToGraph, pathname]
+    [switchToGraph, navigateClassic, pathname]
   );
 
   return (

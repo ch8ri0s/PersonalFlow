@@ -5,7 +5,9 @@
  * Renders KnowledgeGraphView at full viewport height minus toolbar.
  * Derives `filterByRelationType` from the active node mode through the shared
  * `relationsForMode` leaf — the same producer the classic `/network` host uses.
- * Manages floating overlays: search, node detail.
+ * Manages floating overlays: search, node detail. If Sigma fails to
+ * initialise, the graph area shows Graph mode's load error with Back to
+ * Classic (Story 86.7).
  */
 
 import React, {
@@ -22,9 +24,13 @@ import { useUIStore, selectGraphMode } from '../stores/uiStore';
 import { relationsForMode } from '../hooks/domain/graphModeRelations';
 import { normalizeGraphNodeMode } from '../hooks/domain/useGraphNodeModePersistence';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
+import { GraphLoadError } from './GraphLoadError';
 
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
+
+/** Shown in the graph area when Sigma fails to initialise. */
+const sigmaErrorFallback = <GraphLoadError />;
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
@@ -89,6 +95,7 @@ export const GraphModeCanvas: React.FC = () => {
           onPaneClick={closeNodeDetail}
           graphFocusRef={graphFocusRef}
           onGraphRevisionChange={setGraphRevision}
+          canvasErrorFallback={sigmaErrorFallback}
         />
       </div>
 

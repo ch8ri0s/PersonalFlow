@@ -19,7 +19,7 @@ const NODE_PROTOCOL_MESSAGE = 'Use the node: protocol';
 const PROBES = [
   { filePath: 'src/renderer/src/pages/NotFound.tsx', relative: '../layout' },
   {
-    filePath: 'src/renderer/src/graph-mode/GraphLayout.tsx',
+    filePath: 'src/renderer/src/graph-mode/GraphModeCanvas.tsx',
     relative: '../layout/AppShell',
   },
   {

@@ -43,6 +43,7 @@ vi.mock('../../../../src/renderer/src/ui/Tooltip', () => ({
 }));
 
 import { AppShell } from '../../../../src/renderer/src/layout/AppShell';
+import { useClassicRouterRegistration } from '../../../../src/renderer/src/layout/useClassicRouterRegistration';
 import { RouteErrorBoundary } from '../../../../src/renderer/src/components/ErrorBoundary/RouteErrorBoundary';
 import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import { dataService } from '../../../../src/renderer/src/services/UnifiedDataService';
@@ -99,9 +100,13 @@ const SettingsPage: React.FC<ThemeProps> = ({ themeMode, setThemeMode }) => (
   </div>
 );
 
-/** Mirrors AppRoutes: one theme state, passed to the shell and to Settings. */
+/**
+ * Mirrors AppRoutes: one theme state, passed to the shell and to Settings,
+ * and the router registration `navigateClassic` navigates through.
+ */
 const ShellRoutes: React.FC = () => {
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
+  useClassicRouterRegistration();
   return (
     <Routes>
       <Route
@@ -409,7 +414,7 @@ describe('AppShell — one shell for Classic pages', () => {
       expect(screen.queryByTestId('shell-slot-error')).not.toBeInTheDocument();
     });
 
-    it('Go home in the slot fallback navigates through the router to /', async () => {
+    it('Go home in the slot fallback navigates through navigateClassic to /', async () => {
       const hrefBefore = window.location.href;
       renderShell('/unguarded');
 

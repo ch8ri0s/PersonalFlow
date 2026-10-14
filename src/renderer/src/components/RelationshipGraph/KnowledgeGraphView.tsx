@@ -75,6 +75,8 @@ interface KnowledgeGraphViewProps {
    * re-render, so consumers key their annotation memo on this (61.4).
    */
   onGraphRevisionChange?: (revision: number) => void;
+  /** Replaces the Sigma failure message — Graph mode's load error (86.7). */
+  canvasErrorFallback?: React.ReactNode;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -85,6 +87,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   onPaneClick: onPaneClickProp,
   graphFocusRef,
   onGraphRevisionChange,
+  canvasErrorFallback,
 }) => {
   const [sigmaMirrorState, setSigmaMirrorState] =
     useState<GraphMirrorState | null>(null);
@@ -387,6 +390,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             resetToSeedRef={resetToSeedRef}
             cameraRef={cameraRef}
             graphRef={sigmaGraphRef}
+            errorFallback={canvasErrorFallback}
           />
 
           {/* Controls, legend and chips are scoped to the canvas branch: over

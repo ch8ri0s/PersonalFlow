@@ -2,30 +2,41 @@
 /**
  * @vitest-environment happy-dom
  *
- * SlotBoundary (Story 86.3, AD-110): Suspense with a slot-filling spinner,
- * plus an error boundary whose fallback offers Go home through the router.
- * The error clears on every navigation (a new `location.key`, including a
- * same-path one); a page that did not fail is never remounted. Errors are
- * logged through the safe-context helper, and `throw null` still shows the
- * fallback.
+ * SlotBoundary (Stories 86.3, 86.7; AD-110): Suspense with a slot-filling
+ * spinner, plus an error boundary whose fallback offers Go home through
+ * `navigateClassic('/')` — and, in Graph mode, Back to Classic through
+ * `navigateClassic()`. The error clears on every navigation (a new
+ * `location.key`, including a same-path one) and on a view-mode change; a
+ * page that did not fail is never remounted. Errors are logged through the
+ * safe-context helper, and `throw null` still shows the fallback.
+ *
+ * The slot registers the router the way `AppRoutes` does, so the real
+ * store's `navigateClassic` navigates.
  */
 import React, { lazy, useEffect } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import {
   MemoryRouter,
   Routes,
   Route,
   Link,
   Outlet,
+  useLocation,
   useParams,
 } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
 import { SlotBoundary } from '../SlotBoundary';
+import { useClassicRouterRegistration } from '../useClassicRouterRegistration';
+import { useUIStore } from '../../stores/uiStore';
 import { logger } from '../../utils/logger';
+import {
+  resetShellState,
+  spyOnNavigateClassic,
+} from '../../../../../tests/unit/renderer/components/helpers/shellStore';
 
-const failing = { ids: new Set<string>(), throwNull: false };
+const failing = { ids: new Set<string>(), throwNull: false, graph: false };
 const mounts = { count: 0 };
 
 /** Throws while its `:id` (or `home` on `/`) is in `failing.ids`. */
@@ -46,25 +57,44 @@ const PendingPage = lazy(
   () => new Promise<{ default: React.FC }>(() => undefined)
 );
 
-/** The slot as the shell renders it: the boundary around the outlet. */
-const Slot: React.FC = () => (
-  <>
-    <nav>
-      <Link to="/" data-testid="to-home">
-        home
-      </Link>
-      <Link to="/items/1" data-testid="to-item-1">
-        item 1
-      </Link>
-      <Link to="/items/2" data-testid="to-item-2">
-        item 2
-      </Link>
-    </nav>
-    <SlotBoundary>
-      <Outlet />
-    </SlotBoundary>
-  </>
-);
+/** Throws in Graph mode while `failing.graph` is set. */
+const GraphContent: React.FC = () => {
+  if (failing.graph) throw new Error('graph content exploded');
+  return <div data-testid="graph-content" />;
+};
+
+/** The routed page, or the Graph content — the slot's view-mode branch. */
+const SlotContent: React.FC = () =>
+  useUIStore((state) => state.viewMode) === 'graph' ? (
+    <GraphContent />
+  ) : (
+    <Outlet />
+  );
+
+/** The slot as the shell renders it: the boundary around the content. */
+const Slot: React.FC = () => {
+  useClassicRouterRegistration();
+  const { pathname } = useLocation();
+  return (
+    <>
+      <span data-testid="pathname" data-pathname={pathname} />
+      <nav>
+        <Link to="/" data-testid="to-home">
+          home
+        </Link>
+        <Link to="/items/1" data-testid="to-item-1">
+          item 1
+        </Link>
+        <Link to="/items/2" data-testid="to-item-2">
+          item 2
+        </Link>
+      </nav>
+      <SlotBoundary>
+        <SlotContent />
+      </SlotBoundary>
+    </>
+  );
+};
 
 const renderSlot = (initialPath: string) =>
   render(
@@ -83,13 +113,16 @@ describe('SlotBoundary', () => {
   beforeEach(() => {
     failing.ids = new Set();
     failing.throwNull = false;
+    failing.graph = false;
     mounts.count = 0;
+    resetShellState();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(logger.error).mockClear();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it('shows a slot-filling spinner while a lazy page loads', () => {
@@ -126,6 +159,23 @@ describe('SlotBoundary', () => {
       'Shell slot error',
       expect.objectContaining({ errorType: 'Error' })
     );
+  });
+
+  it('offers no Back to Classic in Classic mode, and names the page', () => {
+    failing.ids.add('1');
+    renderSlot('/items/1');
+
+    // The test i18n resources have no `errors.pageNotFound`: i18next shows the key.
+    expect(screen.getByTestId('shell-slot-error')).toHaveTextContent(
+      'errors.pageNotFound'
+    );
+    expect(screen.getByTestId('shell-slot-error')).not.toHaveTextContent(
+      'The graph could not be loaded.'
+    );
+    expect(screen.getByTestId('shell-slot-go-home')).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('shell-slot-back-to-classic')
+    ).not.toBeInTheDocument();
   });
 
   it('Go home navigates through the router to /, not window.location.href', () => {
@@ -190,5 +240,63 @@ describe('SlotBoundary', () => {
 
     expect(screen.getByTestId('page')).toHaveAttribute('data-id', '2');
     expect(mounts.count).toBe(1);
+  });
+
+  describe('in Graph mode', () => {
+    let navigateClassicSpy: ReturnType<typeof spyOnNavigateClassic>;
+
+    beforeEach(() => {
+      failing.graph = true;
+      useUIStore.setState({ viewMode: 'graph' });
+      navigateClassicSpy = spyOnNavigateClassic({ callThrough: true });
+    });
+
+    it('offers Go home and Back to Classic for an error in the slot, naming the graph, not a page', () => {
+      renderSlot('/items/1');
+
+      const fallback = screen.getByTestId('shell-slot-error');
+      expect(fallback).toHaveTextContent('The graph could not be loaded.');
+      expect(fallback).not.toHaveTextContent('errors.pageNotFound');
+      expect(screen.getByTestId('shell-slot-go-home')).toBeInTheDocument();
+      expect(
+        screen.getByTestId('shell-slot-back-to-classic')
+      ).toHaveTextContent('Back to Classic');
+    });
+
+    it('Go home leaves Graph mode for / through navigateClassic("/")', () => {
+      renderSlot('/items/1');
+
+      fireEvent.click(screen.getByTestId('shell-slot-go-home'));
+
+      expect(navigateClassicSpy).toHaveBeenCalledTimes(1);
+      expect(navigateClassicSpy).toHaveBeenCalledWith('/');
+      expect(useUIStore.getState().viewMode).toBe('classic');
+      expect(screen.getByTestId('page')).toHaveAttribute('data-id', 'home');
+    });
+
+    it('Back to Classic leaves Graph mode for the current route through navigateClassic()', () => {
+      renderSlot('/items/1');
+
+      fireEvent.click(screen.getByTestId('shell-slot-back-to-classic'));
+
+      expect(navigateClassicSpy).toHaveBeenCalledTimes(1);
+      expect(navigateClassicSpy).toHaveBeenCalledWith();
+      expect(useUIStore.getState().viewMode).toBe('classic');
+      expect(screen.getByTestId('page')).toHaveAttribute('data-id', '1');
+      expect(screen.getByTestId('pathname')).toHaveAttribute(
+        'data-pathname',
+        '/items/1'
+      );
+    });
+
+    it('clears the error on a view-mode change, with no navigation', () => {
+      renderSlot('/items/1');
+      expect(screen.getByTestId('shell-slot-error')).toBeInTheDocument();
+
+      act(() => useUIStore.setState({ viewMode: 'classic' }));
+
+      expect(screen.getByTestId('page')).toHaveAttribute('data-id', '1');
+      expect(screen.queryByTestId('shell-slot-error')).not.toBeInTheDocument();
+    });
   });
 });

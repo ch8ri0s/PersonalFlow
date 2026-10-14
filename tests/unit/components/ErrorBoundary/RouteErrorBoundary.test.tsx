@@ -4,8 +4,10 @@
  *
  * RouteErrorBoundary inside the shell (Story 86.3): the fallback fills the
  * slot (`h-full`) — or the window with `fill="screen"` on shell-less routes —
- * Go home navigates through the router instead of setting
- * `window.location.href`, and the error clears on every navigation (a new
+ * Go home goes to `/` in Classic mode through `navigateClassic('/')` and the
+ * router `AppRoutes` registers — never `window.location.href`, and never onto
+ * the graph under a stored Graph mode (Story 86.7) — and the error clears on
+ * every navigation (a new
  * `location.key`, including a same-path or search-only one) — the same
  * boundary instance serves every sibling route, so without that an error
  * outlived the navigation away from the page that threw.
@@ -17,7 +19,19 @@ import { MemoryRouter, Routes, Route, Link, useParams } from 'react-router-dom';
 import '@testing-library/jest-dom';
 
 import { RouteErrorBoundary } from '../../../../src/renderer/src/components/ErrorBoundary';
+import { useClassicRouterRegistration } from '../../../../src/renderer/src/layout/useClassicRouterRegistration';
+import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 import { logger } from '../../../../src/renderer/src/utils/logger';
+import {
+  resetShellState,
+  spyOnNavigateClassic,
+} from '../../renderer/components/helpers/shellStore';
+
+/** AppRoutes' router registration, which `navigateClassic` navigates through. */
+const RouterRegistration: React.FC = () => {
+  useClassicRouterRegistration();
+  return null;
+};
 
 const failing = { ids: new Set<string>() };
 
@@ -34,6 +48,7 @@ const renderRoutes = (
 ) =>
   render(
     <MemoryRouter initialEntries={[initialPath]}>
+      <RouterRegistration />
       <Routes>
         <Route
           path="/"
@@ -79,11 +94,13 @@ const renderRoutes = (
 describe('RouteErrorBoundary', () => {
   beforeEach(() => {
     failing.ids = new Set();
+    resetShellState();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it('renders a slot-filling fallback naming the route', () => {
@@ -116,6 +133,20 @@ describe('RouteErrorBoundary', () => {
 
     expect(screen.getByTestId('item-page')).toHaveAttribute('data-id', 'none');
     expect(window.location.href).toBe(hrefBefore);
+  });
+
+  it('Go home under a stored Graph mode lands on / in Classic, through navigateClassic("/")', () => {
+    useUIStore.setState({ viewMode: 'graph' });
+    const navigateClassic = spyOnNavigateClassic({ callThrough: true });
+    failing.ids.add('bad');
+    renderRoutes('/items/bad', { fill: 'screen' });
+
+    fireEvent.click(screen.getByRole('button', { name: /go home/i }));
+
+    expect(navigateClassic).toHaveBeenCalledTimes(1);
+    expect(navigateClassic).toHaveBeenCalledWith('/');
+    expect(useUIStore.getState().viewMode).toBe('classic');
+    expect(screen.getByTestId('item-page')).toHaveAttribute('data-id', 'none');
   });
 
   it('Go home on / clears the error, though the pathname does not change', () => {

@@ -14,6 +14,7 @@ import { EdgeContextMenu } from './EdgeContextMenu';
 import { GraphHintBar } from './GraphHintBar';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
 import { useContainerWidthReady } from './hooks/useContainerWidthReady';
+import { useSigmaContainerResize } from './hooks/useSigmaContainerResize';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
@@ -71,6 +72,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Gate for Sigma creation — false until the container reports a real width, so
   // `new Sigma` never throws "Container has no width" (see the hook).
   const containerWidthReady = useContainerWidthReady(containerRef);
+  // A container size change (sidebar, AI panel) refreshes, never recentres.
+  useSigmaContainerResize(containerRef, sigmaRef);
   // SVG element for community halo overlay
   const halosRef = useRef<SVGSVGElement>(null);
   // Canvas for dashed-edge overlay (former employment)
@@ -678,7 +681,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
 export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = (props) => {
   return (
-    <SigmaErrorBoundary>
+    <SigmaErrorBoundary fallback={props.errorFallback}>
       <SigmaCanvasInner {...props} />
     </SigmaErrorBoundary>
   );

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * AppShell — the one shell for Classic pages (Story 86.3, AD-101/AD-102).
+ * AppShell — the one shell, in Classic and Graph mode (Stories 86.3, 86.7;
+ * AD-101/AD-102).
  *
  * The element of the single pathless layout route in `AppRoutes`, so the
  * chrome mounts once and stays mounted while the user moves between Classic
- * pages: the top bar, the rail (from `railRegistry.classic`),
- * `<main id="shell-main">` around the content slot, the drawer, the AI chat
- * panel and the global overlays, all under one `TooltipProvider`. Pages render
- * into the slot through `<Outlet />`.
+ * pages and across a mode switch: the top bar, the rail frame,
+ * `<main id="shell-main">` around the content slot, the AI chat panel and the
+ * global overlays, all under one `TooltipProvider`. A mode switch swaps two
+ * contents only: the rail frame's (the view mode's `railRegistry` entry,
+ * inside the rail boundary) and the content slot's (Classic pages through
+ * `<Outlet />`, or the graph canvas). The drawer shows in Classic mode only.
  *
  * The shell only composes; each piece reads its own state, except the theme,
  * which `AppRoutes` passes in so the top bar and Settings share one `useTheme`
@@ -18,13 +21,11 @@ import React, { useRef } from 'react';
 import { TooltipProvider } from '../ui/Tooltip';
 import { useShellShortcuts } from '../hooks/ui/useShellShortcuts';
 import type { ThemeMode } from '../hooks/app/useTheme';
-import { railRegistry } from './railRegistry';
+import { RailBoundary } from './RailBoundary';
 import { ShellTopBar } from './ShellTopBar';
 import { ShellContent } from './ShellContent';
 import { ShellSidePanels } from './ShellSidePanels';
 import { ShellOverlays } from './ShellOverlays';
-
-const ClassicRail = railRegistry.classic;
 
 interface AppShellProps {
   /** `AppRoutes`' theme state — the same instance Settings writes. */
@@ -62,7 +63,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           {/* Body row — Rail | Main content | Drawer | AI chat */}
           <div className="flex flex-1 overflow-hidden min-h-0 gap-1.5">
-            <ClassicRail />
+            {/* The rail frame stays across a mode switch; its content swaps.
+                Until Epic 87 it holds no chrome of its own. */}
+            <div className="flex" data-testid="shell-rail-frame">
+              <RailBoundary />
+            </div>
             <ShellContent />
             <ShellSidePanels aiChatTriggerRef={aiChatTriggerRef} />
           </div>

@@ -5,8 +5,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
 
 const mockNavigate = vi.fn();
+// Exits into shell routes go through the store's navigateClassic, so a
+// stored Graph mode lands in Classic (Story 86.7).
+let mockNavigateClassic: ReturnType<typeof spyOnNavigateClassic>;
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
 
 let mockSearchParams = new URLSearchParams();
@@ -32,6 +36,7 @@ const { OnboardingComplete } =
 describe('OnboardingComplete page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigateClassic = spyOnNavigateClassic();
     mockSearchParams = new URLSearchParams();
   });
 
@@ -199,7 +204,7 @@ describe('OnboardingComplete page', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
     });
 
     it('calls completeOnboarding for Gmail path too', async () => {
@@ -217,7 +222,7 @@ describe('OnboardingComplete page', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
     });
   });
 
@@ -265,7 +270,7 @@ describe('OnboardingComplete page', () => {
 
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
-        expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+        expect(mockNavigateClassic).toHaveBeenCalledWith('/dashboard');
       });
     });
   });

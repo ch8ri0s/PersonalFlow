@@ -82,6 +82,21 @@ describe('LinkedInProfileEnricher', () => {
     expect(res.provider).toBe('ollama');
   });
 
+  it('default adapter forwards chat options — the truncation retry reaches the manager with its raised budget (DW-10)', async () => {
+    const ai = fakeManager({ available: true });
+    ai.chat.mockResolvedValueOnce(
+      '{"first_name":"Grace","experiences":[{"comp'
+    );
+    const enricher = new LinkedInProfileEnricher(ai);
+
+    const res = await enricher.enrich({ visibleText: 'x' });
+
+    expect(res.success).toBe(true);
+    expect(ai.chat).toHaveBeenCalledTimes(2);
+    expect(ai.chat.mock.calls[0][1]).toBeUndefined();
+    expect(ai.chat.mock.calls[1][1]).toEqual({ max_new_tokens: 1024 });
+  });
+
   it('honours an injected extractor (composition seam)', async () => {
     const ai = fakeManager({ available: true });
     const fakeExtractor = {

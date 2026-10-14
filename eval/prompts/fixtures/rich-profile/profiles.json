@@ -299,5 +299,102 @@
       ],
       "education": []
     }
+  },
+  {
+    "id": "rp-long-career-output-budget",
+    "profile_url": "https://www.linkedin.com/in/helena-marsh",
+    "visible_text": "Helena Marsh\nChief Operating Officer at Northwind Freight\nLondon, United Kingdom\n\nAbout\nOperations executive with twenty years in freight, logistics and supply-chain technology. I scale cross-border operations teams and lead post-merger integrations.\n\nExperience\nChief Operating Officer\nNorthwind Freight · Full-time\nMar 2021 - Present\nLondon\n\nVice President, Operations\nNorthwind Freight\nJan 2018 - Feb 2021\nLondon\n\nDirector of Supply Chain\nBluewater Shipping\nJun 2014 - Dec 2017\nSouthampton\n\nHead of Logistics Planning\nBluewater Shipping\nApr 2011 - May 2014\nSouthampton\n\nOperations Manager\nKestrel Retail Group\nSep 2008 - Mar 2011\nManchester\n\nSenior Logistics Analyst\nKestrel Retail Group\nJul 2006 - Aug 2008\nManchester\n\nGraduate Trainee, Distribution\nHarbor Line Logistics\nSep 2004 - Jun 2006\nLiverpool\n\nEducation\nLondon Business School\nExecutive MBA\n2012 - 2014\n\nUniversity of Manchester\nM.Sc. Operations Management\n2003 - 2004\n\nUniversity of Leeds\nB.Sc. Economics\n2000 - 2003\n\nSkills\nSupply Chain Management · Logistics · Operations Strategy · Post-Merger Integration · Lean Six Sigma · Team Leadership · Vendor Negotiation · Warehouse Automation · Budget Management · Change Management",
+    "expected": {
+      "first_name": "Helena",
+      "last_name": "Marsh",
+      "headline": "Chief Operating Officer at Northwind Freight",
+      "about": "Operations executive with twenty years in freight, logistics and supply-chain technology. I scale cross-border operations teams and lead post-merger integrations.",
+      "location": "London, United Kingdom",
+      "current_company": "Northwind Freight",
+      "current_title": "Chief Operating Officer",
+      "experiences": [
+        {
+          "company": "Northwind Freight",
+          "title": "Chief Operating Officer",
+          "start_date": "Mar 2021",
+          "is_current": true,
+          "location": "London"
+        },
+        {
+          "company": "Northwind Freight",
+          "title": "Vice President, Operations",
+          "start_date": "Jan 2018",
+          "end_date": "Feb 2021",
+          "location": "London"
+        },
+        {
+          "company": "Bluewater Shipping",
+          "title": "Director of Supply Chain",
+          "start_date": "Jun 2014",
+          "end_date": "Dec 2017",
+          "location": "Southampton"
+        },
+        {
+          "company": "Bluewater Shipping",
+          "title": "Head of Logistics Planning",
+          "start_date": "Apr 2011",
+          "end_date": "May 2014",
+          "location": "Southampton"
+        },
+        {
+          "company": "Kestrel Retail Group",
+          "title": "Operations Manager",
+          "start_date": "Sep 2008",
+          "end_date": "Mar 2011",
+          "location": "Manchester"
+        },
+        {
+          "company": "Kestrel Retail Group",
+          "title": "Senior Logistics Analyst",
+          "start_date": "Jul 2006",
+          "end_date": "Aug 2008",
+          "location": "Manchester"
+        },
+        {
+          "company": "Harbor Line Logistics",
+          "title": "Graduate Trainee, Distribution",
+          "start_date": "Sep 2004",
+          "end_date": "Jun 2006",
+          "location": "Liverpool"
+        }
+      ],
+      "education": [
+        {
+          "school": "London Business School",
+          "degree": "Executive MBA",
+          "start_year": "2012",
+          "end_year": "2014"
+        },
+        {
+          "school": "University of Manchester",
+          "degree": "M.Sc. Operations Management",
+          "start_year": "2003",
+          "end_year": "2004"
+        },
+        {
+          "school": "University of Leeds",
+          "degree": "B.Sc. Economics",
+          "start_year": "2000",
+          "end_year": "2003"
+        }
+      ],
+      "skills": [
+        "Supply Chain Management",
+        "Logistics",
+        "Operations Strategy",
+        "Post-Merger Integration",
+        "Lean Six Sigma",
+        "Team Leadership",
+        "Vendor Negotiation",
+        "Warehouse Automation",
+        "Budget Management",
+        "Change Management"
+      ]
+    }
   }
 ]

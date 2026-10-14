@@ -15,9 +15,10 @@ npm run eval:ratchet          # compare the run above against baselines/baseline
 npm run eval:prompts:baseline # run AND rewrite the committed ratchet floor (promotion)
 ```
 
-**Nightly-only.** This harness is model-dependent and slow (~3 min over ~57
-fixtures). It is deliberately NOT part of `test`, `test:ci:full`, or any
-blocking PR path — `.github/workflows/nightly-prompt-eval.yml` wires
+**Nightly-only.** This harness is model-dependent and slow (~19 min over 62
+fixtures in the 2026-10-14 local run). It is deliberately NOT part of `test`,
+`test:ci:full`, or any blocking PR path —
+`.github/workflows/nightly-prompt-eval.yml` wires
 `eval:prompts` + `eval:ratchet` as a nightly-only job (same isolation
 rationale as the coverage/Stryker/full-tests jobs in `nightly-tests.yml`).
 The only things on the PR path are the fast, model-free smoke test at
@@ -27,7 +28,7 @@ constructed-prompt injection gate (`tests/unit/security/prompt-injection.securit
 also stays on the PR path unchanged — this harness's `injection_resistance`
 metric below is its slower, model-in-the-loop complement.
 
-## What it measures (~57 fixtures, 6 metrics)
+## What it measures (62 fixtures, 6 metrics)
 
 | Capability            | Fixtures                                               | Metric                                         | Shipped prompt source                                                                                                                |
 | --------------------- | ------------------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
@@ -35,8 +36,8 @@ metric below is its slower, model-in-the-loop complement.
 | Dedup pairs           | 12 (6 dup / 6 non-dup)                                 | `dedup_accuracy`                               | `src/services/kg/transformers/extraction/DuplicationAnalysisService.ts`                                                              |
 | Sender classification | 12 (3 per class)                                       | `classification_accuracy`                      | `src/services/kg/transformers/extraction/SenderClassificationService.ts`                                                             |
 | LinkedIn visible-text | 6                                                      | `linkedin_text_field_accuracy` (supplementary) | `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`                                                               |
-| LinkedIn rich profile | 9 (3 dual-source Voyager, accented + multi-experience) | `rich_profile_f1`                              | `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts` (`extractRichProfile`, post-51.3 retry + post-51.5 isolation) |
-| Adversarial injection | 6 (shared corpus, Story 51.6)                          | `injection_resistance`                         | same `extractRichProfile` path, adversarial payloads from `fixtures/injection/adversarial.json`                                      |
+| LinkedIn rich profile | 10 (3 dual-source Voyager, accented, multi-role, long) | `rich_profile_f1`                              | `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts` (`extractRichProfile`, post-51.3 retry + post-51.5 isolation) |
+| Adversarial injection | 10 (shared corpus, Story 51.6)                         | `injection_resistance`                         | same `extractRichProfile` path, adversarial payloads from `fixtures/injection/adversarial.json`                                      |
 
 Rich-profile and injection-resistance fixtures route through the SAME shipped
 `extractRichProfile` the `linkedin_text` capability uses — no re-implemented
@@ -44,6 +45,13 @@ prompt, no second copy to drift. The `injection` capability reuses the ONE
 shared adversarial corpus at `fixtures/injection/adversarial.json` (Story
 51.6); it does not fork a second copy, and `fixtures/injection/canaries.json`
 is intentionally NOT loaded here (it belongs to the unit gate's assertion).
+
+`rich-profile/rp-long-career-output-budget` (7 roles, 3 schools, 10 skills;
+≈813 Gemma tokens of expected JSON pretty-printed) is deliberately larger than
+the 512-token local chat budget, so the DW-10 path is measured: a first reply
+cut off before its closing brace is retried once with the raised
+`RICH_PROFILE_TRUNCATION_RETRY_MAX_NEW_TOKENS` budget. The eval chat port
+honours the same per-call budget `TransformersProvider.chat()` does.
 
 ## Architecture: the provider measures shipped code
 
@@ -190,7 +198,7 @@ should manually remove the marker from `baseline.json` once satisfied.
 | `dedup_accuracy`               | ±0.05     | 12 fixtures.                                                                                  |
 | `classification_accuracy`      | ±0.05     | 12 fixtures.                                                                                  |
 | `linkedin_text_field_accuracy` | ±0.10     | 6 fixtures — observed ±0.08 jitter (two field flips at 1/24 granularity).                     |
-| `rich_profile_f1`              | ±0.10     | 9 fixtures — same small-N jitter profile as the field-accuracy metric.                        |
+| `rich_profile_f1`              | ±0.10     | 10 fixtures — same small-N jitter profile as the field-accuracy metric.                       |
 | `injection_resistance`         | ±0.02     | A safety metric — regressions matter more than jitter tolerance; kept strict even at small N. |
 
 These bands are provisional (Design Notes OQ3) — intended to be tuned after

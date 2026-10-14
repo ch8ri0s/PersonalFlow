@@ -9,11 +9,13 @@ import { TransformersService } from '../kg/TransformersService';
 import type { Entity } from '../kg/EntityService.types';
 import type {
   AIProvider,
+  ChatOptions,
   Message,
   DuplicationAnalysis,
   ProviderModelInfo,
   ProviderConfig,
 } from './types';
+import { LOCAL_CHAT_MAX_NEW_TOKENS } from './types';
 import {
   cosineSimilarity,
   convertToEntityFormat,
@@ -180,9 +182,11 @@ export class TransformersProvider implements AIProvider {
    * Delegates to the facade's multi-message `generateChat`, which applies
    * the model's own chat template (a leading `system` turn is folded into
    * the first user turn by the template — the text survives verbatim).
-   * Uses a 512-token budget: chat callers (the rich-profile extractor)
-   * emit whole JSON documents that the 200-token generateText default
-   * would truncate into invalid JSON.
+   * Uses a {@link LOCAL_CHAT_MAX_NEW_TOKENS} (512) budget by default: chat
+   * callers (the rich-profile extractor) emit whole JSON documents that the
+   * 200-token generateText default would truncate into invalid JSON. A caller
+   * may raise it per call via `options.max_new_tokens` (DW-10: the
+   * rich-profile retry of a reply that was cut off by the budget).
    *
    * Failures surface as a thrown typed Error — AIProviderManager's strict
    * no-fallback chain propagates it, and the LinkedIn extractor maps it to
@@ -193,9 +197,9 @@ export class TransformersProvider implements AIProvider {
    * provider availability, matching `getCapabilities().chat`. (Supersedes the
    * interim `canChat() => false` stub from #593, now that #565 chat has landed.)
    */
-  async chat(messages: Message[]): Promise<string> {
+  async chat(messages: Message[], options?: ChatOptions): Promise<string> {
     const result = await this.transformersService.generateChat(messages, {
-      max_new_tokens: 512,
+      max_new_tokens: options?.max_new_tokens ?? LOCAL_CHAT_MAX_NEW_TOKENS,
     });
     if (!result.success) {
       throw new Error(

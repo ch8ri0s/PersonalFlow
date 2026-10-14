@@ -13,6 +13,7 @@ import { OllamaProvider } from './OllamaProvider';
 import type {
   AIMode,
   AIProvider,
+  ChatOptions,
   Message,
   DuplicationAnalysis,
   ProviderStatus,
@@ -324,8 +325,8 @@ export class AIProviderManager {
 
   /**
    * @deprecated Reports only that the active provider *has* a chat method —
-   * NOT that a chat() call will succeed (TransformersProvider.chat() throws
-   * until #565, and cloud mode is served by the registry, which this never
+   * NOT that a chat() call will succeed (e.g. the provider may be
+   * unavailable, and cloud mode is served by the registry, which this never
    * consults). Use the async {@link canChat} probe instead; Story 51.2 (AC6)
    * decides this method's final fate. No production callers remain (#593).
    */
@@ -354,8 +355,9 @@ export class AIProviderManager {
    *   (registry wired + API key + consent). Never throws.
    * - other modes / legacy routing → the active provider implements chat AND
    *   its own capability probe passes; providers without a probe fall back to
-   *   isAvailable(). TransformersProvider reports false until #565 lands, so
-   *   mode='local' is honestly chat-unavailable.
+   *   isAvailable(). TransformersProvider serves chat on local Gemma since
+   *   Story 51.2 / #565 and does not override canChat(), so mode='local'
+   *   chat serveability follows provider availability.
    *
    * Consult this before calling chat() — getAIStatus().available covers the
    * always-local pipelines (embeddings/extraction/dedup) and deliberately
@@ -383,14 +385,21 @@ export class AIProviderManager {
    * - mode='cloud'  → the LLMProviderRegistry-selected cloud provider; fails
    *   fast with AIModeProviderUnavailableError when the registry is not
    *   wired or cannot serve (no API key / consent)
-   * - mode='local'  → TransformersProvider.chat(), unimplemented until #565;
-   *   canChat() reports false so gated callers degrade instead of calling in
+   * - mode='local'  → TransformersProvider.chat() on the bundled Gemma model
+   *   (Story 51.2 / #565); canChat() derives serveability from provider
+   *   availability, since that provider does not override canChat()
    *
    * Strict: no cross-mode fallback. Use executeWithFallback with an empty
    * `fallbackChain` to guarantee errors propagate instead of being silently
    * rerouted.
+   *
+   * `options` (DW-10) is forwarded to the active provider: TransformersProvider
+   * honours `max_new_tokens` over its fixed 512 default; OllamaProvider's
+   * `chat(messages)` ignores it. The cloud branch (`chatViaRegistry`)
+   * deliberately drops it — cloud models have no fixed small cap, so a budget
+   * there could only LOWER their output limit.
    */
-  async chat(messages: Message[]): Promise<string> {
+  async chat(messages: Message[], options?: ChatOptions): Promise<string> {
     if (this.config.mode === 'cloud') {
       if (!this.llmRegistry) {
         throw new AIModeProviderUnavailableError(
@@ -416,7 +425,7 @@ export class AIProviderManager {
     return executeWithFallback({
       activeProvider,
       activeProviderName: this.activeProviderName,
-      operation: (provider) => provider.chat!(messages),
+      operation: (provider) => provider.chat!(messages, options),
       fallbackChain: this.config.mode ? [] : undefined,
       providersMap: this.providers,
     });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { Message } from '../../../ai/types';
+import type { ChatOptions, Message } from '../../../ai/types';
 import {
   LinkedInProfileLLMExtractor,
   type ExtractRichProfileInput,
@@ -28,7 +28,7 @@ import type { LinkedInRichProfile } from './linkedInProfileSchema';
 
 /** Narrow port over AIProviderManager — only what the enricher needs. */
 export interface AIProviderManagerLike {
-  chat(messages: Message[]): Promise<string>;
+  chat(messages: Message[], options?: ChatOptions): Promise<string>;
   getStatus(): Promise<{ available: boolean; provider?: string | null }>;
 }
 
@@ -52,10 +52,13 @@ export class LinkedInProfileEnricher {
   ) {
     // Default extractor adapts the manager's chat() into the narrow port the
     // extractor depends on — keeps the model choice entirely in ai.mode.
+    // `options` must be forwarded: it carries the extractor's raised retry
+    // budget for a truncated reply (DW-10).
     this.extractor =
       extractor ??
       new LinkedInProfileLLMExtractor({
-        chat: (messages: Message[]) => this.ai.chat(messages),
+        chat: (messages: Message[], options?: ChatOptions) =>
+          this.ai.chat(messages, options),
       });
   }
 

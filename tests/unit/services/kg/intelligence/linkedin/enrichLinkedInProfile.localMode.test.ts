@@ -39,6 +39,7 @@ const FIXTURES = path.resolve(
 describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
   let facade: IntelligenceServiceFacade;
   let mockTextPipeline: ReturnType<typeof vi.fn>;
+  let richProfileReply: string;
   let fixture: {
     id: string;
     visible_text: string;
@@ -61,7 +62,7 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
 
     // Faithful Gemma-style reply: the model emits the rich-profile JSON the
     // extractor's system prompt demands, derived from the golden fixture.
-    const richProfileReply = JSON.stringify({
+    richProfileReply = JSON.stringify({
       first_name: fixture.expected.first_name,
       last_name: fixture.expected.last_name,
       headline: 'Head of Partnerships at Stripe',
@@ -153,5 +154,47 @@ describe('enrichLinkedInProfile in local mode (Story 51.2, AC3)', () => {
     // Typed failure from the local provider — never a silent reroute.
     expect(result.success).toBe(false);
     expect(result.error).toBe('llm_call_failed');
+  });
+
+  describe('truncation-aware retry budget (DW-10)', () => {
+    const reply = (content: string) => [
+      { generated_text: [{ role: 'assistant', content }] },
+    ];
+
+    it('retries a reply cut off by the 512 budget with max_new_tokens 1024 and returns the profile', async () => {
+      // First reply: the budget ran out mid-object (no closing brace).
+      mockTextPipeline.mockResolvedValueOnce(
+        reply(richProfileReply.slice(0, richProfileReply.indexOf('"skills"')))
+      );
+
+      const result = await facade.enrichLinkedInProfile({
+        visibleText: fixture.visible_text,
+        profileUrl: fixture.profile_url,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toMatchObject({
+        first_name: fixture.expected.first_name,
+        current_company: fixture.expected.current_company,
+      });
+      expect(mockTextPipeline).toHaveBeenCalledTimes(2);
+      expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(512);
+      expect(mockTextPipeline.mock.calls[1][1].max_new_tokens).toBe(1024);
+    });
+
+    it('keeps max_new_tokens 512 on the retry of a schema-only failure', async () => {
+      mockTextPipeline.mockResolvedValueOnce(
+        reply(JSON.stringify({ experiences: [{ title: 'No company' }] }))
+      );
+
+      const result = await facade.enrichLinkedInProfile({
+        visibleText: fixture.visible_text,
+      });
+
+      expect(result.success).toBe(true);
+      expect(mockTextPipeline).toHaveBeenCalledTimes(2);
+      expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(512);
+      expect(mockTextPipeline.mock.calls[1][1].max_new_tokens).toBe(512);
+    });
   });
 });

@@ -63,6 +63,28 @@ describe('TransformersProvider.chat (Story 51.2)', () => {
     expect(opts.max_new_tokens).toBe(512);
   });
 
+  it('honours an explicit per-call max_new_tokens (DW-10 truncation retry)', async () => {
+    mockTextPipeline.mockResolvedValue([
+      { generated_text: [{ role: 'assistant', content: '{"ok":true}' }] },
+    ]);
+
+    await provider.chat([{ role: 'user', content: 'hi' }], {
+      max_new_tokens: 1024,
+    });
+
+    expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(1024);
+  });
+
+  it('keeps the 512 default when options carry no budget', async () => {
+    mockTextPipeline.mockResolvedValue([
+      { generated_text: [{ role: 'assistant', content: '{"ok":true}' }] },
+    ]);
+
+    await provider.chat([{ role: 'user', content: 'hi' }], {});
+
+    expect(mockTextPipeline.mock.calls[0][1].max_new_tokens).toBe(512);
+  });
+
   it('throws a typed Error when generation fails (extractor maps it to llm_call_failed)', async () => {
     mockTextPipeline.mockRejectedValue(new Error('model not loadable'));
     await expect(

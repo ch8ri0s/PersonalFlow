@@ -8,7 +8,8 @@
  * - Drawer (entity detail panel)            → ./ui/drawerSlice
  * - Sidebars (details / enhancement / AI)   → ./ui/sidebarSlice
  * - Left nav rail (rail / pinned, persisted) → ./ui/navRailSlice
- * - Global modals (add contact / company / confirm) → ./ui/modalSlice
+ * - Global modals (add contact / company / confirm), command palette,
+ *   modal / layer presence counters      → ./ui/modalSlice
  * - Global loading overlay                  → ./ui/loadingSlice
  * - Table pagination (persisted)            → ./ui/paginationSlice
  *
@@ -59,6 +60,8 @@ export {
   selectGlobalLoading,
   selectGraphMode,
   selectLastClassicRoute,
+  selectLayerOpen,
+  selectModalOpen,
   selectNavRailState,
   selectSidebars,
   selectViewMode,

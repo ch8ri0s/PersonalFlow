@@ -8,17 +8,8 @@
  */
 
 import { useEffect, useCallback } from 'react';
+import { isTextEntryTarget } from '../../hooks/ui/isTextEntryTarget';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
-
-/** Check if the keyboard event target is an editable element */
-const isEditableTarget = (e: KeyboardEvent): boolean => {
-  const target = e.target as HTMLElement;
-  return (
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.isContentEditable
-  );
-};
 
 export const useGraphModeKeyboard = () => {
   const graphMode = useUIStore(selectGraphMode);
@@ -49,8 +40,8 @@ export const useGraphModeKeyboard = () => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // In editable elements, only handle Escape
-      if (isEditableTarget(e) && e.key !== 'Escape') return;
+      // While typing, only handle Escape
+      if (isTextEntryTarget(e.target) && e.key !== 'Escape') return;
 
       switch (e.key) {
         case 'Escape':

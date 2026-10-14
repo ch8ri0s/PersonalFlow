@@ -9,6 +9,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ConflictResolutionDialog } from '../../../../src/renderer/src/components/settings/panels/ConflictResolutionDialog';
+import { useUIStore } from '../../../../src/renderer/src/stores/uiStore';
 
 const SYNC_STATE_ID = 'a0000000-0000-4000-a000-000000000001';
 
@@ -338,5 +339,22 @@ describe('ConflictResolutionDialog', () => {
     // Now shows "Confirm & Apply"
     expect(screen.getByText('Confirm & Apply')).toBeInTheDocument();
     expect(screen.queryByText('Apply Resolutions')).toBeNull();
+  });
+
+  // Story 86.2: always open while mounted, so it counts as one modal
+  it('counts as an open modal while mounted and releases on unmount', () => {
+    useUIStore.setState({ modalCount: 0, layerCount: 0 });
+
+    const { rerender, unmount } = render(
+      <ConflictResolutionDialog {...defaultProps()} />
+    );
+    expect(useUIStore.getState().modalCount).toBe(1);
+
+    // Re-renders never double-count
+    rerender(<ConflictResolutionDialog {...defaultProps()} />);
+    expect(useUIStore.getState().modalCount).toBe(1);
+
+    unmount();
+    expect(useUIStore.getState().modalCount).toBe(0);
   });
 });

@@ -66,7 +66,8 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
-// Mock useUIStore (used by commands and create-from-search)
+// Mock useUIStore (used by commands and create-from-search, and by the
+// shadcn Dialog root's modal presence — Story 86.2)
 const mockSetShowGlobalAddModal = vi.fn();
 const mockSetShowGlobalAddCompanyModal = vi.fn();
 vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
@@ -74,6 +75,8 @@ vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
     getState: () => ({
       setShowGlobalAddModal: mockSetShowGlobalAddModal,
       setShowGlobalAddCompanyModal: mockSetShowGlobalAddCompanyModal,
+      incrementModalCount: vi.fn(),
+      decrementModalCount: vi.fn(),
     }),
   }),
 }));

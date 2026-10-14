@@ -21,6 +21,18 @@ export const selectSidebars = (state: UIStore) => ({
   aiAssistant: state.aiAssistantOpen,
 });
 
+/**
+ * The one "is a modal open" check (AD-107): any counted modal, or the command
+ * palette. Popovers and menus (`layerCount`) never make it true. Never infer
+ * modal state from DOM attributes instead.
+ */
+export const selectModalOpen = (state: UIStore): boolean =>
+  state.modalCount > 0 || state.commandPaletteOpen;
+
+/** True while any non-modal layer (popover, menu) is open. Tooltips never count. */
+export const selectLayerOpen = (state: UIStore): boolean =>
+  state.layerCount > 0;
+
 export const selectConfirmationModal = (state: UIStore) => ({
   isOpen: state.confirmationModalOpen,
   isLoading: state.confirmationModalLoading,

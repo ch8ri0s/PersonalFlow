@@ -2,24 +2,20 @@
 /**
  * useCommandPalette Hook
  *
- * Global state management for the command palette.
- * Handles keyboard shortcut (Cmd+K / Ctrl+K) to open/close the palette.
+ * The command palette's open state, read from and written to
+ * `modalSlice.commandPaletteOpen` (Story 86.2) — every caller shares it, so
+ * the Classic content-area trigger, the Graph-mode palette and ⌘K all drive
+ * the same state. Also handles the keyboard shortcut (Cmd+K / Ctrl+K) until
+ * Story 86.4 moves it to the shell.
  *
  * Story 3.3: Cmd+K Command Palette
  * - AC #1: Cmd+K (or Ctrl+K on Windows) opens command palette
  * - AC #4: Escape closes command palette
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 
-export interface UseCommandPaletteOptions {
-  /** Initial open state (default: false) */
-  initialOpen?: boolean;
-  /** Callback when palette opens */
-  onOpen?: () => void;
-  /** Callback when palette closes */
-  onClose?: () => void;
-}
+import { useUIStore } from '../../stores/uiStore';
 
 export interface UseCommandPaletteReturn {
   /** Whether the command palette is open */
@@ -35,11 +31,11 @@ export interface UseCommandPaletteReturn {
 }
 
 /**
- * Hook for managing command palette global state and keyboard shortcuts
+ * Hook for the shared command palette state and its keyboard shortcut.
  *
  * @example
  * ```tsx
- * // In App.tsx or layout component
+ * // In a layout component
  * const { isOpen, setOpen } = useCommandPalette();
  *
  * return (
@@ -50,45 +46,13 @@ export interface UseCommandPaletteReturn {
  * );
  * ```
  */
-export function useCommandPalette(
-  options: UseCommandPaletteOptions = {}
-): UseCommandPaletteReturn {
-  const { initialOpen = false, onOpen, onClose } = options;
-  const [isOpen, setIsOpenState] = useState(initialOpen);
+export function useCommandPalette(): UseCommandPaletteReturn {
+  const isOpen = useUIStore((state) => state.commandPaletteOpen);
+  const setOpen = useUIStore((state) => state.setCommandPaletteOpen);
+  const toggle = useUIStore((state) => state.toggleCommandPalette);
 
-  const open = useCallback(() => {
-    setIsOpenState(true);
-    onOpen?.();
-  }, [onOpen]);
-
-  const close = useCallback(() => {
-    setIsOpenState(false);
-    onClose?.();
-  }, [onClose]);
-
-  const toggle = useCallback(() => {
-    setIsOpenState((prev) => {
-      const next = !prev;
-      if (next) {
-        onOpen?.();
-      } else {
-        onClose?.();
-      }
-      return next;
-    });
-  }, [onOpen, onClose]);
-
-  const setOpen = useCallback(
-    (open: boolean) => {
-      setIsOpenState(open);
-      if (open) {
-        onOpen?.();
-      } else {
-        onClose?.();
-      }
-    },
-    [onOpen, onClose]
-  );
+  const open = useCallback(() => setOpen(true), [setOpen]);
+  const close = useCallback(() => setOpen(false), [setOpen]);
 
   // Global keyboard shortcut listener (Cmd+K / Ctrl+K)
   useEffect(() => {

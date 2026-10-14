@@ -145,6 +145,18 @@ export interface ModalSlice {
   confirmationModalOpen: boolean;
   confirmationModalLoading: boolean;
   confirmationOptions: ConfirmationOptions | null;
+  // Command palette — the one open state every layout reads (Story 86.2)
+  commandPaletteOpen: boolean;
+  /**
+   * Open modals, counted by `useModalPresence` (shadcn `Dialog` /
+   * `AlertDialog`, `ConfirmationModal`, …). Read it through `selectModalOpen`.
+   */
+  modalCount: number;
+  /**
+   * Open non-modal layers (popovers, menus), counted by `useLayerPresence`.
+   * Read it through `selectLayerOpen`; it never makes `selectModalOpen` true.
+   */
+  layerCount: number;
 
   setShowGlobalAddModal: (
     show: boolean,
@@ -159,6 +171,14 @@ export interface ModalSlice {
   closeConfirmation: () => void;
   setConfirmationLoading: (loading: boolean) => void;
   handleConfirm: () => Promise<void>;
+  setCommandPaletteOpen: (open: boolean) => void;
+  toggleCommandPalette: () => void;
+  incrementModalCount: () => void;
+  /** Release one modal; never goes below 0. */
+  decrementModalCount: () => void;
+  incrementLayerCount: () => void;
+  /** Release one layer; never goes below 0. */
+  decrementLayerCount: () => void;
 }
 
 export interface LoadingSlice {

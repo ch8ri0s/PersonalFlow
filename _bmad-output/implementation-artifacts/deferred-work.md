@@ -684,3 +684,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
   summary: De-duplicate the ~11 layout `vi.mock` stubs shared by `AppLayout.test.tsx` and `SidebarModeSwitch.test.tsx` when Story 86.3 rewrites the mode-switch test around `AppShell`.
   evidence: Sonar's new-code duplication gate (≤3%) counts test files; `tests/unit/**` is not in `sonar.cpd.exclusions`. The test imports `AppLayout`, which 86.3 deletes.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+  summary: Feed `layerCount` from the remaining floating layers that can open on the contact page next to the LinkedIn column — the tippy WikiLink suggestion popup and any hand-rolled `role="menu"` / `listbox` dropdown — when Story 87.5 makes `selectLayerOpen` detach the native view.
+  evidence: `components/Notes/wikiLinkSuggestion.ts:71` appends a tippy popup to `document.body`; `selectLayerOpen` has no consumer until 87.5, which owns the "nothing draws over the native view" rule.
+- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+  summary: Record in `tests/CLAUDE.md` that `stores/uiStore` mocks must keep `getState` (partial `importOriginal` mocks), and in `src/renderer/CLAUDE.md` that hand-rolled modals/layers call `useModalPresence` / `useLayerPresence` and shortcuts use `isTextEntryTarget`.
+  evidence: 7 test files mock `stores/uiStore` without `getState`; the shared primitives now call `useUIStore.getState()` in an effect, so the first such test that opens a layer fails far from the cause. Agent-context files, so deferred by the workflow rules.

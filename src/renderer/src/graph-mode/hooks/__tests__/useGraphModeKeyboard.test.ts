@@ -317,6 +317,61 @@ describe('useGraphModeKeyboard', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // Shared text-entry check (Story 86.2 — isTextEntryTarget)
+  // ---------------------------------------------------------------------------
+
+  describe('shared text-entry check', () => {
+    /** Fire a key whose target is the `[data-target]` element of the markup. */
+    const fireKeyInside = (key: string, html: string): void => {
+      const host = document.createElement('div');
+      host.innerHTML = html;
+      document.body.appendChild(host);
+      const target = host.querySelector('[data-target]');
+
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      Object.defineProperty(event, 'target', { value: target });
+      window.dispatchEvent(event);
+
+      document.body.removeChild(host);
+    };
+
+    it.each([
+      ['a combobox', '<div role="combobox" data-target></div>'],
+      ['a select', '<select data-target><option>a</option></select>'],
+      [
+        'a span inside a ProseMirror editor',
+        '<div class="ProseMirror"><p><span data-target>hi</span></p></div>',
+      ],
+    ])('ignores Backspace in %s', (_label, html) => {
+      useUIStore.getState().setGraphCenterEntity('entity-1');
+      const { unmount } = renderHook(() => useGraphModeKeyboard());
+
+      act(() => {
+        fireKeyInside('Backspace', html);
+      });
+
+      expect(useUIStore.getState().graphMode.centerEntityId).toBe('entity-1');
+      unmount();
+    });
+
+    it('still handles Backspace on a non-text target such as a button', () => {
+      useUIStore.getState().setGraphCenterEntity('entity-1');
+      const { unmount } = renderHook(() => useGraphModeKeyboard());
+
+      act(() => {
+        fireKeyInside('Backspace', '<button data-target>Go</button>');
+      });
+
+      expect(useUIStore.getState().graphMode.centerEntityId).toBeNull();
+      unmount();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // Cleanup
   // ---------------------------------------------------------------------------
 

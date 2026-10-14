@@ -4,270 +4,211 @@
  * Story 3.3: Cmd+K Command Palette
  * - AC #1: Cmd+K (or Ctrl+K on Windows) opens command palette
  * - AC #4: Escape closes command palette
+ *
+ * Story 86.2: the open state lives in `modalSlice.commandPaletteOpen`, so every
+ * caller (Classic content-area trigger, Graph-mode palette, ⌘K) reads and
+ * writes the same state.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useCommandPalette } from '../../../../src/renderer/src/hooks/ui/useCommandPalette';
+import {
+  selectModalOpen,
+  useUIStore,
+} from '../../../../src/renderer/src/stores/uiStore';
+
+const sliceOpen = () => useUIStore.getState().commandPaletteOpen;
+
+const pressKey = (init: KeyboardEventInit): KeyboardEvent => {
+  const event = new KeyboardEvent('keydown', {
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+  return event;
+};
 
 describe('useCommandPalette', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    useUIStore.setState({ commandPaletteOpen: false, modalCount: 0 });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  describe('initial state', () => {
-    it('should start with closed state by default', () => {
+  describe('state lives in the slice', () => {
+    it('starts closed', () => {
       const { result } = renderHook(() => useCommandPalette());
 
       expect(result.current.isOpen).toBe(false);
+      expect(sliceOpen()).toBe(false);
     });
 
-    it('should start with open state when initialOpen is true', () => {
-      const { result } = renderHook(() =>
-        useCommandPalette({ initialOpen: true })
-      );
+    it('open() and close() write commandPaletteOpen', () => {
+      const { result } = renderHook(() => useCommandPalette());
+
+      act(() => {
+        result.current.open();
+      });
+      expect(sliceOpen()).toBe(true);
+      expect(result.current.isOpen).toBe(true);
+
+      act(() => {
+        result.current.close();
+      });
+      expect(sliceOpen()).toBe(false);
+      expect(result.current.isOpen).toBe(false);
+    });
+
+    it('toggle() flips commandPaletteOpen', () => {
+      const { result } = renderHook(() => useCommandPalette());
+
+      act(() => {
+        result.current.toggle();
+      });
+      expect(sliceOpen()).toBe(true);
+
+      act(() => {
+        result.current.toggle();
+      });
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('setOpen() writes the given value', () => {
+      const { result } = renderHook(() => useCommandPalette());
+
+      act(() => {
+        result.current.setOpen(true);
+      });
+      expect(sliceOpen()).toBe(true);
+      expect(result.current.isOpen).toBe(true);
+
+      act(() => {
+        result.current.setOpen(false);
+      });
+      expect(sliceOpen()).toBe(false);
+      expect(result.current.isOpen).toBe(false);
+    });
+
+    it('reflects a slice write made elsewhere', () => {
+      const { result } = renderHook(() => useCommandPalette());
+
+      act(() => {
+        useUIStore.getState().setCommandPaletteOpen(true);
+      });
 
       expect(result.current.isOpen).toBe(true);
     });
-  });
 
-  describe('open/close/toggle functions', () => {
-    it('should open the palette when open() is called', () => {
+    it('two instances share one state (Classic trigger + Graph palette)', () => {
+      const classic = renderHook(() => useCommandPalette());
+      const graph = renderHook(() => useCommandPalette());
+
+      act(() => {
+        classic.result.current.setOpen(true);
+      });
+      expect(graph.result.current.isOpen).toBe(true);
+
+      act(() => {
+        graph.result.current.setOpen(false);
+      });
+      expect(classic.result.current.isOpen).toBe(false);
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('an open palette makes selectModalOpen true', () => {
       const { result } = renderHook(() => useCommandPalette());
 
       act(() => {
         result.current.open();
       });
 
-      expect(result.current.isOpen).toBe(true);
-    });
-
-    it('should close the palette when close() is called', () => {
-      const { result } = renderHook(() =>
-        useCommandPalette({ initialOpen: true })
-      );
-
-      act(() => {
-        result.current.close();
-      });
-
-      expect(result.current.isOpen).toBe(false);
-    });
-
-    it('should toggle the palette state when toggle() is called', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      expect(result.current.isOpen).toBe(false);
-
-      act(() => {
-        result.current.toggle();
-      });
-      expect(result.current.isOpen).toBe(true);
-
-      act(() => {
-        result.current.toggle();
-      });
-      expect(result.current.isOpen).toBe(false);
-    });
-
-    it('should set open state directly with setOpen()', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      act(() => {
-        result.current.setOpen(true);
-      });
-      expect(result.current.isOpen).toBe(true);
-
-      act(() => {
-        result.current.setOpen(false);
-      });
-      expect(result.current.isOpen).toBe(false);
-    });
-  });
-
-  describe('callbacks', () => {
-    it('should call onOpen callback when palette opens', () => {
-      const onOpen = vi.fn();
-      const { result } = renderHook(() => useCommandPalette({ onOpen }));
-
-      act(() => {
-        result.current.open();
-      });
-
-      expect(onOpen).toHaveBeenCalledTimes(1);
-    });
-
-    it('should call onClose callback when palette closes', () => {
-      const onClose = vi.fn();
-      const { result } = renderHook(() =>
-        useCommandPalette({ initialOpen: true, onClose })
-      );
-
-      act(() => {
-        result.current.close();
-      });
-
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('should call appropriate callback when toggle() changes state', () => {
-      const onOpen = vi.fn();
-      const onClose = vi.fn();
-      const { result } = renderHook(() =>
-        useCommandPalette({ onOpen, onClose })
-      );
-
-      act(() => {
-        result.current.toggle();
-      });
-      expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onClose).toHaveBeenCalledTimes(0);
-
-      act(() => {
-        result.current.toggle();
-      });
-      expect(onOpen).toHaveBeenCalledTimes(1);
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('should call appropriate callback when setOpen() changes state', () => {
-      const onOpen = vi.fn();
-      const onClose = vi.fn();
-      const { result } = renderHook(() =>
-        useCommandPalette({ onOpen, onClose })
-      );
-
-      act(() => {
-        result.current.setOpen(true);
-      });
-      expect(onOpen).toHaveBeenCalledTimes(1);
-
-      act(() => {
-        result.current.setOpen(false);
-      });
-      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(useUIStore.getState().modalCount).toBe(0);
+      expect(selectModalOpen(useUIStore.getState())).toBe(true);
     });
   });
 
   describe('keyboard shortcut (Cmd+K / Ctrl+K)', () => {
-    it('should toggle palette on Cmd+K (metaKey)', () => {
+    it('toggles the slice on Cmd+K (metaKey)', () => {
       const { result } = renderHook(() => useCommandPalette());
 
-      expect(result.current.isOpen).toBe(false);
+      pressKey({ key: 'k', metaKey: true });
 
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'k',
-            metaKey: true,
-            bubbles: true,
-          })
-        );
-      });
-
+      expect(sliceOpen()).toBe(true);
       expect(result.current.isOpen).toBe(true);
     });
 
-    it('should toggle palette on Ctrl+K (ctrlKey)', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      expect(result.current.isOpen).toBe(false);
-
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'k',
-            ctrlKey: true,
-            bubbles: true,
-          })
-        );
-      });
-
-      expect(result.current.isOpen).toBe(true);
-    });
-
-    it('should close palette on second Cmd+K press', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'k',
-            metaKey: true,
-            bubbles: true,
-          })
-        );
-      });
-      expect(result.current.isOpen).toBe(true);
-
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'k',
-            metaKey: true,
-            bubbles: true,
-          })
-        );
-      });
-      expect(result.current.isOpen).toBe(false);
-    });
-
-    it('should not toggle on K without modifier key', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'k',
-            bubbles: true,
-          })
-        );
-      });
-
-      expect(result.current.isOpen).toBe(false);
-    });
-
-    it('should not toggle on Cmd+other key', () => {
-      const { result } = renderHook(() => useCommandPalette());
-
-      act(() => {
-        window.dispatchEvent(
-          new KeyboardEvent('keydown', {
-            key: 'j',
-            metaKey: true,
-            bubbles: true,
-          })
-        );
-      });
-
-      expect(result.current.isOpen).toBe(false);
-    });
-
-    it('should prevent default on Cmd+K', () => {
+    it('toggles the slice on Ctrl+K (ctrlKey)', () => {
       renderHook(() => useCommandPalette());
 
-      const event = new KeyboardEvent('keydown', {
-        key: 'k',
-        metaKey: true,
-        bubbles: true,
-        cancelable: true,
-      });
-      const preventDefaultSpy = vi.spyOn(event, 'preventDefault');
+      pressKey({ key: 'k', ctrlKey: true });
 
+      expect(sliceOpen()).toBe(true);
+    });
+
+    it('closes the palette on a second Cmd+K press', () => {
+      renderHook(() => useCommandPalette());
+
+      pressKey({ key: 'k', metaKey: true });
+      expect(sliceOpen()).toBe(true);
+
+      pressKey({ key: 'k', metaKey: true });
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('closes a palette opened by the trigger', () => {
+      const { result } = renderHook(() => useCommandPalette());
       act(() => {
-        window.dispatchEvent(event);
+        result.current.setOpen(true);
       });
 
-      expect(preventDefaultSpy).toHaveBeenCalled();
+      pressKey({ key: 'k', metaKey: true });
+
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('does not toggle on K without a modifier key', () => {
+      renderHook(() => useCommandPalette());
+
+      pressKey({ key: 'k' });
+
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('does not toggle on Cmd+other key', () => {
+      renderHook(() => useCommandPalette());
+
+      pressKey({ key: 'j', metaKey: true });
+
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('prevents default on Cmd+K only', () => {
+      renderHook(() => useCommandPalette());
+
+      expect(pressKey({ key: 'k', metaKey: true }).defaultPrevented).toBe(true);
+      expect(pressKey({ key: 'j', metaKey: true }).defaultPrevented).toBe(
+        false
+      );
     });
   });
 
   describe('cleanup', () => {
-    it('should remove event listener on unmount', () => {
+    it('stops listening for Cmd+K after unmount', () => {
+      const { unmount } = renderHook(() => useCommandPalette());
+      unmount();
+
+      pressKey({ key: 'k', metaKey: true });
+
+      expect(sliceOpen()).toBe(false);
+    });
+
+    it('removes the keydown listener on unmount', () => {
       const removeEventListenerSpy = vi.spyOn(window, 'removeEventListener');
 
       const { unmount } = renderHook(() => useCommandPalette());
@@ -281,18 +222,18 @@ describe('useCommandPalette', () => {
   });
 
   describe('memoization', () => {
-    it('should return stable function references', () => {
+    it('returns stable function references and a stable object', () => {
       const { result, rerender } = renderHook(() => useCommandPalette());
 
-      const { open: open1, close: close1, toggle: toggle1 } = result.current;
-
+      const first = result.current;
       rerender();
+      const second = result.current;
 
-      const { open: open2, close: close2, toggle: toggle2 } = result.current;
-
-      expect(open1).toBe(open2);
-      expect(close1).toBe(close2);
-      expect(toggle1).toBe(toggle2);
+      expect(second).toBe(first);
+      expect(second.open).toBe(first.open);
+      expect(second.close).toBe(first.close);
+      expect(second.toggle).toBe(first.toggle);
+      expect(second.setOpen).toBe(first.setOpen);
     });
   });
 });

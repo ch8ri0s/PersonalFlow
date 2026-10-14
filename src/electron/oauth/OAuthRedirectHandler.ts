@@ -15,6 +15,10 @@ import { app, dialog } from 'electron';
 import * as http from 'node:http';
 import { AddressInfo } from 'node:net';
 import { logger } from '../../utils/logger';
+import {
+  LOOPBACK_BUSY_MESSAGE,
+  LOOPBACK_SERVER_TIMEOUT_MS,
+} from '../../shared/oauthLoopback';
 import { parseLinkedinImportUrl } from '../../plugins/linkedin/linkedinDeepLinkHandler';
 
 export interface OAuthCallbackData {
@@ -44,8 +48,9 @@ export interface RedirectServerConfig {
  */
 export class OAuthRedirectHandler {
   private static instance: OAuthRedirectHandler;
-  private customScheme = 'com.personalflow.app';
-  private callbackHandlers: Map<string, OAuthCallbackHandler> = new Map();
+  private readonly customScheme = 'com.personalflow.app';
+  private readonly callbackHandlers: Map<string, OAuthCallbackHandler> =
+    new Map();
   private loopbackServer: http.Server | null = null;
   private currentPort: number | null = null;
   private serverTimeoutHandle: ReturnType<typeof setTimeout> | null = null;
@@ -141,11 +146,11 @@ export class OAuthRedirectHandler {
     const {
       port = 0, // 0 = random port (RFC 8252 recommended)
       host = '127.0.0.1', // Loopback interface
-      timeout = 300000, // 5 minutes
+      timeout = LOOPBACK_SERVER_TIMEOUT_MS,
     } = config;
 
     if (this.loopbackServer) {
-      throw new Error('Loopback server already running');
+      throw new Error(LOOPBACK_BUSY_MESSAGE);
     }
 
     return new Promise((resolve, reject) => {

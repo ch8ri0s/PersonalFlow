@@ -18,7 +18,10 @@ import { useOutlookIntegrationStatus } from './useOutlookIntegrationStatus';
 import { useConsent } from '../useConsent';
 import { deriveConsentBlockReason } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
-import { CONSENT_BACKFILL_SEAL_KEY } from '../../../../services/kg/privacy/consentInterlock';
+import {
+  CONSENT_BACKFILL_SEAL_KEY,
+  decodeConsentSeal,
+} from '../../../../services/kg/privacy/consentInterlock';
 import { subscribeToGmailOAuthCompletion } from './gmailOAuthCompletionStore';
 
 interface UseIntegrationStatusReturn {
@@ -132,11 +135,12 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       const result = await settingsClient.get({
         key: CONSENT_BACKFILL_SEAL_KEY,
       });
-      if (!result.success) {
+      const seal = decodeConsentSeal(result);
+      if (seal === 'unavailable') {
         setConsentSealReadFailed(true);
         return;
       }
-      setConsentSealPresent(result.data === true);
+      setConsentSealPresent(seal === 'sealed');
       setConsentSealReadFailed(false);
     } catch {
       setConsentSealReadFailed(true);

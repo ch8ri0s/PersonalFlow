@@ -4,7 +4,7 @@
  * Main container for application settings
  */
 
-import React, { FC } from 'react';
+import React, { FC, useState } from 'react';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
@@ -25,6 +25,21 @@ const SettingsLoading = () => (
     </div>
   </div>
 );
+
+/**
+ * True once the first settings load has finished, and never false again.
+ *
+ * Only the first load may show the spinner: swapping the page for it on a
+ * later reload unmounts the tabs and every open dialog under them (the
+ * consent disclosure, the integration detail dialog) mid-interaction.
+ */
+function useFirstLoadComplete(isLoading: boolean): boolean {
+  const [hasLoaded, setHasLoaded] = useState(!isLoading);
+  if (!isLoading && !hasLoaded) {
+    setHasLoaded(true);
+  }
+  return hasLoaded || !isLoading;
+}
 
 /**
  * Settings Page Component
@@ -54,8 +69,9 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     handleSavePrompt,
     handleResetPrompts,
   } = useSettingsLogic(themeMode, setThemeMode);
+  const hasLoaded = useFirstLoadComplete(isLoading);
 
-  if (isLoading) {
+  if (!hasLoaded) {
     return <SettingsLoading />;
   }
 

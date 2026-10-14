@@ -109,7 +109,7 @@ so that I know which features are available.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.5]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.5]
 - [FR70: Connectivity status indication]
 - [FR40: Offline operation for core features]
 

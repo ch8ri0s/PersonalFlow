@@ -41,7 +41,10 @@ export interface OutlookOAuthState {
    * marking the entity `error`.
    */
   was_connected: boolean;
-  /** Epoch ms after which the attempt is rejected. */
+  /**
+   * Ms on the store's clock after which the attempt is rejected (epoch by
+   * default; the service runs the store on a monotonic clock).
+   */
   expires_at: number;
 }
 

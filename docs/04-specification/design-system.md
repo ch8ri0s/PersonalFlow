@@ -2,7 +2,7 @@
 
 **Canonical Reference for Design Tokens** — Single source of truth for all design values.
 
-This document is authoritative for colors, typography, spacing, and all design tokens. For UX behavior, interaction patterns, and experience strategy, see `ux-design-specification.md`.
+This document is authoritative for colors, typography, spacing, and all design tokens. For UX behavior, interaction patterns, and experience strategy, see `_bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md`.
 
 **Last Updated:** 2026-08-14 (Token Consolidation: Phase 1, Task #1 complete)
 

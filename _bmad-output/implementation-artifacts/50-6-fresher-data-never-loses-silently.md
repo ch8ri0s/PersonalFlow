@@ -119,7 +119,7 @@ If Open Question 1 resolves to the Review-Inbox path:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 50.6" (line ~375), FR-AR8.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-50-linkedin-capture-updates-not-duplicates.md` § "Story 50.6" (line ~375), FR-AR8.
 - Arch review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-3 (line 35, stale-wins spread at `ContactCreationWorkflow.ts:469`), § O-5 (line 93, "one conflict-resolution contract"), Appendix "Stale-wins merge" (`ContactCreationWorkflow.ts:458-481`, spread at `:469`).
 - Project context: `_bmad-output/project-context.md` — "NEVER spread-merge contact data — `{...incoming, ...existing}` is the stale-data-wins bug (`ContactCreationWorkflow.ts:469`); reconcile per field or route through diff/apply"; "Every AI suggestion is user-confirmed (never auto-applied)"; "same-source pairs go to review"; "No wall-clock comparisons in sync decisions".
 - Code under change: `src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts` — `applyAutoMerge` (`:458-481`, spread `:469`), `tryHashBasedDedup` caller (`:369-377`), `trySimilarityDedup` caller (`:435-447`), constructor DI (`:71-80`).

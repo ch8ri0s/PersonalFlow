@@ -17,6 +17,8 @@ import type { EntityServiceFacade } from '../EntityServiceFacade';
 import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 import { AsyncMutex } from '../../../utils/AsyncMutex';
+import { TransactionManager } from '../TransactionManager';
+import { decodeConsentRecord } from './consentInterlock';
 
 /** Known integration types */
 export type IntegrationType =
@@ -61,11 +63,44 @@ const AUDIT_ACTION_VERB: Record<ConsentAuditAction, string> = {
  * a single host `ConsentService` is constructed in `ElectronAdapter` and
  * injected via `PluginContext.consentService` / privacy handlers. Plugins
  * and handlers must not `new` it. An instance field would only serialise one
- * copy if a second construction slipped in. `IDatabaseAccess.withTransaction`
- * takes a SYNCHRONOUS callback and these writes are async, so a transaction
- * cannot serialise this.
+ * copy if a second construction slipped in.
+ *
+ * Lock OUTER, transaction INNER (Epic 62 retro action 20). Inside the lock,
+ * the lookup, the Consent create/update and the mandatory `consent_change`
+ * audit run in ONE SQLite transaction (`runConsentWrite`), so a failed audit
+ * rolls the Consent mutation back instead of leaving a committed decision
+ * behind a reported failure. The async `TransactionManager.withTransaction`
+ * is used because `IDatabaseAccess.withTransaction` takes a SYNCHRONOUS
+ * callback and these writes are async. The transaction does not replace the
+ * lock: async callers sharing one connection are not isolated from each other,
+ * so check-then-write still needs this mutex.
+ *
+ * Consent transactions are additionally serialised on ONE global key
+ * ({@link CONSENT_TRANSACTION_KEY}), taken inside the per-integration lock:
+ * every transaction shares one connection-level depth counter, so two
+ * interleaved consent writes — even for DIFFERENT integrations — would nest
+ * as savepoints and pop each other's, committing a failed write or undoing
+ * a reported success.
+ *
+ * Accepted residuals (the trade every async `withTransaction` user makes):
+ * - rolled-back Consent/AuditLog creates and updates still emit their
+ *   created/updated entity events, despite `PluginEntityChange`'s post-commit
+ *   contract (`src/plugins/core/types.ts`); the only subscriber,
+ *   `AppleWriteBackTap`, does nothing for these ids, and embeddings skip
+ *   Consent/AuditLog;
+ * - a rolled-back create leaves an unreachable entity-cache entry
+ *   (`findConsentEntity` reads SQL, not the cache);
+ * - a read interleaved between awaits on the shared connection can glimpse an
+ *   uncommitted grant — far narrower than the committed-then-failed state
+ *   this replaced;
+ * - a NON-consent async write that interleaves while a consent transaction is
+ *   open joins it and is rolled back with it. Accepted and deferred: a
+ *   connection-level limitation the global key cannot reach.
  */
 const consentWriteMutex = new AsyncMutex();
+
+/** Global {@link consentWriteMutex} key serialising every consent transaction. */
+const CONSENT_TRANSACTION_KEY = 'consent:transaction';
 
 /**
  * Records written before Story 62.1 carry no `source`. They pre-date the
@@ -144,6 +179,16 @@ export interface IntegrationConsent {
   revoked_at: string | null;
   /** Provenance of the grant (Story 62.1). */
   source: ConsentSource;
+  /**
+   * Set only by {@link ConsentService.getAllConsents} on a placeholder for an
+   * integration whose stored row could not be read (Epic 62 retro item 23).
+   * Its `granted: false` is NOT a decision. The renderer's status cards (via
+   * `consentBlocked.ts`) and the Settings consent row map the marker to
+   * `CONSENT_UNAVAILABLE` / "Could not verify", matching that integration's
+   * own gate. `useConsent().hasConsent` does not read the marker and treats
+   * the placeholder as not granted (Epic 62 retro item 24 scope).
+   */
+  unreadable?: boolean;
 }
 
 /** Outcome of an audit-only decline (Story 62.2). No Consent entity exists. */
@@ -173,6 +218,29 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
   ai_cloud_mistral: ['text_generation'],
 };
 
+/** The record synthesised when no Consent entity exists for an integration. */
+function absentConsent(integrationType: IntegrationType): IntegrationConsent {
+  return {
+    integration_type: integrationType,
+    granted: false,
+    scopes: [],
+    granted_at: null,
+    revoked_at: null,
+    source: 'user_granted',
+  };
+}
+
+/**
+ * The bulk-list placeholder for an integration whose stored row could not be
+ * read: the absent shape plus `unreadable: true`, which is the part readers
+ * must act on — `granted: false` only fills the shape.
+ */
+function unreadableConsent(
+  integrationType: IntegrationType
+): IntegrationConsent {
+  return { ...absentConsent(integrationType), unreadable: true };
+}
+
 export class ConsentService extends BaseService {
   constructor(
     db: IDatabaseAccess,
@@ -200,14 +268,9 @@ export class ConsentService extends BaseService {
         // The guard AND the write live inside one critical section — the
         // "already exists?" check is worthless if a concurrent call can slip
         // between it and the write (Story 62.1 AC12).
-        const release = await consentWriteMutex.acquire(
-          `consent:${integrationType}`
+        return this.runConsentWrite(integrationType, () =>
+          this.writeGrant(integrationType, scopes, source)
         );
-        try {
-          return await this.writeGrant(integrationType, scopes, source);
-        } finally {
-          release();
-        }
       },
       {
         service: this.serviceName,
@@ -217,8 +280,8 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Check-then-write body of {@link grantConsent}. Callers MUST hold the
-   * per-integration lock.
+   * Check-then-write body of {@link grantConsent}. Callers MUST run it through
+   * {@link runConsentWrite}.
    */
   private async writeGrant(
     integrationType: IntegrationType,
@@ -297,16 +360,10 @@ export class ConsentService extends BaseService {
     integrationType: IntegrationType
   ): Promise<ServiceResult<IntegrationConsent>> {
     return safeExecute(
-      async () => {
-        const release = await consentWriteMutex.acquire(
-          `consent:${integrationType}`
-        );
-        try {
-          return await this.writeRevoke(integrationType);
-        } finally {
-          release();
-        }
-      },
+      async () =>
+        this.runConsentWrite(integrationType, () =>
+          this.writeRevoke(integrationType)
+        ),
       {
         service: this.serviceName,
         operation: 'revokeConsent',
@@ -314,7 +371,7 @@ export class ConsentService extends BaseService {
     );
   }
 
-  /** Revoke body. Callers MUST hold the per-integration consent write lock. */
+  /** Revoke body. Callers MUST run it through {@link runConsentWrite}. */
   private async writeRevoke(
     integrationType: IntegrationType
   ): Promise<IntegrationConsent> {
@@ -322,14 +379,7 @@ export class ConsentService extends BaseService {
     const existing = await this.findConsentEntity(integrationType);
 
     if (!existing) {
-      return {
-        integration_type: integrationType,
-        granted: false,
-        scopes: [],
-        granted_at: null,
-        revoked_at: null,
-        source: 'user_granted',
-      };
+      return absentConsent(integrationType);
     }
 
     const previousScopes = existing.properties?.scopes || [];
@@ -432,7 +482,16 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Get current consent state for a specific integration
+   * Get current consent state for a specific integration.
+   *
+   * Strict on a stored row (FR25): one whose properties are not an object, or
+   * whose `granted` is not a boolean, is UNREADABLE and fails the read
+   * (`success: false`), so every gate reports `CONSENT_UNAVAILABLE`.
+   * Projecting it to `granted: false` would read as "declined" on a sealed
+   * store and as absence-allows on an unsealed one.
+   * `writeGrant`'s grandfather branch deliberately stays lenient (it reads the
+   * row through `toIntegrationConsent`, not here) so one corrupt row cannot
+   * block the backfill seal for every integration.
    */
   async getConsent(
     integrationType: IntegrationType
@@ -442,14 +501,13 @@ export class ConsentService extends BaseService {
         const existing = await this.findConsentEntity(integrationType);
 
         if (!existing) {
-          return {
-            integration_type: integrationType,
-            granted: false,
-            scopes: [],
-            granted_at: null,
-            revoked_at: null,
-            source: 'user_granted' as ConsentSource,
-          };
+          return absentConsent(integrationType);
+        }
+
+        if (decodeConsentRecord(existing.properties) === null) {
+          throw new Error(
+            `Consent record for ${integrationType} is unreadable: not an object or granted is not a boolean`
+          );
         }
 
         return this.toIntegrationConsent(existing, integrationType);
@@ -462,7 +520,15 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Get all consent states for all integrations
+   * Get all consent states for all integrations.
+   *
+   * Never drops a row and never fails the list on one bad integration (Epic 62
+   * retro item 23). An integration whose `getConsent` fails — a malformed row
+   * or a failed query — comes back as an {@link unreadableConsent} placeholder
+   * flagged `unreadable: true`, so only that integration reads as
+   * `CONSENT_UNAVAILABLE`. Dropping it would look absent ("declined" on a
+   * sealed store, unblocked on an unsealed one); failing the list would make
+   * every healthy integration look unknown and hide its Revoke control.
    */
   async getAllConsents(): Promise<ServiceResult<IntegrationConsent[]>> {
     return safeExecute(
@@ -474,7 +540,13 @@ export class ConsentService extends BaseService {
           const result = await this.getConsent(integration);
           if (result.success && result.data) {
             consents.push(result.data);
+            continue;
           }
+          logger.warn(
+            `Consent for ${integration} is unreadable; listing it as unreadable: ${result.error ?? 'unknown error'}`,
+            { integration_type: integration }
+          );
+          consents.push(unreadableConsent(integration));
         }
 
         return consents;
@@ -553,6 +625,44 @@ export class ConsentService extends BaseService {
   }
 
   // ==================== Private Helpers ====================
+
+  /**
+   * Run a consent write path — lookup, Consent create/update and its mandatory
+   * audit — in ONE SQLite transaction, so any failure (audit `success:false`,
+   * audit service absent, a failed write) rolls the Consent mutation back.
+   *
+   * Lock order: per-integration lock → global {@link CONSENT_TRANSACTION_KEY}
+   * → transaction; both locks are released after commit/rollback. The global
+   * key exists because transaction depth is per connection, not per
+   * integration (see the comment on {@link consentWriteMutex}).
+   *
+   * Built per call from `this.db`: nesting depth lives in the database
+   * service (savepoints), so a local `TransactionManager` is safe. Awaits in
+   * `body` must stay sequential (no `Promise.all`) and DB-only — no network or
+   * file I/O while the write transaction is open.
+   */
+  private async runConsentWrite<T>(
+    integrationType: IntegrationType,
+    body: () => Promise<T>
+  ): Promise<T> {
+    const releaseIntegration = await consentWriteMutex.acquire(
+      `consent:${integrationType}`
+    );
+    try {
+      const releaseTransaction = await consentWriteMutex.acquire(
+        CONSENT_TRANSACTION_KEY
+      );
+      try {
+        return await new TransactionManager(
+          this.db as IDatabaseAccess
+        ).withTransaction(body);
+      } finally {
+        releaseTransaction();
+      }
+    } finally {
+      releaseIntegration();
+    }
+  }
 
   /**
    * Project a stored Consent entity onto the public shape. Date strings are

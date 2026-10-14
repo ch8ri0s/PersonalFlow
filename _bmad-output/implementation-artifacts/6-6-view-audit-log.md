@@ -37,7 +37,7 @@ So that I can verify what data has been accessed and processed.
   - [x] 2.3: Add audit log calls to ConsentService for consent change events (already done in Story 6-4)
   - [ ] 2.4: Add audit log calls to IntelligenceService for AI processing events
   - [ ] 2.5: Add audit log calls to export operations (Story 6.7 dependency)
-  NOTE: Task 2 deferred - service instrumentation requires cross-cutting changes to services owned by other stories. ConsentService (2.3) already logs audit events from Story 6-4. Remaining items (2.1, 2.2, 2.4) should be added when those services are next modified. Item 2.5 depends on Story 6.7.
+        NOTE: Task 2 deferred - service instrumentation requires cross-cutting changes to services owned by other stories. ConsentService (2.3) already logs audit events from Story 6-4. Remaining items (2.1, 2.2, 2.4) should be added when those services are next modified. Item 2.5 depends on Story 6.7.
 
 - [x] Task 3: Create audit log IPC handlers (AC: #1, #3, #5)
   - [x] 3.1: Add `privacy:getAuditLog` handler with filter and pagination params
@@ -71,15 +71,15 @@ So that I can verify what data has been accessed and processed.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| EntityService (KG storage) | `src/services/kg/EntityServiceFacade.ts` | Custom audit storage |
-| ConsentService (audit prep) | `src/services/kg/privacy/ConsentService.ts` | Consent already creates audit-like entities |
-| Privacy handlers | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file |
-| Settings page tabs | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings page |
-| CSV utilities | `src/utils/csvUtils.ts` | New CSV export logic |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
-| SearchService (filtering) | `src/services/kg/SearchService.ts` | Custom query logic |
+| What                        | Location                                            | Use Instead Of                              |
+| --------------------------- | --------------------------------------------------- | ------------------------------------------- |
+| EntityService (KG storage)  | `src/services/kg/EntityServiceFacade.ts`            | Custom audit storage                        |
+| ConsentService (audit prep) | `src/services/kg/privacy/ConsentService.ts`         | Consent already creates audit-like entities |
+| Privacy handlers            | `src/electron/handlers/migrated/privacyHandlers.ts` | New handler file                            |
+| Settings page tabs          | `src/renderer/src/pages/settings/SettingsTabs.tsx`  | New settings page                           |
+| CSV utilities               | `src/utils/csvUtils.ts`                             | New CSV export logic                        |
+| Handler factory             | `src/electron/handlers/IpcHandlerFactory.ts`        | Custom handler registration                 |
+| SearchService (filtering)   | `src/services/kg/SearchService.ts`                  | Custom query logic                          |
 
 ### Architecture Compliance
 
@@ -95,7 +95,7 @@ So that I can verify what data has been accessed and processed.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - Audit log for data flow transparency
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.6] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.6] - Acceptance criteria
 - [Source: Story 6.4] - ConsentService already creates consent change audit entries
 
 ## Dev Agent Record
@@ -139,18 +139,18 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### File List
 
-| File | Action | Description |
-|------|--------|-------------|
-| `src/services/kg/privacy/AuditLogService.ts` | Created | Audit log service (logEvent, getAuditLog, exportAuditLog, cleanupOldEntries) |
-| `src/renderer/src/hooks/privacy/useAuditLog.ts` | Created | React hook for audit log data management |
-| `src/renderer/src/components/settings/privacy/AuditLogView.tsx` | Created | Main audit log UI panel |
-| `src/renderer/src/components/settings/privacy/AuditLogRow.tsx` | Created | Expandable row component for audit entries |
-| `src/renderer/src/components/settings/privacy/AuditLogFilterBar.tsx` | Created | Filter controls and export buttons |
-| `tests/unit/services/kg/AuditLogService.test.ts` | Created | 19 unit tests for service |
-| `src/electron/validation/schemas.ts` | Modified | Added Zod schemas for audit log |
-| `src/electron/handlers/migrated/privacyHandlers.ts` | Modified | Added audit log IPC handlers |
-| `tests/unit/handlers/privacyHandlers.test.ts` | Modified | Added handler tests |
-| `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` | Modified | Integrated AuditLogView |
-| `src/renderer/src/i18n/locales/en.json` | Modified | Added audit log i18n keys |
-| `src/renderer/src/i18n/locales/fr.json` | Modified | Added audit log i18n keys (French) |
-| `_bmad-output/implementation-artifacts/sprint-status.yaml` | Modified | Updated 6-6 status |
+| File                                                                   | Action   | Description                                                                  |
+| ---------------------------------------------------------------------- | -------- | ---------------------------------------------------------------------------- |
+| `src/services/kg/privacy/AuditLogService.ts`                           | Created  | Audit log service (logEvent, getAuditLog, exportAuditLog, cleanupOldEntries) |
+| `src/renderer/src/hooks/privacy/useAuditLog.ts`                        | Created  | React hook for audit log data management                                     |
+| `src/renderer/src/components/settings/privacy/AuditLogView.tsx`        | Created  | Main audit log UI panel                                                      |
+| `src/renderer/src/components/settings/privacy/AuditLogRow.tsx`         | Created  | Expandable row component for audit entries                                   |
+| `src/renderer/src/components/settings/privacy/AuditLogFilterBar.tsx`   | Created  | Filter controls and export buttons                                           |
+| `tests/unit/services/kg/AuditLogService.test.ts`                       | Created  | 19 unit tests for service                                                    |
+| `src/electron/validation/schemas.ts`                                   | Modified | Added Zod schemas for audit log                                              |
+| `src/electron/handlers/migrated/privacyHandlers.ts`                    | Modified | Added audit log IPC handlers                                                 |
+| `tests/unit/handlers/privacyHandlers.test.ts`                          | Modified | Added handler tests                                                          |
+| `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` | Modified | Integrated AuditLogView                                                      |
+| `src/renderer/src/i18n/locales/en.json`                                | Modified | Added audit log i18n keys                                                    |
+| `src/renderer/src/i18n/locales/fr.json`                                | Modified | Added audit log i18n keys (French)                                           |
+| `_bmad-output/implementation-artifacts/sprint-status.yaml`             | Modified | Updated 6-6 status                                                           |

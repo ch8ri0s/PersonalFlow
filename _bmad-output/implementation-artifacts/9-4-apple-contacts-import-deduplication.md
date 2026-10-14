@@ -163,7 +163,7 @@ findDuplicates(options: DuplicateSearchOptions): Promise<ServiceResult<SearchRes
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic-9, Story 9.1 AC] "duplicates with existing contacts are flagged for review"
+- [Source: _bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md#Epic-9, Story 9.1 AC] "duplicates with existing contacts are flagged for review"
 - [Source: src/services/kg/workflows/helpers/BulkImportDuplication.ts] Canonical dedup pattern
 - [Source: src/services/kg/integrations/AppleContactsImportSync.ts] Target file for dedup logic
 - [Source: tests/unit/services/integrations/AppleContactsSyncService.import.test.ts] Tests 3.1, 3.3, 3.5

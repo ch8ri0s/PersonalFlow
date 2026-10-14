@@ -135,6 +135,7 @@ export interface ActivityItem {
 ### Transformer Pattern
 
 Transform snake_case backend → camelCase frontend at the hook level:
+
 ```typescript
 function transformActivity(raw: WorkflowActivity): ActivityItem {
   return {
@@ -169,7 +170,9 @@ export function useActivityCenter() {
     // Fetch initial state
     window.kg.activity.list().then((result) => {
       if (result.success) {
-        const all = [...result.data.active, ...result.data.recent].map(transformActivity);
+        const all = [...result.data.active, ...result.data.recent].map(
+          transformActivity
+        );
         setActivities(all);
       }
       setIsLoading(false);
@@ -178,22 +181,33 @@ export function useActivityCenter() {
     // Subscribe to progress events
     const unsub = window.kg.activity.onProgress((event) => {
       // Debounced update logic
-      setActivities(prev => mergeActivityUpdate(prev, event));
+      setActivities((prev) => mergeActivityUpdate(prev, event));
     });
 
     return unsub;
   }, []);
 
-  const activeCount = activities.filter(a => a.status === 'running' || a.status === 'pending').length;
-  const recentActivities = activities.filter(a => a.status !== 'running' && a.status !== 'pending');
+  const activeCount = activities.filter(
+    (a) => a.status === 'running' || a.status === 'pending'
+  ).length;
+  const recentActivities = activities.filter(
+    (a) => a.status !== 'running' && a.status !== 'pending'
+  );
 
-  return { activities, activeCount, recentActivities, isLoading, cancelActivity };
+  return {
+    activities,
+    activeCount,
+    recentActivities,
+    isLoading,
+    cancelActivity,
+  };
 }
 ```
 
 ### Sidebar Integration
 
 `Expanded.tsx` current structure (conceptual):
+
 ```
 <div className="flex flex-col h-full">
   <Logo />
@@ -208,6 +222,7 @@ Use flexbox: nav items take available space, ActivitySection sits between, UserD
 ### Component Design — Cowork-Inspired
 
 **ActivityCard layout:**
+
 ```
 ┌─────────────────────────────────┐
 │ 🔄 Gmail Scan                   │
@@ -217,6 +232,7 @@ Use flexbox: nav items take available space, ActivitySection sits between, UserD
 ```
 
 **Completed:**
+
 ```
 ┌─────────────────────────────────┐
 │ ✓ CSV Import          10:23 AM │
@@ -225,6 +241,7 @@ Use flexbox: nav items take available space, ActivitySection sits between, UserD
 ```
 
 **Failed:**
+
 ```
 ┌─────────────────────────────────┐
 │ ✗ Dedup Scan           9:45 AM │
@@ -235,6 +252,7 @@ Use flexbox: nav items take available space, ActivitySection sits between, UserD
 ### Stage Indicator Mapping
 
 Define stage names per workflow type:
+
 ```typescript
 const WORKFLOW_STAGES: Record<string, string[]> = {
   gmail_scan: ['Scanning', 'Extract', 'Suggest'],
@@ -249,6 +267,7 @@ const WORKFLOW_STAGES: Record<string, string[]> = {
 ### Lucide React Icons
 
 Use existing lucide-react (already installed):
+
 - Running: `<Loader2 className="animate-spin" />`
 - Completed: `<CheckCircle2 className="text-green-500" />`
 - Failed: `<XCircle className="text-red-500" />`
@@ -318,14 +337,16 @@ Use existing lucide-react (already installed):
 - [Source: src/main/preload.ts] — Activity API object added in Story 15.1
 - [Source: src/renderer/src/i18n/locales/en.json] — i18n key structure
 - [Source: tests/setup/vitest.setup.ts] — i18n test setup with resource keys
-- [Source: _bmad-output/planning-artifacts/epics-workflow-orchestration.md] — Story 15.2 acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-15-activity-center.md] — Story 15.2 acceptance criteria
 
 ## Dev Agent Record
 
 ### Agent Model Used
+
 Claude Opus 4.6
 
 ### Debug Log References
+
 - TypeScript TS2304: `ActivitySummary`/`ActivityProgressEvent` types module-scoped in window.d.ts → created local interfaces in hook
 - ESLint complexity 24>15 in ActivityCard → extracted StatusIcon, RunningDetails, CompletedDetails, FailedDetails sub-components
 - ESLint no-unused-vars `currentStage` → prefixed with `_currentStage`
@@ -333,6 +354,7 @@ Claude Opus 4.6
 - Test failures: i18n mock returns English text not keys → updated assertions to match rendered text
 
 ### Completion Notes List
+
 - All 9 tasks complete with 76 tests across 6 files (25 ActivityCard + 12 ActivitySection + 7 StageIndicators + 14 useActivityCenter + 10 ActivityStepList + 8 ActivityCompletionSummary)
 - Full test suite: 11,202 tests pass, 0 failures, 497 test files pass
 - Pre-existing: 2 TypeScript errors in ActivityRegistryService.ts (Story 15.1 scope), lint errors only in .claude/worktrees/
@@ -342,6 +364,7 @@ Claude Opus 4.6
 ### File List
 
 **New Files:**
+
 - `src/renderer/src/hooks/activity/useActivityCenter.ts` — Core hook: fetch, subscribe, debounce, transform
 - `src/renderer/src/components/activity/ActivityCard.tsx` — Activity card with 4 status states
 - `src/renderer/src/components/activity/StageIndicators.tsx` — Visual pipeline stages (●→○→○)
@@ -352,9 +375,10 @@ Claude Opus 4.6
 - `tests/unit/components/activity/StageIndicators.test.tsx` — 7 component tests
 
 **Modified Files:**
+
 - `src/renderer/src/components/sidebar/Expanded.tsx` — Added ActivitySection integration
 - `src/renderer/src/components/sidebar/Collapsed.tsx` — Added Activity icon with badge dot
-- `src/renderer/src/i18n/locales/en.json` — Added activity.* translation keys
-- `src/renderer/src/i18n/locales/fr.json` — Added activity.* French translations
-- `tests/setup/i18n-setup.ts` — Added activity.* keys to test i18n resources
+- `src/renderer/src/i18n/locales/en.json` — Added activity.\* translation keys
+- `src/renderer/src/i18n/locales/fr.json` — Added activity.\* French translations
+- `tests/setup/i18n-setup.ts` — Added activity.\* keys to test i18n resources
 - `tests/setup/vitest.setup.ts` — Added window.kg.activity mock

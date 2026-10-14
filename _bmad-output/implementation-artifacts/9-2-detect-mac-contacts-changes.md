@@ -343,7 +343,7 @@ await auditLogService.log({
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 9.2]
+- [Source: _bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md#Story 9.2]
 - [Source: _bmad-output/planning-artifacts/architecture.md#Mac Contacts Integration]
 - [Source: src/electron/native/MacContactsBridge.ts]
 - [Source: src/services/kg/integrations/AppleContactsSyncService.ts]
@@ -351,7 +351,7 @@ await auditLogService.log({
 - [Source: src/electron/handlers/migrated/macContactHandlers.ts]
 - [Source: src/types/sync.ts]
 - [Source: src/validation/sync-schemas.ts]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Data Provenance]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Data Provenance]
 - [FR47-50: Mac Contacts sync]
 
 ## Dev Agent Record

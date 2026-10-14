@@ -153,7 +153,7 @@ Story 34.2 extracted `DiscoveredContact` and `DiscoveredCompany` to shared scann
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 34.3] — Story requirements
+- [Source: _bmad-output/planning-artifacts/epics/epic-34-plugin-core-gmail.md#Story 34.3] — Story requirements
 - [Source: _bmad-output/implementation-artifacts/34-1-plugin-core-infrastructure.md] — Plugin core story (prerequisite)
 - [Source: _bmad-output/implementation-artifacts/34-2-gmail-plugin-extraction.md] — Gmail extraction story (prerequisite)
 - [Source: src/main/preload.ts] — Preload bindings with gmail:\* channels (lines 27, 629-661)

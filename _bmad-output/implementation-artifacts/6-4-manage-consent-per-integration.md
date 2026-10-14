@@ -55,11 +55,11 @@ So that I can enable some features while keeping others disabled.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| Consent entity creation | `GmailService.createConsentEntity()` | New consent pattern |
-| SettingsService | `src/services/kg/SettingsService.ts` | Custom settings storage |
-| EntityService | `src/services/kg/EntityServiceFacade.ts` | Custom entity storage |
+| What                    | Location                                 | Use Instead Of          |
+| ----------------------- | ---------------------------------------- | ----------------------- |
+| Consent entity creation | `GmailService.createConsentEntity()`     | New consent pattern     |
+| SettingsService         | `src/services/kg/SettingsService.ts`     | Custom settings storage |
+| EntityService           | `src/services/kg/EntityServiceFacade.ts` | Custom entity storage   |
 
 ### Architecture Compliance
 
@@ -70,7 +70,7 @@ So that I can enable some features while keeping others disabled.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - Granular consent per integration
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.4] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.4] - Acceptance criteria
 
 ## Dev Agent Record
 
@@ -94,6 +94,7 @@ N/A
 ### File List
 
 **Backend:**
+
 - `src/services/kg/privacy/ConsentService.ts` - Core consent management service
 - `src/electron/handlers/migrated/privacyHandlers.ts` - IPC handlers for consent operations
 - `src/electron/handlers/registerHandlers.ts` - Register privacy handlers
@@ -103,6 +104,7 @@ N/A
 - `src/utils/entityTextUtils.ts` - Add AuditLog to entity text utilities
 
 **Frontend:**
+
 - `src/renderer/src/components/settings/privacy/ConsentToggle.tsx` - UI component for consent toggles
 - `src/renderer/src/components/settings/panels/PrivacySettingsPanel.tsx` - Integrate ConsentToggle
 - `src/renderer/src/hooks/useConsent.ts` - Hook for consent state management
@@ -111,8 +113,10 @@ N/A
 - `src/renderer/src/i18n/locales/fr.json` - French translations
 
 **Tests:**
+
 - `tests/unit/services/kg/ConsentService.test.ts` - ConsentService unit tests (29 tests)
 - `tests/unit/handlers/privacyHandlers.test.ts` - Privacy handlers unit tests (10 tests)
 
 **Project:**
+
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` - Update story status to done

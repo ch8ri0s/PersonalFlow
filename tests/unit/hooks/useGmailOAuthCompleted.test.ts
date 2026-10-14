@@ -9,6 +9,7 @@ import {
   resetPendingConsentGrants,
 } from '../../../src/renderer/src/hooks/privacy/pendingConsentGrant';
 import { resetGmailOAuthCompletionStore } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
+import { useConsentRecordedToast } from '../../../src/renderer/src/hooks/privacy/useConsentRecordedToast';
 
 const toast = {
   success: vi.fn(),
@@ -84,6 +85,48 @@ describe('useGmailOAuthCompleted', () => {
       'settings.consentDialog.consentRecordedTitle',
       expect.anything()
     );
+  });
+
+  it('confirms once when the completion arrives before its marker', () => {
+    const { result } = renderHook(() => {
+      useGmailOAuthCompleted();
+      return useConsentRecordedToast();
+    });
+    const consentToasts = () =>
+      toast.success.mock.calls.filter(
+        ([title]) => title === 'settings.consentDialog.consentRecordedTitle'
+      ).length;
+
+    act(() => {
+      completionHandler?.({
+        integration_id: 'gmail-1',
+        email: 'user@example.com',
+        oauth_state: 'state-1',
+      });
+    });
+    expect(consentToasts()).toBe(0);
+
+    // The gate installs the marker only once its connect action resolved;
+    // that attempt already completed, so the gate confirms right away.
+    expect(markPendingConsentGrant('gmail', 'state-1')).toBe(true);
+    act(() => result.current('gmail', 'state-1'));
+    act(() => result.current('gmail', 'state-1'));
+
+    expect(consentToasts()).toBe(1);
+  });
+
+  it('never matches an early completion to a different attempt', () => {
+    renderHook(() => useGmailOAuthCompleted());
+
+    act(() => {
+      completionHandler?.({
+        integration_id: 'gmail-1',
+        email: 'user@example.com',
+        oauth_state: 'reauth-state',
+      });
+    });
+
+    expect(markPendingConsentGrant('gmail', 'state-1')).toBe(false);
   });
 
   it('deduplicates repeated completion events for one attempt', () => {

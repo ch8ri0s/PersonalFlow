@@ -15,7 +15,10 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
-import { consumePendingOAuthConsentGrant } from './pendingConsentGrant';
+import {
+  consumePendingOAuthConsentGrant,
+  noteCompletedOAuthAttempt,
+} from './pendingConsentGrant';
 import { isAsyncOAuthIntegration } from '../../utils/integrationServiceMapping';
 
 /** Fires at most once per grant, for the integration that was granted. */
@@ -28,12 +31,14 @@ export function useConsentRecordedToast(): (
 
   return useCallback(
     (integrationType: string, oauthAttemptId?: string) => {
-      if (
-        isAsyncOAuthIntegration(integrationType) &&
-        (!oauthAttemptId ||
-          !consumePendingOAuthConsentGrant(integrationType, oauthAttemptId))
-      ) {
-        return;
+      if (isAsyncOAuthIntegration(integrationType)) {
+        if (!oauthAttemptId) return;
+        if (!consumePendingOAuthConsentGrant(integrationType, oauthAttemptId)) {
+          // Possibly ahead of its marker (silent redirect): a grant that
+          // follows replays this confirmation; anything else stays silent.
+          noteCompletedOAuthAttempt(integrationType, oauthAttemptId);
+          return;
+        }
       }
       toast.success(t('settings.consentDialog.consentRecordedTitle'), {
         description: t('settings.consentDialog.consentRecordedDescription', {

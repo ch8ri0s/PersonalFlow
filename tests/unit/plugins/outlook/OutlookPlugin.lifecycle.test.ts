@@ -348,6 +348,8 @@ describe('OutlookPlugin — activation consent', () => {
     // The plugin can only READ consent; nothing revokes or rewrites it.
     expect(Object.keys(m.consentService)).toEqual(['getConsent']);
     expect(m.consentService.getConsent).not.toHaveBeenCalled();
+    // No Outlook sign-in in flight: the shared loopback is another flow's.
+    expect(m.oauth.stopLoopbackServer).not.toHaveBeenCalled();
   });
 });
 

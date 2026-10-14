@@ -138,7 +138,7 @@ NO file under `src/services/kg/sync/` modified (ADR-E2).
 
 ### References
 
-- Epic source: `_bmad-output/planning-artifacts/epics.md` § "Story 54.3: Resync-First Hardening + Photos" (lines 740–753); FR-AR22 (67), FR-AR23 (69), NFR-AR4 (126), NFR-AR5 (127), NFR-AR6 (128), NFR-AR9 (131), ADR-E2 (252).
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md` § "Story 54.3: Resync-First Hardening + Photos" (lines 740–753); FR-AR22 (67), FR-AR23 (69), NFR-AR4 (126), NFR-AR5 (127), NFR-AR6 (128), NFR-AR9 (131), ADR-E2 (252).
 - Graph `410`/resync + photos research: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 "Outlook: Microsoft Graph delta query" (103–105: `410`/`syncStateNotFound`, photos separate, initial==resync) and cross-cutting invariant #3 resync-first (124).
 - Resync seam the connector maps onto: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md` (AC4 same-code-path, AC5 StorageEmpty distinction, Open Q1 explicit `dropEverything` sentinel). Fixtures: `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts`, `graph-delta.contract.test.ts`.
 - StorageEmpty rail: `_bmad-output/implementation-artifacts/53-1-two-way-sync-engine-with-base-snapshot-status-db.md` (AC7).

@@ -3,7 +3,7 @@ epicNumber: 3
 title: 'Search & Discovery'
 status: 'validated'
 dependencies: []
-sourceFile: 'epics.md'
+sourceFile: 'archive/epics-monolith-backup-2026-04-26.md'
 ---
 
 ## Epic 3: Search & Discovery

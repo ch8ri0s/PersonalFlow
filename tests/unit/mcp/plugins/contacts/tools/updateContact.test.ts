@@ -132,6 +132,54 @@ describe('update-contact tool', () => {
     expect(options.contact_data).toBeUndefined();
   });
 
+  it('keeps a normalized email match and does not promote a new secondary email', async () => {
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [
+          { to_entity_id: 'email-primary' },
+          { to_entity_id: 'email-stale' },
+        ],
+      }
+    );
+    (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: 'email-primary',
+          properties: { address: 'Ada@Example.com' },
+        },
+        {
+          id: 'email-stale',
+          properties: { address: 'stale@example.com' },
+        },
+      ],
+    });
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: 'c-1', properties: {} } },
+    });
+
+    await tool_handler({
+      id: 'c-1',
+      emails: [' ada@example.COM ', 'new@example.com'],
+    });
+
+    const options = (mock_services.contactWorkflowService as any).updateContact
+      .mock.calls[0][1];
+    expect(options.add_emails).toEqual([
+      {
+        address: 'new@example.com',
+        type: 'other',
+        is_primary: false,
+      },
+    ]);
+    expect(options.remove_emails).toEqual(['email-stale']);
+    expect(options.remove_emails).not.toContain('email-primary');
+  });
+
   it('replaces phones via add/remove on has_phone relations', async () => {
     (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
       {

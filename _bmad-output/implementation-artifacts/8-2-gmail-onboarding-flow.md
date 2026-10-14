@@ -165,10 +165,10 @@ so that I can quickly populate my Knowledge Graph with contacts from my email.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 8.2]
-- [Source: _bmad-output/planning-artifacts/prd.md#FR73]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Journey 1: Léa's First Hour]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Dual Onboarding Paths]
+- [Source: _bmad-output/planning-artifacts/epics/epic-08-onboarding-first-run.md#Story 8.2]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#FR73]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Journey 1: Léa's First Hour]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Dual Onboarding Paths]
 - [Source: src/renderer/src/pages/OAuthCallback.tsx]
 - [Source: src/renderer/src/layout/AppRoutes.tsx]
 

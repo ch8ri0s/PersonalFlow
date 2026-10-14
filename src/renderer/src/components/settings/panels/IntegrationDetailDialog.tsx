@@ -79,8 +79,9 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
   const integrationType = service ? toIntegrationType(service.id) : '';
-  // Epic 62 activation revoke/re-grant is Gmail + Mac Contacts only.
-  // `linkedin` maps to IntegrationType but must not get this row.
+  // Epic 62 activation revoke/re-grant covers CONSENT_GATED_SERVICE_IDS only
+  // (Gmail, Mac Contacts, Outlook). `linkedin` maps to IntegrationType but
+  // must not get this row.
   const consentIntegrationType =
     service && isConsentGatedService(service.id)
       ? lookupIntegrationType(service.id)
@@ -326,49 +327,45 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
                     </span>
                   </div>
 
-                  {manifest.accessedData.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">
-                        {tCompanies('dataAccessed')}
-                      </p>
-                      <ul className="space-y-1 ml-2">
-                        {manifest.accessedData.map((field) => (
-                          <li
-                            key={field.labelKey}
-                            className="flex items-center gap-2 text-xs text-muted-foreground"
-                          >
-                            <CheckCircle2
-                              className="h-3.5 w-3.5 text-success-600 shrink-0"
-                              aria-hidden="true"
-                            />
-                            {tSettings(field.labelKey)}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <div>
+                    <p className="text-muted-foreground mb-1">
+                      {tCompanies('dataAccessed')}
+                    </p>
+                    <ul className="space-y-1 ml-2">
+                      {manifest.accessedData.map((field) => (
+                        <li
+                          key={field.labelKey}
+                          className="flex items-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <CheckCircle2
+                            className="h-3.5 w-3.5 text-success-600 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {tSettings(field.labelKey)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
 
-                  {manifest.notAccessedData.length > 0 && (
-                    <div>
-                      <p className="text-muted-foreground mb-1">
-                        {tCompanies('dataNotAccessed')}
-                      </p>
-                      <ul className="space-y-1 ml-2">
-                        {manifest.notAccessedData.map((field) => (
-                          <li
-                            key={field.labelKey}
-                            className="flex items-center gap-2 text-xs text-muted-foreground"
-                          >
-                            <XCircle
-                              className="h-3.5 w-3.5 text-error-300 shrink-0"
-                              aria-hidden="true"
-                            />
-                            {tSettings(field.labelKey)}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
+                  <div>
+                    <p className="text-muted-foreground mb-1">
+                      {tCompanies('dataNotAccessed')}
+                    </p>
+                    <ul className="space-y-1 ml-2">
+                      {manifest.notAccessedData.map((field) => (
+                        <li
+                          key={field.labelKey}
+                          className="flex items-center gap-2 text-xs text-muted-foreground"
+                        >
+                          <XCircle
+                            className="h-3.5 w-3.5 text-error-300 shrink-0"
+                            aria-hidden="true"
+                          />
+                          {tSettings(field.labelKey)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               </details>
             </>

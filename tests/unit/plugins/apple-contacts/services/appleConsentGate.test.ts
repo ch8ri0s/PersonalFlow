@@ -53,6 +53,15 @@ import {
 
 const REVOKED = { granted: false, revoked_at: '2026-08-10T00:00:00Z' };
 const GRANTED = { granted: true, revoked_at: null };
+/** What `getConsent` SYNTHESISES when no Consent entity exists. */
+const ABSENT = {
+  integration_type: 'mac_contacts',
+  granted: false,
+  scopes: [],
+  granted_at: null,
+  revoked_at: null,
+  source: 'user_granted',
+};
 
 /** A consent port resolving one fixed `getConsent` result. */
 function consentPort(result: unknown) {
@@ -65,16 +74,16 @@ const unsealed = () => Promise.resolve(false);
 describe('evaluateMacContactsConsent — seal-dependent branches', () => {
   it('refuses an ABSENT consent record when the store is SEALED, and allows it when unsealed', async () => {
     // INVERTED (was: "absent record → not revoked", appleConsentGate.test.ts
-    // :30-35). The seal is what makes refusing absence safe.
-    for (const absent of [undefined, null]) {
-      const port = consentPort({ success: true, data: absent });
-      await expect(evaluateMacContactsConsent(port, sealed)).resolves.toBe(
-        'CONSENT_REQUIRED'
-      );
-      await expect(evaluateMacContactsConsent(port, unsealed)).resolves.toBe(
-        'allow'
-      );
-    }
+    // :30-35). The seal is what makes refusing absence safe. Absence arrives
+    // as `getConsent`'s synthesised record; a null/undefined payload is
+    // malformed, not absent (retro item 23 — see the fail-closed block).
+    const port = consentPort({ success: true, data: ABSENT });
+    await expect(evaluateMacContactsConsent(port, sealed)).resolves.toBe(
+      'CONSENT_REQUIRED'
+    );
+    await expect(evaluateMacContactsConsent(port, unsealed)).resolves.toBe(
+      'allow'
+    );
   });
 
   it('gives granted:false WITHOUT a revoked_at stamp the same seal-dependent treatment', async () => {
@@ -145,6 +154,46 @@ describe('evaluateMacContactsConsent — unreadable inputs fail CLOSED', () => {
     );
   });
 
+  it.each([
+    undefined,
+    null,
+    'not-a-consent-record',
+    {},
+    { granted: 'true', revoked_at: null },
+    { granted: 1, revoked_at: null },
+    { granted: null, revoked_at: null },
+  ])(
+    'maps a successful malformed consent payload %j to CONSENT_UNAVAILABLE on both seal branches (retro item 23)',
+    async (data) => {
+      // Classifying it would read as "declined" when sealed and as
+      // absence-allows when unsealed — both wrong for an unreadable record.
+      vi.mocked(classifyConsentAccess).mockClear();
+      const port = consentPort({ success: true, data });
+      await expect(evaluateMacContactsConsent(port, sealed)).resolves.toBe(
+        'CONSENT_UNAVAILABLE'
+      );
+      await expect(evaluateMacContactsConsent(port, unsealed)).resolves.toBe(
+        'CONSENT_UNAVAILABLE'
+      );
+      expect(classifyConsentAccess).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['true', 1, undefined, {}])(
+    'maps a malformed SEAL payload %j to CONSENT_UNAVAILABLE through readConsentSeal (retro item 23)',
+    async (data) => {
+      const port = consentPort({ success: true, data: GRANTED });
+      const settingsPort = {
+        getSetting: vi.fn().mockResolvedValue({ success: true, data }),
+      };
+
+      await expect(
+        evaluateMacContactsConsent(port, () => readConsentSeal(settingsPort))
+      ).resolves.toBe('CONSENT_UNAVAILABLE');
+      expect(port.getConsent).not.toHaveBeenCalled();
+    }
+  );
+
   it('maps an unreadable SEAL to CONSENT_UNAVAILABLE without consulting consent', async () => {
     const port = consentPort({ success: true, data: GRANTED });
     const isSealed = vi
@@ -181,13 +230,25 @@ describe('readConsentSeal', () => {
     expect(CONSENT_BACKFILL_SEAL_KEY).toBe('privacy.consentBackfill.v1');
   });
 
-  it('treats a clean non-true payload as genuinely UNSEALED', async () => {
-    for (const data of [null, false, undefined, 'true', 1]) {
+  it('treats only a clean null/false payload as genuinely UNSEALED', async () => {
+    for (const data of [null, false]) {
       await expect(
         readConsentSeal(settings({ success: true, data }))
       ).resolves.toBe(false);
     }
   });
+
+  it.each(['true', 1, undefined, {}])(
+    'treats a malformed successful payload %j as UNREADABLE, not unsealed (retro item 23)',
+    async (data) => {
+      // INVERTED (was: "a clean non-true payload is genuinely UNSEALED" for
+      // 'true'/1/undefined). Reading malformed as unsealed opened the
+      // absence-allows branch for every Apple entrypoint.
+      await expect(
+        readConsentSeal(settings({ success: true, data }))
+      ).rejects.toBeInstanceOf(ConsentSealUnreadableError);
+    }
+  );
 
   it('treats a RESOLVED { success: false } as unreadable, not unsealed (AC11)', async () => {
     // The discriminator is the `success` flag, not throw-vs-resolve:
@@ -224,7 +285,7 @@ describe('evaluateMacContactsConsent — never caches either input (AC8)', () =>
     // Kills an implementation that reads consent every call but caches the
     // seal at construction: it would pass every other case here while being
     // ungated for an entire session.
-    const port = consentPort({ success: true, data: undefined });
+    const port = consentPort({ success: true, data: ABSENT });
     const isSealed = vi
       .fn()
       .mockResolvedValueOnce(false)

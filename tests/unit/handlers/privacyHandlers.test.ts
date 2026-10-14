@@ -36,6 +36,10 @@ describe('Privacy IPC Handlers', () => {
 
     const db = {
       isConnected: vi.fn().mockReturnValue(true),
+      // grant/revoke run inside TransactionManager.withTransaction.
+      beginTransaction: vi.fn(),
+      commit: vi.fn(),
+      rollback: vi.fn(),
     };
     const kgEntityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -119,6 +123,46 @@ describe('Privacy IPC Handlers', () => {
       expect(result.success).toBe(true);
       // gmail, mac_contacts, linkedin, outlook (Story 54.1) + 3 ai_cloud_*
       expect(result.data).toHaveLength(7);
+    });
+
+    it('getConsents still succeeds when one stored row is unreadable, flagging only that row (retro item 23)', async () => {
+      // Dropping the row would make it look absent and failing the list would
+      // make every healthy integration look unknown, so the one bad
+      // integration travels as `unreadable: true` and the renderer maps only
+      // that card and Settings row to CONSENT_UNAVAILABLE.
+      const handler = registeredHandlers.get('kg:privacy:getConsents');
+      const mockEntity = mockServices.kgEntityService as any;
+      mockEntity.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: {
+          entities: [
+            {
+              id: 'consent_corrupt',
+              type: 'Consent',
+              properties: { integration_type: 'gmail', granted: 'true' },
+            },
+          ],
+          total: 1,
+          limit: 50,
+          offset: 0,
+        },
+      });
+
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data).toHaveLength(7);
+      expect(result.data[0]).toMatchObject({
+        integration_type: 'gmail',
+        granted: false,
+        revoked_at: null,
+        unreadable: true,
+      });
+      expect(
+        result.data
+          .slice(1)
+          .some((row: { unreadable?: boolean }) => row.unreadable === true)
+      ).toBe(false);
     });
 
     it('should call grantConsent on grantConsent handler', async () => {

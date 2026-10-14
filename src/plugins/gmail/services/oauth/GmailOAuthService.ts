@@ -436,14 +436,28 @@ export class GmailOAuthService {
         client_secret: clientSecret || undefined,
       });
 
-      // Refresh tokens
+      // Capture the write epoch before the network call. Disconnect (and a
+      // Calendar reconnect that shares this keychain blob) bump it; a late
+      // persist must not restore or overwrite that grant — same contract as
+      // OAuthTokenProvider.refreshOnce.
+      const generation = this.tokenStore.currentGeneration(integration_id);
       const newTokens = await performGmailTokenRefresh(
         currentTokens.refresh_token,
         config
       );
 
-      // Update tokens in keychain
-      await this.tokenStore.store(integration_id, newTokens);
+      const persisted = await this.tokenStore.storeIfGeneration(
+        integration_id,
+        newTokens,
+        generation
+      );
+      if (!persisted) {
+        return {
+          success: false,
+          error:
+            'OAuth credentials changed during refresh. Reconnect the account.',
+        };
+      }
 
       return {
         success: true,

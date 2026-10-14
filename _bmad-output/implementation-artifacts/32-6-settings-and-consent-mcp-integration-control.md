@@ -186,7 +186,7 @@ The actual `dist-mcp/server.js` path and DB path should come from the app's runt
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 32.6]
+- [Source: _bmad-output/planning-artifacts/epics/epic-32-mcp-server.md#Story 32.6]
 - [Source: src/mcp/server.ts] — mcp_enabled check already implemented
 - [Source: src/renderer/src/components/settings/privacy/ConsentToggle.tsx] — Toggle pattern reference
 - [Source: src/renderer/src/components/settings/panels/IntegrationsPanel.tsx] — Parent panel

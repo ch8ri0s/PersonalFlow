@@ -140,7 +140,7 @@ UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 55.2" (L788-801); FR-AR26 (L75).
+- Epic: `_bmad-output/planning-artifacts/epics/epic-55-freshness-cockpit.md` § "Story 55.2" (L788-801); FR-AR26 (L75).
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` UU-6, O-3.
 - MEMORY.md → "client transform must match consumer key shape"; "new prefix = three synchronized updates"; "contract test scans plugin handler dirs"; "registration ≠ reachability"; "Narrow handler-service interfaces"; "Thin IPC handlers".
 

@@ -13,23 +13,27 @@ so that my information is protected even if someone accesses my computer.
 ## Acceptance Criteria
 
 **AC1: Database Encryption at Creation**
+
 - **Given** the application is installed
 - **When** the database is created
 - **Then** it is encrypted using AES-256 or equivalent via SQLite encryption
 
 **AC2: Secure OAuth Token Storage**
+
 - **Given** I connect an integration (Gmail, etc.)
 - **When** OAuth tokens are stored
 - **Then** they are saved in the OS native keychain (macOS Keychain)
 - **And** they are not stored in plain text anywhere
 
 **AC3: Encryption Key Management**
+
 - **Given** the app starts
 - **When** it needs to access the database
 - **Then** the encryption key is retrieved from the OS keychain
 - **And** no encryption keys are hardcoded or stored in config files
 
 **AC4: Encrypted Exports**
+
 - **Given** I export my database or create a backup
 - **When** the export completes
 - **Then** the exported file remains encrypted
@@ -87,6 +91,7 @@ so that my information is protected even if someone accesses my computer.
 ### Architecture Patterns
 
 **Database Encryption Implementation:**
+
 ```typescript
 // Backend: src/services/DatabaseService.ts
 import Database from 'better-sqlite3-multiple-ciphers';
@@ -101,33 +106,34 @@ const KEY_ACCOUNT = 'database-encryption-key';
 async initializeDatabase(): Promise<Database.Database> {
   const dbPath = path.join(app.getPath('userData'), 'personalflow.db');
   const keyExists = await this.doesEncryptionKeyExist();
-  
+
   if (!keyExists) {
     // First-time initialization - generate and store key
     const encryptionKey = crypto.randomBytes(32).toString('hex'); // 256-bit key as hex
     await keytar.setPassword(SERVICE_NAME, KEY_ACCOUNT, encryptionKey);
   }
-  
+
   // Retrieve encryption key from keychain
   const encryptionKey = await keytar.getPassword(SERVICE_NAME, KEY_ACCOUNT);
   if (!encryptionKey) {
     throw new Error('Encryption key not found in keychain');
   }
-  
+
   // Open encrypted database
   const db = new Database(dbPath);
   db.pragma(`key = '${encryptionKey}'`); // Apply encryption key
   db.pragma('cipher = "sqlcipher"');
   db.pragma('kdf_iter = 256000'); // PBKDF2 iterations
-  
+
   // Verify database is accessible (will throw if key is wrong)
   db.prepare('SELECT count(*) FROM sqlite_master').get();
-  
+
   return db;
 }
 ```
 
 **Secure Credential Service Pattern:**
+
 ```typescript
 // Backend: src/services/SecureCredentialService.ts
 import * as keytar from 'keytar';
@@ -135,31 +141,44 @@ import * as keytar from 'keytar';
 export class SecureCredentialService {
   private readonly servicePrefix = 'PersonalFlow';
 
-  async storeCredential(integration: string, account: string, token: string): Promise<void> {
+  async storeCredential(
+    integration: string,
+    account: string,
+    token: string
+  ): Promise<void> {
     const service = `${this.servicePrefix}-${integration}`;
     await keytar.setPassword(service, account, token);
   }
 
-  async getCredential(integration: string, account: string): Promise<string | null> {
+  async getCredential(
+    integration: string,
+    account: string
+  ): Promise<string | null> {
     const service = `${this.servicePrefix}-${integration}`;
     return await keytar.getPassword(service, account);
   }
 
-  async deleteCredential(integration: string, account: string): Promise<boolean> {
+  async deleteCredential(
+    integration: string,
+    account: string
+  ): Promise<boolean> {
     const service = `${this.servicePrefix}-${integration}`;
     return await keytar.deletePassword(service, account);
   }
 
   // List all credentials for an integration
-  async listCredentials(integration: string): Promise<Array<{ account: string }>> {
+  async listCredentials(
+    integration: string
+  ): Promise<Array<{ account: string }>> {
     const service = `${this.servicePrefix}-${integration}`;
     const credentials = await keytar.findCredentials(service);
-    return credentials.map(c => ({ account: c.account }));
+    return credentials.map((c) => ({ account: c.account }));
   }
 }
 ```
 
 **Naming Conventions:**
+
 - Backend: `encryption_key`, `service_name`, `credential_value` (snake_case)
 - Frontend: `encryptionKey`, `serviceName`, `credentialValue` (camelCase)
 - No frontend access to raw credentials - all handled in main process
@@ -193,12 +212,13 @@ export class SecureCredentialService {
    - Key rotation would require re-encrypting entire database (future enhancement)
 
 **SQLCipher Configuration:**
+
 ```typescript
 // Recommended SQLCipher settings for PersonalFlow
 db.pragma('cipher = "sqlcipher"');
-db.pragma('kdf_iter = 256000');        // PBKDF2 iterations
-db.pragma('cipher_page_size = 4096');  // Page size in bytes
-db.pragma('cipher_use_hmac = ON');     // Enable HMAC
+db.pragma('kdf_iter = 256000'); // PBKDF2 iterations
+db.pragma('cipher_page_size = 4096'); // Page size in bytes
+db.pragma('cipher_use_hmac = ON'); // Enable HMAC
 ```
 
 ### Migration Considerations
@@ -215,32 +235,33 @@ db.pragma('cipher_use_hmac = ON');     // Enable HMAC
    - Delete unencrypted backup after user confirmation
 
 **Migration Script Outline:**
+
 ```typescript
 async migrateToEncryptedDatabase(oldDbPath: string): Promise<void> {
   // 1. Backup old database
   const backupPath = `${oldDbPath}.backup`;
   await fs.promises.copyFile(oldDbPath, backupPath);
-  
+
   // 2. Create new encrypted database
   const encryptedDb = await this.createEncryptedDatabase();
-  
+
   // 3. Attach old database
   encryptedDb.exec(`ATTACH DATABASE '${oldDbPath}' AS old_db KEY ''`);
-  
+
   // 4. Copy all tables
   const tables = ['entities', 'relations', 'observations'];
   for (const table of tables) {
     encryptedDb.exec(`INSERT INTO main.${table} SELECT * FROM old_db.${table}`);
   }
-  
+
   // 5. Detach and verify
   encryptedDb.exec('DETACH DATABASE old_db');
   const count = encryptedDb.prepare('SELECT count(*) FROM entities').get();
-  
+
   // 6. Replace old database
   await fs.promises.rename(oldDbPath, `${oldDbPath}.old`);
   // New encrypted DB is already at correct path
-  
+
   console.log('Migration to encrypted database complete');
 }
 ```
@@ -248,10 +269,12 @@ async migrateToEncryptedDatabase(oldDbPath: string): Promise<void> {
 ### OAuth Token Storage
 
 **Current OAuth flow (to be updated):**
+
 - Gmail OAuth tokens currently might be stored in database or config file
 - This story moves ALL OAuth tokens to OS keychain
 
 **Service naming convention:**
+
 ```
 Service: PersonalFlow-Gmail
 Account: user@gmail.com
@@ -259,6 +282,7 @@ Value: { access_token, refresh_token, expiry }
 ```
 
 **Updated Gmail Integration:**
+
 ```typescript
 // src/services/integrations/GmailService.ts
 async storeOAuthTokens(email: string, tokens: OAuthTokens): Promise<void> {
@@ -298,6 +322,7 @@ async getOAuthTokens(email: string): Promise<OAuthTokens | null> {
 ### Testing Standards
 
 **Unit Tests Required (>80% coverage):**
+
 - Key generation produces 256-bit random keys
 - Keychain storage and retrieval works correctly
 - Database opens successfully with correct key
@@ -305,12 +330,14 @@ async getOAuthTokens(email: string): Promise<OAuthTokens | null> {
 - OAuth tokens stored and retrieved securely
 
 **Integration Tests:**
+
 - Full database initialization flow on fresh install
 - Encryption key retrieval and database unlock
 - OAuth token storage in integration flow
 - Export preserves encryption
 
 **Manual Testing Checklist:**
+
 - [ ] Fresh install creates encrypted database
 - [ ] Encryption key stored in macOS Keychain Access (verify manually)
 - [ ] App reopens successfully using stored key
@@ -321,12 +348,14 @@ async getOAuthTokens(email: string): Promise<OAuthTokens | null> {
 ### Project Structure Notes
 
 **New Files to Create:**
+
 ```
 src/services/SecureCredentialService.ts
 src/services/SecureCredentialService.test.ts
 ```
 
 **Files to Modify:**
+
 ```
 src/services/DatabaseService.ts (add encryption initialization)
 src/services/integrations/GmailService.ts (use SecureCredentialService)
@@ -334,6 +363,7 @@ src/electron/main.ts (ensure keytar is available)
 ```
 
 **Dependencies (verify in package.json):**
+
 ```json
 {
   "dependencies": {
@@ -345,11 +375,11 @@ src/electron/main.ts (ensure keytar is available)
 
 ### References
 
-- [NFR-S1: All data at rest encrypted using SQLite encryption (AES-256) - _bmad-output/planning-artifacts/epics.md](../_bmad-output/planning-artifacts/epics.md)
-- [NFR-S2: Encryption keys managed through OS native credential store - _bmad-output/planning-artifacts/epics.md](../_bmad-output/planning-artifacts/epics.md)
-- [NFR-S3: OAuth tokens stored in OS credential store with scoped permissions - _bmad-output/planning-artifacts/epics.md](../_bmad-output/planning-artifacts/epics.md)
+- [NFR-S1: All data at rest encrypted using SQLite encryption (AES-256) - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md](../_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
+- [NFR-S2: Encryption keys managed through OS native credential store - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md](../_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
+- [NFR-S3: OAuth tokens stored in OS credential store with scoped permissions - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md](../_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
 - [Story 6.2: View Encryption Status - 6-2-view-encryption-status.md](6-2-view-encryption-status.md)
-- [Epic 6: Privacy, Security & Data Sovereignty - _bmad-output/planning-artifacts/epics.md#Epic-6](_bmad-output/planning-artifacts/epics.md)
+- [Epic 6: Privacy, Security & Data Sovereignty - \_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Epic-6](_bmad-output/planning-artifacts/epics/epic-06-privacy-security.md)
 
 ## Dev Agent Record
 
@@ -360,6 +390,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### Implementation Plan
 
 **Architecture Decisions:**
+
 - Used Electron's built-in `safeStorage` API instead of `keytar` (no native module compilation issues, works in dev/prod)
 - Created `KeychainService` wrapper (`src/utils/keychain.ts`) providing keytar-compatible API via safeStorage
 - `DatabaseEncryptionService` handles SQLCipher PRAGMA generation and database migration
@@ -385,6 +416,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### File List
 
 **New Files:**
+
 - src/services/database/security/DatabaseEncryptionService.ts
 - src/services/database/security/helpers/DatabaseMigrationHelper.ts
 - src/services/SecureStorageService.ts
@@ -400,6 +432,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 - tests/unit/handlers/settings-export-database.test.ts
 
 **Modified Files:**
+
 - src/electron/handlers/migrated/settingsHandlers.ts (added export-database handler)
 - .electron-rebuild.config.js (added better-sqlite3-multiple-ciphers)
 - electron.vite.config.js (build config updates)
@@ -408,4 +441,5 @@ Claude Opus 4.6 (claude-opus-4-6)
 - vitest.config.ts (added test include patterns)
 
 **Deleted Files:**
-- tests/__mocks__/keytar.js (replaced by safeStorage-based keychain)
+
+- tests/**mocks**/keytar.js (replaced by safeStorage-based keychain)

@@ -156,7 +156,7 @@ autoUpdater.on('error', (error) => {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 7.7]
+- [Source: _bmad-output/planning-artifacts/epics/epic-07-settings-preferences-updates.md#Story 7.7]
 - [Source: _bmad-output/planning-artifacts/architecture.md#Auto-Update System]
 - [FR46: Auto-updates]
 - [NFR-R2: Update failure handling]

@@ -137,7 +137,7 @@ storageStats: () => ipcRenderer.invoke('kg:system:storageStats'),
 
 ### References
 
-- Epic spec: `_bmad-output/planning-artifacts/epics-observation-sourced.md` §"Story 40.4"
+- Epic spec: `_bmad-output/planning-artifacts/epics/epic-40-universal-audit-log.md` §"Story 40.4"
 - System handlers: `src/electron/handlers/migrated/systemHandlers.ts`
 - System preload: `src/main/preload/system.ts`
 - window.d.ts KGApi: `src/renderer/src/types/window.d.ts`

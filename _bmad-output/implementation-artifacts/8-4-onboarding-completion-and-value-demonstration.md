@@ -168,11 +168,11 @@ so that I understand why PersonalFlow is useful and feel motivated to continue u
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 8.4]
-- [Source: _bmad-output/planning-artifacts/prd.md#FR73]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Journey 1: Léa's First Hour]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Empty States]
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md#Emotional Design Map]
+- [Source: _bmad-output/planning-artifacts/epics/epic-08-onboarding-first-run.md#Story 8.4]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#FR73]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Journey 1: Léa's First Hour]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Empty States]
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md#Emotional Design Map]
 - [Source: src/renderer/src/hooks/app/useSettings.ts]
 - [Source: src/services/kg/SettingsService.ts]
 - [Source: src/renderer/src/pages/Dashboard.tsx]

@@ -202,7 +202,7 @@ Flow: KG edit → post-commit tap → project mapped fields onto the `'apple'` s
 ### References
 
 - Audit + deferred backlog: `docs/05-implementation/2026-07-18-sync-connector-framework-verification.md` (§1 verified invariants, §2 Outlook slot-in, §4 items 1–8)
-- Epic source: `_bmad-output/planning-artifacts/epics.md` §Epic 53 (charter: "Epic 54 must not reopen core files"), §Story 53.2 (policy semantics), §Story 53.6 (queue re-route), §Epic 54 / FR-AR47 (Outlook write-back is a later scoped story — AC1's shape is its template)
+- Epic source: `_bmad-output/planning-artifacts/epics/epic-53-shared-sync-core-apple-delta.md` §Epic 53 (charter: "Epic 54 must not reopen core files"), §Story 53.2 (policy semantics), §Story 53.6 (queue re-route), §Epic 54 / FR-AR47 (Outlook write-back is a later scoped story — AC1's shape is its template)
 - Prior stories: `_bmad-output/implementation-artifacts/53-1…53-6-*.md` (esp. 53-6 Dev Notes + Open Questions)
 - Reference research: `docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md` §2 §5 (vdirsyncer algorithm, CN write semantics, Graph delta)
 - Rules: `_bmad-output/project-context.md` (IPC mirrors, no-wall-clock, spread-merge ban, testing rules), `src/services/kg/CLAUDE.md`, `tests/CLAUDE.md`, `src/electron/CLAUDE.md`

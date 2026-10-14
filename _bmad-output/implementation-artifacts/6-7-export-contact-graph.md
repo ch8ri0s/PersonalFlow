@@ -69,14 +69,14 @@ So that I can use my data elsewhere or create backups.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| CSV utilities | `src/utils/csvUtils.ts` | New CSV generation logic |
-| EntityService | `src/services/kg/EntityServiceFacade.ts` | Custom entity queries |
-| SearchService | `src/services/kg/SearchService.ts` | Custom contact filtering |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
-| Settings page tabs | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings navigation |
-| BulkImportService pattern | `src/services/kg/workflows/BulkImportService.ts` | Batch processing pattern reference |
+| What                      | Location                                           | Use Instead Of                     |
+| ------------------------- | -------------------------------------------------- | ---------------------------------- |
+| CSV utilities             | `src/utils/csvUtils.ts`                            | New CSV generation logic           |
+| EntityService             | `src/services/kg/EntityServiceFacade.ts`           | Custom entity queries              |
+| SearchService             | `src/services/kg/SearchService.ts`                 | Custom contact filtering           |
+| Handler factory           | `src/electron/handlers/IpcHandlerFactory.ts`       | Custom handler registration        |
+| Settings page tabs        | `src/renderer/src/pages/settings/SettingsTabs.tsx` | New settings navigation            |
+| BulkImportService pattern | `src/services/kg/workflows/BulkImportService.ts`   | Batch processing pattern reference |
 
 ### Architecture Compliance
 
@@ -93,7 +93,7 @@ So that I can use my data elsewhere or create backups.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#DataSovereignty] - User data portability
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.7] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.7] - Acceptance criteria
 - [RFC 6350] - vCard Format Specification
 
 ## Dev Agent Record
@@ -110,21 +110,21 @@ Claude Opus 4.6 (claude-opus-4-6)
 ### Code Review Fixes (2026-02-16)
 
 **Critical Issues Fixed:**
+
 1. TypeScript error in `getContactRelations()` - Changed from passing options object to direction string 'both', then filtering for `is_current` relations
 2. CSV formula injection vulnerability - Added OWASP protection against `=`, `+`, `-`, `@`, `\t`, `\r` prefixes by prepending single quote
 
-**High Priority Fixes:**
-3. Added 'processing' phase progress reporting for vCard and CSV generation (was jumping from 'fetching' to 'writing')
-4. Added fallback to Documents folder when `paths.exportsPath` is undefined in export handlers
-5. Fixed TypeScript error in useExport hook - removed unused `_event` parameter from progress listener
+**High Priority Fixes:** 3. Added 'processing' phase progress reporting for vCard and CSV generation (was jumping from 'fetching' to 'writing') 4. Added fallback to Documents folder when `paths.exportsPath` is undefined in export handlers 5. Fixed TypeScript error in useExport hook - removed unused `_event` parameter from progress listener
 
 **Test Coverage:**
+
 - Added CSV formula injection protection test (29 total service tests now)
 - All tests passing: 29 ExportService + 4 exportHandlers = 33 tests
 - TypeScript compilation: ✅ PASSES (was failing)
 - ESLint: ✅ PASSES (0 errors, 0 warnings)
 
 **Known Limitations (Medium Priority - Deferred):**
+
 - N+1 query pattern in contact assembly (sequential fetches) - optimization opportunity for future performance work
 - AC #5 (contact filtering UI) deferred to parent component - ExportDialog accepts pre-filtered contactIds
 
@@ -145,23 +145,24 @@ Claude Opus 4.6 (claude-opus-4-6)
 
 ### Change Log
 
-| Change | File | Description |
-|--------|------|-------------|
-| Created | `src/services/kg/export/ExportService.ts` | Core export service with vCard and CSV generation |
-| Created | `tests/unit/services/kg/ExportService.test.ts` | 28 unit tests for ExportService |
-| Created | `src/electron/handlers/migrated/exportHandlers.ts` | IPC handlers for export operations |
-| Created | `tests/unit/handlers/exportHandlers.test.ts` | 4 unit tests for handler registration |
-| Created | `src/renderer/src/hooks/export/useExport.ts` | React hook for export state management |
-| Created | `src/renderer/src/components/export/ExportDialog.tsx` | Export dialog UI with format selection, field picker, progress |
-| Modified | `src/electron/validation/schemas.ts` | Added export Zod validation schemas |
-| Modified | `src/electron/handlers/securityConfig.ts` | Added export:* to channel whitelist and audit channels |
-| Modified | `src/electron/handlers/registerHandlers.ts` | Registered export handlers |
-| Modified | `src/main/preload.ts` | Added export: prefix and export:progress event |
-| Modified | `src/renderer/src/i18n/locales/en.json` | Added 18 export i18n keys |
+| Change   | File                                                  | Description                                                    |
+| -------- | ----------------------------------------------------- | -------------------------------------------------------------- |
+| Created  | `src/services/kg/export/ExportService.ts`             | Core export service with vCard and CSV generation              |
+| Created  | `tests/unit/services/kg/ExportService.test.ts`        | 28 unit tests for ExportService                                |
+| Created  | `src/electron/handlers/migrated/exportHandlers.ts`    | IPC handlers for export operations                             |
+| Created  | `tests/unit/handlers/exportHandlers.test.ts`          | 4 unit tests for handler registration                          |
+| Created  | `src/renderer/src/hooks/export/useExport.ts`          | React hook for export state management                         |
+| Created  | `src/renderer/src/components/export/ExportDialog.tsx` | Export dialog UI with format selection, field picker, progress |
+| Modified | `src/electron/validation/schemas.ts`                  | Added export Zod validation schemas                            |
+| Modified | `src/electron/handlers/securityConfig.ts`             | Added export:\* to channel whitelist and audit channels        |
+| Modified | `src/electron/handlers/registerHandlers.ts`           | Registered export handlers                                     |
+| Modified | `src/main/preload.ts`                                 | Added export: prefix and export:progress event                 |
+| Modified | `src/renderer/src/i18n/locales/en.json`               | Added 18 export i18n keys                                      |
 
 ### File List
 
 **New Files:**
+
 - `src/services/kg/export/ExportService.ts`
 - `tests/unit/services/kg/ExportService.test.ts`
 - `src/electron/handlers/migrated/exportHandlers.ts`
@@ -170,6 +171,7 @@ Claude Opus 4.6 (claude-opus-4-6)
 - `src/renderer/src/components/export/ExportDialog.tsx`
 
 **Modified Files:**
+
 - `src/electron/validation/schemas.ts`
 - `src/electron/handlers/securityConfig.ts`
 - `src/electron/handlers/registerHandlers.ts`

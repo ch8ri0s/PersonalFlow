@@ -349,10 +349,10 @@ tests/setup/vitest.setup.ts                                (add i18n keys for te
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 9.3]
+- [Source: _bmad-output/planning-artifacts/epics/epic-09-mac-contacts-sync.md#Story 9.3]
 - [Source: _bmad-output/planning-artifacts/architecture.md#Mac Contacts Integration]
-- [Source: _bmad-output/planning-artifacts/prd.md#FR55]
-- [Source: _bmad-output/planning-artifacts/prd.md#Privacy Integration Matrix]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#FR55]
+- [Source: _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md#Privacy Integration Matrix]
 - [FR55: Bidirectional Mac Contacts sync with explicit consent and conflict resolution]
 - [FR47: Import contacts from Mac Contacts]
 - [FR48: Detect Mac Contacts changes]

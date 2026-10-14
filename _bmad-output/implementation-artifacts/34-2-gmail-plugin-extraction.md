@@ -301,7 +301,7 @@ All of these are prerequisites. Verify they exist before starting extraction.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 34.2] — Story requirements and tasks
+- [Source: _bmad-output/planning-artifacts/epics/epic-34-plugin-core-gmail.md#Story 34.2] — Story requirements and tasks
 - [Source: _bmad-output/implementation-artifacts/34-1-plugin-core-infrastructure.md] — Previous story (prerequisite)
 - [Source: src/services/kg/integrations/GmailService.ts] — Main Gmail service (33KB)
 - [Source: src/services/kg/integrations/GmailScanService.ts] — Gmail scan orchestration

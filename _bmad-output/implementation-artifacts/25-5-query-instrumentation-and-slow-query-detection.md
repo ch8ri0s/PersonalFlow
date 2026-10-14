@@ -158,7 +158,7 @@ Benchmark measurements (Story 25.1's `graph-queries.benchmark.ts`) need to run w
 
 ### References
 
-- Epic 25 specification: [`_bmad-output/planning-artifacts/epics.md`](../planning-artifacts/epics.md#epic-25-expressive-graph-queries), lines 4073–4093
+- Epic 25 specification: [`_bmad-output/planning-artifacts/epics/epic-25-expressive-graph-queries.md`](../planning-artifacts/epics/epic-25-expressive-graph-queries.md#epic-25-expressive-graph-queries), lines 4073–4093
 - Previous stories (hard dependencies):
   - [`25-1-performance-baseline-and-benchmark-suite.md`](./25-1-performance-baseline-and-benchmark-suite.md)
   - [`25-2-ctebuilder-recursive-cte-building-blocks.md`](./25-2-ctebuilder-recursive-cte-building-blocks.md)

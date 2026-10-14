@@ -27,7 +27,7 @@ so that DOM drift has exactly one place to break and one place to fix — instea
 
 3. **AC3 — Architecture test enforces the single live-DOM surface.** Add an architecture test (sibling of `tests/unit/architecture/extension-bundle-sync.test.ts` / `source-hygiene.test.ts`) asserting that no production code path parses a live LinkedIn DOM outside the surviving shared module — i.e. `extractor.js` no longer defines its own top-card/experience/contact DOM selectors, and any live-DOM LinkedIn selector logic resides only in `src/shared/linkedin/profileExtractor/`. If the Cheerio path is kept, the test must scope "live-DOM" precisely so the legitimately-distinct HTML-string parser does not trip it (or assert its documented-role header exists).
 
-4. **AC4 — Capture correctness is preserved end-to-end.** After consolidation, an extension capture yields the same 10 fields with the same values it did before (name split, headline, job_title, company, location, photo/logo URLs, email, phone, linkedin_url), for both the Voyager branch and the DOM-fallback branch. The `extraction_source` tagging from Story 57.1 still distinguishes voyager vs dom (the branch decision stays in `extractor.js`; only the DOM _parsing_ moves to the shared module). No regression in `tests/e2e-extension/linkedin-capture.spec.ts`.
+4. **AC4 — Capture correctness is preserved end-to-end.** After consolidation, an extension capture yields the same 10 fields with the same values it did before (name split, headline, job*title, company, location, photo/logo URLs, email, phone, linkedin_url), for both the Voyager branch and the DOM-fallback branch. The `extraction_source` tagging from Story 57.1 still distinguishes voyager vs dom (the branch decision stays in `extractor.js`; only the DOM \_parsing* moves to the shared module). No regression in `tests/e2e-extension/linkedin-capture.spec.ts`.
 
 5. **AC5 — Bundle stays in sync (the known gotcha).** Because consolidation routes `extractor.js` through the shared extractor, and any change to `src/shared/linkedin/profileExtractor.ts` (or `profileExtractor/*`) invalidates the committed `_shared-extractor.bundle.js`, the bundle MUST be regenerated via `npm run build:extension-bundle` and committed, keeping `tests/unit/architecture/extension-bundle-sync.test.ts` (SHA-256 banner) green. (MEMORY.md "Regenerate extension bundle after editing shared extractor".)
 
@@ -138,7 +138,7 @@ Files to UPDATE:
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 57.3: One LinkedIn DOM Extractor" (lines 941–952); FR-AR44; cross-ref issue #438.
+- Epic: `_bmad-output/planning-artifacts/epics/epic-57-capture-health-diagnostics.md` § "Story 57.3: One LinkedIn DOM Extractor" (lines 941–952); FR-AR44; cross-ref issue #438.
 - Architecture review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` § UU-12 (line 72, "two independent DOM extractors"), § O-8 (line 103, "deleting/merging the second (Cheerio) extractor"), and the capture-fragility line (line 256).
 - Shared extractor (the survivor): `src/shared/linkedin/profileExtractor.ts` + `src/shared/linkedin/profileExtractor/`.
 - Duplicate to remove: `extensions/linkedin/content/extractor.js` (`extractTopCardData` etc.).
@@ -146,7 +146,7 @@ Files to UPDATE:
 - Bundle build + guard: `scripts/build-extension-bundle.mjs`, `tests/unit/architecture/extension-bundle-sync.test.ts`, `tests/unit/architecture/extension-service-worker-wiring.test.ts`.
 - Injection flow: `extensions/linkedin/background/service-worker.js` `handleExtraction`.
 - Embedded-tab consumer (already unified, leave alone): `src/electron/services/linkedinDomSelectors.ts`.
-- Deletion-discipline precedent: `_bmad-output/implementation-artifacts/../planning-artifacts/epics.md` Story 58.1.
+- Deletion-discipline precedent: `_bmad-output/implementation-artifacts/../planning-artifacts/epics/epic-58-repo-truth-context-hygiene.md` Story 58.1.
 - MEMORY.md → "Regenerate extension bundle after editing shared extractor"; "Grep on `from.*types/X` misses sibling `./X`" (matters when removing the Cheerio path); "as-any + try/catch creates zombie features" (relevant if the Cheerio path turns out dead).
 
 ## Previous Story Intelligence (Stories 57.1 & 57.2)

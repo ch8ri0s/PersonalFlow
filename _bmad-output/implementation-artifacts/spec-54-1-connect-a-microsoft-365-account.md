@@ -31,7 +31,8 @@ deferred:
 ## Intent
 
 **Problem:** PersonalFLOW can't connect a Microsoft 365 / Outlook account, so Epic 54's contacts sync (54.2–54.4) has no authenticated account to sync from. Source of truth:
-- the epic ACs for Story 54.1 (`_bmad-output/planning-artifacts/epics-50-59-architecture-remediation.md:755-769`);
+
+- the epic ACs for Story 54.1 (`_bmad-output/planning-artifacts/epics/epic-54-outlook-contacts-sync.md:35-49`);
 - the story file `_bmad-output/implementation-artifacts/54-1-connect-a-microsoft-365-account.md`;
 - the owner's decisions of 2026-10-06 (Spec Change Log). Where the story file conflicts, this spec wins.
 
@@ -42,6 +43,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
 ## Boundaries & Constraints
 
 **Always:**
+
 - **Strict plugin boundary (owner decision 1).** No file under `src/plugins/outlook/**` imports anything from `src/services/**` or `src/repositories/**`. That includes relative and type-only imports. The allowed import targets are:
   - the plugin's own files;
   - `src/plugins/core/**` and `src/plugins/oauth-core/**`;
@@ -50,6 +52,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
   - `zod`.
 
   No `electron` import, no `OAuthRedirectHandler`/`windowManager`, and no other plugin. Service-backed types and helpers reach the plugin only through `src/plugins/core`.
+
 - Hosts: only `login.microsoftonline.com` (authorize/token, `/{tenant}/oauth2/v2.0/...`) and `graph.microsoft.com` (`GET /v1.0/me` → `mail ?? userPrincipalName`, `id`, `displayName`). Scope string is exactly `Contacts.Read offline_access openid profile User.Read`; the auth URL carries `code_challenge_method=S256` and `response_mode=query`. No `client_secret` anywhere.
 - **Activation consent (owner decision 3).** `'outlook'` is a consent-gated integration type end to end:
   - Main-process gate: `outlook:startOAuth` and every Graph token acquisition refuse with `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` unless `classifyConsentAccess` (the single shared predicate, never copied) allows it. Refusal happens before any entity write, loopback or browser.
@@ -63,6 +66,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
 - `check:components` stays green and `.component-size-baseline.json` is not raised. ESLint `max-params` is 5.
 
 **Never:**
+
 - No `contactFolders` / delta calls, no `SyncEngine`/`SyncConnector`, no `deltaLink`, no source-record writes. Do not add `'outlook'` to `SourceConnector`.
 - No "delete synced Outlook data" control (owner decision 2: deferred to 54.2 with its first writer).
 - No `Contacts.ReadWrite`, no `Calendars.Read`, and no EWS / Outlook-REST host (`outlook.office.com/api`, `outlook.office365.com`, `Exchange.asmx`) anywhere in `src/`.
@@ -73,24 +77,24 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|---|---|---|---|
-| Connect, happy path | Client id set; consent granted; user consents at Microsoft | `outlook:startOAuth` → `{success:true, data:{auth_url, state, integration_id}}` once the browser opens. The callback exchanges the code with the PKCE verifier and no secret, stores the tokens, fetches `/me`, sets the entity to `connected` with `user_email`, and emits `outlook:oauth:completed {integration_id, email, oauth_state}`. The card then shows "connected as {email}" and the consent confirmation fires. | — |
-| Consent missing / revoked / unreadable | Activation consent absent with seal present, or revoked, or read fails | `outlook:startOAuth` → `{success:false, code:'CONSENT_REQUIRED'\|'CONSENT_UNAVAILABLE', error}`. No entity write, no loopback, no browser. `getValidAccessToken` → `{success:false, code, error}` with no refresh call. | Refusal |
-| Connect click, no consent yet | Renderer, `hasConsent('outlook')` false | The consent dialog with the Outlook manifest opens. Allow writes the consent, then runs `outlook:startOAuth`. Cancel writes a decline and starts no OAuth. | — |
-| Client id unset | `getOAuthCredential('microsoft','client_id')` empty | `outlook:getStatus` → `configured:false`, and Settings shows no Outlook card. The connector is not registered. `outlook:startOAuth` → `{success:false, error}` naming `MICROSOFT_CLIENT_ID`. | Fail fast |
-| User denies | Callback `error=access_denied` / no code | No tokens. Entity → `error`. Callback unregistered and loopback stopped. | Logged |
-| No callback ever | Browser closed | Entity stays `pending`. The callback is unregistered at the 10-min attempt TTL. | — |
-| Retry after closed tab | Own earlier Outlook attempt still holds the loopback | Abandon that attempt, stop the server it started, start a fresh flow. Succeeds. | — |
-| Loopback busy (other flow) | Another plugin's flow holds the server | `{success:false, error:"Another sign-in is already in progress. Finish it in your browser, or wait a few minutes and try again."}`. Nothing stored. The other flow's server is NOT stopped. | Error returned |
-| Exchange or `/me` fails | Non-2xx | No tokens kept (any stored ones are deleted). Entity → `error`. No completion event. | Logged |
-| Browser open fails | `openExternalUrl` throws | `{success:false, error}`. Callback unregistered, our loopback stopped, entity not connected. | Error returned |
-| Keychain blob gone | Entity `connected`, no blob | `outlook:getStatus` → `{connected:false, reason:'Reconnect required'}`, and the entity is reconciled to `disconnected`. `healthCheck` does the same. | Reconcile never throws |
-| Concurrent refresh | 2 callers, expired token | One `/token` request (single-flight) | — |
-| Refresh button | Connected card → Refresh | Re-reads `outlook:getStatus`. No failure toast. | — |
-| Disconnect | Connected | Keychain blob deleted. Entity → `disconnected` + `disconnected_at`. No network revoke, with a comment explaining why. Activation consent untouched. Running it twice is safe. | Idempotent |
-| Plugin load fails partway | A registration throws | Every registered channel and the connector are unregistered, refs nulled, error rethrown. | Rollback |
-| Plugin unload mid-flow | An attempt is in flight | Its callbacks are unregistered and the loopback server it started is stopped. | — |
+| Scenario                               | Input / State                                                          | Expected Output / Behavior                                                                                                                                                                                                                                                                                                                                                                                                 | Error Handling         |
+| -------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| Connect, happy path                    | Client id set; consent granted; user consents at Microsoft             | `outlook:startOAuth` → `{success:true, data:{auth_url, state, integration_id}}` once the browser opens. The callback exchanges the code with the PKCE verifier and no secret, stores the tokens, fetches `/me`, sets the entity to `connected` with `user_email`, and emits `outlook:oauth:completed {integration_id, email, oauth_state}`. The card then shows "connected as {email}" and the consent confirmation fires. | —                      |
+| Consent missing / revoked / unreadable | Activation consent absent with seal present, or revoked, or read fails | `outlook:startOAuth` → `{success:false, code:'CONSENT_REQUIRED'\|'CONSENT_UNAVAILABLE', error}`. No entity write, no loopback, no browser. `getValidAccessToken` → `{success:false, code, error}` with no refresh call.                                                                                                                                                                                                    | Refusal                |
+| Connect click, no consent yet          | Renderer, `hasConsent('outlook')` false                                | The consent dialog with the Outlook manifest opens. Allow writes the consent, then runs `outlook:startOAuth`. Cancel writes a decline and starts no OAuth.                                                                                                                                                                                                                                                                 | —                      |
+| Client id unset                        | `getOAuthCredential('microsoft','client_id')` empty                    | `outlook:getStatus` → `configured:false`, and Settings shows no Outlook card. The connector is not registered. `outlook:startOAuth` → `{success:false, error}` naming `MICROSOFT_CLIENT_ID`.                                                                                                                                                                                                                               | Fail fast              |
+| User denies                            | Callback `error=access_denied` / no code                               | No tokens. Entity → `error`. Callback unregistered and loopback stopped.                                                                                                                                                                                                                                                                                                                                                   | Logged                 |
+| No callback ever                       | Browser closed                                                         | Entity stays `pending`. The callback is unregistered at the 10-min attempt TTL.                                                                                                                                                                                                                                                                                                                                            | —                      |
+| Retry after closed tab                 | Own earlier Outlook attempt still holds the loopback                   | Abandon that attempt, stop the server it started, start a fresh flow. Succeeds.                                                                                                                                                                                                                                                                                                                                            | —                      |
+| Loopback busy (other flow)             | Another plugin's flow holds the server                                 | `{success:false, error:"Another sign-in is already in progress. Finish it in your browser, or wait a few minutes and try again."}`. Nothing stored. The other flow's server is NOT stopped.                                                                                                                                                                                                                                | Error returned         |
+| Exchange or `/me` fails                | Non-2xx                                                                | No tokens kept (any stored ones are deleted). Entity → `error`. No completion event.                                                                                                                                                                                                                                                                                                                                       | Logged                 |
+| Browser open fails                     | `openExternalUrl` throws                                               | `{success:false, error}`. Callback unregistered, our loopback stopped, entity not connected.                                                                                                                                                                                                                                                                                                                               | Error returned         |
+| Keychain blob gone                     | Entity `connected`, no blob                                            | `outlook:getStatus` → `{connected:false, reason:'Reconnect required'}`, and the entity is reconciled to `disconnected`. `healthCheck` does the same.                                                                                                                                                                                                                                                                       | Reconcile never throws |
+| Concurrent refresh                     | 2 callers, expired token                                               | One `/token` request (single-flight)                                                                                                                                                                                                                                                                                                                                                                                       | —                      |
+| Refresh button                         | Connected card → Refresh                                               | Re-reads `outlook:getStatus`. No failure toast.                                                                                                                                                                                                                                                                                                                                                                            | —                      |
+| Disconnect                             | Connected                                                              | Keychain blob deleted. Entity → `disconnected` + `disconnected_at`. No network revoke, with a comment explaining why. Activation consent untouched. Running it twice is safe.                                                                                                                                                                                                                                              | Idempotent             |
+| Plugin load fails partway              | A registration throws                                                  | Every registered channel and the connector are unregistered, refs nulled, error rethrown.                                                                                                                                                                                                                                                                                                                                  | Rollback               |
+| Plugin unload mid-flow                 | An attempt is in flight                                                | Its callbacks are unregistered and the loopback server it started is stopped.                                                                                                                                                                                                                                                                                                                                              | —                      |
 
 </intent-contract>
 
@@ -113,6 +117,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
   - `IntegrationConsentDialog.tsx:43` (Outlook gets `youCanExport`, because it has no delete path)
 
   `IntegrationConsentRow.tsx:265` needs nothing: the non-mac copy `revokeConfirmExportOrDeleteGmail` is provider-neutral.
+
 - `src/renderer/src/hooks/app/useGmailOAuthCompleted.ts` + `gmailOAuthCompletionStore.ts` (mounted at `App.tsx:27`) — the twin to create for Outlook at app root. It dedups by `oauth_state`, ignores payloads with no `integration_id`/`email`, toasts, calls `confirmConsentRecorded('outlook', oauth_state)`, and publishes to a store that the Outlook status slice subscribes to. This replaces the Settings-only subscription from run 1.
 - `src/renderer/src/hooks/app/useIntegrationStatus.ts:41-62,371-420` — `applyConsentBlocked`. Outlook status is wrapped the same way, still inside the size baseline.
 - `src/renderer/src/hooks/app/integrationStatusChannels.ts:150-164` — `invokeRefreshChannel`. Add `outlook` → `outlook:getStatus`, as macContacts does.
@@ -133,6 +138,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
 ## Tasks & Acceptance
 
 **Execution:**
+
 - `_bmad-output/implementation-artifacts/spec-54-1-attempt-1.patch` -- `git apply` it, then confirm typecheck passes -- reuse the verified run-1 work.
 - `src/plugins/core/types.ts`, `src/plugins/core/index.ts` -- type-only re-exports of `IDataConnector`, `ConnectorMetadata`, `ConnectorConfig`, `ValidationResult`, `AuthState`, `SyncOptions`, `SyncResult`, `ContactData`, `InteractionData`, `HealthCheckResult` -- strict boundary.
 - `src/plugins/core/activationConsent.ts` (new, EUPL header like the rest of core) -- `createActivationConsentGate(integrationType, {consentService: Pick<PluginContext['consentService'],'getConsent'>, settingsService: <seal reader>}) → () => Promise<{code, error} | null>`, plus re-exports of the interlock codes. Same algorithm as the Gmail gate, built on the shared `classifyConsentAccess`. Error strings name "Outlook" via a display-name parameter -- single predicate, boundary-clean.
@@ -156,6 +162,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
 - `_bmad-output/implementation-artifacts/54-1-connect-a-microsoft-365-account.md`, `sprint-status.yaml` -- set story `Status: review` and sprint key `54-1-connect-a-microsoft-365-account: review` -- tracking.
 
 **Acceptance Criteria:**
+
 - Given `MICROSOFT_CLIENT_ID` is set and no Outlook consent exists, when the user clicks Connect on the Outlook card, then the consent dialog lists what Outlook can and cannot read, and only Allow starts the Microsoft sign-in in the system browser.
 - Given consent was granted and sign-in completes, when the loopback callback lands, then the card shows "connected as {email}" without a manual refresh (on any route), the consent confirmation toast fires once, and the `Integration` entity contains no token field.
 - Given a connected account, when the user revokes consent in the detail dialog, then the card shows the consent-blocked state and a later `outlook:startOAuth` returns `CONSENT_REQUIRED` without opening a browser.
@@ -172,6 +179,7 @@ Outlook joins Epic-62 consent-on-activation exactly like Gmail: no Outlook data 
   - The contract excluded delete-synced-data; whether that exclusion was right needed a decision.
 
   It also flagged one recommended question (Epic-62 consent participation).
+
 - **Owner decisions (Olivier, 2026-10-06):**
   1. Strict boundary: zero `src/services`/`src/repositories` imports in the plugin.
   2. Delete-synced-data is deferred to 54.2.
@@ -314,23 +322,27 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 ## Design Notes
 
 **Inherited from run 1, still valid:**
+
 1. oauth-core is reused, not copied.
 2. In-memory state store.
 3. No typed IPC client (follow the `integrationStatusChannels.ts` convention).
 4. Credentials come via `ctx.secureConfig.getOAuthCredential('microsoft', 'client_id' | 'tenant')`.
 
 **Strict boundary mechanics:**
+
 - Connector types come from `src/plugins/core` re-exports (type-only, which the purity guard allows).
 - The consent predicate is reached through `src/plugins/core/activationConsent.ts`. This is core's first runtime import from `src/services`. It is acceptable because core is the sanctioned bridge (ESLint-exempt) and the interlock module is pure with zero imports.
 - Do not move `consentInterlock.ts`.
 - Gmail and Apple keep their own gates. Migrating them onto the generic gate is out of scope.
 
 **Consent semantics (Gmail parity):**
+
 - With the seal present, an absent `outlook` record means refused. New installs have no grandfather.
 - Disconnect revokes no consent.
 - 62.5 withdraw-without-disconnect works through the generic `IntegrationConsentRow` once outlook is in `CONSENT_GATED_SERVICE_IDS`.
 
 **Calendar interplay (known, accepted, deferred):**
+
 - With `MICROSOFT_CLIENT_ID` set, the dormant `MicrosoftCalendarConnector` lists a connected `Integration{provider:'outlook'}` as a calendar account.
 - It reads `personalflow-microsoft-oauth`, which Outlook never writes, so that calendar sync fails with "No OAuth credentials found". There is no entity mutation.
 - Record this in `deferred` during review. Do not touch the calendar plugin.
@@ -340,6 +352,7 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck` -- expected: 0 errors
 - `npm run lint` -- expected: exit 0
 - `npx vitest run tests/unit/plugins tests/unit/architecture tests/unit/hooks tests/unit/shared tests/unit/electron tests/unit/handlers tests/unit/components/settings tests/unit/services/kg/SecureConfigService.test.ts tests/unit/services/kg/IntegrationManifest.test.ts tests/unit/services/kg/ConsentService.test.ts` -- expected: all pass
@@ -351,6 +364,7 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 ### Run 2 — done
 
 **Summary:** Story 54.1 is implemented as specified after the owner resolved the run-1 intent gap (strict boundary; delete-synced-data deferred to 54.2; Outlook joins Epic-62 activation consent). The work:
+
 - A new `src/plugins/outlook` plugin with zero `src/services`/`src/repositories` imports. It runs a PKCE public-client loopback OAuth with `Contacts.Read offline_access openid profile User.Read`, keeps tokens in the keychain (`personalflow-outlook-oauth`), and stores a metadata-only `Integration{provider:'outlook'}` entity.
 - `outlook:startOAuth` / `getStatus` / `disconnect` channels and an `outlook:oauth:completed` event.
 - The main-process consent gate on start, the callback and every token acquisition, via the new generic `src/plugins/core/activationConsent.ts` over the shared `classifyConsentAccess`.
@@ -358,6 +372,7 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 - An app-root completion bridge. The Outlook card is hidden when Microsoft OAuth is unconfigured, and Refresh is routed. Story file and sprint-status set to `review`.
 
 **Files changed:**
+
 - **Outlook plugin (new):**
   - `src/plugins/outlook/**`: plugin, `IDataConnector` connector, handlers, OAuth service, state store, entities, helpers, types.
 - **Plugin core:**
@@ -382,6 +397,7 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 - **Tracking:** `54-1-connect-a-microsoft-365-account.md`, `sprint-status.yaml`: `review`.
 
 **Review findings (run-2 pass, 43 findings):**
+
 - **Patched (5 entries):**
   - medium: loopback ownership is held only within the host's 5-min window since this service started the server.
   - medium: `safeParse` coverage of the `'outlook'` privacy schemas.
@@ -401,12 +417,14 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 **Follow-up review recommended:** true. Two medium entries were patched (patched counts: high 0, medium 2, low 3). Named unverified risk: the loopback-ownership patch adds time-window logic (`HOST_LOOPBACK_TIMEOUT_MS` vs the 10-min attempt TTL) that is proven only by its own unit tests, and the full vitest set was not re-run after the patches (owner instruction).
 
 **Verification:**
+
 - Before the patches: typecheck, lint, `check:components` (baseline unchanged), `check:circular` and `validate:i18n` all passed, and the spec's vitest set passed (383 files, 6642 tests). The matrix audit found all 16 I/O rows covered by tests that ran and passed.
 - After the patches: typecheck, lint, `check:components` (baseline unchanged), `check:circular` and `validate:i18n` passed again. The implementer ran the edited suites (outlook plugin tests, IntegrationManifest, privacyHandlers, useIntegrationStatus: 346 tests) and they passed. The full spec vitest set was NOT re-run after the patches; the owner chose to skip it.
 
 **Artifact note:** `spec-54-1-attempt-1.patch`, which the run-1 entries reference, was applied in full as run 2's starting point (Code Map, first task) and then removed. Its content is part of the run-2 commit.
 
 **Residual risks:**
+
 - The real Microsoft OAuth round-trip has never been exercised (needs a registered `MICROSOFT_CLIENT_ID`).
 - One Outlook Integration entity is reused across different Microsoft accounts, which matters once 54.2 keys data on it.
 - A refresh that returns `OAUTH_REAUTH_REQUIRED` does not reconcile the entity (54.2 will be the first caller).
@@ -415,18 +433,19 @@ Reviewed the run-2 diff against baseline `4807d0c1c9def5a4c42cdf3b0e05b321beb7ce
 
 ### Run 1 — blocked (intent gap)
 
-
 Status: blocked
 Blocking condition: intent gap
 
 **Summary:** Story 54.1 was planned, implemented (36 files, about 4k lines), and passed every verification gate: typecheck, lint, `check:components` with the baseline unchanged, `check:circular`, `validate:i18n`, and the spec's vitest set (196 files, 3391 tests). Every I/O-matrix row was covered by a test that ran. Review then found that this spec's own `<intent-contract>` departs from two explicit epic/story acceptance criteria. A build run may not edit that contract, so the code was reverted and saved as [spec-54-1-attempt-1.patch](spec-54-1-attempt-1.patch). The patch applies cleanly to `4807d0c1c`.
 
 **Unanswered questions (human decision needed):**
+
 1. **Plugin boundary.** The epic AC says "verified by an architecture test, no relative imports into `src/services`". Should `OutlookConnector` meet that literally, by implementing the `IDataConnector` shape through a `PluginContext`-derived type with zero `src/services` imports (shown to be possible: `ConnectorRegistry.register(connector: IDataConnector)`)? Or keep Gmail's relative `BaseDataConnector` import, as the story's Open Q2 recommends and the root CLAUDE.md tolerates?
 2. **Delete synced data on disconnect.** The epic AC and story AC5(b) want Disconnect to offer deleting synced source records, wired now as an idempotent no-op until 54.2 writes any. Ship that no-op affordance in 54.1 (needs an `outlook` delete path for `contact_source_records`), or defer it to 54.2 with its first writer?
 3. **(Recommended for the same re-plan, not blocking on its own) Activation consent.** Should Outlook join the Epic-62 consent-on-activation registries before 54.2 first reads contacts?
 
 **Must-fix carried into the next run, whatever the answers:**
+
 - Hide the Outlook card when `MICROSOFT_CLIENT_ID` is unconfigured. Release CI does not inject it, so every packaged build would show a broken connector with a developer instruction.
 - Route Refresh for `outlook`. Today it calls `outlook:refresh`, which has no handler.
 - Self-lockout after a closed browser tab: release Outlook's own stale loopback attempt, and drop the "cancel" wording.
@@ -440,11 +459,13 @@ Blocking condition: intent gap
 - Flip the story file and `sprint-status.yaml` status when the work lands.
 
 **Deferred candidates (not written to `deferred:` because the intent gap made lower triage entries moot):**
+
 - Calendar resolver picks up the Outlook Integration (medium).
 - No boot/composition-root test for any plugin (medium).
 - Epic-62 consent participation (medium, unverified).
 
 **Files changed by the attempt (now reverted; all in the patch):**
+
 - New plugin `src/plugins/outlook/**` (plugin, connector, handlers, OAuth service, state store, entities, helpers, types).
 - `OAuthAccess.stopLoopbackServer` in `src/plugins/core/types.ts`, wired in `integration-services.ts`, which also registers the plugin.
 - `SecureConfigService` `tenant` key.
@@ -454,6 +475,7 @@ Blocking condition: intent gap
 - 7 new test files under `tests/unit/plugins/outlook/` plus updated hook and SecureConfig tests.
 
 **Residual risks noted for the next run:**
+
 - The Outlook Integration entity is reused across different Microsoft accounts (matters once 54.2 keys data on it).
 - The real Microsoft OAuth round-trip was never exercised; it needs a registered app id.
 - Three unrelated full-suite failures were seen locally (`ChatMessageRepository`, `OfflineQueue*`) because the shared `better-sqlite3` ABI is built for a different Node version.

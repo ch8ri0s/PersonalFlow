@@ -22,9 +22,9 @@ stepsCompleted:
   - 'epics-86-88-app-shell-nav-rail'
 workflowType: 'epics'
 inputDocuments:
-  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/prds/prd-PersonalFlow-2026-01-28/prd.md
   - _bmad-output/planning-artifacts/architecture.md
-  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md
   - docs/architecture-decisions/plugin-architecture-analysis.md
   - docs/plans/2026-03-03-network-effect-blind-matchmaker-design.md
   - .scratch/2026-04-08-adr-observation-sourced-architecture.md
@@ -61,26 +61,37 @@ epic60Summary: 'Parallel Connector Plugin & On-Demand Contact Research — first
 
 ## Overview
 
-This is the **canonical entry point** for PersonalFlow's epic and story breakdown. The full project scope is sharded across one file per epic in this `epics/` folder. The original monolithic `epics.md` and topic-scoped supplemental files have been merged into this sharded structure on **2026-04-26** and the originals moved to `archive/`.
+This is the **canonical entry point** for PersonalFlow's epic and story breakdown. The full project scope is sharded across one file per epic in this `epics/` folder. The original monolithic `epics.md` and topic-scoped supplemental files have been merged into this sharded structure on **2026-04-26** and the originals moved to `archive/`. On **2026-10-08** the later multi-epic program documents (Epics 50–59, 64–67, 69–85) were sharded the same way, so every authored epic now has exactly one file here.
+
+**Folder layout:**
+
+- `epic-NN-<slug>.md` — one file per epic: its goal, stories and acceptance criteria. This is the file to read, edit and cite.
+- `program-<slug>.md` — what a multi-epic program shares and no single epic owns: overview, requirements inventory (FR/NFR/UX-DR), epic list, build order, final validation, retired numbers. Each program file lists its epic files in an **Epic Files** section and in its `epicFiles` frontmatter; each epic file points back through `program` / `programFile`.
+- `appendix-a-architecture-remediation.md` — the A1–A5 governance track.
+- `index.md` — this registry.
 
 **Why sharded:** keeps each epic file under ~1,000 lines for editor/diff/LLM ergonomics, allows parallel edits without merge conflicts, and lets each epic carry its own status and dependencies in frontmatter.
 
-**Coverage:** 42 product epics (numbers 1–47, with intentional gaps at 17, 18, 30, 31, 33) plus an Architecture Remediation appendix (A1–A5 = 5 epics). Total: 47 work units.
+**Coverage:** 79 epic files for numbers 1–85. No file exists for 17, 18 and 30 (tracked in `sprint-status.yaml` only, see the Epic List) or for the intentional gaps 31, 33 and 63; Epic 68 has a file but is superseded by 67. Plus the Architecture Remediation appendix (A1–A5).
 
 ## FR Namespacing Convention
 
 The original source files used bare `FR1`, `FR2`, … numbering, which caused **ID collisions** across topic tracks (e.g. main `FR1` ≠ network-effect `FR1` ≠ observation-sourced `FR1`). To preserve unambiguous cross-references inside this index, requirement IDs from topic tracks are referred to with a prefix:
 
-| Track                            | Source file                  | ID prefix in this index  |
-| -------------------------------- | ---------------------------- | ------------------------ |
-| Main product                     | epics.md                     | `FR1`–`FR78` (no prefix) |
-| Network Effect                   | epics-network-effect.md      | `FR-NE1`–`FR-NE22`       |
-| Observation-Sourced Architecture | epics-observation-sourced.md | `FR-OS1`–`FR-OS9`        |
-| AI Chat                          | epics-ai-chat.md             | `FR-AC1`–`FR-AC16`       |
-| Activity Center                  | (Epic 15)                    | `FR-WO1`–`FR-WO6`        |
-| LinkedIn Profile Tab             | (Epic 44)                    | `FR-LT1`–`FR-LT12`       |
-| Semantic Embedding Substrate     | (Epic 45)                    | `FR-SE1`–`FR-SE10`       |
-| Parallel Web Enrichment          | epics-parallel-enrichment.md | `FR-PE1`–`FR-PE18`       |
+| Track                            | Source file                         | ID prefix in this index                                             |
+| -------------------------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| Main product                     | epics.md                            | `FR1`–`FR78` (no prefix)                                            |
+| Network Effect                   | epics-network-effect.md             | `FR-NE1`–`FR-NE22`                                                  |
+| Observation-Sourced Architecture | epics-observation-sourced.md        | `FR-OS1`–`FR-OS9`                                                   |
+| AI Chat                          | epics-ai-chat.md                    | `FR-AC1`–`FR-AC16`                                                  |
+| Activity Center                  | (Epic 15)                           | `FR-WO1`–`FR-WO6`                                                   |
+| LinkedIn Profile Tab             | (Epic 44)                           | `FR-LT1`–`FR-LT12`                                                  |
+| Semantic Embedding Substrate     | (Epic 45)                           | `FR-SE1`–`FR-SE10`                                                  |
+| Parallel Web Enrichment          | epics-parallel-enrichment.md        | `FR-PE1`–`FR-PE18`                                                  |
+| Architecture-Review Remediation  | program-architecture-remediation.md | `FR-AR`, `NFR-AR`, `UX-DR` (already prefixed in source)             |
+| macOS Extensions                 | program-macos-extensions.md         | bare `FR1`–`FR26` in source; cite as `FR-MX1`–`FR-MX26` here        |
+| Assistant Front-End              | program-assistant-front-end.md      | `FR-1`–`FR-36` = Assistant PRD (`prds/prd-PersonalFlow-2026-09-08`) |
+| Evidence Ledger                  | program-evidence-ledger.md          | `FR-EL`, `NFR-EL` (already prefixed in source)                      |
 
 ⚠️ **Note:** Per-epic files in this folder still reference the **bare FR numbers** as they appeared in the source files (e.g. `epic-19-network-identity-registration.md` references `FR1`, `FR2`, … from its own track). The prefixed form is used **only in this index** to distinguish tracks. If you re-author a per-epic file, you may either (a) keep the bare local IDs and rely on the file's `sourceFile` frontmatter for context, or (b) migrate to the prefixed form for a future cleanup pass.
 
@@ -535,8 +546,17 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### Architecture-Remediation Program (2026-07)
 
-- **[Epics 50–59: Architecture-Review Remediation](../epics-50-59-architecture-remediation.md)** — _validated_ (10 epics, 48 stories; authored 2026-07-03 from the 2026-07-02 architecture review + reference-implementations research + issues #563–#576; readiness-checked READY 2026-07-03). Whole-document format pending shard-into-registry after program approval. Execution order **58 → 50 ∥ 51 → 52 → 53 → 54**, 55 parallel-eligible after 50, 59 tail; release checkpoints R1–R4.
-  - Epic 50: LinkedIn Capture That Updates, Not Duplicates · Epic 51: Trustworthy Local AI · Epic 52: Non-Destructive Identity (extends 41, uses 45, feeds 53) · Epic 53: Shared Sync Core + Apple Delta Rework · Epic 54: Outlook Contacts Sync · Epic 55: Freshness Cockpit (complements 47, feeds 49) · Epic 56: Queryable Career History · Epic 57: Capture Health & Diagnostics · Epic 58: Repo Truth (sequenced first) · Epic 59: LinkedIn DMA Connector (EEA/CH)
+- **[Epics 50–59: Architecture-Review Remediation](./program-architecture-remediation.md)** — _validated_ (10 epics, 48 stories; authored 2026-07-03 from the 2026-07-02 architecture review + reference-implementations research + issues #563–#576; readiness-checked READY 2026-07-03; sharded into per-epic files 2026-10-08). Execution order **58 → 50 ∥ 51 → 52 → 53 → 54**, 55 parallel-eligible after 50, 59 tail; release checkpoints R1–R4. Epic statuses below are from `sprint-status.yaml` on 2026-10-08.
+  - [Epic 50: LinkedIn Capture That Updates, Not Duplicates](./epic-50-linkedin-capture-updates-not-duplicates.md) — **done**
+  - [Epic 51: Trustworthy Local AI](./epic-51-trustworthy-local-ai.md) — **done**
+  - [Epic 52: One Person, Many Sources — Non-Destructive Identity](./epic-52-non-destructive-identity.md) — **done** (extends 41, uses 45, feeds 53)
+  - [Epic 53: Shared Sync Core + Apple Contacts Delta Rework](./epic-53-shared-sync-core-apple-delta.md) — **done**
+  - [Epic 54: Outlook Contacts Sync](./epic-54-outlook-contacts-sync.md) — _in progress_
+  - [Epic 55: Freshness Cockpit](./epic-55-freshness-cockpit.md) — **done** (complements 47, feeds 49)
+  - [Epic 56: Queryable Career History](./epic-56-queryable-career-history.md) — **done**
+  - [Epic 57: Capture Health & Diagnostics](./epic-57-capture-health-diagnostics.md) — **done**
+  - [Epic 58: Repo Truth — Context Hygiene](./epic-58-repo-truth-context-hygiene.md) — **done** (sequenced first)
+  - [Epic 59: LinkedIn DMA Connector (EEA/CH)](./epic-59-linkedin-dma-connector.md) — **done**
 
 ### Privacy & Consent Track (2026-08)
 
@@ -544,31 +564,31 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### macOS Extensions Program (2026-08)
 
-- **[Epics 64–67: macOS Extensions Phase 1](../epics.md)** — _in progress_ (4 epics, 23 stories, FR coverage 26/26; authored 2026-08-14 from `specs/001-macos-extensions-phase1/`). Native macOS surface: a `personalFlowBroker` socket/launchd foundation, App Intents + Spotlight, a Share Extension, then App Store launch. Testing and submission prep are embedded in the feature epics rather than deferred to a separate QA epic. Execution order **64 → 65 ∥ 66 → 67**.
+- **[Epics 64–67: macOS Extensions Phase 1](./program-macos-extensions.md)** — _in progress_ (4 epics, 23 stories, FR coverage 26/26; authored 2026-08-14 from `specs/001-macos-extensions-phase1/`). Native macOS surface: a `personalFlowBroker` socket/launchd foundation, App Intents + Spotlight, a Share Extension, then App Store launch. Testing and submission prep are embedded in the feature epics rather than deferred to a separate QA epic. Execution order **64 → 65 ∥ 66 → 67**.
   - [Epic 64: personalFlowBroker Foundation](./epic-64-macos-extensions-broker-foundation.md) — _in progress_ (9 stories; spec hardened by adversarial review; broker socket work landed under Epic 65 Phase 3; nothing merged to dev)
   - [Epic 65: App Intents + Spotlight Integration](./epic-65-macos-extensions-app-intents-spotlight.md) — _in progress_ (7 stories; 65.1–65.7 all implemented, but only Phase 1 is merged to dev via PR #825 — Phases 2–3 remain on `feature/epic-65-app-intents`; open blocker: Spotlight discovery)
   - [Epic 66: Share Extension](./epic-66-macos-extensions-share-extension.md) — _draft_ (4 stories; no implementation commits)
-  - [Epic 67: Launch + Post-Launch Monitoring](./epic-67-macos-extensions-launch.md) — _draft_ (3 stories; no implementation commits; file renamed 2026-09-02 from `epic-67-macos-extensions-integration-testing.md`, a name that contradicted both its own contents and the manifest in `../epics.md`)
+  - [Epic 67: Launch + Post-Launch Monitoring](./epic-67-macos-extensions-launch.md) — _draft_ (3 stories; no implementation commits; file renamed 2026-09-02 from `epic-67-macos-extensions-integration-testing.md`, a name that contradicted both its own contents and the program manifest, then `epics.md`, now `./program-macos-extensions.md`)
   - [Epic 68: App Store Launch](./epic-68-macos-extensions-app-store-launch.md) — **superseded by Epic 67** (duplicate emitted by the same authoring run; rationale in its frontmatter)
-- **[Epics 69–73, 77–85: Assistant Front-End](../epics-assistant-front-end.md)** — _draft, reconciled 2026-10-05_ (14 epics, 60 stories; Assistant Front-End PRD `prd-PersonalFlow-2026-09-08` FR-1–FR-36 under architecture AD-21..AD-28). One canonical program document. It reconciles three programs written in parallel: AI Agent CLI (69–73, `../epics-ai-agent-cli.md`, now **superseded**), Assistant Proposals (77–79, `../epics-assistant-proposals.md`, now **superseded**) and the Assistant Front-End draft. Registered numbers 69–73 and 77–79 are kept as containers; of their 41 stories, 1 is kept, 27 are amended in place (keys unchanged) and 13 are retired — **69.1, 69.2, 69.4–69.8, 70.3, 71.1, 71.5, 71.7, 72.2, 73.2, never reused**. Draft content fills 9 new stories in those epics and new Epics 80–85. Verdicts with the AD each hinges on: `../sprint-change-proposal-2026-10-05.md`. Not sharded into `epic-NN-*.md` files yet.
-  - Epic 69: One Command Surface for Every AI Agent — _draft_ (6 stories; catalog, Settings panel, snippets, Skill per profile, slim profile, Claude plugin)
-  - Epic 70: Agents Keep Working While PersonalFLOW Is Open — _draft_ (7 stories; stdio proxy, ledger socket, dispatcher, tray; 70.7 decision records first, 70.8 retires the headless path last)
-  - Epic 71: Each Assistant Has Its Own Permissions, and I See What It Did — _draft_ (6 stories; retitled 2026-10-05; per-host grants, Agent Activity, rate limits, first-use notice)
-  - Epic 72: Sensitive Contacts Stay Private from Agents — _draft_ (4 stories; `entity_sensitivity`, `AgentReadScope`, redaction, untrusted-text marking)
-  - Epic 73: Hand Off a Contact to Your AI Agent — _draft_ (2 stories; hand-off, `.mcpb` Bundle)
-  - Epic 77: Agents Propose, I Decide — _draft_ (7 stories; one applier per kind with `before_json`, provenance, batch, writes as proposals, `propose-merge`)
-  - Epic 78: Agents Log What Happened — _draft_ (3 stories; interactions as observation + signal row, frequency, Agent Sensor)
-  - Epic 79: Let a Trusted Agent Write Directly, and Take It Back — _draft_ (2 stories; auto-approval + session undo, then Direct per tool)
-  - Epic 80: Every Change Shows Up Live — _draft_ (4 stories; `GraphChangePort`, AD-28)
-  - Epic 81: Skill Pack v1 with an Eval Harness — _draft_ (4 stories; Cut 2)
-  - Epic 82: Connect Your Assistant — Onboarding and Host Matrix — _draft_ (4 stories; Cut 2; **run `bmad-ux` before dev**)
-  - Epic 83: Review Console Triage for an Agent-Fed Inbox — _draft_ (2 stories; Cut 2; **run `bmad-ux` before dev**)
-  - Epic 84: Zero-Cloud Profile, Experimental — _draft_ (4 stories; Cut 2)
-  - Epic 85: Retire Gmail Without Losing Its Signals — _draft_ (5 stories; Cut 3; 85.2 blocked by PRD Q1)
-- **[Epics 74–76: Evidence Ledger](../epics-evidence-ledger.md)** — _draft_ (3 epics, 24 stories + 3 deferred, FR-EL1–FR-EL33 + inherited PRD and Assistant PRD anchors; epic list 2026-10-02, stories authored and validated 2026-10-03, revised the same day after a party review: the ledger advises survivorship, a job change is a fill, FR80 amended, vocabulary split, below-floor legacy suggestions dropped, FR-EL18/19 deferred; one open item on the DMA weight)
-  - Epic 74: Every Suggested Fact Shows Its Evidence — _draft_ (12 stories)
-  - Epic 75: Sources Report What They Saw — _draft_ (7 stories; 75.5, 75.6, 75.10 moved to the Deferred section; 75.7 depends on Stories 77.4 and 77.6, and 79.1 for auto-approved writes (was Epics 69–70 until 2026-10-05))
-  - Epic 76: Verified Changes Apply Themselves — _draft_ (5 stories; depends on Epic 74; 76.5 on Epic 59)
+- **[Epics 69–73, 77–85: Assistant Front-End](./program-assistant-front-end.md)** — _draft, reconciled 2026-10-05_ (14 epics, 60 stories; Assistant Front-End PRD `prd-PersonalFlow-2026-09-08` FR-1–FR-36 under architecture AD-21..AD-28). One canonical program document. It reconciles three programs written in parallel: AI Agent CLI (69–73, `../archive/epics-ai-agent-cli.md`, now **superseded**), Assistant Proposals (77–79, `../archive/epics-assistant-proposals.md`, now **superseded**) and the Assistant Front-End draft. Registered numbers 69–73 and 77–79 are kept as containers; of their 41 stories, 1 is kept, 27 are amended in place (keys unchanged) and 13 are retired — **69.1, 69.2, 69.4–69.8, 70.3, 71.1, 71.5, 71.7, 72.2, 73.2, never reused**. Draft content fills 9 new stories in those epics and new Epics 80–85. Verdicts with the AD each hinges on: `../reviews/sprint-change-proposal-2026-10-05.md`. Sharded into per-epic files 2026-10-08.
+  - [Epic 69: One Command Surface for Every AI Agent](./epic-69-one-command-surface.md) — _draft_ (6 stories; catalog, Settings panel, snippets, Skill per profile, slim profile, Claude plugin)
+  - [Epic 70: Agents Keep Working While PersonalFLOW Is Open](./epic-70-agents-keep-working.md) — _draft_ (7 stories; stdio proxy, ledger socket, dispatcher, tray; 70.7 decision records first, 70.8 retires the headless path last)
+  - [Epic 71: Each Assistant Has Its Own Permissions, and I See What It Did](./epic-71-per-assistant-permissions-activity.md) — _draft_ (6 stories; retitled 2026-10-05; per-host grants, Agent Activity, rate limits, first-use notice)
+  - [Epic 72: Sensitive Contacts Stay Private from Agents](./epic-72-sensitive-contacts-private.md) — _draft_ (4 stories; `entity_sensitivity`, `AgentReadScope`, redaction, untrusted-text marking)
+  - [Epic 73: Hand Off a Contact to Your AI Agent](./epic-73-hand-off-contact-to-agent.md) — _draft_ (2 stories; hand-off, `.mcpb` Bundle)
+  - [Epic 77: Agents Propose, I Decide](./epic-77-agents-propose-i-decide.md) — _draft_ (7 stories; one applier per kind with `before_json`, provenance, batch, writes as proposals, `propose-merge`)
+  - [Epic 78: Agents Log What Happened](./epic-78-agents-log-what-happened.md) — _draft_ (3 stories; interactions as observation + signal row, frequency, Agent Sensor)
+  - [Epic 79: Let a Trusted Agent Write Directly, and Take It Back](./epic-79-trusted-agent-direct-writes.md) — _draft_ (2 stories; auto-approval + session undo, then Direct per tool)
+  - [Epic 80: Every Change Shows Up Live](./epic-80-every-change-shows-up-live.md) — _draft_ (4 stories; `GraphChangePort`, AD-28)
+  - [Epic 81: Skill Pack v1 with an Eval Harness](./epic-81-skill-pack-eval-harness.md) — _draft_ (4 stories; Cut 2)
+  - [Epic 82: Connect Your Assistant — Onboarding and Host Matrix](./epic-82-connect-your-assistant-onboarding.md) — _draft_ (4 stories; Cut 2; **run `bmad-ux` before dev**)
+  - [Epic 83: Review Console Triage for an Agent-Fed Inbox](./epic-83-review-console-triage.md) — _draft_ (2 stories; Cut 2; **run `bmad-ux` before dev**)
+  - [Epic 84: Zero-Cloud Profile, Experimental](./epic-84-zero-cloud-profile.md) — _draft_ (4 stories; Cut 2)
+  - [Epic 85: Retire Gmail Without Losing Its Signals](./epic-85-retire-gmail-keep-signals.md) — _draft_ (5 stories; Cut 3; 85.2 blocked by PRD Q1)
+- **[Epics 74–76: Evidence Ledger](./program-evidence-ledger.md)** — _draft_ (3 epics, 24 stories + 3 deferred, FR-EL1–FR-EL33 + inherited PRD and Assistant PRD anchors; epic list 2026-10-02, stories authored and validated 2026-10-03, revised the same day after a party review: the ledger advises survivorship, a job change is a fill, FR80 amended, vocabulary split, below-floor legacy suggestions dropped, FR-EL18/19 deferred; one open item on the DMA weight)
+  - [Epic 74: Every Suggested Fact Shows Its Evidence](./epic-74-suggested-facts-show-evidence.md) — _draft_ (12 stories)
+  - [Epic 75: Sources Report What They Saw](./epic-75-sources-report-what-they-saw.md) — _draft_ (7 stories; 75.5, 75.6, 75.10 moved to the Deferred section; 75.7 depends on Stories 77.4 and 77.6, and 79.1 for auto-approved writes (was Epics 69–70 until 2026-10-05))
+  - [Epic 76: Verified Changes Apply Themselves](./epic-76-verified-changes-apply-themselves.md) — _draft_ (5 stories; depends on Epic 74; 76.5 on Epic 59)
 - **Build order — Assistant Front-End (69–73, 77–85)** _(reconciled 2026-10-05; replaces the 2026-10-03 combined order 69 → 70 → 71.1–71.4 → 77 → 71.5–71.8 ∥ 78 → 79 → 72 → 73, kept except where an AD forces a change: Epic 80 precedes any agent write (AD-22/AD-28); 72.1/72.4/72.5 join the Cut 1 read train because `AgentReadScope` is mandatory (AD-22); only 69.3 heads Epic 69 (AD-26); 71.2/71.3 ship with the dispatcher (AD-22/AD-25); 79 no longer waits on retired 71.7 (AD-24))_. **Cut 1:** 70.7 ∥ 80.1 ∥ 69.3 → 70.1 → 72.1 → 70.2 + 71.2 + 71.3 + 72.5 + 72.4 → 70.5 → 70.4 ∥ 70.6 ∥ 69.9 + 71.4 ∥ 71.6 ∥ 71.8 ∥ 71.9 ∥ 72.3 ∥ 80.2–80.4 → 77.6 → 77.1 → 77.2 ∥ 77.3 → 77.4 ∥ 77.5 ∥ 77.7 → 78.1 → 78.2 ∥ 78.3 → 79.1 → 79.2 → 70.8 → 69.11. **Cut 2:** 69.12 → 69.10 ∥ 69.13 ∥ 73.3 → 81 → 82 ∥ 83 ∥ 84 → 73.1. **Cut 3:** 85, no earlier than the release carrying 70, 77 and 78 (FR-36). Readiness: Cut 1 releases as a whole (Alpha Wave 1); until 77.6 lands the proxy serves read tools and `start-personalflow` only, and the interim headless MCP (#901, #905) keeps today's write tools until 70.8 retires it after Epic 77.
 
 ### App Shell & Navigation Rail Program (2026-10)
@@ -588,7 +608,8 @@ The following requirement sets came from supplemental epic files. Their full tex
 - Former gaps 17, 18, 30 were reused by later epics (17 Rich Notes — done, 18 Email Content Extraction, 30 Sigma.js Graph Migration) tracked in `sprint-status.yaml` without epic files here; the 46→60 renumbering (2026-07-06) shows number collisions are a real risk — always check sprint-status.yaml before assigning a number.
 - Epic 63 was never authored. `epic-62-consent-on-activation.md` records that "no Epic 63 file exists" and the 2026-08-14 readiness report asserts Epic 62 functions independently of it. Intentional gap — **do not fill it**.
 - Epic 68 is **superseded by Epic 67** — both were emitted by the same run (`51b5b81d1`) covering identical launch scope. The number is retained and must never be reused.
-- Epics 80–85 were assigned on 2026-10-05 by the Assistant Front-End reconciliation (`../sprint-change-proposal-2026-10-05.md`); the ceiling was 79. Story numbers retired by that reconciliation (69.1, 69.2, 69.4–69.8, 70.3, 71.1, 71.5, 71.7, 72.2, 73.2) are never reused. Branch `docs/epics-mcp-agent-surface` (2026-09-03) also numbered epics 69–72 and was never registered — do not register it.
-- ⚠️ **`epics.md` is a shared filename that every `create-epics-and-stories` run overwrites.** Commit `51b5b81d1` (2026-08-14, macOS Extensions) destroyed the Epics 50–59 program document this way; it was restored from `51b5b81d1^` on 2026-09-02 into `../epics-50-59-architecture-remediation.md`. Give each program its own filename and never let a run write to bare `epics.md`.
+- Epics 80–85 were assigned on 2026-10-05 by the Assistant Front-End reconciliation (`../reviews/sprint-change-proposal-2026-10-05.md`); the ceiling was 79. Story numbers retired by that reconciliation (69.1, 69.2, 69.4–69.8, 70.3, 71.1, 71.5, 71.7, 72.2, 73.2) are never reused. Branch `docs/epics-mcp-agent-surface` (2026-09-03) also numbered epics 69–72 and was never registered — do not register it.
+- ⚠️ **`epics.md` is a shared filename that every `create-epics-and-stories` run overwrites.** Commit `51b5b81d1` (2026-08-14, macOS Extensions) destroyed the Epics 50–59 program document this way; it was restored from `51b5b81d1^` on 2026-09-02 into `epics-50-59-architecture-remediation.md` (since 2026-10-08: `./program-architecture-remediation.md` plus per-epic files). Since 2026-10-08 no `epics.md` exists at all: each program writes to `epics/program-<slug>.md` and is then sharded into `epic-NN-*.md` files here. The team guard in `_bmad/custom/bmad-create-epics-and-stories.toml` enforces this — never let a run write to bare `epics.md`.
 - Architecture remediation uses a separate alphanumeric track (A1–A5) and lives in the appendix to keep architectural-governance lifecycle distinct from product-feature lifecycle.
-- Per-epic frontmatter carries `status` (`validated` / `draft` / `deferred` / `design-only` / `superseded` / `done`), `dependencies`, and `sourceFile` (audit). Update these as epics evolve.
+- Per-epic frontmatter carries `status` (`validated` / `draft` / `deferred` / `design-only` / `superseded` / `done`), `dependencies`, and `sourceFile` (audit). Epics sharded from a program also carry `program` and `programFile`; their `sourceFile` names the original program document at commit `f41f55a07` (`git show f41f55a07:<path>` recovers it). Update these as epics evolve.
+- Story specs written before 2026-10-08 cite line numbers (`lines 755–767`, `L393-406`) in the program document of the day. Those numbers do not apply to the per-epic files; use the `§ "Story N.M"` heading instead.

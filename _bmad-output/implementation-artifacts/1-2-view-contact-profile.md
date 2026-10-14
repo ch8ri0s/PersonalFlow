@@ -201,7 +201,7 @@ Route is already configured in AppRoutes.tsx:
 - [Source: CLAUDE.md#Naming Conventions] - snake_case/camelCase rules
 - [Source: docs/04-specification/patterns/naming-conventions.md] - Complete naming guide
 - [Source: _bmad-output/planning-artifacts/architecture.md] - Knowledge Graph relations
-- [Source: _bmad-output/planning-artifacts/ux-design-specification.md] - Empty state patterns
+- [Source: _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md] - Empty state patterns
 - [Source: src/renderer/src/pages/ContactDetail.tsx] - Main implementation
 
 ## Dev Agent Record

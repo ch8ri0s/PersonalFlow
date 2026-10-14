@@ -65,13 +65,13 @@ So that I can use the app anywhere without connectivity.
 
 ### DO NOT REINVENT - These Already Exist
 
-| What | Location | Use Instead Of |
-|------|----------|----------------|
-| Gmail integration | `src/services/kg/integrations/GmailService.ts` | New integration logic |
-| EntityService (local CRUD) | `src/services/kg/EntityServiceFacade.ts` | Already works offline |
-| SearchService (local search) | `src/services/kg/SearchService.ts` | Already works offline |
-| Settings storage | `src/services/kg/SettingsService.ts` | Queue persistence |
-| Handler factory | `src/electron/handlers/IpcHandlerFactory.ts` | Custom handler registration |
+| What                         | Location                                       | Use Instead Of              |
+| ---------------------------- | ---------------------------------------------- | --------------------------- |
+| Gmail integration            | `src/services/kg/integrations/GmailService.ts` | New integration logic       |
+| EntityService (local CRUD)   | `src/services/kg/EntityServiceFacade.ts`       | Already works offline       |
+| SearchService (local search) | `src/services/kg/SearchService.ts`             | Already works offline       |
+| Settings storage             | `src/services/kg/SettingsService.ts`           | Queue persistence           |
+| Handler factory              | `src/electron/handlers/IpcHandlerFactory.ts`   | Custom handler registration |
 
 ### Architecture Compliance
 
@@ -86,7 +86,7 @@ So that I can use the app anywhere without connectivity.
 ### References
 
 - [Source: _bmad-output/planning-artifacts/architecture.md#Privacy] - Local-first, offline-capable architecture
-- [Source: _bmad-output/planning-artifacts/epics.md#Story-6.8] - Acceptance criteria
+- [Source: _bmad-output/planning-artifacts/epics/epic-06-privacy-security.md#Story-6.8] - Acceptance criteria
 
 ## Dev Agent Record
 

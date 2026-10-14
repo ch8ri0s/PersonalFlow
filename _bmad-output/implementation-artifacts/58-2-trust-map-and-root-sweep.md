@@ -18,7 +18,7 @@ so that every AI session starts from truth.
 
 ## Acceptance Criteria
 
-Sourced from Epic 58 → Story 58.2 (`_bmad-output/planning-artifacts/epics.md`), FR-AR42, and the origin analysis §4.4 in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`.
+Sourced from Epic 58 → Story 58.2 (`_bmad-output/planning-artifacts/epics/epic-58-repo-truth-context-hygiene.md`), FR-AR42, and the origin analysis §4.4 in `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md`.
 
 1. **AC1 — CLAUDE.md gains a source-of-truth ("trust") map.** A new top-level section (recommended placement: immediately under "## Critical Rules", before "## Architecture") titled e.g. `## Source-of-Truth Map (trust in this order)` contains at minimum these five pointers, verbatim-equivalent to the origin doc §4.4 and `project-context.md`:
    - **Schema** → `src/database/migrations/` is canonical (enumerate, don't trust counts). The root `knowledge-graph-schema.sql` is DEAD/removed — never read it.
@@ -200,7 +200,7 @@ Files that MUST NOT change:
 
 ### References
 
-- Epic file: `_bmad-output/planning-artifacts/epics.md` § "Epic 58: Repo Truth — Context Hygiene" → "Story 58.2: Trust Map + Root Sweep" (FR-AR42).
+- Epic file: `_bmad-output/planning-artifacts/epics/epic-58-repo-truth-context-hygiene.md` § "Epic 58: Repo Truth — Context Hygiene" → "Story 58.2: Trust Map + Root Sweep" (FR-AR42).
 - Origin analysis: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → §4.4 "Prompting your development (CLAUDE.md and agent context)" (trust-map template, stale-precision list, root-debris list).
 - Canonical trust-map wording to mirror: `_bmad-output/project-context.md` → "Source-of-Truth Map" (lines 36–43) and "Technology Stack & Versions" version-drift note (line 32).
 - Predecessor story: `_bmad-output/implementation-artifacts/58-1-remove-the-artifacts-that-lie.md` (its Completion Notes record the schema delete-vs-regenerate and prompt delete-vs-wire decisions the trust map must reflect).

@@ -319,14 +319,14 @@ if (recentDenial && recentDenial.denied_at) {
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.4] — Story requirements
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#FR13] — Deny with cooldown requirement
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#NFR14] — 30-day cooldown mandate
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#NFR12] — INetworkBackend portability interface
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 19.1] — Backend setup, schema, INetworkBackend
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.1] — requestPermission mutation (cooldown check added here)
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.2] — Pending requests UI (Deny button lives here)
-- [Source: _bmad-output/planning-artifacts/epics-network-effect.md#Story 21.6] — Expiry (no cooldown, contrast with denial)
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.4] — Story requirements
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#FR13] — Deny with cooldown requirement
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#NFR14] — 30-day cooldown mandate
+- [Source: _bmad-output/planning-artifacts/archive/epics-network-effect.md#NFR12] — INetworkBackend portability interface
+- [Source: _bmad-output/planning-artifacts/epics/epic-19-network-identity-registration.md#Story 19.1] — Backend setup, schema, INetworkBackend
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.1] — requestPermission mutation (cooldown check added here)
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.2] — Pending requests UI (Deny button lives here)
+- [Source: _bmad-output/planning-artifacts/epics/epic-21-introductions-permissions.md#Story 21.6] — Expiry (no cooldown, contrast with denial)
 
 ## Dev Agent Record
 

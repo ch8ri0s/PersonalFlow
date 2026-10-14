@@ -105,7 +105,7 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 
 ### References
 
-- Epic: `_bmad-output/planning-artifacts/epics.md` § "Story 52.5" (lines ~563–578) — FR-AR17, FR-AR18; "Extends Epic 41; absorbs 41.1 if not built."
+- Epic: `_bmad-output/planning-artifacts/epics/epic-52-non-destructive-identity.md` § "Story 52.5" (lines ~563–578) — FR-AR17, FR-AR18; "Extends Epic 41; absorbs 41.1 if not built."
 - Architecture Review: `docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md` → UU-5 (provenance ≠ values), UU-3 (stale-wins), O-5 (one conflict-resolution contract: completeness → recency → source priority → user override).
 - Project context: `_bmad-output/project-context.md` → "Merge semantics: `MergeOperationsService.mergeProperties` decides stored values; `GoldenRecordBuilder` only writes provenance rows — they can disagree (unified by Story 52.5)"; "NEVER use `updated_at` as a freshness/verification signal"; "every applied field writes a provenance observation".
 - MEMORY.md → "AISuggestionRepository.update drops payload" family (provenance-write completeness), "valid_from is creation-time only; use updated_at" (inverse caution — here use `observed_at`), "Service facade update misroutes lifecycle fields", "Zod schema defaults must dispatch behavior".

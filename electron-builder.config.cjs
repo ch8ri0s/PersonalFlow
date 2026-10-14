@@ -224,11 +224,13 @@ const config = {
         from: 'extensions/linkedin',
         to: 'extensions/linkedin'
       }
-    ],
+    ]
 
-    // Windows signing (if configured)
-    // cscLink/cscKeyPassword can be set via env
-    cscKeyPassword: process.env.WINDOWS_CERTIFICATE_PASSWORD
+    // Windows signing is configured only through electron-builder's own env
+    // vars, WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD, which CI maps from the
+    // WINDOWS_CERTIFICATE_P12 / WINDOWS_CERTIFICATE_PASSWORD secrets
+    // (.github/workflows/optimized-unified-ci-cd.yml). Keep cscLink out of
+    // this block: a config cscLink outranks WIN_CSC_LINK.
   },
 
   // NSIS installer configuration

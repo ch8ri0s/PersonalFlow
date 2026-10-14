@@ -16,16 +16,23 @@
 //   node scripts/verify-packaged-win-app.cjs <path-to-win-unpacked>
 //   node scripts/verify-packaged-win-app.cjs           (auto-discovers under release/)
 //   node scripts/verify-packaged-win-app.cjs --strict  (fail if no unpacked dir found)
+//   node scripts/verify-packaged-win-app.cjs --strict --require-signature
+//       (also assert a Valid Authenticode signature on PersonalFLOW.exe and
+//        the NSIS installer; Windows only. CI passes it only when the
+//        WINDOWS_CERTIFICATE_P12 secret is configured.)
 //
 // Exit codes:
 //   0  all required files present, OR no unpacked dir found and not in strict mode
-//   1  unpacked dir exists but is missing required files, OR strict mode and no dir found
+//   1  unpacked dir exists but is missing required files, OR strict mode and no dir found,
+//      OR --require-signature and a binary is not Valid-signed
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
+const requireSignature = args.includes('--require-signature');
 const explicitPath = args.find((a) => !a.startsWith('--'));
 
 const SEARCH_ROOT = 'release';
@@ -101,6 +108,65 @@ function verifyUnpacked(unpackedPath) {
   return !unpackedFailed;
 }
 
+// electron-builder writes the NSIS installer next to win-unpacked/ as
+// PersonalFLOW-<version>-win-<arch>.exe. The transient __uninstaller.exe is
+// embedded in the installer, so it is not checked on its own.
+function findInstallers(unpackedPath) {
+  const outDir = path.dirname(unpackedPath);
+  return fs
+    .readdirSync(outDir)
+    .filter(
+      (name) => /-win-.*\.exe$/i.test(name) && !name.includes('__uninstaller')
+    )
+    .map((name) => path.join(outDir, name));
+}
+
+// Get-AuthenticodeSignature reports Valid only for a trusted, intact chain —
+// the same Status === Valid test electron-updater applies before installing
+// an update (verifyUpdateCodeSignature). Paths travel via an env var so no
+// path is ever interpolated into the PowerShell command text.
+function readSignatureStatuses(files) {
+  const script =
+    '$ErrorActionPreference = "Stop"; ' +
+    '$paths = $env:PF_SIGNATURE_PATHS | ConvertFrom-Json; ' +
+    '@($paths | ForEach-Object { $s = Get-AuthenticodeSignature -LiteralPath $_; ' +
+    '[pscustomobject]@{ path = $_; status = [string]$s.Status; ' +
+    'signer = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { $null } } }) ' +
+    '| ConvertTo-Json -Compress';
+  const out = execFileSync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', script],
+    {
+      env: { ...process.env, PF_SIGNATURE_PATHS: JSON.stringify(files) },
+      encoding: 'utf8',
+    }
+  );
+  const parsed = JSON.parse(out);
+  return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+function verifySignatures(unpackedPath) {
+  const installers = findInstallers(unpackedPath);
+  if (installers.length === 0) {
+    console.error(`  ✗ No NSIS installer found next to ${unpackedPath}`);
+    return false;
+  }
+  const files = [path.join(unpackedPath, 'PersonalFLOW.exe'), ...installers];
+  let signaturesFailed = false;
+  for (const { path: file, status, signer } of readSignatureStatuses(files)) {
+    if (status === 'Valid') {
+      console.log(`  ✓ signed: ${path.basename(file)} (${signer})`);
+    } else {
+      console.error(`  ✗ NOT VALID-SIGNED (${status}): ${path.basename(file)}`);
+      console.error(
+        '    → WINDOWS_CERTIFICATE_P12 is configured but the binary is not Authenticode-signed with a trusted chain'
+      );
+      signaturesFailed = true;
+    }
+  }
+  return !signaturesFailed;
+}
+
 const dirs = explicitPath ? [explicitPath] : findUnpackedDirs();
 
 if (dirs.length === 0) {
@@ -121,11 +187,21 @@ if (explicitPath && !fs.existsSync(explicitPath)) {
   process.exit(1);
 }
 
+if (requireSignature && process.platform !== 'win32') {
+  console.error(
+    '✗ --require-signature needs Windows (Get-AuthenticodeSignature).'
+  );
+  process.exit(1);
+}
+
 console.log(`Found ${dirs.length} unpacked dir(s) to verify.`);
 
 let anyFailed = false;
 for (const dir of dirs) {
   if (!verifyUnpacked(dir)) {
+    anyFailed = true;
+  }
+  if (requireSignature && !verifySignatures(dir)) {
     anyFailed = true;
   }
 }

@@ -617,7 +617,7 @@ status: open
 ### DW-75: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired…
 
 origin: migrated from legacy ledger ("Deferred from: follow-up code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useGraphSeed.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired under an unrelated heading. Evidence: At `90fbaa4b7` the `workRelationships` branch of `useGraphSeed.ts` fetched Contacts **and** Companies ("Story 61.1 closes that gap, making the two branches identical fetches"), while the test at that revision asserted `expect(mockGetByType).not.toHaveBeenCalledWith({type:'Contact', lightweight:true})` and `seedNodes` `toHaveLength(2)`. The file is matched by the happy-dom vitest project (`src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}`, `vitest.config.ts:265`), so it does run. Either the 61.1/61.3 "all tests green" claims were untrue or the PR gate did not execute this project — both are worth settling before trusting the next green run, and the same class of stale assertion may sit elsewhere in that directory.
 status: open
@@ -722,7 +722,7 @@ decision: 2026-10-06 Detect truncation and disclose it honestly — When getByTy
 ### DW-87: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-5-declutter-and-disclosure (2026-07-29)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts`
 reason: the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
 status: done 2026-07-29
 resolution: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites — the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
@@ -773,7 +773,7 @@ status: open
 ### DW-94: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an…
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts:412
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an ESLint complexity suppression still exists. Evidence: `useExpandCollapseGraph.helpers.ts:363` and `:390`; the only references anywhere are their own describes at `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412` and `:435`. No barrel, no dynamic import. Contrast `runForceLayoutOnVisibleNodes` / `applyDegreeSizing`, which have real callers at `useExpandCollapseGraph.ts:27,30`. Re-running this story's own reachability method on the surviving file flags both immediately. `eslint-suppressions.json:433` (`sonarjs/cognitive-complexity`, count 1) resolves to `spreadHorizontally:363` — so a 27-line unreachable function is keeping a suppression alive. Explicitly protected by this spec's "Never" clause; must be taken by 61-6a-ii/iii, which gut this file anyway.
 status: open
@@ -781,7 +781,7 @@ status: open
 ### DW-95: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged. Evidence: Reproduced on a clean stashed tree at `ae36823b0`: `11 failed | 36 passed (47)`, byte-identical to the post-change run, so this diff neither causes nor fixes it. Failures at `:247`, `:500`, `:518`, `:614`, `:644`, `:857`, `:887`, `:910`, `:935`, `:1194`, `:1251`; the `:1251` assertion is a tag-mode min-connections cascade expecting `hidden === false`, which points at Story 61.5's replacement of the `minConnections` scalar with `getDeclutterPolicy` having updated only the `tests/unit` copy of the helper tests and not this hook suite. Blocks any honest "graph suites are green" claim for 61-6a-ii and 61-6a-iii, which both edit this exact file.
 status: done 2026-10-06
@@ -824,7 +824,7 @@ status: open
 ### DW-100: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: **tests**/useExpandCollapseGraph.helpers.test.ts
+location: `__tests__/useExpandCollapseGraph.helpers.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted. Evidence: `networkNodeToGraphNode`, `networkEdgeToGraphEdge`, `computeInitialPosition`, `bfsReachableFromSeeds` (all in `useExpandCollapseGraph.helpers.ts`) and `makeModeNeighborFilter` (in `.seedEdges.ts`) were imported by `useExpandCollapseGraph.ts` solely for `expandNode`/`collapseNode`; this story removed those imports. Their only remaining references are their own describes in `__tests__/useExpandCollapseGraph.helpers.test.ts`. Deliberately not taken here: this spec's Code Map scoped the change to import removal, and deleting the definitions plus their tests would have doubled the diff of an already-`oversized` story. `spec-61-6a-iii` does not currently name them — it must, or they survive the epic. seen-again: 2026-08-23 (Story 61.6f) — `makeModeNeighborFilter` is now DELETED (with its `ModeFilterEdge`/`MODE_ENTITY_ALLOWLIST` cascade and its 6-test describe); the four `useExpandCollapseGraph.helpers.ts` exports named here remain, still test-only-referenced, and are re-tracked by the new open entry under "Deferred from: implementation of 61-6f" below.
 status: open
@@ -841,7 +841,7 @@ resolution: already resolved: tests/e2e/pages/GraphModePage.ts has no expandNode
 ### DW-102: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: **tests**/useExpandCollapseGraph.test.ts
+location: `__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed. Evidence: Verified by stash round-trip at `0004a7854`: baseline `11 failed | 132 passed`, post-change `6 failed | 106 passed`. The 5 that disappeared were inside blocks this story deletes; the surviving 6 (`min-connections filter` ×4, `mode switch (Story 61.2)` ×2) are byte-identical assertions in blocks this spec explicitly keeps. All 6 assert the pre-Story-61.5 min-connections semantics that `getDeclutterPolicy` superseded — fixing them means re-deriving the expectations against the declutter policy, which is neither 61-6a-ii nor 61-6a-iii's stated job and needs its own story. seen-again: 2026-07-31 (Story 61.6b) — down from 6 to **2**. The 4 `min-connections filter` reds are gone: that describe was deleted along with the `minSeedConnections` hook option it asserted (unwritable once the option went, not merely failing), and replaced by one green `resetToSeedView` declutter-reapply test. The 2 survivors are `mode switch (Story 61.2)` at `:314` and `:371` (post-deletion line numbers). Their cause is NOT min-connections — neither ever passed `minSeedConnections`; both fail on Tag mode's `hubMinContacts: 2` rule pruning a hub with 0 and 1 distinct seeded Contacts respectively. Still needs its own story, now correctly scoped as a declutter-policy expectations rewrite.
 status: done 2026-10-06
@@ -1620,7 +1620,7 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivie
 status: open
 decision: 2026-10-06 Fold into the DW-200 script — Extend the scripts/check-epic-close.cjs built for DW-200 to also check the epic registry index (_bmad-output/planning-artifacts/epics/index.md) status and flag phantom story references (story keys cited in epic/retro files with no spec or sprint-status entry); document it as the epic-close checklist step.
 
-### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src **tests** + tests/unit copies with divergent fixtures)
+### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src `__tests__` + tests/unit copies with divergent fixtures)
 
 origin: retro action item epic-61-retro-item-18-consolidate-the-duplicate-useexpandcolla
 location: n/a
@@ -2008,7 +2008,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
   summary: The AC10 performance test (under 300ms in a seeded 10K-entity graph) runs on mocks: 10,000 in-memory relations and a mocked `db.get`. It times JS filtering only and never touches SQLite.
   evidence: `tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375` is in the mocked-DB `node` project. Both relation endpoint columns are indexed (`idx_relations_from`, `idx_relations_to`), and nothing calls `gapAnalysis` until Story 49.3. Fold a timing assertion over a seeded DB into the `node-db` integration test the 49-1 review asks for (a 10K seeder exists in `tests/performance/pagination-benchmark.perf.test.ts`).
-  status: open
+  status: done 2026-10-15
+  resolution: Resolved by the Epic 49 review (finding C16, PR #955, `1457d1b55`). `tests/integration/kg/gapAnalysisRecency.test.ts` "analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)" seeds 10,000 entities and a 2,000-relation hub contact on migrated SQLite and asserts under 300 ms. Closed by sprint-planning 2026-10-15.
 - source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
   summary: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts.
   evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.

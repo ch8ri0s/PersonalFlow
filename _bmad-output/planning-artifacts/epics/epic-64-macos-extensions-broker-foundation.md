@@ -1,7 +1,7 @@
 ---
 epicNumber: 64
 title: 'macOS Extensions — personalFlowBroker Foundation'
-status: 'in-progress'
+status: 'done'
 statusVerifiedAt: '2026-09-02'
 statusEvidence: 'Spec hardened after adversarial review (6a353fb88 edge cases/security, 6cb7f4f8b broker-Electron integration contract + socket path validation, dad81b721 remaining review gaps). Broker socket implementation (ExtensionIntentSocketServer) landed under the Epic 65 Phase 3 commits on feature/epic-65-app-intents. Nothing from this epic is merged to dev.'
 stepsCompleted:

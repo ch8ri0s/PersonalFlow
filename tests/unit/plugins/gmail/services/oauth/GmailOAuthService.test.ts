@@ -192,7 +192,8 @@ function buildHarnessWithMapStorage(): Harness {
     service: new GmailOAuthService(
       entityService,
       settingsService,
-      secureStorage
+      secureStorage,
+      async () => null
     ),
     entityService,
     settingsService,
@@ -1192,7 +1193,8 @@ describe('GmailOAuthService', () => {
         service: new GmailOAuthService(
           entityService,
           settingsService,
-          secureStorage
+          secureStorage,
+          async () => null
         ),
         entityService,
         settingsService,

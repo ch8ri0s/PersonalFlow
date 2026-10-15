@@ -3,8 +3,9 @@
  * Gmail OAuth entity + consent helpers.
  *
  * Extracted from {@link GmailOAuthService} (god-file split). These functions
- * own the Integration entity provisioning, the Consent record lifecycle, and
- * the best-effort Google token revocation. They take their dependencies per
+ * own the Integration entity provisioning and its `disconnected` status
+ * writes, the Consent record lifecycle, and the best-effort Google token
+ * revocation. They take their dependencies per
  * call so they stay free of instance state; behavior is byte-identical with
  * the prior inline `createIntegrationEntity` / `createConsentEntity` /
  * `revokeConsent` / `revokeGoogleToken` private methods.
@@ -87,6 +88,42 @@ export async function resolveGmailIntegrationEntity(
     return integration;
   }
   return createIntegrationEntity(entityService, secureStorage, config);
+}
+
+/** Flip the Gmail Integration entity to `disconnected`. */
+export async function markIntegrationDisconnected(
+  entityService: EntityService,
+  integration_id: string
+): Promise<void> {
+  await entityService.updateEntity(integration_id, {
+    status: 'disconnected',
+    disconnected_at: new Date(),
+  });
+}
+
+/**
+ * Reconcile a stale `status:'connected'` Integration entity when its
+ * keychain token has vanished (OS keychain reset, external revoke, etc.).
+ * Without this, `GmailService.isConnected` and the integrations UI keep
+ * advertising "connected" while every token fetch / refresh fails. Flipping
+ * the entity to 'disconnected' makes the UI prompt a reconnect. Best-effort:
+ * a failed update is logged, never thrown.
+ */
+export async function reconcileMissingCredentials(
+  entityService: EntityService,
+  integration_id: string
+): Promise<void> {
+  try {
+    await markIntegrationDisconnected(entityService, integration_id);
+    logger.warn('Gmail credentials missing — integration marked disconnected', {
+      integration_id: integration_id.substring(0, 8) + '...',
+    });
+  } catch (error) {
+    logger.error(
+      'Failed to reconcile missing Gmail credentials',
+      error as Error
+    );
+  }
 }
 
 export async function createConsentEntity(

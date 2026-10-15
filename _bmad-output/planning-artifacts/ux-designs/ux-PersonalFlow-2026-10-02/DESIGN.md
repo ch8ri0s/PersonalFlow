@@ -6,7 +6,7 @@ created: 2026-10-02
 updated: 2026-10-05
 sources:
   - docs/04-specification/design-system.md
-  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - _bmad-output/planning-artifacts/ux-designs/ux-PersonalFlow-2026-01-30/ux-design-specification.md
   - src/renderer/src/styles/globals.css
 colors:
   # Surfaces — values are the live globals.css truth (light / .dark)

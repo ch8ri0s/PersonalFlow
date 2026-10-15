@@ -107,13 +107,21 @@ async function applyMethodReplace(opts: {
   const replacingAll = existing.length === remove.length;
   const asEmail = opts.relationType === 'has_email';
   if (add.length > 0) {
-    const payload = add.map((value, i) => ({
-      type: 'other' as const,
-      is_primary: i === 0 && replacingAll,
-      ...(asEmail ? { address: value } : { number: value }),
-    }));
-    if (asEmail) opts.ops.add_emails = payload;
-    else opts.ops.add_phones = payload;
+    // Build email/phone arrays separately so the union from a conditional
+    // spread does not poison both assignment sites.
+    if (asEmail) {
+      opts.ops.add_emails = add.map((address, i) => ({
+        address,
+        type: 'other' as const,
+        is_primary: i === 0 && replacingAll,
+      }));
+    } else {
+      opts.ops.add_phones = add.map((number, i) => ({
+        number,
+        type: 'other' as const,
+        is_primary: i === 0 && replacingAll,
+      }));
+    }
   }
   if (remove.length > 0) {
     if (asEmail) opts.ops.remove_emails = remove;

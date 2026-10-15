@@ -39,6 +39,32 @@ export async function submitMultiStepModal(
     const btn = modal.locator(PRIMARY_BUTTON_SELECTOR).first();
     if (!(await btn.isVisible().catch(() => false))) break;
 
+    // Wait until the primary action is enabled. Validation / async field
+    // formatting can leave it disabled briefly after fill; clicking while
+    // disabled times out instead of advancing the wizard. If the modal
+    // closes or the button detaches meanwhile, treat that as progress.
+    let buttonState: 'ready' | 'closed' | 'gone' | 'disabled' = 'disabled';
+    await expect
+      .poll(
+        async () => {
+          if (!(await modal.isVisible().catch(() => false))) {
+            buttonState = 'closed';
+            return buttonState;
+          }
+          if (!(await btn.isVisible().catch(() => false))) {
+            buttonState = 'gone';
+            return buttonState;
+          }
+          buttonState = (await btn.isEnabled().catch(() => false))
+            ? 'ready'
+            : 'disabled';
+          return buttonState;
+        },
+        { timeout, intervals: [50, 100, 200] }
+      )
+      .toMatch(/ready|closed|gone/);
+    if (buttonState !== 'ready') break;
+
     const before = (await modal.textContent().catch(() => '')) ?? '';
     await btn.click();
 

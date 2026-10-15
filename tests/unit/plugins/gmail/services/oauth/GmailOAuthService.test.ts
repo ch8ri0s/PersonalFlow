@@ -496,6 +496,48 @@ describe('GmailOAuthService', () => {
   // Single-flight refresh — the headline Phase B invariant
   // ──────────────────────────────────────────────────────────────────────
   describe('single-flight refresh promise', () => {
+    it('coalesces concurrent refreshTokens calls into one network refresh', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'expired',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      let resolveFetch: ((value: unknown) => void) | undefined;
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+
+      const p1 = service.refreshTokens(INTEGRATION_ID);
+      const p2 = service.refreshTokens(INTEGRATION_ID);
+
+      await new Promise((r) => setImmediate(r));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      resolveFetch!({
+        ok: true,
+        json: async () => ({
+          access_token: 'shared-refresh',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(r1.success).toBe(true);
+      expect(r2.success).toBe(true);
+      expect(r1.data?.access_token).toBe('shared-refresh');
+      expect(r2.data?.access_token).toBe('shared-refresh');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('coalesces concurrent getValidAccessToken calls into one network refresh', async () => {
       const { service, secureStorage } = buildHarness();
       primeKeychainTokens(

@@ -15,11 +15,14 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
 import { checkGate } from '../../../consent';
 import type { ToolGate } from '../../../consent';
+import type { ContactCreationWorkflowOptions } from '../../../../services/kg/workflows/contactWorkflow/ContactWorkflowFacade.types';
 import {
   textResponse,
   errorResponse,
   mapEntityToContact,
 } from '../../../utils';
+
+type ContactData = ContactCreationWorkflowOptions['contact_data'];
 
 const inputSchema = {
   first_name: z.string().describe('First name of the contact'),
@@ -59,7 +62,7 @@ type CreateResult = Awaited<
 >;
 
 /** Build contact_data for ContactWorkflowService from tool args. */
-function buildContactData(args: AddContactArgs): Record<string, any> {
+function buildContactData(args: AddContactArgs): ContactData {
   const {
     first_name,
     last_name,
@@ -71,7 +74,7 @@ function buildContactData(args: AddContactArgs): Record<string, any> {
     linkedin_url,
   } = args;
 
-  const contact_data: Record<string, any> = {
+  const contact_data: ContactData = {
     first_name,
     last_name: last_name || '',
     entity_type: 'Contact',
@@ -124,7 +127,7 @@ function handleDuplicateResponse(result: CreateResult): ToolText {
  */
 async function checkForDuplicates(
   services: ServiceContainer,
-  contact_data: Record<string, any>
+  contact_data: ContactData
 ): Promise<ToolText | ToolError | null> {
   const checkResult = await services.contactWorkflowService.createContact({
     contact_data,
@@ -149,7 +152,7 @@ async function checkForDuplicates(
 
 async function persistContact(
   services: ServiceContainer,
-  contact_data: Record<string, any>
+  contact_data: ContactData
 ): Promise<CreateResult> {
   return services.contactWorkflowService.createContact({
     contact_data,

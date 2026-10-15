@@ -39,12 +39,13 @@ export type ConsentDecision =
 /**
  * Message paired with {@link CONSENT_UNAVAILABLE_CODE}.
  *
- * Deliberately distinct from `PRIVACY_CONSENT_REVOKED_ERROR`
+ * Deliberately distinct from `PRIVACY_CONSENT_REQUIRED_ERROR`
  * (`AppleContactsWriteBack.ts`): an unreadable store must never be reported
  * to the user as a decision they made (FR25/FR35). It lives HERE, in the
  * module that produces the verdict, so the gate, the sync service and the
- * write-back path all import one definition — putting it beside the revoked
- * message would force the gate to import from a module that consults it.
+ * write-back path all import one definition — putting it beside the
+ * CONSENT_REQUIRED message would force the gate to import from a module that
+ * consults it.
  */
 export const PRIVACY_CONSENT_UNAVAILABLE_ERROR =
   'Privacy consent for mac_contacts could not be read';

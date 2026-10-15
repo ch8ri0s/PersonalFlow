@@ -213,15 +213,17 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   }
 
   /** Import one Apple contact (real mapAppleContact -> real entity +
-   * apple_sync_state row), then enqueue a job_title edit for write-back. */
+   * apple_sync_state row), then enqueue a job_title edit for write-back.
+   * `familyName` (default `Dupont`) keeps several imports distinct. */
   async function importAndEnqueueEdit(options: {
     identifier: string;
     newJobTitle: string;
+    familyName?: string;
   }): Promise<string> {
     const appleContact: AppleContact = {
       identifier: options.identifier,
       givenName: 'Marie',
-      familyName: 'Dupont',
+      familyName: options.familyName ?? 'Dupont',
       jobTitle: 'Researcher',
     };
     const imported = await syncService.mapAppleContact(appleContact);
@@ -437,7 +439,8 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     const drain = await syncService.processWriteBackQueue();
     expect(drain).toEqual({
       success: false,
-      error: 'Privacy consent for mac_contacts has been revoked',
+      error:
+        'Privacy consent for mac_contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
 
@@ -446,13 +449,15 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     const single = await syncService.syncContactToApple(contactId);
     expect(single).toEqual({
       success: false,
-      error: 'Privacy consent for mac_contacts has been revoked',
+      error:
+        'Privacy consent for mac_contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
     const importRun = await syncService.syncFromApple({});
     expect(importRun).toEqual({
       success: false,
-      error: 'Privacy consent for mac_contacts has been revoked',
+      error:
+        'Privacy consent for mac_contacts is missing or has been withdrawn',
       code: 'CONSENT_REQUIRED',
     });
 
@@ -749,7 +754,8 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   // a "sealed" fixture cannot accidentally coincide with the write-back flag.
 
   describe('Story 62.4 — the mac_contacts consent gate over real services', () => {
-    const REVOKED_ERROR = 'Privacy consent for mac_contacts has been revoked';
+    const REQUIRED_ERROR =
+      'Privacy consent for mac_contacts is missing or has been withdrawn';
 
     async function seal(): Promise<void> {
       const result = await settingsService.setSetting({
@@ -774,7 +780,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       expect(await syncService.syncFromApple({})).toEqual({
         success: false,
-        error: REVOKED_ERROR,
+        error: REQUIRED_ERROR,
         code: 'CONSENT_REQUIRED',
       });
       // Not a single Apple read got through.
@@ -800,7 +806,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       await seal();
       expect(await syncService.syncFromApple({})).toEqual({
         success: false,
-        error: REVOKED_ERROR,
+        error: REQUIRED_ERROR,
         code: 'CONSENT_REQUIRED',
       });
     });
@@ -881,7 +887,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
         const expected = {
           success: false,
-          error: REVOKED_ERROR,
+          error: REQUIRED_ERROR,
           code: 'CONSENT_REQUIRED',
         };
         expect(await syncService.processWriteBackQueue()).toEqual(expected);
@@ -931,6 +937,72 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       const after = await settingsService.getSetting(WRITE_BACK_SETTING_KEY);
       expect(after.success).toBe(before.success);
       expect(after.data).toBe(before.data);
+    });
+
+    it('DW-169: a revocation landing mid-drain fails the unwritten entry with the REQUIRED message — it is never written to Apple', async () => {
+      const familyNames: Record<string, string> = {
+        'dw169-dupont': 'Dupont',
+        'dw169-martin': 'Martin',
+      };
+      const contactIds: Record<string, string> = {};
+      for (const [identifier, familyName] of Object.entries(familyNames)) {
+        contactIds[identifier] = await importAndEnqueueEdit({
+          identifier,
+          newJobTitle: 'Directrice',
+          familyName,
+        });
+      }
+      expect(contactIds['dw169-dupont']).not.toBe(contactIds['dw169-martin']);
+
+      const consentService = makeConsentService();
+      await consentService.grantConsent('mac_contacts');
+      await setWriteBackEnabled(true);
+
+      bridgeMocks.getById.mockImplementation(async (ident: string) => ({
+        id: ident,
+        first_name: 'Marie',
+        last_name: familyNames[ident],
+        job_title: 'Researcher',
+      }));
+      // The user withdraws consent (kg:privacy:revokeConsent) while the first
+      // native write is still in flight.
+      bridgeMocks.update.mockImplementation(async (ident: string) => {
+        await consentService.revokeConsent('mac_contacts');
+        return { id: ident };
+      });
+
+      expect(await syncService.processWriteBackQueue()).toEqual({
+        success: true,
+        data: { processed: 2, succeeded: 1, failed: 1 },
+      });
+      expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
+      expect((await makeConsentService().hasConsent('mac_contacts')).data).toBe(
+        false
+      );
+
+      // `queued_at` can tie, so the written contact is read off the write.
+      const writtenIdent = bridgeMocks.update.mock.calls[0][0] as string;
+      const [unwrittenIdent] = Object.keys(familyNames).filter(
+        (identifier) => identifier !== writtenIdent
+      );
+      const queueRow = (identifier: string) =>
+        db
+          .prepare(
+            `SELECT status, error_message FROM write_back_queue WHERE contact_id = ?`
+          )
+          .get(contactIds[identifier]) as {
+          status: string;
+          error_message: string | null;
+        };
+      expect(queueRow(writtenIdent).status).toBe('completed');
+      expect(queueRow(unwrittenIdent)).toEqual({
+        status: 'failed',
+        error_message: REQUIRED_ERROR,
+      });
+      // The unwritten contact was not even read from Apple.
+      expect(bridgeMocks.getById.mock.calls.map(([ident]) => ident)).toEqual([
+        writtenIdent,
+      ]);
     });
   });
 

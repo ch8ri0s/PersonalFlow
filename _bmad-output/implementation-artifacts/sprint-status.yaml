@@ -529,7 +529,7 @@ development_status:
   epic-54: in-progress
   54-0-shared-sync-core-source-scoping: done # verified in dev 2026-10-06: #904 (merged 2026-10-04). PRIOR NOTE — foundation, ADR-E2 escalation raised 2026-09-19 before 54.2 starts; blocks 54.1-54.4. Spec: specs/012-sync-source-scoping/spec.md; issue PersonalFlow-bv4. Siblings (the rest of the core gaps Epic 54 ACs assume) under beads epic PersonalFlow-9ik
   54-1-connect-a-microsoft-365-account: done # code-reviewed 2026-10-09 (bmad-code-review, branch fix/outlook-54-1-review-followups): 7 patches applied incl. the Gmail↔Outlook loopback-kill fix; 3 deferred (DW-3 registration half + 2 new ledger entries); bmad-review follow-up PR #926 (13 actions TDD-fixed; A9/A12 → DW-4/DW-5)
-  54-2-per-folder-delta-sync-into-the-engine: review # bmad-build 2026-10-09 on feature/54-2-per-folder-delta-sync: manual Sync now through the host-composed engine (spec-54-2-per-folder-delta-sync-into-the-engine.md, 2 review loops); automatic triggers and delete-synced-data split to deferred-work
+  54-2-per-folder-delta-sync-into-the-engine: done # landed 2026-10-15 from an abandoned 2026-10-09 bmad-build commit (rebased onto dev) plus a bmad-review follow-up: 10 confirmed/plausible actions TDD-fixed and mutation-checked; B6-B10 → deferred-work; B17 → 54.3. Spec: spec-54-2-per-folder-delta-sync-into-the-engine.md
   54-3-resync-first-hardening-and-photos: ready-for-dev
   54-4-outlook-write-back: ready-for-dev
   epic-54-retrospective: optional

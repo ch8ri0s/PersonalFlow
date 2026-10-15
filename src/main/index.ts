@@ -57,8 +57,25 @@ import {
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
 import * as semver from 'semver';
 import { rmSync } from 'node:fs';
+
+const nodeRequire = createRequire(import.meta.url);
+
+/**
+ * Parse a version with the same `semver` instance electron-updater uses.
+ * App-level SemVer objects fail updater comparisons with
+ * `Invalid version. Must be a string. Got type "object"` when two copies of
+ * the package are installed (root vs electron-updater nested).
+ */
+function parseVersionForElectronUpdater(version: string): semver.SemVer | null {
+  const updaterSemverPath = nodeRequire.resolve('semver', {
+    paths: [path.dirname(nodeRequire.resolve('electron-updater'))],
+  });
+  const updaterSemver = nodeRequire(updaterSemverPath) as typeof semver;
+  return updaterSemver.parse(version);
+}
 
 const isDev =
   !app.isPackaged ||
@@ -404,7 +421,9 @@ function configureAutoUpdaterForTesting(autoUpdater: any): void {
   if (process.env.FORCE_APP_VERSION) {
     // autoUpdater.currentVersion is cached at singleton creation time, before
     // the app.getVersion() patch runs.  Reset it so version comparison is correct.
-    const overrideVersion = semver.parse(process.env.FORCE_APP_VERSION);
+    const overrideVersion = parseVersionForElectronUpdater(
+      process.env.FORCE_APP_VERSION
+    );
     if (overrideVersion) {
       autoUpdater.currentVersion = overrideVersion;
       logger.info(

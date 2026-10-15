@@ -861,29 +861,21 @@ describe('GmailService - Token Lifecycle Integration', () => {
     it('should handle concurrent refresh requests', async () => {
       const expiredTokens = makeExpiredTokens();
 
-      // Both calls get the same expired tokens
-      (mockSecureStorage.getPassword as any)
-        .mockResolvedValueOnce(JSON.stringify(expiredTokens))
-        .mockResolvedValueOnce(JSON.stringify(expiredTokens));
+      // Single-flight refresh: both callers share one keychain read + one
+      // Google POST. Extra mockResolvedValueOnce entries would hide a
+      // regression that started a second refresh.
+      (mockSecureStorage.getPassword as any).mockResolvedValue(
+        JSON.stringify(expiredTokens)
+      );
 
-      // Both refreshes succeed
-      (global.fetch as any)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            access_token: 'ya29.refresh-1',
-            token_type: 'Bearer',
-            expires_in: 3600,
-          }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            access_token: 'ya29.refresh-2',
-            token_type: 'Bearer',
-            expires_in: 3600,
-          }),
-        });
+      (global.fetch as any).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'ya29.refresh-shared',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
 
       const [result1, result2] = await Promise.all([
         gmailService.refreshTokens(INTEGRATION_ID),
@@ -892,6 +884,9 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       expect(result1.success).toBe(true);
       expect(result2.success).toBe(true);
+      expect(result1.data?.access_token).toBe('ya29.refresh-shared');
+      expect(result2.data?.access_token).toBe('ya29.refresh-shared');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
     it('should handle keychain service failure during refresh', async () => {

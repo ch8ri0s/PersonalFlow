@@ -811,3 +811,14 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
   summary: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`, which fires a `kg:privacy:getConsents` read and holds consent state nobody reads, on every mount.
   evidence: bmad-review (adversarial #9). `useConsentGatedConnect.ts` uses only `grantConsent` from `useConsent()`, and it is mounted by IntegrationsPanel, GmailSyncPanel, GmailOnboarding and useGmailStatus. A non-hook grant wrapper (or a `useConsent({ read: false })` mode) removes the redundant IPC read and one more independent copy of the consent rows. Predates item 24.
+
+## Deferred from: code review of 49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md (2026-10-14)
+
+- source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
+  summary: The AC10 performance test (under 300ms in a seeded 10K-entity graph) runs on mocks: 10,000 in-memory relations and a mocked `db.get`. It times JS filtering only and never touches SQLite.
+  evidence: `tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375` is in the mocked-DB `node` project. Both relation endpoint columns are indexed (`idx_relations_from`, `idx_relations_to`), and nothing calls `gapAnalysis` until Story 49.3. Fold a timing assertion over a seeded DB into the `node-db` integration test the 49-1 review asks for (a 10K seeder exists in `tests/performance/pagination-benchmark.perf.test.ts`).
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
+  summary: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts.
+  evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
+  status: open

@@ -1,22 +1,30 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GapAnalysisService } from '../../../../../src/services/kg/intelligence/GapAnalysisService';
-import { RECENCY_HALF_LIFE_DAYS } from '../../../../../src/services/kg/integrations/recencyConstants';
-import { createMockDatabase } from '../../../../helpers/mockDatabase';
+import {
+  RECENCY_HALF_LIFE_DAYS,
+  MS_PER_DAY,
+} from '../../../../../src/services/kg/integrations/recencyConstants';
 
 /**
  * Story 49.1 — deterministic per-contact gap analysis.
  * Tasks 4.1–4.6: positive+negative per gap type, dual-representation (AC2),
  * determinism (AC9), recency boundary (AC6), perf (AC10), guards (AC11).
+ * 2026-10-14 code review: recency reads `entities.last_interaction_at` plus
+ * notes (D1), a never-contacted contact gets a grace window (D2), only a
+ * current `works_at` counts as a company link (D3), `days_since` (D4).
  */
 describe('GapAnalysisService (Epic 49)', () => {
   const CONTACT_ID = 'gap-contact-1';
-  const DAY_MS = 86_400_000;
 
   let service: GapAnalysisService;
-  let mockDb: any;
   let mockEntityService: any;
   let mockRelationshipService: any;
 
+  function isoDaysAgo(days: number): string {
+    return new Date(Date.now() - days * MS_PER_DAY).toISOString();
+  }
+
+  /** A contact added a year ago, so the D2 grace window never hides a gap. */
   function makeContact(
     properties: Record<string, any> = {},
     overrides: Record<string, any> = {}
@@ -25,29 +33,35 @@ describe('GapAnalysisService (Epic 49)', () => {
       id: CONTACT_ID,
       type: 'Contact',
       properties,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      last_interaction_at: null,
+      created_at: isoDaysAgo(365),
+      updated_at: isoDaysAgo(365),
       ...overrides,
     };
   }
 
-  function rel(relation_type: string, to_entity_id = 'target-1'): any {
+  function rel(
+    relation_type: string,
+    to_entity_id = 'target-1',
+    extra: Record<string, any> = {}
+  ): any {
     return {
       relation_type,
       from_entity_id: CONTACT_ID,
       to_entity_id,
-      is_current: 1,
+      properties: {},
+      is_current: true,
+      created_at: new Date(Date.now() - 365 * MS_PER_DAY),
+      ...extra,
     };
   }
 
   function setup({
     entity = makeContact(),
     relations = [],
-    lastInteractionIso = null,
   }: {
     entity?: any;
     relations?: any[];
-    lastInteractionIso?: string | null;
   } = {}): void {
     mockEntityService.getEntity.mockResolvedValue({
       success: true,
@@ -57,11 +71,6 @@ describe('GapAnalysisService (Epic 49)', () => {
       success: true,
       data: relations,
     });
-    mockDb.get.mockResolvedValue(
-      lastInteractionIso === null
-        ? null
-        : { last_interaction: lastInteractionIso }
-    );
   }
 
   async function gapTypesFor(
@@ -72,8 +81,13 @@ describe('GapAnalysisService (Epic 49)', () => {
     return gaps.map((g) => g.gap_type);
   }
 
+  async function staleGapFor(opts: Parameters<typeof setup>[0]) {
+    setup(opts);
+    const gaps = await service.analyze(CONTACT_ID);
+    return gaps.find((g) => g.gap_type === 'stale_interaction');
+  }
+
   beforeEach(() => {
-    mockDb = createMockDatabase();
     mockEntityService = {
       getEntity: vi
         .fn()
@@ -85,7 +99,6 @@ describe('GapAnalysisService (Epic 49)', () => {
         .mockResolvedValue({ success: true, data: [] }),
     };
     service = new GapAnalysisService(
-      mockDb,
       mockEntityService,
       mockRelationshipService
     );
@@ -121,7 +134,7 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('missing_email');
   });
 
-  // ---- missing_phone ----
+  // ---- missing_phone (AC3) ----
   it('emits missing_phone when absent everywhere', async () => {
     const types = await gapTypesFor({
       entity: makeContact({ company: 'Acme' }),
@@ -138,7 +151,16 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('missing_phone');
   });
 
-  // ---- missing_linkedin ----
+  it('does NOT emit missing_phone when a has_phone relation exists (no property)', async () => {
+    // Apple Contacts stores phones only as has_phone relations.
+    const types = await gapTypesFor({
+      entity: makeContact({ company: 'Acme' }),
+      relations: [rel('works_at', 'co-1'), rel('has_phone', 'p-1')],
+    });
+    expect(types).not.toContain('missing_phone');
+  });
+
+  // ---- missing_linkedin (AC5) ----
   it('emits missing_linkedin when absent everywhere', async () => {
     const types = await gapTypesFor({
       entity: makeContact({ company: 'Acme' }),
@@ -182,7 +204,7 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('missing_company_relation');
   });
 
-  it('emits neither company gap when a works_at relation exists', async () => {
+  it('emits neither company gap when a current works_at relation exists', async () => {
     const types = await gapTypesFor({
       entity: makeContact({ job_title: 'Engineer' }),
       relations: [rel('works_at', 'co-1')],
@@ -191,77 +213,176 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('incomplete_role');
   });
 
-  it('emits neither company gap when a company property exists', async () => {
+  it('emits missing_company_relation for a typed company name with no works_at relation', async () => {
     const types = await gapTypesFor({
-      entity: makeContact({ company: 'Acme', job_title: 'Engineer' }),
+      entity: makeContact({ company: 'Acme' }),
       relations: [rel('has_email', 'e-1')],
     });
-    expect(types).not.toContain('missing_company_relation');
+    expect(types).toContain('missing_company_relation');
     expect(types).not.toContain('incomplete_role');
   });
 
-  // ---- stale_interaction (AC6) ----
-  it('emits stale_interaction with days-since when last interaction is old', async () => {
-    setup({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 120 * DAY_MS).toISOString(),
+  it('emits missing_company_relation for a company_id property with no works_at relation', async () => {
+    const types = await gapTypesFor({
+      entity: makeContact({ company_id: 'co-9' }),
+      relations: [rel('has_email', 'e-1')],
     });
-    const gaps = await service.analyze(CONTACT_ID);
-    const stale = gaps.find((g) => g.gap_type === 'stale_interaction');
-    expect(stale).toBeDefined();
-    expect(stale!.description).toContain('120');
+    expect(types).toContain('missing_company_relation');
   });
 
-  it('does NOT emit stale_interaction for a recent interaction', async () => {
+  it('treats a works_at with an end_date as a past job, not a company link', async () => {
     const types = await gapTypesFor({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 30 * DAY_MS).toISOString(),
+      entity: makeContact({ job_title: 'Engineer' }),
+      relations: [
+        rel('works_at', 'co-old', { properties: { end_date: '2024-06' } }),
+      ],
+    });
+    expect(types).toContain('missing_company_relation');
+  });
+
+  it('treats a works_at marked is_current:false as a past job', async () => {
+    const types = await gapTypesFor({
+      entity: makeContact({}),
+      relations: [
+        rel('works_at', 'co-old', { properties: { is_current: false } }),
+      ],
+    });
+    expect(types).toContain('incomplete_role');
+  });
+
+  // ---- stale_interaction (AC6; D1 source, D2 grace, D4 days_since) ----
+  it('emits stale_interaction with days-since when last_interaction_at is old', async () => {
+    const stale = await staleGapFor({
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(120) }
+      ),
+      relations: [rel('works_at', 'co-1')],
+    });
+    expect(stale).toBeDefined();
+    expect(stale!.description).toContain('120');
+    expect(stale!.days_since).toBe(120);
+  });
+
+  it('does NOT emit stale_interaction when last_interaction_at is recent (email or calendar)', async () => {
+    const types = await gapTypesFor({
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(10) }
+      ),
+      relations: [rel('works_at', 'co-1')],
     });
     expect(types).not.toContain('stale_interaction');
   });
 
-  it('reuses the 90-day boundary: 91 days is stale, 89 days is not', async () => {
-    expect(RECENCY_HALF_LIFE_DAYS).toBe(90);
-    const at91 = await gapTypesFor({
+  it('counts a recent note (has_note) as an interaction', async () => {
+    const types = await gapTypesFor({
       entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 91 * DAY_MS).toISOString(),
+      relations: [
+        rel('works_at', 'co-1'),
+        rel('has_note', 'n-1', {
+          created_at: new Date(Date.now() - 5 * MS_PER_DAY),
+        }),
+      ],
     });
-    expect(at91).toContain('stale_interaction');
-
-    const at89 = await gapTypesFor({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 89 * DAY_MS).toISOString(),
-    });
-    expect(at89).not.toContain('stale_interaction');
+    expect(types).not.toContain('stale_interaction');
   });
 
-  it('emits stale_interaction when there has never been an interaction', async () => {
-    const types = await gapTypesFor({
-      entity: makeContact({ company: 'Acme' }),
-      relations: [rel('has_email', 'e-1')],
-      lastInteractionIso: null,
+  it('takes the later of last_interaction_at and the newest note', async () => {
+    const stale = await staleGapFor({
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(200) }
+      ),
+      relations: [
+        rel('works_at', 'co-1'),
+        rel('has_note', 'n-old', {
+          created_at: new Date(Date.now() - 300 * MS_PER_DAY),
+        }),
+        rel('has_note', 'n-new', {
+          created_at: new Date(Date.now() - 120 * MS_PER_DAY),
+        }),
+      ],
     });
-    expect(types).toContain('stale_interaction');
+    expect(stale!.days_since).toBe(120);
+  });
+
+  it('does not let a meeting sync time (participated_in created_at) reset recency', async () => {
+    const stale = await staleGapFor({
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(200) }
+      ),
+      relations: [
+        rel('works_at', 'co-1'),
+        rel('participated_in', 'm-1', {
+          created_at: new Date(Date.now() - 2 * MS_PER_DAY),
+        }),
+      ],
+    });
+    expect(stale!.days_since).toBe(200);
+  });
+
+  it('treats an upcoming interaction (future timestamp) as fresh', async () => {
+    const types = await gapTypesFor({
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        {
+          last_interaction_at: new Date(
+            Date.now() + 3 * MS_PER_DAY
+          ).toISOString(),
+        }
+      ),
+      relations: [rel('works_at', 'co-1')],
+    });
+    expect(types).not.toContain('stale_interaction');
+  });
+
+  it('reuses the 90-day boundary: 91 days is stale, 90 and 89 days are not', async () => {
+    expect(RECENCY_HALF_LIFE_DAYS).toBe(90);
+    const typesAt = (days: number) =>
+      gapTypesFor({
+        entity: makeContact(
+          { company: 'Acme', email: 'a@b.com' },
+          { last_interaction_at: isoDaysAgo(days) }
+        ),
+        relations: [rel('works_at', 'co-1')],
+      });
+    expect(await typesAt(91)).toContain('stale_interaction');
+    expect(await typesAt(90)).not.toContain('stale_interaction');
+    expect(await typesAt(89)).not.toContain('stale_interaction');
+  });
+
+  it('emits stale_interaction (days_since null) for a contact never contacted since it was added long ago', async () => {
+    const stale = await staleGapFor({
+      entity: makeContact({ company: 'Acme' }, { created_at: isoDaysAgo(200) }),
+      relations: [rel('has_email', 'e-1')],
+    });
+    expect(stale).toBeDefined();
+    expect(stale!.days_since).toBeNull();
+  });
+
+  it('does NOT emit stale_interaction for a never-contacted contact added within the window', async () => {
+    const types = await gapTypesFor({
+      entity: makeContact({ company: 'Acme' }, { created_at: isoDaysAgo(10) }),
+      relations: [rel('has_email', 'e-1')],
+    });
+    expect(types).not.toContain('stale_interaction');
   });
 
   it('honors a staleness_days option override', async () => {
-    setup({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 50 * DAY_MS).toISOString(),
-    });
+    const fiftyDaysAgo = {
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(50) }
+      ),
+      relations: [rel('works_at', 'co-1')],
+    };
+    setup(fiftyDaysAgo);
     const tight = await service.analyze(CONTACT_ID, { staleness_days: 30 });
     expect(tight.map((g) => g.gap_type)).toContain('stale_interaction');
 
-    setup({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
-      relations: [rel('participated_in', 'm-1')],
-      lastInteractionIso: new Date(Date.now() - 50 * DAY_MS).toISOString(),
-    });
+    setup(fiftyDaysAgo);
     const loose = await service.analyze(CONTACT_ID); // default 90
     expect(loose.map((g) => g.gap_type)).not.toContain('stale_interaction');
   });
@@ -283,12 +404,12 @@ describe('GapAnalysisService (Epic 49)', () => {
   it('treats a not-current relation as absent (orphan)', async () => {
     const types = await gapTypesFor({
       entity: makeContact({}),
-      relations: [{ ...rel('has_email', 'e-1'), is_current: 0 }],
+      relations: [{ ...rel('has_email', 'e-1'), is_current: false }],
     });
     expect(types).toContain('orphan');
   });
 
-  // ---- guards (AC11) ----
+  // ---- guards (AC11) and lookup failures ----
   it('returns [] for a non-contact entity and does not query relations', async () => {
     mockEntityService.getEntity.mockResolvedValue({
       success: true,
@@ -308,27 +429,43 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(gaps).toEqual([]);
   });
 
+  it('throws instead of reporting gaps when the relations lookup fails', async () => {
+    setup({ entity: makeContact({ job_title: 'Engineer' }) });
+    mockRelationshipService.getEntityRelations.mockResolvedValue({
+      success: false,
+      error: 'SQLITE_BUSY',
+    });
+    await expect(service.analyze(CONTACT_ID)).rejects.toThrow('SQLITE_BUSY');
+  });
+
+  it('throws instead of reporting no gaps when the entity lookup fails', async () => {
+    mockEntityService.getEntity.mockResolvedValue({
+      success: false,
+      error: 'SQLITE_BUSY',
+    });
+    await expect(service.analyze(CONTACT_ID)).rejects.toThrow('SQLITE_BUSY');
+  });
+
   // ---- shape / determinism (AC1, AC5, AC8, AC9) ----
-  it('emits snake_case GapSignal with entity_id and confidence 1.0', async () => {
+  it('emits snake_case GapSignal with entity_id, confidence 1.0 and days_since', async () => {
     setup({ entity: makeContact({}), relations: [] });
     const gaps = await service.analyze(CONTACT_ID);
-    expect(gaps.length).toBeGreaterThan(0);
-    expect(gaps[0]).toMatchObject({
+    const orphan = gaps.find((g) => g.gap_type === 'orphan');
+    expect(orphan).toEqual({
       entity_id: CONTACT_ID,
-      gap_type: expect.any(String),
-      severity: expect.any(String),
+      gap_type: 'orphan',
+      severity: 'high',
       description: expect.any(String),
       recommended_action: expect.any(String),
       confidence: 1,
+      days_since: null,
     });
   });
 
   it('returns gaps sorted by severity (high → low)', async () => {
     // A bare contact (no relations, no props) emits high + medium + low gaps.
-    const gaps = await (async () => {
-      setup({ entity: makeContact({}), relations: [] });
-      return service.analyze(CONTACT_ID);
-    })();
+    setup({ entity: makeContact({}), relations: [] });
+    const gaps = await service.analyze(CONTACT_ID);
     const rank = { high: 0, medium: 1, low: 2 } as const;
     const ranks = gaps.map((g) => rank[g.severity]);
     const sorted = [...ranks].sort((a, b) => a - b);
@@ -336,15 +473,29 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(gaps[0].severity).toBe('high'); // missing_email / orphan
   });
 
-  it('is deterministic — computed only from entity + relationship + db (no AI)', async () => {
-    setup({ entity: makeContact({}), relations: [] });
-    await service.analyze(CONTACT_ID);
+  it('holds no reference beyond the entity and relationship services (no AI path, AC9)', () => {
+    expect(Object.values(service)).toEqual([
+      mockEntityService,
+      mockRelationshipService,
+    ]);
+  });
+
+  it('is deterministic: two evaluations of the same graph state are identical', async () => {
+    setup({
+      entity: makeContact(
+        { job_title: 'Engineer' },
+        { last_interaction_at: isoDaysAgo(150) }
+      ),
+      relations: [rel('has_email', 'e-1')],
+    });
+    const first = await service.analyze(CONTACT_ID);
+    const second = await service.analyze(CONTACT_ID);
+    expect(second).toEqual(first);
     expect(mockEntityService.getEntity).toHaveBeenCalledWith(CONTACT_ID);
     expect(mockRelationshipService.getEntityRelations).toHaveBeenCalledWith(
       CONTACT_ID,
       'both'
     );
-    // No AI/LLM service is injected or reachable from this constructor.
   });
 
   it('parses properties when stored as a JSON string', async () => {
@@ -358,20 +509,22 @@ describe('GapAnalysisService (Epic 49)', () => {
     expect(types).not.toContain('missing_email');
   });
 
-  // ---- performance (AC10) ----
+  // ---- performance (AC10) — mocked; the seeded-DB assertion is deferred ----
   it('completes in under 300ms for a contact with a large relation set', async () => {
     const relations = Array.from({ length: 10000 }, (_, i) =>
       rel('participated_in', `m-${i}`)
     );
     setup({
-      entity: makeContact({ company: 'Acme', email: 'a@b.com' }),
+      entity: makeContact(
+        { company: 'Acme', email: 'a@b.com' },
+        { last_interaction_at: isoDaysAgo(200) }
+      ),
       relations,
-      lastInteractionIso: new Date(Date.now() - 200 * DAY_MS).toISOString(),
     });
     const start = performance.now();
     const gaps = await service.analyze(CONTACT_ID);
     const elapsed = performance.now() - start;
-    expect(Array.isArray(gaps)).toBe(true);
+    expect(gaps.map((g) => g.gap_type)).toContain('stale_interaction');
     expect(elapsed).toBeLessThan(300);
   });
 });

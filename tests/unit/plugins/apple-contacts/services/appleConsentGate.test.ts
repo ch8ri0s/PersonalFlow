@@ -284,10 +284,12 @@ describe('evaluateMacContactsConsent — never caches either input (AC8)', () =>
   it('re-reads the SEAL on every call — a mid-session seal flips the verdict', async () => {
     // Kills an implementation that reads consent every call but caches the
     // seal at construction: it would pass every other case here while being
-    // ungated for an entire session.
+    // ungated for an entire session. The unsealed absence reads the seal
+    // twice (first read + the re-check before allowing it), so 3 in all.
     const port = consentPort({ success: true, data: ABSENT });
     const isSealed = vi
       .fn()
+      .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
 
@@ -297,7 +299,113 @@ describe('evaluateMacContactsConsent — never caches either input (AC8)', () =>
     await expect(evaluateMacContactsConsent(port, isSealed)).resolves.toBe(
       'CONSENT_REQUIRED'
     );
+    expect(isSealed).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('evaluateMacContactsConsent — re-checks the seal before an unsealed allow (retro item 24)', () => {
+  // Mirrors gmailConsentGate: the startup backfill is fire-and-forget, so it
+  // can seal the store between the seal read and the consent read. Without
+  // the re-check an absent record still gets "allow" from the stale
+  // unsealed read.
+  it('refuses an unsealed absence when the seal lands between the reads', async () => {
+    const port = consentPort({ success: true, data: ABSENT });
+    const isSealed = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+
+    await expect(evaluateMacContactsConsent(port, isSealed)).resolves.toBe(
+      'CONSENT_REQUIRED'
+    );
     expect(isSealed).toHaveBeenCalledTimes(2);
+    expect(port.getConsent).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-checks only AFTER the consent read', async () => {
+    // A second seal read placed before `getConsent` would not close the
+    // window between the two reads.
+    const order: string[] = [];
+    const port = {
+      getConsent: vi.fn().mockImplementation(async () => {
+        order.push('consent');
+        return { success: true, data: ABSENT };
+      }),
+    };
+    const isSealed = vi.fn(async () => {
+      order.push('seal');
+      return false;
+    });
+
+    await expect(evaluateMacContactsConsent(port, isSealed)).resolves.toBe(
+      'allow'
+    );
+    expect(order).toEqual(['seal', 'consent', 'seal']);
+  });
+
+  it('maps a re-check that throws to CONSENT_UNAVAILABLE', async () => {
+    const port = consentPort({ success: true, data: ABSENT });
+    const isSealed = vi
+      .fn()
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new ConsentSealUnreadableError());
+
+    await expect(evaluateMacContactsConsent(port, isSealed)).resolves.toBe(
+      'CONSENT_UNAVAILABLE'
+    );
+    expect(isSealed).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([{ success: true, data: 'true' }, { success: false }])(
+    'maps a malformed re-check %j to CONSENT_UNAVAILABLE through readConsentSeal',
+    async (recheck) => {
+      // The re-check decodes through the same strict reader as the first
+      // read: a malformed payload must not read as "still unsealed".
+      const port = consentPort({ success: true, data: ABSENT });
+      const settingsPort = {
+        getSetting: vi
+          .fn()
+          .mockResolvedValueOnce({ success: true, data: null })
+          .mockResolvedValueOnce(recheck),
+      };
+
+      await expect(
+        evaluateMacContactsConsent(port, () => readConsentSeal(settingsPort))
+      ).resolves.toBe('CONSENT_UNAVAILABLE');
+      expect(settingsPort.getSetting).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('allows a granted record on an unsealed store with ONE seal read', async () => {
+    // A grant allows on both seal branches, so the re-check could not change
+    // the verdict and must not cost a second read.
+    const port = consentPort({ success: true, data: GRANTED });
+    const isSealed = vi.fn().mockResolvedValue(false);
+
+    await expect(evaluateMacContactsConsent(port, isSealed)).resolves.toBe(
+      'allow'
+    );
+    expect(isSealed).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not re-check a sealed store or an unsealed refusal', async () => {
+    const sealedRead = vi.fn().mockResolvedValue(true);
+    await expect(
+      evaluateMacContactsConsent(
+        consentPort({ success: true, data: GRANTED }),
+        sealedRead
+      )
+    ).resolves.toBe('allow');
+    expect(sealedRead).toHaveBeenCalledTimes(1);
+
+    const unsealedRead = vi.fn().mockResolvedValue(false);
+    await expect(
+      evaluateMacContactsConsent(
+        consentPort({ success: true, data: REVOKED }),
+        unsealedRead
+      )
+    ).resolves.toBe('CONSENT_REQUIRED');
+    expect(unsealedRead).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -186,7 +186,8 @@ export interface IntegrationConsent {
    * `consentBlocked.ts`) and the Settings consent row map the marker to
    * `CONSENT_UNAVAILABLE` / "Could not verify", matching that integration's
    * own gate. `useConsent().hasConsent` does not read the marker and treats
-   * the placeholder as not granted (Epic 62 retro item 24 scope).
+   * the placeholder as not granted; it has no production caller, since the
+   * connect disclosure gate reads `privacyClient.hasConsent` fresh.
    */
   unreadable?: boolean;
 }

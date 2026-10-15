@@ -6,8 +6,14 @@
  * Fetches consent states from backend and provides grant/revoke functions.
  * `privacyClient` already camelCases IPC payloads (`transformToCamelCase: true`),
  * so this hook consumes `IntegrationConsent` directly (Story 62.5 AC1).
+ *
+ * `fetchConsents` is sequenced: only its latest call commits rows, `error` and
+ * `isLoading`, so an older read's response or failure never overwrites a
+ * newer one, and no read commits after unmount (Epic 62 retro finding 7a).
+ * `grantConsent` / `revokeConsent` still set `error` directly when the write
+ * itself fails; that is outside the sequencing.
  */
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { privacyClient } from '../ipc/clients';
 
 export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin' | 'outlook';
@@ -32,8 +38,9 @@ export interface IntegrationConsent {
    * decision: the status cards (via `isUnreadableConsentRow` in
    * `consentBlocked.ts`) and the Settings consent row map it to
    * `CONSENT_UNAVAILABLE` / "Could not verify". `hasConsent` below does not
-   * read the marker and treats the placeholder as not granted (Epic 62 retro
-   * item 24 scope).
+   * read the marker and treats the placeholder as not granted. It has no
+   * production caller: the connect disclosure gate reads
+   * `privacyClient.hasConsent` fresh (`useConsentGatedConnect.ts`).
    */
   unreadable?: boolean;
 }
@@ -51,37 +58,68 @@ export interface UseConsentReturn {
   refresh: () => Promise<void>;
 }
 
+const CONSENT_LOAD_ERROR = 'Failed to load consent states';
+
+/** One consent-list read: the rows, or `[]` with the reason it failed. */
+export interface ConsentRowsRead {
+  consents: IntegrationConsent[];
+  error: string | null;
+}
+
+/**
+ * Read and normalise the consent list. Never throws: a failed, rejected or
+ * malformed read resolves `[]` with an `error`, so a caller can tell an
+ * unreadable store from an empty one. Shared by `useConsent` and
+ * `useConsentStatusSnapshot`, which each sequence their own commits.
+ */
+export async function readConsentRows(): Promise<ConsentRowsRead> {
+  try {
+    const result = await privacyClient.getConsents();
+    if (result?.success && Array.isArray(result.data)) {
+      // Default `source` when absent — same as the deleted transformConsent
+      // path — so older payloads never leave `source` undefined on the row.
+      const rows = result.data as IntegrationConsent[];
+      return {
+        consents: rows.map((row) => ({
+          ...row,
+          source: row.source ?? 'user_granted',
+        })),
+        error: null,
+      };
+    }
+    return { consents: [], error: result?.error || CONSENT_LOAD_ERROR };
+  } catch (err) {
+    return {
+      consents: [],
+      error: err instanceof Error ? err.message : CONSENT_LOAD_ERROR,
+    };
+  }
+}
+
 export function useConsent(): UseConsentReturn {
   const [consents, setConsents] = useState<IntegrationConsent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, []);
 
   const fetchConsents = useCallback(async () => {
+    // The mount read can overlap the re-read that grantConsent/revokeConsent
+    // (or a refresh) start after a write: only the latest read may commit,
+    // including the `isLoading` reset.
+    const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setError(null);
-    try {
-      const result = await privacyClient.getConsents();
-      if (result?.success && result.data) {
-        // Default `source` when absent — same as the deleted transformConsent
-        // path — so older payloads never leave `source` undefined on the row.
-        setConsents(
-          (result.data as IntegrationConsent[]).map((row) => ({
-            ...row,
-            source: row.source ?? 'user_granted',
-          }))
-        );
-      } else {
-        setConsents([]);
-        setError(result?.error || 'Failed to load consent states');
-      }
-    } catch (err) {
-      setConsents([]);
-      setError(
-        err instanceof Error ? err.message : 'Failed to load consent states'
-      );
-    } finally {
-      setIsLoading(false);
-    }
+    const read = await readConsentRows();
+    if (requestId !== requestIdRef.current) return;
+    setConsents(read.consents);
+    setError(read.error);
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {

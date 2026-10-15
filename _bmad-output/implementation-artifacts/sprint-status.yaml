@@ -1014,7 +1014,7 @@ action_items:
       'Close consent snapshot, request sequencing, pending-dialog, and OAuth
       completion race gaps'
     owner: 'dev loop'
-    status: open # partly fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09): pending-dialog replacement and early OAuth completion closed, plus stale/empty manifest readiness (finding 8); consent+seal snapshot and request sequencing remain (deferred-work.md)
+    status: done # pending-dialog replacement and early OAuth completion fixed by spec-62-retro-19-24-consent-disclosure-lifecycle.md (2026-10-09); useConsent request sequencing, the one consent+seal snapshot, and the Apple gate's seal re-check fixed by spec-62-retro-24-consent-read-sequencing.md (2026-10-14); this flip lands with the PR merge to dev
     ref: '_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md'
   - id: 'epic-62-retro-item-25-preserve-apple-consent-refusal-codes-thr'
     epic: 62

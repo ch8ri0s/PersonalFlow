@@ -82,9 +82,16 @@ type GapRelationReader = Pick<RelationshipService, 'getEntityRelations'>;
  * the MCP container can build the service without it. When present it covers
  * the case `entities.last_interaction_at` cannot: `getEntity` may serve that
  * column from the entity cache, which interaction writers never invalidate.
+ * It is read bounded by the future horizon: an unbounded "newest row" would be
+ * a far-future row, discarded as corrupt, hiding every valid one behind it.
+ * The same far-future row also bumps `last_interaction_at`, so without the
+ * reader (MCP) that column is discarded and notes are the only fallback.
  */
 export interface GapInteractionReader {
-  getLatestInteraction(contactId: string): LatestInteraction | null;
+  getLatestInteraction(
+    contactId: string,
+    notAfter?: string
+  ): LatestInteraction | null;
 }
 
 /** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
@@ -272,7 +279,12 @@ export class GapAnalysisService {
     const horizon = now + stalenessDays * MS_PER_DAY;
     const candidates = [
       toMs(entity.last_interaction_at),
-      toMs(this.interactionReader?.getLatestInteraction(entity.id)?.occurred_at),
+      toMs(
+        this.interactionReader?.getLatestInteraction(
+          entity.id,
+          new Date(horizon).toISOString()
+        )?.occurred_at
+      ),
       ...(await this.noteTimestamps(entity.id, relations)),
     ].filter((ms): ms is number => ms !== null && ms <= horizon);
     return candidates.length > 0 ? Math.max(...candidates) : null;

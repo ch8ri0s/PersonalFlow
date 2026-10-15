@@ -151,6 +151,27 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
     expect(await staleGap()).toBeUndefined();
   });
 
+  it('does not let a far-future interaction hide an older valid one (production wiring)', async () => {
+    service = new GapAnalysisService(entities, relationships, interactions);
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'gmail',
+      interaction_type: 'email',
+      occurred_at: isoDaysAgo(10),
+      source_ref: 'msg-recent',
+    });
+    // Corrupt or clock-skewed: beyond the one-window future horizon. It also
+    // bumps entities.last_interaction_at, so both sources point past it.
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'calendar',
+      interaction_type: 'meeting',
+      occurred_at: isoDaysAgo(-400),
+      source_ref: 'evt-far-future',
+    });
+    expect(await staleGap()).toBeUndefined();
+  });
+
   it('analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)', async () => {
     const insertMany = db.transaction(() => {
       const ent = db.prepare(

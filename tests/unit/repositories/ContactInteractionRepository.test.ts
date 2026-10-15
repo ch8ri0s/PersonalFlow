@@ -181,6 +181,37 @@ describe('ContactInteractionRepository', () => {
       expect(repo.getLatestInteraction('c2')).toBeNull();
     });
 
+    it('returns the newest interaction at or before notAfter, skipping later rows', () => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'calendar',
+        interaction_type: 'meeting',
+        occurred_at: '2099-01-01T00:00:00.000Z',
+        source_ref: 'evt-far-future',
+      });
+
+      expect(
+        repo.getLatestInteraction('c1', '2026-12-31T00:00:00.000Z')
+      ).toEqual({
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        interaction_type: 'email',
+        source: 'gmail',
+      });
+      expect(
+        repo.getLatestInteraction('c1', '2026-06-01T00:00:00.000Z')?.source
+      ).toBe('gmail');
+      expect(
+        repo.getLatestInteraction('c1', '2026-05-31T23:59:59.999Z')
+      ).toBeNull();
+    });
+
     it('sorts correctly across MIXED timestamp formats (offset + date-only normalize to UTC)', () => {
       // Gmail writes canonical UTC …Z.
       repo.recordInteraction({

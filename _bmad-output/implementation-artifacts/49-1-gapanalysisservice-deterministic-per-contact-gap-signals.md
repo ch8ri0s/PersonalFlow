@@ -43,8 +43,10 @@ so that the UI (Stories 49.3–49.5) and the MCP `gap-analysis` tool (Epic 32, S
 10. **AC10 — Performance bar (NFR-GA1).** `gapAnalysis(entityId)` returns in **under 300ms** for a contact living in a seeded 10,000-entity graph. Achieve this with targeted per-entity queries (entity fetch + its relations + its latest observation timestamp) — do NOT load the full network at depth 2 the way `generateInsights` does when it is not needed for a rule.
 
 11. **AC11 — Non-contact and missing-entity safety.** Calling `gapAnalysis` on a non-Contact entity returns an empty `GapSignal[]` (gaps are contact-scoped in this epic). Calling it on a missing/soft-deleted entity returns an empty array via the standard `ServiceResult` success path — never throws.
+    - **Amended 2026-10-15 (Epic 49 review):** an unknown, soft-deleted or non-Contact id now returns a failed `ServiceResult` (the service throws inside `safeExecute`). An empty success was indistinguishable from "a real contact with nothing missing", which the 49.3 panel would render as "Profile is complete" and the MCP tool would report as no gaps. No consumer existed yet, so nothing else changes.
 
 12. **AC12 — Additive, no breaking changes (NFR-GA3).** New method on `InsightsService`, new delegate on `IntelligenceServiceFacade`, new types in `IntelligenceService.types.ts`. NO change to existing `generateInsights`, `storeInsight`, `getRequiredFieldsForEntity` signatures or behavior. NO DB migration. NO new dependency.
+    - **Amended 2026-10-15 (Epic 49 review):** `generateInsights`' "No phone number on file" and "without LinkedIn profile" insights now use the same presence predicates as the gaps (`gapPresence.ts`), so a phone or LinkedIn URL stored only in properties no longer triggers them, and a non-LinkedIn social profile no longer suppresses the LinkedIn one. Signatures are unchanged.
 
 ## Tasks / Subtasks
 

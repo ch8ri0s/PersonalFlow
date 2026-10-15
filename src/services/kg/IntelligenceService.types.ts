@@ -119,7 +119,11 @@ export interface GapSignal {
   days_since: number | null;
 }
 
-/** Options for `gapAnalysis`. `staleness_days` overrides the default 90-day window. */
+/**
+ * Options for `gapAnalysis`. `staleness_days` overrides the default 90-day
+ * window for one call; it must be a positive, finite number, and anything else
+ * fails the call with a validation error instead of silently skewing the gap.
+ */
 export interface GapAnalysisOptions {
   staleness_days?: number;
 }

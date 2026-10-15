@@ -15,7 +15,7 @@ relatedEpics:
   - 85 # Gmail retirement — removes a main writer of last_interaction_at, so stale_interaction rates must be re-checked
 sourceFile: 'authored 2026-06-14 from gbrain company-brain analysis (honest gap-disclosure: surface what is missing, not only what is found)'
 authoredAt: '2026-06-14'
-amendedAt: '2026-10-15 (Epic 49 review: aligned with shipped 49.1, decisions for 49.2–49.5 recorded)'
+amendedAt: '2026-10-15 (Epic 49 review: aligned with shipped 49.1, decisions for 49.2–49.5 recorded; 49.4 continuity rule decided: option D; 49.3 action table matched to the existing controls)'
 ---
 
 ## Epic 49: Profile Gap Analysis — What the Graph Does Not Know
@@ -24,23 +24,23 @@ Today PersonalFLOW surfaces what it _knows_. This epic adds a first-class capabi
 
 ### Requirements
 
-| ID     | Story | Requirement                                                                                                                                 |
-| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| FR-GA1 | 49.1  | `InsightsService.gapAnalysis(entityId)` returns a structured `GapSignal[]`                                                                  |
+| ID     | Story | Requirement                                                                                                                                      |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| FR-GA1 | 49.1  | `InsightsService.gapAnalysis(entityId)` returns a structured `GapSignal[]`                                                                       |
 | FR-GA2 | 49.1  | Gap taxonomy: `missing_email`, `missing_phone`, `missing_company_relation`, `missing_linkedin`, `stale_interaction`, `orphan`, `incomplete_role` |
-| FR-GA3 | 49.1  | Deterministic computation (no LLM); each `GapSignal` carries a severity and a recommended action                                           |
-| FR-GA4 | 49.2  | Graph-wide gap rollup, with `orphan` matching Epic 32 `crm-summary` `orphan_contacts`                                                        |
-| FR-GA5 | 49.3  | "Profile Gaps" panel in the Electron contact profile (actionable, i18n, a11y)                                                               |
-| FR-GA6 | 49.4  | Dismiss or snooze a gap with provenance; a snoozed gap does not resurface during the window                                                 |
-| FR-GA7 | 49.5  | "What to Fix" review surface aggregates open gaps across the base, prioritized                                                              |
+| FR-GA3 | 49.1  | Deterministic computation (no LLM); each `GapSignal` carries a severity and a recommended action                                                 |
+| FR-GA4 | 49.2  | Graph-wide gap rollup, with `orphan` matching Epic 32 `crm-summary` `orphan_contacts`                                                            |
+| FR-GA5 | 49.3  | "Profile Gaps" panel in the Electron contact profile (actionable, i18n, a11y)                                                                    |
+| FR-GA6 | 49.4  | Dismiss or snooze a gap with provenance; a snoozed gap does not resurface during the window                                                      |
+| FR-GA7 | 49.5  | "What to Fix" review surface aggregates open gaps across the base, prioritized                                                                   |
 
-| ID      | Non-functional requirement                                                                                                                                 | Status                                                                                       |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| NFR-GA1 | `gapAnalysis(entityId)` returns in under 300 ms for a contact in a 10,000-entity graph, including a hub contact with 2,000 relations                       | Verified on real SQLite: `tests/integration/kg/gapAnalysisRecency.test.ts`                   |
-| NFR-GA2 | i18n through `useTranslation()`; a11y: `aria-live`, keyboard navigation, severity not conveyed by color alone                                               | 49.3 / 49.4 / 49.5                                                                           |
-| NFR-GA3 | Additive: new methods on `InsightsService` and `IntelligenceServiceFacade`, no breaking changes to existing callers                                         | Met by 49.1                                                                                  |
-| NFR-GA4 | snake_case backend and camelCase frontend on the gap payload                                                                                               | Backend met by 49.1; bridge in 49.3                                                          |
-| NFR-GA5 | Determinism and privacy: computed entirely on-device from graph state, no LLM or AI provider, no data leaves the machine                                   | Met by 49.1 (narrowed dependency types, spy-free by construction)                            |
+| ID      | Non-functional requirement                                                                                                           | Status                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| NFR-GA1 | `gapAnalysis(entityId)` returns in under 300 ms for a contact in a 10,000-entity graph, including a hub contact with 2,000 relations | Verified on real SQLite: `tests/integration/kg/gapAnalysisRecency.test.ts` |
+| NFR-GA2 | i18n through `useTranslation()`; a11y: `aria-live`, keyboard navigation, severity not conveyed by color alone                        | 49.3 / 49.4 / 49.5                                                         |
+| NFR-GA3 | Additive: new methods on `InsightsService` and `IntelligenceServiceFacade`, no breaking changes to existing callers                  | Met by 49.1                                                                |
+| NFR-GA4 | snake_case backend and camelCase frontend on the gap payload                                                                         | Backend met by 49.1; bridge in 49.3                                        |
+| NFR-GA5 | Determinism and privacy: computed entirely on-device from graph state, no LLM or AI provider, no data leaves the machine             | Met by 49.1 (narrowed dependency types, spy-free by construction)          |
 
 ### Design Principles
 
@@ -201,15 +201,17 @@ So that I know exactly what to go find or fill in.
 **Then** a "Profile Gaps" panel lists each gap using `t('gaps.<gapType>.description', { daysSince })` and `t('gaps.<gapType>.action')`; the backend `description` and `recommended_action` are never rendered
 **And** each gap has one primary action that opens the matching edit control, already scoped to that field or relation:
 
-| `gap_type`                 | Action                       | Opens                                       |
-| -------------------------- | ---------------------------- | ------------------------------------------- |
-| `missing_email`            | Add email                    | Email field of the contact edit form        |
-| `missing_phone`            | Add phone                    | Phone field of the contact edit form        |
-| `missing_linkedin`         | Add LinkedIn profile         | LinkedIn URL field of the contact edit form |
-| `missing_company_relation` | Link a company               | Employment editor with a company picker     |
-| `incomplete_role`          | Add job title and company    | Employment editor                           |
-| `stale_interaction`        | Log an interaction           | New note for this contact                   |
-| `orphan`                   | Link this contact            | Employment editor (company is the most common first link) |
+| `gap_type`                 | Action                    | Opens (existing control, decided 2026-10-15 against the code)                                        |
+| -------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `missing_email`            | Add email                 | `ContactModal` in edit mode, focused on the email field (new `focusField` prop)                      |
+| `missing_phone`            | Add phone                 | `ContactModal` in edit mode, focused on the phone field (`focusField`)                               |
+| `missing_linkedin`         | Add LinkedIn profile      | `ContactModal` in edit mode, focused on the LinkedIn URL field (`focusField`)                        |
+| `missing_company_relation` | Link a company            | `LinkCompanyDialog` (company picker, or create a company)                                            |
+| `incomplete_role`          | Add job title and company | `LinkCompanyDialog` for the company; the inline job-title field on the Information tab for the title |
+| `stale_interaction`        | Log an interaction        | The Notes tab, with its add-note dialog open                                                         |
+| `orphan`                   | Link this contact         | `LinkCompanyDialog` (a company is the most common first link)                                        |
+
+There is no "employment editor with a company picker": `EmploymentEditModal` edits an existing employment's dates and title only. A combined title-and-company editor is out of scope for Epic 49. `ContactModal` gains only a `focusField` prop; no new edit form is built.
 
 **Given** a contact that is an `orphan`
 **When** the panel renders
@@ -241,7 +243,7 @@ So that I know exactly what to go find or fill in.
 
 - [ ] 3.1: Add an IPC channel for gap analysis (extend the intelligence handlers, for example `kg:intelligence:gap-analysis`) with the snake_case to camelCase transform; it never passes `staleness_days`
 - [ ] 3.2: Build the `ProfileGapsPanel` React component (actionable items, orphan grouping, loading, error and empty states)
-- [ ] 3.3: Wire each gap action to the edit control in the table above
+- [ ] 3.3: Wire each gap action to the edit control in the table above, adding `focusField` to `ContactModal` and hosting one `LinkCompanyDialog` at the page level
 - [ ] 3.4: Add i18n keys (`en.json`, `fr.json`) for every `gap_type` description and action; copy says "not contacted in N days", never "not verified"
 - [ ] 3.5: Component tests: render per gap type, orphan grouping, loading and error states, empty state, i18n keys, aria labels, `aria-live` deltas, keyboard navigation
 
@@ -261,8 +263,13 @@ So that the panel stays a useful to-do list instead of nagging me.
 **Given** a gap on a contact
 **When** I dismiss it
 **Then** an immutable observation with `observation_type: 'gap_disposition'` records the dismissal (`gap_type`, timestamp, reason if provided)
-**And** the gap stays hidden only while it is continuously present: the first recompute in which the gap is absent ends the dismissal, so a gap that later recurs is shown again
-**And** for `stale_interaction`, any interaction newer than the dismissal also ends it
+**And** the gap stays hidden only while it is continuously present: evidence that the gap was absent after the dismissal ends it, so a gap that later recurs is shown again
+**And** that evidence is per gap type and never `entities.updated_at` (decided 2026-10-15, option D): for `stale_interaction`, a latest interaction at or after the dismissal time minus `RECENCY_HALF_LIFE_DAYS`; for relation-backed gaps, a write to a matching relation (ended and soft-deleted rows included, merge copies excluded) after the dismissal; for `orphan`, any relation write in either direction
+**And** a value typed into a property and later cleared keeps the dismissal: properties have no history before Epic 40, so this case cannot be detected by a pure read (accepted deviation)
+
+**Given** an `orphan` gap whose field gaps are grouped under it (49.3)
+**When** I dismiss or snooze the `orphan` gap
+**Then** the grouped field gaps are hidden with it, and reappear only if `orphan` resolves while they are still open
 
 **Given** a gap on a contact
 **When** I snooze it for a chosen window between 1 and 365 days
@@ -287,7 +294,7 @@ So that the panel stays a useful to-do list instead of nagging me.
 
 **Given** suppression is applied
 **When** the Electron panel, the MCP `gap-analysis` tool or the rollup reads gaps
-**Then** all three apply the same suppression through `GapAnalysisService` (an `include_dismissed` option returns the raw list)
+**Then** all three apply the same rule: the panel and MCP through `GapAnalysisService` (an `include_dismissed` option returns the raw list), the rollup's `open` count through the same rule in set-based SQL, owned by this story and held together by a parity test
 
 **Tasks:**
 

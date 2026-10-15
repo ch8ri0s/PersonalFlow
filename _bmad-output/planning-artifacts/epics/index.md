@@ -72,7 +72,7 @@ This is the **canonical entry point** for PersonalFlow's epic and story breakdow
 
 **Why sharded:** keeps each epic file under ~1,000 lines for editor/diff/LLM ergonomics, allows parallel edits without merge conflicts, and lets each epic carry its own status and dependencies in frontmatter.
 
-**Coverage:** 79 epic files for numbers 1–85. No file exists for 17, 18 and 30 (tracked in `sprint-status.yaml` only, see the Epic List) or for the intentional gaps 31, 33 and 63; Epic 68 has a file but is superseded by 67. Plus the Architecture Remediation appendix (A1–A5).
+**Coverage:** 79 epic files for numbers 1–85, plus Epics 86–88 in the unsharded program file `../epics-app-shell-nav-rail.md`. No file exists for 17, 18, 30, 31 and 33 (tracked in `sprint-status.yaml` only, see the Epic List) or for the intentional gap 63; Epic 68 has a file but is superseded by 67. Plus the Architecture Remediation appendix (A1–A5).
 
 ## FR Namespacing Convention
 
@@ -505,12 +505,12 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 28: PostHog Telemetry Integration](./epic-28-posthog-telemetry.md) — _validated_
 - [Epic 29: Multi-Tier LLM Provider Abstraction](./epic-29-multi-tier-llm-provider.md) — _validated_
 - Epic 30: Interactive Knowledge Graph (Sigma.js Migration) — _done_ (closed 2026-10-07: all 5 stories verified in dev via #78; expand/collapse later retired by Epic 61 Story 61.6a-ii; design spec `docs/superpowers/specs/2026-03-18-interactive-graph-sigma-design.md`, stories in sprint-status.yaml; number reused from former gap once MCP work moved to Epic 32)
-- _Epic 31 — gap (not used)_
+- Epic 31: Graph Intelligence Layer — _done_ (all 5 stories on dev 2026-03-21: edge encoding, mode-aware layout, community halos, bridge highlighting and degree sizing, legend; 61-6d later retired 31.5's legend filter on purpose; tracked in sprint-status.yaml only, registered there 2026-10-14 by the consistency check)
 
 ### MCP & Plugin Architecture
 
 - [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_ (+2 draft stories 32.7 `think` / 32.8 `gap-analysis` added 2026-06-14 from gbrain analysis; 32.8 delegates to Epic 49)
-- _Epic 33 — gap (not used)_
+- Epic 33: Closed Alpha Release Readiness — _done_ (all 6 stories in `092c329e1`, 2026-03-22; source `tech-spec-closed-alpha-release-readiness.md`; 33.2 Windows signing regressed and was restored in #942; tracked in sprint-status.yaml only, registered there 2026-10-14 by the consistency check)
 - [Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction](./epic-34-plugin-core-gmail.md) — _validated_
 - [Epic 35: LinkedIn Plugin Extraction](./epic-35-linkedin-plugin.md) — _validated_
 - [Epic 36: Apple Contacts Plugin Extraction](./epic-36-apple-contacts-plugin.md) — _validated_ (deferred to Phase 2)
@@ -542,7 +542,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 60: Parallel Connector Plugin & On-Demand Contact Research](./epic-60-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped; renumbered from Epic 46)
 - [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 60 foundation stories only)
 - [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
-- [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _draft_ (5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
+- [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _in progress_ (49.1 done 2026-10-15 via #933, #948, #955 and #958; 49.2–49.5 story files re-derived from the amended epic in #959; 5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 
 ### Architecture-Remediation Program (2026-07)
 
@@ -560,13 +560,13 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### Privacy & Consent Track (2026-08)
 
-- [Epic 62: Consent Asked, Enforced, and Withdrawable](./epic-62-consent-on-activation.md) — _draft_ (**6 stories, 61 BDD ACs, FR1–FR39**; authored 2026-08-14 from `docs/superpowers/specs/2026-08-13-consent-on-activation-design.md` + two elicitation rounds — Second-Order Thinking collapsed a proposed 2-epic split to 1, Boundary & Edge Case Sweep added FR28–FR31; revised 2026-08-14 against `implementation-readiness-report-2026-08-14.md` — FR32–FR37 and Story 62.6 closed findings F1, F2, F5, F9, then FR38–FR39 closed F3, F6, F10. All assessment findings now closed except F4, F8, F11, which are informational or accepted). Scope Gmail + Mac Contacts; LinkedIn, Calendar and AI-cloud consents explicitly out of scope. Story order **62.1 → 62.2 → 62.3 → 62.4 → 62.5 → 62.6** is load-bearing: the sealed backfill must precede gate strictness, and 62.6 consumes the error codes 62.3/62.4 introduce.
+- [Epic 62: Consent Asked, Enforced, and Withdrawable](./epic-62-consent-on-activation.md) — **done** (closed 2026-10-15 by sprint-planning: all 6 stories and the retrospective done; the retro's `rejected` verdict overridden by Olivier after its blockers were fixed in #924, #928, #929, #950; retro items 26/27 stay open as Olivier-owned process items. **6 stories, 61 BDD ACs, FR1–FR39**; authored 2026-08-14 from `docs/superpowers/specs/2026-08-13-consent-on-activation-design.md` + two elicitation rounds — Second-Order Thinking collapsed a proposed 2-epic split to 1, Boundary & Edge Case Sweep added FR28–FR31; revised 2026-08-14 against `implementation-readiness-report-2026-08-14.md` — FR32–FR37 and Story 62.6 closed findings F1, F2, F5, F9, then FR38–FR39 closed F3, F6, F10. All assessment findings now closed except F4, F8, F11, which are informational or accepted). Scope Gmail + Mac Contacts; LinkedIn, Calendar and AI-cloud consents explicitly out of scope. Story order **62.1 → 62.2 → 62.3 → 62.4 → 62.5 → 62.6** is load-bearing: the sealed backfill must precede gate strictness, and 62.6 consumes the error codes 62.3/62.4 introduce.
 
 ### macOS Extensions Program (2026-08)
 
 - **[Epics 64–67: macOS Extensions Phase 1](./program-macos-extensions.md)** — _in progress_ (4 epics, 23 stories, FR coverage 26/26; authored 2026-08-14 from `specs/001-macos-extensions-phase1/`). Native macOS surface: a `personalFlowBroker` socket/launchd foundation, App Intents + Spotlight, a Share Extension, then App Store launch. Testing and submission prep are embedded in the feature epics rather than deferred to a separate QA epic. Execution order **64 → 65 ∥ 66 → 67**.
-  - [Epic 64: personalFlowBroker Foundation](./epic-64-macos-extensions-broker-foundation.md) — _in progress_ (9 stories; spec hardened by adversarial review; broker socket work landed under Epic 65 Phase 3; nothing merged to dev)
-  - [Epic 65: App Intents + Spotlight Integration](./epic-65-macos-extensions-app-intents-spotlight.md) — _in progress_ (7 stories; 65.1–65.7 all implemented, but only Phase 1 is merged to dev via PR #825 — Phases 2–3 remain on `feature/epic-65-app-intents`; open blocker: Spotlight discovery)
+  - [Epic 64: personalFlowBroker Foundation](./epic-64-macos-extensions-broker-foundation.md) — **done** (closed 2026-10-07: all 9 stories verified in dev, #814, #830, #911, #914; spec hardened by adversarial review)
+  - [Epic 65: App Intents + Spotlight Integration](./epic-65-macos-extensions-app-intents-spotlight.md) — **done** (closed 2026-10-07: all 7 stories verified in dev, #825, #830; the Spotlight discovery blocker still applies at runtime)
   - [Epic 66: Share Extension](./epic-66-macos-extensions-share-extension.md) — _draft_ (4 stories; no implementation commits)
   - [Epic 67: Launch + Post-Launch Monitoring](./epic-67-macos-extensions-launch.md) — _draft_ (3 stories; no implementation commits; file renamed 2026-09-02 from `epic-67-macos-extensions-integration-testing.md`, a name that contradicted both its own contents and the program manifest, then `epics.md`, now `./program-macos-extensions.md`)
   - [Epic 68: App Store Launch](./epic-68-macos-extensions-app-store-launch.md) — **superseded by Epic 67** (duplicate emitted by the same authoring run; rationale in its frontmatter)
@@ -594,7 +594,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### App Shell & Navigation Rail Program (2026-10)
 
 - **[Epics 86–88: App Shell & Navigation Rail](../epics-app-shell-nav-rail.md)** — _readiness: PASS (2026-10-05, night) after the evening re-check's findings and decisions D1–D7 were applied_ (3 epics, 25 stories, 157 BDD ACs after the 87.5 / 87.12 split and the 2026-10-14 87.3 amendment; covers the 8 shell-facing PRD FRs (FR5, FR6, FR40, FR43, FR54, FR58, FR72, FR74), NFR-A1–A5, all 21 architecture requirements and all 241 UX design requirements; authored 2026-10-03 from `ux-designs/ux-PersonalFlow-2026-10-02/` and `architecture/architecture-PersonalFlow-shell-2026-10-03/`; **renumbered 2026-10-05 from 69–71** (69–79 are taken on dev; 80–85 are claimed by the Assistant Front-End reconciliation); see `../reviews/implementation-readiness-report-2026-10-05-app-shell.md`). **Epic 86 done 2026-10-14 (PR #944).** The 2026-10-14 sprint-planning gate rated Epics 87/88 CONCERNS (see `../reviews/implementation-readiness-report-2026-10-14.md`); Story 87.3 was amended the same day (M1, M2) and the program's input paths fixed. The 2026-10-15 gate (`../implementation-readiness.md`) found Epic 87 ready to start. Whole-document format, not sharded. Execution order **86 → 87 → 88**.
-  - Epic 86: One shell across Classic and Graph mode (10 stories) · Epic 87: The new navigation rail — hover-expand, pin, ⌘B (12 stories) · Epic 88: Knowing what runs in the background (3 stories)
+  - Epic 86: One shell across Classic and Graph mode (10 stories) — **done** 2026-10-14 (#944) · Epic 87: The new navigation rail — hover-expand, pin, ⌘B (12 stories) · Epic 88: Knowing what runs in the background (3 stories)
 
 ### Appendix A: Architecture Remediation
 
@@ -604,7 +604,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ## Numbering Notes
 
-- Epic numbers 31 and 33 are intentional gaps. **Do not renumber to close them** — external references (story files, ADRs, commit messages, the `epic30AddedAt` audit trail) depend on the existing numbering.
+- Epics 31 (Graph Intelligence Layer) and 33 (Closed Alpha Release Readiness) shipped in March 2026 without epic files; this index listed them as unused gaps until 2026-10-15, and `sprint-status.yaml` has tracked them since 2026-10-14. **Do not renumber them** — external references (story files, ADRs, commit messages, the `epic30AddedAt` audit trail) depend on the existing numbering.
 - Former gaps 17, 18, 30 were reused by later epics (17 Rich Notes — done, 18 Email Content Extraction, 30 Sigma.js Graph Migration) tracked in `sprint-status.yaml` without epic files here; the 46→60 renumbering (2026-07-06) shows number collisions are a real risk — always check sprint-status.yaml before assigning a number.
 - Epic 63 was never authored. `epic-62-consent-on-activation.md` records that "no Epic 63 file exists" and the 2026-08-14 readiness report asserts Epic 62 functions independently of it. Intentional gap — **do not fill it**.
 - Epic 68 is **superseded by Epic 67** — both were emitted by the same run (`51b5b81d1`) covering identical launch scope. The number is retained and must never be reused.

@@ -69,6 +69,10 @@ export class AppleContactsPlugin implements Plugin {
     | null = null;
   /** Removes the live change-history `changed` listener (Story 53.7 AC4). */
   private _unwireChangeNotification: (() => void) | null = null;
+  /** The live change-history watch start, shared by concurrent callers and
+   * kept once it SUCCEEDS; cleared after a refused or failed start so a later
+   * consented engine run retries it (DW-208). */
+  private _changeWatchStart: Promise<boolean> | null = null;
   /** Single-flight engine runner shared by poll + watch + KG-edit tap (AC1/AC4). */
   private _syncRunner: AppleSyncRunner<{
     success: boolean;
@@ -233,8 +237,10 @@ export class AppleContactsPlugin implements Plugin {
         this._writeBackTap.onEntityChange
       );
 
-      // Story 53.7 (AC4): start the live change-history watch when Contacts
-      // permission is granted; otherwise degrade silently to poll-only.
+      // Story 53.7 (AC4): start the live change-history watch when the
+      // mac_contacts consent gate allows it AND Contacts permission is
+      // granted; otherwise degrade silently to poll-only. A refused start is
+      // retried after the next consented engine run (DW-208).
       await this.enableChangeWatchIfPermitted();
 
       // Register AppleContactsConnector on the ConnectorRegistry
@@ -301,6 +307,7 @@ export class AppleContactsPlugin implements Plugin {
       this._unsubscribeEntityChange = null;
       this._engineBridge = null;
       this._unwireChangeNotification = null;
+      this._changeWatchStart = null;
       this.registeredChannels = [];
       this.context = null;
     }
@@ -364,6 +371,7 @@ export class AppleContactsPlugin implements Plugin {
     this._unsubscribeEntityChange = null;
     this._engineBridge = null;
     this._unwireChangeNotification = null;
+    this._changeWatchStart = null;
     this.registeredChannels = [];
     this.context = null;
 
@@ -455,6 +463,11 @@ export class AppleContactsPlugin implements Plugin {
         });
       }
 
+      // DW-208: plugins receive no consent events, so a watch refused at
+      // onLoad is retried after a CONSENTED run. A no-op once the watch is
+      // running; never throws.
+      await this.enableChangeWatchIfPermitted();
+
       // Bidirectional (Side A guarantee #4): after the engine pulls remote
       // changes, also drain any locally-queued write-back edits to Apple when
       // consent is enabled -- otherwise a scheduled/auto-sync tick only ever
@@ -480,29 +493,57 @@ export class AppleContactsPlugin implements Plugin {
   /**
    * Story 53.7 (AC4): start the engine bridge's live change-history watch
    * (`authorize()` + `watchChanges()` via `enable()`) only when running on
-   * darwin AND Contacts permission is granted. Permission-denied / non-darwin
-   * degrade SILENTLY to poll-only -- no error spam, no crash. Any transport
-   * failure is logged at info (not error) and the poll remains the fallback.
+   * darwin, the Story 62.4 mac_contacts consent gate allows it, AND Contacts
+   * permission is granted. Consent is read first, at call time, before any
+   * bridge-reaching call -- `getPermissionStatus` included (DW-208). A
+   * refusal, denied permission or non-darwin degrades SILENTLY to poll-only --
+   * no error spam, no crash. Any transport failure is logged at info (not
+   * error) and the poll remains the fallback. Never throws.
+   *
+   * Concurrent callers share one in-flight start. A successful start is kept
+   * because `AppleChangeHistoryBridge.enable()` is not idempotent; a refused
+   * or failed one is cleared so the next consented engine run retries it. A
+   * refusal never `disable()`s the bridge: that strips every `changed`
+   * listener, the plugin's wake-up ping included.
    */
   private async enableChangeWatchIfPermitted(): Promise<void> {
-    if (process.platform !== 'darwin') return;
+    const start = (this._changeWatchStart ??= this.startChangeWatch());
+    if (!(await start) && this._changeWatchStart === start) {
+      this._changeWatchStart = null;
+    }
+  }
+
+  /** One watch-start attempt; resolves `true` once the watch is running. */
+  private async startChangeWatch(): Promise<boolean> {
+    if (process.platform !== 'darwin') return false;
     const bridge = this._engineBridge;
-    if (!bridge?.enable) return; // mock/off-darwin bridge without the watch seam
+    const syncService = this._appleSyncService;
+    if (!bridge?.enable || !syncService) return false; // mock/off-darwin bridge without the watch seam
     try {
-      const permission = await this._appleSyncService?.getPermissionStatus();
+      const decision = await syncService.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        logger.info(
+          'Apple change-history watch not started: mac_contacts consent refused (poll-only)',
+          { code: decision }
+        );
+        return false;
+      }
+      const permission = await syncService.getPermissionStatus();
       if (!permission?.success || permission.data?.status !== 'authorized') {
         logger.info(
           'Apple change-history watch not started: Contacts permission not granted (poll-only)'
         );
-        return;
+        return false;
       }
       await bridge.enable();
       logger.info('Apple change-history watch enabled');
+      return true;
     } catch (error) {
       logger.info(
         'Apple change-history watch unavailable; continuing poll-only',
         { error: error instanceof Error ? error.message : String(error) }
       );
+      return false;
     }
   }
 

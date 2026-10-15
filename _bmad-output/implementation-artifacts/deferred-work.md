@@ -1766,7 +1766,9 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:442-
 source_spec: `spec-dw-apple-consent-refusal-fidelity.md`
 severity: medium
 reason: useAppleSync.processQueue (and sibling handlers at lines 109/234/317/359/394/491 at baseline) put result.error into setError and the toast description, so the backend English text (now "Privacy consent for mac_contacts is missing or has been withdrawn") reaches users untranslated and exposes the internal id mac_contacts. Pre-existing at e7f3931ac; not caused by this change.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-205: useIntegrationManifests has no production consumer; delete it or record why it is kept.
@@ -1807,7 +1809,9 @@ location: src/plugins/apple-contacts/index.ts:487
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
 severity: medium
 reason: index.ts:487-507 calls this._engineBridge.enable() (AppleChangeHistoryBridge.ts:238-242: authorize + watchChanges) after getPermissionStatus() === 'authorized'; no checkMacContactsConsent(). Pre-existing (not touched by this change); downstream engine runs are already gated, the watch subprocess itself is not. Sibling dev-only surface: macContacts:viewContacts (macContactHandlers.ts:99-106) calls bridge.list() ungated behind NODE_ENV=development. Not among DW-162's three named surfaces.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 
 ### DW-209: macContacts:requestPermission IPC reaches StatusOperations.requestPermission -> bridge.enable() with no mac_contacts consent gate; only connector:authenticate is gated.
 
@@ -1816,7 +1820,9 @@ location: src/plugins/apple-contacts/handlers/macContactHandlers.ts:142
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
 severity: medium
 reason: macContactHandlers.ts:142-151 -> AppleContactsSyncService.requestPermission -> StatusOperations.ts:285-286 bridge.enable(). Pre-existing; deliberately left ungated because renderer callers (useAppleSync.ts:229 Grant Access, integrationStatusChannels.ts:140) would need CONSENT_REQUIRED surfacing (62.6) and a product decision on whether the panel's Grant Access must route through useConsentGatedConnect first.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Gate in main and route Grant Access through consent — Add a mac_contacts consent check to macContacts:requestPermission returning CONSENT_REQUIRED/CONSENT_UNAVAILABLE, route the panel's Grant Access through useConsentGatedConnect so disclosure is shown first, and surface the codes via i18n in useAppleSync; add tests.
 
 ### DW-210: The nightly prompt-eval job cannot complete: its 30-minute job timeout is below the eval's real runtime, so neither rich_profile_f1 nor the DW-10 long-career fixture is ever measured in CI.
@@ -2230,4 +2236,31 @@ location: src/plugins/apple-contacts/services/AppleContactsWriteBack.ts:280
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: low
 reason: PRIVACY_CONSENT_REQUIRED_ERROR and PRIVACY_CONSENT_UNAVAILABLE_ERROR both start "Privacy consent for mac_contacts", and useAppleSync shows result.error in toasts and setError. The siblings read "Consent for Gmail ..." / "Consent for ${displayName} ...". Both Apple messages used this subject before this change; this bundle kept it, as replay hunk 60dc29295 did.
+status: open
+
+### DW-260: Once started, the Apple change-history watch keeps running for the rest of the session after mac_contacts consent is withdrawn.
+
+origin: spec-deferred 4bab908bcb9b
+location: src/plugins/apple-contacts/index.ts:493
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: medium
+reason: index.ts startChangeWatch gates only the START. After kg:privacy:revokeConsent, the helper's CNContactStoreDidChange observer stays alive. Every address-book edit pings, which triggers a gated engine run that refuses and logs. No contact data enters the KG, but a native observer on the address book outlives the consent. This is pre-existing: before this change the watch ran regardless of consent. AppleChangeHistoryBridge.disable() cannot be reused because it calls removeAllListeners('changed') and would strip the plugin's wake-up listener. A stop that keeps the listeners needs a new bridge method around the private 'unwatchChanges' RPC, plus a restart once consent returns.
+status: open
+
+### DW-261: useAppleSync.retryFailed ignores the macContacts:retryFailedWriteBacks result, so a consent refusal (or 'Write-back is not enabled') shows the retry-success toast.
+
+origin: spec-deferred 2c415873f461
+location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:459
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: medium
+reason: useAppleSync.ts retryFailed awaits appleSyncClient.retryFailedWriteBacks(), then always runs loadWriteBackStatus() and toast.success(writeBack.retrySuccess). The handler (macContactHandlers.ts retryFailedWriteBacks) returns processWriteBackQueue(), which refuses with consentRefusal(decision) when mac_contacts consent is refused. This is pre-existing and was not among DW-204's listed sites. A fix must check result.success, route the failure through appleSyncErrorMessage with a writeBack.retryError fallback, and keep the hook function within its 448-line baseline.
+status: open
+
+### DW-262: A mid-session grant of mac_contacts consent or TCC permission starts neither the live change-history watch nor the auto-sync scheduler until the next engine run or an app restart.
+
+origin: spec-deferred bd5e078ae554
+location: src/plugins/apple-contacts/index.ts:469
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: low
+reason: The DW-208 retry runs only inside runEngineOnce, after a consented, non-aborted pass, as the intent prescribes. Engine runs come only from scheduler ticks, from watch pings (which never happen while the watch is off), and from the write-back tap. AppleContactsAutoSyncScheduler.start() refuses when TCC is not authorized at load, and Grant Access (macContacts:requestPermission) does not restart it. A first-time connect therefore stays poll-less and watch-less until restart. That scheduler half is pre-existing. When the scheduler is running, the watch starts on the next consented tick.
 status: open

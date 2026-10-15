@@ -95,7 +95,7 @@
     "src/renderer/src/components/settings/panels/hooks/useAppleSync.ts": [
       {
         "name": "useAppleSync",
-        "lines": 460
+        "lines": 448
       }
     ],
     "src/renderer/src/components/settings/panels/useAIProvidersPanel.ts": [

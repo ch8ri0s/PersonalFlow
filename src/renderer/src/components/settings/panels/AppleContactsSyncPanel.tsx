@@ -10,6 +10,7 @@
 
 import React from 'react';
 import { useTranslation } from '../../../hooks';
+import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
 import { useAppleSync } from './hooks/useAppleSync';
 import { ImportSummaryDisplay } from './ImportSummaryDisplay';
 import { SyncStatesSection } from './SyncStatesSection';
@@ -52,6 +53,10 @@ export const AppleContactsSyncPanel: React.FC = () => {
     retryFailed,
     retryQuarantined,
   } = useAppleSync(t);
+  // Grant Access discloses mac_contacts consent first, exactly like the
+  // Integrations card's Connect (Story 62.2). Called before the early returns
+  // so the hook order never changes.
+  const { requestConnect, consentDialog } = useConsentGatedConnect();
 
   // AC6: Loading skeleton
   if (!status && !error) {
@@ -107,7 +112,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
             {t('settings.integrations.macContacts.permissionExplainer')}
           </p>
           <button
-            onClick={requestPermission}
+            onClick={() =>
+              void requestConnect('macContacts', requestPermission)
+            }
             className="px-4 py-2 bg-info-600 text-white rounded-lg hover:bg-info-700 transition-colors"
           >
             {t('settings.integrations.macContacts.requestPermission')}
@@ -379,6 +386,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Sync States (collapsible) */}
       <SyncStatesSection syncStates={syncStates} t={t} />
+
+      {/* Consent disclosure before Grant Access (Story 62.2) */}
+      {consentDialog}
     </div>
   );
 };

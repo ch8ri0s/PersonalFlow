@@ -28,6 +28,29 @@ vi.mock(
   }
 );
 
+// Mock the consent disclosure dialog (Story 62.2) — its own contract is
+// covered by the dialog's and the gate hook's tests; here it only has to be
+// observable and answerable.
+vi.mock(
+  '../../../../../src/renderer/src/components/settings/privacy/IntegrationConsentDialog',
+  () => ({
+    default: ({ open, integrationType, onAllow, onCancel }: any) =>
+      open ? (
+        <div
+          data-testid="integration-consent-dialog"
+          data-integration-type={integrationType}
+        >
+          <button data-testid="integration-consent-allow" onClick={onAllow}>
+            Allow
+          </button>
+          <button data-testid="integration-consent-cancel" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      ) : null,
+  })
+);
+
 describe('AppleContactsSyncPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -76,7 +99,13 @@ describe('AppleContactsSyncPanel', () => {
   });
 
   describe('Permission: notDetermined (AC2)', () => {
-    beforeEach(() => {
+    function mockNotDetermined(
+      hasConsent: boolean,
+      requestPermission: unknown = {
+        success: true,
+        data: { status: 'authorized' },
+      }
+    ): void {
       mockInvokeWith({
         'macContacts:getStatus': {
           success: true,
@@ -88,11 +117,15 @@ describe('AppleContactsSyncPanel', () => {
           },
         },
         'macContacts:getSyncStates': { success: true, data: [] },
-        'macContacts:requestPermission': {
-          success: true,
-          data: { status: 'authorized' },
-        },
+        'macContacts:requestPermission': requestPermission,
+        'kg:privacy:hasConsent': { success: true, data: hasConsent },
+        'kg:privacy:grantConsent': { success: true, data: null },
+        'kg:privacy:declineConsent': { success: true, data: null },
       });
+    }
+
+    beforeEach(() => {
+      mockNotDetermined(true);
     });
 
     it('should show permission request UI', async () => {
@@ -118,6 +151,113 @@ describe('AppleContactsSyncPanel', () => {
         expect(window.kg.invoke).toHaveBeenCalledWith(
           'macContacts:requestPermission',
           {}
+        );
+      });
+      expect(screen.queryByTestId('integration-consent-dialog')).toBeNull();
+    });
+
+    // DW-209: Grant Access reaches bridge.enable(), so it discloses
+    // mac_contacts consent first, exactly like the Integrations card.
+    // DW-204: the main-process refusal renders as translated copy, never as
+    // the backend English that names the internal mac_contacts id.
+    it('shows the translated consent copy when the backend refuses', async () => {
+      const backendRefusal =
+        'Privacy consent for mac_contacts is missing or has been withdrawn';
+      mockNotDetermined(true, {
+        success: false,
+        error: backendRefusal,
+        code: 'CONSENT_REQUIRED',
+      });
+      render(<AppleContactsSyncPanel />);
+      await waitFor(() => {
+        expect(screen.getByText('Grant Access')).toBeTruthy();
+      });
+
+      fireEvent.click(screen.getByText('Grant Access'));
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+          )
+        ).toBeTruthy();
+      });
+      expect(screen.queryByText(backendRefusal)).toBeNull();
+    });
+
+    describe('without recorded mac_contacts consent', () => {
+      beforeEach(() => {
+        mockNotDetermined(false);
+      });
+
+      async function clickGrantAccess(): Promise<void> {
+        render(<AppleContactsSyncPanel />);
+        await waitFor(() => {
+          expect(screen.getByText('Grant Access')).toBeTruthy();
+        });
+        fireEvent.click(screen.getByText('Grant Access'));
+        await waitFor(() => {
+          expect(
+            screen.getByTestId('integration-consent-dialog')
+          ).toBeInTheDocument();
+        });
+      }
+
+      it('opens the consent disclosure instead of requesting permission', async () => {
+        await clickGrantAccess();
+
+        expect(
+          screen.getByTestId('integration-consent-dialog')
+        ).toHaveAttribute('data-integration-type', 'mac_contacts');
+        expect(window.kg.invoke).not.toHaveBeenCalledWith(
+          'macContacts:requestPermission',
+          expect.anything()
+        );
+      });
+
+      it('grants consent, then requests permission, on Allow', async () => {
+        await clickGrantAccess();
+
+        fireEvent.click(screen.getByTestId('integration-consent-allow'));
+
+        await waitFor(() => {
+          expect(window.kg.invoke).toHaveBeenCalledWith(
+            'macContacts:requestPermission',
+            {}
+          );
+        });
+        const channels = (
+          window.kg.invoke as ReturnType<typeof vi.fn>
+        ).mock.calls.map((call) => call[0]);
+        expect(channels.indexOf('kg:privacy:grantConsent')).toBeGreaterThan(-1);
+        expect(channels.indexOf('kg:privacy:grantConsent')).toBeLessThan(
+          channels.indexOf('macContacts:requestPermission')
+        );
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:privacy:grantConsent',
+          expect.objectContaining({ integration_type: 'mac_contacts' })
+        );
+      });
+
+      it('records a decline and requests nothing on Cancel', async () => {
+        await clickGrantAccess();
+
+        fireEvent.click(screen.getByTestId('integration-consent-cancel'));
+
+        await waitFor(() => {
+          expect(window.kg.invoke).toHaveBeenCalledWith(
+            'kg:privacy:declineConsent',
+            { integration_type: 'mac_contacts' }
+          );
+        });
+        expect(screen.queryByTestId('integration-consent-dialog')).toBeNull();
+        expect(window.kg.invoke).not.toHaveBeenCalledWith(
+          'macContacts:requestPermission',
+          expect.anything()
+        );
+        expect(window.kg.invoke).not.toHaveBeenCalledWith(
+          'kg:privacy:grantConsent',
+          expect.anything()
         );
       });
     });

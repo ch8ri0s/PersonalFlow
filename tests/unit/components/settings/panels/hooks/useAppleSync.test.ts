@@ -27,6 +27,7 @@ const mockAppleSyncClient = vi.hoisted(() => ({
   setSyncInterval: vi.fn().mockResolvedValue({ success: true }),
   processWriteBackQueue: vi.fn(),
   retryFailedWriteBacks: vi.fn(),
+  retryQuarantined: vi.fn(),
 }));
 
 const mockSettingsClient = vi.hoisted(() => ({
@@ -45,8 +46,10 @@ vi.mock('../../../../../../src/renderer/src/utils/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
+const mockToast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+
 vi.mock('../../../../../../src/renderer/src/hooks/app/useToast', () => ({
-  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+  useToast: () => mockToast,
 }));
 
 const t = (key: string) => key;
@@ -222,5 +225,150 @@ describe('useAppleSync setting loaders (real settingsClient.get shape)', () => {
 
     expect(result.current.syncIntervalMinutes).toBe(30);
     expect(result.current.error).toBe('db locked');
+  });
+});
+
+// DW-204: a consent refusal from any macContacts:* call shows the translated
+// consent copy, never the backend's English `error` (which names the internal
+// `mac_contacts` id). Every other failure keeps `result.error || t(fallback)`.
+describe('useAppleSync consent refusals (DW-204)', () => {
+  type Hook = ReturnType<typeof useAppleSync>;
+  type FailureResult = { success: false; error?: string; code?: string };
+
+  const BACKEND_REFUSAL = 'Privacy consent for mac_contacts is required';
+  const KEY = 'settings.integrations.macContacts.';
+
+  const SITES: Array<{
+    name: string;
+    respond: (result: FailureResult) => void;
+    run: (hook: Hook) => Promise<void>;
+    fallback: string;
+    toastTitle?: string;
+  }> = [
+    {
+      name: 'loadStatus',
+      respond: (r) => mockAppleSyncClient.getStatus.mockResolvedValue(r),
+      run: async () => undefined,
+      fallback: `${KEY}statusError`,
+    },
+    {
+      name: 'requestPermission',
+      respond: (r) =>
+        mockAppleSyncClient.requestPermission.mockResolvedValue(r),
+      run: (hook) => hook.requestPermission(),
+      fallback: `${KEY}permissionFailed`,
+    },
+    {
+      name: 'importContacts',
+      respond: (r) => mockAppleSyncClient.import.mockResolvedValue(r),
+      run: (hook) => hook.importContacts(),
+      fallback: `${KEY}importFailed`,
+    },
+    {
+      name: 'syncAll',
+      respond: (r) => mockAppleSyncClient.sync.mockResolvedValue(r),
+      run: (hook) => hook.syncAll(),
+      fallback: `${KEY}importFailed`,
+    },
+    {
+      name: 'processQueue',
+      respond: (r) =>
+        mockAppleSyncClient.processWriteBackQueue.mockResolvedValue(r),
+      run: (hook) => hook.processQueue(),
+      fallback: `${KEY}writeBack.syncError`,
+      toastTitle: `${KEY}writeBack.syncError`,
+    },
+    {
+      name: 'retryQuarantined',
+      respond: (r) => mockAppleSyncClient.retryQuarantined.mockResolvedValue(r),
+      run: (hook) => hook.retryQuarantined(),
+      fallback: `${KEY}syncHealth.retryQuarantinedError`,
+      toastTitle: `${KEY}syncHealth.retryQuarantinedError`,
+    },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSettingsClient.get = respondWithRawValue({});
+    mockAppleSyncClient.getStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncStates.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    mockAppleSyncClient.getWriteBackStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncHealth.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+  });
+
+  async function failWith(
+    site: (typeof SITES)[number],
+    failure: FailureResult
+  ): Promise<string | null> {
+    site.respond(failure);
+    const { result } = renderHook(() => useAppleSync(t));
+    await waitFor(() => {
+      expect(mockAppleSyncClient.getStatus).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await site.run(result.current);
+    });
+    await waitFor(() => {
+      expect(result.current.error).not.toBeNull();
+    });
+    return result.current.error;
+  }
+
+  describe.each(SITES)('$name', (site) => {
+    it.each([
+      ['CONSENT_REQUIRED', 'settings.integrations.consentRequiredMessage'],
+      [
+        'CONSENT_UNAVAILABLE',
+        'settings.integrations.consentUnavailableMessage',
+      ],
+    ])('shows translated copy for %s', async (code, message) => {
+      const error = await failWith(site, {
+        success: false,
+        error: BACKEND_REFUSAL,
+        code,
+      });
+
+      expect(error).toBe(message);
+      if (site.toastTitle) {
+        expect(mockToast.error).toHaveBeenCalledWith(site.toastTitle, {
+          description: message,
+        });
+      } else {
+        expect(mockToast.error).not.toHaveBeenCalled();
+      }
+    });
+
+    it('keeps the backend error for a non-consent failure', async () => {
+      const error = await failWith(site, {
+        success: false,
+        error: 'Bridge crashed',
+        code: 'INTERNAL_ERROR',
+      });
+
+      expect(error).toBe('Bridge crashed');
+      if (site.toastTitle) {
+        expect(mockToast.error).toHaveBeenCalledWith(site.toastTitle, {
+          description: 'Bridge crashed',
+        });
+      }
+    });
+
+    it('falls back to its translated key when the failure has no error', async () => {
+      const error = await failWith(site, { success: false });
+
+      expect(error).toBe(site.fallback);
+    });
   });
 });

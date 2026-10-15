@@ -498,7 +498,15 @@ describe('GapAnalysisService (Epic 49)', () => {
       relations: [rel('works_at', 'co-1')],
     });
     expect(types).not.toContain('stale_interaction');
-    expect(reader.getLatestInteraction).toHaveBeenCalledWith(CONTACT_ID);
+    expect(reader.getLatestInteraction).toHaveBeenCalledWith(
+      CONTACT_ID,
+      expect.any(String)
+    );
+    // Bounded at the future horizon, one staleness window ahead.
+    const [, notAfter] = reader.getLatestInteraction.mock.calls[0];
+    expect(
+      Math.abs(Date.parse(notAfter) - (Date.now() + 90 * 86_400_000))
+    ).toBeLessThan(5_000);
   });
 
   it('claims no staleness for a never-contacted contact with no usable created_at', async () => {
@@ -687,7 +695,9 @@ describe('GapAnalysisService (Epic 49)', () => {
   it('does NOT emit orphan when the contact has only incoming relations', async () => {
     const types = await gapTypesFor({
       entity: makeContact({}),
-      relations: [rel('knows', CONTACT_ID, { from_entity_id: 'other-contact' })],
+      relations: [
+        rel('knows', CONTACT_ID, { from_entity_id: 'other-contact' }),
+      ],
     });
     expect(types).not.toContain('orphan');
   });

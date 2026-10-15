@@ -83,7 +83,41 @@ class MockLinkedInService {
     await new Promise((resolve) => setTimeout(resolve, 10));
     return { success: true, data: mockResponse };
   }
+
+  /** The service owns keychain delete, consent revoke and the disconnected flag. */
+  public disconnectedIds: string[] = [];
+
+  async disconnect(integration_id: string): Promise<ServiceResult<void>> {
+    this.requestCount++;
+    this.disconnectedIds.push(integration_id);
+    const failure = this.responses.get('disconnect');
+    if (failure) return failure;
+    return { success: true };
+  }
 }
+
+/** In-memory keychain matching the SecureStorage port the handlers read. */
+class FakeSecureStorage {
+  private readonly items = new Map<string, string>();
+
+  async getPassword(service: string, account: string): Promise<string | null> {
+    return this.items.get(`${service}:${account}`) ?? null;
+  }
+
+  async setPassword(
+    service: string,
+    account: string,
+    password: string
+  ): Promise<void> {
+    this.items.set(`${service}:${account}`, password);
+  }
+
+  async deletePassword(service: string, account: string): Promise<boolean> {
+    return this.items.delete(`${service}:${account}`);
+  }
+}
+
+const LINKEDIN_KEYCHAIN_SERVICE = 'personalflow-linkedin-oauth';
 
 // Mock Entity Service for KG operations
 class MockEntityService {
@@ -199,6 +233,7 @@ describe('LinkedIn Handlers Integration Tests', () => {
   let fakeIpc: ReturnType<typeof createFakeIpc>;
   let linkedInService: MockLinkedInService;
   let entityService: MockEntityService;
+  let secureStorage: FakeSecureStorage;
 
   beforeEach(async () => {
     fakeIpc = createFakeIpc();
@@ -209,6 +244,17 @@ describe('LinkedIn Handlers Integration Tests', () => {
 
     linkedInService = mockServices.linkedInService;
     entityService = mockServices.kgEntityService;
+
+    // The connected integration holds a live keychain grant by default.
+    secureStorage = new FakeSecureStorage();
+    await secureStorage.setPassword(
+      LINKEDIN_KEYCHAIN_SERVICE,
+      'integration-id-123',
+      JSON.stringify({
+        access_token: 'mock-access-token',
+        expires_at: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000),
+      })
+    );
 
     // Import and register LinkedIn handlers
     const linkedInHandlersModule =
@@ -230,6 +276,7 @@ describe('LinkedIn Handlers Integration Tests', () => {
     // Register handlers — new signature: (factory, linkedinService, ctx)
     registerLinkedInHandlers(mockFactory, mockServices.linkedInService, {
       entityService: mockServices.kgEntityService,
+      secureStorage,
     } as any);
   });
 
@@ -238,21 +285,33 @@ describe('LinkedIn Handlers Integration Tests', () => {
   });
 
   describe('linkedin:getStatus - Integration Status Check', () => {
-    it('should check integration entity existence in Knowledge Graph', async () => {
+    it('should report a connected integration with a live keychain grant as connected', async () => {
       const result = await fakeIpc.invoke('linkedin:getStatus');
 
       expect(result.success).toBe(true);
-      // Test may return false if handler implementation differs
-      expect(typeof result.data.connected).toBe('boolean');
-      expect(typeof result.data.authenticated).toBe('boolean');
+      expect(result.data).toMatchObject({
+        connected: true,
+        authenticated: true,
+        integration_id: 'integration-id-123',
+        email: 'test@linkedin.com',
+      });
     });
 
-    it('should validate OAuth token validity from KG Setting entities', async () => {
+    it('should require a reconnect when the keychain holds no grant', async () => {
+      await secureStorage.deletePassword(
+        LINKEDIN_KEYCHAIN_SERVICE,
+        'integration-id-123'
+      );
+
       const result = await fakeIpc.invoke('linkedin:getStatus');
 
       expect(result.success).toBe(true);
-      // Token check should query entities
-      expect(typeof result.data.authenticated).toBe('boolean');
+      expect(result.data).toMatchObject({
+        connected: false,
+        authenticated: false,
+        reason: 'Reconnect required',
+        integration_id: 'integration-id-123',
+      });
     });
 
     it('should return not connected when no integration entity found', async () => {
@@ -383,24 +442,26 @@ describe('LinkedIn Handlers Integration Tests', () => {
   });
 
   describe('linkedin:disconnect - Token Cleanup', () => {
-    it('should remove OAuth tokens from KG Setting entities', async () => {
-      const deleteSpy = vi.spyOn(entityService, 'deleteEntity');
-
+    it('should disconnect every LinkedIn integration through the service', async () => {
       const result = await fakeIpc.invoke('linkedin:disconnect');
 
       expect(result.success).toBe(true);
-      expect(result.data.disconnected).toBe(true);
-      expect(deleteSpy).toHaveBeenCalled();
+      expect(result.data).toEqual({
+        disconnected: true,
+        integration_id: 'integration-id-123',
+      });
+      expect(linkedInService.disconnectedIds).toEqual(['integration-id-123']);
     });
 
-    it('should update integration status to disconnected', async () => {
-      const updateSpy = vi.spyOn(entityService, 'updateEntity');
+    it('should report a failed disconnect instead of claiming success', async () => {
+      linkedInService.setMockResponse('disconnect', {
+        success: false,
+        error: 'Keychain locked',
+      });
 
       const result = await fakeIpc.invoke('linkedin:disconnect');
 
-      expect(result.success).toBe(true);
-      // Verify updateEntity was called (implementation may vary)
-      expect(updateSpy).toHaveBeenCalled();
+      expect(result).toEqual({ success: false, error: 'Keychain locked' });
     });
 
     it('should handle missing integration gracefully', async () => {

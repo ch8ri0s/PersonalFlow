@@ -40,6 +40,8 @@ import { ContactHydrationService } from '../../services/kg/contacts/ContactHydra
 import { AppleLocalStore } from './sync/AppleLocalStore';
 import { AppleWriteBackTap } from './sync/AppleWriteBackTap';
 import { AppleSyncRunner, AppleSyncTrigger } from './sync/AppleSyncTrigger';
+import { CONSENT_UNAVAILABLE_CODE } from '../../services/kg/privacy/consentInterlock';
+import type { ConsentDecision } from './services/appleConsentGate';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
@@ -420,6 +422,12 @@ export class AppleContactsPlugin implements Plugin {
    * `conflictSink.autoResolvedCount` (reset per run by `runAppleSyncOnce`) is
    * the composition-root signal for that case. Never throws -- returns
    * `{ success: false }` on abort/error so the runner keeps serving.
+   *
+   * DW-160 (FR32/FR33): this pass is gated on `mac_contacts` consent only --
+   * never on `macContacts.writeBackEnabled`, which would also stop reads. The
+   * write half is gated per write instead: `composeAppleSyncEngine` wraps the
+   * Apple write port so every upload/delete re-reads write-back AND consent,
+   * and a refused write is deferred (`summary.deferred`), not failed.
    */
   private async runEngineOnce(
     ctx: PluginContext
@@ -451,6 +459,14 @@ export class AppleContactsPlugin implements Plugin {
           side: summary.aborted.side,
         });
         return { success: false };
+      }
+      // DW-160: local changes the write gate held back stay local and are
+      // re-decided on the next pass -- logged so the deferral is observable.
+      if (summary.deferred > 0) {
+        logger.info(
+          'Apple engine sync deferred local changes: write-back disabled or mac_contacts consent refused',
+          { deferred: summary.deferred }
+        );
       }
       // One broadcast per applied-or-auto-resolved pass is sufficient -- the
       // renderer clears the whole 'contact' type-level cache on any kg:change.
@@ -596,6 +612,19 @@ export class AppleContactsPlugin implements Plugin {
       writePort: MacContactsBridge.getInstance(),
       settings: ctx.settingsService,
       entityService: ctx.entityService,
+      // DW-160: the per-write gate's consent half, bound LAZILY so every
+      // write consults the live sync service. Once the service is gone
+      // (unload/rollback) the gate fails closed instead of writing.
+      checkMacContactsConsent: () => this.checkMacContactsConsentForWrite(),
     });
+  }
+
+  /** DW-160: the `mac_contacts` consent decision for one Apple write, read
+   * from the CURRENT sync service at call time; `CONSENT_UNAVAILABLE` when no
+   * service is loaded (fail closed). */
+  private async checkMacContactsConsentForWrite(): Promise<ConsentDecision> {
+    const syncService = this._appleSyncService;
+    if (!syncService) return CONSENT_UNAVAILABLE_CODE;
+    return syncService.checkMacContactsConsent();
   }
 }

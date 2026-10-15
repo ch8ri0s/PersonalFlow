@@ -680,6 +680,102 @@ describe('AppleContactsPlugin', () => {
         vi.useRealTimers();
       }
     });
+
+    // DW-160 (FR32/FR33): the per-write gate's consent half is a compose dep
+    // bound lazily to the live sync service, and a pass whose writes were
+    // deferred says so in the log.
+    describe('upload-side write gate wiring (DW-160)', () => {
+      function syncServiceWithConsent(checkMacContactsConsent: unknown) {
+        return () => ({
+          setSettingsService: vi.fn(),
+          setWriteBackRepo: vi.fn(),
+          setSyncConnector: vi.fn(),
+          initialize: vi.fn().mockResolvedValue(undefined),
+          getStatus: vi
+            .fn()
+            .mockResolvedValue({ success: true, data: { connected: true } }),
+          checkMacContactsConsent,
+        });
+      }
+
+      it('hands compose a consent check that delegates to the sync service, and fails closed after unload', async () => {
+        setupDarwin();
+        const checkMacContactsConsent = vi
+          .fn()
+          .mockResolvedValue('CONSENT_REQUIRED');
+        mocks.syncServiceImpl = syncServiceWithConsent(checkMacContactsConsent);
+        let composeDeps: any = null;
+        mocks.composeEngineImpl = (deps: unknown) => {
+          composeDeps = deps;
+          return Promise.resolve({
+            engine: { run: vi.fn() },
+            connector: { upload: vi.fn(), deleteRemote: vi.fn() },
+            tokenStore: { load: vi.fn(), save: vi.fn() },
+            refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+            conflictSink: { autoResolvedCount: 0 },
+          });
+        };
+        const plugin = new AppleContactsPlugin();
+        const ctx = createMockElectronContext();
+        await plugin.onLoad(ctx);
+        expect(composeDeps.settings).toBe(ctx.settingsService);
+        checkMacContactsConsent.mockClear();
+
+        await expect(composeDeps.checkMacContactsConsent()).resolves.toBe(
+          'CONSENT_REQUIRED'
+        );
+        checkMacContactsConsent.mockResolvedValueOnce('allow');
+        await expect(composeDeps.checkMacContactsConsent()).resolves.toBe(
+          'allow'
+        );
+        expect(checkMacContactsConsent).toHaveBeenCalledTimes(2); // per call
+
+        await plugin.onUnload();
+        await expect(composeDeps.checkMacContactsConsent()).resolves.toBe(
+          'CONSENT_UNAVAILABLE'
+        );
+        expect(checkMacContactsConsent).toHaveBeenCalledTimes(2);
+      });
+
+      it('logs the deferred count when the gate held local changes back, and stays quiet otherwise', async () => {
+        setupDarwin();
+        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const info = vi
+          .spyOn(logger, 'info')
+          .mockImplementation(() => undefined);
+        const { detectChanges } =
+          await loadPluginCapturingScheduler(sendToRenderer);
+        const deferredLogs = () =>
+          info.mock.calls.filter((call) =>
+            String(call[0]).includes('deferred local changes')
+          );
+
+        vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+          applied: 1,
+          conflicts: 0,
+          skipped: 0,
+          failed: 0,
+          deferred: 2,
+          aborted: null,
+        } as any);
+        const result = await detectChanges();
+
+        expect(result).toEqual({ success: true, data: { total: 1 } });
+        expect(deferredLogs()).toHaveLength(1);
+        expect(deferredLogs()[0][1]).toEqual({ deferred: 2 });
+
+        vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+          applied: 0,
+          conflicts: 0,
+          skipped: 1,
+          failed: 0,
+          deferred: 0,
+          aborted: null,
+        } as any);
+        await detectChanges();
+        expect(deferredLogs()).toHaveLength(1); // no new log
+      });
+    });
   });
 
   describe('KG-edit tap + live change watch (Story 53.7 AC1/AC4)', () => {

@@ -1337,7 +1337,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: AppleSyncConnector.ts
 source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
 reason: The Apple engine pass reaches AppleSyncConnector.upload/deleteRemote on READ consent alone — `macContacts.writeBackEnabled` is never consulted on that path, so FR32 is not satisfied outside the write-back queue. Evidence: Story 62.4 AC6 Scope / Open Question 1; `runEngineOnce` gates on consent only, `AppleSyncConnector.ts` contains zero consent and zero writeBackEnabled references, and `decideLocalOnly` returns COPY_LOCAL_TO_REMOTE unconditionally for a local-only row. Adding isWriteBackEnabled to runEngineOnce is the WRONG fix — the pass is bidirectional and it would also stop reads, violating FR33. Needs an upload-side gate inside the engine composition, as its own story. Decide before Epic 62 release.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-engine-upload-write-gate
+resolution-undo: e5e3d977ef9218f487d833034f4f9bd4712d9866b63f856f7899cea194e5b80d 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Build upload-side write gate in the engine composition — Wrap the Apple writePort in composeAppleSyncEngine with a write-consent gate that consults macContacts.writeBackEnabled (and mac_contacts consent) per call; when disabled, upload/deleteRemote become no-ops that leave local-only rows local and do not mark them synced, while the read half of the pass continues. Add engine-level tests proving no writePort call occurs with write-back off and that reads still import.
 
 ### DW-161: `macContacts:getStatus` ships ungated and returns real contact data — contactCount plus the first three real contact names via bridge.list() — with no consent gate and, unlike…

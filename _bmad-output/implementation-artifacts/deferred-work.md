@@ -1768,7 +1768,6 @@ source_spec: `spec-dw-consent-backfill-hardening.md`
 severity: low
 reason: parseBackfillFailureCount (DiagnosticsPanel.tsx:45-53) has accepted /^\d+$/ strings since 21e56ed65 (epic 62), so this predates DW-195. readFailureCount (consent-backfill.ts) accepts only non-negative safe-integer numbers. The main process only ever writes numbers, so a string counter needs external corruption. The fix needs a decision: either share one parser through consentInterlock, or reject strings in the renderer.
 status: done 2026-10-14
-note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 resolution: already resolved: origin/dev fc31323b7 (2026-10-09, 'stop misreading its counter'): DiagnosticsPanel.tsx:275 and consent-backfill.ts:332 both decode via the shared consentInterlock.decodeConsentBackfillFailureCount (consentInterlock.ts:52-59, non-negative safe-integer numbers only, rejects '3'), matching the recorded 'reject strings in the renderer' decision; this branch picks it up when it merges dev
 decision: 2026-10-06 Reject strings in the renderer — Drop the digit-string branch from DiagnosticsPanel.parseBackfillFailureCount so it matches the main process (numbers only), updating its tests.
 

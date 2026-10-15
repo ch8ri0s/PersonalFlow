@@ -148,11 +148,43 @@ describe('useConsentStatusSnapshot', () => {
       void result.current.refresh();
       void result.current.refresh();
     });
-    await settle(newer.consents, rows([GRANTED_GMAIL]));
-    await settle(newer.seal, seal(true));
-    await settle(older.consents, rows([REVOKED_GMAIL]));
+    // Each refresh reads its consent rows only once its seal read settles,
+    // so the older seal settles first to claim the older consent read.
     await settle(older.seal, { success: false, error: 'stale seal failure' });
+    await settle(newer.seal, seal(true));
+    await settle(newer.consents, rows([GRANTED_GMAIL]));
+    await settle(older.consents, rows([REVOKED_GMAIL]));
 
+    expect(result.current.snapshot).toEqual({
+      consents: [GRANTED_GMAIL],
+      sealPresent: true,
+      readFailed: false,
+    });
+  });
+
+  it('reads the seal before the consent rows', async () => {
+    // The startup backfill writes grandfathered grants first and the seal
+    // last. Parallel reads could pair a pre-grant (absent) row with the
+    // post-seal seal and stamp a grandfathered card CONSENT_REQUIRED; reading
+    // the seal first means a sealed read is always followed by the grants.
+    const { result } = renderHook(() => useConsentStatusSnapshot());
+    const [held] = holdRefreshes(1);
+    let refreshDone: Promise<void> | undefined;
+    await act(async () => {
+      refreshDone = result.current.refresh();
+      await flushAsync();
+    });
+
+    expect(mockSettingsGet).toHaveBeenCalledTimes(1);
+    expect(mockGetConsents).not.toHaveBeenCalled();
+
+    await settle(held.seal, seal(true));
+    expect(mockGetConsents).toHaveBeenCalledTimes(1);
+
+    await settle(held.consents, rows([GRANTED_GMAIL]));
+    await act(async () => {
+      await refreshDone;
+    });
     expect(result.current.snapshot).toEqual({
       consents: [GRANTED_GMAIL],
       sealPresent: true,

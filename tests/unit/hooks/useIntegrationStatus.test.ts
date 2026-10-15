@@ -401,6 +401,15 @@ describe('useIntegrationStatus — sequenced consent snapshot', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps implementations an earlier suite installed. Reset
+    // them so every read here must be queued by its own test: an unqueued
+    // read rejects, which readFailed turns into a blocked card and a failure.
+    mockGetConsents
+      .mockReset()
+      .mockRejectedValue(new Error('unexpected consent read'));
+    mockSettingsGet
+      .mockReset()
+      .mockRejectedValue(new Error('unexpected seal read'));
     Object.defineProperty(globalThis, 'kg', {
       value: {
         invoke: vi.fn(async (channel: string) =>

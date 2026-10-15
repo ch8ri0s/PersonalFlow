@@ -95,6 +95,11 @@ context: []
 - **Size baseline.** `useIntegrationStatus` went from 320 to 266 lines, and the baseline was tightened.
 - **Revert checks.** 14 single-line reverts across the four source files each failed the matrix test that covers them. A shared `tests/helpers/deferred.ts` provides `deferred()` and `flushAsync()`.
 - **Verification.** `consent-revoke-gate.test.ts` runs under `node-db-isolated`, not `node-db`, so the Verification command was corrected.
+- **bmad-review follow-up (2026-10-15)**, after commits `cc8ebe3ec` / `52b17ad00`. The adversarial and edge-case lenses both found that the snapshot's parallel `Promise.all` could straddle the startup backfill. The backfill writes grants, then two settings writes, then the seal.
+  - `refresh` now reads seal-first, then consent. A new test, "reads the seal before the consent rows", fails against the parallel version.
+  - The card-level snapshot suite now resets its mocks to rejecting defaults, so it no longer inherits another suite's implementations.
+  - The `tRef` comment now says the layout-effect timing is not pinned by a test.
+  - Five findings went to `deferred-work.md`: the shared re-check helper, a snapshot `loaded` flag, refreshing on Refresh/`kg:change`, translated load errors, and the unused `getConsents` read in the gated connect.
 
 ## Spec Change Log
 
@@ -124,7 +129,7 @@ Pass 1 (2026-10-14): blind-hunter (B), edge-case-hunter (E), verification-gap (V
 
 ## Design Notes
 
-**Why one snapshot rather than sequencing each field:** even with every field sequenced, the seal would commit before the consent rows, so a card would render (old rows, new seal). The mixed `(absent, sealed)` pair reads `CONSENT_REQUIRED` when both real endpoints allow. Only a single commit removes it. That pair is the discriminating fixture:
+**Why one snapshot rather than sequencing each field:** even with every field sequenced, the seal would commit before the consent rows, so a card would render (old rows, new seal). The mixed `(absent, sealed)` pair reads `CONSENT_REQUIRED` when both real endpoints allow. A single commit removes the pair across requests. Inside one request, the reads must also run seal-first, then consent, the order the gates use. The backfill writes its grants first and the seal last, so parallel reads could still pair a pre-grant row with the post-seal seal (bmad-review follow-up, below). That pair is the discriminating fixture:
 
 ```ts
 // load 1: rows [], seal null → not blocked; load 2: seal true resolves, rows held

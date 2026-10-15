@@ -7,9 +7,16 @@
  * together, so the two must come from the same request. Committing them as
  * separate states let a card render a mixed-time pair: a new seal beside old
  * rows reads an absent record on a sealed store as `CONSENT_REQUIRED` when
- * both real endpoints allow. `refresh` therefore reads both stores in
- * parallel and commits them once, and only while it is still the latest
- * request; nothing commits after unmount.
+ * both real endpoints allow. `refresh` therefore commits both reads once,
+ * and only while it is still the latest request; nothing commits after
+ * unmount.
+ *
+ * Within one request the seal is read BEFORE the consent rows, the order the
+ * main-process gates use. The startup backfill writes its grandfathered
+ * grants first and the seal last, so a seal read as sealed guarantees the
+ * later consent read sees those grants. Parallel reads could straddle the
+ * backfill and pair a pre-grant (absent) row with the post-seal seal: the
+ * same false `CONSENT_REQUIRED`, from one request instead of two.
  *
  * A failed or malformed read of either store makes the whole snapshot
  * `readFailed`. It never keeps a value from an older request: a failed seal
@@ -69,10 +76,9 @@ export function useConsentStatusSnapshot(): UseConsentStatusSnapshotReturn {
 
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-    const [rows, seal] = await Promise.all([
-      readConsentRows(),
-      readConsentSealState(),
-    ]);
+    // Sequential on purpose: seal first, then consent (see the module doc).
+    const seal = await readConsentSealState();
+    const rows = await readConsentRows();
     if (requestId !== requestIdRef.current) return;
     setSnapshot({
       consents: rows.consents,

@@ -119,8 +119,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const { t } = useTranslation();
   // `t` changes identity on every `languageChanged`. `loadGmailStatus` reads
   // it through this ref so a language switch never re-keys `loadAllStatuses`.
-  // Synced in a layout effect, before any response that lands after the
-  // language-change commit can read it.
+  // Synced in a layout effect so a response landing between the language-change
+  // commit and the passive-effect flush already reads the new `t`. That window
+  // is too narrow to pin in a unit test; the suite pins only the final value.
   const tRef = useRef(t);
   useLayoutEffect(() => {
     tRef.current = t;

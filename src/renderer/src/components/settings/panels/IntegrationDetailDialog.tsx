@@ -34,6 +34,7 @@ import type { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
+import { OutlookSyncSection } from './OutlookSyncSection';
 import IntegrationConsentRow from '../privacy/IntegrationConsentRow';
 import { connectorClient } from '../../../ipc/clients';
 import {
@@ -308,6 +309,11 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
               <Separator />
               <AppleContactsSyncPanel />
             </>
+          )}
+
+          {/* Outlook "Sync now" (Story 54.2) — brings its own separator */}
+          {service.id === 'outlook' && service.status.connected && (
+            <OutlookSyncSection />
           )}
 
           {/* Privacy & Data Policy (collapsed) */}

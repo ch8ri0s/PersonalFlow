@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Outlook Plugin — Story 54.1: connect a Microsoft 365 account.
+ * Outlook Plugin — Story 54.1: connect a Microsoft 365 account; Story 54.2:
+ * sync its contacts.
  *
- * Connection only: OAuth (PKCE, public client, read-only `Contacts.Read`),
+ * Connection: OAuth (PKCE, public client, read-only `Contacts.Read`),
  * keychain token storage, a metadata-only `Integration{provider:'outlook'}`
  * entity, the ConnectorRegistry entry and the connect/status/disconnect IPC
- * channels. Contact sync (Graph per-folder delta) is Story 54.2.
+ * channels.
+ *
+ * Sync (manual "Sync now", `outlook:sync`): an `OutlookSyncRunner` walks the
+ * Graph per-folder contact deltas through the host-composed engine handed
+ * over as `ctx.contactSync` — the plugin never constructs a core service.
  *
  * Epic-62 activation consent: the `outlook` gate is built here from
  * `ctx.consentService` / `ctx.settingsService` and injected into the OAuth
@@ -21,6 +26,7 @@ import { createActivationConsentGate } from '../core/activationConsent';
 import { OutlookOAuthService } from './services/oauth/OutlookOAuthService';
 import { OutlookConnector } from './OutlookConnector';
 import { registerOutlookHandlers } from './handlers/outlookHandlers';
+import { OutlookSyncRunner } from './sync/OutlookSyncRunner';
 
 export { OUTLOOK_OAUTH_COMPLETED_EVENT };
 
@@ -30,6 +36,7 @@ export class OutlookPlugin implements Plugin {
   private context: PluginContext | null = null;
   private oauthService: OutlookOAuthService | null = null;
   private connector: OutlookConnector | null = null;
+  private syncRunner: OutlookSyncRunner | null = null;
   private registeredChannels: string[] = [];
   private unsubscribeCompleted: (() => void) | null = null;
 
@@ -67,9 +74,16 @@ export class OutlookPlugin implements Plugin {
         );
       }
 
+      this.syncRunner = new OutlookSyncRunner({
+        oauth: this.oauthService,
+        entityService: ctx.entityService,
+        contactSync: ctx.contactSync,
+      });
+
       this.registeredChannels.push(
         ...registerOutlookHandlers(ctx.ipcFactory, {
           outlookOAuthService: this.oauthService,
+          outlookSyncRunner: this.syncRunner,
         })
       );
 
@@ -172,6 +186,7 @@ export class OutlookPlugin implements Plugin {
     this.unsubscribeCompleted = null;
     this.oauthService = null;
     this.connector = null;
+    this.syncRunner = null;
     this.registeredChannels = [];
     this.context = null;
   }

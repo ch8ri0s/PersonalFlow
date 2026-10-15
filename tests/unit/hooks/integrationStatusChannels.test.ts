@@ -10,14 +10,19 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
-const { mockSettingsGet, mockAppleDisconnect } = vi.hoisted(() => ({
-  mockSettingsGet: vi.fn(),
-  mockAppleDisconnect: vi.fn(),
-}));
+const { mockSettingsGet, mockAppleDisconnect, mockOutlookSyncStatus } =
+  vi.hoisted(() => ({
+    mockSettingsGet: vi.fn(),
+    mockAppleDisconnect: vi.fn(),
+    mockOutlookSyncStatus: vi.fn(),
+  }));
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   settingsClient: { get: (...args: unknown[]) => mockSettingsGet(...args) },
   appleSyncClient: {
     disconnect: (...args: unknown[]) => mockAppleDisconnect(...args),
+  },
+  outlookClient: {
+    getSyncStatus: (...args: unknown[]) => mockOutlookSyncStatus(...args),
   },
 }));
 
@@ -47,6 +52,10 @@ function installKg(impl: (channel: string) => unknown): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mockSettingsGet.mockResolvedValue({ success: true, data: null });
+  mockOutlookSyncStatus.mockResolvedValue({
+    success: true,
+    data: { lastCompletedAt: null, inProgress: false },
+  });
 });
 
 describe('fetchLinkedinStatus', () => {
@@ -212,6 +221,44 @@ describe('fetchOutlookStatus', () => {
       email: 'ada@contoso.com',
     });
     expect(mockInvoke).toHaveBeenCalledWith('outlook:getStatus', {});
+  });
+
+  // Story 54.2 — the card's last-sync time comes from outlook:getSyncStatus.
+  it('maps the last completed Outlook sync to lastSync when connected', async () => {
+    installKg(() => ({
+      success: true,
+      data: { configured: true, connected: true, authenticated: true },
+    }));
+    mockOutlookSyncStatus.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: '2026-10-09T08:00:00.000Z',
+        inProgress: false,
+      },
+    });
+
+    expect((await fetchOutlookStatus())?.lastSync).toEqual(
+      new Date('2026-10-09T08:00:00.000Z')
+    );
+  });
+
+  it('leaves lastSync unset when never synced, unreadable, or not connected', async () => {
+    installKg(() => ({
+      success: true,
+      data: { configured: true, connected: true, authenticated: true },
+    }));
+    expect((await fetchOutlookStatus())?.lastSync).toBeUndefined();
+
+    mockOutlookSyncStatus.mockResolvedValue({ success: false, error: 'x' });
+    expect((await fetchOutlookStatus())?.lastSync).toBeUndefined();
+
+    mockOutlookSyncStatus.mockClear();
+    installKg(() => ({
+      success: true,
+      data: { configured: true, connected: false, authenticated: false },
+    }));
+    expect((await fetchOutlookStatus())?.lastSync).toBeUndefined();
+    expect(mockOutlookSyncStatus).not.toHaveBeenCalled();
   });
 
   it.each([false, undefined, 'yes'])(

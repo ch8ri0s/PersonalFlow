@@ -47,6 +47,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'gmail:forceReloadCredentials',
     'outlook:startOAuth',
     'outlook:disconnect',
+    'outlook:sync',
     'suggestion:approve',
     'suggestion:bulkApprove',
     'suggestion:bulkDismiss',

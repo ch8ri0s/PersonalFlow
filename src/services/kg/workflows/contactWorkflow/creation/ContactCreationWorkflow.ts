@@ -25,6 +25,7 @@ import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
 import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
 import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
+import { partialContactNameErrors } from '../../../schemas/ContactValidationSchemas';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import type {
@@ -34,7 +35,10 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
-import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
+import {
+  gatherDedupeKeyInput,
+  scoreBestMatchCandidate,
+} from './creationTimeDedupRouting';
 import {
   reconcileMergeFields,
   buildReconcileIncoming,
@@ -60,6 +64,8 @@ interface CreationContext {
   autoMerge: boolean;
   createRelationsFlag: boolean;
   checkOnly: boolean;
+  /** False when the caller opted out of the background duplicate scan. */
+  backgroundDuplicateCheck: boolean;
   userId: string | undefined;
   result: ContactCreationResult;
   hashMatchFound: boolean;
@@ -212,53 +218,35 @@ export class ContactCreationWorkflow {
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult> | null> {
     const validationSpan = await this.opikStartSpan(traceId, 'validation');
+    const partialName = options.allow_partial_name === true;
 
     const validationResult = await this.validationService.validateContactForm(
       options.contact_data,
       {
         region: this.validationService.getRegion(),
         skipDeduplication: options.skip_deduplication || false,
-        allowPartialData: false,
+        // Story 54.2: relaxes the two name fields only; the partial-name
+        // rule keeps "at least one name" and the length cap.
+        allowPartialData: partialName,
       }
     );
+    const errors = validationResult.isValid
+      ? []
+      : validationResult.errors.map((e) => e.message);
+    if (partialName) {
+      errors.push(...partialContactNameErrors(options.contact_data));
+    }
 
     await this.opikEndSpan(validationSpan);
 
-    if (validationResult.isValid) return null;
+    if (errors.length === 0) return null;
 
     await this.opikEndTrace(traceId, undefined, 'Validation failed');
     return {
       success: false,
-      error: validationResult.errors.map((e) => e.message).join(', '),
+      error: errors.join(', '),
       data: undefined,
     };
-  }
-
-  /**
-   * Collect primary + secondary emails and phones for dedupe-key
-   * generation. Extracted from `tryHashBasedDedup` so the hash dedup
-   * method's cyclomatic complexity stays inside the project budget —
-   * each `?.` and `||` counts as a branch.
-   */
-  private static gatherDedupeKeyInput(
-    contactData: ContactCreationWorkflowOptions['contact_data']
-  ): {
-    primaryEmail: string;
-    primaryPhone: string;
-    allEmails: string[];
-    allPhones: string[];
-  } {
-    const primaryEmail = contactData.email || '';
-    const primaryPhone = contactData.phone || '';
-    const allEmails = [
-      primaryEmail,
-      ...(contactData.emails?.map((e) => e.address) || []),
-    ].filter(Boolean);
-    const allPhones = [
-      primaryPhone,
-      ...(contactData.phones?.map((p) => p.number) || []),
-    ].filter(Boolean);
-    return { primaryEmail, primaryPhone, allEmails, allPhones };
   }
 
   /**
@@ -276,6 +264,7 @@ export class ContactCreationWorkflow {
       auto_merge = false,
       create_relations = true,
       check_only = false,
+      background_duplicate_check = true,
       user_id,
     } = options;
 
@@ -286,6 +275,7 @@ export class ContactCreationWorkflow {
       autoMerge: auto_merge,
       createRelationsFlag: create_relations,
       checkOnly: check_only,
+      backgroundDuplicateCheck: background_duplicate_check,
       userId: user_id,
       result: {
         contact: null,
@@ -346,7 +336,7 @@ export class ContactCreationWorkflow {
     const hashSpan = await this.opikStartSpan(traceId, 'hash_lookup');
 
     const keysResult = this.dedupeKeyService.generateKeys(
-      ContactCreationWorkflow.gatherDedupeKeyInput(ctx.contactData)
+      gatherDedupeKeyInput(ctx.contactData)
     );
 
     if (!keysResult.success || !keysResult.data) {
@@ -677,13 +667,15 @@ export class ContactCreationWorkflow {
    * Stage 4 (Story 4.1, Task 4, Subtask 4.1): Background duplicate
    * detection. Runs asynchronously after contact save to queue
    * potential duplicates without blocking the creation transaction.
-   * Errors are caught and logged for monitoring (Subtask 4.4).
+   * Errors are caught and logged for monitoring (Subtask 4.4). Skipped
+   * when the caller passed `background_duplicate_check: false`.
    */
   private runBackgroundDuplicateCheck(
     traceId: string | undefined,
     ctx: CreationContext
   ): void {
     const contact = ctx.result.contact;
+    if (!ctx.backgroundDuplicateCheck) return;
     if (!this.duplicateDetectionService || !contact?.id) return;
 
     const dupCheckSpanPromise = this.opikStartSpan(

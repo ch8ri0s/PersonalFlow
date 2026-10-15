@@ -28,6 +28,8 @@ interface ContextOptions {
   clientId?: string;
   /** The `outlook` Consent record `getConsent` returns. */
   consent?: { granted: boolean; revoked_at?: string | null };
+  /** Story 54.2 — the host-composed contact sync (null when unwired). */
+  contactSync?: PluginContext['contactSync'];
 }
 
 const GRANTED = { granted: true, revoked_at: null };
@@ -139,6 +141,7 @@ function createMockElectronContext(options: ContextOptions = {}) {
     electron,
     secureConfig,
     captureReconciler: null,
+    contactSync: options.contactSync ?? null,
     onEntityChange: vi.fn(() => () => {}),
   } as unknown as PluginContext;
 
@@ -209,8 +212,16 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+const OUTLOOK_CHANNELS = [
+  'outlook:disconnect',
+  'outlook:getStatus',
+  'outlook:getSyncStatus',
+  'outlook:startOAuth',
+  'outlook:sync',
+];
+
 describe('OutlookPlugin.onLoad', () => {
-  it('registers the connector and the three outlook channels', async () => {
+  it('registers the connector and the five outlook channels', async () => {
     const m = createMockElectronContext();
     const plugin = new OutlookPlugin();
 
@@ -221,11 +232,7 @@ describe('OutlookPlugin.onLoad', () => {
     expect(m.connectorRegistry.register.mock.calls[0][0].metadata.name).toBe(
       'outlook'
     );
-    expect([...m.registeredChannels].sort()).toEqual([
-      'outlook:disconnect',
-      'outlook:getStatus',
-      'outlook:startOAuth',
-    ]);
+    expect([...m.registeredChannels].sort()).toEqual(OUTLOOK_CHANNELS);
   });
 
   it('forwards a loopback completion to the renderer as outlook:oauth:completed', async () => {
@@ -271,7 +278,12 @@ describe('OutlookPlugin — client id unset', () => {
       await plugin.onLoad(m.ctx);
 
       expect(m.connectorRegistry.register).not.toHaveBeenCalled();
-      expect(m.registeredChannels.size).toBe(3);
+      expect(m.registeredChannels.size).toBe(OUTLOOK_CHANNELS.length);
+      // Sync never reaches Graph or the engine on an unconfigured build.
+      expect((await invokeChannel(m, 'outlook:sync')).data).toEqual({
+        status: 'skipped',
+        reason: 'not_connected',
+      });
       expect((await invokeChannel(m, 'outlook:getStatus')).data).toMatchObject({
         configured: false,
         connected: false,
@@ -350,6 +362,106 @@ describe('OutlookPlugin — activation consent', () => {
     expect(m.consentService.getConsent).not.toHaveBeenCalled();
     // No Outlook sign-in in flight: the shared loopback is another flow's.
     expect(m.oauth.stopLoopbackServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('OutlookPlugin — contact sync (Story 54.2)', () => {
+  function connectedContext(contactSync: PluginContext['contactSync']) {
+    const m = createMockElectronContext({ contactSync });
+    m.entities.set('int-1', {
+      id: 'int-1',
+      properties: {
+        provider: 'outlook',
+        status: 'connected',
+        user_id: 'graph-user-1',
+      },
+    });
+    m.keychain.set(
+      `${KEYCHAIN_SERVICE}:int-1`,
+      JSON.stringify({
+        access_token: 'at-live',
+        refresh_token: 'rt',
+        expires_at: Date.now() + 3_600_000,
+      })
+    );
+    return m;
+  }
+
+  const SUMMARY = {
+    source: 'outlook:graph-user-1',
+    applied: 2,
+    conflicts: 0,
+    skipped: 0,
+    failed: 0,
+    aborted: null,
+    conflictOutcomes: [],
+    failures: [],
+    quarantinedNew: 0,
+    quarantinedSkipped: 0,
+    newToken: '{"v":1}',
+  };
+
+  it('runs the host engine over outlook:<user_id> with an Outlook connector built from the cursor', async () => {
+    const runSync = vi.fn(
+      async (request: {
+        source: string;
+        makeConnector: (cursor: string | null) => { source: string };
+      }) => {
+        expect(request.makeConnector(null).source).toBe(request.source);
+        return SUMMARY;
+      }
+    );
+    const lastCompletedAt = vi.fn(() => '2026-10-09T08:00:00.000Z');
+    const m = connectedContext({ runSync, lastCompletedAt } as never);
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    const result = await invokeChannel(m, 'outlook:sync');
+
+    expect(runSync).toHaveBeenCalledTimes(1);
+    expect(runSync.mock.calls[0][0].source).toBe('outlook:graph-user-1');
+    expect(result).toEqual({
+      success: true,
+      data: {
+        status: 'completed',
+        applied: 2,
+        conflicts: 0,
+        skipped: 0,
+        failed: 0,
+        aborted: false,
+        quarantined_new: 0,
+      },
+    });
+    expect((await invokeChannel(m, 'outlook:getSyncStatus')).data).toEqual({
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      in_progress: false,
+    });
+    expect(lastCompletedAt).toHaveBeenCalledWith('outlook:graph-user-1');
+  });
+
+  it('reports sync unavailable without a host contactSync', async () => {
+    const m = connectedContext(null);
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    expect((await invokeChannel(m, 'outlook:sync')).data).toEqual({
+      status: 'skipped',
+      reason: 'not_connected',
+    });
+  });
+
+  it('a withdrawn consent skips with reason consent and never runs the engine', async () => {
+    const runSync = vi.fn();
+    const m = connectedContext({ runSync, lastCompletedAt: vi.fn() } as never);
+    m.consentService.getConsent.mockResolvedValue({
+      success: true,
+      data: { granted: false, revoked_at: '2026-10-01T00:00:00.000Z' },
+    });
+    await new OutlookPlugin().onLoad(m.ctx);
+
+    expect((await invokeChannel(m, 'outlook:sync')).data).toEqual({
+      status: 'skipped',
+      reason: 'consent',
+    });
+    expect(runSync).not.toHaveBeenCalled();
   });
 });
 

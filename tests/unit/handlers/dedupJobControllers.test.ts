@@ -7,6 +7,7 @@ import {
   beginDedupJob,
   endDedupJob,
   cancelDedupJobs,
+  isDedupJobActive,
 } from '../../../src/electron/handlers/migrated/dedupJobControllers';
 
 describe('dedupJobControllers', () => {
@@ -21,6 +22,26 @@ describe('dedupJobControllers', () => {
 
   it('reports nothing to cancel when idle', () => {
     expect(cancelDedupJobs()).toEqual([]);
+  });
+
+  it('isDedupJobActive reports active and queued jobs without aborting them (Story 54.2)', async () => {
+    expect(isDedupJobActive('historical_sweep')).toBe(false);
+
+    const findAll = await beginDedupJob('find_all');
+    const sweepPending = beginDedupJob('historical_sweep');
+
+    // The queued sweep counts as active; probing never aborts either job.
+    expect(isDedupJobActive('historical_sweep')).toBe(true);
+    expect(isDedupJobActive('find_all')).toBe(true);
+    expect(findAll.signal.aborted).toBe(false);
+
+    endDedupJob('find_all', findAll);
+    const sweep = await sweepPending;
+    expect(sweep.signal.aborted).toBe(false);
+    endDedupJob('historical_sweep', sweep);
+
+    expect(isDedupJobActive('historical_sweep')).toBe(false);
+    expect(isDedupJobActive('find_all')).toBe(false);
   });
 
   it('aborts every active or queued job and names them', async () => {

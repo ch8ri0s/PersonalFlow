@@ -74,12 +74,14 @@ beforeEach(() => {
 });
 
 describe('registration', () => {
-  it('registers exactly the three outlook channels with empty-object schemas and rate limits', () => {
+  it('registers exactly the five outlook channels with empty-object schemas and rate limits', () => {
     const { channels, configs } = setup(makeService(null));
     expect(channels).toEqual([
       'outlook:getStatus',
       'outlook:startOAuth',
       'outlook:disconnect',
+      'outlook:sync',
+      'outlook:getSyncStatus',
     ]);
     expect(channels).not.toContain('outlook:completeOAuth');
     for (const channel of channels) {
@@ -89,6 +91,10 @@ describe('registration', () => {
     }
     expect(configs.get('outlook:startOAuth')!.rateLimit?.maxRequests).toBe(5);
     expect(configs.get('outlook:getStatus')!.rateLimit?.maxRequests).toBe(60);
+    expect(configs.get('outlook:sync')!.rateLimit?.maxRequests).toBe(10);
+    expect(configs.get('outlook:getSyncStatus')!.rateLimit?.maxRequests).toBe(
+      60
+    );
   });
 
   it('unregisters already-registered channels when a later registration throws', () => {
@@ -288,5 +294,58 @@ describe('outlook:disconnect', () => {
       success: false,
       error: 'Outlook service not available',
     });
+  });
+});
+
+describe('outlook:sync / outlook:getSyncStatus (Story 54.2)', () => {
+  function setupSync(
+    runner: {
+      runNow: ReturnType<typeof vi.fn>;
+      getStatus: ReturnType<typeof vi.fn>;
+    } | null
+  ) {
+    const { factory, configs } = makeFactory();
+    registerOutlookHandlers(factory as never, {
+      outlookOAuthService: makeService(CONNECTED),
+      outlookSyncRunner: runner as never,
+    });
+    return (channel: string) => configs.get(channel)!.handler({});
+  }
+
+  it('delegates "Sync now" to the runner and returns its result unchanged', async () => {
+    const data = { status: 'skipped', reason: 'consent' };
+    const runner = {
+      runNow: vi.fn().mockResolvedValue({ success: true, data }),
+      getStatus: vi.fn(),
+    };
+    const call = setupSync(runner);
+    expect(await call('outlook:sync')).toEqual({ success: true, data });
+    expect(runner.runNow).toHaveBeenCalledTimes(1);
+  });
+
+  it('delegates the status read to the runner', async () => {
+    const data = {
+      last_completed_at: '2026-10-09T08:00:00.000Z',
+      in_progress: true,
+    };
+    const runner = {
+      runNow: vi.fn(),
+      getStatus: vi.fn().mockResolvedValue({ success: true, data }),
+    };
+    const call = setupSync(runner);
+    expect(await call('outlook:getSyncStatus')).toEqual({
+      success: true,
+      data,
+    });
+  });
+
+  it('fails both channels cleanly without a runner', async () => {
+    const call = setupSync(null);
+    for (const channel of ['outlook:sync', 'outlook:getSyncStatus']) {
+      expect(await call(channel)).toEqual({
+        success: false,
+        error: 'Outlook contact sync not available',
+      });
+    }
   });
 });

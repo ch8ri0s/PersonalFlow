@@ -1,6 +1,6 @@
 # Story 54.2: Per-Folder Delta Sync into the Engine
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -212,10 +212,27 @@ _Updated 2026-10-06 against what 54.1 actually shipped (commit `0e540262e`; spec
 
 ### Agent Model Used
 
-(populate when implementing)
+bmad-build (2026-10-09, an abandoned session; commit never pushed). Landed and reviewed by Claude Opus 5.5 via bmad-review, 2026-10-14/15.
 
 ### Debug Log References
 
+- Governing spec, triage and run log: `spec-54-2-per-folder-delta-sync-into-the-engine.md` (its owner decisions win over this story file: manual "Sync now" only, automatic triggers deferred; Apple-parity provisioning plus one dedup sweep after a first sync; one source per account, `outlook:<Graph user id>`).
+- bmad-review 2026-10-14 (adversarial + edge-case-hunter + verification-gap) on the commit rebased onto dev: 26 findings → 21 actions; 8 confirmed, 2 plausible, 6 out of scope, 5 refuted.
+
 ### Completion Notes List
 
+- Review follow-up, TDD, each fix mutation-checked (the fix reverted or mutated → its test fails):
+  - B4: a sync broadcasts `kg:change` for `company` as well as `contact`.
+  - B5: the phone dedup key is the stored E.164 form, so one number in two formats makes one Phone.
+  - B11: a run is bound to its account: a disconnect or account switch mid-run fails it with no cursor saved.
+  - B13: the unread `last_completed_at` run field is gone.
+  - B14: quarantined items are reported as not retried.
+  - B15: a non-default folder that answers 404 on a full pass is skipped only when Graph confirms it is gone.
+  - B18: `getPaged` rejects a repeated `nextLink` and caps a walk at 100,000 pages.
+  - Extra hardening: a stored cursor holding an empty link heals with a walk from empty.
+  - B19, B20, B21: pins for the default-folder 404, the missing-deltaLink guards and the cursor pass-through.
+- Deferred (deferred-work.md): B6 first-sync sweep gate, B7 later-run dedup, B8 sweep visibility, B9 singular email/phone blocking keys, B10 PII in the create-failure log. B17 (nested folders, cross-run moves) is in Story 54.3's spec.
+
 ### File List
+
+See the commit; the review follow-up touched `src/plugins/outlook/{services/graph/OutlookGraphClient.ts,sync/OutlookSyncConnector.ts,sync/OutlookSyncRunner.ts}`, `src/electron/initialization/contactSyncWiring.ts`, `src/services/kg/integrations/contactSync/contactSyncEntityResolver.ts`, `src/renderer/src/{components/settings/panels/OutlookSyncSection.tsx,components/settings/panels/hooks/useOutlookSync.ts,ipc/operations/outlookOperations.ts,i18n/locales/en.json,i18n/locales/fr.json}`, and their tests.

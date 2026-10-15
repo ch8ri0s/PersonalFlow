@@ -1542,7 +1542,9 @@ decision: 2026-10-06 Fix #788 now, fail closed only for destructive callers — 
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/privacy/ConsentService.ts:439
 reason: Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-consent-history-integrity
+resolution-undo: 740957f9f7da6c6dd39b6897044d1101f9288d45ee77098ae71be4fad7aa54e9 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff56511 2026-10-06 7374617475733a206f70656e
 
@@ -1560,7 +1562,9 @@ resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff5651
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/privacy/ConsentService.ts:449
 reason: Malformed audit metadata still defaults to a fabricated `grant` action (`src/services/kg/privacy/ConsentService.ts:449`) instead of validating or marking the row as corrupt.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-consent-history-integrity
+resolution-undo: 740957f9f7da6c6dd39b6897044d1101f9288d45ee77098ae71be4fad7aa54e9 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff56511 2026-10-06 7374617475733a206f70656e
 
@@ -2303,4 +2307,13 @@ location: .github/workflows/optimized-unified-ci-cd.yml:395
 source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
 severity: medium
 reason: vitest.config.ts excludes tests/integration/plugins/consent-revoke-gate.test.ts from node-db and routes it to node-db-isolated. The blocking "Integration (related)" job runs `vitest related --run --project node-db` only (.github/workflows/optimized-unified-ci-cd.yml:395-403), so the file runs only nightly (test:ci:full) and locally. The routing predates this change and affects all three node-db-isolated files.
+status: open
+
+### DW-267: PR CI never runs tests/integration/plugins/consent-revoke-gate.test.ts, the real-SQLite consent grant/revoke/history suite.
+
+origin: spec-deferred aaeb2c73ae76
+location: .github/workflows/optimized-unified-ci-cd.yml:402
+source_spec: `spec-dw-consent-history-integrity.md`
+severity: medium
+reason: The `Integration (related)` job runs `vitest related --run --project node-db` (.github/workflows/optimized-unified-ci-cd.yml:402), but vitest.config.ts:227 excludes the file from `node-db` and lists it only under `node-db-isolated` (vitest.config.ts:248). It therefore runs only nightly (`test:ci:full`) or locally, even when a PR touches ConsentService. Pre-existing CI configuration, not caused by this change; verified locally that the file passes 36/36 under `--project node-db-isolated`.
 status: open

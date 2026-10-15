@@ -19,6 +19,12 @@ import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 import { AsyncMutex } from '../../../utils/AsyncMutex';
 import { TransactionManager } from '../TransactionManager';
 import { decodeConsentRecord } from './consentInterlock';
+import {
+  decodeConsentAuditMetadata,
+  type ConsentAuditAction,
+} from './consentAuditMetadata';
+
+export type { ConsentAuditAction } from './consentAuditMetadata';
 
 /** Known integration types */
 export type IntegrationType =
@@ -39,13 +45,6 @@ export type IntegrationType =
  * the user clicked something they did not.
  */
 export type ConsentSource = 'user_granted' | 'grandfathered';
-
-/**
- * Actions recorded on a `consent_change` audit entry. Single source of truth —
- * `ConsentAuditEntry.action`, `getConsentHistory` and `createAuditEntry` all
- * use this type (Story 62.1 AC4).
- */
-export type ConsentAuditAction = 'grant' | 'revoke' | 'grandfather' | 'decline';
 
 /**
  * Past participle per action. Replaces the `${action}ed` template, which
@@ -135,6 +134,14 @@ function normalizeRevokedAt(value: unknown): string | null {
  */
 export const DUPLICATE_CONSENT_MARKER = 'DUPLICATE_CONSENT_RECORDS';
 
+/**
+ * Greppable marker logged on every history read, once per `consent_change`
+ * AuditLog row whose `metadata_json` does not decode (DW-183). The row is
+ * still returned by `getConsentHistory`, flagged `unreadable: true` — never
+ * as a `grant`.
+ */
+export const CORRUPT_CONSENT_AUDIT_MARKER = 'CORRUPT_CONSENT_AUDIT_ROW';
+
 /** Epoch millis for a stamp, or -Infinity when absent/unparseable. */
 function stampMillis(value: unknown): number {
   if (value instanceof Date) {
@@ -203,9 +210,19 @@ export interface ConsentDecline {
 export interface ConsentAuditEntry {
   id: string;
   integration_type: IntegrationType;
-  action: ConsentAuditAction;
+  /** `null` only on an {@link ConsentAuditEntry.unreadable} row. */
+  action: ConsentAuditAction | null;
   scopes: string[];
   timestamp: string;
+  /**
+   * Set only by {@link ConsentService.getConsentHistory} on a row whose stored
+   * `metadata_json` could not be decoded (DW-183): missing, not a JSON object,
+   * an unknown action, or scopes that are not a string array. Its
+   * `action: null` and `scopes: []` are NOT a recorded decision — they only
+   * fill the shape. The row is kept, not dropped: a missing corrupt `revoke`
+   * after a `grant` would make the trail read as "still granted".
+   */
+  unreadable?: boolean;
 }
 
 /** Default scopes per integration */
@@ -240,6 +257,41 @@ function unreadableConsent(
   integrationType: IntegrationType
 ): IntegrationConsent {
   return { ...absentConsent(integrationType), unreadable: true };
+}
+
+/**
+ * Project a stored `consent_change` AuditLog row onto the history shape. A
+ * row whose metadata does not decode is kept as an `unreadable` entry and
+ * logged with {@link CORRUPT_CONSENT_AUDIT_MARKER} — ids only, never the raw
+ * metadata content.
+ */
+function toConsentAuditEntry(
+  entity: Entity,
+  integrationType: IntegrationType
+): ConsentAuditEntry {
+  const timestamp = entity.properties?.timestamp || entity.created_at;
+  const metadata = decodeConsentAuditMetadata(entity.properties?.metadata_json);
+  if (metadata) {
+    return {
+      id: entity.id,
+      integration_type: integrationType,
+      action: metadata.action,
+      scopes: metadata.scopes,
+      timestamp,
+    };
+  }
+  logger.warn(
+    `${CORRUPT_CONSENT_AUDIT_MARKER}: consent audit row ${entity.id} for ${integrationType} has unreadable metadata; listing it as unreadable`,
+    { audit_id: entity.id, integration_type: integrationType }
+  );
+  return {
+    id: entity.id,
+    integration_type: integrationType,
+    action: null,
+    scopes: [],
+    timestamp,
+    unreadable: true,
+  };
 }
 
 export class ConsentService extends BaseService {
@@ -418,31 +470,21 @@ export class ConsentService extends BaseService {
     action: ConsentAuditAction,
     scopes: string[]
   ): Promise<void> {
-    const queryResult = await this.entityService.queryEntities({
-      type: 'AuditLog',
-      properties: {
-        event_type: 'consent_change',
-        integration: integrationType,
-      },
-    });
-    if (queryResult?.success !== true) {
-      throw new Error(
-        `Consent audit query failed for ${integrationType}: ${queryResult?.error ?? 'unknown'}`
-      );
-    }
-
-    const alreadyRecorded = extractEntitiesFromResult(queryResult).some(
-      (entity) => {
-        try {
-          const metadata = JSON.parse(
-            String(entity.properties?.metadata_json ?? '')
-          );
-          return metadata.action === action;
-        } catch {
-          return false;
-        }
+    const rows = await this.queryConsentAuditRows(integrationType);
+    // Deliberately matches on `action` alone, more leniently than
+    // `getConsentHistory`'s strict decoder: this is an idempotency check. A
+    // strict match would append a fresh, equally unreadable row on every
+    // unsealed retry when the scopes come from a corrupt Consent row.
+    const alreadyRecorded = rows.some((entity) => {
+      try {
+        const metadata = JSON.parse(
+          String(entity.properties?.metadata_json ?? '')
+        );
+        return metadata.action === action;
+      } catch {
+        return false;
       }
-    );
+    });
     if (!alreadyRecorded) {
       await this.createAuditEntry(integrationType, action, scopes);
     }
@@ -560,45 +602,28 @@ export class ConsentService extends BaseService {
   }
 
   /**
-   * Get consent change history for an integration (audit trail)
+   * Get consent change history for an integration (audit trail), in query
+   * order.
+   *
+   * A failed AuditLog query fails the read (`success: false`, DW-181): an
+   * empty list would claim "no audit trail" when the trail could not be read.
+   * A query that cannot parse a row (its stored `properties` column is not
+   * valid JSON) fails the read like any other query failure. A row whose
+   * `metadata_json` is corrupt does not fail the list and is never dropped or
+   * defaulted (DW-183): it comes back flagged `unreadable: true` with
+   * `action: null` (see {@link ConsentAuditEntry.unreadable}) and is logged
+   * with {@link CORRUPT_CONSENT_AUDIT_MARKER}. Healthy rows carry no
+   * `unreadable`.
    */
   async getConsentHistory(
     integrationType: IntegrationType
   ): Promise<ServiceResult<ConsentAuditEntry[]>> {
     return safeExecute(
       async () => {
-        const queryResult = await this.entityService.queryEntities({
-          type: 'AuditLog',
-          properties: {
-            event_type: 'consent_change',
-            integration: integrationType,
-          },
-        });
-
-        const entities = extractEntitiesFromResult(queryResult);
-
-        return entities.map((entity: Entity) => {
-          // Parse metadata_json to recover action and scopes
-          let action: ConsentAuditAction = 'grant';
-          let scopes: string[] = [];
-          if (entity.properties?.metadata_json) {
-            try {
-              const metadata = JSON.parse(entity.properties.metadata_json);
-              action = metadata.action || 'grant';
-              scopes = metadata.scopes || [];
-            } catch {
-              // Use defaults if metadata parsing fails
-            }
-          }
-
-          return {
-            id: entity.id,
-            integration_type: integrationType,
-            action,
-            scopes,
-            timestamp: entity.properties?.timestamp || entity.created_at,
-          };
-        });
+        const rows = await this.queryConsentAuditRows(integrationType);
+        return rows.map((entity) =>
+          toConsentAuditEntry(entity, integrationType)
+        );
       },
       {
         service: this.serviceName,
@@ -727,6 +752,30 @@ export class ConsentService extends BaseService {
         isMoreRecentlyStamped(candidate, best) ? candidate : best,
       entities[0]
     );
+  }
+
+  /**
+   * Every live `consent_change` AuditLog row for an integration. A failed or
+   * missing query result THROWS: `extractEntitiesFromResult` maps any result
+   * without `data` to `[]`, which would read as "no audit trail" (DW-181).
+   * Shared by {@link ensureAuditEntry} and {@link getConsentHistory}.
+   */
+  private async queryConsentAuditRows(
+    integrationType: IntegrationType
+  ): Promise<Entity[]> {
+    const queryResult = await this.entityService.queryEntities({
+      type: 'AuditLog',
+      properties: {
+        event_type: 'consent_change',
+        integration: integrationType,
+      },
+    });
+    if (queryResult?.success !== true) {
+      throw new Error(
+        `Consent audit query failed for ${integrationType}: ${queryResult?.error ?? 'unknown'}`
+      );
+    }
+    return extractEntitiesFromResult(queryResult);
   }
 
   /**

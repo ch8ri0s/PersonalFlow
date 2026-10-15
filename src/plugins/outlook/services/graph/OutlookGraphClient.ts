@@ -21,6 +21,10 @@
  * link expired: it surfaces as `GraphGoneError` so the connector can
  * re-walk from empty. Retries never hide it.
  *
+ * A paged walk that repeats a link it already followed, or runs past
+ * `maxPages`, can never reach its deltaLink: it fails as malformed instead
+ * of looping forever.
+ *
  * Every URL — including `@odata.nextLink`/`@odata.deltaLink` values and a
  * persisted cursor — must stay on the Graph v1.0 root, so a tampered link
  * can never send the bearer token anywhere else.
@@ -43,11 +47,22 @@ export const GRAPH_IMMUTABLE_ID_PREFER = 'IdType="ImmutableId"';
 export const OUTLOOK_DEFAULT_FOLDER_PROBE_PATH =
   '/me/contacts?$top=1&$select=parentFolderId';
 
+/** One contact folder (id only): a 404 here means the folder is gone. */
+export function contactFolderPath(folderId: string): string {
+  return `/me/contactFolders/${encodeURIComponent(folderId)}?$select=id`;
+}
+
 /** A `Retry-After` beyond this fails the run as throttled instead of waiting. */
 export const MAX_RETRY_AFTER_MS = 5 * 60_000;
 
 /** `GraphRequestError.code` for a 2xx body that is not the expected shape. */
 export const GRAPH_INVALID_RESPONSE_CODE = 'InvalidResponse';
+
+/**
+ * Pages one `getPaged` walk may follow before it fails as malformed. Far
+ * beyond any real mailbox, so a long offline backlog is never cut short.
+ */
+export const DEFAULT_MAX_PAGES_PER_WALK = 100_000;
 
 const DEFAULT_MAX_IN_FLIGHT = 4;
 const DEFAULT_MAX_RETRIES = 4;
@@ -123,6 +138,11 @@ export interface OutlookGraphReader {
    * folder is empty.
    */
   getDefaultFolderId(): Promise<string | null>;
+  /**
+   * False ONLY when Graph answers 404 for the folder itself — a 404 from
+   * its contacts delta alone is no proof it was deleted.
+   */
+  folderExists(folderId: string): Promise<boolean>;
 }
 
 export interface OutlookGraphClientOptions {
@@ -134,6 +154,8 @@ export interface OutlookGraphClientOptions {
   timeoutMs?: number;
   baseBackoffMs?: number;
   maxBackoffMs?: number;
+  /** Pages one `getPaged` walk may follow (default `DEFAULT_MAX_PAGES_PER_WALK`). */
+  maxPages?: number;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
 }
@@ -254,6 +276,7 @@ export class OutlookGraphClient implements OutlookGraphReader {
   private readonly timeoutMs: number;
   private readonly baseBackoffMs: number;
   private readonly maxBackoffMs: number;
+  private readonly maxPages: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly random: () => number;
 
@@ -266,14 +289,23 @@ export class OutlookGraphClient implements OutlookGraphReader {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.baseBackoffMs = options.baseBackoffMs ?? DEFAULT_BASE_BACKOFF_MS;
     this.maxBackoffMs = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+    this.maxPages = options.maxPages ?? DEFAULT_MAX_PAGES_PER_WALK;
     this.sleep = options.sleep ?? defaultSleep;
     this.random = options.random ?? Math.random;
   }
 
   /** Follow `@odata.nextLink` from `url`; the last page carries the deltaLink. */
   async *getPaged<T>(url: string): AsyncIterable<GraphPage<T>> {
+    // A repeated link (a paging cycle) or an endless chain never reaches a
+    // deltaLink: fail the walk rather than hold the run forever.
+    const followed = new Set<string>();
     let next: string | undefined = url;
     while (next) {
+      const key = toGraphUrl(next);
+      if (followed.has(key) || followed.size >= this.maxPages) {
+        throw invalidResponse();
+      }
+      followed.add(key);
       const body = await this.request(next);
       // A page without `value` is malformed, never an empty page.
       if (!Array.isArray(body.value)) throw invalidResponse();
@@ -323,6 +355,18 @@ export class OutlookGraphClient implements OutlookGraphReader {
     return typeof parentFolderId === 'string' && parentFolderId.length > 0
       ? parentFolderId
       : null;
+  }
+
+  async folderExists(folderId: string): Promise<boolean> {
+    try {
+      await this.request(contactFolderPath(folderId));
+      return true;
+    } catch (error) {
+      if (error instanceof GraphRequestError && error.status === 404) {
+        return false;
+      }
+      throw error;
+    }
   }
 
   /** GET one Graph URL as a JSON object, with limiter, timeout and retries. */

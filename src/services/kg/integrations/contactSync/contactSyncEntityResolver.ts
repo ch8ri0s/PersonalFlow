@@ -40,6 +40,7 @@ import {
   EmailFieldSchema,
   createPhoneFieldSchema,
 } from '../../schemas/ContactValidationSchemas';
+import { normalizePhoneToE164 } from '../../contacts/phoneNumberUtils';
 import type { ContactSyncEntityResolver } from './SourceRecordLocalStore';
 
 /** The contact workflow's creation entry point (a lazy port in production). */
@@ -178,10 +179,14 @@ function acceptEmail(entry: MethodEntry): AcceptedValue | null {
 
 function acceptPhone(entry: MethodEntry): AcceptedValue | null {
   const value = entry.value.trim();
-  // The form only checks the number; the relation layer normalizes it.
-  return PHONE_RULE.safeParse(value).success
-    ? { key: value.replaceAll(/[^\d+]/g, ''), value }
-    : null;
+  if (!PHONE_RULE.safeParse(value).success) return null;
+  // The form only checks the number; the relation layer stores its E.164
+  // form, so one number written two ways is one phone. Keyed on the same
+  // normalization (system default country — the sync passes none), falling
+  // back to the digits when it does not parse.
+  const key =
+    normalizePhoneToE164(value)?.e164 ?? value.replaceAll(/[^\d+]/g, '');
+  return { key, value };
 }
 
 function phoneType(label: unknown): string {

@@ -18,7 +18,8 @@
  *    state of every item changed since the link; responses are paged
  *    through `@odata.nextLink`, the last page carries the `@odata.deltaLink`;
  *  - `expire()` turns a stored link into `410 syncStateNotFound`, a removed
- *    folder answers 404, and failures (HTTP statuses, network loss) can be
+ *    folder answers 404, `dropDeltaLinkNext()` ends one delta response
+ *    without its deltaLink, and failures (HTTP statuses, network loss) can be
  *    injected per request.
  */
 import {
@@ -75,6 +76,8 @@ interface PageBody {
 }
 
 interface Routed {
+  /** The folder id, or 'folders' for the folder delta. */
+  target: string;
   entries: unknown[];
   deltaLink: string;
 }
@@ -173,6 +176,7 @@ export class FakeGraphMailbox {
   private readonly noChangeKeyIds = new Set<string>();
   private readonly refetchNoChangeKey = new Set<string>();
   private readonly garbledRefetch = new Set<string>();
+  private readonly dropDeltaLinkTargets = new Set<string>();
   private readonly failures: Array<{
     matcher: RequestMatcher;
     failure: InjectedFailure;
@@ -301,6 +305,15 @@ export class FakeGraphMailbox {
     return this;
   }
 
+  /**
+   * The next delta response for `target` (a folder id, or 'folders' = the
+   * folder delta) ends without an `@odata.deltaLink` on its last page.
+   */
+  dropDeltaLinkNext(target: string): this {
+    this.dropDeltaLinkTargets.add(target);
+    return this;
+  }
+
   /** The next `times` requests whose path matches fail with `failure`. */
   failOn(matcher: RequestMatcher, failure: InjectedFailure, times = 1): this {
     this.failures.push({ matcher, failure, remaining: times });
@@ -405,6 +418,13 @@ export class FakeGraphMailbox {
     if (path === OUTLOOK_DEFAULT_FOLDER_PROBE_PATH) {
       return jsonResponse(200, { value: this.defaultFolderProbe() });
     }
+    const folderMatch = /^\/me\/contactFolders\/([^/?]+)(\?.*)?$/.exec(path);
+    if (folderMatch && folderMatch[1] !== 'delta') {
+      return this.getFolder(
+        decodeURIComponent(folderMatch[1]),
+        folderMatch[2] ?? ''
+      );
+    }
     const contactMatch = /^\/me\/contacts\/([^/?]+)(\?.*)?$/.exec(path);
     if (contactMatch) {
       return this.getContact(
@@ -442,6 +462,15 @@ export class FakeGraphMailbox {
       : [{ id: first, parentFolderId: FAKE_DEFAULT_FOLDER_ID }];
   }
 
+  /** `GET /me/contactFolders/{id}?$select=id`: 404 once the folder is gone. */
+  private getFolder(id: string, query: string): Response {
+    if (query !== '?$select=id') {
+      throw new FakeHttpError(400, 'UnexpectedSelect');
+    }
+    this.liveFolder(id);
+    return jsonResponse(200, { id });
+  }
+
   private getContact(id: string, query: string, immutable: boolean): Response {
     if (query !== SELECT_SUFFIX) {
       throw new FakeHttpError(400, 'UnexpectedSelect');
@@ -463,7 +492,7 @@ export class FakeGraphMailbox {
     return jsonResponse(200, body);
   }
 
-  private paginate({ entries, deltaLink }: Routed): PageBody {
+  private paginate({ target, entries, deltaLink }: Routed): PageBody {
     const chunks: unknown[][] = [];
     for (let i = 0; i < entries.length; i += this.pageSize) {
       chunks.push(entries.slice(i, i + this.pageSize));
@@ -471,7 +500,9 @@ export class FakeGraphMailbox {
     if (chunks.length === 0) chunks.push([]);
     this.pageSeq += 1;
     const pages: PageBody[] = chunks.map((value) => ({ value }));
-    pages[pages.length - 1]['@odata.deltaLink'] = deltaLink;
+    if (!this.dropDeltaLinkTargets.delete(target)) {
+      pages[pages.length - 1]['@odata.deltaLink'] = deltaLink;
+    }
     pages.forEach((page, index) => {
       if (index < pages.length - 1) {
         const path = `/fake/page/${this.pageSeq}/${index + 1}`;
@@ -490,7 +521,7 @@ export class FakeGraphMailbox {
         displayName: id,
         parentFolderId: FAKE_DEFAULT_FOLDER_ID,
       }));
-    return { entries, deltaLink: this.foldersLink() };
+    return { target: 'folders', entries, deltaLink: this.foldersLink() };
   }
 
   private foldersSince(url: URL): Routed {
@@ -507,7 +538,7 @@ export class FakeGraphMailbox {
         ? { id, '@removed': { reason: 'deleted' } }
         : { id, displayName: id, parentFolderId: FAKE_DEFAULT_FOLDER_ID }
     );
-    return { entries, deltaLink: this.foldersLink() };
+    return { target: 'folders', entries, deltaLink: this.foldersLink() };
   }
 
   private foldersLink(): string {
@@ -522,7 +553,11 @@ export class FakeGraphMailbox {
         immutable
       )
     );
-    return { entries, deltaLink: this.contactsLink(folderId, folder) };
+    return {
+      target: folderId,
+      entries,
+      deltaLink: this.contactsLink(folderId, folder),
+    };
   }
 
   private contactsSince(url: URL, immutable: boolean): Routed {
@@ -538,7 +573,11 @@ export class FakeGraphMailbox {
       this.toWire(entry, immutable)
     );
     const entries = since === 0 ? [...once, ...once] : once;
-    return { entries, deltaLink: this.contactsLink(folderId, folder) };
+    return {
+      target: folderId,
+      entries,
+      deltaLink: this.contactsLink(folderId, folder),
+    };
   }
 
   private liveFolder(id: string): FolderState {

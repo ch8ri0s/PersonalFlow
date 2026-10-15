@@ -14,7 +14,11 @@ import {
   OutlookSyncRunner,
   type OutlookSyncRunnerDeps,
 } from '../../../../../src/plugins/outlook/sync/OutlookSyncRunner';
-import { OutlookSyncConnector } from '../../../../../src/plugins/outlook/sync/OutlookSyncConnector';
+import {
+  OutlookSyncConnector,
+  serializeOutlookCursor,
+} from '../../../../../src/plugins/outlook/sync/OutlookSyncConnector';
+import { GRAPH_BASE_URL } from '../../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
 import type {
   PluginContactSyncRequest,
   SyncRunSummary,
@@ -43,6 +47,7 @@ function setup(
     integration?: { id: string; properties?: Record<string, unknown> } | null;
     token?: { success: boolean; data?: string; error?: string; code?: string };
     contactSync?: OutlookSyncRunnerDeps['contactSync'] | 'none';
+    graphOptions?: OutlookSyncRunnerDeps['graphOptions'];
   } = {}
 ) {
   let integration =
@@ -74,6 +79,7 @@ function setup(
     oauth,
     entityService: entityService as never,
     contactSync,
+    graphOptions: options.graphOptions,
   });
   return {
     runner,
@@ -187,14 +193,59 @@ describe('runs', () => {
         skipped: 1,
         failed: 0,
         aborted: false,
-        last_completed_at: '2026-10-09T08:00:00.000Z',
+        quarantined_new: 0,
       },
     });
+    // The card reads the last sync through getStatus; the run result
+    // carries no last-completion field (and pays no read for one).
+    expect(m.lastCompletedAt).not.toHaveBeenCalled();
     const request = m.runSync.mock.calls[0][0];
     expect(request.source).toBe('outlook:u-1');
     const connector = request.makeConnector(null);
     expect(connector).toBeInstanceOf(OutlookSyncConnector);
     expect(connector.source).toBe('outlook:u-1');
+  });
+
+  it('resumes the connector from the persisted cursor (incremental, not a full re-walk)', async () => {
+    const urls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return Response.json({ value: [], '@odata.deltaLink': String(url) });
+    });
+    const m = setup({ graphOptions: { fetchImpl: fetchImpl as never } });
+    let fullResync: boolean | null = null;
+    m.runSync.mockImplementationOnce(async (request) => {
+      const connector = request.makeConnector(
+        serializeOutlookCursor({
+          v: 1,
+          default_folder_id: 'D',
+          folders_delta: `${GRAPH_BASE_URL}/fd`,
+          folders: {},
+        })
+      );
+      for await (const _event of connector.listChanges()) {
+        // drain
+      }
+      fullResync = connector.isFullResync?.() ?? false;
+      return summary();
+    });
+
+    expect((await m.runner.runNow()).success).toBe(true);
+    // The walk starts from the stored folder deltaLink, not from empty.
+    expect(urls[0]).toBe(`${GRAPH_BASE_URL}/fd`);
+    expect(fullResync).toBe(false);
+  });
+
+  it('reports the items this run set aside (quarantined: never retried automatically)', async () => {
+    const m = setup();
+    m.runSync.mockResolvedValueOnce(
+      summary({ failed: 1, quarantinedNew: 1, newToken: undefined })
+    );
+    expect((await m.runner.runNow()).data).toMatchObject({
+      status: 'completed',
+      failed: 1,
+      quarantined_new: 1,
+    });
   });
 
   it('reports a StorageEmpty abort as aborted', async () => {
@@ -292,6 +343,191 @@ describe('runs', () => {
       error: 'Graph request failed (network)',
     });
     expect((await m.runner.runNow()).success).toBe(true);
+  });
+});
+
+describe('account binding (a run serves only the account it started for)', () => {
+  type Mailbox = 'A' | 'B';
+
+  function graphContact(mailbox: Mailbox, n: number) {
+    return {
+      id: `${mailbox}-contact-${n}`,
+      changeKey: `ck-${n}`,
+      parentFolderId: `DEF-${mailbox}`,
+      givenName: `${mailbox}Given${n}`,
+      surname: 'Person',
+      displayName: `${mailbox}Given${n} Person`,
+      emailAddresses: [],
+      businessPhones: [],
+      homePhones: [],
+      mobilePhone: null,
+      companyName: null,
+      jobTitle: null,
+    };
+  }
+
+  /**
+   * Graph serving the mailbox of whichever token it is called with; the
+   * first call is throttled (429, Retry-After 120 s), so the client sleeps
+   * without reading a token — the window a Disconnect/Connect can land in.
+   */
+  function mailboxGraph() {
+    let calls = 0;
+    return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      calls += 1;
+      const auth = (init?.headers as Record<string, string>).Authorization;
+      const mailbox: Mailbox = auth === 'Bearer tok-B' ? 'B' : 'A';
+      if (calls === 1) {
+        return new Response('{"error":{"code":"TooManyRequests"}}', {
+          status: 429,
+          headers: { 'Retry-After': '120' },
+        });
+      }
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/me/contactFolders/delta')) {
+        return Response.json({
+          value: [],
+          '@odata.deltaLink': `${GRAPH_BASE_URL}/me/contactFolders/delta?$deltatoken=${mailbox}`,
+        });
+      }
+      if (path.endsWith('/me/contacts')) {
+        return Response.json({ value: [{ parentFolderId: `DEF-${mailbox}` }] });
+      }
+      if (path.includes(`/contactFolders/DEF-${mailbox}/contacts/delta`)) {
+        return Response.json({
+          value: [graphContact(mailbox, 1), graphContact(mailbox, 2)],
+          '@odata.deltaLink': `${GRAPH_BASE_URL}/me/contactFolders/DEF-${mailbox}/contacts/delta?$deltatoken=${mailbox}`,
+        });
+      }
+      return new Response('{"error":{"code":"ErrorItemNotFound"}}', {
+        status: 404,
+      });
+    });
+  }
+
+  /** A first sync of account A whose throttle sleep runs `during`. */
+  function throttledRun(
+    during: (
+      m: ReturnType<typeof setup>,
+      setToken: (t: string | null) => void
+    ) => void
+  ) {
+    let token: string | null = 'tok-A';
+    const sleep = vi.fn(async () => {
+      during(m, (next) => {
+        token = next;
+      });
+    });
+    const graph = mailboxGraph();
+    const m = setup({
+      integration: {
+        id: 'int-1',
+        properties: { status: 'connected', user_id: 'A' },
+      },
+      graphOptions: { fetchImpl: graph as never, sleep },
+    });
+    m.oauth.getValidAccessToken.mockImplementation(async () =>
+      token
+        ? { success: true, data: token }
+        : { success: false, error: 'No OAuth credentials found.' }
+    );
+    const listed: string[] = [];
+    let savedToken: string | undefined;
+    m.runSync.mockImplementation(async (request) => {
+      const connector = request.makeConnector(null);
+      for await (const event of connector.listChanges()) {
+        listed.push(event.ident);
+      }
+      savedToken = connector.getNewToken();
+      return summary({ source: request.source, newToken: savedToken });
+    });
+    /** The bearer token of every request that reached Graph. */
+    const sentTokens = () =>
+      graph.mock.calls.map(
+        ([, init]) => (init?.headers as Record<string, string>).Authorization
+      );
+    return { m, sleep, listed, saved: () => savedToken, sentTokens };
+  }
+
+  it.each([
+    [
+      'Disconnect, then Connect as another account (same entity, same key)',
+      { id: 'int-1', properties: { status: 'connected', user_id: 'B' } },
+      'tok-B',
+    ],
+    [
+      'Disconnect while the token is still served',
+      { id: 'int-1', properties: { status: 'disconnected', user_id: 'A' } },
+      'tok-A',
+    ],
+    [
+      'the integration entity replaced',
+      { id: 'int-2', properties: { status: 'connected', user_id: 'A' } },
+      'tok-A',
+    ],
+    ['the integration entity gone', null, 'tok-A'],
+  ])(
+    '%s during the run fails it: nothing listed, no cursor',
+    async (_label, integration, nextToken) => {
+      const run = throttledRun((m, setToken) => {
+        m.setIntegration(integration);
+        setToken(nextToken);
+      });
+
+      expect(await run.m.runner.runNow()).toEqual({
+        success: false,
+        error: 'The Outlook account changed during the sync',
+      });
+      expect(run.sleep).toHaveBeenCalledWith(120_000);
+      expect(run.listed).toEqual([]);
+      expect(run.saved()).toBeUndefined();
+      expect(run.sentTokens()).toEqual(['Bearer tok-A']);
+    }
+  );
+
+  it('a switch landing during the token read itself is caught (token first, account second)', async () => {
+    const run = throttledRun(() => {});
+    let reads = 0;
+    run.m.oauth.getValidAccessToken.mockImplementation(async () => {
+      reads += 1;
+      // 1: the fail-fast gate, 2: the throttled attempt, 3: after the sleep.
+      if (reads < 3) return { success: true, data: 'tok-A' };
+      run.m.setIntegration({
+        id: 'int-1',
+        properties: { status: 'connected', user_id: 'B' },
+      });
+      return { success: true, data: 'tok-B' };
+    });
+
+    expect(await run.m.runner.runNow()).toEqual({
+      success: false,
+      error: 'The Outlook account changed during the sync',
+    });
+    expect(run.listed).toEqual([]);
+    // B's token never reaches Graph: not even one request reads mailbox B.
+    expect(run.sentTokens()).toEqual(['Bearer tok-A']);
+  });
+
+  it('a plain Disconnect during the run fails it on the missing token', async () => {
+    const run = throttledRun((m, setToken) => {
+      m.setIntegration({ id: 'int-1', properties: { status: 'disconnected' } });
+      setToken(null);
+    });
+
+    expect(await run.m.runner.runNow()).toEqual({
+      success: false,
+      error: 'No OAuth credentials found.',
+    });
+    expect(run.listed).toEqual([]);
+  });
+
+  it('an undisturbed run walks its own mailbox to the end', async () => {
+    const run = throttledRun(() => {});
+
+    expect((await run.m.runner.runNow()).success).toBe(true);
+    expect(run.m.runSync.mock.calls[0][0].source).toBe('outlook:A');
+    expect(run.listed).toEqual(['A-contact-1', 'A-contact-2']);
+    expect(run.saved()).toContain('DEF-A');
   });
 });
 

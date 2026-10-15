@@ -18,6 +18,13 @@
  * The run itself is the host's `contactSync.runSync` over `outlook:<user_id>`
  * with an `OutlookSyncConnector` built from the stored cursor. A token
  * refusal in the middle of the walk ends the run the same way as step 3.
+ *
+ * A run is bound to the account it started for: every token read re-checks
+ * that the Integration entity is the same one, still `connected`, with the
+ * same `user_id`. A Disconnect, or a Connect as another account (it reuses
+ * the entity and its keychain key), during the run — e.g. inside a
+ * Retry-After sleep — fails it before another Graph call, so another
+ * mailbox is never read into this source and no cursor is saved.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -54,7 +61,11 @@ export interface OutlookSyncRunData {
   failed: number;
   /** True when the StorageEmpty rail stopped the run (nothing written). */
   aborted: boolean;
-  last_completed_at: string | null;
+  /**
+   * Of `failed`, the items this run quarantined: the engine skips them from
+   * now on, so they are NOT retried on the next sync.
+   */
+  quarantined_new: number;
 }
 
 export interface OutlookSyncSkipData {
@@ -82,6 +93,15 @@ export interface OutlookSyncRunnerDeps {
   /** Test seam: Graph client tuning (fetch, sleep, timeouts). */
   graphOptions?: Omit<OutlookGraphClientOptions, 'getAccessToken'>;
 }
+
+/** The account a run was started for. */
+interface OutlookSyncAccount {
+  integrationId: string;
+  userId: string;
+}
+
+const OUTLOOK_ACCOUNT_CHANGED_ERROR =
+  'The Outlook account changed during the sync';
 
 /** A token could not be had in the middle of a run. */
 class OutlookTokenRefusal extends Error {
@@ -187,11 +207,10 @@ export class OutlookSyncRunner {
       const userId = userIdOf(integration);
       if (!userId) return skip('not_connected');
 
-      const summary = await this.runEngine(
-        contactSync,
-        integration.id,
-        `${OUTLOOK_SOURCE_PREFIX}${userId}`
-      );
+      const summary = await this.runEngine(contactSync, {
+        integrationId: integration.id,
+        userId,
+      });
       return { success: true, data: summary };
     } catch (error) {
       return this.handleFailure(error, integrationId);
@@ -200,12 +219,12 @@ export class OutlookSyncRunner {
 
   private async runEngine(
     contactSync: PluginContactSyncAccess,
-    integrationId: string,
-    source: string
+    account: OutlookSyncAccount
   ): Promise<OutlookSyncRunData> {
+    const source = `${OUTLOOK_SOURCE_PREFIX}${account.userId}`;
     const graph = new OutlookGraphClient({
       ...this.deps.graphOptions,
-      getAccessToken: () => this.requireToken(integrationId),
+      getAccessToken: () => this.requireBoundToken(account),
     });
     const summary: SyncRunSummary = await contactSync.runSync({
       source,
@@ -217,6 +236,7 @@ export class OutlookSyncRunner {
       conflicts: summary.conflicts,
       skipped: summary.skipped,
       failed: summary.failed,
+      quarantined_new: summary.quarantinedNew,
       aborted: summary.aborted?.reason ?? null,
     });
     return {
@@ -226,8 +246,27 @@ export class OutlookSyncRunner {
       skipped: summary.skipped,
       failed: summary.failed,
       aborted: summary.aborted !== null,
-      last_completed_at: contactSync.lastCompletedAt(source),
+      quarantined_new: summary.quarantinedNew,
     };
+  }
+
+  /**
+   * A token for the run's own account. The token is read FIRST and the
+   * account checked second, so a token read after a switch is always caught.
+   */
+  private async requireBoundToken(
+    account: OutlookSyncAccount
+  ): Promise<string> {
+    const token = await this.requireToken(account.integrationId);
+    const current = await this.deps.oauth.getIntegration();
+    if (
+      current?.id !== account.integrationId ||
+      current.properties?.status !== 'connected' ||
+      userIdOf(current) !== account.userId
+    ) {
+      throw new OutlookTokenRefusal('error', OUTLOOK_ACCOUNT_CHANGED_ERROR);
+    }
+    return token;
   }
 
   /** A valid access token, or an `OutlookTokenRefusal`. */

@@ -35,9 +35,15 @@ function noticeText(notice: OutlookSyncNotice, tSettings: Translate): string {
           })
         : tSettings('integrations.outlook.sync.upToDate');
     case 'partial':
-      return tSettings('integrations.outlook.sync.partial', {
-        count: notice.failed,
-      });
+      // Quarantined items are never retried: do not promise a retry.
+      return notice.setAside > 0
+        ? tSettings('integrations.outlook.sync.partialSetAside', {
+            count: notice.failed,
+            setAside: notice.setAside,
+          })
+        : tSettings('integrations.outlook.sync.partial', {
+            count: notice.failed,
+          });
     case 'aborted':
       return tSettings('integrations.outlook.sync.aborted');
     case 'skipped':

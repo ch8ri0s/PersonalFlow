@@ -30,7 +30,8 @@ export const OUTLOOK_SYNC_REAUTH_KEY =
 /** What the section tells the user after a run. */
 export type OutlookSyncNotice =
   | { kind: 'completed'; applied: number }
-  | { kind: 'partial'; failed: number }
+  /** `setAside` of the `failed` items were quarantined: no retry for them. */
+  | { kind: 'partial'; failed: number; setAside: number }
   | { kind: 'aborted' }
   | { kind: 'skipped'; reason: OutlookSyncSkipReason }
   | { kind: 'failed' };
@@ -44,7 +45,13 @@ export function toOutlookSyncNotice(
     return { kind: 'skipped', reason: outcome.reason };
   }
   if (outcome.aborted) return { kind: 'aborted' };
-  if (outcome.failed > 0) return { kind: 'partial', failed: outcome.failed };
+  if (outcome.failed > 0) {
+    return {
+      kind: 'partial',
+      failed: outcome.failed,
+      setAside: outcome.quarantinedNew ?? 0,
+    };
+  }
   return { kind: 'completed', applied: outcome.applied };
 }
 

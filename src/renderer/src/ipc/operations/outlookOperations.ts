@@ -21,7 +21,8 @@ export interface OutlookSyncCompleted {
   failed: number;
   /** The StorageEmpty rail stopped the run; nothing was written. */
   aborted: boolean;
-  lastCompletedAt: string | null;
+  /** Of `failed`, the items set aside this run: never retried automatically. */
+  quarantinedNew: number;
 }
 
 export interface OutlookSyncSkipped {

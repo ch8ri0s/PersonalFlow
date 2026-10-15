@@ -428,7 +428,7 @@ describe('OutlookPlugin — contact sync (Story 54.2)', () => {
         skipped: 0,
         failed: 0,
         aborted: false,
-        last_completed_at: '2026-10-09T08:00:00.000Z',
+        quarantined_new: 0,
       },
     });
     expect((await invokeChannel(m, 'outlook:getSyncStatus')).data).toEqual({

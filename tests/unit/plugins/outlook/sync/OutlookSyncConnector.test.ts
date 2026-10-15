@@ -30,6 +30,7 @@ import {
   GraphGoneError,
   GraphRequestError,
   OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
+  contactFolderPath,
   type OutlookGraphReader,
 } from '../../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
 import { OUTLOOK_CONTACT_SELECT } from '../../../../../src/plugins/outlook/sync/outlookContactMapper';
@@ -577,6 +578,63 @@ describe('OutlookSyncConnector — incremental', () => {
     );
   });
 
+  it('a contacts delta that ends without a deltaLink fails the run; the folder is never dropped from the cursor', async () => {
+    const before = harness.cursor;
+    mailbox.upsert('F1', 'b', { givenName: 'Bobby' }).dropDeltaLinkNext('F1');
+
+    await expect(harness.run()).rejects.toThrow(
+      /contacts delta ended without a deltaLink/
+    );
+    expect(harness.cursor).toBe(before);
+  });
+
+  it('a folder delta that ends without a deltaLink fails the run; the next run resumes the old folder link', async () => {
+    const before = harness.cursor;
+    mailbox.dropDeltaLinkNext('folders');
+
+    await expect(harness.run()).rejects.toThrow(
+      /folder delta ended without a deltaLink/
+    );
+    expect(harness.cursor).toBe(before);
+
+    mailbox.requests.length = 0;
+    await harness.run();
+    expect(mailbox.requests[0]).toBe(
+      relative(parseOutlookCursor(before)!.folders_delta)
+    );
+  });
+
+  it.each<
+    [string, { folders_delta?: string; folders?: Record<string, string> }]
+  >([
+    ['an empty folder-delta link', { folders_delta: '' }],
+    ['an empty contacts link', { folders: { [DEFAULT]: '' } }],
+  ])(
+    'a stored cursor holding %s heals with a walk from empty instead of wedging every run',
+    async (_label, corruption) => {
+      const stored = parseOutlookCursor(harness.cursor)!;
+      harness.cursor = serializeOutlookCursor({
+        ...stored,
+        ...corruption,
+        folders: { ...stored.folders, ...corruption.folders },
+      });
+      mailbox.addFolder('F2').upsert('F2', 'c', { givenName: 'Cara' });
+      mailbox.requests.length = 0;
+
+      const summary = await harness.run();
+
+      expect(mailbox.requests[0]).toBe(OUTLOOK_FOLDERS_DELTA_PATH);
+      expect(summary.applied).toBe(1);
+      expect(harness.local.tombstones).toEqual([]);
+      const healed = parseOutlookCursor(harness.cursor)!;
+      expect(healed.folders_delta).not.toBe('');
+      expect(Object.keys(healed.folders).sort()).toEqual(
+        [DEFAULT, 'F1', 'F2'].sort()
+      );
+      expect(Object.values(healed.folders)).not.toContain('');
+    }
+  );
+
   it('throttled: a 429 with Retry-After: 2 waits 2 s and the run completes', async () => {
     const sleep = vi.fn(async (_ms: number) => {});
     mailbox.upsert('F1', 'b', { givenName: 'Bobby' });
@@ -613,9 +671,82 @@ describe('OutlookSyncConnector — incremental', () => {
     const connector = connectorFor(mailbox, null);
     await drain(connector);
 
+    // Skipped only once the folder lookup confirms it is gone.
+    expect(mailbox.requests).toContain(contactFolderPath('F9'));
     expect(
       Object.keys(parseOutlookCursor(connector.getNewToken())!.folders).sort()
     ).toEqual([DEFAULT, 'F1'].sort());
+  });
+
+  it('a non-default folder answering 404 during a full re-walk while it still exists fails the run; the next run walks it again', async () => {
+    mailbox.addFolder('F9').upsert('F9', 'c', { givenName: 'Cy' });
+    await harness.run();
+    const before = harness.cursor;
+    expect(Object.keys(parseOutlookCursor(before)!.folders)).toContain('F9');
+
+    // F1's link expires (forcing a re-walk) and F9's from-empty walk answers
+    // a 404 although F9 still exists (eventual consistency).
+    mailbox.expire('F1');
+    mailbox.failOn(contactsDeltaPath('F9'), {
+      status: 404,
+      code: 'ErrorItemNotFound',
+    });
+    await expect(harness.run()).rejects.toBeInstanceOf(GraphRequestError);
+    expect(harness.cursor).toBe(before);
+    expect(harness.local.tombstones).toEqual([]);
+
+    mailbox.requests.length = 0;
+    await harness.run();
+    expect(mailbox.requests).toContain(contactsDeltaPath('F9'));
+    expect(Object.keys(parseOutlookCursor(harness.cursor)!.folders)).toContain(
+      'F9'
+    );
+    expect(harness.local.tombstones).toEqual([]);
+    expect(harness.local.read('c')?.payload).toMatchObject({
+      first_name: 'Cy',
+    });
+  });
+
+  it('the DEFAULT folder answering 404 during a full re-walk fails the run: no cursor, no sweep', async () => {
+    const before = harness.cursor;
+    mailbox.expire('F1'); // forces the re-walk …
+    // … whose from-empty walk of the default folder answers 404 (the
+    // incremental pass resumed it through its stored /fake/contacts link).
+    // Even a folder lookup answering 404 never makes it skippable.
+    mailbox
+      .failOn(contactsDeltaPath(DEFAULT), {
+        status: 404,
+        code: 'ErrorItemNotFound',
+      })
+      .failOn(contactFolderPath(DEFAULT), {
+        status: 404,
+        code: 'ErrorItemNotFound',
+      });
+
+    await expect(harness.run()).rejects.toBeInstanceOf(GraphRequestError);
+
+    expect(harness.cursor).toBe(before);
+    expect(harness.local.tombstones).toEqual([]);
+  });
+
+  it('the DEFAULT folder answering 404 on a first sync fails the run with no cursor', async () => {
+    const fresh = new FakeGraphMailbox()
+      .addFolder('F1')
+      .upsert(DEFAULT, 'a', { givenName: 'Ada' })
+      .upsert('F1', 'b', { givenName: 'Bob' });
+    fresh
+      .failOn(contactsDeltaPath(DEFAULT), {
+        status: 404,
+        code: 'ErrorItemNotFound',
+      })
+      .failOn(contactFolderPath(DEFAULT), {
+        status: 404,
+        code: 'ErrorItemNotFound',
+      });
+    const connector = connectorFor(fresh, null);
+
+    await expect(drain(connector)).rejects.toBeInstanceOf(GraphRequestError);
+    expect(connector.getNewToken()).toBeUndefined();
   });
 
   it('a non-default folder’s 410 during a full re-walk fails the run with no cursor saved', async () => {
@@ -671,6 +802,17 @@ describe('OutlookSyncConnector — read-only and cursor format', () => {
     expect(
       parseOutlookCursor(
         '{"v":1,"default_folder_id":null,"folders_delta":"x","folders":{"a":1}}'
+      )
+    ).toBeNull();
+    // An empty link can never be resumed: the cursor is malformed.
+    expect(
+      parseOutlookCursor(
+        '{"v":1,"default_folder_id":null,"folders_delta":"","folders":{}}'
+      )
+    ).toBeNull();
+    expect(
+      parseOutlookCursor(
+        '{"v":1,"default_folder_id":null,"folders_delta":"x","folders":{"a":""}}'
       )
     ).toBeNull();
   });

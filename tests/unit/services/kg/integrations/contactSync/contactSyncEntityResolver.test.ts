@@ -23,6 +23,10 @@ import {
   PartialContactNameSchema,
   validateContactFormData,
 } from '../../../../../../src/services/kg/schemas/ContactValidationSchemas';
+import {
+  _resetSystemDefaultCountryForTest,
+  setSystemDefaultCountry,
+} from '../../../../../../src/services/kg/contacts/phoneNumberUtils';
 import { ContactSourceRecordRepository } from '../../../../../../src/repositories/ContactSourceRecordRepository';
 import { logger } from '../../../../../../src/utils/logger';
 import {
@@ -276,6 +280,51 @@ describe('createContactSyncEntityResolver', () => {
     ]);
     expect(contactData.phones).toHaveLength(CONTACT_FORM_MAX_METHODS);
     expect(dropped).toEqual(['email', 'email', 'phone']);
+  });
+
+  describe('phone repeats in another format', () => {
+    afterEach(() => {
+      _resetSystemDefaultCountryForTest();
+    });
+
+    it('keeps one phone when the same number arrives international and national (keyed on the stored E.164)', () => {
+      setSystemDefaultCountry('CH');
+
+      const { contactData, dropped } = buildContactSyncCreation(
+        {
+          ident: 'g1',
+          first_name: 'Marie',
+          last_name: 'Dupont',
+          methods: [
+            phone('+41 79 123 45 67', 'business'),
+            phone('079 123 45 67', 'mobile'),
+          ],
+        },
+        'outlook'
+      );
+
+      expect(contactData.phones).toEqual([
+        { number: '+41 79 123 45 67', type: 'work', is_primary: true },
+      ]);
+      expect(dropped).toEqual([]);
+    });
+
+    it('an unparseable number still de-duplicates on its digits', () => {
+      setSystemDefaultCountry('CH');
+
+      const { contactData } = buildContactSyncCreation(
+        {
+          ident: 'g1',
+          first_name: 'Marie',
+          methods: [phone('123-4567', 'home'), phone('123 4567', 'mobile')],
+        },
+        'outlook'
+      );
+
+      expect(contactData.phones).toEqual([
+        { number: '123-4567', type: 'home', is_primary: true },
+      ]);
+    });
   });
 
   it('cuts names to the form maximum and leaves out an over-long company or title', () => {

@@ -3,8 +3,9 @@
  * outlookClient — Story 54.2. The REAL client (not a camelCase mock): the
  * `outlook:sync` / `outlook:getSyncStatus` handlers answer in snake_case,
  * and the bridge must hand the renderer camelCase — the card's "last sync"
- * (`last_completed_at` → `lastCompletedAt`) and the in-flight join
- * (`in_progress` → `inProgress`) depend on it.
+ * (`last_completed_at` → `lastCompletedAt`), the in-flight join
+ * (`in_progress` → `inProgress`) and the set-aside notice
+ * (`quarantined_new` → `quarantinedNew`) depend on it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { outlookClient } from '../../../src/renderer/src/ipc/clients';
@@ -58,9 +59,9 @@ describe('outlookClient', () => {
         applied: 4,
         conflicts: 0,
         skipped: 1,
-        failed: 0,
+        failed: 1,
         aborted: false,
-        last_completed_at: '2026-10-09T09:00:00.000Z',
+        quarantined_new: 1,
       },
     });
 
@@ -72,9 +73,9 @@ describe('outlookClient', () => {
       applied: 4,
       conflicts: 0,
       skipped: 1,
-      failed: 0,
+      failed: 1,
       aborted: false,
-      lastCompletedAt: '2026-10-09T09:00:00.000Z',
+      quarantinedNew: 1,
     });
   });
 

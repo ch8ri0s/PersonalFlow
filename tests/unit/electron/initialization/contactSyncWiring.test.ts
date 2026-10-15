@@ -249,6 +249,33 @@ describe('buildContactSyncAccess', () => {
     );
   });
 
+  it('a changing run broadcasts kg:change once per type it can create — contacts and their works_at companies', async () => {
+    const { contactCreator } = makeRecordingContactCreator(fixture.rawDb);
+    const access = buildContactSyncAccess('outlook', {
+      db: fixture.db,
+      getContactWorkflow: () => contactCreator,
+    })!;
+
+    await runOne(access, 'g1');
+
+    expect(broadcastKgChange.mock.calls).toEqual([
+      [
+        {
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'outlook-sync',
+        },
+      ],
+      [
+        {
+          entityType: 'company',
+          operation: 'updated',
+          entityId: 'outlook-sync',
+        },
+      ],
+    ]);
+  });
+
   function runOne(
     access: NonNullable<ReturnType<typeof buildContactSyncAccess>>,
     ident: string

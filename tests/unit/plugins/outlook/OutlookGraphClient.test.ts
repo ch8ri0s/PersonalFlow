@@ -13,6 +13,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 import {
+  DEFAULT_MAX_PAGES_PER_WALK,
   GRAPH_BASE_URL,
   GRAPH_IMMUTABLE_ID_PREFER,
   GRAPH_INVALID_RESPONSE_CODE,
@@ -22,6 +23,7 @@ import {
   MAX_RETRY_AFTER_MS,
   OUTLOOK_DEFAULT_FOLDER_PROBE_PATH,
   OutlookGraphClient,
+  contactFolderPath,
   parseRetryAfterMs,
   toGraphUrl,
 } from '../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
@@ -120,6 +122,77 @@ describe('getPaged', () => {
       toGraphUrl('https://graph.microsoft.com.evil.io/v1.0/x')
     ).toThrow();
     expect(() => toGraphUrl('https://graph.microsoft.com/beta/me')).toThrow();
+  });
+
+  it('a nextLink that repeats an already-followed link is malformed (the walk never loops)', async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async (url: string) => {
+      calls += 1;
+      // Safety stop so an unguarded walk ends instead of hanging the suite.
+      if (calls >= 10) {
+        return json(200, {
+          value: [],
+          '@odata.deltaLink': `${GRAPH_BASE_URL}/d`,
+        });
+      }
+      return url.endsWith(DELTA_PATH)
+        ? json(200, {
+            value: [{ id: 'a' }],
+            '@odata.nextLink': `${GRAPH_BASE_URL}/p2`,
+          })
+        : json(200, {
+            value: [{ id: 'b' }],
+            // Back to the first page (absolute form of the relative start).
+            '@odata.nextLink': `${GRAPH_BASE_URL}${DELTA_PATH}`,
+          });
+    });
+    const { client } = makeClient(fetchImpl);
+
+    await expect(collect(client, DELTA_PATH)).rejects.toMatchObject({
+      code: GRAPH_INVALID_RESPONSE_CODE,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('an endless chain of distinct nextLinks fails at the page cap; a walk of exactly the cap completes', async () => {
+    let calls = 0;
+    const endless = vi.fn(async () => {
+      calls += 1;
+      // Safety stop so an uncapped walk ends instead of hanging the suite.
+      if (calls >= 50) {
+        return json(200, {
+          value: [],
+          '@odata.deltaLink': `${GRAPH_BASE_URL}/d`,
+        });
+      }
+      return json(200, {
+        value: [],
+        '@odata.nextLink': `${GRAPH_BASE_URL}/p${calls + 1}`,
+      });
+    });
+    const capped = makeClient(endless, { maxPages: 3 });
+
+    await expect(collect(capped.client, DELTA_PATH)).rejects.toMatchObject({
+      code: GRAPH_INVALID_RESPONSE_CODE,
+    });
+    expect(endless).toHaveBeenCalledTimes(3);
+
+    const exact = vi.fn(async (url: string) =>
+      url.endsWith('/p3')
+        ? json(200, { value: [], '@odata.deltaLink': `${GRAPH_BASE_URL}/d` })
+        : json(200, {
+            value: [],
+            '@odata.nextLink': url.endsWith(DELTA_PATH)
+              ? `${GRAPH_BASE_URL}/p2`
+              : `${GRAPH_BASE_URL}/p3`,
+          })
+    );
+    const atCap = makeClient(exact, { maxPages: 3 });
+    expect(await collect(atCap.client, DELTA_PATH)).toHaveLength(3);
+  });
+
+  it('the default page cap never cuts a long backlog short', () => {
+    expect(DEFAULT_MAX_PAGES_PER_WALK).toBeGreaterThanOrEqual(100_000);
   });
 });
 
@@ -358,6 +431,44 @@ describe('getDefaultFolderId', () => {
     await expect(broken.client.getDefaultFolderId()).rejects.toMatchObject({
       code: GRAPH_INVALID_RESPONSE_CODE,
     });
+  });
+});
+
+describe('folderExists', () => {
+  it('looks the folder up by id with immutable ids; true on 2xx, false only on 404', async () => {
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.includes('gone')
+        ? json(404, { error: { code: 'ErrorItemNotFound' } })
+        : json(200, { id: 'F/1' })
+    );
+    const { client } = makeClient(fetchImpl);
+
+    expect(await client.folderExists('F/1')).toBe(true);
+    expect(await client.folderExists('gone')).toBe(false);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe(`${GRAPH_BASE_URL}/me/contactFolders/F%2F1?$select=id`);
+    expect(url).toBe(`${GRAPH_BASE_URL}${contactFolderPath('F/1')}`);
+    expect(init.headers).toMatchObject({ Prefer: GRAPH_IMMUTABLE_ID_PREFER });
+  });
+
+  it.each([
+    [
+      'a 401',
+      () => json(401, { error: { code: 'InvalidAuthenticationToken' } }),
+      1,
+    ],
+    ['a 500 that never clears', () => json(500, {}), 4],
+  ])('%s throws instead of answering "gone"', async (_label, make, calls) => {
+    const fetchImpl = vi.fn(async () => make());
+    const { client } = makeClient(fetchImpl);
+
+    await expect(client.folderExists('F1')).rejects.toBeInstanceOf(
+      GraphRequestError
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(calls);
   });
 });
 

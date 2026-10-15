@@ -22,14 +22,17 @@
  *
  * Cursor: one versioned JSON object per source —
  * `{"v":1,"default_folder_id":"…","folders_delta":"…","folders":{"<id>":"…"}}`,
- * `folders` keyed by real folder ids.
+ * `folders` keyed by real folder ids. A cursor holding an empty link is
+ * malformed (an empty link resumes nothing): the run walks from empty.
  *
  * Re-walk rule: a `410`/`syncStateNotFound` from any folder (or the folder
  * delta), or a folder removed since the last run, restarts the run from
  * empty across EVERY folder, and `isFullResync()` reports true — the engine
  * then treats an ident absent from the enumeration as gone. Live events the
  * abandoned pass already yielded but the re-walk no longer lists are
- * reported deleted.
+ * reported deleted. A full pass skips a non-default folder whose contacts
+ * delta answers 404 only once `GET /me/contactFolders/{id}` confirms it is
+ * gone; otherwise the run fails (no cursor) rather than sweep its contacts.
  *
  * Netted removals: creates/updates are yielded as the walk goes; `@removed`
  * entries are held until every folder is walked and dropped when the same
@@ -132,7 +135,8 @@ type ResolvedEntry =
   | { kind: 'removed'; id: string }
   | { kind: 'unversioned'; id: string };
 
-function isFolderId(value: unknown): value is string {
+/** A folder id, or a stored link a walk can resume from. */
+function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
@@ -147,16 +151,16 @@ export function parseOutlookCursor(
       parsed?.v !== 1 ||
       !(
         parsed.default_folder_id === null ||
-        isFolderId(parsed.default_folder_id)
+        isNonEmptyString(parsed.default_folder_id)
       ) ||
-      typeof parsed.folders_delta !== 'string' ||
+      !isNonEmptyString(parsed.folders_delta) ||
       !parsed.folders ||
       typeof parsed.folders !== 'object'
     ) {
       return null;
     }
     const folders = Object.entries(parsed.folders);
-    if (!folders.every(([, link]) => typeof link === 'string')) return null;
+    if (!folders.every(([, link]) => isNonEmptyString(link))) return null;
     return {
       v: 1,
       default_folder_id: parsed.default_folder_id,
@@ -191,7 +195,7 @@ function parentOfTopLevelFolder(
   const listed = new Set(folders.map((folder) => folder.id));
   for (const folder of folders) {
     const parent = folder.parentFolderId;
-    if (isFolderId(parent) && !listed.has(parent) && !known.has(parent)) {
+    if (isNonEmptyString(parent) && !listed.has(parent) && !known.has(parent)) {
       return parent;
     }
   }
@@ -358,7 +362,7 @@ export class OutlookSyncConnector implements SyncConnector {
       link ?? OUTLOOK_FOLDERS_DELTA_PATH
     )) {
       for (const folder of page.value) {
-        if (!isFolderId(folder?.id)) continue;
+        if (!isNonEmptyString(folder?.id)) continue;
         if (Object.hasOwn(folder, '@removed')) delta.removed.push(folder.id);
         else delta.live.push(folder);
       }
@@ -386,8 +390,8 @@ export class OutlookSyncConnector implements SyncConnector {
         deltaLink = page.deltaLink ?? deltaLink;
       }
     } catch (error) {
-      this.onFolderFailure(error, folderId === defaultFolderId);
-      return; // a folder deleted during a full pass is simply gone
+      await this.onFolderFailure(error, folderId, defaultFolderId);
+      return; // a folder confirmed deleted during a full pass is simply gone
     }
     if (!deltaLink) {
       throw new Error('Graph contacts delta ended without a deltaLink');
@@ -400,12 +404,21 @@ export class OutlookSyncConnector implements SyncConnector {
    * folder deleted (404) while a FULL pass was walking it. On an incremental
    * pass, an expired link or a vanished folder means the stored links can no
    * longer be trusted: re-walk everything. A 410 during a full pass fails
-   * the run (no cursor is saved; the next run starts from empty again).
+   * the run (no cursor is saved; the next run starts from empty again), and
+   * so does a 404 from a folder Graph still finds by id — skipping it would
+   * sweep its contacts and drop it from the cursor for good.
    */
-  private onFolderFailure(error: unknown, isDefaultFolder: boolean): void {
+  private async onFolderFailure(
+    error: unknown,
+    folderId: string,
+    defaultFolderId: string | null
+  ): Promise<void> {
     if (!isGoneOrMissingFolder(error)) throw error;
     if (!this.fullResync) throw new RewalkRequired('a folder link failed');
-    if (isDefaultFolder || error instanceof GraphGoneError) throw error;
+    if (folderId === defaultFolderId || error instanceof GraphGoneError) {
+      throw error;
+    }
+    if (await this.graph.folderExists(folderId)) throw error;
   }
 
   /** Events for one page: live contacts now, removals held for netting. */

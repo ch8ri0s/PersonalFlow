@@ -79,7 +79,7 @@ function completed(over: Record<string, unknown> = {}) {
       skipped: 0,
       failed: 0,
       aborted: false,
-      lastCompletedAt: '2026-10-09T09:00:00.000Z',
+      quarantinedNew: 0,
       ...over,
     },
   };
@@ -150,6 +150,15 @@ describe('OutlookSyncSection', () => {
   it.each([
     [{ applied: 0 }, `${KEY}.upToDate`],
     [{ failed: 2 }, `${KEY}.partial {"count":2}`],
+    // Set aside (quarantined) this run: never promise a retry for it.
+    [
+      { failed: 1, quarantinedNew: 1 },
+      `${KEY}.partialSetAside {"count":1,"setAside":1}`,
+    ],
+    [
+      { failed: 3, quarantinedNew: 1 },
+      `${KEY}.partialSetAside {"count":3,"setAside":1}`,
+    ],
     [{ applied: 0, aborted: true }, `${KEY}.aborted`],
   ])('a completed run %j reads %s', async (over, text) => {
     mockSync.mockResolvedValue(completed(over));
@@ -314,6 +323,48 @@ describe('partial-sync wording (real locales)', () => {
       expect(i18n.t(`settings.${KEY}.partial`, { count: 1 })).toContain(one);
       expect(i18n.t(`settings.${KEY}.partial`, { count: 3 })).toContain(other);
       expect(i18n.t(`settings.${KEY}.partial`, { count: 3 })).toContain('3');
+    }
+  );
+
+  it.each([
+    [
+      'en',
+      en,
+      'contact could not',
+      'no longer be retried',
+      'contacts could not',
+      'stopped for 2 of them',
+      /next sync/,
+    ],
+    [
+      'fr',
+      fr,
+      "contact n'a pas pu",
+      'ne sera plus retenté',
+      "contacts n'ont pas pu",
+      "cessé pour 2 d'entre eux",
+      /prochaine synchronisation/,
+    ],
+  ])(
+    '%s says set-aside contacts will NOT be retried, in singular and plural',
+    async (lng, resources, one, oneStop, other, otherStop, retryPromise) => {
+      const i18n = i18next.createInstance();
+      await i18n.init({
+        lng,
+        resources: { [lng]: { translation: resources } },
+        interpolation: { escapeValue: false },
+      });
+      const key = `settings.${KEY}.partialSetAside`;
+      const single = i18n.t(key, { count: 1, setAside: 1 });
+      const plural = i18n.t(key, { count: 3, setAside: 2 });
+
+      expect(single).toContain(one);
+      expect(single).toContain(oneStop);
+      expect(plural).toContain(other);
+      expect(plural).toContain('3');
+      expect(plural).toContain(otherStop);
+      expect(single).not.toMatch(retryPromise);
+      expect(plural).not.toMatch(retryPromise);
     }
   );
 });

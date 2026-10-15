@@ -1248,6 +1248,8 @@
           "upToDate": "Sync complete. Your contacts were already up to date.",
           "partial_one": "Sync finished, but {{count}} contact could not be saved. It will be retried on the next sync.",
           "partial_other": "Sync finished, but {{count}} contacts could not be saved. They will be retried on the next sync.",
+          "partialSetAside_one": "Sync finished, but {{count}} contact could not be saved. It will no longer be retried automatically.",
+          "partialSetAside_other": "Sync finished, but {{count}} contacts could not be saved. Automatic retries have stopped for {{setAside}} of them.",
           "aborted": "Sync stopped: Outlook unexpectedly returned no contacts, so nothing was changed.",
           "failed": "Sync failed. Check your connection and try again.",
           "skippedNotConnected": "Connect your Outlook account to sync contacts.",

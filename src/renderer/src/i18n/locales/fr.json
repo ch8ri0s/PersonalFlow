@@ -941,6 +941,8 @@
           "upToDate": "Synchronisation terminée. Vos contacts étaient déjà à jour.",
           "partial_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il sera retenté à la prochaine synchronisation.",
           "partial_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Ils seront retentés à la prochaine synchronisation.",
+          "partialSetAside_one": "Synchronisation terminée, mais {{count}} contact n'a pas pu être enregistré. Il ne sera plus retenté automatiquement.",
+          "partialSetAside_other": "Synchronisation terminée, mais {{count}} contacts n'ont pas pu être enregistrés. Les nouvelles tentatives automatiques ont cessé pour {{setAside}} d'entre eux.",
           "aborted": "Synchronisation interrompue : Outlook n'a renvoyé aucun contact de façon inattendue, rien n'a été modifié.",
           "failed": "Échec de la synchronisation. Vérifiez votre connexion et réessayez.",
           "skippedNotConnected": "Connectez votre compte Outlook pour synchroniser vos contacts.",

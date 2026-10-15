@@ -5,7 +5,8 @@
  * `buildContactSyncAccess` decides which plugins get `PluginContext.
  * contactSync` and binds each to its provenance connector, so a plugin can
  * only ever write its own connector's raw records. The host owns the
- * `kg:change` broadcast and the first-sync dedup sweep:
+ * `kg:change` broadcast — one per entity type a run can create (contacts and
+ * their `works_at` companies) — and the first-sync dedup sweep:
  *
  * after a source's first sync, `DuplicateDetectionService.
  * runHistoricalSweep()` runs once under the shared dedup job slot — unless a
@@ -39,6 +40,13 @@ import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
 const CONTACT_SYNC_CONNECTORS: ReadonlyMap<string, SourceConnector> = new Map([
   ['outlook', 'outlook'],
 ]);
+
+/**
+ * Entity types a changing sync run can create, broadcast once each: the
+ * contact workflow also find-or-creates the `works_at` Company, and the
+ * renderer refreshes per type (it subscribes to no Email / Phone type).
+ */
+const CONTACT_SYNC_CHANGED_TYPES = ['contact', 'company'] as const;
 
 export type HistoricalSweepRunner = Pick<
   DuplicateDetectionService,
@@ -148,12 +156,15 @@ export function buildContactSyncAccess(
     contactCreator: lazyContactCreator(deps.getContactWorkflow),
     connector,
     entitySource: connector,
-    onContactsChanged: () =>
-      broadcastKgChange({
-        entityType: 'contact',
-        operation: 'updated',
-        entityId: `${connector}-sync`,
-      }),
+    onContactsChanged: () => {
+      for (const entityType of CONTACT_SYNC_CHANGED_TYPES) {
+        broadcastKgChange({
+          entityType,
+          operation: 'updated',
+          entityId: `${connector}-sync`,
+        });
+      }
+    },
     onFirstSync: (source) => runFirstSyncDedupSweep(source),
   });
 }

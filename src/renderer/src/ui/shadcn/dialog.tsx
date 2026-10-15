@@ -10,7 +10,11 @@ import { withOpenPresence } from '../withOpenPresence';
  * Radix `Dialog.Root`, unchanged in props and behaviour, that counts itself in
  * `modalCount` while open (Story 86.2). Works controlled and uncontrolled.
  */
-const Dialog = withOpenPresence(DialogPrimitive.Root, useModalPresence);
+const Dialog = withOpenPresence(
+  DialogPrimitive.Root,
+  useModalPresence,
+  'Dialog'
+);
 
 const DialogTrigger = DialogPrimitive.Trigger;
 

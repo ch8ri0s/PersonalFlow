@@ -18,7 +18,8 @@ function cn(...inputs: ClassValue[]) {
  */
 const DropdownMenu = withOpenPresence(
   DropdownMenuPrimitive.Root,
-  useLayerPresence
+  useLayerPresence,
+  'DropdownMenu'
 );
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;

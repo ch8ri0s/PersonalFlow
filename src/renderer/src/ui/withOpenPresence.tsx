@@ -22,7 +22,8 @@ interface OpenableRootProps {
 
 export function withOpenPresence<P extends OpenableRootProps>(
   Root: React.FC<P>,
-  usePresence: (open: boolean) => void
+  usePresence: (open: boolean) => void,
+  displayName?: string
 ): React.FC<P> {
   const PresenceRoot: React.FC<P> = (props) => {
     const { open, defaultOpen = false, onOpenChange } = props;
@@ -41,6 +42,7 @@ export function withOpenPresence<P extends OpenableRootProps>(
 
     return <Root {...props} onOpenChange={handleOpenChange} />;
   };
-  PresenceRoot.displayName = Root.displayName;
+  // Newer Radix roots carry no displayName; the caller names the wrapper
+  PresenceRoot.displayName = displayName ?? Root.displayName;
   return PresenceRoot;
 }

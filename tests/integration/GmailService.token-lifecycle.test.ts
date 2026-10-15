@@ -858,7 +858,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   // 9. Edge Cases
   // ──────────────────────────────────────────────────────────────────
   describe('Edge cases', () => {
-    it('should handle concurrent refresh requests', async () => {
+    it('should let only one of two concurrent refreshes persist', async () => {
       const expiredTokens = makeExpiredTokens();
 
       // Both calls get the same expired tokens
@@ -890,8 +890,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
         gmailService.refreshTokens(INTEGRATION_ID),
       ]);
 
-      expect(result1.success).toBe(true);
-      expect(result2.success).toBe(true);
+      // The generation guard lets exactly one refresh persist; the loser must
+      // report the changed credentials instead of overwriting the winner.
+      const results = [result1, result2];
+      expect(results.filter((r) => r.success)).toHaveLength(1);
+      const loser = results.find((r) => !r.success);
+      expect(loser?.error).toContain('OAuth credentials changed');
     });
 
     it('should handle keychain service failure during refresh', async () => {

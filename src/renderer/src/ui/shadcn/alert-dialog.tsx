@@ -18,7 +18,8 @@ import { withOpenPresence } from '../withOpenPresence';
  */
 const AlertDialog = withOpenPresence(
   AlertDialogPrimitive.Root,
-  useModalPresence
+  useModalPresence,
+  'AlertDialog'
 );
 
 const AlertDialogTrigger = AlertDialogPrimitive.Trigger;

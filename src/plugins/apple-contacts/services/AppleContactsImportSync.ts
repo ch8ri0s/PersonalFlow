@@ -25,7 +25,6 @@ import type { ActivityRegistryService } from '../../../services/kg/orchestration
 import { MacContactsBridge } from '../native/MacContactsBridge';
 import { logger } from '../../../utils/logger';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
-import * as formatConversion from './AppleContactsFormatConversion';
 import * as companyHandler from './AppleContactsCompanyHandler';
 import { buildAppleContactBaseline } from './contact-baseline';
 
@@ -42,9 +41,6 @@ export interface ImportSyncDeps {
   macRecordToAppleContact: (record: any) => AppleContact;
   getSyncStateByAppleId: (appleId: string) => Promise<SyncState | null>;
   saveSyncState: (state: SyncState) => Promise<void>;
-  getContactMethods: (
-    contactId: string
-  ) => Promise<ServiceResult<{ emails: Entity[]; phones: Entity[] }>>;
   getSyncStates: (filter?: {
     status?: string;
     direction?: string;
@@ -429,61 +425,6 @@ export async function syncFromApple(
     return { success: true, data: result };
   } catch (error) {
     logger.error('Apple Contacts sync error:', error as Error);
-    return { success: false, error: (error as Error).message };
-  }
-}
-
-/** Sync a single contact to Apple Contacts */
-export async function syncToApple(
-  deps: ImportSyncDeps,
-  contactId: string
-): Promise<ServiceResult<SyncState>> {
-  if (!deps.isMacOS()) {
-    return {
-      success: false,
-      error: 'Apple Contacts sync is only available on macOS',
-    };
-  }
-
-  try {
-    const contactResult = await deps.entityService.getEntity(contactId);
-    if (!contactResult.success || !contactResult.data) {
-      return { success: false, error: 'Contact not found' };
-    }
-
-    const contact = contactResult.data;
-    const methodsResult = await deps.getContactMethods(contactId);
-    if (!methodsResult.success) {
-      return { success: false, error: 'Failed to get contact methods' };
-    }
-
-    const appleContact = formatConversion.convertToAppleContact(
-      contact,
-      methodsResult.data!,
-      () => deps.generateId()
-    );
-
-    logger.info('Syncing contact to Apple', { contactId, appleContact });
-
-    // Baseline from the contact content we push to Apple, so the detector
-    // does not re-detect our own state as an Apple-side change (#591).
-    const baseline = buildAppleContactBaseline(appleContact);
-    const syncState: SyncState = {
-      id: deps.generateId(),
-      contact_id: contactId,
-      apple_identifier: appleContact.identifier,
-      change_token: baseline.change_token,
-      last_synced: new Date(),
-      sync_status: 'synced',
-      sync_direction: 'to_apple',
-      metadata: { field_snapshot: baseline.field_snapshot },
-    };
-
-    await deps.saveSyncState(syncState);
-
-    return { success: true, data: syncState };
-  } catch (error) {
-    logger.error('Sync to Apple error:', error as Error);
     return { success: false, error: (error as Error).message };
   }
 }

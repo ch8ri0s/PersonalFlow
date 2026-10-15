@@ -261,7 +261,9 @@ export class IntelligenceServiceFacade extends BaseService {
     }
     const ai = this.aiProvider;
     const enricher = new LinkedInProfileEnricher({
-      chat: (messages) => ai.chat(messages),
+      // Forward `options` — the extractor's raised retry budget for a
+      // truncated reply (DW-10) is inert in production without it.
+      chat: (messages, options) => ai.chat(messages, options),
       getStatus: async () => {
         const status = await ai.getAIStatus();
         // Gate on chat serveability, not the coarse `available` (Story

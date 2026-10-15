@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import {
   AI_PROCESS_EMBED_TIMEOUT_MS,
+  AI_PROCESS_GENERATE_TIMEOUT_BUDGET_TOKENS,
   AI_PROCESS_GENERATE_TIMEOUT_MS,
   AI_PROCESS_MAX_RESTARTS,
   AI_PROCESS_PING_TIMEOUT_MS,
@@ -114,9 +115,32 @@ export class AIProcessManager implements IsolatedInferenceClient {
     const response = await this.rpc(
       'generate',
       payload,
-      this.generateTimeoutMs
+      this.generateTimeoutFor(payload)
     );
     return response.result;
+  }
+
+  /**
+   * RPC timeout for one generate request (DW-10). The base timeout covers an
+   * output budget of {@link AI_PROCESS_GENERATE_TIMEOUT_BUDGET_TOKENS}; a
+   * request asking for a larger finite `max_new_tokens` scales it linearly
+   * (1024 → 2×, 768 → 1.5×) so a raised budget — e.g. the rich-profile retry
+   * of a truncated reply — is not cut off by a timeout sized for 512 tokens.
+   * Never below the base: an absent, non-number, or ≤512 budget keeps it.
+   */
+  private generateTimeoutFor(payload: GeneratePayload): number {
+    const budget = payload.options.max_new_tokens;
+    if (
+      typeof budget !== 'number' ||
+      !Number.isFinite(budget) ||
+      budget <= AI_PROCESS_GENERATE_TIMEOUT_BUDGET_TOKENS
+    ) {
+      return this.generateTimeoutMs;
+    }
+    return Math.ceil(
+      (this.generateTimeoutMs * budget) /
+        AI_PROCESS_GENERATE_TIMEOUT_BUDGET_TOKENS
+    );
   }
 
   async warmupText(): Promise<void> {

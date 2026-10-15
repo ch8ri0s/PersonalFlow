@@ -35,6 +35,28 @@ import type { LLMCallConfig } from './opik/OpikService.types';
  */
 const OPIK_OPT_IN_SETTING = 'privacy.opikEnabled';
 
+/**
+ * Property bag of the `opik_observability` Consent entity written when the
+ * user opts in. Exported as the single source shared by the private writer
+ * and the consent-revoke-gate integration test, so the test cannot drift
+ * from what production actually persists. Deliberately carries no
+ * `integration_type` — it must never read as an activation consent.
+ */
+export function buildOpikConsentProperties(): Record<string, unknown> {
+  return {
+    consent_type: 'opik_observability',
+    granted: true,
+    purpose: 'LLM observability and performance monitoring',
+    data_categories: ['performance_metrics', 'llm_traces', 'system_telemetry'],
+    granted_at: new Date(),
+    revocable: true,
+    integration_name: 'Opik',
+    auto_granted: false,
+    granted_via: OPIK_OPT_IN_SETTING,
+    notice: 'Opik observability enabled for development and debugging',
+  };
+}
+
 export class OpikService {
   private enabled: boolean = false;
   private readonly traces: Map<string, OpikTrace> = new Map();
@@ -169,22 +191,10 @@ export class OpikService {
    * Create consent entity
    */
   private async createConsentEntity(): Promise<void> {
-    await this.entityService.createEntity('Consent', {
-      consent_type: 'opik_observability',
-      granted: true,
-      purpose: 'LLM observability and performance monitoring',
-      data_categories: [
-        'performance_metrics',
-        'llm_traces',
-        'system_telemetry',
-      ],
-      granted_at: new Date(),
-      revocable: true,
-      integration_name: 'Opik',
-      auto_granted: false,
-      granted_via: OPIK_OPT_IN_SETTING,
-      notice: 'Opik observability enabled for development and debugging',
-    });
+    await this.entityService.createEntity(
+      'Consent',
+      buildOpikConsentProperties()
+    );
     logger.info('Created Opik observability consent entity');
     this.loggingStartedAt = new Date();
     logger.info(

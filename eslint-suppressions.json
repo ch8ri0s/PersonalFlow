@@ -136,11 +136,6 @@
       "count": 2
     }
   },
-  "src/plugins/apple-contacts/services/ConflictDetectionService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
-    }
-  },
   "src/plugins/calendar-core/eventToMeeting.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1

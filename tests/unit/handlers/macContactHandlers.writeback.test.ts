@@ -31,10 +31,6 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
         processWriteBackQueue: vi.fn(),
         retryQuarantined: vi.fn(),
       },
-      conflictDetectionService: {
-        resolveConflict: vi.fn(),
-        resolveAllConflicts: vi.fn(),
-      },
       kgSettingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
       },

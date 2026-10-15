@@ -16,7 +16,6 @@ import { logger } from '../../../utils/logger';
 const SERVICE_DISPLAY_NAMES: Record<keyof MacContactHandlerServices, string> = {
   appleSyncService: 'AppleContactsSyncService',
   writeBackQueueService: 'WriteBackQueueService',
-  conflictDetectionService: 'ConflictDetectionService',
   autoSyncScheduler: 'AppleContactsAutoSyncScheduler',
   kgSettingsService: 'SettingsService',
 };

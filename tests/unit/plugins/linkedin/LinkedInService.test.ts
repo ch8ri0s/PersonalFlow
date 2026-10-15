@@ -47,7 +47,10 @@ vi.mock('../../../../src/utils/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import { LinkedInService } from '../../../../src/plugins/linkedin/services/LinkedInService';
+import {
+  LinkedInService,
+  buildLinkedInConsentProperties,
+} from '../../../../src/plugins/linkedin/services/LinkedInService';
 import {
   getTokensFromKeychain,
   fetchLinkedInUserInfo,
@@ -382,14 +385,12 @@ describe('LinkedInService', () => {
         const svc = new LinkedInService(ctx as any);
         await svc.handleCallback('code-1', 'state-1');
 
-        expect(ctx.entityService.createEntity).toHaveBeenCalledWith(
-          'Consent',
-          expect.objectContaining({
-            consent_type: 'linkedin_integration',
-            granted: true,
-            granted_scopes: ['openid', 'profile', 'email'],
-          })
-        );
+        // Exact bag: the writer must delegate to the shared builder, so an
+        // inlined drift (e.g. an added integration_type) fails here.
+        expect(ctx.entityService.createEntity).toHaveBeenCalledWith('Consent', {
+          ...buildLinkedInConsentProperties(['openid', 'profile', 'email']),
+          granted_at: expect.any(Date),
+        });
       });
 
       it('clears the one-shot OAuth state after a successful exchange', async () => {
@@ -718,6 +719,25 @@ describe('LinkedInService', () => {
         'int-1',
         expect.objectContaining({ status: 'disconnected' })
       );
+    });
+  });
+
+  describe('buildLinkedInConsentProperties', () => {
+    it('builds the exact linkedin_integration Consent bag with no activation integration_type', () => {
+      const before = Date.now();
+      const bag = buildLinkedInConsentProperties(['openid', 'profile']);
+
+      const { granted_at, ...rest } = bag;
+      expect(rest).toEqual({
+        consent_type: 'linkedin_integration',
+        granted: true,
+        purpose: 'Access LinkedIn data for professional networking',
+        granted_scopes: ['openid', 'profile'],
+        revocable: true,
+      });
+      expect(granted_at).toBeInstanceOf(Date);
+      expect((granted_at as Date).getTime()).toBeGreaterThanOrEqual(before);
+      expect(bag).not.toHaveProperty('integration_type');
     });
   });
 });

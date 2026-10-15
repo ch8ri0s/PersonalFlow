@@ -20,6 +20,7 @@ import type {
 } from '../../../services/kg/integrations/connectors/types';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
+import { consentRefusal } from '../services/AppleContactsWriteBack';
 import { logger } from '../../../utils/logger';
 
 export class AppleContactsConnector extends BaseDataConnector {
@@ -94,6 +95,14 @@ export class AppleContactsConnector extends BaseDataConnector {
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
     try {
+      // Story 62.4: `requestPermission` runs `bridge.enable()`, which touches
+      // the real address book — gate on `mac_contacts` consent at call time,
+      // before any bridge-reaching call.
+      const decision = await this.appleSyncService.checkMacContactsConsent();
+      if (decision !== 'allow') {
+        return consentRefusal(decision);
+      }
+
       // Check if already authorized
       const statusResult = await this.appleSyncService.getStatus();
       if (statusResult.success && statusResult.data?.connected) {

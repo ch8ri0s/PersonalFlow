@@ -16,6 +16,28 @@ export interface Message {
 }
 
 /**
+ * Optional per-call hints for `chat()` (DW-10). Additive: every existing
+ * `chat(messages)` caller keeps its behaviour.
+ */
+export interface ChatOptions {
+  /**
+   * Output-token budget for this call. Honoured only on the local
+   * Transformers (Gemma) path, which has a fixed small default cap
+   * ({@link LOCAL_CHAT_MAX_NEW_TOKENS}). Ollama and cloud chat ignore it —
+   * they have no such cap, so passing a budget could only LOWER their limit.
+   */
+  max_new_tokens?: number;
+}
+
+/**
+ * Default output-token budget for local Gemma chat (Story 51.2): chat callers
+ * (the rich-profile extractor) emit whole JSON documents that the 200-token
+ * generateText default would truncate into invalid JSON. Shared with the
+ * prompt-eval chat port so the eval measures the shipped budget.
+ */
+export const LOCAL_CHAT_MAX_NEW_TOKENS = 512;
+
+/**
  * Deduplication analysis result
  */
 export interface DuplicationAnalysis {
@@ -97,17 +119,18 @@ export interface AIProvider {
   getModelInfo(): Promise<ProviderModelInfo>;
 
   /**
-   * Optional: Chat interface (only supported by some providers)
+   * Optional: Chat interface (only supported by some providers). `options`
+   * is a hint a provider may ignore (see {@link ChatOptions}).
    */
-  chat?(messages: Message[]): Promise<string>;
+  chat?(messages: Message[], options?: ChatOptions): Promise<string>;
 
   /**
    * Optional: Whether chat() can actually be serviced right now (#593).
    * Distinct from isAvailable(): a provider can be available for
    * embeddings/extraction while its chat capability is unimplemented or not
-   * ready (e.g. TransformersProvider until #565 lands local Gemma chat).
-   * When absent, callers may treat chat as servable iff `chat` exists and
-   * isAvailable() is true.
+   * ready. When absent, callers may treat chat as servable iff `chat` exists
+   * and isAvailable() is true — e.g. TransformersProvider, which serves chat
+   * on local Gemma since Story 51.2 / #565 and does not override canChat().
    */
   canChat?(): Promise<boolean>;
 

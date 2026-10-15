@@ -40,9 +40,12 @@ import {
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
 import type { OAuthTokens } from './gmailOAuthTypes';
+import type { GmailConsentGate } from '../gmailConsentGate';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
 import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
 import {
+  markIntegrationDisconnected,
+  reconcileMissingCredentials,
   resolveGmailIntegrationEntity,
   revokeConsent,
   revokeGoogleToken,
@@ -63,6 +66,7 @@ export class GmailOAuthService {
   private readonly redirectHandler: OAuthRedirectHandler;
   private readonly oauthStateStore: GmailOAuthStateStore;
   private readonly tokenStore: GmailOAuthTokenStore;
+  private readonly consentGate: GmailConsentGate;
   private readonly refreshPromise: Map<
     string,
     Promise<ServiceResult<OAuthTokens>>
@@ -89,15 +93,27 @@ export class GmailOAuthService {
     }) => void
   >();
 
+  /**
+   * @param consentGate DW-158 — the `gmail` consent gate, consulted at the top
+   *   of {@link handleCallback}. That method is the single choke point for
+   *   both the `gmail:completeOAuth` IPC path and the RFC 8252 loopback
+   *   callback registered in {@link startOAuthFlow}, so consent revoked
+   *   between start and callback blocks the token exchange on either path.
+   *   Deliberately NOT consulted by {@link refreshTokens}: the
+   *   {@link GmailService} facade already gates refresh.
+   */
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
-    secureStorage: SecureStorage
+    secureStorage: SecureStorage,
+    consentGate: GmailConsentGate
   ) {
     if (!entityService)
       throw new Error('EntityService is required for GmailOAuthService');
     if (!settingsService)
       throw new Error('SettingsService is required for GmailOAuthService');
+    if (!consentGate)
+      throw new Error('GmailConsentGate is required for GmailOAuthService');
 
     this.entityService = entityService;
     this.secureStorage = secureStorage;
@@ -107,6 +123,7 @@ export class GmailOAuthService {
       settingsService
     );
     this.tokenStore = new GmailOAuthTokenStore(secureStorage);
+    this.consentGate = consentGate;
   }
 
   /**
@@ -310,7 +327,12 @@ export class GmailOAuthService {
   }
 
   /**
-   * Handle OAuth callback
+   * Handle OAuth callback.
+   *
+   * DW-158 — the injected consent gate is re-read here, before the
+   * state lookup, token exchange, or keychain write. A refusal returns the
+   * gate's exact code, and because the loopback handler only emits
+   * `onOAuthCompleted` on success, no completion event fires either.
    */
   async handleCallback(
     code: string,
@@ -321,6 +343,14 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
+    const refusal = await this.consentGate();
+    if (refusal) {
+      logger.warn('Gmail OAuth callback refused by the consent gate', {
+        code: refusal.code,
+      });
+      return { success: false, error: refusal.error, code: refusal.code };
+    }
+
     try {
       logger.debug('OAuth callback started', {
         hasCode: !!code,
@@ -448,7 +478,7 @@ export class GmailOAuthService {
         // Keychain blob is gone but the entity may still be flagged
         // 'connected' — reconcile so the UI prompts a reconnect instead of
         // offering a Refresh that can never succeed.
-        await this.reconcileMissingCredentials(integration_id);
+        await reconcileMissingCredentials(this.entityService, integration_id);
         throw new Error('No tokens found in keychain');
       }
 
@@ -563,33 +593,6 @@ export class GmailOAuthService {
   }
 
   /**
-   * Reconcile a stale `status:'connected'` Integration entity when its
-   * keychain token has vanished (OS keychain reset, external revoke, etc.).
-   * Without this, {@link GmailService.isConnected} and the integrations UI
-   * keep advertising "connected" while every token fetch / refresh fails.
-   * Flipping the entity to 'disconnected' makes the UI prompt a reconnect.
-   */
-  private async reconcileMissingCredentials(
-    integration_id: string
-  ): Promise<void> {
-    try {
-      await this.entityService.updateEntity(integration_id, {
-        status: 'disconnected',
-        disconnected_at: new Date(),
-      });
-      logger.warn(
-        'Gmail credentials missing — integration marked disconnected',
-        { integration_id: integration_id.substring(0, 8) + '...' }
-      );
-    } catch (error) {
-      logger.error(
-        'Failed to reconcile missing Gmail credentials',
-        error as Error
-      );
-    }
-  }
-
-  /**
    * Disconnect Gmail integration
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
@@ -607,10 +610,7 @@ export class GmailOAuthService {
       await this.tokenStore.delete(integration_id);
 
       // Update integration status
-      await this.entityService.updateEntity(integration_id, {
-        status: 'disconnected',
-        disconnected_at: new Date(),
-      });
+      await markIntegrationDisconnected(this.entityService, integration_id);
 
       // Revoke consent
       await revokeConsent(this.entityService);
@@ -643,7 +643,7 @@ export class GmailOAuthService {
       if (!tokens) {
         // Keychain blob is gone but the entity may still be flagged
         // 'connected' — reconcile so status surfaces a reconnect prompt.
-        await this.reconcileMissingCredentials(integration_id);
+        await reconcileMissingCredentials(this.entityService, integration_id);
         throw new Error('No tokens found in keychain');
       }
 

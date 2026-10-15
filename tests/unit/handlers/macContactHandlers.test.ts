@@ -35,10 +35,6 @@ describe('macOS Contacts IPC Handlers', () => {
         getSyncHealth: vi.fn(),
         retryQuarantined: vi.fn(),
       },
-      conflictDetectionService: {
-        resolveConflict: vi.fn(),
-        resolveAllConflicts: vi.fn(),
-      },
       kgSettingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
         setSetting: vi.fn().mockResolvedValue({ success: true }),

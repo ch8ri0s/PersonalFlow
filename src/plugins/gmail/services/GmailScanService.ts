@@ -211,12 +211,15 @@ export class GmailScanService {
       this.executeScan(integrationId, options)
         .catch((error) => {
           logger.error('Gmail scan failed:', error);
-          if (this.scanProgress) {
-            this.scanProgress.status = 'error';
-            this.scanProgress.error_message =
-              error instanceof Error ? error.message : 'Scan failed';
-            this.emitProgress();
-          }
+          // DW-178 — reuse the shared mapper so a ConsentGatedError's code
+          // survives onto `scanProgress.error_code` on this path too.
+          this.activityId = applyGmailScanError({
+            error,
+            scanProgress: this.scanProgress,
+            emitProgress: () => this.emitProgress(),
+            activityRegistryService: this.activityRegistryService,
+            activityId: this.activityId,
+          });
         })
         .finally(() => {
           this.scanLock = false;

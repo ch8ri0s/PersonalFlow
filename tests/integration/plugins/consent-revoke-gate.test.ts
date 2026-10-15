@@ -26,6 +26,12 @@
  *      `mac_contacts` privacy consent via the real ConsentService rejects the
  *      main-process write path at CALL time with the queue left intact, and
  *      re-granting consent resumes the drain cleanly.
+ *
+ * The Story 62.5 block additionally drives a REAL `GmailService` (real
+ * constructor → real `GmailOAuthService` → real token store). Its only extra
+ * seams are the Electron `OAuthRedirectHandler` singleton (loopback server),
+ * an in-memory `SecureStorage` standing in for the OS keychain, and a stubbed
+ * global `fetch` standing in for Google's token endpoint.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -52,6 +58,21 @@ vi.mock('../../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
 // bridgeMocks on whatever module object actually won, making the file
 // order-proof (same class of trap as the node-db-isolated gmail carve-out).
 import { MacContactsBridge } from '../../../src/plugins/apple-contacts/native/MacContactsBridge';
+
+// Story 62.5 — `GmailOAuthService`'s constructor grabs the Electron loopback
+// redirect singleton. Safe to mock per-file: this file runs in the
+// node-db-isolated project (own module registry).
+const redirectHandlerMocks = vi.hoisted(() => ({
+  startLoopbackServer: vi.fn(),
+  registerCallback: vi.fn(),
+  unregisterCallback: vi.fn(),
+  stopLoopbackServer: vi.fn(),
+}));
+vi.mock('../../../src/electron/oauth/OAuthRedirectHandler', () => ({
+  OAuthRedirectHandler: {
+    getInstance: () => redirectHandlerMocks,
+  },
+}));
 
 import { AppleContactsSyncService } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import { WriteBackQueueService } from '../../../src/plugins/apple-contacts/services/WriteBackQueueService';
@@ -84,6 +105,9 @@ import {
   CONSENT_BACKFILL_SEAL_KEY,
 } from '../../../src/electron/initialization/consent-backfill';
 import { getExtensionCaptureConsent } from '../../../src/plugins/linkedin/extensionCaptureConsent';
+import { buildLinkedInConsentProperties } from '../../../src/plugins/linkedin/services/LinkedInService';
+import { buildOpikConsentProperties } from '../../../src/services/kg/integrations/OpikService';
+import type { SecureStorage } from '../../../src/plugins/core/types';
 
 import { up as upAppleSyncState } from '../../../src/database/migrations/20251004120000-create-apple-sync-state-table';
 import { up as upWriteBackQueue } from '../../../src/database/migrations/20260309000000-create-write-back-queue-table';
@@ -1067,10 +1091,19 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   // ==================== Story 62.5 ======================================
   //
   // Appended beside 62.3/62.4 blocks — do not fold or reorder them.
-  // AC5 re-grant stamp, AC9(c) feature writers, AC10 revoke→refuse→resume
-  // plus retention of Contact rows across revoke.
+  // AC5 re-grant stamp + FR22 (revoke leaves the gmail Integration row and
+  // keychain credential untouched), AC9(c) feature writers (fed by the
+  // production property-bag builders), AC10 revoke→refuse→resume on a
+  // really-constructed GmailService, plus retention of Contact rows.
 
   describe('Story 62.5 — withdraw consent without disconnecting', () => {
+    const GMAIL_TOKEN_SERVICE = 'personalflow-gmail-oauth';
+    const GMAIL_CLIENT_SECRET_SERVICE = 'personalflow-gmail-client-secret';
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
     async function seal(): Promise<void> {
       const result = await settingsService.setSetting({
         key: CONSENT_BACKFILL_SEAL_KEY,
@@ -1078,6 +1111,111 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         category: 'privacy',
       });
       expect(result.success).toBe(true);
+    }
+
+    /** In-memory OS keychain with spied accessors. */
+    function makeKeychain(): SecureStorage & {
+      entries: Map<string, string>;
+      getPassword: ReturnType<typeof vi.fn>;
+      setPassword: ReturnType<typeof vi.fn>;
+      deletePassword: ReturnType<typeof vi.fn>;
+    } {
+      const entries = new Map<string, string>();
+      const key = (service: string, account: string): string =>
+        `${service}::${account}`;
+      return {
+        entries,
+        getPassword: vi.fn(
+          async (service: string, account: string) =>
+            entries.get(key(service, account)) ?? null
+        ),
+        setPassword: vi.fn(
+          async (service: string, account: string, password: string) => {
+            entries.set(key(service, account), password);
+          }
+        ),
+        deletePassword: vi.fn(async (service: string, account: string) =>
+          entries.delete(key(service, account))
+        ),
+      };
+    }
+
+    /**
+     * Seed the minimal connected gmail Integration entity that
+     * GmailOAuthService reads (`client_id`, `status`) — NOT a mirror of the
+     * production `createIntegrationEntity` + callback shape — plus its
+     * keychain credentials, then build a REAL GmailService over them.
+     */
+    async function seedConnectedGmail(consentService: ConsentService) {
+      const integration = await entityService.createEntity('Integration', {
+        integration_type: 'gmail',
+        provider: 'gmail',
+        client_id: 'test-client-id',
+        redirect_uri: 'http://127.0.0.1:54321/callback',
+        status: 'connected',
+        email: 'owner@example.com',
+      });
+      expect(integration.success).toBe(true);
+      const integrationId = integration.data!.id;
+
+      const keychain = makeKeychain();
+      await keychain.setPassword(
+        GMAIL_TOKEN_SERVICE,
+        integrationId,
+        JSON.stringify({
+          access_token: 'ya29.stored-access-token',
+          refresh_token: '1//stored-refresh-token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          expires_at: new Date(Date.now() + 3600 * 1000),
+          scope: 'https://www.googleapis.com/auth/gmail.metadata',
+        })
+      );
+      await keychain.setPassword(
+        GMAIL_CLIENT_SECRET_SERVICE,
+        integrationId,
+        'test-client-secret'
+      );
+      keychain.getPassword.mockClear();
+      keychain.setPassword.mockClear();
+
+      const gmailService = new GmailService(
+        entityService as any,
+        settingsService,
+        keychain,
+        createGmailConsentGate({
+          consentService,
+          settingsService: settingsService as any,
+        })
+      );
+      return { integrationId, keychain, gmailService };
+    }
+
+    function stubGoogleTokenEndpoint(): ReturnType<typeof vi.fn> {
+      let n = 0;
+      const fetchMock = vi.fn(async () => {
+        n += 1;
+        return {
+          ok: true,
+          json: async () => ({
+            access_token: `ya29.refreshed-${n}`,
+            expires_in: 3600,
+            token_type: 'Bearer',
+          }),
+          text: async () => '',
+        };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    }
+
+    function readIntegrationRow(id: string): {
+      is_current: number;
+      properties: string;
+    } {
+      return db
+        .prepare(`SELECT is_current, properties FROM entities WHERE id = ?`)
+        .get(id) as { is_current: number; properties: string };
     }
 
     it('AC5: grant → revoke → re-grant clears the revocation stamp via getConsent', async () => {
@@ -1092,12 +1230,39 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         granted: true,
         revoked_at: null,
       });
+    });
 
-      // Insurance only — ConsentService holds no token-store / OAuth reference
-      // today (constructor is db, entityService, auditLogService?), so a
-      // tokenStore.delete spy would pass by construction. Do not wire token
-      // cleanup into revokeConsent without replacing this note with a real
-      // negative assertion.
+    it('FR22: revoke leaves the gmail Integration row and keychain credential untouched', async () => {
+      const consentService = makeConsentService();
+      const { integrationId, keychain } =
+        await seedConnectedGmail(consentService);
+      await consentService.grantConsent('gmail', ['read_emails']);
+
+      const rowBefore = readIntegrationRow(integrationId);
+      const keychainBefore = new Map(keychain.entries);
+
+      const revoked = await consentService.revokeConsent('gmail');
+      expect(revoked.success).toBe(true);
+
+      const rowAfter = readIntegrationRow(integrationId);
+      expect(rowAfter.is_current).toBe(1);
+      expect(rowAfter.is_current).toBe(rowBefore.is_current);
+      expect(rowAfter.properties).toBe(rowBefore.properties);
+      expect(JSON.parse(rowAfter.properties)).toMatchObject({
+        status: 'connected',
+      });
+
+      // The Integration-row assertions above are the real negative. The
+      // keychain ones below hold by construction today: ConsentService is
+      // never handed a SecureStorage. They only bind once a revoke path is
+      // wired with SecureStorage — such wiring must pass THIS keychain so
+      // they become real.
+      expect(keychain.entries).toEqual(keychainBefore);
+      expect(
+        keychain.entries.get(`${GMAIL_TOKEN_SERVICE}::${integrationId}`)
+      ).toBeDefined();
+      expect(keychain.deletePassword).not.toHaveBeenCalled();
+      expect(keychain.setPassword).not.toHaveBeenCalled();
     });
 
     it('AC9(c): feature writers must not set activation gmail/mac_contacts granted', async () => {
@@ -1116,28 +1281,13 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         grantedScopes: ['r_dma_portability_3rd_party'],
       });
 
-      // LinkedInService.createConsentEntity / OpikService.createConsentEntity
-      // are private — exercise the identical Consent property bags they write.
-      await entityService.createEntity('Consent', {
-        consent_type: 'linkedin_integration',
-        granted: true,
-        purpose: 'Access LinkedIn data for professional networking',
-        granted_scopes: ['openid'],
-        granted_at: new Date(),
-        revocable: true,
-      });
-      await entityService.createEntity('Consent', {
-        consent_type: 'opik_observability',
-        granted: true,
-        purpose: 'LLM observability and performance monitoring',
-        data_categories: ['performance_metrics'],
-        granted_at: new Date(),
-        revocable: true,
-        integration_name: 'Opik',
-        auto_granted: false,
-        granted_via: 'privacy.opikEnabled',
-        notice: 'Opik observability enabled for development and debugging',
-      });
+      // LinkedInService / OpikService private writers delegate to these
+      // exported builders — the test writes exactly what production writes.
+      await entityService.createEntity(
+        'Consent',
+        buildLinkedInConsentProperties(['openid'])
+      );
+      await entityService.createEntity('Consent', buildOpikConsentProperties());
 
       const gdpr = new GdprConsentService(dbService, {
         entityService: entityService as any,
@@ -1155,52 +1305,76 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       expect(mac.data?.granted).toBe(false);
     });
 
-    it('AC10 Gmail: revoke refuses getValidAccessToken; re-grant resumes without OAuth', async () => {
+    it('AC10 Gmail: revoke refuses getValidAccessToken/refreshTokens; re-grant resumes without OAuth', async () => {
       await seal();
       const consentService = makeConsentService();
-      const gate = createGmailConsentGate({
-        consentService,
-        settingsService: settingsService as any,
-      });
-      const oauthGetValidAccessToken = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: 'access-token' });
-      // Exercise the real service method without constructing its Electron
-      // OAuth redirect infrastructure in the node-db-isolated environment.
-      const gmailService = Object.create(
-        GmailService.prototype
-      ) as GmailService;
-      Object.assign(gmailService, {
-        consentGate: gate,
-        oauth: { getValidAccessToken: oauthGetValidAccessToken },
-      });
+      const { integrationId, keychain, gmailService } =
+        await seedConnectedGmail(consentService);
+      const fetchMock = stubGoogleTokenEndpoint();
+      const tokenKey = `${GMAIL_TOKEN_SERVICE}::${integrationId}`;
+      const storedAccessToken = (): string =>
+        JSON.parse(keychain.entries.get(tokenKey)!).access_token;
 
+      // Granted — valid stored token handed out without a network call; an
+      // explicit refresh POSTs once and persists the new token.
       await consentService.grantConsent('gmail', ['read_emails']);
       await expect(
-        gmailService.getValidAccessToken('int-1')
-      ).resolves.toMatchObject({
-        success: true,
-        data: 'access-token',
-      });
+        gmailService.getValidAccessToken(integrationId)
+      ).resolves.toEqual({ success: true, data: 'ya29.stored-access-token' });
+      expect(fetchMock).not.toHaveBeenCalled();
 
+      const refreshed = await gmailService.refreshTokens(integrationId);
+      expect(refreshed.success).toBe(true);
+      expect(refreshed.data!.access_token).toBe('ya29.refreshed-1');
+      expect(refreshed.data!.refresh_token).toBe('1//stored-refresh-token');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://oauth2.googleapis.com/token',
+        expect.objectContaining({ method: 'POST' })
+      );
+      const refreshBody = new URLSearchParams(
+        (fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1]
+          .body
+      );
+      expect(Object.fromEntries(refreshBody)).toEqual({
+        refresh_token: '1//stored-refresh-token',
+        client_id: 'test-client-id',
+        client_secret: 'test-client-secret',
+        grant_type: 'refresh_token',
+      });
+      expect(storedAccessToken()).toBe('ya29.refreshed-1');
+
+      // Revoked — both refuse at the gate: no fetch, no keychain read/write.
       await consentService.revokeConsent('gmail');
-      await expect(
-        gmailService.getValidAccessToken('int-1')
-      ).resolves.toMatchObject({
-        success: false,
-        code: 'CONSENT_REQUIRED',
-      });
-      // OAuth must not run while consent is refused.
-      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(1);
+      fetchMock.mockClear();
+      keychain.getPassword.mockClear();
+      keychain.setPassword.mockClear();
+      const keychainAtRevoke = new Map(keychain.entries);
 
+      await expect(
+        gmailService.getValidAccessToken(integrationId)
+      ).resolves.toMatchObject({ success: false, code: 'CONSENT_REQUIRED' });
+      await expect(
+        gmailService.refreshTokens(integrationId)
+      ).resolves.toMatchObject({ success: false, code: 'CONSENT_REQUIRED' });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(keychain.getPassword).not.toHaveBeenCalled();
+      expect(keychain.setPassword).not.toHaveBeenCalled();
+      expect(keychain.deletePassword).not.toHaveBeenCalled();
+      expect(keychain.entries).toEqual(keychainAtRevoke);
+
+      // Re-granted — resumes from the preserved keychain blob, no OAuth start.
       await consentService.grantConsent('gmail', ['read_emails']);
       await expect(
-        gmailService.getValidAccessToken('int-1')
-      ).resolves.toMatchObject({
-        success: true,
-        data: 'access-token',
-      });
-      expect(oauthGetValidAccessToken).toHaveBeenCalledTimes(2);
+        gmailService.getValidAccessToken(integrationId)
+      ).resolves.toEqual({ success: true, data: 'ya29.refreshed-1' });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const resumed = await gmailService.refreshTokens(integrationId);
+      expect(resumed.success).toBe(true);
+      expect(resumed.data!.access_token).toBe('ya29.refreshed-2');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(storedAccessToken()).toBe('ya29.refreshed-2');
     });
 
     it('AC10 Mac: revoke refuses syncFromApple; re-grant resumes with seal present', async () => {

@@ -106,9 +106,6 @@ function makeDeps(overrides: Partial<importSync.ImportSyncDeps> = {}) {
     saveSyncState: vi.fn().mockImplementation(async (state: SyncState) => {
       savedStates.push(state);
     }),
-    getContactMethods: vi
-      .fn()
-      .mockResolvedValue({ success: true, data: { emails: [], phones: [] } }),
     getSyncStates: vi.fn().mockResolvedValue({ success: true, data: [] }),
     ...overrides,
   };
@@ -160,69 +157,5 @@ describe('AppleContactsImportSync — baseline written at import time (#591 root
     expect(savedStates[0].metadata.field_snapshot).toEqual(
       contactBaseline.buildContactSnapshot(RECORD)
     );
-  });
-
-  it('syncToApple writes a baseline reflecting the pushed contact content', async () => {
-    const { deps, savedStates } = makeDeps({
-      entityService: {
-        getEntity: vi.fn().mockResolvedValue({
-          success: true,
-          data: {
-            id: CONTACT_ID,
-            type: 'Contact',
-            name: 'Grace Hopper',
-            properties: {
-              first_name: 'Grace',
-              last_name: 'Hopper',
-              company: 'US Navy',
-              title: 'Admiral',
-              apple_identifier: 'apple-id-2',
-            },
-          },
-        }),
-      } as any,
-      getContactMethods: vi.fn().mockResolvedValue({
-        success: true,
-        data: {
-          emails: [
-            { properties: { address: 'grace@example.com', type: 'work' } },
-          ],
-          phones: [
-            { properties: { number: '+1 555 010 1906', type: 'mobile' } },
-          ],
-        },
-      }),
-    });
-
-    const result = await importSync.syncToApple(deps, CONTACT_ID);
-
-    expect(result.success).toBe(true);
-    expect(savedStates).toHaveLength(1);
-    const state = savedStates[0];
-
-    // Non-circular oracle: equivalent bridge-shaped record written by hand.
-    const equivalentRecord: MacContactRecord = {
-      id: 'apple-id-2',
-      first_name: 'Grace',
-      last_name: 'Hopper',
-      organization: 'US Navy',
-      job_title: 'Admiral',
-      methods: [
-        { method_type: 'email', value: 'grace@example.com' },
-        { method_type: 'phone', value: '+1 555 010 1906' },
-      ],
-    };
-    expect(state.change_token).toBe(
-      contactBaseline.computeContactHash(equivalentRecord)
-    );
-    expect(state.metadata.field_snapshot).toEqual({
-      given_name: 'Grace',
-      family_name: 'Hopper',
-      organization_name: 'US Navy',
-      job_title: 'Admiral',
-      emails: ['grace@example.com'],
-      phones: ['+1 555 010 1906'],
-    });
-    expect(state.sync_direction).toBe('to_apple');
   });
 });

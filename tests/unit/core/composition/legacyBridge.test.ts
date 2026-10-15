@@ -45,9 +45,6 @@ const mockOpikService = { __mock: 'opikService' } as any;
 const mockPostHogService = { __mock: 'postHogService' } as any;
 const mockAppleSyncService = { __mock: 'appleSyncService' } as any;
 const mockWriteBackQueueService = { __mock: 'writeBackQueueService' } as any;
-const mockConflictDetectionService = {
-  __mock: 'conflictDetectionService',
-} as any;
 const mockNavigationTrackingService = {
   __mock: 'navigationTrackingService',
 } as any;
@@ -115,7 +112,6 @@ const mockElectronServices: ElectronServices = {
     postHogService: mockPostHogService,
     appleSyncService: mockAppleSyncService,
     writeBackQueueService: mockWriteBackQueueService,
-    conflictDetectionService: mockConflictDetectionService,
     navigationTrackingService: mockNavigationTrackingService,
     networkStatusService: mockNetworkStatusService,
     offlineQueueService: mockOfflineQueueService,
@@ -254,10 +250,6 @@ describe('toLegacyServices', () => {
       expect(legacy.writeBackQueueService).toBeNull();
     });
 
-    it('maps conflictDetectionService to null (managed by AppleContactsPlugin)', () => {
-      expect(legacy.conflictDetectionService).toBeNull();
-    });
-
     it('maps navigationTrackingService', () => {
       expect(legacy.navigationTrackingService).toBe(
         mockNavigationTrackingService
@@ -392,7 +384,6 @@ describe('toLegacyServices', () => {
         'appleSyncService',
         'autoSyncScheduler',
         'writeBackQueueService',
-        'conflictDetectionService',
         'postHogAnalyticsService',
         'consentService',
         'auditLogService',

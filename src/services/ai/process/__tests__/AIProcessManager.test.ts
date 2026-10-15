@@ -4,7 +4,7 @@
  * Electron utilityProcess through an injected fork; this file never imports
  * electron.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AIProcessManager } from '../AIProcessManager';
 import type { AIProcessRequest, UtilityChild } from '../protocol';
 
@@ -316,5 +316,77 @@ describe('AIProcessManager', () => {
     });
     await Promise.resolve();
     expect(children).toHaveLength(1);
+  });
+
+  describe('generate timeout scales with the requested output budget (DW-10)', () => {
+    const BASE_TIMEOUT_MS = 20;
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Drain every queued microtask (setImmediate stays real below). */
+    const flushMicrotasks = (): Promise<void> =>
+      new Promise((resolve) => {
+        setImmediate(resolve);
+      });
+
+    it.each([
+      ['no budget', {}, BASE_TIMEOUT_MS],
+      [
+        'max_new_tokens 120 (sender classification)',
+        { max_new_tokens: 120 },
+        BASE_TIMEOUT_MS,
+      ],
+      [
+        'max_new_tokens 200 (generateText default)',
+        { max_new_tokens: 200 },
+        BASE_TIMEOUT_MS,
+      ],
+      ['max_new_tokens 512', { max_new_tokens: 512 }, BASE_TIMEOUT_MS],
+      ['a non-number budget', { max_new_tokens: '1024' }, BASE_TIMEOUT_MS],
+      [
+        'a non-finite budget',
+        { max_new_tokens: Number.POSITIVE_INFINITY },
+        BASE_TIMEOUT_MS,
+      ],
+      ['max_new_tokens 768', { max_new_tokens: 768 }, 30],
+      ['max_new_tokens 1000 (rounded up)', { max_new_tokens: 1000 }, 40],
+      ['max_new_tokens 1024', { max_new_tokens: 1024 }, 2 * BASE_TIMEOUT_MS],
+    ])(
+      '%s (options %o) → rejects with the timeout error after %ims',
+      async (_label, options, expectedTimeoutMs) => {
+        const child = new FakeChild();
+        const manager = new AIProcessManager({
+          fork: () => child,
+          modulePath: '/virtual/aiProcess.js',
+          generateTimeoutMs: BASE_TIMEOUT_MS,
+        });
+        await spawnHealthy(manager, child);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+        let settled = false;
+        const outcome = manager
+          .generate({ messages: [], options })
+          .then(
+            () => 'resolved',
+            (error: Error) => error.message
+          )
+          .finally(() => {
+            settled = true;
+          });
+
+        // Still pending 1ms before its deadline — for a raised budget that
+        // is well past the base timeout.
+        await vi.advanceTimersByTimeAsync(expectedTimeoutMs - 1);
+        await flushMicrotasks();
+        expect(settled).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(1);
+        await flushMicrotasks();
+        expect(settled).toBe(true);
+        await expect(outcome).resolves.toBe('AI process timeout (generate)');
+      }
+    );
   });
 });

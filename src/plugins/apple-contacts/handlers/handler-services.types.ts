@@ -17,7 +17,6 @@
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import type { WriteBackQueueService } from '../services/WriteBackQueueService';
-import type { ConflictDetectionService } from '../services/ConflictDetectionService';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
 
 export interface MacContactHandlerServices {
@@ -25,8 +24,6 @@ export interface MacContactHandlerServices {
   appleSyncService: AppleContactsSyncService | null;
   /** Write-back queue service — Story 9-3 (PersonalFLOW → macOS Contacts). */
   writeBackQueueService: WriteBackQueueService | null;
-  /** Conflict-resolution service — Story 9-3 (concurrent edits). */
-  conflictDetectionService: ConflictDetectionService | null;
   /** Periodic auto-sync scheduler — Story 9-5; null when disabled. */
   autoSyncScheduler: AppleContactsAutoSyncScheduler | null;
   /** Settings service — used by setAutoSync handler to persist the flag. */

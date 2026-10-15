@@ -82,7 +82,8 @@ export class GmailService {
     this.oauth = new GmailOAuthService(
       entityService,
       settingsService,
-      secureStorage
+      secureStorage,
+      consentGate
     );
   }
 
@@ -110,6 +111,12 @@ export class GmailService {
     return this.oauth.startOAuthFlow(credentials);
   }
 
+  /**
+   * DW-158 — pure delegate. The consent gate is enforced inside
+   * `GmailOAuthService.handleCallback` (injected via the constructor), the
+   * single choke point shared with the RFC 8252 loopback callback, so it is
+   * not re-read here.
+   */
   handleCallback(
     code: string,
     state: string

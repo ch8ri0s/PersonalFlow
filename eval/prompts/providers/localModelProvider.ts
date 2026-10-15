@@ -36,7 +36,11 @@ import { EntityExtractionService } from '../../../src/services/kg/transformers/e
 import { DuplicationAnalysisService } from '../../../src/services/kg/transformers/extraction/DuplicationAnalysisService';
 import { SenderClassificationService } from '../../../src/services/kg/transformers/extraction/SenderClassificationService';
 import { LinkedInProfileLLMExtractor } from '../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
-import type { Message } from '../../../src/services/ai/types';
+import {
+  LOCAL_CHAT_MAX_NEW_TOKENS,
+  type ChatOptions,
+  type Message,
+} from '../../../src/services/ai/types';
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -83,10 +87,15 @@ function getServices(): Promise<EvalServices> {
     // pipeline and the Gemma chat template folds the system turn itself —
     // this is exactly what TransformersProvider.chat() ships, so the eval
     // measures production behavior (the pre-51.2 flattening shim is gone).
+    // Same default budget AND the same per-call override (DW-10: the
+    // extractor raises it only to retry a reply cut off by the budget).
     const chatPort = {
-      chat: async (messages: Message[]): Promise<string> => {
+      chat: async (
+        messages: Message[],
+        options?: ChatOptions
+      ): Promise<string> => {
         const result = await textGeneration.generateChat(messages, {
-          max_new_tokens: 512,
+          max_new_tokens: options?.max_new_tokens ?? LOCAL_CHAT_MAX_NEW_TOKENS,
         });
         if (!result.success || !result.data) {
           // ServiceResult.error is typed string | undefined — no narrowing needed.

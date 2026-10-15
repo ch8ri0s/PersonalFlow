@@ -41,6 +41,13 @@ export interface GeneratePayload {
 export const AI_PROCESS_PING_TIMEOUT_MS = 5_000;
 export const AI_PROCESS_EMBED_TIMEOUT_MS = 30_000;
 export const AI_PROCESS_GENERATE_TIMEOUT_MS = 60_000;
+/**
+ * Output-token budget the base generate timeout covers (DW-10). A generate
+ * request asking for more `max_new_tokens` gets a linearly scaled RPC timeout
+ * (1024 → 2×) so a raised budget is not turned into a timeout; every request
+ * at or below this budget keeps the base timeout (hang detection unchanged).
+ */
+export const AI_PROCESS_GENERATE_TIMEOUT_BUDGET_TOKENS = 512;
 export const AI_PROCESS_MAX_RESTARTS = 3;
 
 export interface UtilityChild {

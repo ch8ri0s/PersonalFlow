@@ -60,10 +60,6 @@ vi.mock(
   () => ({ WriteBackQueueService: class {} })
 );
 vi.mock(
-  '../../../../src/plugins/apple-contacts/services/ConflictDetectionService',
-  () => ({ ConflictDetectionService: class {} })
-);
-vi.mock(
   '../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler',
   () => ({
     AppleContactsAutoSyncScheduler: class {
@@ -254,7 +250,6 @@ describe('AppleContactsPlugin', () => {
 
       expect(plugin.appleSyncService).toBeNull();
       expect(plugin.writeBackQueueService).toBeNull();
-      expect(plugin.conflictDetectionService).toBeNull();
       expect(plugin.autoSyncScheduler).toBeNull();
       expect(ctx.connectorRegistry.register).not.toHaveBeenCalled();
     });
@@ -449,7 +444,6 @@ describe('AppleContactsPlugin', () => {
       await plugin.onUnload();
       expect(plugin.appleSyncService).toBeNull();
       expect(plugin.writeBackQueueService).toBeNull();
-      expect(plugin.conflictDetectionService).toBeNull();
       expect(plugin.autoSyncScheduler).toBeNull();
     });
   });

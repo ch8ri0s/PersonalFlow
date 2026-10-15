@@ -91,7 +91,9 @@ eval/prompts/out/
 
 # Local Gemma model cache (~840 MB, fetched via `npm run download-gemma`).
 # Only the tiny committed stubs under models/Xenova/ belong in git.
-models/onnx-community/
+# No trailing slash: it is often a symlink to the app's model cache, which a
+# directory-only pattern does not match.
+models/onnx-community
 
 # Cursor IDE files
 .cursor/

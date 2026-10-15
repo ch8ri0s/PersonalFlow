@@ -16,7 +16,11 @@ import {
 } from './gmailApiClient';
 import { RATE_LIMIT_CONFIG } from './GmailScanService.types';
 import type { DiscoveredContact, ScanProgress } from './GmailScanService.types';
-import { ConsentGatedError } from '../../../services/kg/privacy/consentInterlock';
+import {
+  CONSENT_REQUIRED_CODE,
+  CONSENT_UNAVAILABLE_CODE,
+  ConsentGatedError,
+} from '../../../services/kg/privacy/consentInterlock';
 
 /** Build a company summary from discovered contacts, grouped by domain (Story 5.3). */
 export function buildCompanySummary(
@@ -201,6 +205,58 @@ export async function logGmailAuditEvent(
   }
 }
 
+/**
+ * 401 branch of {@link handleGmailBatchError}: try one token refresh. Returns
+ * true to retry the batch, false (with the generic re-connect message) on an
+ * ordinary refresh failure.
+ *
+ * DW-178 — a consent refusal is not an expired token. When the (gated)
+ * refresh reports a `CONSENT_*` code, throw a {@link ConsentGatedError} so the
+ * code reaches `applyGmailScanError` and lands on `scanProgress.error_code`.
+ */
+async function handleGmailAuthError(opts: {
+  integrationId: string;
+  gmailService: GmailService;
+  scanProgress: ScanProgress | null;
+  emitProgress: () => void;
+}): Promise<boolean> {
+  const { integrationId, gmailService, scanProgress, emitProgress } = opts;
+  logger.warn('Gmail API auth error (401), attempting token refresh');
+  let refreshResult: Awaited<ReturnType<GmailService['refreshTokens']>> | null =
+    null;
+  try {
+    refreshResult = await gmailService.refreshTokens(integrationId);
+    if (refreshResult.success) {
+      logger.info('Token refresh succeeded after 401, retrying batch');
+      return true;
+    }
+  } catch (refreshError) {
+    logger.warn('Token refresh failed after 401:', {
+      error:
+        refreshError instanceof Error
+          ? refreshError.message
+          : String(refreshError),
+    });
+  }
+  const refusalCode = refreshResult?.code;
+  if (
+    refusalCode === CONSENT_REQUIRED_CODE ||
+    refusalCode === CONSENT_UNAVAILABLE_CODE
+  ) {
+    throw new ConsentGatedError(
+      refusalCode,
+      refreshResult?.error ?? 'Gmail access refused by the consent gate'
+    );
+  }
+  if (scanProgress) {
+    scanProgress.error_message =
+      'Authentication expired. Please re-connect Gmail.';
+    scanProgress.status = 'error';
+    emitProgress();
+  }
+  return false;
+}
+
 /** Handle a batch fetch error — returns true if the caller should retry. */
 export async function handleGmailBatchError(opts: {
   error: unknown;
@@ -220,28 +276,12 @@ export async function handleGmailBatchError(opts: {
   } = opts;
 
   if (isAuthErrorCheck(error)) {
-    logger.warn('Gmail API auth error (401), attempting token refresh');
-    try {
-      const refreshResult = await gmailService.refreshTokens(integrationId);
-      if (refreshResult.success) {
-        logger.info('Token refresh succeeded after 401, retrying batch');
-        return true;
-      }
-    } catch (refreshError) {
-      logger.warn('Token refresh failed after 401:', {
-        error:
-          refreshError instanceof Error
-            ? refreshError.message
-            : String(refreshError),
-      });
-    }
-    if (scanProgress) {
-      scanProgress.error_message =
-        'Authentication expired. Please re-connect Gmail.';
-      scanProgress.status = 'error';
-      emitProgress();
-    }
-    return false;
+    return handleGmailAuthError({
+      integrationId,
+      gmailService,
+      scanProgress,
+      emitProgress,
+    });
   }
 
   if (!isRateLimitError(error)) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { Message } from '../../../ai/types';
+import type { ChatOptions, Message } from '../../../ai/types';
 import { validateAndRetry } from '../../transformers/helpers/validateAndRetry';
 import { sanitizeForPrompt } from '../../transformers/helpers/promptSafety';
 import {
@@ -34,7 +34,31 @@ import {
 
 /** Narrow port over AIProviderManager.chat — keeps this unit trivially testable. */
 export interface ProfileChatPort {
-  chat(messages: Message[]): Promise<string>;
+  chat(messages: Message[], options?: ChatOptions): Promise<string>;
+}
+
+/**
+ * Output-token budget for the retry of a first reply that was cut off by the
+ * local chat cap (DW-10). Derivation: the `rp-long-career-output-budget` eval
+ * fixture (a realistic senior profile — 7 roles, 3 schools, 10 skills)
+ * serializes to ≈813 Gemma tokens pretty-printed / ≈830 fenced, and Gemma
+ * emits indented JSON — its first reply hit the 512-token cap and was cut
+ * off mid-object. 1024 (2× the default) leaves ~23% headroom over that,
+ * mirroring Story 51.3's "largest fixture + ~25%" sizing (768 for entity
+ * extraction). Spent
+ * only on the already-failing truncated path (~+20s at ~25 tok/s locally); a
+ * profile beyond ~1024 tokens still fails typed — no worse than before.
+ */
+export const RICH_PROFILE_TRUNCATION_RETRY_MAX_NEW_TOKENS = 1024;
+
+/**
+ * One chat request in the validate-and-retry loop. Carrying the options in
+ * the prompt type lets `buildRetryPrompt` make the retry self-describing (a
+ * raised budget for a truncated reply) with no change to the generic helper.
+ */
+interface ProfileChatRequest {
+  messages: Message[];
+  options?: ChatOptions;
 }
 
 export interface ExtractRichProfileInput {
@@ -88,16 +112,35 @@ export class LinkedInProfileLLMExtractor {
     // first reply gets EXACTLY one correction attempt with the concrete
     // parse/Zod error injected; infra throws (chat port) propagate out of
     // the helper without a retry and keep the llm_call_failed contract.
+    // DW-10: only a reply cut off by the output budget retries with a raised
+    // budget — content failures keep the default (more tokens won't help).
+    let firstAttemptTruncated = false;
     let result: Awaited<
-      ReturnType<typeof validateAndRetry<Message[], LinkedInRichProfile>>
+      ReturnType<
+        typeof validateAndRetry<ProfileChatRequest, LinkedInRichProfile>
+      >
     >;
     try {
-      result = await validateAndRetry<Message[], LinkedInRichProfile>({
-        prompt: messages,
-        generate: (msgs) => this.chatPort.chat(msgs),
+      result = await validateAndRetry<ProfileChatRequest, LinkedInRichProfile>({
+        prompt: { messages },
+        generate: (req) => this.chatPort.chat(req.messages, req.options),
         schema: LinkedInRichProfileSchema,
         parse: parseProfileJson,
-        buildRetryPrompt: buildCorrectionMessages,
+        buildRetryPrompt: (req, errorSummary, firstAttemptRaw) => {
+          firstAttemptTruncated = isTruncatedJsonObject(firstAttemptRaw);
+          return {
+            messages: buildCorrectionMessages(
+              req.messages,
+              errorSummary,
+              firstAttemptRaw
+            ),
+            options: firstAttemptTruncated
+              ? {
+                  max_new_tokens: RICH_PROFILE_TRUNCATION_RETRY_MAX_NEW_TOKENS,
+                }
+              : req.options,
+          };
+        },
       });
     } catch (e) {
       return {
@@ -111,9 +154,13 @@ export class LinkedInProfileLLMExtractor {
       if (result.retried) {
         // Retry-rate observability (review follow-up): successful retries
         // are the key prompt-quality signal for Story 51.7's ratchet.
+        // `first_attempt_truncated` is an observed fact about the first reply
+        // in every ai.mode — NOT "raised budget used": Ollama and cloud chat
+        // ignore the budget hint (DW-10).
         const logger = (await import('../../../../utils/logger')).logger;
         logger.info(
-          '[LinkedInProfileLLMExtractor] rich-profile extraction recovered after one retry'
+          '[LinkedInProfileLLMExtractor] rich-profile extraction recovered after one retry',
+          { first_attempt_truncated: firstAttemptTruncated }
         );
       }
       return { success: true, data: result.data };
@@ -202,15 +249,32 @@ export class LinkedInProfileLLMExtractor {
 
 /**
  * Parse stage for validate-and-retry: extract the balanced JSON object and
- * parse it. Throws on both failure modes — the helper turns a parse throw
- * into a validation failure (retry trigger), never an infra error.
+ * parse it. Throws on every failure mode — the helper turns a parse throw
+ * into a validation failure (retry trigger), never an infra error. A reply
+ * cut off mid-object gets its own message (DW-10) so the correction turn and
+ * the final `detail` name the cause instead of claiming there was no JSON.
  */
 function parseProfileJson(raw: string): unknown {
   const json = extractJsonObject(raw);
   if (!json) {
-    throw new Error('no JSON object in response');
+    throw new Error(
+      isTruncatedJsonObject(raw)
+        ? 'incomplete JSON object (cut off before its closing brace)'
+        : 'no JSON object in response'
+    );
   }
   return JSON.parse(json);
+}
+
+/**
+ * True when the reply opens a JSON object but never closes it at top level
+ * (including an unterminated string) — the observable signature of output
+ * budget exhaustion, since transformers.js surfaces no finish reason (DW-10).
+ * Balanced-but-invalid JSON and prose-only replies are content failures and
+ * return false.
+ */
+export function isTruncatedJsonObject(raw: string): boolean {
+  return raw.includes('{') && extractJsonObject(raw) === null;
 }
 
 /**

@@ -56,7 +56,6 @@ import { getAppleSyncHealth, type AppleSyncHealth } from './appleSyncHealth';
 import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
-import * as contactMethodSync from './AppleContactsContactMethodSync';
 import * as formatConversion from './AppleContactsFormatConversion';
 import * as companyHandler from './AppleContactsCompanyHandler';
 import * as importSync from './AppleContactsImportSync';
@@ -169,8 +168,29 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.syncConnector = connector;
   }
 
-  /** Attempt to enable bridge with exponential backoff retries */
+  /**
+   * Attempt to enable bridge with exponential backoff retries.
+   *
+   * Gated on the Story 62.4 `mac_contacts` consent at call time:
+   * `bridge.enable()` touches the real address book, so a startup reconnect
+   * after consent was withdrawn (or while the store is unreadable) is refused
+   * — non-fatally, so `initialize()` still completes and the status snapshot
+   * still paints `connected` from the stored flag.
+   */
   private async enableBridgeWithRetry(): Promise<void> {
+    const decision = await this.checkMacContactsConsent();
+    if (decision !== 'allow') {
+      // An unreadable store is a fault; a withdrawn consent is expected state.
+      const log =
+        decision === CONSENT_UNAVAILABLE_CODE ? logger.warn : logger.info;
+      log.call(
+        logger,
+        'MacContactsBridge auto-reconnect skipped: mac_contacts consent refused',
+        { decision }
+      );
+      return;
+    }
+
     const MAX_RETRIES = 3;
     const BASE_DELAY_MS = 1000;
     const bridge = MacContactsBridge.getInstance();
@@ -281,7 +301,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
     // Return cached status if available — callers that need fresh data
     // (e.g. after import) should call invalidateStatusCache() first.
     if (this.cachedStatus !== null) {
-      return { success: true, data: this.cachedStatus };
+      const cached = this.cachedStatus;
+      // A cached snapshot carrying an address-book preview may predate a
+      // consent withdrawal (no revoke event reaches plugins), so re-check the
+      // gate at call time before replaying it. Snapshots without a preview
+      // hold no address-book data and skip the extra reads.
+      const hasPreview =
+        cached.contactCount !== undefined || cached.sampleNames !== undefined;
+      if (!hasPreview || (await this.checkMacContactsConsent()) === 'allow') {
+        return { success: true, data: cached };
+      }
+      this.cachedStatus = null;
     }
 
     const result = await status.buildStatus(this.statusDeps);
@@ -386,22 +416,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
       return writeBack.consentRefusal(decision);
     }
     return importSync.syncFromApple(this.importSyncDeps, options);
-  }
-
-  /**
-   * Story 62.4 (AC12): gated on consent but deliberately NOT on
-   * `macContacts.writeBackEnabled` — `importSync.syncToApple` performs no
-   * Apple write at all (it reads the contact, logs it and saves an
-   * `apple_sync_state` row), so this is not the FR32 violation it reads like.
-   * Adding the write flag here would change a public method's refusal
-   * semantics for zero safety gain.
-   */
-  async syncToApple(contactId: string): Promise<ServiceResult<SyncState>> {
-    const decision = await this.checkMacContactsConsent();
-    if (decision !== 'allow') {
-      return writeBack.consentRefusal(decision);
-    }
-    return importSync.syncToApple(this.importSyncDeps, contactId);
   }
 
   async mapAppleContact(
@@ -526,14 +540,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
     };
   }
 
-  private get contactMethodSyncDeps(): contactMethodSync.ContactMethodSyncDeps {
-    return {
-      entityService: this.entityService,
-      relationshipService: this.relationshipService,
-      executeQuery: this.executeQuery.bind(this),
-    };
-  }
-
   private get companyHandlerDeps(): companyHandler.CompanyHandlerDeps {
     return {
       entityService: this.entityService,
@@ -558,11 +564,6 @@ export class AppleContactsSyncService extends BaseServiceDB {
         syncState.getSyncStateByAppleId(this.syncStateDeps, appleId),
       saveSyncState: (state) =>
         syncState.saveSyncState(this.syncStateDeps, state),
-      getContactMethods: (contactId) =>
-        contactMethodSync.getContactMethods(
-          this.contactMethodSyncDeps,
-          contactId
-        ),
       getSyncStates: (filter) => this.getSyncStates(filter),
     };
   }

@@ -139,6 +139,37 @@ describe('AIProviderManager mode enforcement (Layer 2)', () => {
       );
       expect(transformers.chat).not.toHaveBeenCalled();
     });
+
+    it('mode=local forwards chat options to the active provider (DW-10)', async () => {
+      const mgr = makeManager('local');
+      const messages = [{ role: 'user' as const, content: 'hi' }];
+
+      await mgr.chat(messages, { max_new_tokens: 1024 });
+
+      expect(transformers.chat).toHaveBeenCalledWith(messages, {
+        max_new_tokens: 1024,
+      });
+    });
+
+    it('mode=local passes no options when the caller gives none', async () => {
+      const mgr = makeManager('local');
+
+      await mgr.chat([{ role: 'user', content: 'hi' }]);
+
+      expect((transformers.chat as Mock).mock.calls[0][1]).toBeUndefined();
+    });
+
+    it('mode=ollama forwards options to the active provider, which ignores them', async () => {
+      const mgr = makeManager('ollama');
+      const messages = [{ role: 'user' as const, content: 'hi' }];
+
+      await mgr.chat(messages, { max_new_tokens: 1024 });
+
+      expect(ollama.chat).toHaveBeenCalledWith(messages, {
+        max_new_tokens: 1024,
+      });
+      expect(transformers.chat).not.toHaveBeenCalled();
+    });
   });
 
   describe('cloud-mode chat routing (#593)', () => {
@@ -179,6 +210,21 @@ describe('AIProviderManager mode enforcement (Layer 2)', () => {
       );
       expect(transformers.chat).not.toHaveBeenCalled();
       expect(ollama.chat).not.toHaveBeenCalled();
+    });
+
+    it('mode=cloud drops chat options — a local budget must never cap a cloud model (DW-10)', async () => {
+      const mgr = makeManager('cloud');
+      mgr.setLLMRegistry(makeRegistry());
+      generateTextMock.mockResolvedValue({ text: 'cloud says hi' });
+
+      await mgr.chat([{ role: 'user', content: 'hi' }], {
+        max_new_tokens: 1024,
+      });
+
+      const request = generateTextMock.mock.calls[0][0];
+      expect(request).not.toHaveProperty('maxOutputTokens');
+      expect(request).not.toHaveProperty('max_new_tokens');
+      expect(JSON.stringify(request)).not.toContain('1024');
     });
 
     it('mode=cloud chat fails fast with a typed error when no registry is wired', async () => {

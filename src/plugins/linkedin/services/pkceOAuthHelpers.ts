@@ -31,6 +31,21 @@ export interface StoredOAuthState {
   expires_at: Date;
 }
 
+/**
+ * Disconnect wins over an in-flight RFC 8252 callback. Same wording as
+ * Gmail's cancelled-attempt error so a late browser redirect cannot be
+ * distinguished from an expired state (and cannot restore the grant).
+ */
+export const OAUTH_ATTEMPT_CANCELLED = 'Invalid or expired OAuth state';
+
+export function assertNotDisconnectedIntegration(entity: {
+  properties?: { status?: unknown } | null;
+}): void {
+  if (entity.properties?.status === 'disconnected') {
+    throw new Error(OAUTH_ATTEMPT_CANCELLED);
+  }
+}
+
 type SettingsService = PluginContext['settingsService'];
 
 export function generateSecureToken(): string {

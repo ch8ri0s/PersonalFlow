@@ -26,6 +26,7 @@ import {
   retrieveOAuthStateSetting,
   deleteOAuthStateSetting,
   exchangePkceCodeForTokens,
+  assertNotDisconnectedIntegration,
 } from '../services/pkceOAuthHelpers';
 import {
   storeDmaTokensInKeychain,
@@ -248,11 +249,8 @@ export class LinkedInDmaService {
       );
       if (!stateData) throw new Error('Invalid or expired DMA OAuth state');
 
-      const integration = await this.ctx.entityService.getEntity(
-        stateData.integration_id
-      );
-      if (!integration.success || !integration.data)
-        throw new Error('DMA integration not found');
+      const integrationId = stateData.integration_id;
+      await this.loadLiveDmaIntegration(integrationId);
 
       const config = await this.getDmaOAuthConfig();
       const tokens = await exchangePkceCodeForTokens({
@@ -262,15 +260,25 @@ export class LinkedInDmaService {
         error_prefix: 'DMA token exchange failed',
       });
 
+      await this.loadLiveDmaIntegration(integrationId);
       await storeDmaTokensInKeychain(
-        stateData.integration_id,
+        integrationId,
         tokens,
         this.ctx.secureStorage
       );
+      try {
+        await this.loadLiveDmaIntegration(integrationId);
+      } catch (error) {
+        await deleteDmaTokensFromKeychain(
+          integrationId,
+          this.ctx.secureStorage
+        );
+        throw error;
+      }
 
       // No profile/email fetch: the DMA token only carries DMA_SCOPE, so
       // /v2/me (and friends) would fail. Snapshot pulls arrive in 59.2.
-      await this.ctx.entityService.updateEntity(stateData.integration_id, {
+      await this.ctx.entityService.updateEntity(integrationId, {
         status: 'connected',
         authorized_at: new Date(),
       });
@@ -296,7 +304,7 @@ export class LinkedInDmaService {
 
       return {
         success: true,
-        data: { integration_id: stateData.integration_id, connected: true },
+        data: { integration_id: integrationId, connected: true },
       };
     } catch (error) {
       logger.error('LinkedIn DMA OAuth callback error:', {
@@ -663,6 +671,19 @@ export class LinkedInDmaService {
     }
 
     return { refusal: null, integrationId: status.integration_id };
+  }
+
+  /**
+   * Re-read the DMA Integration and refuse if Disconnect already won.
+   * Used before the code exchange and again before/after the keychain write.
+   */
+  private async loadLiveDmaIntegration(integrationId: string): Promise<Entity> {
+    const integration = await this.ctx.entityService.getEntity(integrationId);
+    if (!integration.success || !integration.data) {
+      throw new Error('DMA integration not found');
+    }
+    assertNotDisconnectedIntegration(integration.data);
+    return integration.data;
   }
 
   private async createDmaIntegrationEntity(

@@ -411,9 +411,28 @@ export class GmailOAuthService {
   }
 
   /**
-   * Refresh OAuth tokens
+   * Refresh OAuth tokens.
+   *
+   * Concurrent callers for the same integration share one in-flight promise
+   * so only a single Google refresh + keychain write runs. Without that,
+   * the second writer loses the `storeIfGeneration` race and returns
+   * "OAuth credentials changed during refresh" even though both refreshes
+   * succeeded on the network.
    */
   async refreshTokens(
+    integration_id: string
+  ): Promise<ServiceResult<OAuthTokens>> {
+    const inflight = this.refreshPromise.get(integration_id);
+    if (inflight) return inflight;
+
+    const promise = this.refreshTokensOnce(integration_id).finally(() => {
+      this.refreshPromise.delete(integration_id);
+    });
+    this.refreshPromise.set(integration_id, promise);
+    return promise;
+  }
+
+  private async refreshTokensOnce(
     integration_id: string
   ): Promise<ServiceResult<OAuthTokens>> {
     try {
@@ -636,15 +655,8 @@ export class GmailOAuthService {
         ? isAccessTokenExpiring(tokens.expires_at)
         : !!tokens.refresh_token;
       if (needsRefresh) {
-        // Deduplicate concurrent refresh calls for the same integration
-        let refreshPromise = this.refreshPromise.get(integration_id);
-        if (!refreshPromise) {
-          refreshPromise = this.refreshTokens(integration_id).finally(() => {
-            this.refreshPromise.delete(integration_id);
-          });
-          this.refreshPromise.set(integration_id, refreshPromise);
-        }
-        const refreshResult = await refreshPromise;
+        // refreshTokens single-flights concurrent callers for this id
+        const refreshResult = await this.refreshTokens(integration_id);
         if (!refreshResult.success || !refreshResult.data) {
           throw new Error('Failed to refresh tokens');
         }

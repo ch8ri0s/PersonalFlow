@@ -68,7 +68,17 @@ describe('network host coverage', () => {
       for (const entry of fs.readdirSync(dir)) {
         const full = path.join(dir, entry);
         if (fs.statSync(full).isDirectory()) {
-          if (entry === '__tests__' || entry === 'node_modules') continue;
+          // Skip test trees, deps, and build output that can land under src/
+          // (e.g. a mis-aimed electron-vite --outDir).
+          if (
+            entry === '__tests__' ||
+            entry === 'node_modules' ||
+            entry === 'dist' ||
+            entry === 'dist-electron' ||
+            entry.startsWith('dist-')
+          ) {
+            continue;
+          }
           collect(full, found);
           continue;
         }

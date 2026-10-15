@@ -41,6 +41,9 @@ export function withOpenPresence<P extends OpenableRootProps>(
 
     return <Root {...props} onOpenChange={handleOpenChange} />;
   };
-  PresenceRoot.displayName = Root.displayName;
+  // Radix roots ship a function `.name` (via their bundler's `__name`) but no
+  // `.displayName`. Prefer displayName when present; otherwise keep DevTools
+  // readable via the function name.
+  PresenceRoot.displayName = Root.displayName ?? Root.name;
   return PresenceRoot;
 }

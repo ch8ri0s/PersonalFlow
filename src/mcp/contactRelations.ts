@@ -51,7 +51,12 @@ export async function loadEntitiesById(
   return new Map(
     (loaded.success && loaded.data ? loaded.data : []).map((item) => [
       item.id,
-      item,
+      {
+        id: item.id,
+        // Entity fields use null; callers treat missing as undefined.
+        name: item.name ?? undefined,
+        properties: item.properties ?? undefined,
+      },
     ])
   );
 }

@@ -11,12 +11,31 @@
  * Requires: network access to https://www.personalflow.ai/update
  * Excluded from: test:e2e:regression (--grep-invert @slow), test:e2e:fast
  */
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { electronFixture } from '../fixtures/electron-app.fixture';
 
 // 2.5-minute budget per test — real network + real download initiation
 // (45 s banner wait + 30 s progress wait + 5 s delay + margin = ~150 s minimum)
 test.setTimeout(150_000);
+
+/**
+ * `bypassOnboarding` reloads the renderer after the silent startup check may
+ * already have emitted `update-available`, so that event is lost. Re-check
+ * once the shell (and UpdateNotification) is mounted.
+ */
+async function retriggerUpdateCheck(mainWindow: Page): Promise<void> {
+  await mainWindow.evaluate(async () => {
+    const kg = (
+      window as unknown as {
+        kg?: { version?: { check?: () => Promise<unknown> } };
+      }
+    ).kg;
+    if (!kg?.version?.check) {
+      throw new Error('window.kg.version.check missing');
+    }
+    await kg.version.check();
+  });
+}
 
 test.describe('Auto-Update Pipeline @regression @update @slow', () => {
   test('detects remote update when running version N-1 and shows notification banner', async () => {
@@ -30,10 +49,10 @@ test.describe('Auto-Update Pipeline @regression @update @slow', () => {
     const { mainWindow, cleanup } = fixture;
 
     try {
-      // The silent update check fires 5 s after window ready.
+      await retriggerUpdateCheck(mainWindow);
+
       // electron-updater hits https://www.personalflow.ai/update/latest-mac.yml,
       // compares 0.5.2 < latest, emits update-available → IPC push → banner shown.
-      // Allow up to 45 s total: 5 s delay + network round-trip + render.
       const banner = mainWindow.locator('[data-testid="update-notification"]');
       await expect(banner).toBeVisible({ timeout: 45_000 });
 
@@ -70,6 +89,8 @@ test.describe('Auto-Update Pipeline @regression @update @slow', () => {
     const { mainWindow, cleanup } = fixture;
 
     try {
+      await retriggerUpdateCheck(mainWindow);
+
       // Wait for banner (same as test 1)
       const banner = mainWindow.locator('[data-testid="update-notification"]');
       await expect(banner).toBeVisible({ timeout: 45_000 });

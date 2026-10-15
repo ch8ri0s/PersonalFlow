@@ -41,7 +41,6 @@ export class InsightsService extends BaseService {
     super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
     this.gapAnalysisService = new GapAnalysisService(
-      db,
       entityService,
       relationshipService
     );

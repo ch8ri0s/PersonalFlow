@@ -14,6 +14,7 @@ export { EntityExtractionService } from './EntityExtractionService';
 export { RelationshipInferenceService } from './RelationshipInferenceService';
 export { DuplicationIntelligenceService } from './DuplicationIntelligenceService';
 export { InsightsService } from './InsightsService';
+export { GapAnalysisService } from './GapAnalysisService';
 export {
   ExtractionQueue,
   QueueFullError,

@@ -281,5 +281,25 @@ describe('InsightsService', () => {
         confidence: 1,
       });
     });
+
+    it('returns a successful empty result for a missing or soft-deleted contact (AC11)', async () => {
+      // getEntity filters `deleted_at IS NULL`, so a soft-deleted contact reads as null.
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: null,
+      });
+      const result = await service.gapAnalysis('gone-id');
+      expect(result).toMatchObject({ success: true, data: [] });
+    });
+
+    it('reports a failed relations lookup as a failed result, not as gaps', async () => {
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        success: false,
+        error: 'SQLITE_BUSY',
+      });
+      const result = await service.gapAnalysis('test-id');
+      expect(result.success).toBe(false);
+      expect(result.data).toBeUndefined();
+    });
   });
 });

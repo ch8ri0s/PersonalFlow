@@ -295,6 +295,27 @@ describe('LinkedIn IPC Handlers', () => {
       expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-new');
       expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-old');
     });
+
+    it('still disconnects the other Integrations when one fails', async () => {
+      (mockCtx as any).entityService.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          entities: [{ id: 'int-new' }, { id: 'int-old' }],
+        },
+      });
+      vi.mocked(mockLinkedinService.disconnect).mockImplementation(
+        async (id: string) =>
+          id === 'int-new'
+            ? { success: false, error: 'Keychain locked' }
+            : { success: true }
+      );
+
+      const handler = registeredHandlers.get('linkedin:disconnect');
+      const result = await handler.handler();
+
+      expect(result).toEqual({ success: false, error: 'Keychain locked' });
+      expect(mockLinkedinService.disconnect).toHaveBeenCalledWith('int-old');
+    });
   });
 
   describe('linkedin:getUserProfile Handler', () => {

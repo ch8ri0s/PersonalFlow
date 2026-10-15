@@ -205,9 +205,15 @@ export function registerLinkedInHandlers(
       }
 
       const integrations = integrationResult.data.entities;
+      // `disconnect` never rejects (it returns a ServiceResult), so one
+      // failing account cannot short-circuit the others.
+      const results = await Promise.all(
+        integrations.map((integration) =>
+          linkedinService.disconnect(integration.id)
+        )
+      );
       let lastError: string | undefined;
-      for (const integration of integrations) {
-        const result = await linkedinService.disconnect(integration.id);
+      for (const result of results) {
         if (!result.success) {
           lastError = result.error || 'Failed to disconnect LinkedIn';
         }

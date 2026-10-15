@@ -15,6 +15,7 @@ import {
   CONSENT_REQUIRED_CODE,
   CONSENT_UNAVAILABLE_CODE,
 } from '../../../src/services/kg/privacy/consentInterlock';
+import { deferred, flushAsync } from '../../helpers/deferred';
 
 const mockToastApi = {
   success: vi.fn(),
@@ -24,10 +25,12 @@ const mockToastApi = {
   dismiss: vi.fn(),
 };
 
-// Mock react-i18next - must return stable t reference
+// Mock react-i18next - must return stable t reference. The language-change
+// suite swaps `mockCurrentT` to give `t` a new identity, as i18next does.
 const mockT = vi.fn((key: string) => key);
+let mockCurrentT: (key: string) => string = mockT;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: mockT }),
+  useTranslation: () => ({ t: mockCurrentT }),
 }));
 
 vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
@@ -383,6 +386,158 @@ describe('useIntegrationStatus — persisted consent block reason', () => {
       });
     }
   );
+});
+
+// Epic 62 retro finding 7b: consent rows and the seal commit as ONE snapshot.
+describe('useIntegrationStatus — sequenced consent snapshot', () => {
+  const GRANTED_GMAIL = {
+    integrationType: 'gmail',
+    granted: true,
+    scopes: [],
+    grantedAt: '2026-10-01T00:00:00.000Z',
+    revokedAt: null,
+    source: 'user_granted',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // clearAllMocks keeps implementations an earlier suite installed. Reset
+    // them so every read here must be queued by its own test: an unqueued
+    // read rejects, which readFailed turns into a blocked card and a failure.
+    mockGetConsents
+      .mockReset()
+      .mockRejectedValue(new Error('unexpected consent read'));
+    mockSettingsGet
+      .mockReset()
+      .mockRejectedValue(new Error('unexpected seal read'));
+    Object.defineProperty(globalThis, 'kg', {
+      value: {
+        invoke: vi.fn(async (channel: string) =>
+          channel === 'gmail:getStatus'
+            ? { success: true, data: { connected: true, authenticated: true } }
+            : { success: true, data: {} }
+        ),
+        on: vi.fn(() => () => {}),
+      },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('never renders the new seal beside the old rows while the rows are held', async () => {
+    // load 1: rows [], seal null → not blocked.
+    mockGetConsents.mockResolvedValueOnce({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValueOnce({ success: true, data: null });
+    const { result } = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+
+    // load 2: the seal (true) lands, the rows are held. (rows [], sealed)
+    // would read CONSENT_REQUIRED although both real endpoints allow.
+    const heldRows = deferred<unknown>();
+    mockGetConsents.mockImplementationOnce(() => heldRows.promise);
+    mockSettingsGet.mockResolvedValueOnce({ success: true, data: true });
+    let loadDone: Promise<void> | undefined;
+    await act(async () => {
+      loadDone = result.current.loadAllStatuses();
+      await flushAsync();
+    });
+    expect(result.current.gmailStatus?.consentBlockReason).toBeUndefined();
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+
+    // Release the rows: (granted gmail, sealed) → still not blocked.
+    await act(async () => {
+      heldRows.resolve({ success: true, data: [GRANTED_GMAIL] });
+      await loadDone;
+    });
+    expect(result.current.gmailStatus?.consentBlockReason).toBeUndefined();
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+  });
+
+  // Card-level guard of the snapshot's readFailed wiring. readFailed alone
+  // yields CONSENT_UNAVAILABLE in deriveConsentBlockReason, so this also passed
+  // on the pre-snapshot code; that a failed seal read reports
+  // sealPresent: false is pinned only in useConsentStatusSnapshot.test.tsx.
+  it('shows CONSENT_UNAVAILABLE when the seal read fails after a sealed read', async () => {
+    mockGetConsents.mockResolvedValue({ success: true, data: [GRANTED_GMAIL] });
+    mockSettingsGet.mockResolvedValueOnce({ success: true, data: true });
+    const { result } = renderHook(() => useIntegrationStatus());
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+    expect(result.current.gmailStatus?.consentBlocked).toBe(false);
+
+    mockSettingsGet.mockRejectedValueOnce(new Error('settings IPC down'));
+    await act(async () => {
+      await result.current.loadAllStatuses();
+    });
+
+    expect(result.current.gmailStatus).toMatchObject({
+      consentBlocked: true,
+      consentBlockReason: CONSENT_UNAVAILABLE_CODE,
+    });
+  });
+});
+
+// Source: the deferred-work.md entry from
+// spec-62-retro-19-24-consent-disclosure-lifecycle.md (its review row B3/D2).
+// `t` changes identity on every languageChanged. Reading it through a ref
+// keeps loadAllStatuses stable, so useSettingsLogic's mount effect does not
+// re-run every status load (and the expired-session toast).
+describe('useIntegrationStatus — language change', () => {
+  let mockInvoke: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCurrentT = mockT;
+    mockGetConsents.mockResolvedValue({ success: true, data: [] });
+    mockSettingsGet.mockResolvedValue({ success: true, data: null });
+    mockInvoke = vi.fn(async (channel: string) =>
+      channel === 'gmail:getStatus'
+        ? { success: true, data: { connected: true, authenticated: false } }
+        : { success: true, data: {} }
+    );
+    Object.defineProperty(globalThis, 'kg', {
+      value: { invoke: mockInvoke, on: vi.fn(() => () => {}) },
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  it('keeps loadAllStatuses stable when t changes identity', () => {
+    const { result, rerender } = renderHook(() => useIntegrationStatus());
+    const loadAllStatuses = result.current.loadAllStatuses;
+
+    try {
+      mockCurrentT = vi.fn((key: string) => `de:${key}`);
+      rerender();
+
+      expect(result.current.loadAllStatuses).toBe(loadAllStatuses);
+    } finally {
+      mockCurrentT = mockT;
+    }
+  });
+
+  it('still translates the expired-session toast with the current language', async () => {
+    const { result, rerender } = renderHook(() => useIntegrationStatus());
+
+    try {
+      mockCurrentT = vi.fn((key: string) => `de:${key}`);
+      rerender();
+      await act(async () => {
+        await result.current.loadAllStatuses();
+      });
+    } finally {
+      mockCurrentT = mockT;
+    }
+
+    expect(mockToastApi.error).toHaveBeenCalledWith(
+      'de:companies.gmailSessionExpired',
+      { description: 'de:companies.gmailSessionExpiredDescription' }
+    );
+  });
 });
 
 describe('useIntegrationStatus — app-level Gmail completion', () => {

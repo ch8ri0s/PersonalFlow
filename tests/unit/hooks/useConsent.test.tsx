@@ -6,10 +6,11 @@
  * under test. Mocking it would reintroduce the blind spot that hid the
  * double-transform defect.
  */
-import React from 'react';
+import React, { Activity } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { useConsent } from '../../../src/renderer/src/hooks/useConsent';
+import { deferred, flushAsync, type Deferred } from '../../helpers/deferred';
 
 const mockInvoke = vi.fn();
 
@@ -50,5 +51,158 @@ describe('useConsent', () => {
     expect(result.current.consents[0].revokedAt).toBe('2026-01-01T00:00:00Z');
     expect(result.current.consents[0].grantedAt).toBe('2025-01-01T00:00:00Z');
     expect(result.current.consents[0].granted).toBe(false);
+  });
+});
+
+const GRANTED_GMAIL = {
+  integration_type: 'gmail',
+  granted: true,
+  scopes: [],
+  granted_at: '2026-10-01T00:00:00Z',
+  revoked_at: null,
+  source: 'user_granted',
+};
+const REVOKED_GMAIL = {
+  integration_type: 'gmail',
+  granted: false,
+  scopes: [],
+  granted_at: '2026-10-01T00:00:00Z',
+  revoked_at: '2026-10-02T00:00:00Z',
+  source: 'user_granted',
+};
+
+/**
+ * Hold every `kg:privacy:getConsents` call on its own deferred response, in
+ * call order: index 0 is the mount effect's read.
+ */
+function holdConsentReads(count: number): Deferred<unknown>[] {
+  const reads = Array.from({ length: count }, () => deferred<unknown>());
+  let next = 0;
+  mockInvoke.mockImplementation((channel: string) => {
+    if (channel !== 'kg:privacy:getConsents') {
+      throw new Error(`unexpected channel ${channel}`);
+    }
+    const read = reads[next];
+    next += 1;
+    if (!read) throw new Error('more consent reads than held');
+    return read.promise;
+  });
+  return reads;
+}
+
+/** Settle one held read and let its response reach the hook. */
+async function settle(read: Deferred<unknown>, response: unknown) {
+  await act(async () => {
+    read.resolve(response);
+    await flushAsync();
+  });
+}
+
+// Epic 62 retro finding 7a: the mount read can overlap the re-read that
+// grantConsent/revokeConsent (or a refresh) start after a write, so only the
+// latest read may commit rows, `error` or `isLoading`.
+describe('useConsent — latest-request sequencing', () => {
+  it.each([
+    ['revoked rows of its own', { success: true, data: [REVOKED_GMAIL] }],
+    ['a failure', { success: false, error: 'stale consent read failed' }],
+  ])(
+    'keeps the newer response when an older one lands last with %s',
+    async (_label, staleResponse) => {
+      const [mountRead, refreshRead] = holdConsentReads(2);
+      const { result } = renderHook(() => useConsent());
+
+      let refreshDone: Promise<void> | undefined;
+      act(() => {
+        refreshDone = result.current.refresh();
+      });
+      await settle(refreshRead, { success: true, data: [GRANTED_GMAIL] });
+      await act(async () => {
+        await refreshDone;
+      });
+      await settle(mountRead, staleResponse);
+
+      expect(result.current.consents).toHaveLength(1);
+      expect(result.current.consents[0]).toMatchObject({
+        integrationType: 'gmail',
+        granted: true,
+        revokedAt: null,
+      });
+      expect(result.current.error).toBeNull();
+      expect(result.current.isLoading).toBe(false);
+    }
+  );
+
+  it.each([
+    ['resolves a failure', { success: false, error: 'consent store down' }],
+    ['rejects', new Error('consent store down')],
+  ])(
+    'commits the latest read when it %s, clearing rows an older read committed',
+    async (_label, latestOutcome) => {
+      const [mountRead, refreshRead] = holdConsentReads(2);
+      const { result } = renderHook(() => useConsent());
+
+      // The older (mount) read lands and commits its rows first.
+      await settle(mountRead, { success: true, data: [GRANTED_GMAIL] });
+      expect(result.current.consents).toHaveLength(1);
+
+      let refreshDone: Promise<void> | undefined;
+      act(() => {
+        refreshDone = result.current.refresh();
+      });
+      await act(async () => {
+        if (latestOutcome instanceof Error) {
+          refreshRead.reject(latestOutcome);
+        } else {
+          refreshRead.resolve(latestOutcome);
+        }
+        await refreshDone;
+        await flushAsync();
+      });
+
+      expect(result.current.error).toBe('consent store down');
+      expect(result.current.consents).toEqual([]);
+      expect(result.current.isLoading).toBe(false);
+    }
+  );
+
+  it('stays loading while a newer request is pending after an older one lands', async () => {
+    const [mountRead, refreshRead] = holdConsentReads(2);
+    const { result } = renderHook(() => useConsent());
+
+    act(() => {
+      void result.current.refresh();
+    });
+    await settle(mountRead, { success: true, data: [REVOKED_GMAIL] });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.consents).toEqual([]);
+
+    await settle(refreshRead, { success: true, data: [GRANTED_GMAIL] });
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.consents[0]?.granted).toBe(true);
+  });
+
+  it('commits nothing once its effects are unmounted', async () => {
+    // A hidden <Activity> runs every effect cleanup (an unmount for the
+    // hook) but keeps state, so a response committed after the cleanup shows
+    // up again when the boundary is revealed. A real unmount discards the
+    // state and could not tell the two apart.
+    let mode: 'visible' | 'hidden' = 'visible';
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    );
+    const [mountRead] = holdConsentReads(2);
+    const { result, rerender } = renderHook(() => useConsent(), { wrapper });
+
+    mode = 'hidden';
+    rerender();
+    await settle(mountRead, { success: true, data: [GRANTED_GMAIL] });
+    mode = 'visible';
+    rerender();
+
+    // The reveal re-runs the mount fetch, which is still held.
+    expect(result.current.consents).toEqual([]);
+    expect(result.current.isLoading).toBe(true);
   });
 });

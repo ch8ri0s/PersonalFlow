@@ -121,6 +121,13 @@ export async function readConsentSeal(
  * - An unreadable consent store, a record `decodeConsentRecord` rejects (not
  *   an object, or a non-boolean `granted`), or an unreadable seal is
  *   `CONSENT_UNAVAILABLE`, never `CONSENT_REQUIRED` and never "allow".
+ * - An "allow" that rests on the unsealed store (an absent or unstamped
+ *   record, so `granted !== true`) re-reads the seal immediately before it is
+ *   returned, mirroring `gmailConsentGate`. Without it, a backfill that seals
+ *   between the two reads would still get "allow" from the stale unsealed
+ *   read. A granted record allows on both branches, so it never re-reads. An
+ *   unreadable re-check throws, and the catch maps it to
+ *   `CONSENT_UNAVAILABLE`.
  *
  * The pre-62.4 gate fired only on an explicit revocation and argued that
  * treating "absent" as "revoked" "would brick sync for every pre-Story-6-4
@@ -142,7 +149,11 @@ export async function evaluateMacContactsConsent(
       return CONSENT_UNAVAILABLE_CODE;
     }
 
-    return classifyConsentAccess(record, sealPresent);
+    const decision = classifyConsentAccess(record, sealPresent);
+    if (decision === 'allow' && !sealPresent && record.granted !== true) {
+      return classifyConsentAccess(record, await isSealed());
+    }
+    return decision;
   } catch {
     // A THROWN read — from either store — is still an unread store, not a
     // declined one.

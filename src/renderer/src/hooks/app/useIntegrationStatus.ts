@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { settingsClient } from '../../ipc/clients';
 import {
   fetchCalendarStatus,
   fetchLinkedinStatus,
@@ -15,13 +21,12 @@ import {
   isAsyncOAuthService,
 } from './integrationStatusChannels';
 import { useOutlookIntegrationStatus } from './useOutlookIntegrationStatus';
-import { useConsent } from '../useConsent';
+import {
+  useConsentStatusSnapshot,
+  type ConsentStatusSnapshot,
+} from './useConsentStatusSnapshot';
 import { deriveConsentBlockReason } from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
-import {
-  CONSENT_BACKFILL_SEAL_KEY,
-  decodeConsentSeal,
-} from '../../../../services/kg/privacy/consentInterlock';
 import { subscribeToGmailOAuthCompletion } from './gmailOAuthCompletionStore';
 
 interface UseIntegrationStatusReturn {
@@ -43,14 +48,12 @@ interface UseIntegrationStatusReturn {
  * Handles OAuth connections, disconnections, and status management for integrations
  */
 
-/** Story 62.6 — stamp consentBlocked from the consent list (module-level to
- * keep useIntegrationStatus under its function-size baseline). */
+/** Story 62.6 — stamp consentBlocked from the consent snapshot (module-level
+ * to keep useIntegrationStatus under its function-size baseline). */
 function applyConsentBlocked(
   status: IntegrationStatus | null,
   serviceId: string,
-  consents: ReturnType<typeof useConsent>['consents'],
-  sealPresent: boolean,
-  readFailed: boolean
+  { consents, sealPresent, readFailed }: ConsentStatusSnapshot
 ): IntegrationStatus | null {
   if (!status) return status;
   const integrationType = lookupIntegrationType(serviceId);
@@ -69,23 +72,18 @@ function applyConsentBlocked(
   };
 }
 
-/** The consent inputs every consent-gated card is stamped from. */
-interface ConsentBlockInputs {
-  consents: ReturnType<typeof useConsent>['consents'];
-  sealPresent: boolean;
-  readFailed: boolean;
-}
-
-/** Memoised {@link applyConsentBlocked} for one service's status. */
+/**
+ * Memoised {@link applyConsentBlocked} for one service's status. Keyed on the
+ * whole snapshot, which changes identity only when a refresh commits.
+ */
 function useConsentBlockedStatus(
   status: IntegrationStatus | null,
   serviceId: string,
-  { consents, sealPresent, readFailed }: ConsentBlockInputs
+  snapshot: ConsentStatusSnapshot
 ): IntegrationStatus | null {
   return useMemo(
-    () =>
-      applyConsentBlocked(status, serviceId, consents, sealPresent, readFailed),
-    [status, serviceId, consents, sealPresent, readFailed]
+    () => applyConsentBlocked(status, serviceId, snapshot),
+    [status, serviceId, snapshot]
   );
 }
 
@@ -119,33 +117,20 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
   const toast = useToast();
   const { t } = useTranslation();
+  // `t` changes identity on every `languageChanged`. `loadGmailStatus` reads
+  // it through this ref so a language switch never re-keys `loadAllStatuses`.
+  // Synced in a layout effect so a response landing between the language-change
+  // commit and the passive-effect flush already reads the new `t`. That window
+  // is too narrow to pin in a unit test; the suite pins only the final value.
+  const tRef = useRef(t);
+  useLayoutEffect(() => {
+    tRef.current = t;
+  }, [t]);
   // Story 62.6 AC4/AC5 — consentBlocked comes from the consent record, never
   // from OAUTH_REAUTH_REQUIRED or IntegrationStatus.error.
-  const {
-    consents,
-    error: consentReadError,
-    refresh: refreshConsents,
-  } = useConsent();
-  const [consentSealPresent, setConsentSealPresent] = useState(false);
-  const [consentSealReadFailed, setConsentSealReadFailed] = useState(false);
+  const { snapshot: consentSnapshot, refresh: refreshConsentSnapshot } =
+    useConsentStatusSnapshot();
   const gmailLoadIdRef = useRef(0);
-
-  const loadConsentSeal = useCallback(async () => {
-    try {
-      const result = await settingsClient.get({
-        key: CONSENT_BACKFILL_SEAL_KEY,
-      });
-      const seal = decodeConsentSeal(result);
-      if (seal === 'unavailable') {
-        setConsentSealReadFailed(true);
-        return;
-      }
-      setConsentSealPresent(seal === 'sealed');
-      setConsentSealReadFailed(false);
-    } catch {
-      setConsentSealReadFailed(true);
-    }
-  }, []);
 
   const loadGmailStatus = useCallback(async () => {
     const loadId = ++gmailLoadIdRef.current;
@@ -167,8 +152,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         setGmailStatus(status);
 
         if (data.connected && data.authenticated === false) {
-          toast.error(t('companies.gmailSessionExpired'), {
-            description: t('companies.gmailSessionExpiredDescription'),
+          toast.error(tRef.current('companies.gmailSessionExpired'), {
+            description: tRef.current(
+              'companies.gmailSessionExpiredDescription'
+            ),
           });
         }
         return true;
@@ -182,7 +169,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       });
       return false;
     }
-  }, [toast, t]);
+  }, [toast]);
 
   const loadLinkedinStatus = useCallback(async () => {
     const status = await fetchLinkedinStatus();
@@ -206,8 +193,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadMacContactsStatus(),
       loadCalendarStatus(),
       loadOutlookStatus(),
-      refreshConsents(),
-      loadConsentSeal(),
+      refreshConsentSnapshot(),
     ]);
   }, [
     loadGmailStatus,
@@ -215,8 +201,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     loadMacContactsStatus,
     loadCalendarStatus,
     loadOutlookStatus,
-    refreshConsents,
-    loadConsentSeal,
+    refreshConsentSnapshot,
   ]);
 
   // ---- Per-service dispatch helpers (extracted to keep cognitive complexity
@@ -402,25 +387,19 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     [loadGmailStatus]
   );
 
-  const consentInputs: ConsentBlockInputs = {
-    consents,
-    sealPresent: consentSealPresent,
-    readFailed: consentReadError !== null || consentSealReadFailed,
-  };
-
   return {
-    gmailStatus: useConsentBlockedStatus(gmailStatus, 'gmail', consentInputs),
+    gmailStatus: useConsentBlockedStatus(gmailStatus, 'gmail', consentSnapshot),
     linkedinStatus,
     macContactsStatus: useConsentBlockedStatus(
       macContactsStatus,
       'macContacts',
-      consentInputs
+      consentSnapshot
     ),
     calendarStatus,
     outlookStatus: useConsentBlockedStatus(
       outlookStatus,
       'outlook',
-      consentInputs
+      consentSnapshot
     ),
     connectIntegration,
     disconnectIntegration,

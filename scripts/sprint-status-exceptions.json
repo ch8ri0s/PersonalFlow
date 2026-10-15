@@ -24,11 +24,6 @@
     },
     {
       "kind": "status-mismatch",
-      "key": "49-1-gapanalysisservice-deterministic-per-contact-gap-signals",
-      "reason": "Implementation is in PR #933, still open on 2026-10-14. That PR flips both this story file and the tracker row to review, so it should remove this entry when it lands. Editing the file here would only add a conflict to #933."
-    },
-    {
-      "kind": "status-mismatch",
       "key": "59-1-validation-spike-and-consent-flow",
       "reason": "The story file truthfully says partially-complete: AC1, the live LinkedIn DMA grant, is human-owned. The tracker closed the story as done with that caveat recorded on its row (verified in dev 2026-10-06, 80d0bc965)."
     },

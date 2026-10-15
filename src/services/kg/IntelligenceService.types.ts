@@ -101,6 +101,9 @@ export type GapType =
  * snake_case per NFR-GA4 (backend/DB-facing contract; the renderer transforms
  * to camelCase at the IPC boundary in Story 49.3). `confidence` is `1.0` for
  * these deterministic signals.
+ *
+ * `description` / `recommended_action` are English fallback text; the renderer
+ * localizes from `gap_type` + `days_since` instead of parsing them.
  */
 export interface GapSignal {
   entity_id: string;
@@ -109,6 +112,11 @@ export interface GapSignal {
   description: string;
   recommended_action: string;
   confidence: number;
+  /**
+   * `stale_interaction` only: days since the last interaction. `null` when the
+   * contact has never had one, and on every other gap type.
+   */
+  days_since: number | null;
 }
 
 /** Options for `gapAnalysis`. `staleness_days` overrides the default 90-day window. */

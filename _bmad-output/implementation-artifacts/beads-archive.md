@@ -284,6 +284,7 @@ Notes:
 ### PersonalFlow-tk8 — crm-summary MCP tool queries e.entity_type; entities has no such column
 
 - Status: open · Priority: P2 · Type: bug · Labels: epic-49, mcp · Created: 2026-10-14
+- **Migrated → story 49-2 (2026-10-15)**: Task 0 of `49-2-graph-wide-gap-rollup.md` owns the fix and the real-SQLite test.
 
 > src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77 filter on e.entity_type = 'Contact', but the entities table names that column 'type' (src/database/migrations/20251001000000-create-kg-core-tables.ts:11). SQLite raises 'no such column', the try/catch swallows it and returns 0, so crm-summary always reports 0 orphans and 0 missing-info contacts. crmSummary.test.ts mocks prepare(), so the test never runs the SQL. Story 49-2 (AC4/AC7) tells the dev to lift this SQL verbatim and match its output byte for byte, so fix it here or in 49-2's story before 49-2 starts. Add a real-SQLite test. Found by the 2026-10-14 bmad-sprint-planning readiness gate.
 

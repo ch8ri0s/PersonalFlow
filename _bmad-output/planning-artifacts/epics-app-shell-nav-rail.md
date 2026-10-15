@@ -796,7 +796,7 @@ So that I reach Dashboard, Network, Bookmarks and my smart lists in one click.
 
 _Covers: FR5 (visual badge), FR54 (Network item), FR58; AR3, AR10 (rail boundary inside the frame), AR12 (Dashboard on `/`), AR14 (rail widths), AR18 (aliases); NFR-A3, NFR-A5; UX-DR34–UX-DR39, UX-DR42, UX-DR44–UX-DR50, UX-DR52–UX-DR57, UX-DR115–UX-DR122, UX-DR125, UX-DR126, UX-DR128, UX-DR129, UX-DR148, UX-DR157, UX-DR167, UX-DR168, UX-DR170, UX-DR171, UX-DR173, UX-DR174, UX-DR177, UX-DR182, UX-DR199, UX-DR200, UX-DR203, UX-DR234._
 
-_Amended 2026-10-14 (sprint-planning gate, `implementation-readiness.md` M1, M2): the frame owns the rail boundary and its width; `/` resolves to the Dashboard item; the dead `onCollapse` prop goes; two stale reasons corrected._
+_Amended 2026-10-14 (sprint-planning gate, `reviews/implementation-readiness-report-2026-10-14.md` M1, M2): the frame owns the rail boundary and its width; `/` resolves to the Dashboard item; the dead `onCollapse` prop goes; two stale reasons corrected._
 
 **Acceptance Criteria:**
 

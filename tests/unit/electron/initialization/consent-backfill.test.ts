@@ -171,52 +171,79 @@ describe('runConsentBackfill', () => {
     expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1);
   });
 
-  // AC6 — Mac Contacts is grandfathered on EITHER signal.
-  it.each([
-    ['lastImportAt', { [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z' }],
-    ['writeBackEnabled', { [MAC_WRITE_BACK_KEY]: true }],
-  ])('grandfathers mac_contacts on the %s signal', async (_label, seed) => {
-    const settings = createFakeSettings(seed);
-    const store = createFakeIntegrations([]);
-    const consentService = createConsentSpy();
+  // AC6 — Mac Contacts is grandfathered only on import evidence (DW-164, epic
+  // FR32b). The write-back toggle has no disclosure, audit entry or Consent
+  // entity of its own, so it must never mint a read consent.
+  describe('AC6 — mac_contacts grandfathered only on import evidence (DW-164)', () => {
+    it.each([
+      ['on', { [MAC_WRITE_BACK_KEY]: true }],
+      ['off', { [MAC_WRITE_BACK_KEY]: false }],
+      ['absent', {}],
+    ])(
+      'grandfathers mac_contacts on a recorded import with the toggle %s',
+      async (_label, toggle) => {
+        const settings = createFakeSettings({
+          ...toggle,
+          [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z',
+        });
+        const consentService = createConsentSpy();
 
-    await runConsentBackfill({
-      entityService: store.entityService as any,
-      settingsService: settings as any,
-      consentService: consentService as any,
-    });
+        await runConsentBackfill({
+          entityService: createFakeIntegrations([]).entityService as any,
+          settingsService: settings as any,
+          consentService: consentService as any,
+        });
 
-    expect(consentService.grantConsent).toHaveBeenCalledWith(
-      'mac_contacts',
-      undefined,
-      'grandfathered'
+        expect(consentService.grantConsent).toHaveBeenCalledTimes(1);
+        expect(consentService.grantConsent).toHaveBeenCalledWith(
+          'mac_contacts',
+          undefined,
+          'grandfathered'
+        );
+        expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+      }
     );
-  });
 
-  it('ignores a non-string lastImportAt and a non-true writeBackEnabled', async () => {
-    const settings = createFakeSettings({
-      [MAC_LAST_IMPORT_KEY]: 0,
-      [MAC_WRITE_BACK_KEY]: 'true',
-    });
-    const store = createFakeIntegrations([]);
-    const consentService = createConsentSpy();
+    it.each([
+      ['absent', {}],
+      ['null', { [MAC_LAST_IMPORT_KEY]: null }],
+      ['empty', { [MAC_LAST_IMPORT_KEY]: '' }],
+    ])(
+      'writes nothing for a toggle-only user (lastImportAt %s), seals, and never reads the toggle',
+      async (_label, lastImport) => {
+        const settings = createFakeSettings({
+          [MAC_WRITE_BACK_KEY]: true,
+          ...lastImport,
+        });
+        const consentService = createConsentSpy();
 
-    await runConsentBackfill({
-      entityService: store.entityService as any,
-      settingsService: settings as any,
-      consentService: consentService as any,
-    });
+        await runConsentBackfill({
+          entityService: createFakeIntegrations([]).entityService as any,
+          settingsService: settings as any,
+          consentService: consentService as any,
+        });
 
-    expect(consentService.grantConsent).not.toHaveBeenCalled();
+        expect(consentService.grantConsent).not.toHaveBeenCalled();
+        expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+        expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(0);
+        expect(settings.getSetting).toHaveBeenCalledWith(MAC_LAST_IMPORT_KEY);
+        expect(settings.getSetting).not.toHaveBeenCalledWith(
+          MAC_WRITE_BACK_KEY
+        );
+      }
+    );
   });
 
   // Epic 62 retro item 22 — only a parseable timestamp is activation evidence.
   // Junk is "no evidence", not a failure: the run must still seal, or the
   // absence-allows branch would stay open for every integration.
+  //
+  // Every run seeds the write-back toggle ON (DW-164), so each no-evidence row
+  // also proves the toggle cannot rescue a missing or junk import.
   describe('macContacts.lastImportAt evidence (retro item 22)', () => {
     async function runWithLastImport(seed: Record<string, unknown>) {
       const settings = createFakeSettings({
-        [MAC_WRITE_BACK_KEY]: false,
+        [MAC_WRITE_BACK_KEY]: true,
         ...seed,
       });
       const consentService = createConsentSpy();
@@ -253,7 +280,7 @@ describe('runConsentBackfill', () => {
       ['loosely parseable', 'abc 2'],
       ['out-of-range ISO-shaped', '2026-13-45T00:00:00.000Z'],
     ])(
-      'writes no Mac Contacts consent from a %s value with write-back off, still seals, and warns',
+      'writes no Mac Contacts consent from a %s value even with write-back on, still seals, and warns',
       async (_label, value) => {
         const { settings, consentService } = await runWithLastImport({
           [MAC_LAST_IMPORT_KEY]: value,
@@ -296,22 +323,30 @@ describe('runConsentBackfill', () => {
       }
     );
 
-    it('still grandfathers on write-back when lastImportAt is malformed', async () => {
-      const { consentService } = await runWithLastImport({
+    // DW-164 inverts the old "write-back rescues a malformed import" rule.
+    it('does not grandfather on write-back when lastImportAt is malformed', async () => {
+      const { settings, consentService } = await runWithLastImport({
         [MAC_LAST_IMPORT_KEY]: 'yesterday',
         [MAC_WRITE_BACK_KEY]: true,
       });
 
-      expect(consentService.grantConsent).toHaveBeenCalledWith(
-        'mac_contacts',
-        undefined,
-        'grandfathered'
+      expect(consentService.grantConsent).not.toHaveBeenCalled();
+      expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+      expect(settings.getSetting).not.toHaveBeenCalledWith(MAC_WRITE_BACK_KEY);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(MAC_LAST_IMPORT_KEY)
+      );
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('yesterday')
       );
     });
   });
 
-  it('does not seal when an inconclusive Mac Contacts signal read fails', async () => {
-    const settings = createFakeSettings();
+  // DW-164 — the toggle no longer short-circuits ahead of the read check, so a
+  // failed lastImportAt read fails the run even with write-back on.
+  it('does not seal or grandfather when the lastImportAt read fails, even with write-back on', async () => {
+    const settings = createFakeSettings({ [MAC_WRITE_BACK_KEY]: true });
+    const consentService = createConsentSpy();
     settings.getSetting.mockImplementation(async (key: string) => {
       if (key === MAC_LAST_IMPORT_KEY) {
         return { success: false, error: 'database unavailable' } as any;
@@ -325,14 +360,17 @@ describe('runConsentBackfill', () => {
     await runConsentBackfill({
       entityService: createFakeIntegrations([]).entityService as any,
       settingsService: settings as any,
-      consentService: createConsentSpy() as any,
+      consentService: consentService as any,
     });
 
+    expect(consentService.grantConsent).not.toHaveBeenCalled();
     expect(settings.store.has(CONSENT_BACKFILL_SEAL_KEY)).toBe(false);
     expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(1);
   });
 
-  it('uses one positive Mac Contacts signal even if the other read fails', async () => {
+  // DW-164 — the toggle is never consulted, so even a toggle read rigged to
+  // fail cannot fail a run that has real import evidence.
+  it('grandfathers and seals on import evidence even when a toggle read would fail', async () => {
     const settings = createFakeSettings({
       [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z',
     });
@@ -359,6 +397,8 @@ describe('runConsentBackfill', () => {
       'grandfathered'
     );
     expect(settings.store.get(CONSENT_BACKFILL_SEAL_KEY)).toBe(true);
+    expect(settings.store.get(CONSENT_BACKFILL_FAILURE_COUNT_KEY)).toBe(0);
+    expect(settings.getSetting).not.toHaveBeenCalledWith(MAC_WRITE_BACK_KEY);
   });
 
   // AC7 — NFR-S10 "silent until activated": a fresh install earns nothing but
@@ -380,7 +420,9 @@ describe('runConsentBackfill', () => {
 
   // AC10 — partial failure leaves the seal unset so the next startup retries.
   it('leaves the seal unset when one integration write throws', async () => {
-    const settings = createFakeSettings({ [MAC_WRITE_BACK_KEY]: true });
+    const settings = createFakeSettings({
+      [MAC_LAST_IMPORT_KEY]: '2026-08-01T00:00:00.000Z',
+    });
     const store = createFakeIntegrations(['gmail']);
     const consentService = {
       grantConsent: vi.fn(async (integration: string) => {
@@ -397,6 +439,11 @@ describe('runConsentBackfill', () => {
 
     expect(consentService.grantConsent).toHaveBeenCalledWith(
       'gmail',
+      undefined,
+      'grandfathered'
+    );
+    expect(consentService.grantConsent).toHaveBeenCalledWith(
+      'mac_contacts',
       undefined,
       'grandfathered'
     );

@@ -117,6 +117,10 @@ import { up as upSyncStatus } from '../../../src/database/migrations/20260712000
 import { up as upSyncConflicts } from '../../../src/database/migrations/20260713000000-sync-conflicts';
 
 const WRITE_BACK_SETTING_KEY = 'macContacts.writeBackEnabled';
+const LAST_IMPORT_SETTING_KEY = 'macContacts.lastImportAt';
+/** The Apple read-gate refusal message (Story 62.4, DW-164). */
+const REQUIRED_ERROR =
+  'Privacy consent for mac_contacts is missing or has been withdrawn';
 
 describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   let db: Database.Database;
@@ -590,9 +594,27 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       expect(created.success).toBe(true);
     }
 
+    /** A recorded Mac Contacts import: the only mac_contacts evidence (DW-164). */
+    async function seedMacImport(): Promise<void> {
+      const result = await settingsService.setSetting({
+        key: LAST_IMPORT_SETTING_KEY,
+        value: '2026-08-01T00:00:00.000Z',
+        category: 'macContacts',
+      });
+      expect(result.success).toBe(true);
+    }
+
+    /** Every row of the type, current or not. */
+    function countRows(type: 'Consent' | 'AuditLog'): number {
+      const row = db
+        .prepare(`SELECT COUNT(*) as count FROM entities WHERE type = ?`)
+        .get(type) as { count: number };
+      return row.count;
+    }
+
     it('grandfathers both integrations, seals, and audits them as grandfathered', async () => {
       await seedConnectedGmail();
-      await setWriteBackEnabled(true);
+      await seedMacImport();
 
       await runConsentBackfill(backfillDeps());
 
@@ -654,6 +676,33 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       const seal = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
       expect(seal.data).toBe(true);
+    });
+
+    // DW-164 (epic FR32b) — the write toggle is not evidence of READ consent.
+    // A toggle-only user gets no record, the store seals, and the sealed gate
+    // sends them through the activation disclosure on their next use.
+    it('DW-164: a write-toggle-only user gets no record, is sealed, and the next syncFromApple is refused', async () => {
+      await setWriteBackEnabled(true);
+
+      await runConsentBackfill(backfillDeps());
+
+      expect(countRows('Consent')).toBe(0);
+      expect(countRows('AuditLog')).toBe(0);
+
+      const seal = await settingsService.getSetting(CONSENT_BACKFILL_SEAL_KEY);
+      expect(seal.success).toBe(true);
+      expect(seal.data).toBe(true);
+
+      // The backfill never touches the toggle itself.
+      const toggle = await settingsService.getSetting(WRITE_BACK_SETTING_KEY);
+      expect(toggle.data).toBe(true);
+
+      expect(await syncService.syncFromApple({})).toEqual({
+        success: false,
+        error: REQUIRED_ERROR,
+        code: 'CONSENT_REQUIRED',
+      });
+      expect(bridgeMocks.list).not.toHaveBeenCalled();
     });
 
     it('is a no-op on the second run, and never downgrades a user grant', async () => {
@@ -754,9 +803,6 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
   // a "sealed" fixture cannot accidentally coincide with the write-back flag.
 
   describe('Story 62.4 — the mac_contacts consent gate over real services', () => {
-    const REQUIRED_ERROR =
-      'Privacy consent for mac_contacts is missing or has been withdrawn';
-
     async function seal(): Promise<void> {
       const result = await settingsService.setSetting({
         key: CONSENT_BACKFILL_SEAL_KEY,

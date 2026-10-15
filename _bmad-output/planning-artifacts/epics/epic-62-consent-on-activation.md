@@ -20,6 +20,7 @@ revisions:
   - '2026-08-14 — findings F1, F2, F5, F9 from implementation-readiness-report-2026-08-14.md addressed; FR32–FR37 added, Story 62.6 added, UX document included after initial exclusion proved wrong'
   - '2026-09-10 — Story 62.4 implementation amendments (a)–(e) added on top of Story 62.3''s: (a) the engine entrypoint logs rather than returns its consent code; (b) the four ungated real-Contacts surfaces the "three entrypoints" inventory also omitted, recorded not fixed; (c) the replaced writeBackEnabled side-effect AC recorded as implemented (two static sweeps plus a revoke-side behavioural assertion); (d) FR32 is NOT satisfied by 62.4 — the engine pass reaches AppleSyncConnector.upload/deleteRemote on read consent alone, and the obvious fix would break FR33 — plus FR32b, the backfill''s write-implies-read inference running the other way; (e) AC14 (ADR-011) recorded as a scope amendment, with the composition-root sweep widened from src/plugins/gmail to src/plugins/**. No Story 62.3 text was removed or rewritten.'
   - '2026-08-25 — adversarial-review consolidation: corrections recorded by story preparations 62.2–62.6 folded back into the epic (FR36 seven call sites across five modules; NFR4 scoped to activation consents; NFR8/NFR9 check:components reality; "no new IPC channel" and PluginContext-wiring claims corrected; FR31 read path; FR38 completion signal; Story 62.1 AC hook point aligned with amended FR12; Story 62.3 Calendar limitation; Story 62.4 gate inventory, engine-code limitation, vacuous AC replaced). FR coverage map now maps FR→story. FR29 diagnostics-panel surfacing reassigned to Story 62.6. #787 recorded closed via PR #807; #788 disposition recorded (not folded in, still open). Known-open-items section added.'
+  - '2026-10-15 — DW-164 (product decision of 2026-10-06): the backfill grandfathers mac_contacts from import evidence only, meaning a valid macContacts.lastImportAt, and no longer reads macContacts.writeBackEnabled. FR14 rewritten to that rule, with a dated note withdrawing its 2026-08-25 evidence-of-prior-read-use clarification; FR32b amended as resolved (the toggle itself still has no disclosure, audit entry or Consent entity, and stores sealed before the change keep any toggle-minted grandfathered record); FR14 coverage line, Story 62.1 Mac Contacts AC (plus a new toggle-only AC), Story 62.4 amendment (c) and known-open item 4 updated to match.'
 ---
 
 # PersonalFlow - Epic Breakdown (Consent on Activation)
@@ -76,7 +77,7 @@ Electron application.
 
 - FR12: A one-shot backfill runs at startup from its own module `src/electron/initialization/consent-backfill.ts`, invoked from `src/main/index.ts` **after** `registerHandlersWithFactory`, sealed by the setting `privacy.consentBackfill.v1`. _Amended by Story 62.1:_ the originally stated hook point (`integration-services.ts`) cannot audit — `getSharedAuditLogService()` throws before the privacy handlers register, `integration-services.ts` swallows that and yields `null`, and `createAuditEntry` early-returns without it, so every grandfathered grant would go unrecorded (FR19). FR12's real constraint was "not from `ConsentService.initializeService()`" (which runs three times); running after handler registration honours that, and the seal only has to exist before the gates read it in 62.3/62.4.
 - FR13: Gmail is backfilled when its Integration entity reports `status === 'connected'`.
-- FR14: Mac Contacts is backfilled when `macContacts.lastImportAt` is present or `macContacts.writeBackEnabled` is true. _Clarified 2026-08-25:_ `writeBackEnabled` serves here as **evidence of prior read use** (write-back presupposes a working read sync), not as a write-direction toggle conferring read authority — the inverse inference (read consent conferring write authority) remains forbidden by FR32, and the backfill never touches `writeBackEnabled` itself. The asymmetry is deliberate and is recorded in Story 62.6's known-open-items list.
+- FR14: Mac Contacts is backfilled **only on import evidence**: `macContacts.lastImportAt` holds a valid ISO-8601 UTC timestamp, the shape every import writer stores. A malformed non-empty string is no evidence and is logged; an empty, null or non-string value is silently no evidence; neither is a failure. An unreadable value fails the run, so the seal stays unset and the next startup retries. `macContacts.writeBackEnabled` is not evidence and the backfill does not read it. A user with the toggle set and no recorded import gets no record, so once the store is sealed the Apple gate refuses their next use with `CONSENT_REQUIRED` and the activation disclosure follows (FR34). _Amended 2026-10-15 (DW-164, decision of 2026-10-06):_ the rule as first written also backfilled when `writeBackEnabled` was true, and a 2026-08-25 clarification justified that as **evidence of prior read use**. That clarification is **withdrawn**. The toggle has no disclosure, no audit entry and no `Consent` entity of its own, so it cannot stand in for a read decision (FR32b). The inverse inference (read consent conferring write authority) remains forbidden by FR32.
 - FR15: Every backfill write is guarded by "no `Consent` entity exists for this integration type yet", so repeated runs produce exactly one record.
 - FR16: The seal is written only after all backfill writes succeed; a partial run leaves the seal unset.
 - FR17: Backfilled records carry `source: 'grandfathered'`.
@@ -110,7 +111,7 @@ Electron application.
 **Per-direction consent for Mac Contacts**
 
 - FR32: The **write-back direction** requires its own consent in addition to the read-direction `mac_contacts` consent. The write-back queue is refused unless **both** are satisfied: the `mac_contacts` consent grants read access, and `macContacts.writeBackEnabled` is true. Granting read consent never confers write-back authority. This honours the PRD's Integration Boundaries contract — _"Explicit consent per direction"_ — and FR55's requirement that write-back carry explicit consent, without introducing a second `IntegrationType`: `macContacts.writeBackEnabled` already exists and already means exactly this. **_⚠️ Amended by Story 62.4 (d) — FR32 is NOT satisfied by that story, and its green ACs are not evidence that it is._** The property holds for the **write-back path only**. The engine pass gates on read consent alone (`apple-contacts/index.ts` `runEngineOnce`) and then runs `runAppleSyncOnce`, whose `AppleSyncConnector` exposes `upload` and `deleteRemote`; `AppleSyncConnector.ts` contains **zero** `consent` and **zero** `writeBackEnabled` references, and `decideLocalOnly` returns `COPY_LOCAL_TO_REMOTE` unconditionally for a local-only row. So with read consent granted and `writeBackEnabled` false, a write to the user's real Contacts database is still reachable through the engine. Adding `isWriteBackEnabled` to `runEngineOnce` is the **wrong** fix — the pass is bidirectional, so it would also stop reads and violate FR33. The correct fix is inside the engine composition, on the upload side only; that is a materially larger change and is carried as Story 62.4 Open Question 1. **Decide before release**: accept the narrow exposure and document it, or fund an upload-side gate as its own story.
-- FR32b _(recorded by Story 62.4, running the other way)_: the write toggle is **already** treated as evidence of READ consent. `grandfatherMacContacts` (`src/electron/initialization/consent-backfill.ts`) reads `macContacts.writeBackEnabled`, and on that signal **alone** — with `macContacts.lastImportAt` absent — mints a full `mac_contacts` consent record covering reads. So the two directions are not independent today: flipping the write toggle before the backfill ever ran grants read consent. Story 62.4 does not change this (62.1 owns the backfill), but it means FR32's "granting consent never touches `writeBackEnabled`" is only half the coupling, and it promotes Story 62.4's Open Question 2 from a design worry to documented behaviour. The toggle also carries no disclosure, no audit entry and no `Consent` entity, so revoking write-back leaves nothing in the audit log while revoking read consent does — an asymmetry that becomes visible the moment 62.6 surfaces consent state. **Product decision, not an engineering one.**
+- FR32b _(recorded by Story 62.4, running the other way; **resolved 2026-10-15 by DW-164**)_: the write toggle must not stand in for READ consent. _As recorded by 62.4:_ `grandfatherMacContacts` (`src/electron/initialization/consent-backfill.ts`) read `macContacts.writeBackEnabled` and, on that signal **alone** — with `macContacts.lastImportAt` absent — minted a full `mac_contacts` consent record covering reads, so flipping the write toggle before the backfill ever ran granted read consent. Story 62.4 did not change this (62.1 owned the backfill). It noted that FR32's "granting consent never touches `writeBackEnabled`" was then only half the coupling, promoted Story 62.4's Open Question 2 from a design worry to documented behaviour, and left the matter as a **product decision, not an engineering one**. _Amended 2026-10-15 (DW-164, decision of 2026-10-06):_ the decision is taken. `mac_contacts` is grandfathered only from import evidence (FR14). The backfill no longer reads the toggle, so it no longer couples the two directions, and a toggle-only user gets no record and meets the activation disclosure on next use. **What DW-164 does not change:** the toggle itself still carries no disclosure, no audit entry and no `Consent` entity, so revoking write-back leaves nothing in the audit log while revoking read consent does. That asymmetry, visible since 62.6 surfaces consent state, stands. **Residue, recorded not fixed:** stores already sealed under `privacy.consentBackfill.v1` before DW-164 keep any `grandfathered` `mac_contacts` record the toggle minted. The backfill never re-runs on a sealed store, a retroactive revocation would itself be an unrequested consent write, and an existing record does not say which signal minted it.
 - FR33: Revoking the `mac_contacts` consent refuses write-back as well as read, since write-back requires both. Disabling `writeBackEnabled` refuses only write-back and leaves read operations running.
 
 **Surfacing consent state to the user**
@@ -234,7 +235,7 @@ caught: its two halves had silently landed in different stories.)
 
 - FR12: 62.1 ✅ — One-shot sealed backfill from `consent-backfill.ts`, called after `registerHandlersWithFactory` (amended by 62.1 so grandfathered grants can be audited)
 - FR13: 62.1 ✅ — Gmail backfilled when its Integration entity reports connected
-- FR14: 62.1 ✅ — Mac Contacts backfilled on `lastImportAt` or `writeBackEnabled` (see FR14's evidence-of-read-use clarification)
+- FR14: 62.1 ✅ — Mac Contacts backfilled on a valid `lastImportAt` only; `writeBackEnabled` is not evidence and is not read (amended 2026-10-15 by DW-164, which withdrew the 2026-08-25 evidence-of-read-use clarification)
 - FR15: 62.1 ✅ — Writes guarded by "no Consent entity yet", so reruns yield one record
 - FR16: 62.1 ✅ — Seal written only after all writes succeed
 - FR17: 62.1 ✅ — Backfilled records carry `source: 'grandfathered'`
@@ -390,9 +391,14 @@ So that the audit log tells the truth about how my consent was obtained.
 **Then** a Consent entity for `gmail` is created with `granted: true` and `source: 'grandfathered'`
 **And** the audit log records the action as `grandfather`, never as `grant`
 
-**Given** `macContacts.lastImportAt` is set or `macContacts.writeBackEnabled` is true, and no Consent entity exists for `mac_contacts` (FR14, FR17)
+**Given** `macContacts.lastImportAt` holds a valid import timestamp, and no Consent entity exists for `mac_contacts` (FR14, FR17 — _amended 2026-10-15 by DW-164: `macContacts.writeBackEnabled` no longer qualifies_)
 **When** the backfill runs
 **Then** a Consent entity for `mac_contacts` is created with `granted: true` and `source: 'grandfathered'`
+
+**Given** `macContacts.writeBackEnabled` is true but no valid `macContacts.lastImportAt` is recorded (FR14, FR32b — _added 2026-10-15 by DW-164_)
+**When** the backfill runs
+**Then** no Consent entity and no audit entry is written for `mac_contacts`, and the toggle is not even read
+**And** the seal is still set, so the next Mac Contacts read is refused with `CONSENT_REQUIRED` and the activation disclosure follows
 
 **Given** neither integration shows its connected signal (FR13, FR14)
 **When** the backfill runs
@@ -674,7 +680,10 @@ sweep over the modules that genuinely never name
 READS the key — no `writeSetting(` call may take it as its key. Plus a
 behavioural assertion over real SQLite: after
 `revokeConsent('mac_contacts')`, `getSetting('macContacts.writeBackEnabled')`
-returns exactly what it did before.
+returns exactly what it did before. _Amended 2026-10-15 (DW-164):_ the backfill
+no longer reads the key either (FR14, FR32b), so the second sweep is now full
+containment: no `consent-backfill*.ts` file names
+`macContacts.writeBackEnabled` at all.
 
 **(d) FR32 is not satisfied by this story** — see the amendment on FR32 above.
 A green four-row write-back table pins the write-back path only; the engine
@@ -799,9 +808,13 @@ broadly than it is true. Each item is documented in the story preparations
    (`AppleSyncConnector.upload`/`deleteRemote`); the obvious fix would break
    FR33 because the pass is bidirectional (62.4, Open Question 1).
 3. **`macContacts:getStatus` leaks three contact names unfenced** (62.6).
-4. **The backfill infers read consent from the write toggle** — accepted as an
-   evidence-of-prior-use heuristic (see FR14's clarification), but it remains
-   an inference, not a recorded user decision.
+4. **The backfill inferred read consent from the write toggle.** _Resolved
+   2026-10-15 by DW-164:_ the backfill now grandfathers `mac_contacts` from
+   import evidence only and no longer reads `macContacts.writeBackEnabled`;
+   the 2026-08-25 evidence-of-prior-use heuristic is withdrawn (FR14, FR32b).
+   Residue, recorded not fixed: stores sealed before the change keep any
+   toggle-minted `grandfathered` record, and the toggle itself still has no
+   disclosure, audit entry or `Consent` entity.
 5. **`ConflictDetectionService` is ungated** (62.6).
 6. **[#788](https://github.com/ch8ri0s/PersonalFlow/issues/788) remains open** —
    `deleteUserData` still deletes every Consent row, including this epic's

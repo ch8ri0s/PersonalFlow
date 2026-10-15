@@ -1377,7 +1377,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
 reason: The write toggle is already treated as evidence of READ consent — `grandfatherMacContacts` mints a full mac_contacts consent record from `macContacts.writeBackEnabled` alone, with no disclosure, no audit entry and no Consent entity behind the toggle itself. Evidence: Story 62.4 AC7 / Open Question 2, promoted to epic FR32b. Either the toggle needs an audit trail and a disclosure, or the epic should stop calling it "consent per direction". Product decision, and it becomes visible the moment 62.6 surfaces consent state.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-mac-contacts-grandfather-import-only
+resolution-undo: 7928fc8c7a9722737bbb87641cf2ee07aa2f7af09b359b581cb35d57809d113a 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Stop grandfathering from the write toggle alone — Grandfather mac_contacts consent only from real import evidence (lastImportAt); users with only writeBackEnabled get the activation disclosure on next use. Update backfill tests and the epic's FR32b wording.
 
 ### DW-165: `privacyHandlers.ts` no longer constructs a ConsentService, so the story's stated blocker to a GLOBAL `new ConsentService(` guard in composition-root-gate.test.ts may be gone
@@ -2265,4 +2267,40 @@ location: src/plugins/apple-contacts/index.ts:469
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: low
 reason: The DW-208 retry runs only inside runEngineOnce, after a consented, non-aborted pass, as the intent prescribes. Engine runs come only from scheduler ticks, from watch pings (which never happen while the watch is off), and from the write-back tap. AppleContactsAutoSyncScheduler.start() refuses when TCC is not authorized at load, and Grant Access (macContacts:requestPermission) does not restart it. A first-time connect therefore stays poll-less and watch-less until restart. That scheduler half is pre-existing. When the scheduler is running, the watch starts on the next consented tick.
+status: open
+
+### DW-263: Stores sealed under privacy.consentBackfill.v1 before DW-164 keep any grandfathered mac_contacts record that the write toggle alone minted.
+
+origin: spec-deferred 9f9ccab773ca
+location: src/electron/initialization/consent-backfill.ts:220
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: low
+reason: The backfill never re-runs on a sealed store, so the import-only rule reaches only stores that have not sealed yet. An existing record does not say which signal minted it, and revoking it retroactively would be an unrequested consent write. No git tag contains the backfill commit 801de86c9, so this most likely affects only dev/local installs. Recorded in epic FR32b and known-open item 4; the ledger has no entry for it.
+status: open
+
+### DW-264: The Mac Contacts write-back toggle still has no disclosure, no audit entry and no Consent entity, so revoking write-back leaves nothing in the audit log while revoking read consent does.
+
+origin: spec-deferred 1d15a61ea99d
+location: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md (FR32b)
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: medium
+reason: DW-164's reason gave two options: give the toggle an audit trail and disclosure, or stop calling it consent per direction. The 2026-10-06 decision only stopped the backfill from treating the toggle as read evidence. The asymmetry remains (epic FR32b, "What DW-164 does not change") and is visible in 62.6's consent surfaces. Once DW-164 closes, the ledger tracks it nowhere.
+status: open
+
+### DW-265: Epic 62 still describes the Apple engine upload path as ungated by writeBackEnabled, although DW-160 added AppleRemoteWriteGate.
+
+origin: spec-deferred 0c6900f3b1a8
+location: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md (FR32, FR coverage map, known-open item 2)
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: low
+reason: FR32's "NOT satisfied" amendment (d), the FR32 coverage line ("Engine upload/deleteRemote still ungated") and known-open item 2 all predate DW-160 (commit fe74aa738, ledger status done), whose spec forbade planning-artifact edits. As a result the epic now shows resolved and stale-open items side by side.
+status: open
+
+### DW-266: PR CI never runs node-db-isolated integration files, including the new DW-164 real-SQLite test in consent-revoke-gate.test.ts.
+
+origin: spec-deferred c512df829ed9
+location: .github/workflows/optimized-unified-ci-cd.yml:395
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: medium
+reason: vitest.config.ts excludes tests/integration/plugins/consent-revoke-gate.test.ts from node-db and routes it to node-db-isolated. The blocking "Integration (related)" job runs `vitest related --run --project node-db` only (.github/workflows/optimized-unified-ci-cd.yml:395-403), so the file runs only nightly (test:ci:full) and locally. The routing predates this change and affects all three node-db-isolated files.
 status: open

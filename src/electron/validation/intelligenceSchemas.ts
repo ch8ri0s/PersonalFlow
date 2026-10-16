@@ -16,6 +16,14 @@ export const intelligenceEnrichEntitySchema = z.object({
   options: z.record(z.string(), z.any()).optional(),
 });
 
+// Story 49.3 — per-contact gap analysis. Strict on purpose: there is no
+// staleness_days field, so no renderer can override the shared threshold.
+export const intelligenceGapAnalysisSchema = z
+  .object({
+    entity_id: z.string().min(1),
+  })
+  .strict();
+
 export const intelligenceExtractEntitiesSchema = z.object({
   text: z.string().optional(),
   html: z.string().optional(),
@@ -168,6 +176,7 @@ export const intelligenceNLQuerySchema = z.object({
 export const intelligenceSchemas = {
   generateText: intelligenceGenerateTextSchema,
   enrichEntity: intelligenceEnrichEntitySchema,
+  gapAnalysis: intelligenceGapAnalysisSchema,
   extractEntities: intelligenceExtractEntitiesSchema,
   generateEmbedding: intelligenceGenerateEmbeddingSchema,
   analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,

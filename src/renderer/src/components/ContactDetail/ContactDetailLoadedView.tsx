@@ -8,6 +8,7 @@ import { Briefcase } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '../../ui';
 import { DetailPageHeader, EntityCard } from '../DetailPage/DetailPageHeader';
 import { ContactModal } from '../ContactModal';
+import type { ContactModalFocusField } from '../ContactModal/ContactModal';
 import { NoteEditorDialog, type NoteData } from '../CompanyDetail';
 import { logger } from '../../utils/logger';
 import type { Contact } from '../../types/contacts';
@@ -15,6 +16,7 @@ import type { Company } from '../../types/entities';
 import type { LastInteraction } from '../../hooks/domain/useLastInteraction';
 import type { CascadeImpact } from '../../hooks/domain/useContactDelete';
 import { ContactDeleteDialog } from './ContactDeleteDialog';
+import { LinkCompanyDialog } from './LinkCompanyDialog';
 import {
   ContactDetailTabs,
   type ContactDetailTabsProps,
@@ -42,6 +44,17 @@ export interface ContactDetailLoadedViewModel {
   setIsAddTagDialogOpen: (open: boolean) => void;
   isEditModalOpen: boolean;
   setIsEditModalOpen: (open: boolean) => void;
+  /** Story 49.3: field the edit modal focuses when opened from a gap action. */
+  editFocusField: ContactModalFocusField | undefined;
+  /** Story 49.3: the single LinkCompanyDialog, shared by CompanyTab and the gaps panel. */
+  isLinkCompanyDialogOpen: boolean;
+  setIsLinkCompanyDialogOpen: (open: boolean) => void;
+  profileGapActions: ContactDetailTabsProps['profileGapActions'];
+  onDialogCloseAutoFocus: (event: Event) => void;
+  /** Story 49.3: LinkCompanyDialog `onLinked` (refresh + role gap follow-up). */
+  onCompanyLinked: () => Promise<void>;
+  /** Story 49.3: note dialog close focus (stale gap → Notes "Add note"). */
+  onNoteDialogCloseAutoFocus: (event: Event) => void;
   onBack: () => void;
   onEdit: () => void;
   onAddTag: () => void;
@@ -173,6 +186,7 @@ export const ContactDetailLoadedView: React.FC<{
         onNoteAdded={m.handleNoteAdded}
         onNoteDeleted={m.handleNoteDeleted}
         onEditNote={m.openEditNoteDialog}
+        profileGapActions={m.profileGapActions}
         t={m.t}
       />
     </div>
@@ -195,6 +209,8 @@ export const ContactDetailLoadedView: React.FC<{
         open={m.isEditModalOpen}
         displayMode="simple"
         contactId={m.contact.id}
+        focusField={m.editFocusField}
+        onCloseAutoFocus={m.onDialogCloseAutoFocus}
         onOpenChange={(open) => {
           if (!open) m.setIsEditModalOpen(false);
         }}
@@ -207,6 +223,15 @@ export const ContactDetailLoadedView: React.FC<{
       />
     )}
 
+    <LinkCompanyDialog
+      open={m.isLinkCompanyDialogOpen}
+      onOpenChange={m.setIsLinkCompanyDialogOpen}
+      contactId={m.contactId}
+      onLinked={m.onCompanyLinked}
+      onCloseAutoFocus={m.onDialogCloseAutoFocus}
+      t={m.t}
+    />
+
     <NoteEditorDialog
       open={m.isNoteDialogOpen}
       onOpenChange={m.closeNoteDialog}
@@ -216,6 +241,7 @@ export const ContactDetailLoadedView: React.FC<{
       editNote={m.editingNote}
       onNoteAdded={m.handleNoteAdded}
       onNoteUpdated={m.handleNoteUpdated}
+      onCloseAutoFocus={m.onNoteDialogCloseAutoFocus}
     />
   </div>
 );

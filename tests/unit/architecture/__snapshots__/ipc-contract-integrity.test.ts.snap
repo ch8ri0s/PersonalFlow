@@ -180,6 +180,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:intelligence:extraction:enqueue",
   "kg:intelligence:extraction:result",
   "kg:intelligence:extraction:status",
+  "kg:intelligence:gapAnalysis",
   "kg:intelligence:generateEmbedding",
   "kg:intelligence:generateText",
   "kg:intelligence:nlQuery",

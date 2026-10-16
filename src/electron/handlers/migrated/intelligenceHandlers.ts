@@ -64,6 +64,30 @@ export function registerIntelligenceHandlers(
     },
   });
 
+  // ===== GAP ANALYSIS (Story 49.3) =====
+  // Read-only: returns the 49.1 ServiceResult<GapSignal[]> unchanged and never
+  // broadcasts kg:change.
+  factory.register({
+    channel: 'kg:intelligence:gapAnalysis',
+    schema: schemas.intelligence.gapAnalysis,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Analyzing profile gaps', {
+        entity_id: params.entity_id,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      return await services.kgIntelligenceService.gapAnalysis(params.entity_id);
+    },
+  });
+
   // ===== EXTRACT ENTITIES =====
   factory.register({
     channel: 'kg:intelligence:extractEntities',

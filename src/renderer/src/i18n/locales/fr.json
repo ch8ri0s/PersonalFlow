@@ -3872,5 +3872,64 @@
   "graph": {
     "loadError": "Le graphe n'a pas pu être chargé.",
     "backToClassic": "Retour à la vue Classique"
+  },
+  "gaps": {
+    "panelTitle": "Lacunes du profil",
+    "loading": "Recherche des lacunes de ce profil…",
+    "error": "Les lacunes du profil n'ont pas pu être vérifiées.",
+    "retry": "Réessayer",
+    "refreshError": "Impossible d'actualiser les lacunes. Dernier résultat affiché.",
+    "empty": "Le profil est complet",
+    "nestedLabel": "Autres lacunes de ce contact",
+    "severity": {
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible"
+    },
+    "severityAccessible": {
+      "high": "Priorité élevée",
+      "medium": "Priorité moyenne",
+      "low": "Priorité faible"
+    },
+    "announce": {
+      "appeared": "Lacune détectée : {{gap}}",
+      "resolved": "Lacune résolue : {{gap}}"
+    },
+    "missing_email": {
+      "label": "E-mail",
+      "description": "Aucune adresse e-mail enregistrée",
+      "action": "Ajouter un e-mail"
+    },
+    "missing_phone": {
+      "label": "Téléphone",
+      "description": "Aucun numéro de téléphone enregistré",
+      "action": "Ajouter un téléphone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "Aucun profil LinkedIn enregistré",
+      "action": "Ajouter le profil LinkedIn"
+    },
+    "missing_company_relation": {
+      "label": "Entreprise",
+      "description": "A un poste ou un nom d'entreprise, mais n'est lié à aucune entreprise",
+      "action": "Lier une entreprise"
+    },
+    "incomplete_role": {
+      "label": "Poste",
+      "description": "Ni poste ni entreprise",
+      "action": "Ajouter le poste et l'entreprise"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Pas contacté depuis {{daysSince}} jours",
+      "descriptionNever": "Aucune interaction enregistrée",
+      "action": "Consigner une interaction"
+    },
+    "orphan": {
+      "label": "Liens",
+      "description": "N'est lié à aucune entreprise, aucun contact ni aucun autre élément",
+      "action": "Lier ce contact"
+    }
   }
 }

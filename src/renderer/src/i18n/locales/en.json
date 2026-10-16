@@ -3872,5 +3872,64 @@
   "graph": {
     "loadError": "The graph could not be loaded.",
     "backToClassic": "Back to Classic"
+  },
+  "gaps": {
+    "panelTitle": "Profile gaps",
+    "loading": "Checking this profile for gaps…",
+    "error": "The profile gaps could not be checked.",
+    "retry": "Retry",
+    "refreshError": "Couldn't refresh the gaps. Showing the last result.",
+    "empty": "Profile is complete",
+    "nestedLabel": "Other gaps on this contact",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "severityAccessible": {
+      "high": "High priority",
+      "medium": "Medium priority",
+      "low": "Low priority"
+    },
+    "announce": {
+      "appeared": "{{gap}} gap found",
+      "resolved": "{{gap}} gap resolved"
+    },
+    "missing_email": {
+      "label": "Email",
+      "description": "No email address on file",
+      "action": "Add email"
+    },
+    "missing_phone": {
+      "label": "Phone",
+      "description": "No phone number on file",
+      "action": "Add phone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "No LinkedIn profile on file",
+      "action": "Add LinkedIn profile"
+    },
+    "missing_company_relation": {
+      "label": "Company",
+      "description": "Has a role or company name but is not linked to a company",
+      "action": "Link a company"
+    },
+    "incomplete_role": {
+      "label": "Role",
+      "description": "No job title or company",
+      "action": "Add job title and company"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Not contacted in {{daysSince}} days",
+      "descriptionNever": "No recorded interaction",
+      "action": "Log an interaction"
+    },
+    "orphan": {
+      "label": "Connections",
+      "description": "Not linked to any company, contact or other record",
+      "action": "Link this contact"
+    }
   }
 }

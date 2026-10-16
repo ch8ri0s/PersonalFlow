@@ -2060,3 +2060,10 @@ status: open
   summary: `ContactCreationWorkflow.createContactEntity` logs the full `contactData` on failure (names, emails, phones), which on the sync path means PII from a third-party account in the logs.
   evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).
   status: open
+
+## Deferred from: review of PR #963, Story 49.3 Profile Gaps panel (2026-10-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-3-profile-gaps-review-fixes.md`
+  summary: The Profile Gaps panel cannot see relation or company changes made outside the contact page (sync, LinkedIn import, merge, company deletion, a `works_at` edit in another window), so it can keep showing "Link a company" or "Not contacted in N days" after the data is fixed elsewhere, or "Profile is complete" after a relation was removed, until the next contact `kg:change` or page action.
+  evidence: No relation `kg:change` broadcast exists (`src/renderer/src/hooks/domain/useGraphChangeRefresh.ts:22`: "Relation-only edits broadcast no `kg:change` today"), and the 49.3 review-fix spec forbids adding one. `useProfileGaps` subscribes to `contact` changes only; the host `refreshKey` covers writes made from this page. Fix once relation writes broadcast (filter on either endpoint equal to the contact), or refetch on window focus/visibility.
+  status: open

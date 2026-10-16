@@ -1,6 +1,6 @@
 # Story 49.3: "Profile Gaps" Panel in the Contact Profile
 
-Status: ready-for-dev
+Status: done
 
 Open Questions 1–3 decided 2026-10-15 (Olivier): `focusField` on `ContactModal`, `LinkCompanyDialog` for company and orphan gaps, one page-level `LinkCompanyDialog`. The epic's action table is amended to match.
 Amended 2026-10-15: re-derived from the amended epic (`epic-49-profile-gap-analysis.md` § "Story 49.3" and "49.1 as shipped", Epic 49 review, PR #955). Code references re-verified against `dev` at `6c62c99b5`.
@@ -71,41 +71,41 @@ so that I know exactly what to go find or fill in. The app tells me what it does
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1: Handler and schema** (AC: 1, 12)
-  - [ ] 1.1 Add `intelligenceGapAnalysisSchema = z.object({ entity_id: z.string().min(1) }).strict()` to `src/electron/validation/intelligenceSchemas.ts`. Export it through `src/electron/validation/schemas.ts` as `schemas.intelligence.gapAnalysis`, next to `intelligenceEnrichEntitySchema`.
-  - [ ] 1.2 Register `kg:intelligence:gapAnalysis` in `intelligenceHandlers.ts`, mirroring `enrichEntity` (guard, `rateLimit: { maxRequests: 60, windowMs: 60000 }`, `logger.debug` with `entity_id` only). It is read-only, so it does not call `broadcastKgChange`.
-  - [ ] 1.3 No wiring change: `IntelligenceHandlerServices.kgIntelligenceService` is `any` (`intelligence-services.types.ts:55`) and already holds the facade. Update the handler-count and channel assertions in `tests/unit/handlers/intelligenceHandlers.test.ts` and `tests/unit/handlers/registerHandlers.test.ts` (step 5 of the `src/electron/CLAUDE.md` ritual). Run `node scripts/validate-ipc-contracts.cjs`.
+- [x] **Task 1: Handler and schema** (AC: 1, 12)
+  - [x] 1.1 Add `intelligenceGapAnalysisSchema = z.object({ entity_id: z.string().min(1) }).strict()` to `src/electron/validation/intelligenceSchemas.ts`. Export it through `src/electron/validation/schemas.ts` as `schemas.intelligence.gapAnalysis`, next to `intelligenceEnrichEntitySchema`.
+  - [x] 1.2 Register `kg:intelligence:gapAnalysis` in `intelligenceHandlers.ts`, mirroring `enrichEntity` (guard, `rateLimit: { maxRequests: 60, windowMs: 60000 }`, `logger.debug` with `entity_id` only). It is read-only, so it does not call `broadcastKgChange`.
+  - [x] 1.3 No wiring change: `IntelligenceHandlerServices.kgIntelligenceService` is `any` (`intelligence-services.types.ts:55`) and already holds the facade. Update the handler-count and channel assertions in `tests/unit/handlers/intelligenceHandlers.test.ts` and `tests/unit/handlers/registerHandlers.test.ts` (step 5 of the `src/electron/CLAUDE.md` ritual). Run `node scripts/validate-ipc-contracts.cjs`.
 
-- [ ] **Task 2: Preload, typed client and type decls** (AC: 2)
-  - [ ] 2.1 Add `gapAnalysis` to `src/main/preload/intelligence.ts`, with a passthrough params object and no transform.
-  - [ ] 2.2 Add `GapSignalView` and `gapAnalysis` to `IntelligenceDirectOperations`, and the method to `window.kg.intelligence` in `kg-api-domains.d.ts`.
-  - [ ] 2.3 Unit-test the round trip through `intelligenceDirectClient` against a mocked `window.kg.intelligence.gapAnalysis` returning snake_case. Assert that it is called with `{ entity_id }` and that the result has `gapType`, `daysSince` and `entityId`.
+- [x] **Task 2: Preload, typed client and type decls** (AC: 2)
+  - [x] 2.1 Add `gapAnalysis` to `src/main/preload/intelligence.ts`, with a passthrough params object and no transform.
+  - [x] 2.2 Add `GapSignalView` and `gapAnalysis` to `IntelligenceDirectOperations`, and the method to `window.kg.intelligence` in `kg-api-domains.d.ts`.
+  - [x] 2.3 Unit-test the round trip through `intelligenceDirectClient` against a mocked `window.kg.intelligence.gapAnalysis` returning snake_case. Assert that it is called with `{ entity_id }` and that the result has `gapType`, `daysSince` and `entityId`.
 
-- [ ] **Task 3: `useProfileGaps` hook** (AC: 7, 8)
-  - [ ] 3.1 Create `src/renderer/src/components/ContactIntelligence/hooks/useProfileGaps.ts`, co-located like `useGmailSuggestions.ts`. It returns `{ gaps, status: 'loading' | 'error' | 'ready', error, refetch, announcement }`.
-  - [ ] 3.2 Subscribe with `dataService.subscribe('contact', cb)`, filter on `entityId === contactId`, and unsubscribe on unmount or when the contact changes.
-  - [ ] 3.3 Guard against stale responses: a response for a previous `contactId`, or an older request, is dropped (a request counter, the pattern of the Epic 62 `useConsent` sequencing).
-  - [ ] 3.4 Compute the appeared and disappeared `gapType` delta between successive successful results for the announcement. The first load and failed refetches announce nothing.
+- [x] **Task 3: `useProfileGaps` hook** (AC: 7, 8)
+  - [x] 3.1 Create `src/renderer/src/components/ContactIntelligence/hooks/useProfileGaps.ts`, co-located like `useGmailSuggestions.ts`. It returns `{ gaps, status: 'loading' | 'error' | 'ready', error, refetch, announcement }`.
+  - [x] 3.2 Subscribe with `dataService.subscribe('contact', cb)`, filter on `entityId === contactId`, and unsubscribe on unmount or when the contact changes.
+  - [x] 3.3 Guard against stale responses: a response for a previous `contactId`, or an older request, is dropped (a request counter, the pattern of the Epic 62 `useConsent` sequencing).
+  - [x] 3.4 Compute the appeared and disappeared `gapType` delta between successive successful results for the announcement. The first load and failed refetches announce nothing.
 
-- [ ] **Task 4: `ProfileGapsPanel` component** (AC: 3, 5, 6, 7, 9, 10, 11)
-  - [ ] 4.1 Create `src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx`. Model the Card, Alert and loader idiom on `ProfileDataPanel.tsx` (258 lines) in the same folder. Keep the file under the `check:components` limits (`scripts/check-component-sizes.cjs`: 500 lines per file, 100 per function, JSX depth 6, 10 props); split out a `ProfileGapItem` if needed.
-  - [ ] 4.2 Use exhaustive `Record<GapType, …>` maps for the icon and the action target, typed against the union so that a new gap type fails compilation.
-  - [ ] 4.3 Orphan grouping, severity text and icon, the empty, loading and error-with-retry states, the live region, and focus management.
-  - [ ] 4.4 Export it from `components/ContactIntelligence/index.ts`, since the barrel exports its sibling panels.
+- [x] **Task 4: `ProfileGapsPanel` component** (AC: 3, 5, 6, 7, 9, 10, 11)
+  - [x] 4.1 Create `src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx`. Model the Card, Alert and loader idiom on `ProfileDataPanel.tsx` (258 lines) in the same folder. Keep the file under the `check:components` limits (`scripts/check-component-sizes.cjs`: 500 lines per file, 100 per function, JSX depth 6, 10 props); split out a `ProfileGapItem` if needed.
+  - [x] 4.2 Use exhaustive `Record<GapType, …>` maps for the icon and the action target, typed against the union so that a new gap type fails compilation.
+  - [x] 4.3 Orphan grouping, severity text and icon, the empty, loading and error-with-retry states, the live region, and focus management.
+  - [x] 4.4 Export it from `components/ContactIntelligence/index.ts`, since the barrel exports its sibling panels.
 
-- [ ] **Task 5: Mount it and wire the actions** (AC: 4, 8)
-  - [ ] 5.1 Render `<ProfileGapsPanel …/>` inside `<TabsContent value="information">` in `src/renderer/src/components/ContactDetail/ContactDetailTabs.tsx`, after `ContactInfoTab`. That is where the tab panels live; `pages/ContactDetail.tsx` only passes props.
-  - [ ] 5.2 Wire the AC4 targets. The panel takes callbacks rather than owning the dialogs: `onEdit` (already a `ContactDetailTabs` prop), `onTabChange('notes')` + `onOpenNoteDialog` (already props), and a new `onLinkCompany` that opens `LinkCompanyDialog`. That dialog is currently rendered by `CompanyTab` (`CompanyTab.tsx:105`), so lift its open state into a host that the Information tab can reach, or render a second instance. Pick one and record it. Every completion path calls the hook's `refetch`.
-  - [ ] 5.3 `ContactDetailTabs` already has more than 20 props. Group the new callbacks into one `profileGapActions` object prop instead of adding several, and confirm that `check:components` does not report a new violation.
+- [x] **Task 5: Mount it and wire the actions** (AC: 4, 8)
+  - [x] 5.1 Render `<ProfileGapsPanel …/>` inside `<TabsContent value="information">` in `src/renderer/src/components/ContactDetail/ContactDetailTabs.tsx`, after `ContactInfoTab`. That is where the tab panels live; `pages/ContactDetail.tsx` only passes props.
+  - [x] 5.2 Wire the AC4 targets. The panel takes callbacks rather than owning the dialogs: `onEdit` (already a `ContactDetailTabs` prop), `onTabChange('notes')` + `onOpenNoteDialog` (already props), and a new `onLinkCompany` that opens `LinkCompanyDialog`. That dialog is currently rendered by `CompanyTab` (`CompanyTab.tsx:105`), so lift its open state into a host that the Information tab can reach, or render a second instance. Pick one and record it. Every completion path calls the hook's `refetch`.
+  - [x] 5.3 `ContactDetailTabs` already has more than 20 props. Group the new callbacks into one `profileGapActions` object prop instead of adding several, and confirm that `check:components` does not report a new violation.
 
-- [ ] **Task 6: i18n** (AC: 3, 9)
-  - [ ] 6.1 Add a `gaps.*` namespace to `en.json` and `fr.json`: `gaps.panelTitle`, `gaps.<gapType>.description`, `gaps.<gapType>.action` (×7), `gaps.stale_interaction.descriptionNever`, `gaps.severity.{high,medium,low}`, `gaps.empty`, `gaps.loading`, `gaps.error`, `gaps.retry`, `gaps.announce.{appeared,resolved}`.
-  - [ ] 6.2 Read the `stale_interaction` copy from `en.json` in a test (not through the identity-mocked translator). It must contain "contacted" and must not contain "verified".
+- [x] **Task 6: i18n** (AC: 3, 9)
+  - [x] 6.1 Add a `gaps.*` namespace to `en.json` and `fr.json`: `gaps.panelTitle`, `gaps.<gapType>.description`, `gaps.<gapType>.action` (×7), `gaps.stale_interaction.descriptionNever`, `gaps.severity.{high,medium,low}`, `gaps.empty`, `gaps.loading`, `gaps.error`, `gaps.retry`, `gaps.announce.{appeared,resolved}`.
+  - [x] 6.2 Read the `stale_interaction` copy from `en.json` in a test (not through the identity-mocked translator). It must contain "contacted" and must not contain "verified".
 
-- [ ] **Task 7: Tests** (AC: all)
-  - [ ] 7.1 `tests/unit/components/ContactIntelligence/ProfileGapsPanel.test.tsx`: one render per `gapType`, asserting the localized key and action. Also: the backend `description` is not in the DOM; orphan grouping; the empty state; loading and error states, with no "complete" text in either; Retry calls `refetch`; severity text is present; there is an `aria-labelledby` heading; Tab order; focus after a resolution. The `react-i18next` mock must export `initReactI18next`.
-  - [ ] 7.2 `useProfileGaps` tests: a `kg:change` for this contact refetches and one for another contact does not; stale responses are dropped; only the delta is announced; the first load is silent; unsubscribe on unmount.
-  - [ ] 7.3 Handler tests: `SERVICE_UNAVAILABLE` when the service is absent; forwards `entity_id`; rejects an extra `staleness_days` key (strict schema).
+- [x] **Task 7: Tests** (AC: all)
+  - [x] 7.1 `tests/unit/components/ContactIntelligence/ProfileGapsPanel.test.tsx`: one render per `gapType`, asserting the localized key and action. Also: the backend `description` is not in the DOM; orphan grouping; the empty state; loading and error states, with no "complete" text in either; Retry calls `refetch`; severity text is present; there is an `aria-labelledby` heading; Tab order; focus after a resolution. The `react-i18next` mock must export `initReactI18next`.
+  - [x] 7.2 `useProfileGaps` tests: a `kg:change` for this contact refetches and one for another contact does not; stale responses are dropped; only the delta is announced; the first load is silent; unsubscribe on unmount.
+  - [x] 7.3 Handler tests: `SERVICE_UNAVAILABLE` when the service is absent; forwards `entity_id`; rejects an extra `staleness_days` key (strict schema).
 
 ## Dev Notes
 
@@ -185,10 +185,32 @@ Files to UPDATE:
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 5.5 (1M context), bmad-build dispatch from `spec-49-3-profile-gaps-panel-in-the-contact-profile.md`.
 
 ### Debug Log References
 
+- `npm run typecheck`, `npm run lint`, `npm run check:components`, `npm run check:circular`, `node scripts/validate-ipc-contracts.cjs`: all pass (no new IPC drift, no new component-size violation, no cycle).
+- Targeted vitest (handlers, ipc client, ContactIntelligence, ContactDetail, ContactModal, pages/ContactDetail) plus every unit file touching the changed modules: 45 files, 775 passed.
+
 ### Completion Notes List
 
+- Task 5.2 decision: one `LinkCompanyDialog`, rendered by `ContactDetailLoadedView`; its open state lives in `useProfileGapHost`, called by `pages/ContactDetail.tsx`. `CompanyTab` lost its own instance and takes `onLinkCompany`.
+- Refetch on completion: the page wraps `refetchContactDetails` as `refreshContactAndGaps`, which also bumps a gap refresh key. It is the `onRefresh` for the ContactModal submit and `LinkCompanyDialog.onLinked`, and the `onInteractionChanged` of `useEntityNotes` (note added). The inline job-title save calls `profileGapActions.onActionCompleted` through a new optional `ContactInfoTab.onFieldSaved`. The panel hook refetches when the key changes.
+- `incomplete_role`: the action focuses the inline job-title field, then opens `LinkCompanyDialog`. Radix returns focus to the element focused at open, so closing the dialog lands on the title field.
+- `focusField` on `ContactModal`: focuses the first empty `data-focus-field` input in `onOpenAutoFocus`; `linkedinUrl` renders the form in `full` display mode, because the LinkedIn input sits in the advanced section. The only change to the forms is the `data-focus-field` attribute on the email, phone and LinkedIn inputs.
+- The hook keeps the list on screen while revalidating (loading only on a first load or a retry after an error), so a resolved gap's item can hand focus to the next action instead of the whole list unmounting.
+- `ProfileGapActions` carries `refreshKey` and `onActionCompleted` alongside the four action callbacks, so `ContactDetailTabs` gains one prop.
+
 ### File List
+
+- `src/electron/validation/intelligenceSchemas.ts`, `src/electron/validation/schemas.ts`
+- `src/electron/handlers/migrated/intelligenceHandlers.ts`
+- `src/main/preload/intelligence.ts`
+- `src/renderer/src/ipc/operations/intelligenceOperations.ts`
+- `src/renderer/src/types/kg-api-domains.d.ts`
+- `src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx` (new), `ProfileGapItem.tsx` (new), `hooks/useProfileGaps.ts` (new), `index.ts`, `hooks/index.ts`
+- `src/renderer/src/components/ContactDetail/useProfileGapHost.ts` (new), `ContactDetailTabs.tsx`, `ContactDetailLoadedView.tsx`, `CompanyTab.tsx`, `tabs/ContactInfoTab.tsx`
+- `src/renderer/src/pages/ContactDetail.tsx`
+- `src/renderer/src/components/ContactModal/ContactModal.tsx`, `src/renderer/src/components/contact/StreamlinedContactForm.tsx`, `StreamlinedContactAdvanced.tsx`
+- `src/renderer/src/i18n/locales/en.json`, `fr.json`
+- Tests: `tests/unit/handlers/intelligenceHandlers.test.ts`, `intelligenceNLQueryHandler.test.ts`, `tests/unit/ipc/intelligenceGapAnalysisClient.test.ts` (new), `tests/unit/components/ContactIntelligence/ProfileGapsPanel.test.tsx` (new), `useProfileGaps.test.ts` (new), `tests/unit/components/ContactDetail/useProfileGapHost.test.ts` (new), `CompanyTab.test.tsx`, `tests/unit/components/ContactModal/ContactModal.focusField.test.tsx` (new), `tests/unit/pages/ContactDetail.test.tsx`

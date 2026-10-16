@@ -437,8 +437,10 @@ export class AppleContactsPlugin implements Plugin {
       }
       const composition = this._engineComposition!;
       const summary = await runAppleSyncOnce(composition);
+      // An empty-side rail held the run (nothing written, cursor kept):
+      // `storage-empty` (NFR-AR4) or `full-resync-empty` (DW-46).
       if (summary.aborted) {
-        logger.warn('Apple engine sync aborted (StorageEmpty rail)', {
+        logger.warn('Apple engine sync aborted (empty-side safety rail)', {
           reason: summary.aborted.reason,
           side: summary.aborted.side,
         });

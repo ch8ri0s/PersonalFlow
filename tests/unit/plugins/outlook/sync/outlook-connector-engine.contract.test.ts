@@ -184,6 +184,34 @@ describe('OutlookSyncConnector on the unmodified SyncEngine (Story 54.2, ADR-E2)
     expect(glitch.newToken).toBeUndefined();
   });
 
+  it('DW-46: a re-walk that lists ZERO contacts the account had is held (full-resync-empty) -- nothing swept, cursor kept', async () => {
+    mailbox
+      .upsert('inbox', 'a', { givenName: 'Alice' })
+      .upsert('sent', 'b', { givenName: 'Bob' });
+    await run();
+    const cursorBefore = cursor;
+
+    // Both stored links die and the re-walk from empty lists nothing. The
+    // connector can only observe the empty mailbox, not prove it, so it
+    // does not opt in via confirmsGenuineEmpty() -- the fail-safe default.
+    mailbox.remove('inbox', 'a').remove('sent', 'b');
+    mailbox.expire('inbox').expire('sent');
+    const held = await run();
+
+    expect(connector.isFullResync()).toBe(true);
+    expect('confirmsGenuineEmpty' in connector).toBe(false);
+    expect(held.aborted).toEqual({
+      reason: 'full-resync-empty',
+      source: SOURCE,
+      side: 'remote',
+    });
+    expect(held.newToken).toBeUndefined();
+    expect(cursor).toBe(cursorBefore);
+    expect(local.tombstones).toHaveLength(0);
+    expect(status.getOne(SOURCE, 'a')?.tombstoned_at).toBeNull();
+    expect(status.getOne(SOURCE, 'b')?.tombstoned_at).toBeNull();
+  });
+
   it('AC6: both-changed-different under provider replay still yields exactly ONE open conflict', async () => {
     const sink = new FakeConflictSink();
     const conflictEngine = new SyncEngine({

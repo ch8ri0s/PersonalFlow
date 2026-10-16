@@ -162,10 +162,10 @@ export class FakeAppleChangeHistoryConnector implements SyncConnector {
   private needsFullSync = true;
   private lastDrainWasFullSync = false;
   private pendingExpiry:
-    | 'changeHistoryExpired'
-    | 'changeHistoryInvalidAnchor'
-    | null = null;
+    'changeHistoryExpired' | 'changeHistoryInvalidAnchor' | null = null;
   private newToken: string | undefined = 'change-token-v1';
+  /** The next full enumeration transiently lists nothing (DW-46); one-shot. */
+  private emptyNextFull = false;
 
   readonly uploads: Array<{ ident: string; payload: RawRecord }> = [];
   readonly deletes: string[] = [];
@@ -237,6 +237,17 @@ export class FakeAppleChangeHistoryConnector implements SyncConnector {
     return this;
   }
 
+  /**
+   * DW-46 glitch: the NEXT `full_sync` enumeration returns `contacts: []`
+   * although the store is unchanged (e.g. a store that is momentarily
+   * unreadable mid-iCloud re-login). One-shot. That run persists no token, so
+   * the call after it re-enumerates -- this time listing the real store.
+   */
+  emptyNextFullEnumeration(): this {
+    this.emptyNextFull = true;
+    return this;
+  }
+
   isFullResync(): boolean {
     return this.lastDrainWasFullSync;
   }
@@ -255,8 +266,13 @@ export class FakeAppleChangeHistoryConnector implements SyncConnector {
       this.lastDrainWasFullSync = true;
       this.pending.clear(); // superseded by the authoritative full listing
       const contacts: AppleContactRecord[] = [];
-      for (const contact of this.contactState.values()) {
-        if (contact !== null) contacts.push(contact);
+      if (this.emptyNextFull) {
+        this.emptyNextFull = false; // one-shot
+        this.needsFullSync = true; // no token persisted: re-enumerate next call
+      } else {
+        for (const contact of this.contactState.values()) {
+          if (contact !== null) contacts.push(contact);
+        }
       }
       yield* translateAppleChangeResult({
         token: null,

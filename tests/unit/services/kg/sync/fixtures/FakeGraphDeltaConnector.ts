@@ -109,6 +109,8 @@ export class FakeGraphDeltaConnector implements SyncConnector {
 
   /** Throws Graph410Error after this many pages drain in a single call; one-shot. */
   private throwAfterPages: number | null = null;
+  /** The next full enumeration transiently lists nothing (DW-46); one-shot. */
+  private emptyNextFull = false;
   /** True until the first drain -- initial sync == resync-from-empty-token (reference doc §2). */
   private needsFullResync = true;
   private lastDrainWasFullResync = false;
@@ -170,6 +172,18 @@ export class FakeGraphDeltaConnector implements SyncConnector {
     return this;
   }
 
+  /**
+   * DW-46 glitch: the NEXT full enumeration lists ZERO entries although the
+   * account's truth is unchanged (a throttled or half-provisioned mailbox
+   * answering an empty first page). One-shot. That run persists no
+   * deltaLink, so the call after it re-walks from empty again -- this time
+   * listing the real account.
+   */
+  emptyNextFullListing(): this {
+    this.emptyNextFull = true;
+    return this;
+  }
+
   /** Record (or refresh) an entry's materialized remote truth; auto-versions. */
   private materialize(entry: GraphChangeEntry): GraphChangeEntry {
     if (entry.removed) {
@@ -193,6 +207,11 @@ export class FakeGraphDeltaConnector implements SyncConnector {
     this.needsFullResync = false;
     this.lastDrainWasFullResync = true;
     this.drainQueue = []; // superseded by the authoritative full listing
+    if (this.emptyNextFull) {
+      this.emptyNextFull = false; // one-shot
+      this.needsFullResync = true; // no deltaLink persisted: re-walk next call
+      return;
+    }
     let entriesYielded = 0;
     for (const [ident, truth] of this.remoteTruth) {
       if (truth === null) continue; // tombstoned idents are NOT reasserted

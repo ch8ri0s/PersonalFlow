@@ -239,6 +239,40 @@ describe('AppleSyncConnector on the unmodified SyncEngine (Story 53.5, ADR-E2)',
     expect(glitch.newToken).toBeUndefined();
   });
 
+  it('DW-46: the real connector does not vouch for an EMPTY DropEverything enumeration -- the engine holds it (full-resync-empty), sweeping nothing', async () => {
+    const status = new FakeStatusStore();
+    const local = new FakeLocalStore();
+    const engine = new SyncEngine({ statusRepo: status, localStore: local });
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge
+      .change({
+        type: 'add',
+        contact_id: 'a',
+        contact: { first_name: 'Alice' },
+      })
+      .change({ type: 'add', contact_id: 'b', contact: { first_name: 'Bob' } });
+    const connector = new AppleSyncConnector(bridge, makeWritePort());
+    await engine.run(connector);
+
+    // The store enumerates EMPTY after a DropEverything. The connector can
+    // only observe that, not prove it, so it does not opt in via
+    // confirmsGenuineEmpty() -- the fail-safe default.
+    bridge.delete('a').delete('b').dropEverything();
+    const held = await engine.run(connector);
+
+    expect(connector.isFullResync()).toBe(true);
+    expect('confirmsGenuineEmpty' in connector).toBe(false);
+    expect(held.aborted).toEqual({
+      reason: 'full-resync-empty',
+      source: SOURCE,
+      side: 'remote',
+    });
+    expect(held.newToken).toBeUndefined();
+    expect(local.tombstones).toHaveLength(0);
+    expect(status.getOne(SOURCE, 'a')?.tombstoned_at).toBeNull();
+    expect(status.getOne(SOURCE, 'b')?.tombstoned_at).toBeNull();
+  });
+
   it('AC6/53.2: both-changed-different under provider replay still yields exactly ONE open conflict, not N', async () => {
     const status = new FakeStatusStore();
     const local = new FakeLocalStore();

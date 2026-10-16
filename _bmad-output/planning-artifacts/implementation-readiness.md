@@ -92,11 +92,25 @@ Each story file was rewritten from the amended epic by its own fork, with code r
 
 **Net for Epic 49:** 49-2 can start now (its Open Questions are local). 49-3's action table is decided and the epic amended; 49-4's continuity rule is decided (option D), and its merge question (Open Question 2) remains. 49-5 waits on 49.2, 49.4 and the Epic 32 amendment.
 
+## Addendum — after #958–#960 (same day, origin/dev `fe948f6fc`)
+
+A second `bmad-sprint-planning` session ran in parallel from `6d3b7fc93` and reached the same verdict. Its edits were rebased onto this report after #958–#960 merged, and only the parts this report did not already cover were kept.
+
+- **Epic 54:** 54-2 landed through #960 (`fe948f6fc`, head `e807af1a1`: the 2026-10-09 build commit rebased onto dev, plus a review follow-up). The tracker marks it done, and its spec carries the approved 54.3 spec. The "do not start 54-2 from the story" finding is closed. Three of the five archive-only Beads issues are still live: `spec-54-2-per-folder-delta-sync-into-the-engine.md` cites PersonalFlow-567 (source-prefix policy fallback) as not landed, and PersonalFlow-4rq and PersonalFlow-icx as residuals for 54.3. All five (ni6, 567, icx, d67, 4rq) are still `open` in `beads-archive.md` and absent from `deferred-work.md`.
+- **Epic 49:** #958 fixed the 49-1 far-future interaction defect ("Defect in shipped code" above). 49-2 can start.
+- **Epic 62: closed.** Olivier approved `epic-62` in-progress → done as a human override of the retro's machine verdict `rejected`. Everything behind that verdict is fixed on dev: audit atomicity #924, disclosure lifecycle #928, retro hardening #929, item 21 (`7c168666a`, `f77d15bff`), item 24 #950. Items 26 and 27 stay open as Olivier-owned action items.
+- **Hygiene:**
+  - `epics/index.md` listed Epics 31 (Graph Intelligence Layer) and 33 (Closed Alpha Release Readiness) as unused gaps, though both shipped in March 2026. They are now listed as done. Statuses were also refreshed for 49, 62, 64, 65 and 86.
+  - `epic-64` and `epic-65` frontmatter changed from `in-progress` to `done`.
+  - `deferred-work.md`: the 49-1 "AC10 performance test runs on mocks" entry is closed, because #955 (C16) added the 10,000-entity SQLite assertion.
+  - The `e807af1a1` commit hook ran Prettier over the unformatted ledger and rewrote 7 bare `__tests__` paths to `**tests**` (the `location:` lines of DW-75, DW-87, DW-94, DW-95, DW-100 and DW-102, plus the DW-191 heading). They are restored in backticks, so the hook leaves them alone. The ledger is now Prettier-clean.
+- **Checks on `fe948f6fc` plus these edits:** `validate` flags only `epic-68: superseded`; `check:sprint-status` is clean; there are no duplicate keys.
+
 ## Next
 
 1. Epic 87 — `bmad-build` from 87.1.
-2. Fix the 49-1 far-future interaction defect, then `bmad-build` 49-2 (Task 0 fixes `crm-summary` first).
+2. ~~Fix the 49-1 far-future interaction defect~~ (#958), then `bmad-build` 49-2 (Task 0 fixes `crm-summary` first).
 3. ~~Olivier decides the 49-4 continuity rule~~ (decided: option D); ~~amend the Epic 49 action table for 49-3~~ (done); amend Epic 32 Story 32.8 (Principles 4 and 6) before its story file is written.
-4. Land the 54-2 branch (coordinate with worktree `tiny-eagle`).
-5. Epic 62 — decide items 26/27 and whether to close the epic.
+4. ~~Land the 54-2 branch~~ (#960). Move PersonalFlow-567, -4rq and -icx (and check ni6 and d67 against what 54-2 built) out of `beads-archive.md` into `deferred-work.md` or the 54.3 story before 54.3 starts.
+5. ~~Epic 62 — decide items 26/27 and whether to close the epic~~ (closed by Olivier; 26 and 27 stay open).
 6. `bmad-correct-course` for Epic 60 when it is re-prioritized.

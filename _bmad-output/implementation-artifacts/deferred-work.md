@@ -2249,7 +2249,8 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:455
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: medium
 reason: useAppleSync.ts:455-459 reads result.data.completed ?? result.data.total_processed, but processWriteBackQueue returns { processed, succeeded, failed } and the macContacts client applies no key transform, so the count is always 0. A drain halted mid-batch by consent (success: true, failed > 0) also shows the success toast. Predates DW-166/167/169.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`b132fa31a`). `useAppleSync` now reads the drain's real `{ processed, succeeded, failed, halt_code? }` shape through the new `useAppleSync.writeBack.ts`: it shows the succeeded count, and any failed entry (or a mid-drain consent halt, flagged by the new `halt_code` from `AppleContactsWriteBack.processWriteBackQueue`) shows an error toast instead of success.
 
 ### DW-258: The consent-blocked integration card says "Access stopped because consent was withdrawn" for every CONSENT_REQUIRED, including never-granted (sealed + absent) states.
 
@@ -2276,7 +2277,8 @@ location: src/plugins/apple-contacts/index.ts:493
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: medium
 reason: index.ts startChangeWatch gates only the START. After kg:privacy:revokeConsent, the helper's CNContactStoreDidChange observer stays alive. Every address-book edit pings, which triggers a gated engine run that refuses and logs. No contact data enters the KG, but a native observer on the address book outlives the consent. This is pre-existing: before this change the watch ran regardless of consent. AppleChangeHistoryBridge.disable() cannot be reused because it calls removeAllListeners('changed') and would strip the plugin's wake-up listener. A stop that keeps the listeners needs a new bridge method around the private 'unwatchChanges' RPC, plus a restart once consent returns.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`3ed02bb7e`, hardened in `30c7d6d28`). The plugin listens for `mac_contacts` Consent writes through `ctx.onEntityChange`, and the new `src/plugins/apple-contacts/sync/AppleChangeWatch.ts` stops the watch on a refusal with the new `AppleChangeHistoryBridge.stopWatching()`, which keeps the `changed` listeners. A refused engine run also stops it, for refusals no Consent write announces (such as the backfill sealing mid-session).
 
 ### DW-261: useAppleSync.retryFailed ignores the macContacts:retryFailedWriteBacks result, so a consent refusal (or 'Write-back is not enabled') shows the retry-success toast.
 
@@ -2285,7 +2287,8 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:459
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: medium
 reason: useAppleSync.ts retryFailed awaits appleSyncClient.retryFailedWriteBacks(), then always runs loadWriteBackStatus() and toast.success(writeBack.retrySuccess). The handler (macContactHandlers.ts retryFailedWriteBacks) returns processWriteBackQueue(), which refuses with consentRefusal(decision) when mac_contacts consent is refused. This is pre-existing and was not among DW-204's listed sites. A fix must check result.success, route the failure through appleSyncErrorMessage with a writeBack.retryError fallback, and keep the hook function within its 448-line baseline.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`b132fa31a`). `retryFailed` now checks its result through the same reader as Process queue (`useAppleSync.writeBack.ts`): a refusal goes through `appleSyncErrorMessage` with the `writeBack.retryError` fallback, and entries that fail again show an error. The hook went from 448 to 425 lines and its size baseline was tightened.
 
 ### DW-262: A mid-session grant of mac_contacts consent or TCC permission starts neither the live change-history watch nor the auto-sync scheduler until the next engine run or an app restart.
 
@@ -2294,7 +2297,8 @@ location: src/plugins/apple-contacts/index.ts:469
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: low
 reason: The DW-208 retry runs only inside runEngineOnce, after a consented, non-aborted pass, as the intent prescribes. Engine runs come only from scheduler ticks, from watch pings (which never happen while the watch is off), and from the write-back tap. AppleContactsAutoSyncScheduler.start() refuses when TCC is not authorized at load, and Grant Access (macContacts:requestPermission) does not restart it. A first-time connect therefore stays poll-less and watch-less until restart. That scheduler half is pre-existing. When the scheduler is running, the watch starts on the next consented tick.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`3ed02bb7e`, hardened in `30c7d6d28`). A `mac_contacts` grant (seen through the Consent-write subscription) or a successful Grant Access (new `onPermissionGranted` hook in `macContactHandlers.ts`) runs one consent-gated reconcile in `src/plugins/apple-contacts/index.ts` that starts the watch and the auto-sync scheduler. `AppleContactsAutoSyncScheduler.start()` no longer arms two intervals when two starts overlap.
 
 ### DW-263: Stores sealed under privacy.consentBackfill.v1 before DW-164 keep any grandfathered mac_contacts record that the write toggle alone minted.
 

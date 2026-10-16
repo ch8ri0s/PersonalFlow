@@ -84,7 +84,49 @@ export function registerIntelligenceHandlers(
         };
       }
 
-      return await services.kgIntelligenceService.gapAnalysis(params.entity_id);
+      return params.include_dismissed
+        ? await services.kgIntelligenceService.gapAnalysis(params.entity_id, {
+            include_dismissed: true,
+          })
+        : await services.kgIntelligenceService.gapAnalysis(params.entity_id);
+    },
+  });
+
+  // ===== GAP DISPOSITION (Story 49.4) =====
+  // Dismiss, snooze or clear one gap. The service validates the contact and
+  // the gap and appends the observation; a success broadcasts kg:change for
+  // the contact so every open Profile Gaps panel refetches.
+  factory.register({
+    channel: 'kg:intelligence:gapDisposition',
+    schema: schemas.intelligence.gapDisposition,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params, _event, context) => {
+      logger.debug('Intelligence: Recording gap disposition', {
+        entity_id: params.entity_id,
+        gap_type: params.gap_type,
+        action: params.action,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      const result = await services.kgIntelligenceService.recordGapDisposition({
+        ...params,
+        created_by: context?.userId || 'local-user',
+      });
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.entity_id,
+        });
+      }
+      return result;
     },
   });
 

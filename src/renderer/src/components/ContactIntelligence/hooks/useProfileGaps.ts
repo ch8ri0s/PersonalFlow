@@ -17,13 +17,21 @@
  * - seeds a remount of the same contact from the host's memory, so a tab
  *   round-trip starts `ready` and revalidates silently.
  *
+ * Story 49.4: it asks for dismissed and snoozed gaps too and keeps only the
+ * open ones in `gaps`, so `hiddenCount` lets the panel tell "complete" from
+ * "everything hidden". A disposition the user just recorded is passed to
+ * `markDisposition` first, so the next delta names it (dismissed, snoozed,
+ * restored) instead of "resolved". `orphan` groups the other gaps in the
+ * panel, so a delta involving it is announced as one change.
+ *
  * The list is rendered in received order: the service already sorts it.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { intelligenceDirectClient } from '../../../ipc/clients';
 import { dataService, type Change } from '../../../services/UnifiedDataService';
-import { filterKnownGaps } from './profileGapPayload';
+import { filterKnownGaps, splitDispositions } from './profileGapPayload';
 import type {
+  GapDispositionAction,
   GapSignalView,
   GapType,
 } from '../../../ipc/operations/intelligenceOperations';
@@ -36,10 +44,15 @@ export interface ProfileGapsDelta {
   resolved: GapType[];
   /** Increments per delta so identical consecutive deltas still re-announce. */
   sequence: number;
+  /** Set when the delta follows a disposition the user recorded here. */
+  cause?: GapDispositionAction;
 }
 
 export interface UseProfileGapsResult {
+  /** Open gaps only. */
   gaps: GapSignalView[];
+  /** Dispositions hiding gaps (Story 49.4); see `splitDispositions`. */
+  hiddenCount: number;
   status: ProfileGapsStatus;
   /** Set when the status is `error` (nothing to show). */
   error: string | null;
@@ -51,6 +64,10 @@ export interface UseProfileGapsResult {
   refetch: () => void;
   /** Null until a successful refetch changes the gap set; the first load is silent. */
   announcement: ProfileGapsDelta | null;
+  /** Names the disposition about to be written (null when it failed). */
+  markDisposition: (action: GapDispositionAction | null) => void;
+  /** Refetch after a successful disposition write. */
+  settleDisposition: () => void;
 }
 
 /**
@@ -77,13 +94,84 @@ export function diffGapTypes(
   };
 }
 
+/**
+ * The delta to announce. `orphan` groups the panel's other gaps, so a change
+ * to it (dismissed, snoozed, restored, or resolved while hidden, which brings
+ * its group back) is announced as that one change.
+ */
+export function announcedDelta(
+  previous: readonly GapType[],
+  next: readonly GapType[],
+  {
+    cause,
+    hiddenOrphanResolved,
+  }: {
+    cause: GapDispositionAction | null;
+    hiddenOrphanResolved: boolean;
+  }
+): { appeared: GapType[]; resolved: GapType[] } {
+  if (hiddenOrphanResolved) return { appeared: [], resolved: ['orphan'] };
+  const delta = diffGapTypes(previous, next);
+  const touchesOrphan = [...delta.appeared, ...delta.resolved].includes(
+    'orphan'
+  );
+  if (!cause || !touchesOrphan) return delta;
+  const onlyOrphan = (types: GapType[]) => types.filter((t) => t === 'orphan');
+  return {
+    appeared: onlyOrphan(delta.appeared),
+    resolved: onlyOrphan(delta.resolved),
+  };
+}
+
+/**
+ * The cause of the next announced delta (Story 49.4). `mark` names the
+ * disposition being written; `settle(seq)` says the refetch owed after the
+ * write is any request numbered above `seq`. A changed result consumes the
+ * cause; so does the owed request (even with nothing visible changed, e.g. a
+ * clear that restores an older snooze), succeeded or failed, so a later
+ * unrelated delta is never mislabeled. A request already in flight before the
+ * write cannot consume an owed cause on its own.
+ */
+function useDispositionCause() {
+  const cause = useRef<GapDispositionAction | null>(null);
+  const owedAfter = useRef<number | null>(null);
+  const mark = useCallback((action: GapDispositionAction | null) => {
+    cause.current = action;
+    if (action === null) owedAfter.current = null;
+  }, []);
+  const settle = useCallback((seq: number) => {
+    owedAfter.current = seq;
+  }, []);
+  /** The cause for request `seq`'s delta, consuming it when due. */
+  const take = useCallback((seq: number, changed: boolean) => {
+    const current = cause.current;
+    const owed = owedAfter.current !== null && seq > owedAfter.current;
+    if (changed || owed) {
+      cause.current = null;
+      if (owed) owedAfter.current = null;
+    }
+    return changed ? current : null;
+  }, []);
+  const reset = useCallback(() => {
+    cause.current = null;
+    owedAfter.current = null;
+  }, []);
+  return useMemo(
+    () => ({ mark, settle, take, reset }),
+    [mark, settle, take, reset]
+  );
+}
+
 type GapResult = Awaited<
   ReturnType<typeof intelligenceDirectClient.gapAnalysis>
 >;
 
 async function fetchGaps(contactId: string): Promise<GapResult> {
   try {
-    return await intelligenceDirectClient.gapAnalysis({ entityId: contactId });
+    return await intelligenceDirectClient.gapAnalysis({
+      entityId: contactId,
+      includeDismissed: true,
+    });
   } catch (err) {
     return {
       success: false,
@@ -105,6 +193,7 @@ export function useProfileGaps(
   }
   const seed = seedRef.current;
   const [gaps, setGaps] = useState<GapSignalView[]>(seed ?? []);
+  const [hiddenCount, setHiddenCount] = useState(0);
   const [statusState, setStatusState] = useState<ProfileGapsStatus>(
     seed ? 'ready' : 'loading'
   );
@@ -127,6 +216,8 @@ export function useProfileGaps(
     seed ? seed.map((g) => g.gapType) : null
   );
   const warnedUnknown = useRef(new Set<string>());
+  const orphanHidden = useRef(false);
+  const dispositionCause = useDispositionCause();
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
   // Single flight: the contact whose request is running, and whether another
@@ -158,33 +249,54 @@ export function useProfileGaps(
     };
 
     if (!result.success || !Array.isArray(result.data)) {
+      dispositionCause.take(seq, false);
       fail(result.error ?? 'gap analysis failed');
       return;
     }
 
-    const next = filterKnownGaps(result.data, warnedUnknown.current);
+    const known = filterKnownGaps(result.data, warnedUnknown.current);
     // Gaps exist but none is renderable: never claim the profile is complete.
-    if (next.length === 0 && result.data.length > 0) {
+    if (known.length === 0 && result.data.length > 0) {
+      dispositionCause.take(seq, false);
       fail('no recognised gap in the result');
       return;
     }
+    const visible = splitDispositions(known);
+    const hiddenOrphanResolved = orphanHidden.current && !visible.hasOrphan;
+    orphanHidden.current = visible.orphanHidden;
+    const next = visible.open;
     const nextTypes = next.map((g) => g.gapType);
     const previous = baseline.current;
     baseline.current = nextTypes;
     memoryRef.current?.write(contactId, next);
     setGaps(next);
+    setHiddenCount(visible.hiddenCount);
     setError(null);
     setRefreshError(null);
     setStatus('ready');
 
-    if (previous) {
-      const { appeared, resolved } = diffGapTypes(previous, nextTypes);
-      if (appeared.length > 0 || resolved.length > 0) {
-        deltaSeq.current += 1;
-        setAnnouncement({ appeared, resolved, sequence: deltaSeq.current });
-      }
+    const { appeared, resolved } = previous
+      ? announcedDelta(previous, nextTypes, {
+          cause: null,
+          hiddenOrphanResolved,
+        })
+      : { appeared: [], resolved: [] };
+    const changed = appeared.length > 0 || resolved.length > 0;
+    const cause = dispositionCause.take(seq, changed);
+    if (changed && previous) {
+      // Recompute with the cause: a disposition touching orphan collapses.
+      const delta = announcedDelta(previous, nextTypes, {
+        cause,
+        hiddenOrphanResolved,
+      });
+      deltaSeq.current += 1;
+      setAnnouncement({
+        ...delta,
+        sequence: deltaSeq.current,
+        ...(cause && { cause }),
+      });
     }
-  }, [contactId, setStatus]);
+  }, [contactId, setStatus, dispositionCause]);
 
   const load = useCallback(async () => {
     if (inFlight.current?.contactId === contactId) {
@@ -218,11 +330,14 @@ export function useProfileGaps(
     const remembered = memoryRef.current?.read(contactId) ?? null;
     baseline.current = remembered ? remembered.map((g) => g.gapType) : null;
     setGaps(remembered ?? []);
+    setHiddenCount(0);
+    orphanHidden.current = false;
+    dispositionCause.reset();
     setStatus(remembered ? 'ready' : 'loading');
     setError(null);
     setRefreshError(null);
     setAnnouncement(null);
-  }, [contactId, setStatus]);
+  }, [contactId, setStatus, dispositionCause]);
 
   useEffect(() => {
     void load();
@@ -254,5 +369,20 @@ export function useProfileGaps(
     void load();
   }, [load]);
 
-  return { gaps, status: statusState, error, refreshError, refetch, announcement };
+  const settleDisposition = useCallback(() => {
+    dispositionCause.settle(requestSeq.current);
+    void load();
+  }, [dispositionCause, load]);
+
+  return {
+    gaps,
+    hiddenCount,
+    status: statusState,
+    error,
+    refreshError,
+    refetch,
+    announcement,
+    markDisposition: dispositionCause.mark,
+    settleDisposition,
+  };
 }

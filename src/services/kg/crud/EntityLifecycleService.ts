@@ -17,6 +17,7 @@ import type { DeleteEntityResult } from '../../../types/kg';
 import type { EntityCacheService } from '../cache/EntityCacheService';
 import type { TransactionManager } from '../TransactionManager';
 import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
+import { GAP_DISPOSITION_OBSERVATION_TYPE } from '../../../repositories/ObservationRepository';
 
 export interface EntityLifecycleOptions {
   userId?: string;
@@ -94,9 +95,12 @@ export class EntityLifecycleService extends BaseServiceDB {
             // They are immutable audit records that only get deleted when entity is hard-deleted.
             // For soft-delete, we just count them but don't modify them.
             // When entity is restored via undo, observations remain intact.
+            // Gap dispositions (Story 49.4) are UI state, not data the user
+            // would lose, so the delete impact leaves them out.
             const observationCountResult = this.executeQuery<{ count: number }>(
-              `SELECT COUNT(*) as count FROM observations WHERE entity_id = ?`,
-              [id]
+              `SELECT COUNT(*) as count FROM observations
+               WHERE entity_id = ? AND observation_type != ?`,
+              [id, GAP_DISPOSITION_OBSERVATION_TYPE]
             );
 
             return {
@@ -167,8 +171,8 @@ export class EntityLifecycleService extends BaseServiceDB {
         const observationRows = this.executeQuery<{ count: number }>(
           `SELECT COUNT(*) as count
            FROM observations
-           WHERE entity_id = ?`,
-          [id]
+           WHERE entity_id = ? AND observation_type != ?`,
+          [id, GAP_DISPOSITION_OBSERVATION_TYPE]
         );
         const observationCount = observationRows?.[0]?.count ?? 0;
 

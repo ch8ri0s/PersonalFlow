@@ -81,3 +81,31 @@ export function filterKnownGaps(
   }
   return known;
 }
+
+/** What the panel shows of a known gap list (Story 49.4). */
+export interface VisibleGaps {
+  /** Gaps no dismissal or snooze hides, in received order. */
+  open: GapSignalView[];
+  /**
+   * Dispositions hiding gaps, counted once each: the gaps grouped under a
+   * hidden `orphan` are hidden by that one disposition.
+   */
+  hiddenCount: number;
+  /** Whether `orphan` is present and hidden. */
+  orphanHidden: boolean;
+  /** Whether `orphan` is present at all, hidden or not. */
+  hasOrphan: boolean;
+}
+
+/** Split a known gap list (requested with `includeDismissed`) into open and hidden. */
+export function splitDispositions(known: readonly GapSignalView[]): VisibleGaps {
+  const open = known.filter((g) => !g.disposition);
+  const orphan = known.find((g) => g.gapType === 'orphan');
+  const orphanHidden = Boolean(orphan?.disposition);
+  return {
+    open,
+    hiddenCount: orphanHidden ? 1 : known.length - open.length,
+    orphanHidden,
+    hasOrphan: orphan !== undefined,
+  };
+}

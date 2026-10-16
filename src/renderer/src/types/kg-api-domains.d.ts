@@ -8,7 +8,10 @@
  */
 
 import type { ServiceResult, UnsubscribeFunction } from './kg-api-core';
-import type { CareerBackfillResult } from '../ipc/operations/intelligenceOperations';
+import type {
+  CareerBackfillResult,
+  GapType,
+} from '../ipc/operations/intelligenceOperations';
 
 // Extraction queue status
 export interface ExtractionQueueStatus {
@@ -118,7 +121,20 @@ export interface IntelligenceOperations {
 
   // Story 49.3 — per-contact gap analysis (snake_case GapSignal[] payload;
   // renderer code goes through intelligenceDirectClient for camelCase).
-  gapAnalysis: (params: { entity_id: string }) => Promise<ServiceResult>;
+  gapAnalysis: (params: {
+    entity_id: string;
+    include_dismissed?: boolean;
+  }) => Promise<ServiceResult>;
+
+  // Story 49.4 — dismiss / snooze / clear one gap (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapDisposition: (params: {
+    entity_id: string;
+    gap_type: GapType;
+    action: 'dismiss' | 'snooze' | 'clear';
+    snooze_days?: number;
+    reason?: string;
+  }) => Promise<ServiceResult>;
 
   // Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
   backfillCareerHistory: (params: {

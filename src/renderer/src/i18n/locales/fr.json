@@ -3893,7 +3893,10 @@
     },
     "announce": {
       "appeared": "Lacune détectée : {{gap}}",
-      "resolved": "Lacune résolue : {{gap}}"
+      "resolved": "Lacune résolue : {{gap}}",
+      "dismissed": "Lacune ignorée : {{gap}}",
+      "snoozed": "Lacune mise en attente : {{gap}}",
+      "restored": "Lacune de nouveau affichée : {{gap}}"
     },
     "missing_email": {
       "label": "E-mail",
@@ -3930,6 +3933,26 @@
       "label": "Liens",
       "description": "N'est lié à aucune entreprise, aucun contact ni aucun autre élément",
       "action": "Lier ce contact"
+    },
+    "disposition": {
+      "dismiss": "Ignorer la lacune {{gap}}",
+      "snooze": "Mettre en attente la lacune {{gap}}",
+      "snoozeMenuLabel": "Mettre en attente pendant",
+      "snoozeDays_one": "{{count}} jour",
+      "snoozeDays_other": "{{count}} jours",
+      "dismissedNotice": "Lacune ignorée : {{gap}}",
+      "snoozedNotice_one": "Lacune {{gap}} en attente pendant {{count}} jour",
+      "snoozedNotice_other": "Lacune {{gap}} en attente pendant {{count}} jours",
+      "undo": "Annuler",
+      "closeNotice": "Fermer",
+      "hidden_one": "{{count}} lacune ignorée ou en attente",
+      "hidden_other": "{{count}} lacunes ignorées ou en attente",
+      "allHidden": "Aucune lacune ouverte",
+      "error": {
+        "dismiss": "La lacune {{gap}} n'a pas pu être ignorée.",
+        "snooze": "La lacune {{gap}} n'a pas pu être mise en attente.",
+        "clear": "La lacune {{gap}} n'a pas pu être affichée de nouveau."
+      }
     }
   }
 }

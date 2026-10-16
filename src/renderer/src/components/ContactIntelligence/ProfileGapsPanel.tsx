@@ -7,8 +7,17 @@
  * callback that opens an existing one (`ProfileGapActions`). The host bumps
  * `refreshKey` when such an action completes, because relation and note writes
  * do not broadcast a `kg:change` for the contact.
+ *
+ * Story 49.4: each gap can be dismissed or snoozed, with an Undo right after.
+ * Hidden gaps are counted, never mistaken for a complete profile.
  */
-import React, { useCallback, useEffect, useId, useRef } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+} from 'react';
 import { ListChecks } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '../../ui';
 import { useTranslation } from 'react-i18next';
@@ -18,11 +27,16 @@ import type {
 } from '../../ipc/operations/intelligenceOperations';
 import type { ContactModalFocusField } from '../ContactModal/ContactModal';
 import { ProfileGapItem } from './ProfileGapItem';
+import { GapDispositionNotice } from './GapDispositionNotice';
+import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
+import { useGapDispositions } from './hooks/useGapDispositions';
 import { useProfileGaps, type ProfileGapMemory } from './hooks/useProfileGaps';
 import { useGapFocusKeeper } from './useGapFocusKeeper';
 import {
+  GapsAllHidden,
   GapsComplete,
   GapsError,
+  GapsHiddenCount,
   GapsLiveRegion,
   GapsLoading,
   GapsRefreshError,
@@ -87,10 +101,25 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { gaps, status, refreshError, refetch, announcement } = useProfileGaps(
-    contactId,
-    actions.refreshKey,
-    actions.gapMemory
+  const {
+    gaps,
+    hiddenCount,
+    status,
+    refreshError,
+    refetch,
+    announcement,
+    markDisposition,
+    settleDisposition,
+  } = useProfileGaps(contactId, actions.refreshKey, actions.gapMemory);
+  const { pendingGap, failure, lastAction, dismiss, snooze, undo, closeNotice } =
+    useGapDispositions(contactId, { markDisposition, settleDisposition });
+  const dispositions = useMemo<GapDispositionHandlers>(
+    () => ({
+      onDismiss: (gapType) => void dismiss(gapType),
+      onSnooze: (gapType, days) => void snooze(gapType, days),
+      pendingGap,
+    }),
+    [dismiss, snooze, pendingGap]
   );
 
   const { top, nested } = groupGaps(status === 'ready' ? gaps : []);
@@ -117,6 +146,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       registerAction={registerAction}
       onActionFocus={onActionFocus}
       onActionBlur={onActionBlur}
+      dispositions={dispositions}
     >
       {children}
     </ProfileGapItem>
@@ -134,6 +164,10 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
     ) : undefined;
 
   const focusHeading = useCallback(() => headingRef.current?.focus(), []);
+  // The undo bar unmounts on success; keep keyboard focus in the panel.
+  const handleUndo = useCallback(async () => {
+    if (await undo()) focusHeading();
+  }, [undo, focusHeading]);
   const ready = status === 'ready';
   return (
     <Card ref={panelRef} data-testid="profile-gaps-panel">
@@ -151,6 +185,13 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       </CardHeader>
       <CardContent>
         <GapsLiveRegion delta={announcement} />
+        <GapDispositionNotice
+          lastAction={lastAction}
+          failure={failure}
+          busy={pendingGap !== null}
+          onUndo={() => void handleUndo()}
+          onClose={closeNotice}
+        />
         {status === 'loading' && <GapsLoading />}
         {status === 'error' && (
           <GapsError onRetry={refetch} onFocusLost={focusHeading} />
@@ -158,7 +199,8 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
         {ready && refreshError && (
           <GapsRefreshError onRetry={refetch} onFocusLost={focusHeading} />
         )}
-        {ready && gaps.length === 0 && <GapsComplete />}
+        {ready && gaps.length === 0 && hiddenCount === 0 && <GapsComplete />}
+        {ready && gaps.length === 0 && hiddenCount > 0 && <GapsAllHidden />}
         {ready && gaps.length > 0 && (
           <ul aria-labelledby={headingId} data-testid="profile-gaps-list">
             {top.map((gap) =>
@@ -166,6 +208,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
             )}
           </ul>
         )}
+        {ready && hiddenCount > 0 && <GapsHiddenCount count={hiddenCount} />}
       </CardContent>
     </Card>
   );

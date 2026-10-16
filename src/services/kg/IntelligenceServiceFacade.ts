@@ -39,6 +39,8 @@ import type {
   GapSignal,
   GapAnalysisOptions,
   GapRollup,
+  GapDispositionRecord,
+  RecordGapDispositionOptions,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
 import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
@@ -440,6 +442,16 @@ export class IntelligenceServiceFacade extends BaseService {
    */
   async gapRollup(): Promise<ServiceResult<GapRollup>> {
     return this.insightsService.gapRollup();
+  }
+
+  /**
+   * Dismiss, snooze or clear a contact's gap (Epic 49, Story 49.4)
+   * Delegates to: InsightsService → GapDispositionRecorder
+   */
+  async recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>> {
+    return this.insightsService.recordGapDisposition(options);
   }
 
   /**

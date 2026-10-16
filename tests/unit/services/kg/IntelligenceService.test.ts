@@ -1100,4 +1100,18 @@ describe('IntelligenceService', () => {
       expect(result.data!.counts.orphan).toEqual({ total: 0, open: 0 });
     });
   });
+
+  describe('recordGapDisposition (Epic 49, Story 49.4)', () => {
+    it('forwards to the insights recorder and returns its failed ServiceResult on invalid input', async () => {
+      const result = await intelligenceService.recordGapDisposition({
+        entity_id: 'entity-123',
+        gap_type: 'orphan',
+        action: 'snooze',
+        snooze_days: 366,
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('snooze_days');
+    });
+  });
 });

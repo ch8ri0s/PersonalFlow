@@ -2504,6 +2504,11 @@ status: open
   evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).
   status: open
 
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-4-dismiss-snooze-gaps.md`
+  summary: A gap disposition write may nest inside an in-flight async merge transaction and be rolled back after reporting success.
+  evidence: Unverified (maybe-false, medium if real). `GapDispositionRecorder` writes in `withTransaction`; async transactions share one depth counter (memory feedback_async-tx-shared-depth-counter). Settle with a test that awaits a merge transaction mid-flight and records a disposition in between, then rolls the merge back.
+  status: open
+
 ## Deferred from: review of PR #963, Story 49.3 Profile Gaps panel (2026-10-16)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-3-profile-gaps-review-fixes.md`

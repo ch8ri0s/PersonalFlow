@@ -47,6 +47,7 @@ vi.mock('../../../../src/renderer/src/utils/logger', () => ({
 import {
   useProfileGaps,
   diffGapTypes,
+  announcedDelta,
   type ProfileGapMemory,
 } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useProfileGaps';
 import type { GapSignalView } from '../../../../src/renderer/src/ipc/operations/intelligenceOperations';
@@ -111,7 +112,10 @@ describe('useProfileGaps', () => {
       'missing_email',
     ]);
     expect(result.current.announcement).toBeNull();
-    expect(mockGapAnalysis).toHaveBeenCalledWith({ entityId: 'c1' });
+    expect(mockGapAnalysis).toHaveBeenCalledWith({
+      entityId: 'c1',
+      includeDismissed: true,
+    });
     expect(mockSubscribe).toHaveBeenCalledWith('contact', expect.any(Function));
   });
 
@@ -520,5 +524,229 @@ describe('diffGapTypes', () => {
         ['missing_email', 'stale_interaction']
       )
     ).toEqual({ appeared: ['stale_interaction'], resolved: ['orphan'] });
+  });
+});
+
+describe('useProfileGaps — dispositions (Story 49.4)', () => {
+  const hidden = (
+    gapType: GapSignalView['gapType'],
+    action: 'dismiss' | 'snooze' = 'dismiss'
+  ): GapSignalView => ({ ...gap(gapType), disposition: { action } });
+  const open = (gapType: GapSignalView['gapType']): GapSignalView => ({
+    ...gap(gapType),
+    disposition: null,
+  });
+
+  it('keeps only open gaps and counts the hidden ones', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), hidden('missing_phone', 'snooze')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.gaps.map((g) => g.gapType)).toEqual([
+      'missing_email',
+    ]);
+    expect(result.current.hiddenCount).toBe(1);
+  });
+
+  it('labels the delta after a disposition with its action, then forgets it', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), open('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), hidden('missing_phone')])
+    );
+    act(() => {
+      result.current.markDisposition('dismiss');
+      result.current.settleDisposition();
+    });
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['missing_phone'],
+        appeared: [],
+        cause: 'dismiss',
+      })
+    );
+
+    // A later, unrelated change is announced without a cause.
+    mockGapAnalysis.mockResolvedValue(ok([hidden('missing_phone')]));
+    act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['missing_email'],
+      })
+    );
+    expect(result.current.announcement!.cause).toBeUndefined();
+  });
+
+  it('forgets the cause on a settle that changes nothing visible', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), hidden('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    act(() => {
+      result.current.markDisposition('clear');
+      result.current.settleDisposition();
+    });
+    await waitFor(() => expect(mockGapAnalysis).toHaveBeenCalledTimes(2));
+
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), open('missing_phone')])
+    );
+    act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        appeared: ['missing_phone'],
+      })
+    );
+    expect(result.current.announcement!.cause).toBeUndefined();
+  });
+
+  it('counts the gaps grouped under a hidden orphan as one disposition', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([hidden('orphan'), hidden('missing_email'), hidden('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.hiddenCount).toBe(1);
+  });
+
+  it('a request in flight before the write cannot consume the owed cause', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), open('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    // A kg:change refetch is in flight, reading the pre-write state.
+    const early = deferred<ReturnType<typeof ok>>();
+    mockGapAnalysis.mockReturnValueOnce(early.promise);
+    act(() => result.current.refetch());
+    await waitFor(() => expect(mockGapAnalysis).toHaveBeenCalledTimes(2));
+
+    // The dismiss lands; its settle is served by the trailing request.
+    mockGapAnalysis.mockResolvedValueOnce(ok([open('missing_email'), hidden('missing_phone')]));
+    act(() => {
+      result.current.markDisposition('dismiss');
+      result.current.settleDisposition();
+    });
+    await act(async () => {
+      early.resolve(ok([open('missing_email'), open('missing_phone')]));
+    });
+
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['missing_phone'],
+        cause: 'dismiss',
+      })
+    );
+    expect(mockGapAnalysis).toHaveBeenCalledTimes(3);
+
+    // The cause does not leak into the next, unrelated delta.
+    mockGapAnalysis.mockResolvedValue(ok([hidden('missing_phone')]));
+    act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['missing_email'],
+      })
+    );
+    expect(result.current.announcement!.cause).toBeUndefined();
+  });
+
+  it('a failed settle load drops the cause', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), open('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    mockGapAnalysis.mockResolvedValueOnce({ success: false, error: 'x' });
+    act(() => {
+      result.current.markDisposition('dismiss');
+      result.current.settleDisposition();
+    });
+    // A list is on screen, so the failure is an inline refresh error.
+    await waitFor(() => expect(result.current.refreshError).toBe('x'));
+
+    // The next delta, unrelated to the failed write, carries no cause.
+    mockGapAnalysis.mockResolvedValue(ok([open('missing_email')]));
+    act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['missing_phone'],
+      })
+    );
+    expect(result.current.announcement!.cause).toBeUndefined();
+  });
+
+  it('announces a hidden orphan resolving as one change (AC13)', async () => {
+    mockGapAnalysis.mockResolvedValue(
+      ok([hidden('orphan'), hidden('missing_email'), hidden('missing_phone')])
+    );
+    const { result } = renderHook(() => useProfileGaps('c1'));
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.gaps).toEqual([]);
+
+    mockGapAnalysis.mockResolvedValue(
+      ok([open('missing_email'), open('missing_phone')])
+    );
+    act(() => result.current.refetch());
+    await waitFor(() =>
+      expect(result.current.announcement).toMatchObject({
+        resolved: ['orphan'],
+        appeared: [],
+      })
+    );
+  });
+});
+
+describe('announcedDelta', () => {
+  const none = { cause: null, hiddenOrphanResolved: false };
+
+  it('is the plain diff without a cause', () => {
+    expect(
+      announcedDelta(['orphan', 'missing_email'], ['missing_phone'], none)
+    ).toEqual({
+      appeared: ['missing_phone'],
+      resolved: ['orphan', 'missing_email'],
+    });
+  });
+
+  it('collapses a disposition touching orphan to the orphan alone', () => {
+    expect(
+      announcedDelta(['orphan', 'missing_email', 'missing_phone'], [], {
+        cause: 'dismiss',
+        hiddenOrphanResolved: false,
+      })
+    ).toEqual({ appeared: [], resolved: ['orphan'] });
+    expect(
+      announcedDelta([], ['orphan', 'missing_email'], {
+        cause: 'clear',
+        hiddenOrphanResolved: false,
+      })
+    ).toEqual({ appeared: ['orphan'], resolved: [] });
+  });
+
+  it('keeps a disposition delta that does not touch orphan', () => {
+    expect(
+      announcedDelta(['missing_email', 'missing_phone'], ['missing_email'], {
+        cause: 'snooze',
+        hiddenOrphanResolved: false,
+      })
+    ).toEqual({ appeared: [], resolved: ['missing_phone'] });
+  });
+
+  it('reports a hidden orphan resolving as the orphan resolving', () => {
+    expect(
+      announcedDelta([], ['missing_email', 'missing_phone'], {
+        cause: null,
+        hiddenOrphanResolved: true,
+      })
+    ).toEqual({ appeared: [], resolved: ['orphan'] });
   });
 });

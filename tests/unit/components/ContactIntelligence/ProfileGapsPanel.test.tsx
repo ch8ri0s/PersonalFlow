@@ -55,11 +55,14 @@ const { hookState, mockUseProfileGaps } = vi.hoisted(() => {
   const hookState: { current: UseProfileGapsResult } = {
     current: {
       gaps: [],
+      hiddenCount: 0,
       status: 'loading',
       error: null,
       refreshError: null,
       refetch: () => {},
       announcement: null,
+      markDisposition: () => {},
+      settleDisposition: () => {},
     },
   };
   return {
@@ -120,11 +123,14 @@ function makeActions(): ProfileGapActions {
 function setHook(partial: Partial<UseProfileGapsResult>) {
   hookState.current = {
     gaps: [],
+    hiddenCount: 0,
     status: 'ready',
     error: null,
     refreshError: null,
     refetch: vi.fn(),
     announcement: null,
+    markDisposition: vi.fn(),
+    settleDisposition: vi.fn(),
     ...partial,
   };
 }
@@ -606,23 +612,21 @@ describe('ProfileGapsPanel — keyboard and semantics (AC11)', () => {
     );
   });
 
-  it('reaches every action by Tab in list order, orphan first', async () => {
+  it('reaches every action by Tab in list order, orphan first, each followed by its dismiss and snooze controls', async () => {
     setHook({
       gaps: [gap('orphan'), gap('missing_email'), gap('missing_phone')],
     });
     renderPanel();
     const user = userEvent.setup();
 
-    await user.tab();
-    expect(screen.getByTestId('profile-gap-orphan-action')).toHaveFocus();
-    await user.tab();
-    expect(
-      screen.getByTestId('profile-gap-missing_email-action')
-    ).toHaveFocus();
-    await user.tab();
-    expect(
-      screen.getByTestId('profile-gap-missing_phone-action')
-    ).toHaveFocus();
+    for (const type of ['orphan', 'missing_email', 'missing_phone']) {
+      for (const control of ['action', 'dismiss', 'snooze']) {
+        await user.tab();
+        expect(
+          screen.getByTestId(`profile-gap-${type}-${control}`)
+        ).toHaveFocus();
+      }
+    }
   });
 
   it('moves focus to the next item when the focused gap resolves', () => {
@@ -795,6 +799,35 @@ describe('gaps.* copy in the locale files (AC3, AC9)', () => {
       ]);
       expect(gaps.announce.appeared).toContain('{{gap}}');
       expect(gaps.announce.resolved).toContain('{{gap}}');
+      // Story 49.4 disposition copy.
+      for (const key of ['dismissed', 'snoozed', 'restored']) {
+        expect(gaps.announce[key], `${lng} announce.${key}`).toContain(
+          '{{gap}}'
+        );
+      }
+      const d = gaps.disposition;
+      for (const key of ['dismiss', 'snooze', 'dismissedNotice']) {
+        expect(d[key], `${lng} disposition.${key}`).toContain('{{gap}}');
+      }
+      for (const key of [
+        'snoozeMenuLabel',
+        'snoozeDays_one',
+        'snoozeDays_other',
+        'snoozedNotice_one',
+        'snoozedNotice_other',
+        'undo',
+        'closeNotice',
+        'hidden_one',
+        'hidden_other',
+        'allHidden',
+      ]) {
+        expect(d[key], `${lng} disposition.${key}`).toBeTruthy();
+      }
+      for (const action of ['dismiss', 'snooze', 'clear']) {
+        expect(d.error[action], `${lng} error.${action}`).toContain('{{gap}}');
+      }
+      // Undo is neutral: it may restore an older snooze, not show the gap.
+      expect(d.undoLabel).toBeUndefined();
     }
   );
 });
@@ -831,6 +864,39 @@ describe('every gaps.* key the panel requests ships in en.json and fr.json', () 
         status: 'ready',
         gaps: [gap('stale_interaction', { daysSince: null })],
       },
+      // Story 49.4: hidden gaps and disposition-caused announcements.
+      { status: 'ready', gaps: [], hiddenCount: 2 },
+      {
+        status: 'ready',
+        gaps: [gap('missing_email')],
+        hiddenCount: 1,
+        announcement: {
+          appeared: [],
+          resolved: ['missing_phone'],
+          sequence: 2,
+          cause: 'dismiss',
+        },
+      },
+      {
+        status: 'ready',
+        gaps: [gap('missing_email')],
+        announcement: {
+          appeared: [],
+          resolved: ['missing_phone'],
+          sequence: 3,
+          cause: 'snooze',
+        },
+      },
+      {
+        status: 'ready',
+        gaps: [gap('missing_email')],
+        announcement: {
+          appeared: ['missing_phone'],
+          resolved: [],
+          sequence: 4,
+          cause: 'clear',
+        },
+      },
       {
         status: 'ready',
         gaps: (['high', 'medium', 'low'] as const).map((severity, i) =>
@@ -846,10 +912,14 @@ describe('every gaps.* key the panel requests ships in en.json and fr.json', () 
 
     const keys = [...i18nState.requested];
     expect(keys.length).toBeGreaterThan(30);
+    // i18next resolves a key requested with `count` through its plural forms.
+    const resolves = (lng: string, key: string) =>
+      [key, `${key}_one`, `${key}_other`].some((k) => {
+        const value = resolve(lng, k);
+        return typeof value === 'string' && value !== '';
+      });
     for (const lng of ['en', 'fr']) {
-      const missing = keys.filter(
-        (key) => typeof resolve(lng, key) !== 'string' || !resolve(lng, key)
-      );
+      const missing = keys.filter((key) => !resolves(lng, key));
       expect(missing, lng).toEqual([]);
     }
   });

@@ -6,6 +6,7 @@
  * `recommendedAction` are English MCP fallbacks and are never rendered here.
  * Severity is shown as text plus an icon, exactly as received; assistive
  * technology hears it as "High priority" through the action's description.
+ * Story 49.4 adds the Dismiss and Snooze controls beside the action.
  */
 import React, { useId } from 'react';
 import {
@@ -29,6 +30,10 @@ import type {
   GapSignalView,
   GapType,
 } from '../../ipc/operations/intelligenceOperations';
+import {
+  ProfileGapDispositionControls,
+  type GapDispositionHandlers,
+} from './ProfileGapDispositionControls';
 
 // Exhaustive over the union: a new gap type fails compilation here.
 const GAP_ICONS: Record<GapType, LucideIcon> = {
@@ -70,6 +75,7 @@ interface ProfileGapItemProps {
     gapType: GapType,
     event: React.FocusEvent<HTMLButtonElement>
   ) => void;
+  dispositions: GapDispositionHandlers;
   /** Gaps grouped under this one (orphan only). */
   children?: React.ReactNode;
 }
@@ -80,6 +86,7 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
   registerAction,
   onActionFocus,
   onActionBlur,
+  dispositions,
   children,
 }) => {
   const { t } = useTranslation();
@@ -128,6 +135,11 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
         >
           {t(`gaps.${gap.gapType}.action`)}
         </Button>
+        <ProfileGapDispositionControls
+          gapType={gap.gapType}
+          onControlFocus={onActionFocus}
+          {...dispositions}
+        />
       </div>
       {children}
     </li>

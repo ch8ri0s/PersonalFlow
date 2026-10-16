@@ -117,6 +117,47 @@ export interface GapSignal {
    * contact has never had one, and on every other gap type.
    */
   days_since: number | null;
+  /**
+   * Story 49.4: present only when `include_dismissed` is set. The dismissal or
+   * snooze that hides this gap, or null when the gap is open. A field gap
+   * grouped under a hidden `orphan` carries the orphan's disposition.
+   */
+  disposition?: GapDispositionState | null;
+}
+
+/**
+ * Story 49.4: what a user did with a gap. `clear` undoes the disposition in
+ * force (it is stored with `reverts_id`); nothing is ever updated or deleted.
+ */
+export type GapDispositionAction = 'dismiss' | 'snooze' | 'clear';
+
+/** A disposition currently hiding a gap; `until` (ISO) only for a snooze. */
+export interface GapDispositionState {
+  action: 'dismiss' | 'snooze';
+  until?: string;
+}
+
+/** Input of `recordGapDisposition` (options object, snake_case). */
+export interface RecordGapDispositionOptions {
+  entity_id: string;
+  gap_type: GapType;
+  action: GapDispositionAction;
+  /** Whole days, 1 to 365; required for `snooze` and rejected otherwise. */
+  snooze_days?: number;
+  reason?: string;
+  created_by?: string;
+}
+
+/** The `gap_disposition` observation a call appended. */
+export interface GapDispositionRecord {
+  id: string;
+  entity_id: string;
+  gap_type: GapType;
+  action: GapDispositionAction;
+  observed_at: string;
+  snooze_until: string | null;
+  /** `clear` only: the disposition it undoes. */
+  reverts_id: string | null;
 }
 
 /**
@@ -126,14 +167,20 @@ export interface GapSignal {
  */
 export interface GapAnalysisOptions {
   staleness_days?: number;
+  /**
+   * Story 49.4: return dismissed and snoozed gaps too, each annotated with its
+   * `disposition`. Without it, hidden gaps are left out.
+   */
+  include_dismissed?: boolean;
 }
 
 /** One gap type's graph-wide count (Story 49.2). */
 export interface GapRollupCount {
   total: number;
   /**
-   * `total` minus the gaps dismissed or snoozed (Story 49.4). Equals `total`
-   * until a disposition store exists.
+   * Contacts for which this gap is not hidden by a dismissal or snooze (Story
+   * 49.4): the same suppression `gapAnalysis` applies, never `total` minus a
+   * disposition count.
    */
   open: number;
 }
@@ -215,4 +262,7 @@ export interface IntelligenceService {
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>>;
   gapRollup(): Promise<ServiceResult<GapRollup>>;
+  recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>>;
 }

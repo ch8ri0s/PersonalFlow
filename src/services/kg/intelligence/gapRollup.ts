@@ -11,6 +11,10 @@
  * throws for that contact, so it has no per-contact answer. Always the default
  * {@link RECENCY_HALF_LIFE_DAYS} window: product surfaces never pass
  * `staleness_days`.
+ *
+ * `open` (Story 49.4) applies the same `applyGapSuppression` as `analyze`,
+ * fed by {@link readDispositionContexts} for every contact at once: at most
+ * three added queries, never one per contact.
  */
 
 import type { GapRollupRepository } from '../../../repositories/GapRollupRepository';
@@ -27,6 +31,12 @@ import {
   parseProperties,
   toMs,
 } from './GapAnalysisService';
+import { groupBy } from './gapPrimitives';
+import {
+  applyGapSuppression,
+  readDispositionContexts,
+  type GapDispositionReader,
+} from './gapDisposition';
 import {
   RECENCY_HALF_LIFE_DAYS,
   MS_PER_DAY,
@@ -41,23 +51,17 @@ export type GapRollupReads = Pick<
   | 'getLatestInteractions'
 >;
 
-function groupBy<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const k = key(row);
-    const group = groups.get(k);
-    if (group) group.push(row);
-    else groups.set(k, [row]);
-  }
-  return groups;
-}
-
 /**
- * Count each gap type across every current contact at `now`. `open` equals
- * `total` until Story 49.4 adds dispositions; `relation_provenance` is
- * omitted until Epic 48 relation tiers exist. Query errors propagate.
+ * Count each gap type across every current contact at `now`: `total` counts
+ * every emitted gap, `open` those no dismissal or snooze hides.
+ * `relation_provenance` is omitted until Epic 48 relation tiers exist. Query
+ * errors propagate.
  */
-export function computeGapRollup(repo: GapRollupReads, now: number): GapRollup {
+export function computeGapRollup(
+  repo: GapRollupReads,
+  dispositions: GapDispositionReader,
+  now: number
+): GapRollup {
   const stalenessDays = RECENCY_HALF_LIFE_DAYS;
   const horizon = now + stalenessDays * MS_PER_DAY;
 
@@ -74,9 +78,15 @@ export function computeGapRollup(repo: GapRollupReads, now: number): GapRollup {
       .map((row) => [row.contact_id, row.occurred_at])
   );
 
-  const totals = Object.fromEntries(
-    GAP_ORDER.map((type) => [type, 0])
-  ) as Record<GapType, number>;
+  const contexts = readDispositionContexts(dispositions, null, now);
+
+  const zeros = () =>
+    Object.fromEntries(GAP_ORDER.map((type) => [type, 0])) as Record<
+      GapType,
+      number
+    >;
+  const totals = zeros();
+  const open = zeros();
 
   for (const contact of contacts) {
     const relations: Relation[] = relationsByContact.get(contact.id) ?? [];
@@ -101,12 +111,19 @@ export function computeGapRollup(repo: GapRollupReads, now: number): GapRollup {
       now,
     });
     for (const signal of signals) totals[signal.gap_type] += 1;
+    const visible = applyGapSuppression({
+      signals,
+      context: contexts.get(contact.id),
+      lastInteractionMs: lastMs,
+      now,
+    });
+    for (const signal of visible) open[signal.gap_type] += 1;
   }
 
   const counts = Object.fromEntries(
     GAP_ORDER.map((type): [GapType, GapRollupCount] => [
       type,
-      { total: totals[type], open: totals[type] },
+      { total: totals[type], open: open[type] },
     ])
   ) as Record<GapType, GapRollupCount>;
   return { counts };

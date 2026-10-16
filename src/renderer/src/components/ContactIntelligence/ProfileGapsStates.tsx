@@ -2,7 +2,8 @@
 /**
  * Non-list parts of the Profile Gaps panel — Story 49.3: the aria-live
  * region, the loading / error / complete states and the inline hint shown
- * when a refresh failed but the last list is still on screen.
+ * when a refresh failed but the last list is still on screen. Story 49.4 adds
+ * the all-hidden state and the hidden-gap count.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AlertTriangle, CircleCheck } from 'lucide-react';
@@ -12,16 +13,28 @@ import { Alert, AlertDescription, Button } from '../../ui';
 import type { GapType } from '../../ipc/operations/intelligenceOperations';
 import type { ProfileGapsDelta } from './hooks/useProfileGaps';
 
+/** Key for a gap that left the list: a disposition names itself (Story 49.4). */
+function resolvedKey(cause: ProfileGapsDelta['cause']): string {
+  if (cause === 'dismiss') return 'gaps.announce.dismissed';
+  if (cause === 'snooze') return 'gaps.announce.snoozed';
+  return 'gaps.announce.resolved';
+}
+
+/** Key for a gap that joined the list; an undo shows it again. */
+function appearedKey(cause: ProfileGapsDelta['cause']): string {
+  return cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared';
+}
+
 function useAnnouncement(delta: ProfileGapsDelta | null): string {
   const { t } = useTranslation();
   if (!delta) return '';
   const label = (gap: GapType) => t(`gaps.${gap}.label`);
   return [
     ...delta.resolved.map((gap) =>
-      t('gaps.announce.resolved', { gap: label(gap) })
+      t(resolvedKey(delta.cause), { gap: label(gap) })
     ),
     ...delta.appeared.map((gap) =>
-      t('gaps.announce.appeared', { gap: label(gap) })
+      t(appearedKey(delta.cause), { gap: label(gap) })
     ),
   ].join('. ');
 }
@@ -164,6 +177,29 @@ export const GapsComplete: React.FC = () => {
         aria-hidden="true"
       />
       {t('gaps.empty')}
+    </p>
+  );
+};
+
+/** Story 49.4: every gap is dismissed or snoozed — never "Profile is complete". */
+export const GapsAllHidden: React.FC = () => {
+  const { t } = useTranslation();
+  return (
+    <p className="text-sm py-2" data-testid="profile-gaps-all-hidden">
+      {t('gaps.disposition.allHidden')}
+    </p>
+  );
+};
+
+/** Story 49.4: how many dispositions currently hide gaps. */
+export const GapsHiddenCount: React.FC<{ count: number }> = ({ count }) => {
+  const { t } = useTranslation();
+  return (
+    <p
+      className="text-xs text-muted-foreground pt-2"
+      data-testid="profile-gaps-hidden-count"
+    >
+      {t('gaps.disposition.hidden', { count })}
     </p>
   );
 };

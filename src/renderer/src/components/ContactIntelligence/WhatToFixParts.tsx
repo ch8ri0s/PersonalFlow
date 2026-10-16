@@ -85,16 +85,15 @@ export const ReviewStatusNotice: React.FC<{
   );
   if (review.status === 'loading') {
     return (
-      <div
+      <output
         className="flex items-center py-4"
-        role="status"
         data-testid="what-to-fix-loading"
       >
         <LoadingSpinner size="sm" centered={false} />
         <span className="ml-2 text-sm text-muted-foreground">
           {t('gaps.review.loading')}
         </span>
-      </div>
+      </output>
     );
   }
   if (review.status === 'error') {

@@ -161,7 +161,7 @@ export const ReCheckQueue: React.FC = () => {
       : VERIFICATION_TAB;
 
   useEffect(() => {
-    analyticsService.trackPageView('recheck-queue');
+    void analyticsService.trackPageView('recheck-queue');
   }, []);
 
   // Functional updates keep every other search param.

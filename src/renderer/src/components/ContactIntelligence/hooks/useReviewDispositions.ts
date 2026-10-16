@@ -111,8 +111,8 @@ export function useReviewDispositions(
     [record]
   );
 
-  const undo = useCallback(async () => {
-    if (!lastAction) return false;
+  const undo = useCallback(() => {
+    if (!lastAction) return Promise.resolve(false);
     return record({
       entityId: lastAction.entityId,
       displayName: lastAction.displayName,

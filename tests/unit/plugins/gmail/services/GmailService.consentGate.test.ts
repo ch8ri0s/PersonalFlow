@@ -65,6 +65,7 @@ function buildService(readers: {
   const mockSettingsService = {
     getSetting: vi.fn().mockResolvedValue({ success: false }),
     setSetting: vi.fn().mockResolvedValue({ success: true }),
+    deleteSetting: vi.fn().mockResolvedValue({ success: true }),
   } as unknown as SettingsService;
 
   const mockSecureStorage = {
@@ -480,7 +481,7 @@ describe('GmailService.handleCallback — consent gate (DW-158)', () => {
     expect(result.code).toBeUndefined();
   });
 
-  it('loopback callback: consent revoked after start refuses and emits no completion', async () => {
+  it('loopback callback: consent revoked after start refuses, emits a failure and no completion', async () => {
     // Granted at start, revoked by the time Google redirects to the loopback.
     const getConsent = vi
       .fn()
@@ -501,12 +502,16 @@ describe('GmailService.handleCallback — consent gate (DW-158)', () => {
     const redirectHandler = OAuthRedirectHandler.getInstance() as unknown as {
       startLoopbackServer: ReturnType<typeof vi.fn>;
       registerCallback: ReturnType<typeof vi.fn>;
+      unregisterCallback: ReturnType<typeof vi.fn>;
+      stopLoopbackServer: ReturnType<typeof vi.fn>;
     };
     redirectHandler.startLoopbackServer.mockResolvedValue(
       'http://127.0.0.1:5555/callback'
     );
     const completed = vi.fn();
+    const failed = vi.fn();
     service.onOAuthCompleted(completed);
+    service.onOAuthFailed(failed);
 
     const start = await service.startOAuthFlow({
       client_id: 'client-id',
@@ -522,7 +527,10 @@ describe('GmailService.handleCallback — consent gate (DW-158)', () => {
     vi.mocked(mockSecureStorage.getPassword).mockClear();
     vi.mocked(mockSettingsService.getSetting).mockClear();
 
-    await loopbackHandler({ code: 'auth-code', state: registeredState });
+    // DW-201: the handler rejects so the host serves "Authorization Failed".
+    await expect(
+      loopbackHandler({ code: 'auth-code', state: registeredState })
+    ).rejects.toThrow();
 
     expect(global.fetch).not.toHaveBeenCalled();
     expect(mockSecureStorage.setPassword).not.toHaveBeenCalled();
@@ -530,6 +538,25 @@ describe('GmailService.handleCallback — consent gate (DW-158)', () => {
     expect(mockSettingsService.getSetting).not.toHaveBeenCalled();
     expect(mockEntityService.getEntity).not.toHaveBeenCalled();
     expect(completed).not.toHaveBeenCalled();
+    expect(failed).toHaveBeenCalledWith({
+      integration_id: INTEGRATION_ID,
+      oauth_state: registeredState,
+      error: expect.any(String),
+      code: CONSENT_REQUIRED_CODE,
+    });
+    // Released: callback unregistered, server stopped, state record dropped,
+    // and the first-time attempt settled as `error`.
+    expect(redirectHandler.unregisterCallback).toHaveBeenCalledWith(
+      registeredState
+    );
+    expect(redirectHandler.stopLoopbackServer).toHaveBeenCalled();
+    expect(mockSettingsService.deleteSetting).toHaveBeenCalledWith(
+      `oauth_state_${registeredState}`
+    );
+    expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+      INTEGRATION_ID,
+      { status: 'error' }
+    );
     expect(getConsent).toHaveBeenCalledTimes(2);
   });
 });

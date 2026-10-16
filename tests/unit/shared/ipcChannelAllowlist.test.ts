@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildIpcSecurityWhitelist,
+  GMAIL_OAUTH_FAILED_EVENT,
   IPC_EVENT_CHANNELS,
   isIpcEventChannelAllowed,
   isIpcInvokeChannelAllowed,
@@ -36,6 +37,12 @@ describe('ipcChannelAllowlist', () => {
       expect(isIpcInvokeChannelAllowed(channel)).toBe(true);
     }
     expect(buildIpcSecurityWhitelist()).toContain('outlook:*');
+  });
+
+  it('allows the Gmail loopback failure event (DW-201)', () => {
+    expect(GMAIL_OAUTH_FAILED_EVENT).toBe('gmail:oauth:failed');
+    expect(isIpcEventChannelAllowed(GMAIL_OAUTH_FAILED_EVENT)).toBe(true);
+    expect(IPC_EVENT_CHANNELS).toContain(GMAIL_OAUTH_FAILED_EVENT);
   });
 
   it('builds security patterns from prefixes without relationship:*', () => {

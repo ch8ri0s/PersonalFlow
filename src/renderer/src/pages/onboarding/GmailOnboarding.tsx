@@ -9,6 +9,8 @@ import { useUIStore } from '../../stores/uiStore';
 import { gmailClient, settingsClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 import { pollOAuthStatus } from './gmailOAuthPolling';
+import { subscribeToGmailOAuthFailure } from '../../hooks/app/gmailOAuthCompletionStore';
+import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
 import {
   GmailOnboardingErrorPanel,
   GmailOnboardingSummaryPanel,
@@ -29,6 +31,8 @@ interface LatestProgressState {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
   discoveredContacts?: number;
   errorMessage?: string;
+  /** DW-202: consent refusal code when consent stopped the scan. */
+  errorCode?: string;
 }
 
 /**
@@ -92,6 +96,28 @@ export const GmailOnboarding: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // DW-201: a denied or failed loopback callback for the attempt this wizard
+  // is waiting on stops the poll and shows the error panel.
+  useEffect(
+    () =>
+      subscribeToGmailOAuthFailure((failure) => {
+        if (failure.oauthAttemptId !== activeOAuthAttemptRef.current) return;
+        activeOAuthAttemptRef.current = null;
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+        // `failure.error` is main-process English: show translated copy only.
+        if (mountedRef.current) {
+          setError(
+            consentRefusalMessage(failure.code, t) ??
+              t('onboarding.gmail.error.message')
+          );
+        }
+      }),
+    [t]
+  );
+
   /**
    * Start the OAuth flow via gmail:startOAuth.
    * Opens Google consent in the system browser (RFC 8252).
@@ -99,6 +125,8 @@ export const GmailOnboarding: React.FC = () => {
    */
   const startOAuthFlow = useCallback(async () => {
     setError(null);
+    // DW-202: a stale consent-stopped scan must not put the CTA on an OAuth error.
+    setLatestProgress(null);
     setStep('connecting');
 
     try {
@@ -204,6 +232,7 @@ export const GmailOnboarding: React.FC = () => {
           status: progress.status,
           discoveredContacts: progress.discoveredContacts,
           errorMessage: progress.errorMessage,
+          errorCode: progress.errorCode,
         });
 
         setResults({
@@ -221,8 +250,10 @@ export const GmailOnboarding: React.FC = () => {
           // stuck on the spinner.
           fetchFinalResults();
         } else if (progress.status === 'error') {
+          // DW-202: a consent stop shows translated copy, never the raw English.
           setError(
-            progress.errorMessage || t('onboarding.gmail.error.message')
+            consentRefusalMessage(progress.errorCode, t) ??
+              (progress.errorMessage || t('onboarding.gmail.error.message'))
           );
         }
       });
@@ -376,6 +407,8 @@ export const GmailOnboarding: React.FC = () => {
 
   /** Cancel OAuth and return to explanation step */
   const handleCancelConnect = useCallback(() => {
+    // A later denial in the still-open Google tab must not reopen the error.
+    activeOAuthAttemptRef.current = null;
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;
@@ -430,6 +463,12 @@ export const GmailOnboarding: React.FC = () => {
     navigate('/welcome');
   }, [navigate]);
 
+  // DW-202: startDiscovery and startOAuthFlow reset latestProgress, so this
+  // never outlives the consent-stopped scan or reaches an OAuth failure.
+  const scanStoppedByConsent =
+    latestProgress?.status === 'error' &&
+    consentRefusalMessage(latestProgress.errorCode, t) !== null;
+
   // ── Render ───────────────────────────────────────────────────────────────
 
   return (
@@ -448,6 +487,7 @@ export const GmailOnboarding: React.FC = () => {
           onRetry={handleRetry}
           onTryManual={handleTryManual}
           onSkip={handleSkip}
+          showConsentCta={scanStoppedByConsent}
         />
       )}
 

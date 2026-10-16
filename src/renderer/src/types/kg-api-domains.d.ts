@@ -383,6 +383,8 @@ export interface GmailScanProgress {
   startedAt: string;
   estimatedRemainingSeconds?: number;
   errorMessage?: string;
+  /** DW-202: consent refusal code (`CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE`) when consent stopped the scan. */
+  errorCode?: string;
   scanRatePerMinute?: number;
   /** Story 5.6: Rate limit status */
   rateLimited?: boolean;

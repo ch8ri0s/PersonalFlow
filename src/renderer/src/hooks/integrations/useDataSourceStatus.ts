@@ -24,14 +24,13 @@ function transformStatus(raw: Record<string, unknown>): DataSourceScanProgress {
     duplicatesSkipped: (raw.duplicates_skipped as number) || 0,
     startedAt: (raw.started_at as string) || '',
     estimatedRemainingSeconds: raw.estimated_remaining_seconds as
-      | number
-      | undefined,
+      number | undefined,
     errorMessage: raw.error_message as string | undefined,
+    errorCode: raw.error_code as string | undefined,
     scanRatePerMinute: raw.scan_rate_per_minute as number | undefined,
     rateLimited: raw.rate_limited as boolean | undefined,
     rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds as
-      | number
-      | undefined,
+      number | undefined,
   };
 }
 

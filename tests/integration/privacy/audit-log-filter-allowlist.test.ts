@@ -152,4 +152,57 @@ describe('Story 62.6 AC7 — AuditLog event_type/integration allowlist', () => {
     // total must be the filtered count, not the whole table (4 rows)
     expect(audit.data!.total).toBe(2);
   });
+
+  // DW-183 — corrupt rows in the real stored shape come back flagged, never
+  // dropped and never reported as a `grant`.
+  it('returns corrupt gmail consent_change rows as unreadable next to the valid ones', async () => {
+    const corrupt: Array<[string, unknown]> = [
+      ['a-gmail-null-metadata', null],
+      ['a-gmail-not-json', '{not json'],
+      [
+        'a-gmail-unknown-action',
+        JSON.stringify({ action: 'approve', scopes: [] }),
+      ],
+      ['a-gmail-bad-scopes', JSON.stringify({ action: 'revoke', scopes: [7] })],
+    ];
+    corrupt.forEach(([id, metadata_json], index) =>
+      insertAudit(id, {
+        event_type: 'consent_change',
+        integration: 'gmail',
+        description: 'corrupt gmail audit',
+        metadata_json,
+        timestamp: `2026-09-02T1${index}:00:00.000Z`,
+      })
+    );
+
+    const history = await consentService.getConsentHistory('gmail');
+
+    expect(history.success).toBe(true);
+    expect(history.data).toHaveLength(2 + corrupt.length);
+    const byId = new Map(history.data!.map((entry) => [entry.id, entry]));
+    expect(byId.get('a-gmail-consent-1')).toStrictEqual({
+      id: 'a-gmail-consent-1',
+      integration_type: 'gmail',
+      action: 'grant',
+      scopes: [],
+      timestamp: '2026-09-01T10:00:00.000Z',
+    });
+    expect(byId.get('a-gmail-consent-2')).toStrictEqual({
+      id: 'a-gmail-consent-2',
+      integration_type: 'gmail',
+      action: 'revoke',
+      scopes: [],
+      timestamp: '2026-09-01T11:00:00.000Z',
+    });
+    corrupt.forEach(([id], index) =>
+      expect(byId.get(id)).toStrictEqual({
+        id,
+        integration_type: 'gmail',
+        action: null,
+        scopes: [],
+        timestamp: `2026-09-02T1${index}:00:00.000Z`,
+        unreadable: true,
+      })
+    );
+  });
 });

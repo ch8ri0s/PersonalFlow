@@ -1462,7 +1462,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-5-with
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
 reason: Gmail revoke third-clause copy still says "export or delete" without a provenance-scoped bulk delete path (Open Question 1 / FR37 honesty). Evidence: Blind Hunter 62.5; product copy decision for 62.6 or a Gmail delete story.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-revoke-copy-honesty
+resolution-undo: 5ab78eca6959a51bbc8e4a3e8da14d2755a725fe569cc9b46a82623725757f88 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Make copy honest (export + per-contact delete) — Rewrite revokeConfirmExportOrDeleteGmail in en/fr locales to state data can be exported or individual contacts removed from the Contacts page, without implying a bulk Gmail delete; update affected snapshot/i18n tests.
 
 ### DW-173: FR22 credentials-untouched still not asserted against an Integration/token row after revoke (ConsentService cannot reach them today)
@@ -2354,4 +2356,31 @@ location: src/services/kg/settings/appSettings/AppSettingsService.ts:126
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: AppSettingsService.setSetting (:126-196) updates entities[0] for {key}. It keeps the existing properties, including the other user's user_id, so erasing user A can soft-delete a row holding user B's value. The same lookup shape appears in UserPreferencesService (:124-129), GdprConsentService.recordConsent (:60-65) and revokeConsent (:196-224). The intent rules out changing these reads. That is why the node-db test seeds its rows through createEntity.
+status: open
+
+### DW-272: The Mac Contacts revoke clause still ties "delete" to Contacts → Export ("export or delete that data … from Contacts → Export"), which is the same implication DW-172 removed from the Gmail copy.
+
+origin: spec-deferred 45ccadf78436
+location: src/renderer/src/i18n/locales/en.json:1726
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: medium
+reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
+status: open
+
+### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
+
+origin: spec-deferred 2eb8d022dff2
+location: src/renderer/src/i18n/locales/en.json:1726
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: low
+reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
+status: open
+
+### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
+
+origin: spec-deferred 29a3046be654
+location: src/renderer/src/pages/contacts/ContactActions.tsx:63
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: low
+reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
 status: open

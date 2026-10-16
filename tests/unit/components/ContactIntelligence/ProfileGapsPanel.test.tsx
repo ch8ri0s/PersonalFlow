@@ -17,17 +17,37 @@ import type {
 import type { UseProfileGapsResult } from '../../../../src/renderer/src/components/ContactIntelligence/hooks/useProfileGaps';
 
 // Identity translator that also surfaces interpolation, so tests can tell
-// which key rendered and with which daysSince / gap label.
+// which key rendered and with which daysSince / gap label. It records every
+// key it is asked for (checked against the shipped locales below), and
+// `i18nState.lang` switches to a new `t` identity, like a language change.
+const { i18nState } = vi.hoisted(() => {
+  const requested = new Set<string>();
+  const translators = new Map<
+    string,
+    (key: string, opts?: Record<string, unknown>) => string
+  >();
+  const translatorFor = (lang: string) => {
+    let t = translators.get(lang);
+    if (!t) {
+      const prefix = lang === 'en' ? '' : `${lang}:`;
+      t = (key: string, opts?: Record<string, unknown>) => {
+        requested.add(key);
+        if (opts && 'gap' in opts)
+          return `${prefix}${key}(${String(opts.gap)})`;
+        if (opts && typeof opts.daysSince === 'number') {
+          return `${prefix}${key}(${opts.daysSince})`;
+        }
+        return `${prefix}${key}`;
+      };
+      translators.set(lang, t);
+    }
+    return t;
+  };
+  return { i18nState: { lang: 'en', requested, translatorFor } };
+});
+
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string, opts?: Record<string, unknown>) => {
-      if (opts && 'gap' in opts) return `${key}(${String(opts.gap)})`;
-      if (opts && typeof opts.daysSince === 'number') {
-        return `${key}(${opts.daysSince})`;
-      }
-      return key;
-    },
-  }),
+  useTranslation: () => ({ t: i18nState.translatorFor(i18nState.lang) }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
@@ -37,6 +57,7 @@ const { hookState, mockUseProfileGaps } = vi.hoisted(() => {
       gaps: [],
       status: 'loading',
       error: null,
+      refreshError: null,
       refetch: () => {},
       announcement: null,
     },
@@ -101,6 +122,7 @@ function setHook(partial: Partial<UseProfileGapsResult>) {
     gaps: [],
     status: 'ready',
     error: null,
+    refreshError: null,
     refetch: vi.fn(),
     announcement: null,
     ...partial,
@@ -114,6 +136,7 @@ function renderPanel(actions = makeActions()) {
 
 beforeEach(() => {
   mockUseProfileGaps.mockClear();
+  i18nState.lang = 'en';
   setHook({});
 });
 
@@ -271,6 +294,77 @@ describe('ProfileGapsPanel — states (AC6, AC7)', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the list with an inline, non-blocking hint and Retry when a refresh failed', async () => {
+    const refetch = vi.fn();
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    const { rerender, actions } = renderPanel();
+    act(() => screen.getByTestId('profile-gap-missing_phone-action').focus());
+
+    setHook({
+      gaps: [gap('missing_email'), gap('missing_phone')],
+      refreshError: 'Rate limit exceeded',
+      refetch,
+    });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(screen.getByTestId('profile-gaps-refresh-error')).toHaveTextContent(
+      'gaps.refreshError'
+    );
+    expect(screen.getByTestId('profile-gaps-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-gaps-error')).toBeNull();
+    expect(
+      screen.getByTestId('profile-gap-missing_phone-action')
+    ).toHaveFocus();
+
+    await userEvent.click(screen.getByTestId('profile-gaps-refresh-retry'));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces the refresh hint politely', () => {
+    setHook({ gaps: [gap('missing_email')], refreshError: 'x' });
+    renderPanel();
+
+    expect(screen.getByTestId('profile-gaps-refresh-error')).toHaveAttribute(
+      'role',
+      'status'
+    );
+  });
+
+  it('moves focus to the heading when a successful refresh Retry removes the hint', () => {
+    setHook({ gaps: [gap('missing_email')], refreshError: 'x' });
+    const { rerender, actions } = renderPanel();
+    act(() => screen.getByTestId('profile-gaps-refresh-retry').focus());
+
+    setHook({ gaps: [gap('missing_email')], refreshError: null });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(screen.getByTestId('profile-gaps-heading')).toHaveFocus();
+  });
+
+  it('moves focus to the heading when the error-state Retry unmounts', () => {
+    setHook({ status: 'error', error: 'x' });
+    const { rerender, actions } = renderPanel();
+    act(() => screen.getByTestId('profile-gaps-retry').focus());
+
+    setHook({ status: 'loading' });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+    expect(screen.getByTestId('profile-gaps-heading')).toHaveFocus();
+
+    setHook({ status: 'ready', gaps: [gap('missing_email')] });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+    expect(screen.getByTestId('profile-gaps-heading')).toHaveFocus();
+  });
+
+  it('does not take focus when the Retry button was not focused', () => {
+    setHook({ gaps: [gap('missing_email')], refreshError: 'x' });
+    const { rerender, actions } = renderPanel();
+
+    setHook({ gaps: [gap('missing_email')], refreshError: null });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(document.body).toHaveFocus();
+  });
+
   it('passes the host refreshKey and gap memory to the hook', () => {
     const actions = { ...makeActions(), refreshKey: 3 };
     renderPanel(actions);
@@ -309,6 +403,26 @@ describe('ProfileGapsPanel — live region (AC8)', () => {
   });
 });
 
+describe('ProfileGapsPanel — language change (AC8)', () => {
+  it('does not re-announce an old delta when the translator changes', () => {
+    const actions = makeActions();
+    setHook({
+      gaps: [gap('missing_phone')],
+      announcement: { appeared: [], resolved: ['missing_email'], sequence: 1 },
+    });
+    const { rerender } = renderPanel(actions);
+    const live = screen.getByTestId('profile-gaps-live');
+    const node = live.firstChild;
+    const text = live.textContent;
+
+    i18nState.lang = 'fr';
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(live.firstChild).toBe(node);
+    expect(live.textContent).toBe(text);
+  });
+});
+
 describe('ProfileGapsPanel — repeated deltas (AC8)', () => {
   it('re-announces an identical consecutive delta as a new text node', () => {
     const delta = (sequence: number) => ({
@@ -344,7 +458,9 @@ describe('ProfileGapsPanel — focus after a host dialog closes (AC11)', () => {
     const actions = makeActions();
     const view = () => (
       <>
-        <input data-testid="dialog-input" />
+        <div role="dialog">
+          <input data-testid="dialog-input" />
+        </div>
         <ProfileGapsPanel contactId="c1" actions={actions} />
       </>
     );
@@ -361,6 +477,69 @@ describe('ProfileGapsPanel — focus after a host dialog closes (AC11)', () => {
     expect(
       screen.getByTestId('profile-gap-missing_phone-action')
     ).toHaveFocus();
+  });
+
+  it("hands the same gap's new action to the host when it was reparented while a dialog held focus", () => {
+    const actions = makeActions();
+    const view = () => (
+      <>
+        <div role="dialog">
+          <input data-testid="dialog-input" />
+        </div>
+        <ProfileGapsPanel contactId="c1" actions={actions} />
+      </>
+    );
+    setHook({
+      gaps: [gap('orphan'), gap('missing_email'), gap('missing_phone')],
+    });
+    const { rerender } = render(view());
+    act(() => screen.getByTestId('profile-gap-missing_phone-action').focus());
+    act(() => screen.getByTestId('dialog-input').focus());
+
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    rerender(view());
+    expect(screen.getByTestId('dialog-input')).toHaveFocus();
+
+    act(() => registeredFallback(actions)());
+    expect(
+      screen.getByTestId('profile-gap-missing_phone-action')
+    ).toHaveFocus();
+  });
+
+  it('leaves focus alone when a gap result already placed it inside the panel', () => {
+    const actions = makeActions();
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    renderPanel(actions);
+    act(() => screen.getByTestId('profile-gap-missing_phone-action').focus());
+
+    act(() => registeredFallback(actions)());
+
+    expect(
+      screen.getByTestId('profile-gap-missing_phone-action')
+    ).toHaveFocus();
+  });
+
+  it('does not override focus already placed on the panel heading', () => {
+    const actions = makeActions();
+    const view = () => (
+      <>
+        <div role="dialog">
+          <input data-testid="dialog-input" />
+        </div>
+        <ProfileGapsPanel contactId="c1" actions={actions} />
+      </>
+    );
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    const { rerender } = render(view());
+    act(() => screen.getByTestId('profile-gap-missing_email-action').focus());
+    act(() => screen.getByTestId('dialog-input').focus());
+    setHook({ gaps: [gap('missing_phone')] }); // owes focus to missing_phone
+    rerender(view());
+    act(() => screen.getByTestId('profile-gaps-heading').focus());
+
+    act(() => registeredFallback(actions)());
+
+    expect(screen.getByTestId('profile-gaps-heading')).toHaveFocus();
   });
 
   it('falls back to the heading when no gap is left', () => {
@@ -380,6 +559,38 @@ describe('ProfileGapsPanel — focus after a host dialog closes (AC11)', () => {
     unmount();
 
     expect(actions.registerFocusFallback).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('ProfileGapItem — accessible description', () => {
+  it('describes the action by its gap text and its severity with priority context', () => {
+    setHook({ gaps: [gap('missing_email')] });
+    renderPanel();
+
+    const action = screen.getByTestId('profile-gap-missing_email-action');
+    const ids = (action.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(ids).toHaveLength(2);
+    const [description, severity] = ids.map((id) =>
+      document.getElementById(id)
+    );
+    expect(description).toHaveTextContent('gaps.missing_email.description');
+    expect(severity).toBe(
+      screen.getByTestId('profile-gap-missing_email-severity')
+    );
+    expect(severity).toHaveTextContent('gaps.severityAccessible.high');
+  });
+
+  it('keeps ids unique when two panels render in one document', () => {
+    setHook({ gaps: [gap('missing_email')] });
+    renderPanel();
+    renderPanel();
+
+    const actions = screen.getAllByTestId('profile-gap-missing_email-action');
+    const described = actions.map((a) => a.getAttribute('aria-describedby'));
+    expect(new Set(described).size).toBe(2);
+    for (const id of described.join(' ').split(' ')) {
+      expect(document.querySelectorAll(`[id="${id}"]`)).toHaveLength(1);
+    }
   });
 });
 
@@ -457,6 +668,68 @@ describe('ProfileGapsPanel — keyboard and semantics (AC11)', () => {
     expect(screen.getByTestId('profile-gaps-heading')).toHaveFocus();
   });
 
+  it('keeps focus on a nested gap when the orphan resolves and the item reparents', () => {
+    setHook({
+      gaps: [gap('orphan'), gap('missing_email'), gap('missing_phone')],
+    });
+    const { rerender, actions } = renderPanel();
+    const before = screen.getByTestId('profile-gap-missing_phone-action');
+    act(() => before.focus());
+
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    const after = screen.getByTestId('profile-gap-missing_phone-action');
+    expect(after).not.toBe(before); // remounted under a new parent
+    expect(after).toHaveFocus();
+  });
+
+  it('keeps focus on a gap that moves under a newly appeared orphan', () => {
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    const { rerender, actions } = renderPanel();
+    act(() => screen.getByTestId('profile-gap-missing_phone-action').focus());
+
+    setHook({
+      gaps: [gap('orphan'), gap('missing_email'), gap('missing_phone')],
+    });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(
+      screen.getByTestId('profile-gap-missing_phone-action')
+    ).toHaveFocus();
+  });
+
+  it('does not pull focus back after the user left the gap for blank space', () => {
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    const { rerender, actions } = renderPanel();
+    const action = screen.getByTestId('profile-gap-missing_email-action');
+    act(() => action.focus());
+    act(() => action.blur()); // a click on a non-focusable area
+    expect(document.body).toHaveFocus();
+
+    setHook({ gaps: [gap('missing_phone')] });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it('still rescues focus when the gap resolves after an app switch blurred the window', () => {
+    setHook({ gaps: [gap('missing_email'), gap('missing_phone')] });
+    const { rerender, actions } = renderPanel();
+    const action = screen.getByTestId('profile-gap-missing_email-action');
+    act(() => action.focus());
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => action.blur()); // window blur: relatedTarget null
+    hasFocus.mockRestore();
+
+    setHook({ gaps: [gap('missing_phone')] });
+    rerender(<ProfileGapsPanel contactId="c1" actions={actions} />);
+
+    expect(
+      screen.getByTestId('profile-gap-missing_phone-action')
+    ).toHaveFocus();
+  });
+
   it('does not steal focus that already moved elsewhere', () => {
     const actions = makeActions();
     const view = () => (
@@ -524,4 +797,60 @@ describe('gaps.* copy in the locale files (AC3, AC9)', () => {
       expect(gaps.announce.resolved).toContain('{{gap}}');
     }
   );
+});
+
+describe('every gaps.* key the panel requests ships in en.json and fr.json', () => {
+  const locales = path.resolve(
+    __dirname,
+    '../../../../src/renderer/src/i18n/locales'
+  );
+  const resolve = (lng: string, key: string): unknown =>
+    key
+      .split('.')
+      .reduce<unknown>(
+        (node, part) =>
+          node && typeof node === 'object'
+            ? (node as Record<string, unknown>)[part]
+            : undefined,
+        JSON.parse(fs.readFileSync(path.join(locales, `${lng}.json`), 'utf8'))
+      );
+
+  it('resolves every recorded key across all states and gap types', () => {
+    i18nState.requested.clear();
+    const states: Array<Partial<UseProfileGapsResult>> = [
+      { status: 'loading' },
+      { status: 'error', error: 'x' },
+      { status: 'ready', gaps: [] },
+      {
+        status: 'ready',
+        gaps: ALL_TYPES.map((t) => gap(t)),
+        refreshError: 'x',
+        announcement: { appeared: ALL_TYPES, resolved: ALL_TYPES, sequence: 1 },
+      },
+      {
+        status: 'ready',
+        gaps: [gap('stale_interaction', { daysSince: null })],
+      },
+      {
+        status: 'ready',
+        gaps: (['high', 'medium', 'low'] as const).map((severity, i) =>
+          gap(ALL_TYPES[i + 1], { severity })
+        ),
+      },
+    ];
+    for (const state of states) {
+      setHook(state);
+      const { unmount } = renderPanel();
+      unmount();
+    }
+
+    const keys = [...i18nState.requested];
+    expect(keys.length).toBeGreaterThan(30);
+    for (const lng of ['en', 'fr']) {
+      const missing = keys.filter(
+        (key) => typeof resolve(lng, key) !== 'string' || !resolve(lng, key)
+      );
+      expect(missing, lng).toEqual([]);
+    }
+  });
 });

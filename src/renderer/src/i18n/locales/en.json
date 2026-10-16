@@ -3864,12 +3864,18 @@
     "loading": "Checking this profile for gaps…",
     "error": "The profile gaps could not be checked.",
     "retry": "Retry",
+    "refreshError": "Couldn't refresh the gaps. Showing the last result.",
     "empty": "Profile is complete",
     "nestedLabel": "Other gaps on this contact",
     "severity": {
       "high": "High",
       "medium": "Medium",
       "low": "Low"
+    },
+    "severityAccessible": {
+      "high": "High priority",
+      "medium": "Medium priority",
+      "low": "Low priority"
     },
     "announce": {
       "appeared": "{{gap}} gap found",

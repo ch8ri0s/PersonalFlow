@@ -9,13 +9,20 @@
  *   panel-launched actions refetch explicitly);
  * - drops responses for a previous contact or an older request;
  * - reports only the gap types that appeared or resolved between two
- *   successful results, so the live region never re-reads the whole list.
+ *   successful results, so the live region never re-reads the whole list;
+ * - drops items whose gap type or severity this renderer does not know;
+ * - keeps the last good list when a background refresh fails (`refreshError`);
+ * - runs one request at a time, coalescing any burst of triggers into at most
+ *   one trailing request;
+ * - seeds a remount of the same contact from the host's memory, so a tab
+ *   round-trip starts `ready` and revalidates silently.
  *
  * The list is rendered in received order: the service already sorts it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { intelligenceDirectClient } from '../../../ipc/clients';
 import { dataService, type Change } from '../../../services/UnifiedDataService';
+import { filterKnownGaps } from './profileGapPayload';
 import type {
   GapSignalView,
   GapType,
@@ -34,21 +41,28 @@ export interface ProfileGapsDelta {
 export interface UseProfileGapsResult {
   gaps: GapSignalView[];
   status: ProfileGapsStatus;
+  /** Set when the status is `error` (nothing to show). */
   error: string | null;
+  /**
+   * Set when a refresh failed while a list was already shown: the list stays
+   * `ready` and the panel shows a non-blocking hint with Retry.
+   */
+  refreshError: string | null;
   refetch: () => void;
   /** Null until a successful refetch changes the gap set; the first load is silent. */
   announcement: ProfileGapsDelta | null;
 }
 
 /**
- * Host-held record of the last successful gap set for one contact. It outlives
- * the panel, which Radix unmounts when the user switches tabs (e.g. the
- * stale_interaction action opens the Notes tab), so a remount can still
- * announce what an action resolved. One slot: a newly opened contact reads null.
+ * Host-held record of the last successful gap list for one contact. It
+ * outlives the panel, which Radix unmounts when the user switches tabs (e.g.
+ * the stale_interaction action opens the Notes tab), so a remount can start
+ * from that list and still announce what an action resolved. One slot: a newly
+ * opened contact reads null.
  */
 export interface ProfileGapMemory {
-  read: (contactId: string) => GapType[] | null;
-  write: (contactId: string, gapTypes: GapType[]) => void;
+  read: (contactId: string) => GapSignalView[] | null;
+  write: (contactId: string, gaps: GapSignalView[]) => void;
 }
 
 export function diffGapTypes(
@@ -63,61 +77,99 @@ export function diffGapTypes(
   };
 }
 
+type GapResult = Awaited<
+  ReturnType<typeof intelligenceDirectClient.gapAnalysis>
+>;
+
+async function fetchGaps(contactId: string): Promise<GapResult> {
+  try {
+    return await intelligenceDirectClient.gapAnalysis({ entityId: contactId });
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export function useProfileGaps(
   contactId: string,
   refreshKey = 0,
   memory?: ProfileGapMemory
 ): UseProfileGapsResult {
-  const [gaps, setGaps] = useState<GapSignalView[]>([]);
-  const [status, setStatus] = useState<ProfileGapsStatus>('loading');
+  // A remount of the same contact starts from the host's last list.
+  const [seed] = useState(() => memory?.read(contactId) ?? null);
+  const [gaps, setGaps] = useState<GapSignalView[]>(seed ?? []);
+  const [status, setStatusState] = useState<ProfileGapsStatus>(
+    seed ? 'ready' : 'loading'
+  );
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<ProfileGapsDelta | null>(
     null
   );
 
+  const statusRef = useRef<ProfileGapsStatus>(status);
+  const setStatus = useCallback((next: ProfileGapsStatus) => {
+    statusRef.current = next;
+    setStatusState(next);
+  }, []);
+
   const requestSeq = useRef(0);
   const deltaSeq = useRef(0);
   // Last successful gap set for this contact; null means "no baseline yet".
-  const baseline = useRef<GapType[] | null>(null);
+  const baseline = useRef<GapType[] | null>(
+    seed ? seed.map((g) => g.gapType) : null
+  );
+  const warnedUnknown = useRef(new Set<string>());
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
+  // Single flight: the contact whose request is running, and whether another
+  // trigger arrived meanwhile (served by one trailing request). Each loop owns
+  // its slot object, so a loop superseded by a contact switch (A→B→A) neither
+  // loops on nor clears the slot of the loop that replaced it.
+  const inFlight = useRef<{ contactId: string } | null>(null);
+  const trailing = useRef(false);
+  const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  /** One request; returns without effect when a newer request superseded it. */
+  const runOnce = useCallback(async () => {
     const seq = ++requestSeq.current;
     // Keep the current list on screen while revalidating: unmounting every
     // item would drop keyboard focus (AC11). A first load or a retry after an
     // error shows loading.
-    setStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+    if (statusRef.current !== 'ready') setStatus('loading');
 
-    let result: Awaited<
-      ReturnType<typeof intelligenceDirectClient.gapAnalysis>
-    >;
-    try {
-      result = await intelligenceDirectClient.gapAnalysis({
-        entityId: contactId,
-      });
-    } catch (err) {
-      result = {
-        success: false,
-        error: err instanceof Error ? err.message : String(err),
-      };
-    }
-
+    const result = await fetchGaps(contactId);
     if (seq !== requestSeq.current) return; // stale contact or older request
 
-    if (!result.success || !Array.isArray(result.data)) {
-      setError(result.error ?? 'gap analysis failed');
+    const fail = (message: string) => {
+      if (statusRef.current === 'ready' && baseline.current !== null) {
+        setRefreshError(message); // keep the known-good list
+        return;
+      }
+      setError(message);
       setStatus('error');
+    };
+
+    if (!result.success || !Array.isArray(result.data)) {
+      fail(result.error ?? 'gap analysis failed');
       return;
     }
 
-    const next = result.data;
+    const next = filterKnownGaps(result.data, warnedUnknown.current);
+    // Gaps exist but none is renderable: never claim the profile is complete.
+    if (next.length === 0 && result.data.length > 0) {
+      fail('no recognised gap in the result');
+      return;
+    }
     const nextTypes = next.map((g) => g.gapType);
     const previous = baseline.current;
     baseline.current = nextTypes;
-    memoryRef.current?.write(contactId, nextTypes);
+    memoryRef.current?.write(contactId, next);
     setGaps(next);
     setError(null);
+    setRefreshError(null);
     setStatus('ready');
 
     if (previous) {
@@ -127,16 +179,44 @@ export function useProfileGaps(
         setAnnouncement({ appeared, resolved, sequence: deltaSeq.current });
       }
     }
-  }, [contactId]);
+  }, [contactId, setStatus]);
 
-  // A newly opened contact starts silent; a remount of the same contact diffs
-  // against the host's memory of its last successful set.
+  const load = useCallback(async () => {
+    if (inFlight.current?.contactId === contactId) {
+      trailing.current = true;
+      return;
+    }
+    const slot = { contactId };
+    inFlight.current = slot;
+    try {
+      // Loop only while this loop owns the slot and the hook is mounted.
+      do {
+        trailing.current = false;
+        await runOnce();
+      } while (
+        trailing.current &&
+        inFlight.current === slot &&
+        mounted.current
+      );
+    } finally {
+      if (inFlight.current === slot) inFlight.current = null;
+    }
+  }, [contactId, runOnce]);
+
+  // A newly opened contact starts from the host's memory if it has one,
+  // silent otherwise. The mount already seeded state from it.
+  const previousContactId = useRef(contactId);
   useEffect(() => {
-    baseline.current = memoryRef.current?.read(contactId) ?? null;
-    setGaps([]);
-    setStatus('loading');
+    if (previousContactId.current === contactId) return;
+    previousContactId.current = contactId;
+    const remembered = memoryRef.current?.read(contactId) ?? null;
+    baseline.current = remembered ? remembered.map((g) => g.gapType) : null;
+    setGaps(remembered ?? []);
+    setStatus(remembered ? 'ready' : 'loading');
+    setError(null);
+    setRefreshError(null);
     setAnnouncement(null);
-  }, [contactId]);
+  }, [contactId, setStatus]);
 
   useEffect(() => {
     void load();
@@ -155,17 +235,18 @@ export function useProfileGaps(
     });
   }, [contactId, load]);
 
-  // Invalidate any in-flight request on unmount.
-  useEffect(
-    () => () => {
+  // Invalidate any in-flight request, and its trailing request, on unmount.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       requestSeq.current += 1;
-    },
-    []
-  );
+    };
+  }, []);
 
   const refetch = useCallback(() => {
     void load();
   }, [load]);
 
-  return { gaps, status, error, refetch, announcement };
+  return { gaps, status, error, refreshError, refetch, announcement };
 }

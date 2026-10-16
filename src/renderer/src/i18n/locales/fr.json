@@ -3864,12 +3864,18 @@
     "loading": "Recherche des lacunes de ce profil…",
     "error": "Les lacunes du profil n'ont pas pu être vérifiées.",
     "retry": "Réessayer",
+    "refreshError": "Impossible d'actualiser les lacunes. Dernier résultat affiché.",
     "empty": "Le profil est complet",
     "nestedLabel": "Autres lacunes de ce contact",
     "severity": {
       "high": "Élevée",
       "medium": "Moyenne",
       "low": "Faible"
+    },
+    "severityAccessible": {
+      "high": "Priorité élevée",
+      "medium": "Priorité moyenne",
+      "low": "Priorité faible"
     },
     "announce": {
       "appeared": "Lacune détectée : {{gap}}",

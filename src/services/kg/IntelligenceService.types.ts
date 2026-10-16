@@ -128,6 +128,32 @@ export interface GapAnalysisOptions {
   staleness_days?: number;
 }
 
+/** One gap type's graph-wide count (Story 49.2). */
+export interface GapRollupCount {
+  total: number;
+  /**
+   * `total` minus the gaps dismissed or snoozed (Story 49.4). Equals `total`
+   * until a disposition store exists.
+   */
+  open: number;
+}
+
+/**
+ * Graph-wide count of contacts per gap type (Story 49.2, FR-GA4). Every
+ * `GapType` key is present, 0 when no contact has the gap. A contact counts
+ * toward a type exactly when `gapAnalysis` on it returns that type. One
+ * exception: a contact with a relation whose properties are not valid JSON,
+ * for which `gapAnalysis` fails and the rollup reads those properties as `{}`.
+ */
+export interface GapRollup {
+  counts: Record<GapType, GapRollupCount>;
+  /**
+   * Epic 48 structural-versus-inferred relation breakdown. Omitted (never
+   * zero-filled) while Epic 48 relation tiers do not exist.
+   */
+  relation_provenance?: { inferred: number; structural: number };
+}
+
 // Re-export ServiceResult for convenience
 export type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
@@ -188,4 +214,5 @@ export interface IntelligenceService {
     entityId: string,
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>>;
+  gapRollup(): Promise<ServiceResult<GapRollup>>;
 }

@@ -12,7 +12,7 @@ shardedAt: '2026-10-08'
 
 One agent catalog defines every tool once. MCP registration, the proxy's build-time snapshot, the Skill per profile and every install artefact are rendered from it (AD-25, AD-26, AD-27). One Settings panel holds the master switch and hosts the per-host settings of Epic 71.
 
-**Story order:** 69.3 first, because the dispatcher (70.2) and the proxy snapshot (70.5) read it. 69.9 ships with the per-host settings (71.4). 69.11 closes Cut 1 once the catalog is final; 69.12, 69.10 and 69.13 are Cut 2.
+**Story order:** 69.3 first, because the dispatcher (70.2) and the proxy snapshot (70.5) read it. 69.9 ships with the per-host settings (71.4); its demystifier may ship on a pinned fixture before 69.3 and rebuild from the catalog afterward (amended 2026-10-16). 69.11 closes Cut 1 once the catalog is final; 69.12, 69.10 and 69.13 are Cut 2.
 **Retired (2026-10-05):** 69.1, 69.2 (headless path retired, not hardened — AD-2, AD-21); 69.4 (replaced by the dispatcher 70.2 and the gate 71.3 — AD-22, AD-25); 69.5 (replaced by the AD-25 upgrade in 71.3); 69.6, 69.7, 69.8 (no `pflow` surface — AD-21, AD-26, D3).
 
 ### Story 69.3: Define every agent command once, in a catalog
@@ -67,6 +67,7 @@ _Covers: FR-10 (no merge or delete tool), CA-8, AR-13, AR-29; AD-23, AD-25, AD-2
 ### Story 69.9: Manage AI agent access from one Settings panel
 
 _Amended 2026-10-05 (AD-25): the global write-level control is removed; per-host settings are Story 71.4._
+_Amended 2026-10-16: demystifier is fixture-tolerant so this story is not gated on Story 69.3's agent catalog. A proposed `program-mcp-setting-polish` (Epic 89+) was abandoned — this story remains the sole home for the Settings panel polish._
 
 As a user deciding whether to let AI assistants use my network,
 I want one Settings panel that explains what assistants can see and turns agent access on and off,
@@ -87,7 +88,9 @@ So that I can connect an assistant confidently without knowing what MCP is.
 **Given** access is off
 **When** the user switches it on
 **Then** a consent dialog with `DialogDescription` shows what an assistant receives under the default grant (name, company, role and summary; no email, phone or notes — FR-12), what it never receives, and a "You can" section (turn off any time, see every call in Agent Activity, export your data)
-**And** it offers **What does my assistant see?** with a sample `find-contacts` call and the exact JSON after the default response filter, built from the catalog (CA-1, FR68)
+**And** it offers **What does my assistant see?** with a sample `find-contacts` call and the exact JSON after the default response filter (CA-1, FR68)
+**And** until Story 69.3's catalog ships, that sample is a **pinned fixture** matching today's default redaction (name, company, role, summary — no email, phone, or notes), covered by a snapshot test
+**And** when the catalog exists, the same affordance is rebuilt from the catalog + default response filter and the fixture is deleted (CA-8 drift: panel sample must not disagree with the catalog)
 
 **Given** the user confirms
 **When** `kg:settings:update` writes `mcp_enabled`
@@ -103,7 +106,7 @@ So that I can connect an assistant confidently without knowing what MCP is.
 **When** the panel renders in en and fr
 **Then** all text uses `useTranslation()` keys with parity, icon-only buttons have an `aria-label`, status is never colour-only, keys are stable ids, and `check:components` reports no new violation (NFR-12)
 
-_Covers: FR-11 (master switch), CA-1, NFR-12, UX-DR1 (shell)._
+_Covers: FR-11 (master switch), CA-1, NFR-12, UX-DR1 (shell). Not blocked on 69.3 for first ship; catalog rebuild is a follow-on within this story's AC once 69.3 lands._
 
 ### Story 69.10: Connect a specific AI agent step by step
 

@@ -21,6 +21,7 @@ import type {
   InsightGeneration,
   GapSignal,
   GapAnalysisOptions,
+  GapRollup,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'node:crypto';
@@ -28,12 +29,15 @@ import { ObservationRepository } from '../../../repositories/ObservationReposito
 import { isCompany, isContact, isMeeting } from '../entityType';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import { ContactInteractionRepository } from '../../../repositories/ContactInteractionRepository';
+import { GapRollupRepository } from '../../../repositories/GapRollupRepository';
 import { GapAnalysisService } from './GapAnalysisService';
+import { computeGapRollup } from './gapRollup';
 import { hasLinkedin, hasPhone } from './gapPresence';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
   private readonly gapAnalysisService: GapAnalysisService;
+  private readonly gapRollupRepo: GapRollupRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -50,6 +54,7 @@ export class InsightsService extends BaseService {
       relationshipService,
       new ContactInteractionRepository(db)
     );
+    this.gapRollupRepo = new GapRollupRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -68,6 +73,23 @@ export class InsightsService extends BaseService {
     return safeExecute(
       async () => this.gapAnalysisService.analyze(entityId, options),
       { service: this.serviceName, operation: 'gapAnalysis' }
+    );
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2), computed
+   * by `computeGapRollup` with the same rules as `gapAnalysis` and one clock.
+   * A failed query fails the result, never zero counts.
+   */
+  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+    return safeExecute(
+      // safeExecute awaits inside its try, so a synchronous throw still fails
+      // the result.
+      () => computeGapRollup(this.gapRollupRepo, Date.now()),
+      {
+        service: this.serviceName,
+        operation: 'gapRollup',
+      }
     );
   }
 

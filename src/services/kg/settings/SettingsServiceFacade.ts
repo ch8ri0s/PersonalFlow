@@ -288,7 +288,9 @@ export class SettingsServiceFacade extends BaseService {
    * `user_id` are not attributable to the user and are spared.
    *
    * Fails closed: an empty/non-string `userId` or a failed query returns
-   * `success: false` and deletes nothing further.
+   * `success: false` and deletes nothing further. A row whose delete fails
+   * does not stop the other rows of that type, but the type then fails with
+   * the count of rows left behind and later types are not touched.
    */
   async deleteUserData(userId: string): Promise<ServiceResult<void>> {
     return safeExecute(
@@ -336,10 +338,21 @@ export class SettingsServiceFacade extends BaseService {
       (entity) => entity.properties?.user_id === userId
     );
     // Each delete commits in its own synchronous transaction, so they cannot
-    // interleave; one failing no longer stops the rest from being attempted.
-    await Promise.all(
+    // interleave; one failing does not stop the rest from being attempted.
+    // `deleteEntity` reports failure through its ServiceResult rather than by
+    // rejecting, so both shapes are counted (DW-270): an erasure that left
+    // rows behind must not report success.
+    const results = await Promise.allSettled(
       owned.map((entity) => this.entityService.deleteEntity(entity.id, userId))
     );
+    const failed = results.filter(
+      (r) => r.status === 'rejected' || !r.value?.success
+    ).length;
+    if (failed > 0) {
+      throw new Error(
+        `deleteUserData: ${failed} of ${owned.length} ${type} row(s) not deleted`
+      );
+    }
   }
 
   // -------------------------------------------------------------------

@@ -29,7 +29,6 @@ import type { EntityService } from '../../../../services/kg/EntityService.types'
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
-import type { OAuthCallbackData } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import {
   buildAuthUrl,
   buildGmailOAuthConfig,
@@ -64,10 +63,19 @@ import {
   assertRefreshStillAllowed,
   commitGmailGrant,
   loadIntegration,
-  releaseFailedAttempt,
+  cleanUpFailedStart,
+  type FailedStartCleanup,
   type GmailGrantSafety,
-  type GmailLoopbackAttempt,
 } from './gmailOAuthGrantSafety';
+import { GmailLoopbackAttempts } from './GmailLoopbackAttempts';
+import { CONSENT_UNAVAILABLE_CODE } from '../../../../services/kg/privacy/consentInterlock';
+
+/** Copy for a consent gate that threw instead of answering (fail closed). */
+const CONSENT_GATE_THREW_MESSAGE = 'Could not verify consent for Gmail';
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 export class GmailOAuthService {
   private readonly entityService: EntityService;
@@ -84,6 +92,12 @@ export class GmailOAuthService {
   private readonly liveStateByIntegration = new Map<string, string>();
   /** Disconnect / unload wins over a callback or refresh that is mid-flight. */
   private readonly cancelledIntegrations = new Set<string>();
+  /**
+   * The loopback half of each attempt: the server it holds, its callback and
+   * its abandon timer (`TIMEOUT`), and the failure signalling for every way
+   * it can end without a grant.
+   */
+  private readonly loopbackAttempts: GmailLoopbackAttempts;
 
   /**
    * Loopback outcome listeners. The RFC 8252 flow finishes entirely in the
@@ -118,6 +132,12 @@ export class GmailOAuthService {
     this.entityService = entityService;
     this.secureStorage = secureStorage;
     this.redirectHandler = OAuthRedirectHandler.getInstance();
+    this.loopbackAttempts = new GmailLoopbackAttempts({
+      redirectHandler: this.redirectHandler,
+      events: this.events,
+      grantSafety: () => this.grantSafety(),
+      handleCallback: (code, state) => this.handleCallback(code, state),
+    });
     this.oauthStateStore = new GmailOAuthStateStore(
       secureStorage,
       settingsService
@@ -169,10 +189,9 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
-    let trackedIntegrationId: string | undefined;
-    // The host has ONE loopback slot. A busy error means another sign-in
-    // (e.g. Outlook) holds it, so only a server this flow started is ours.
-    let startedLoopback = false;
+    // What a failed start must undo: the entity flipped to `pending`, and
+    // the live attempt once it exists.
+    const started: FailedStartCleanup = {};
     try {
       // Get OAuth config for Gmail
       const config = buildGmailOAuthConfig(credentials);
@@ -193,8 +212,10 @@ export class GmailOAuthService {
       const { integration, wasConnected } = await resolveGmailIntegrationEntity(
         this.entityService,
         this.secureStorage,
-        config
+        config,
+        (id) => this.hasStoredCredentials(id)
       );
+      started.flipped = { integrationId: integration.id, wasConnected };
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = generateSecureToken();
@@ -212,22 +233,18 @@ export class GmailOAuthService {
       // must be able to find later (Settings keys are keyed by `state`).
       this.cancelledIntegrations.delete(integration.id);
       this.liveStateByIntegration.set(integration.id, state);
-      trackedIntegrationId = integration.id;
+      started.live = { integrationId: integration.id, state };
 
       // RFC 8252 Section 8.3: Use loopback interface for Google OAuth
       // Google does NOT support custom URI schemes - MUST use http://127.0.0.1
-      // Start loopback server with dynamic port
-      const redirectUri = await this.redirectHandler.startLoopbackServer({
-        port: 0, // Dynamic port assignment
-        host: '127.0.0.1',
+      // Start the loopback server (dynamic port; a busy slot held by an
+      // earlier Gmail attempt is released and retried), register the
+      // callback and the abandon timer.
+      const redirectUri = await this.loopbackAttempts.open({
+        integrationId: integration.id,
+        state,
+        wasConnected,
       });
-      startedLoopback = true;
-
-      // Register callback handler
-      const attempt = { integrationId: integration.id, state, wasConnected };
-      this.redirectHandler.registerCallback(state, (callbackData) =>
-        this.onLoopbackCallback(attempt, callbackData)
-      );
 
       // Update config with RFC 8252 compliant redirect URI
       const rfc8252Config = {
@@ -275,12 +292,7 @@ export class GmailOAuthService {
         },
       };
     } catch (error) {
-      if (trackedIntegrationId) {
-        await abandonLiveAttempt(this.grantSafety(), trackedIntegrationId);
-      }
-      // Clean up the loopback server only if this flow started it: stopping a
-      // busy slot would kill another flow's in-flight sign-in.
-      if (startedLoopback) this.redirectHandler.stopLoopbackServer();
+      await this.cleanUpFailedStart(started);
       logger.error('Gmail OAuth flow start error:', {
         error: error instanceof Error ? error.message : String(error),
       });
@@ -311,7 +323,20 @@ export class GmailOAuthService {
       integration_id: string;
     }>
   > {
-    const refusal = await this.consentGate();
+    let refusal: Awaited<ReturnType<GmailConsentGate>>;
+    try {
+      refusal = await this.consentGate();
+    } catch (error) {
+      // Fail closed: an unanswerable gate is not a grant.
+      logger.error('Gmail consent gate threw at the OAuth callback', {
+        error: describeError(error),
+      });
+      return {
+        success: false,
+        error: CONSENT_GATE_THREW_MESSAGE,
+        code: CONSENT_UNAVAILABLE_CODE,
+      };
+    }
     if (refusal) {
       logger.warn('Gmail OAuth callback refused by the consent gate', {
         code: refusal.code,
@@ -569,6 +594,7 @@ export class GmailOAuthService {
       // already-open Google tab after Disconnect would otherwise write a
       // new grant and flip the entity back to `connected`.
       await abandonLiveAttempt(this.grantSafety(), integration_id);
+      this.loopbackAttempts.cancelFor(integration_id);
 
       // Revoke token at Google (best-effort, don't block disconnect)
       const tokens = await this.tokenStore.get(integration_id);
@@ -650,62 +676,26 @@ export class GmailOAuthService {
     }
   }
 
+  /**
+   * Plugin unload: cancel every in-flight attempt's abandon timer and release
+   * any loopback server it holds, so nothing fires after unload.
+   */
+  dispose(): void {
+    this.loopbackAttempts.cancelAll();
+  }
+
   // Private helper methods
 
   /**
-   * Loopback callback (mirrors Outlook's `onLoopbackCallback`). A denial or
-   * failure throws so the host serves its "Authorization Failed" page; the
-   * host then keeps the callback and server, so they are released here first.
-   * The callback is unregistered before any await: the host keeps it while
-   * this request is in flight, and a duplicate GET (reload, re-send) must be
-   * answered as an invalid state rather than race this exchange.
+   * Undo a start that failed: abandon the live attempt, stop the loopback
+   * server only if this attempt holds it (a busy slot is another flow's
+   * in-flight sign-in), and settle the `pending` flip the way a failed
+   * callback does.
    */
-  private async onLoopbackCallback(
-    attempt: GmailLoopbackAttempt,
-    data: OAuthCallbackData
-  ): Promise<void> {
-    this.redirectHandler.unregisterCallback(attempt.state);
-    if (data.error || !data.code) {
-      const reason = data.error ?? 'missing_code';
-      logger.warn('Gmail OAuth was not granted', {
-        error: reason,
-        description: data.error_description,
-      });
-      return this.rejectAttempt(attempt, {
-        error: `Gmail authorization was not completed (${reason})`,
-      });
-    }
-    const result = await this.handleCallback(data.code, attempt.state);
-    if (!result.success || !result.data) {
-      return this.rejectAttempt(attempt, {
-        error: result.error || 'Gmail OAuth callback failed',
-        code: result.code,
-      });
-    }
-    // The renderer never sees the loopback `code`, so this emit is the only
-    // signal that authorization succeeded.
-    this.events.emitCompleted({
-      integration_id: result.data.integration_id,
-      email: result.data.email,
-      oauth_state: attempt.state,
-    });
-  }
-
-  /** Release the attempt and our loopback server, signal the renderer, throw. */
-  private async rejectAttempt(
-    attempt: GmailLoopbackAttempt,
-    failure: { error: string; code?: string | number }
-  ): Promise<never> {
-    await releaseFailedAttempt(this.grantSafety(), attempt);
-    // Called from inside our own callback, so the running server is ours.
-    this.redirectHandler.stopLoopbackServer();
-    this.events.emitFailed({
-      integration_id: attempt.integrationId,
-      oauth_state: attempt.state,
-      error: failure.error,
-      ...(failure.code ? { code: String(failure.code) } : {}),
-    });
-    throw new Error(failure.error);
+  private async cleanUpFailedStart(started: FailedStartCleanup): Promise<void> {
+    await cleanUpFailedStart(this.grantSafety(), started, (state) =>
+      this.loopbackAttempts.closeFailedStart(state)
+    );
   }
 
   private grantSafety(): GmailGrantSafety {

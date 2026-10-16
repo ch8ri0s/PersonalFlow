@@ -89,17 +89,23 @@ function yamlFieldValue(line, key) {
   return value.length > 0 ? value : null;
 }
 
+/** A `---` fence line; a CRLF file's lines keep their trailing `\r`. */
+function isFence(line) {
+  return line === '---' || line === '---\r';
+}
+
 /**
  * Where the YAML frontmatter sits: lines `[start, end)`, the body from
  * `bodyStart`. It opens on line 1, or on line 3 after a `#` title line.
- * Null when the text has none.
+ * Null when the text has none. CRLF-tolerant: lines split on `\n` keep a
+ * trailing `\r`, which must not hide the fences.
  */
 function frontmatterRange(lines) {
   let open;
-  if (lines[0] === '---') open = 0;
-  else if (lines[2] === '---' && lines[0].startsWith('#')) open = 2;
+  if (isFence(lines[0])) open = 0;
+  else if (isFence(lines[2]) && lines[0].startsWith('#')) open = 2;
   else return null;
-  const close = lines.indexOf('---', open + 1);
+  const close = lines.findIndex((line, i) => i > open && isFence(line));
   return { start: open + 1, end: close, bodyStart: close + 1 };
 }
 

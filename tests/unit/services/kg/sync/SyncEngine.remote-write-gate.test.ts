@@ -20,6 +20,7 @@ import type {
 import { FakeConnector } from './fakes/FakeConnector';
 import { FakeLocalStore } from './fakes/FakeLocalStore';
 import { FakeStatusStore } from './fakes/FakeStatusStore';
+import { RemoteWriteRefusedError } from '../../../../../src/services/kg/sync/remoteWriteRefused';
 
 const SOURCE = 'test:src';
 const TOKEN = 'tok-next';
@@ -39,6 +40,30 @@ class GatedFakeConnector extends FakeConnector {
     this.checks += 1;
     if (this.rejectWith) throw this.rejectWith;
     return this.allowWrites;
+  }
+}
+
+/**
+ * The gate flips between `canWriteRemote()` (allowed) and the write: the
+ * gated port then refuses on its own (PR #966).
+ */
+class FlippingGateConnector extends GatedFakeConnector {
+  refuseWrites = true;
+  writeAttempts = 0;
+
+  async upload(
+    ident: string,
+    payload: RawRecord
+  ): ReturnType<FakeConnector['upload']> {
+    this.writeAttempts += 1;
+    if (this.refuseWrites) throw new RemoteWriteRefusedError('refused');
+    return super.upload(ident, payload);
+  }
+
+  async deleteRemote(ident: string): Promise<void> {
+    this.writeAttempts += 1;
+    if (this.refuseWrites) throw new RemoteWriteRefusedError('refused');
+    return super.deleteRemote(ident);
   }
 }
 
@@ -224,5 +249,95 @@ describe('SyncEngine remote-write gate (DW-160)', () => {
     expect(connector.deletes).toEqual(['doomed']);
     expect(summary.deferred).toBe(0);
     expect(summary.applied).toBe(2);
+  });
+
+  describe('gate flips between the check and the write (PR #966)', () => {
+    it('an upload the port refuses is a deferral: no base row, no failure, cursor advances', async () => {
+      local.seed([
+        { ident: 'local-only', version: 'lv1', payload: LOCAL_ONLY },
+      ]);
+      const connector = new FlippingGateConnector(SOURCE, { newToken: TOKEN });
+      connector.allowWrites = true;
+
+      const summary = await engine.run(connector);
+
+      expect(connector.writeAttempts).toBe(1);
+      expect(connector.uploads).toEqual([]);
+      expect(summary.deferred).toBe(1);
+      expect(summary.failed).toBe(0);
+      expect(summary.failures).toEqual([]);
+      expect(summary.newToken).toBe(TOKEN);
+      expect(status.getOne(SOURCE, 'local-only')).toBeUndefined();
+      expect(status.failureCount(SOURCE, 'local-only')).toBe(0);
+    });
+
+    it('a delete the port refuses is a deferral; the next allowed run deletes and tombstones', async () => {
+      seedLocalDelete();
+      const connector = new FlippingGateConnector(SOURCE, { newToken: TOKEN });
+      connector.allowWrites = true;
+
+      const refused = await engine.run(connector);
+
+      expect(refused.deferred).toBe(1);
+      expect(refused.failed).toBe(0);
+      expect(status.getOne(SOURCE, 'doomed')?.tombstoned_at).toBeNull();
+
+      connector.refuseWrites = false;
+      const allowed = await engine.run(connector);
+
+      expect(connector.deletes).toEqual(['doomed']);
+      expect(allowed.deferred).toBe(0);
+      expect(status.getOne(SOURCE, 'doomed')?.tombstoned_at).not.toBeNull();
+    });
+
+    it('repeated port refusals never grow a failure streak or quarantine', async () => {
+      local.seed([
+        { ident: 'local-only', version: 'lv1', payload: LOCAL_ONLY },
+      ]);
+      const connector = new FlippingGateConnector(SOURCE, { newToken: TOKEN });
+      connector.allowWrites = true;
+
+      for (let run = 1; run <= 7; run += 1) {
+        const summary = await engine.run(connector);
+        expect(summary.deferred).toBe(1);
+        expect(summary.quarantinedNew).toBe(0);
+      }
+
+      expect(status.failureCount(SOURCE, 'local-only')).toBe(0);
+      expect(status.getQuarantined(SOURCE).size).toBe(0);
+    });
+
+    it('any other write error is still a per-item failure', async () => {
+      local.seed([
+        { ident: 'local-only', version: 'lv1', payload: LOCAL_ONLY },
+      ]);
+      const connector = new GatedFakeConnector(SOURCE, { newToken: TOKEN });
+      connector.allowWrites = true;
+      connector.upload = async () => {
+        throw new Error('rpc broke');
+      };
+
+      const summary = await engine.run(connector);
+
+      expect(summary.failed).toBe(1);
+      expect(summary.deferred).toBe(0);
+      expect(status.failureCount(SOURCE, 'local-only')).toBe(1);
+    });
+
+    it('an error carrying only the refusal marker is recognised too', async () => {
+      local.seed([
+        { ident: 'local-only', version: 'lv1', payload: LOCAL_ONLY },
+      ]);
+      const connector = new GatedFakeConnector(SOURCE, { newToken: TOKEN });
+      connector.allowWrites = true;
+      connector.upload = async () => {
+        throw Object.assign(new Error('refused'), { remoteWriteRefused: true });
+      };
+
+      const summary = await engine.run(connector);
+
+      expect(summary.deferred).toBe(1);
+      expect(summary.failed).toBe(0);
+    });
   });
 });

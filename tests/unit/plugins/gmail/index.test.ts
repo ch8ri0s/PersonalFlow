@@ -275,3 +275,28 @@ describe('GmailPlugin onLoad', () => {
     });
   });
 });
+
+describe('GmailPlugin onUnload (PR #966)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.gmailServiceImpl = null;
+    mocks.gmailScanServiceImpl = null;
+    mocks.registerHandlersImpl = null;
+    mocks.registerDataSourceHandlersImpl = null;
+    mocks.connectorImpl = null;
+  });
+
+  it('disposes the Gmail service so no OAuth abandon timer fires after unload', async () => {
+    const dispose = vi.fn();
+    mocks.gmailServiceImpl = () => ({
+      isConnected: vi.fn().mockResolvedValue(false),
+      dispose,
+    });
+    const plugin = new GmailPlugin();
+    await plugin.onLoad(createMockElectronContext());
+
+    await plugin.onUnload();
+
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+});

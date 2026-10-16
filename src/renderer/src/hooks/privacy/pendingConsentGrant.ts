@@ -29,6 +29,12 @@ interface PendingGrant {
 const pendingGrants = new Map<string, PendingGrant>();
 /** OAuth completions that arrived before their attempt's marker. */
 const unclaimedCompletions = new Map<string, PendingGrant>();
+/**
+ * OAuth failures that arrived before their attempt's marker. A failure can
+ * beat the connect action's resolution just like a completion can, and the
+ * marker set afterwards would then never be consumed.
+ */
+const failedAttempts = new Map<string, PendingGrant>();
 
 function removeExpired(
   entries: Map<string, PendingGrant>,
@@ -44,12 +50,19 @@ function removeExpired(
  *
  * Returns true when this attempt's completion already arrived (see
  * `noteCompletedOAuthAttempt`): the caller must then replay the confirmation,
- * which consumes the marker set here.
+ * which consumes the marker set here. When the attempt already failed (see
+ * `discardPendingOAuthConsentGrant`) no marker is created and it returns
+ * false.
  */
 export function markPendingConsentGrant(
   integrationType: string,
   attemptId: string
 ): boolean {
+  removeExpired(failedAttempts);
+  if (failedAttempts.get(attemptId)?.integrationType === integrationType) {
+    failedAttempts.delete(attemptId);
+    return false;
+  }
   removeExpired(pendingGrants);
   pendingGrants.set(attemptId, {
     integrationType,
@@ -106,7 +119,10 @@ export function consumePendingOAuthConsentGrant(
 
 /**
  * Drop the marker of an attempt that failed (DW-201). A failed attempt never
- * completes, so nothing would consume its marker before the TTL.
+ * completes, so nothing would consume its marker before the TTL. When the
+ * failure arrives before the marker exists (the connect action has not
+ * resolved yet), it is buffered so the later `markPendingConsentGrant` does
+ * not create one.
  */
 export function discardPendingOAuthConsentGrant(
   integrationType: string,
@@ -114,11 +130,18 @@ export function discardPendingOAuthConsentGrant(
 ): void {
   if (pendingGrants.get(attemptId)?.integrationType === integrationType) {
     pendingGrants.delete(attemptId);
+    return;
   }
+  removeExpired(failedAttempts);
+  failedAttempts.set(attemptId, {
+    integrationType,
+    expiresAt: Date.now() + OAUTH_ATTEMPT_TTL_MS,
+  });
 }
 
 /** Test-only reset so markers never leak between cases. */
 export function resetPendingConsentGrants(): void {
   pendingGrants.clear();
   unclaimedCompletions.clear();
+  failedAttempts.clear();
 }

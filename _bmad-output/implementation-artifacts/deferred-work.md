@@ -1435,6 +1435,7 @@ resolution: resolved by sweep bundle dw-apple-writeback-consent-fidelity
 resolution-undo: fb75fef908f8124af3c43d75d9173a14d48063b17489db847bce6756ee4505b4 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: abab4a46dc827a04a3aa26b6074eb32b782389011f73b452b5d98260d9185f3c 2026-10-06 7374617475733a206f70656e
+amended: 2026-10-16 by `spec-gh-966-epic-62-sweep-review-fixes.md` (PR #966 review). The mid-drain re-check no longer fails the rest of the batch: when `mac_contacts` consent or the `macContacts.writeBackEnabled` toggle refuses partway through a drain (or the gated port refuses because a gate flipped after that check), `processQueueEntries` puts the current and remaining entries back to `pending` through `WriteBackQueueRepository.requeue`, with `retry_count` unchanged, so they replay once writes are allowed again. Only if that requeue fails are they marked failed, so "Retry failed" can recover them. Pinned by `tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts` and `tests/integration/plugins/consent-revoke-gate.test.ts`.
 
 ### DW-170: AC10 Gmail refuse/resume uses a gate-then-oauth mirror instead of constructing GmailService (Electron OAuthRedirectHandler pulls into node-db-isolated)
 
@@ -2356,7 +2357,8 @@ location: src/services/kg/settings/SettingsServiceFacade.ts:336
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: deleteUserEntitiesOfType (SettingsServiceFacade.ts, the deleteEntity loop) awaits deleteEntity without checking result.success. The old three-block implementation did the same; the rewrite kept it.
-status: open
+status: done 2026-10-16
+resolution: Resolved by `spec-gh-966-epic-62-sweep-review-fixes.md` (PR #966 review). `deleteUserEntitiesOfType` now settles every owned row's `deleteEntity`, counts both `{ success: false }` and rejected deletes, and throws `deleteUserData: N of M <type> row(s) not deleted` after attempting all rows, so `deleteUserData` fails and later types are not touched. `tests/unit/services/kg/settings/SettingsServiceFacade.deleteUserData.test.ts` pins both failure shapes and that sibling rows are still attempted.
 
 ### DW-271: The setSetting, setPreferences, recordConsent and revokeConsent upserts look rows up by the dropped user_id key, so one user's write overwrites another user's row and properties.user_id does not
 
@@ -2431,6 +2433,7 @@ reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegratio
 status: open
 
 ### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
+
 origin: spec-deferred 4037e5284a0f
 location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2439,6 +2442,7 @@ reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-tr
 status: open
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
+
 origin: spec-deferred 6b7143804274
 location: src/plugins/gmail/services/GmailScanHelpers.ts:345
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2447,6 +2451,7 @@ reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestr
 status: open
 
 ### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
+
 origin: spec-deferred 8dc4381cb4a9
 location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2503,3 +2508,7 @@ status: open
   summary: `ContactCreationWorkflow.createContactEntity` logs the full `contactData` on failure (names, emails, phones), which on the sync path means PII from a third-party account in the logs.
   evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).
   status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-gh-966-epic-62-sweep-review-fixes.md`
+  summary: The early `gmail:oauth:failed` replay (`getPublishedGmailOAuthFailure`) is only consumed by Gmail onboarding; other connect surfaces may still wait on a failure that arrived before `startOAuth` resolved.
+  evidence: Unverified (medium if true). Settle by tracing the Integrations-card connect path (`useConsentGatedConnect` → `useGmailStatus` loading state) for a failure published before the subscription; if it can hang, consume the replay there too.

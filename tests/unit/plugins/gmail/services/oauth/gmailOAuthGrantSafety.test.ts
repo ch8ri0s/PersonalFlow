@@ -216,7 +216,9 @@ describe('gmailOAuthGrantSafety', () => {
     it('settles a live attempt and drops its live state, callback and record', async () => {
       const safety = buildSafety();
 
-      await releaseFailedAttempt(safety, { ...attempt, wasConnected: true });
+      await expect(
+        releaseFailedAttempt(safety, { ...attempt, wasConnected: true })
+      ).resolves.toBe(true);
 
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
       expect(safety.liveStateByIntegration.has('int-1')).toBe(false);
@@ -235,7 +237,7 @@ describe('gmailOAuthGrantSafety', () => {
         liveStateByIntegration: new Map([['int-1', 'state-2']]),
       });
 
-      await releaseFailedAttempt(safety, attempt);
+      await expect(releaseFailedAttempt(safety, attempt)).resolves.toBe(false);
 
       expect(markGmailAttemptFailed).not.toHaveBeenCalled();
       expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
@@ -248,7 +250,7 @@ describe('gmailOAuthGrantSafety', () => {
         cancelledIntegrations: new Set(['int-1']),
       });
 
-      await releaseFailedAttempt(safety, attempt);
+      await expect(releaseFailedAttempt(safety, attempt)).resolves.toBe(false);
 
       expect(markGmailAttemptFailed).not.toHaveBeenCalled();
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
@@ -265,9 +267,7 @@ describe('gmailOAuthGrantSafety', () => {
         } as never,
       });
 
-      await expect(
-        releaseFailedAttempt(safety, attempt)
-      ).resolves.toBeUndefined();
+      await expect(releaseFailedAttempt(safety, attempt)).resolves.toBe(true);
 
       expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
       expect(logger.error).toHaveBeenCalledWith(

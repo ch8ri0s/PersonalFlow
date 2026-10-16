@@ -1132,12 +1132,18 @@
           "processing": "Processing…",
           "retryFailed": "Retry Failed",
           "syncSuccess": "{{count}} change(s) synced to Apple Contacts",
+          "syncDeferred": "{{count}} more change(s) are waiting until Mac Contacts consent and write-back allow them.",
           "syncError": "Write-back sync failed",
           "syncFailed": "Write-back failed",
           "retrySuccess": "Failed items retried successfully",
           "retryError": "Retry failed",
           "retryAction": "Retry",
-          "disableAction": "Disable Write-Back"
+          "disableAction": "Disable Write-Back",
+          "consentBannerTitle": "Write-back is waiting for your consent",
+          "consentBannerNoPending": "Write-back is on, but consent for Mac Contacts is missing or no longer given. New changes will wait here until you allow access.",
+          "consentBannerMessage_one": "{{count}} change is waiting to be written to Apple Contacts. Write-back is on, but consent for Mac Contacts is missing or no longer given, so it is kept until you allow access.",
+          "consentBannerMessage_other": "{{count}} changes are waiting to be written to Apple Contacts. Write-back is on, but consent for Mac Contacts is missing or no longer given, so they are kept until you allow access.",
+          "consentBannerAction": "Allow access"
         },
         "welcome": {
           "title": "Import Apple Contacts",
@@ -1290,7 +1296,9 @@
         "permissionDisabledNote": "Revoked immediately — a running MCP server will refuse this action from now on."
       },
       "consentBlockedLabel": "Blocked by consent",
-      "consentRequiredMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
+      "consentRequiredMessage": "Consent for this integration is missing or no longer given. Allow it in Manage consent to continue.",
+      "consentWithdrawnMessage": "Access stopped because consent was withdrawn. Restore consent to resume sync.",
+      "oauthTimedOutMessage": "The sign-in was not completed in time. Try connecting again.",
       "consentUnavailableMessage": "Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.",
       "manageConsent": "Manage consent",
       "manageConsentAria": "Manage consent for {{name}}"

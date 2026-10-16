@@ -55,13 +55,19 @@ export async function createIntegrationEntity(
 
 /**
  * Reuse the Gmail Integration entity or create a fresh one, and flip it to
- * `pending` for the new attempt. `wasConnected` reports the status before that
- * flip, so a failed reconnect can put `connected` back (DW-201).
+ * `pending` for the new attempt. `wasConnected` reports whether a working
+ * connection existed before that flip, so a failed reconnect can put
+ * `connected` back (DW-201). A `pending` status is transient — an earlier
+ * reconnect that was abandoned or is still open left it — so it counts as
+ * connected when the keychain still holds the earlier grant
+ * (`hasStoredGrant`), the durable evidence of a connection.
  */
 export async function resolveGmailIntegrationEntity(
   entityService: EntityService,
   secureStorage: SecureStorage,
-  config: OAuthConfig
+  config: OAuthConfig,
+  hasStoredGrant: (integrationId: string) => Promise<boolean> = async () =>
+    false
 ): Promise<{ integration: Entity; wasConnected: boolean }> {
   const existing = await entityService.queryEntities({
     type: 'Integration',
@@ -74,7 +80,10 @@ export async function resolveGmailIntegrationEntity(
   ) {
     const integration = existing.data.entities[0];
     // Read before the `pending` write below can touch the entity.
-    const wasConnected = integration.properties?.status === 'connected';
+    const status = integration.properties?.status;
+    const wasConnected =
+      status === 'connected' ||
+      (status === 'pending' && (await hasStoredGrant(integration.id)));
     await entityService.updateEntity(integration.id, {
       client_id: config.client_id,
       redirect_uri: config.redirect_uri,

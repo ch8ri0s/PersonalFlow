@@ -220,6 +220,8 @@ describe('useIntegrationStatus — persisted consent block reason', () => {
     expect(result.current.gmailStatus?.consentBlockReason).toBe(
       CONSENT_REQUIRED_CODE
     );
+    // A revocation stamp proves the withdrawal (PR #966).
+    expect(result.current.gmailStatus?.consentWithdrawn).toBe(true);
 
     mockGetConsents.mockResolvedValueOnce({
       success: true,
@@ -253,6 +255,8 @@ describe('useIntegrationStatus — persisted consent block reason', () => {
     expect(result.current.gmailStatus?.consentBlockReason).toBe(
       CONSENT_REQUIRED_CODE
     );
+    // Never granted: not a withdrawal, so no "withdrawn" copy (PR #966).
+    expect(result.current.gmailStatus?.consentWithdrawn).toBe(false);
   });
 
   it('marks a failed consent read as unavailable and ignores stale rows', async () => {

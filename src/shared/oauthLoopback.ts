@@ -13,3 +13,10 @@ export const LOOPBACK_BUSY_MESSAGE = 'Loopback server already running';
 
 /** How long the host keeps a loopback server alive before auto-stopping it. */
 export const LOOPBACK_SERVER_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Failure code an OAuth flow reports when its loopback attempt got no
+ * callback before the server's auto-stop (the browser tab was closed or left
+ * unanswered). Shared so the renderer can show timeout copy for it.
+ */
+export const OAUTH_TIMEOUT_CODE = 'TIMEOUT';

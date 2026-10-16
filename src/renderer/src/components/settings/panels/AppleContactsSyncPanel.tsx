@@ -16,6 +16,7 @@ import { ImportSummaryDisplay } from './ImportSummaryDisplay';
 import { SyncStatesSection } from './SyncStatesSection';
 import { SyncHealthSection } from './SyncHealthSection';
 import { WriteBackSettings } from './WriteBackSettings';
+import { WriteBackConsentBanner } from './WriteBackConsentBanner';
 
 export const AppleContactsSyncPanel: React.FC = () => {
   const { t } = useTranslation();
@@ -357,6 +358,19 @@ export const AppleContactsSyncPanel: React.FC = () => {
             </div>
           )}
         </div>
+      )}
+
+      {/* D2: write-back on but consent refusing — never a silent deferral */}
+      {status?.permission === 'authorized' && (
+        <WriteBackConsentBanner
+          writeBackEnabled={writeBackEnabled}
+          pendingCount={queueStats?.pending ?? 0}
+          onAllow={(afterGrant) =>
+            void requestConnect('macContacts', afterGrant)
+          }
+          onProcessQueue={processQueue}
+          t={t}
+        />
       )}
 
       {/* Write-Back Settings (Story 9.3 - AC1, AC6) */}

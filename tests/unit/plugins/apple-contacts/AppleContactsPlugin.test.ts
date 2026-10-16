@@ -1007,6 +1007,82 @@ describe('AppleContactsPlugin', () => {
       expect(getEnable()).toHaveBeenCalledTimes(1);
     });
 
+    // PR #966: the start captured the bridge before awaiting consent and TCC;
+    // an unload during either await must not enable the discarded bridge.
+    it.each(['consent', 'permission'] as const)(
+      'an unload while the start awaits the %s read never enables the bridge',
+      async (step) => {
+        setupDarwin();
+        const { getEnable } = captureBridge();
+        const { checkMacContactsConsent, getPermissionStatus } =
+          watchSyncService('CONSENT_REQUIRED', 'authorized');
+        const { plugin } = await loadWithEngineRun();
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        if (step === 'consent') {
+          checkMacContactsConsent.mockImplementation(async () => {
+            await held;
+            return 'allow';
+          });
+        } else {
+          checkMacContactsConsent.mockResolvedValue('allow');
+          getPermissionStatus.mockImplementation(async () => {
+            await held;
+            return { success: true, data: { status: 'authorized' } };
+          });
+        }
+
+        const start = (plugin as any).enableChangeWatchIfPermitted();
+        // Let the start reach its held await before unloading.
+        await vi.waitFor(() =>
+          expect(
+            step === 'consent' ? checkMacContactsConsent : getPermissionStatus
+          ).toHaveBeenCalled()
+        );
+        await plugin.onUnload();
+        release();
+        await start;
+
+        expect(getEnable()).not.toHaveBeenCalled();
+      }
+    );
+
+    it('an unload while enable() is in flight disables the bridge it just enabled (PR #966)', async () => {
+      setupDarwin();
+      const bridge = {
+        getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
+        on: vi.fn(),
+        off: vi.fn(),
+        enable: vi.fn(),
+        disable: vi.fn().mockResolvedValue(undefined),
+      };
+      vi.mocked(createAppleChangeHistoryBridge).mockReturnValue(bridge as any);
+      const { checkMacContactsConsent } = watchSyncService(
+        'CONSENT_REQUIRED',
+        'authorized'
+      );
+      const { plugin } = await loadWithEngineRun();
+      checkMacContactsConsent.mockResolvedValue('allow');
+      let finishEnable!: () => void;
+      bridge.enable.mockImplementation(
+        () =>
+          new Promise<void>((resolve) => {
+            finishEnable = resolve;
+          })
+      );
+
+      const start = (plugin as any).startChangeWatch();
+      await vi.waitFor(() => expect(bridge.enable).toHaveBeenCalled());
+      await plugin.onUnload();
+      bridge.disable.mockClear();
+      finishEnable();
+
+      await expect(start).resolves.toBe(false);
+      expect(bridge.disable).toHaveBeenCalledTimes(1);
+    });
+
     it('unload forgets a started watch, so a reload starts it again', async () => {
       setupDarwin();
       const { getEnable } = captureBridge();

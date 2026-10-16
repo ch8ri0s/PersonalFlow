@@ -67,7 +67,7 @@ export interface WriteBackQueueStats {
  * Write-Back Queue Repository
  */
 export class WriteBackQueueRepository {
-  constructor(private db: IDatabaseAccess) {}
+  constructor(private readonly db: IDatabaseAccess) {}
 
   /**
    * Add a new entry to the write-back queue
@@ -209,6 +209,41 @@ export class WriteBackQueueRepository {
       logger.error('Failed to mark write-back entry as failed:', {
         error: error instanceof Error ? error.message : 'Unknown error',
         entryId: id,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Put dequeued entries back to `pending` without counting a retry — a drain
+   * that halted because writes are not allowed right now (privacy consent
+   * refused, or write-back switched off mid-drain). The entries replay on the
+   * next drain once writes are allowed again. Only `processing` rows move, so
+   * a row another path already settled is left alone. Returns the number of
+   * rows moved.
+   */
+  async requeue(ids: readonly string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    try {
+      const placeholders = ids.map(() => '?').join(',');
+      const sql = `
+        UPDATE write_back_queue
+        SET status = 'pending'
+        WHERE status = 'processing' AND id IN (${placeholders})
+      `;
+
+      const result = this.db.prepare(sql).run(...ids);
+      const count = result.changes || 0;
+
+      logger.info('Write-back entries requeued', {
+        requested: ids.length,
+        requeued: count,
+      });
+
+      return count;
+    } catch (error) {
+      logger.error('Failed to requeue write-back entries:', {
+        error: error instanceof Error ? error.message : 'Unknown error',
       });
       throw error;
     }

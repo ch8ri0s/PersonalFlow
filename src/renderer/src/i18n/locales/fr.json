@@ -825,12 +825,18 @@
           "processing": "Traitement…",
           "retryFailed": "Réessayer les échecs",
           "syncSuccess": "{{count}} modification(s) synchronisée(s) vers Contacts Apple",
+          "syncDeferred": "{{count}} autre(s) modification(s) attendent que le consentement Contacts Mac et la synchronisation bidirectionnelle les autorisent.",
           "syncError": "Échec de la synchronisation en écriture",
           "syncFailed": "Échec de la synchronisation",
           "retrySuccess": "Éléments échoués réessayés avec succès",
           "retryError": "Échec de la nouvelle tentative",
           "retryAction": "Réessayer",
-          "disableAction": "Désactiver"
+          "disableAction": "Désactiver",
+          "consentBannerTitle": "La synchronisation bidirectionnelle attend votre consentement",
+          "consentBannerNoPending": "La synchronisation bidirectionnelle est activée, mais le consentement pour Contacts Mac est absent ou n'est plus donné. Les nouvelles modifications attendront ici jusqu'à ce que vous autorisiez l'accès.",
+          "consentBannerMessage_one": "{{count}} modification attend d'être écrite dans Contacts Apple. La synchronisation bidirectionnelle est activée, mais le consentement pour Contacts Mac est absent ou n'est plus donné : elle est conservée jusqu'à ce que vous autorisiez l'accès.",
+          "consentBannerMessage_other": "{{count}} modifications attendent d'être écrites dans Contacts Apple. La synchronisation bidirectionnelle est activée, mais le consentement pour Contacts Mac est absent ou n'est plus donné : elles sont conservées jusqu'à ce que vous autorisiez l'accès.",
+          "consentBannerAction": "Autoriser l'accès"
         },
         "welcome": {
           "title": "Importer les Contacts Apple",
@@ -983,7 +989,9 @@
         "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
       },
       "consentBlockedLabel": "Bloqué par le consentement",
-      "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
+      "consentRequiredMessage": "Le consentement pour cette intégration est absent ou n'est plus donné. Autorisez-le dans Gérer le consentement pour continuer.",
+      "consentWithdrawnMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
+      "oauthTimedOutMessage": "La connexion n'a pas été terminée à temps. Réessayez de vous connecter.",
       "consentUnavailableMessage": "L'accès est suspendu car le consentement pour cette intégration n'a pas pu être lu. Utilisez Gérer le consentement pour l'autoriser ou le révoquer.",
       "manageConsent": "Gérer le consentement",
       "manageConsentAria": "Gérer le consentement pour {{name}}"

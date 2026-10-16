@@ -9,8 +9,15 @@ import { useUIStore } from '../../stores/uiStore';
 import { gmailClient, settingsClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 import { pollOAuthStatus } from './gmailOAuthPolling';
-import { subscribeToGmailOAuthFailure } from '../../hooks/app/gmailOAuthCompletionStore';
-import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
+import {
+  getPublishedGmailOAuthFailure,
+  subscribeToGmailOAuthFailure,
+  type GmailOAuthFailure,
+} from '../../hooks/app/gmailOAuthCompletionStore';
+import {
+  consentRefusalMessage,
+  oauthFailureMessage,
+} from '../../utils/consentRefusalMessage';
 import {
   GmailOnboardingErrorPanel,
   GmailOnboardingSummaryPanel,
@@ -96,26 +103,33 @@ export const GmailOnboarding: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // DW-201: a denied or failed loopback callback for the attempt this wizard
-  // is waiting on stops the poll and shows the error panel.
+  // DW-201: a denied, failed or timed-out loopback attempt this wizard is
+  // waiting on stops the poll and shows the error panel.
+  const showOAuthFailure = useCallback(
+    (failure: GmailOAuthFailure) => {
+      activeOAuthAttemptRef.current = null;
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+      // A stale attempt (cancelled or replaced) stops waiting quietly.
+      // `failure.error` is main-process English: show translated copy only.
+      if (mountedRef.current && !failure.stale) {
+        setError(
+          oauthFailureMessage(failure.code, t) ??
+            t('onboarding.gmail.error.message')
+        );
+      }
+    },
+    [t]
+  );
   useEffect(
     () =>
       subscribeToGmailOAuthFailure((failure) => {
         if (failure.oauthAttemptId !== activeOAuthAttemptRef.current) return;
-        activeOAuthAttemptRef.current = null;
-        if (pollIntervalRef.current) {
-          clearInterval(pollIntervalRef.current);
-          pollIntervalRef.current = null;
-        }
-        // `failure.error` is main-process English: show translated copy only.
-        if (mountedRef.current) {
-          setError(
-            consentRefusalMessage(failure.code, t) ??
-              t('onboarding.gmail.error.message')
-          );
-        }
+        showOAuthFailure(failure);
       }),
-    [t]
+    [showOAuthFailure]
   );
 
   /**
@@ -146,6 +160,12 @@ export const GmailOnboarding: React.FC = () => {
       }
       activeOAuthAttemptRef.current = oauthAttemptId;
       pollFailuresRef.current = 0;
+      // The failure event can beat the start IPC's resolution: replay it.
+      const earlyFailure = getPublishedGmailOAuthFailure(oauthAttemptId);
+      if (earlyFailure) {
+        showOAuthFailure(earlyFailure);
+        return { oauthAttemptId };
+      }
 
       // OAuth URL opened in system browser — poll until user completes consent
       if (mountedRef.current) {
@@ -195,7 +215,7 @@ export const GmailOnboarding: React.FC = () => {
       throw error;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t]);
+  }, [t, showOAuthFailure]);
 
   // Story 62.2 AC13: first-run activation goes through the same disclosure
   // gate as the Integrations card — otherwise 62.3's strict token gate would

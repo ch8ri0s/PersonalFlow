@@ -350,6 +350,7 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
       processed: 1,
       succeeded: 1,
       failed: 0,
+      deferred: 0,
     });
 
     // Step 4: Verify entry moved to completed

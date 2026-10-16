@@ -19,20 +19,14 @@
 import type { ServiceResult } from '../createIPCClient';
 
 export type ApplePermission =
-  | 'notDetermined'
-  | 'restricted'
-  | 'denied'
-  | 'authorized';
+  'notDetermined' | 'restricted' | 'denied' | 'authorized';
 
 export type AppleSyncStatusValue = 'pending' | 'synced' | 'conflict' | 'error';
 
 export type AppleSyncDirection = 'to_apple' | 'from_apple' | 'bidirectional';
 
 export type AppleConflictResolution =
-  | 'prefer_local'
-  | 'prefer_apple'
-  | 'manual'
-  | 'newest';
+  'prefer_local' | 'prefer_apple' | 'manual' | 'newest';
 
 export interface AppleSyncStatus {
   connected: boolean;
@@ -182,10 +176,14 @@ export interface AppleSyncOperations {
 
   // Write-back (Story 9.3)
   getWriteBackStatus: () => Promise<ServiceResult<AppleWriteBackQueueStats>>;
-  processWriteBackQueue: (params?: {
-    batch_size?: number;
-  }) => Promise<
-    ServiceResult<{ completed?: number; total_processed?: number }>
+  processWriteBackQueue: (params?: { batch_size?: number }) => Promise<
+    ServiceResult<{
+      processed: number;
+      succeeded: number;
+      failed: number;
+      /** Put back to pending because writes were refused (consent/toggle). */
+      deferred: number;
+    }>
   >;
   retryFailedWriteBacks: () => Promise<ServiceResult<{ retried: number }>>;
 

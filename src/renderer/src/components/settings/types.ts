@@ -6,8 +6,7 @@ import type {
 } from '../../../../services/kg/privacy/consentInterlock';
 
 export type ConsentBlockReason =
-  | typeof CONSENT_REQUIRED_CODE
-  | typeof CONSENT_UNAVAILABLE_CODE;
+  typeof CONSENT_REQUIRED_CODE | typeof CONSENT_UNAVAILABLE_CODE;
 
 export interface Message {
   type: 'success' | 'error' | 'info';
@@ -31,6 +30,12 @@ export interface IntegrationStatus {
   consentBlocked?: boolean;
   /** Distinguishes missing/withdrawn consent from an unreadable consent store. */
   consentBlockReason?: ConsentBlockReason;
+  /**
+   * The `CONSENT_REQUIRED` block is a proven withdrawal (the record carries a
+   * revocation stamp), not merely absent consent — only then may copy say
+   * "withdrawn".
+   */
+  consentWithdrawn?: boolean;
   // Apple Contacts specific — populated from settings on load
   contactCount?: number;
   lastImportAt?: string;

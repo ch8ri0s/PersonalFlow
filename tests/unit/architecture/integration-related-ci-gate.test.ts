@@ -54,7 +54,26 @@ describe('related integration CI gate (QA-01)', () => {
     ).not.toMatch(/Integration \(related, observe\)/);
 
     expect(job).toMatch(/vitest related/);
-    expect(job).toMatch(/--project node-db/);
+    expect(job).toMatch(/--project node-db\b/);
+  });
+
+  // PR #966 — the real-SQLite consent proofs (DW-164/DW-169) live in
+  // node-db-isolated only, so the related job must run that project too.
+  it('runs the node-db-isolated project, which holds consent-revoke-gate.test.ts', () => {
+    const yml = readFileSync(WORKFLOW, 'utf-8');
+    const jobStart = yml.indexOf('integration-related:');
+    const rest = yml.slice(jobStart);
+    const nextJob = rest.search(/\n  [a-zA-Z0-9_-]+:\n/);
+    const job = nextJob === -1 ? rest : rest.slice(0, nextJob);
+    expect(job).toMatch(
+      /vitest related[^\n]*--project node-db --project node-db-isolated/
+    );
+
+    const config = readFileSync(join(REPO_ROOT, 'vitest.config.ts'), 'utf-8');
+    const isolated = config.slice(config.indexOf("name: 'node-db-isolated'"));
+    expect(isolated).toContain(
+      'tests/integration/plugins/consent-revoke-gate.test.ts'
+    );
   });
 
   it('keeps the critical dedup/merge SQLite integration suites on disk', () => {

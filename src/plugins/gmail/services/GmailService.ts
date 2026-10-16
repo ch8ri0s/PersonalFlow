@@ -151,6 +151,11 @@ export class GmailService {
     return this.oauth.onOAuthFailed(listener);
   }
 
+  /** Plugin unload: no OAuth abandon timer may fire afterwards. */
+  dispose(): void {
+    this.oauth.dispose();
+  }
+
   /**
    * Story 62.3 / 62.5 — refresh is a live Google token grant, not a local
    * keychain read. After consent withdrawal the Integration stays connected,

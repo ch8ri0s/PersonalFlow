@@ -103,3 +103,49 @@ describe('pendingConsentGrant — discard on failure (DW-201)', () => {
     ).not.toThrow();
   });
 });
+
+describe('pendingConsentGrant — failure before marker (PR #966)', () => {
+  it('a failure that beat the connect action bars the marker: none is created or leaked', () => {
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+
+    expect(markPendingConsentGrant('gmail', 'state-1')).toBe(false);
+    // No marker was set, so a later completion cannot confirm a grant.
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(false);
+  });
+
+  it('the barred failure is consumed once: a fresh marker for the same id later works', () => {
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+    markPendingConsentGrant('gmail', 'state-1');
+
+    expect(markPendingConsentGrant('gmail', 'state-1')).toBe(false);
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(true);
+  });
+
+  it('a failure for another attempt or integration does not bar the marker', () => {
+    discardPendingOAuthConsentGrant('gmail', 'other-attempt');
+    discardPendingOAuthConsentGrant('outlook', 'state-1');
+
+    markPendingConsentGrant('gmail', 'state-1');
+
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(true);
+  });
+
+  it('a buffered failure expires with the OAuth attempt TTL', () => {
+    vi.useFakeTimers();
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+
+    vi.advanceTimersByTime(TEN_MINUTES_MS);
+    markPendingConsentGrant('gmail', 'state-1');
+
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(true);
+  });
+
+  it('a failure after the marker still drops it and buffers nothing', () => {
+    markPendingConsentGrant('gmail', 'state-1');
+    discardPendingOAuthConsentGrant('gmail', 'state-1');
+
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(false);
+    markPendingConsentGrant('gmail', 'state-1');
+    expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(true);
+  });
+});

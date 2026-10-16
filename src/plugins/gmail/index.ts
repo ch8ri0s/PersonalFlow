@@ -233,6 +233,9 @@ export class GmailPlugin
       this._gmailScanService.clearProgressCallbacks();
     }
 
+    // Pending OAuth abandon timers must not write status or emit TIMEOUT
+    // after unload.
+    this._gmailService?.dispose();
     this._gmailService = null;
     this._gmailScanService = null;
     this._connector = null;

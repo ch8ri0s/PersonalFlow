@@ -180,6 +180,61 @@ describe('WriteBackQueueRepository', () => {
     });
   });
 
+  describe('requeue', () => {
+    it('moves processing rows back to pending without counting a retry', async () => {
+      const e1 = makeEntry();
+      const e2 = makeEntry();
+      await repo.enqueue(e1);
+      await repo.enqueue(e2);
+      await repo.dequeue(10);
+
+      const count = await repo.requeue([e1.id, e2.id]);
+
+      expect(count).toBe(2);
+      const rows = await repo.findByContactId(
+        'a0000000-0000-4000-a000-000000000001'
+      );
+      for (const row of rows) {
+        expect(row.status).toBe('pending');
+        expect(row.retry_count).toBe(0);
+        expect(row.error_message).toBeNull();
+      }
+      // The requeued rows are dequeued again by the next drain.
+      expect(await repo.dequeue(10)).toHaveLength(2);
+    });
+
+    it('leaves rows that are no longer processing alone', async () => {
+      const done = makeEntry();
+      const failed = makeEntry();
+      await repo.enqueue(done);
+      await repo.enqueue(failed);
+      await repo.dequeue(10);
+      await repo.markCompleted(done.id);
+      await repo.markFailed(failed.id, 'boom');
+
+      expect(await repo.requeue([done.id, failed.id])).toBe(0);
+
+      const stats = await repo.getQueueStats();
+      expect(stats.completed).toBe(1);
+      expect(stats.failed).toBe(1);
+      expect(stats.pending).toBe(0);
+    });
+
+    it('is a no-op for an empty id list', async () => {
+      expect(await repo.requeue([])).toBe(0);
+    });
+
+    it('rethrows a database error', async () => {
+      const broken = new WriteBackQueueRepository({
+        prepare: () => {
+          throw new Error('db closed');
+        },
+      } as any);
+
+      await expect(broken.requeue(['x'])).rejects.toThrow('db closed');
+    });
+  });
+
   describe('getQueueStats', () => {
     it('should return correct counts by status', async () => {
       const e1 = makeEntry();

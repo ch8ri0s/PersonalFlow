@@ -194,7 +194,7 @@ const GRANTED: ConsentRow = {
 
 const DRAINED_EMPTY = {
   success: true,
-  data: { processed: 0, succeeded: 0, failed: 0 },
+  data: { processed: 0, succeeded: 0, failed: 0, deferred: 0 },
 };
 
 describe('AppleContactsSyncService — Story 62.4 mac_contacts consent gate', () => {

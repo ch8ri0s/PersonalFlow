@@ -122,9 +122,8 @@ function registerStatusHandlers(
         );
         if (refusal) return refusal;
 
-        const bridge = (
-          services.appleSyncService as any
-        ).getMacContactsBridge();
+        // Same service instance the consent gate above just consulted.
+        const bridge = services.appleSyncService.getMacContactsBridge();
         if (!bridge) {
           return { success: false, error: 'MacContactsBridge not available' };
         }

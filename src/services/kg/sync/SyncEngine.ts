@@ -23,6 +23,7 @@
 
 import { logger } from '../../../utils/logger';
 import { contentHash } from './contentHash';
+import { isRemoteWriteRefusedError } from './remoteWriteRefused';
 import {
   decide,
   isOverwriteDecision,
@@ -407,7 +408,13 @@ export class SyncEngine {
   ): Promise<void> {
     if (await this.deferRemoteWrite(connector, state.ident, summary)) return;
     const { local } = state;
-    const res = await connector.upload(state.ident, local.payload!);
+    let res: Awaited<ReturnType<SyncConnector['upload']>>;
+    try {
+      res = await connector.upload(state.ident, local.payload!);
+    } catch (error) {
+      if (this.refusalIsDeferral(error, state.ident, summary)) return;
+      throw error;
+    }
     this.commit(() =>
       this.statusRepo.upsert({
         source,
@@ -436,7 +443,12 @@ export class SyncEngine {
     summary: SyncRunSummary
   ): Promise<void> {
     if (await this.deferRemoteWrite(connector, state.ident, summary)) return;
-    await connector.deleteRemote(state.ident);
+    try {
+      await connector.deleteRemote(state.ident);
+    } catch (error) {
+      if (this.refusalIsDeferral(error, state.ident, summary)) return;
+      throw error;
+    }
     this.commit(() => this.statusRepo.tombstone(source, state.ident));
     summary.applied += 1;
   }
@@ -463,6 +475,28 @@ export class SyncEngine {
     if (await connector.canWriteRemote()) return false;
     summary.deferred += 1;
     logger.debug('Sync remote write deferred: connector declined the write', {
+      source: summary.source,
+      ident,
+    });
+    return true;
+  }
+
+  /**
+   * The write gate can flip between `canWriteRemote()` and the write itself
+   * (a toggle or consent revocation landing mid-run); the gated port then
+   * throws a remote-write refusal. That is the same "not allowed right now"
+   * as an up-front deferral, so it is counted as one — the base row is left
+   * untouched for the next run and nothing grows a failure streak or
+   * quarantines the item. Returns false for any other error.
+   */
+  private refusalIsDeferral(
+    error: unknown,
+    ident: string,
+    summary: SyncRunSummary
+  ): boolean {
+    if (!isRemoteWriteRefusedError(error)) return false;
+    summary.deferred += 1;
+    logger.debug('Sync remote write deferred: the write port refused it', {
       source: summary.source,
       ident,
     });

@@ -8,15 +8,12 @@
  */
 
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
-import type {
-  Entity,
-  EntityService,
-} from '../../../services/kg/EntityService.types';
-import type {
-  ContactHydrationService,
-  HydratedEmail,
-  HydratedPhone,
-} from '../../../services/kg/contacts/ContactHydrationService';
+import type { EntityService } from '../../../services/kg/EntityService.types';
+import {
+  computeContactMethodsDiff,
+  fetchHydratedContactMethods,
+  type ContactHydrationPort,
+} from './appleContactMethodsDiff';
 import { MacContactsBridge } from '../native/MacContactsBridge';
 import type { MacContactRecord } from '../native/MacContactsBridge';
 import type { AppleSyncStateRepository } from '../repositories/AppleSyncStateRepository';
@@ -36,6 +33,7 @@ import {
   type ConsentDecision,
 } from './appleConsentGate';
 import { CONSENT_REQUIRED_CODE } from '../../../services/kg/privacy/consentInterlock';
+import { isRemoteWriteRefusedError } from '../../../services/kg/sync/remoteWriteRefused';
 
 /** KG snake_case field → Apple contact field mapping (scalar 1:1 fields
  * only -- emails/phones/addresses are multi-valued and diffed separately by
@@ -50,198 +48,14 @@ export const FIELD_MAP: Record<string, string> = {
   bio: 'note',
 };
 
-/** Apple's WRITE-side shape for one labeled email/phone entry -- what the
- * Swift helper's `applyFields()` reads under `fields.emails`/`fields.phones`
- * (main.swift `applyFields`): `{label, value}`. Distinct from the READ-side
- * `MacContactRecord.methods` shape (`{method_type, subtype, value}`). */
-export interface AppleLabeledValue {
-  label: string;
-  value: string;
-}
-
-/** Structural pick of `ContactHydrationService` (never a concrete import of
- * the class) so unit tests inject a plain fake -- same pattern as
- * `AppleSyncUploadPort` below. Resolves a contact's `has_email`/`has_phone`
- * KG relations into `properties.emails`/`properties.phones`
- * (`HydratedEmail[]`/`HydratedPhone[]`). */
-export type ContactHydrationPort = Pick<
-  ContactHydrationService,
-  'hydrateContact'
->;
-
-const DEFAULT_APPLE_LABEL = 'other';
-const KNOWN_APPLE_LABELS = new Set(['work', 'home', 'mobile', 'main']);
-
-/** Maps a KG contact-method `type` (has_email/has_phone relation
- * `properties.type`) to the label PersonalFLOW assigns a BRAND NEW Apple
- * entry it creates. Only ever used for entries Apple doesn't already have --
- * an entry that already exists on the Apple side keeps whatever label it
- * already has (see `mergeApple*`), so this never coerces or drops an
- * existing/custom Apple label (AC2: "unknown labels preserved"). */
-export function mapKgTypeToAppleLabel(type: string | undefined): string {
-  return type && KNOWN_APPLE_LABELS.has(type) ? type : DEFAULT_APPLE_LABEL;
-}
-
-/** Normalized match key for an email (case/whitespace-insensitive). Exported
- * so {@link module:plugins/apple-contacts/sync/AppleWriteBackTap} projects the
- * SAME union semantics against the stored raw-record `methods` shape. */
-export function normalizeEmailKey(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-/** Normalized match key for a phone (digits + leading `+` only, so cosmetic
- * punctuation/spacing never counts as a different number). Exported for the
- * tap, as with {@link normalizeEmailKey}. */
-export function normalizePhoneKey(value: string): string {
-  return value.replaceAll(/[^\d+]/g, '');
-}
-
-/** Current Apple-side labeled values for one method family, read out of
- * `MacContactRecord.methods` (the READ shape). */
-function currentAppleLabeledValues(
-  appleContact: MacContactRecord,
-  methodType: 'email' | 'phone'
-): AppleLabeledValue[] {
-  return (appleContact.methods ?? [])
-    .filter((m) => m.method_type === methodType)
-    .map((m) => ({ label: m.subtype ?? DEFAULT_APPLE_LABEL, value: m.value }));
-}
-
-/**
- * ADDITIVE UNION (Story 53.7 F2) of the Apple-side array for one method
- * family. Because the Swift `applyFields()` REPLACES the whole
- * `emailAddresses`/`phoneNumbers` array (main.swift), the returned list must
- * be the COMPLETE desired set. The rules:
- *
- *  1. EVERY current Apple entry is preserved byte-for-byte -- both its label
- *     AND its raw value. Two current entries that normalize to the SAME value
- *     under DIFFERENT labels are BOTH kept (the old Map-by-key collapsed them,
- *     silently dropping all but the last -- F2c).
- *  2. Only KG entries whose normalized value is NOT already on the Apple side
- *     are appended, with a KG-derived label (`mapKgTypeToAppleLabel`).
- *  3. An empty `desired` (KG has no entries for this family) therefore returns
- *     `current` unchanged -- the family is NEVER cleared, even when hydration
- *     genuinely found zero KG entries (F2b).
- *
- * Deletion propagation (KG dropping an entry -> removing it from Apple) is
- * intentionally OUT OF SCOPE: an Apple-only entry KG lacks is preserved, not
- * removed (F2a). The union differs from `current` iff at least one addition
- * was made, so `labeledValuesEqual(current, union)` gates the write.
- */
-function mergeApple(
-  current: AppleLabeledValue[],
-  desired: Array<{ value: string; type: string }>,
-  normalizeKey: (value: string) => string
-): AppleLabeledValue[] {
-  const presentKeys = new Set(
-    current.map((entry) => normalizeKey(entry.value))
-  );
-  const additions: AppleLabeledValue[] = [];
-  for (const { value, type } of desired) {
-    const key = normalizeKey(value);
-    if (presentKeys.has(key)) continue; // already on the Apple side
-    presentKeys.add(key); // de-dupe within the KG additions themselves too
-    additions.push({ value, label: mapKgTypeToAppleLabel(type) });
-  }
-  return [...current, ...additions];
-}
-
-/** Deterministic code-unit comparator (identical to the default string sort,
- * made explicit for Sonar S2871). NOT `localeCompare`, which is
- * locale-dependent and breaks determinism across environments. */
-function byCodeUnit(a: string, b: string): number {
-  if (a < b) return -1;
-  if (a > b) return 1;
-  return 0;
-}
-
-/** Order-independent equality for two labeled-value arrays (value+label
- * pairs). */
-function labeledValuesEqual(
-  a: AppleLabeledValue[],
-  b: AppleLabeledValue[]
-): boolean {
-  if (a.length !== b.length) return false;
-  const key = (v: AppleLabeledValue) => `${v.value} ${v.label}`;
-  const sortedA = a.map(key).sort(byCodeUnit);
-  const sortedB = b.map(key).sort(byCodeUnit);
-  return sortedA.every((k, i) => k === sortedB[i]);
-}
-
-/** Hydrated emails/phones for one contact, or `null` when there is no
- * source to consult (hydration port not wired, or hydration failed) --
- * `null` means "never touch these families", the same safe default as an
- * absent `connector`. An empty (but non-null) family means the port WAS
- * consulted and genuinely found zero KG-side entries. */
-type HydratedContactMethods = {
-  emails: HydratedEmail[];
-  phones: HydratedPhone[];
-};
-
-async function fetchHydratedContactMethods(
-  deps: Pick<WriteBackDeps, 'contactHydration'>,
-  entity: Entity
-): Promise<HydratedContactMethods | null> {
-  if (!deps.contactHydration) return null;
-  const result = await deps.contactHydration.hydrateContact(entity);
-  if (!result.success || !result.data) return null;
-  const props = (result.data.properties || {}) as Record<string, unknown>;
-  return {
-    emails: Array.isArray(props.emails)
-      ? (props.emails as HydratedEmail[])
-      : [],
-    phones: Array.isArray(props.phones)
-      ? (props.phones as HydratedPhone[])
-      : [],
-  };
-}
-
-/**
- * Story 53.7 AC2: diffs a contact's KG-hydrated emails/phones against the
- * current Apple contact and returns the write payload for changed families
- * ONLY -- `hydrated: null` (port not wired / hydration failed) yields no
- * changes at all, so an unmanaged family is never cleared on the Apple side.
- * Postal addresses are NOT diffed here: PersonalFLOW has no KG-side address
- * storage today (no `has_address` relation/entity type exists anywhere in
- * the codebase), so there is nothing to diff against yet -- see the
- * "Swift status" note in this story's completion notes.
- */
-export function computeContactMethodsDiff(
-  appleContact: MacContactRecord,
-  hydrated: HydratedContactMethods | null
-): {
-  changedFields: Partial<Pick<MacContactRecord, 'emails' | 'phones'>>;
-  syncedFieldNames: string[];
-} {
-  const changedFields: Partial<Pick<MacContactRecord, 'emails' | 'phones'>> =
-    {};
-  const syncedFieldNames: string[] = [];
-  if (!hydrated) return { changedFields, syncedFieldNames };
-
-  const currentEmails = currentAppleLabeledValues(appleContact, 'email');
-  const nextEmails = mergeApple(
-    currentEmails,
-    hydrated.emails.map((e) => ({ value: e.address, type: e.type })),
-    normalizeEmailKey
-  );
-  if (!labeledValuesEqual(currentEmails, nextEmails)) {
-    changedFields.emails = nextEmails;
-    syncedFieldNames.push('emails');
-  }
-
-  const currentPhones = currentAppleLabeledValues(appleContact, 'phone');
-  const nextPhones = mergeApple(
-    currentPhones,
-    hydrated.phones.map((p) => ({ value: p.number, type: p.type })),
-    normalizePhoneKey
-  );
-  if (!labeledValuesEqual(currentPhones, nextPhones)) {
-    changedFields.phones = nextPhones;
-    syncedFieldNames.push('phones');
-  }
-
-  return { changedFields, syncedFieldNames };
-}
+export {
+  computeContactMethodsDiff,
+  mapKgTypeToAppleLabel,
+  normalizeEmailKey,
+  normalizePhoneKey,
+  type AppleLabeledValue,
+  type ContactHydrationPort,
+} from './appleContactMethodsDiff';
 
 /**
  * The engine's write-side port (Story 53.6, Task 3): the SAME
@@ -558,6 +372,10 @@ interface WriteBackAttempt {
    * permission-revoked error — the signal that revocation happened mid-batch
    * and every remaining entry would fail the same way. */
   permissionRevoked: boolean;
+  /** True when the gated write port refused the write (write-back switched
+   * off or consent withdrawn after the drain's own check): not allowed right
+   * now, so the batch requeues instead of failing. */
+  writeRefused?: boolean;
 }
 
 /**
@@ -595,6 +413,16 @@ async function attemptSyncToApple(
       permissionRevoked: false,
     };
   } catch (error: any) {
+    if (isRemoteWriteRefusedError(error)) {
+      logger.info('Apple write refused by the write gate; deferring', {
+        contactId,
+      });
+      return {
+        result: { success: false, error: error.message },
+        permissionRevoked: false,
+        writeRefused: true,
+      };
+    }
     if (isPermissionRevokedError(error)) {
       logger.error('Apple Contacts permission revoked', { contactId });
       return {
@@ -618,25 +446,92 @@ async function attemptSyncToApple(
   }
 }
 
+/** Why a drain stopped early. `fail` (Apple permission revoked) marks the
+ * rest failed; `requeue` (write-back off, or privacy consent refused) puts the
+ * rest back to pending without counting a retry, so they replay once writes
+ * are allowed again (D2: deferral means "queued until allowed"). */
+interface DrainHalt {
+  startIndex: number;
+  kind: 'fail' | 'requeue';
+  reason: string;
+}
+
 /** Mark the queue rows of entries from `halt.startIndex` on as failed with
  * `halt.reason`, without reading or writing their contacts in the KG or Apple
- * — an Apple permission revocation or a mid-drain privacy-consent refusal. */
+ * — an Apple permission revocation. Returns how many rows were marked. */
 async function failRemainingEntries(
   writeBackRepo: WriteBackQueueRepository,
   entries: Array<{ id: string; contact_id: string }>,
-  halt: { startIndex: number; reason: string }
+  halt: DrainHalt
 ): Promise<number> {
   // Each markFailed is one synchronous UPDATE with no transaction, so the
-  // rows are independent; one failing no longer leaves later rows unmarked.
+  // rows are independent: settle them all, so one failing neither leaves
+  // later rows unmarked nor loses the count of the ones that were marked.
   const remaining = entries.slice(halt.startIndex);
-  await Promise.all(
+  const results = await Promise.allSettled(
     remaining.map((entry) => writeBackRepo.markFailed(entry.id, halt.reason))
   );
-  return remaining.length;
+  const unmarked = remaining.filter(
+    (_entry, index) => results[index].status === 'rejected'
+  );
+  if (unmarked.length > 0) {
+    logger.error('Failed to mark write-back entries failed after a halt', {
+      entryIds: unmarked.map((entry) => entry.id),
+    });
+  }
+  return remaining.length - unmarked.length;
+}
+
+/** Put the entries from `halt.startIndex` on back to pending, retry count
+ * unchanged — writes are refused right now, not failing. Returns how many
+ * rows were requeued; a failed requeue is logged, never thrown. */
+async function requeueRemainingEntries(
+  writeBackRepo: WriteBackQueueRepository,
+  entries: Array<{ id: string; contact_id: string }>,
+  halt: DrainHalt
+): Promise<{ deferred: number; failed: number }> {
+  const ids = entries.slice(halt.startIndex).map((entry) => entry.id);
+  try {
+    const requeued = await writeBackRepo.requeue(ids);
+    logger.info('Write-back drain halted; remaining entries requeued', {
+      reason: halt.reason,
+      requeued,
+    });
+    return { deferred: requeued, failed: 0 };
+  } catch (error) {
+    // `dequeue` reads only `pending`, so a row left `processing` would never
+    // be picked up again: mark it failed instead, which "Retry failed" can
+    // recover.
+    logger.error('Failed to requeue write-back entries; marking them failed', {
+      entryIds: ids,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return {
+      deferred: 0,
+      failed: await failRemainingEntries(writeBackRepo, entries, halt),
+    };
+  }
+}
+
+/** Re-read both write gates for a later entry of a drain. Returns the refusal
+ * reason, or null when writing is allowed. Fails closed on a throw. */
+async function midDrainWriteRefusal(
+  deps: Pick<WriteBackDeps, 'isWriteBackEnabled' | 'checkMacContactsConsent'>
+): Promise<string | null> {
+  try {
+    if (!(await deps.isWriteBackEnabled())) return 'Write-back is not enabled';
+    const decision = await deps.checkMacContactsConsent();
+    return decision === 'allow' ? null : consentRefusal(decision).error;
+  } catch (error) {
+    logger.warn('Write-back gate unreadable mid-drain; deferring the rest', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return 'Write-back eligibility could not be verified';
+  }
 }
 
 /** Process individual queue entries, halting on permission revocation or a
- * mid-drain consent refusal.
+ * mid-drain write refusal.
  *
  * Gap 3: the batch consults each attempt's `permissionRevoked` classification
  * (not a thrown error, which `attemptSyncToApple` never re-raises) so a
@@ -644,12 +539,14 @@ async function failRemainingEntries(
  * `failRemainingEntries` instead of pointlessly re-attempting each against a
  * bridge that will keep rejecting.
  *
- * DW-169: privacy consent is re-consulted before every entry after the first
- * (entry 0 is covered by `processWriteBackQueue`'s pre-dequeue gate), so a
- * withdrawal landing mid-drain fails the current entry and every later one
- * with the refusal's message — never reading or writing their contacts —
- * instead of writing the rest of the batch to Apple. No re-check runs after a
- * halt. */
+ * DW-169 / PR #966: the write-back toggle AND privacy consent are
+ * re-consulted before every entry after the first (entry 0 is covered by
+ * `processWriteBackQueue`'s pre-dequeue gates). A refusal mid-drain — or the
+ * gated port refusing the current entry because a gate flipped after that
+ * check — requeues the current entry and every later one, retry count
+ * unchanged and their contacts untouched, exactly like the pre-dequeue gate
+ * that leaves entries pending. A refusal never burns a retry. No re-check runs
+ * after a halt. */
 async function processQueueEntries(
   deps: Pick<
     WriteBackDeps,
@@ -659,28 +556,35 @@ async function processQueueEntries(
     | 'connector'
     | 'conflictRepo'
     | 'writeBackRepo'
+    | 'isWriteBackEnabled'
     | 'checkMacContactsConsent'
     | 'isMacOS'
     | 'contactHydration'
   >,
   entries: Array<{ id: string; contact_id: string }>
-): Promise<{ succeeded: number; failed: number }> {
+): Promise<{ succeeded: number; failed: number; deferred: number }> {
   let succeeded = 0;
   let failed = 0;
-  let halt: { startIndex: number; reason: string } | null = null;
+  let halt: DrainHalt | null = null;
 
   for (let i = 0; i < entries.length; i++) {
-    const decision = i > 0 ? await deps.checkMacContactsConsent() : 'allow';
-    if (decision !== 'allow') {
-      halt = { startIndex: i, reason: consentRefusal(decision).error };
+    const refusal = i > 0 ? await midDrainWriteRefusal(deps) : null;
+    if (refusal) {
+      halt = { startIndex: i, kind: 'requeue', reason: refusal };
       break;
     }
     const entry = entries[i];
-    const { result, permissionRevoked } = await attemptSyncToApple(
-      deps,
-      entry.contact_id
-    );
+    const { result, permissionRevoked, writeRefused } =
+      await attemptSyncToApple(deps, entry.contact_id);
 
+    if (writeRefused) {
+      halt = {
+        startIndex: i,
+        kind: 'requeue',
+        reason: result.error || 'Write refused',
+      };
+      break;
+    }
     if (result.success) {
       await deps.writeBackRepo.markCompleted(entry.id);
       succeeded++;
@@ -693,15 +597,24 @@ async function processQueueEntries(
     }
 
     if (permissionRevoked) {
-      halt = { startIndex: i + 1, reason: 'Permission revoked' };
+      halt = { startIndex: i + 1, kind: 'fail', reason: 'Permission revoked' };
       break;
     }
   }
 
-  if (halt) {
+  let deferred = 0;
+  if (halt?.kind === 'requeue') {
+    const settled = await requeueRemainingEntries(
+      deps.writeBackRepo,
+      entries,
+      halt
+    );
+    deferred = settled.deferred;
+    failed += settled.failed;
+  } else if (halt) {
     failed += await failRemainingEntries(deps.writeBackRepo, entries, halt);
   }
-  return { succeeded, failed };
+  return { succeeded, failed, deferred };
 }
 
 /**
@@ -711,7 +624,13 @@ export async function processWriteBackQueue(
   deps: WriteBackDeps,
   options?: { batch_size?: number }
 ): Promise<
-  ServiceResult<{ processed: number; succeeded: number; failed: number }>
+  ServiceResult<{
+    processed: number;
+    succeeded: number;
+    failed: number;
+    /** Entries put back to pending because writes were refused (D2). */
+    deferred: number;
+  }>
 > {
   // Gap 2 (consent gate): enforce `macContacts.writeBackEnabled` in the
   // main-process service, first thing, before dequeuing or touching macOS.
@@ -735,15 +654,18 @@ export async function processWriteBackQueue(
     if (entries.length === 0) {
       return {
         success: true,
-        data: { processed: 0, succeeded: 0, failed: 0 },
+        data: { processed: 0, succeeded: 0, failed: 0, deferred: 0 },
       };
     }
 
-    const { succeeded, failed } = await processQueueEntries(deps, entries);
+    const { succeeded, failed, deferred } = await processQueueEntries(
+      deps,
+      entries
+    );
 
     return {
       success: true,
-      data: { processed: entries.length, succeeded, failed },
+      data: { processed: entries.length, succeeded, failed, deferred },
     };
   } catch (error: any) {
     logger.error('Failed to process write-back queue', {

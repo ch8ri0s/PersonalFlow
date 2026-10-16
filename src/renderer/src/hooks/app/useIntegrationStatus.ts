@@ -25,8 +25,12 @@ import {
   useConsentStatusSnapshot,
   type ConsentStatusSnapshot,
 } from './useConsentStatusSnapshot';
-import { deriveConsentBlockReason } from '../../utils/consentBlocked';
+import {
+  deriveConsentBlockReason,
+  isExplicitConsentRevocation,
+} from '../../utils/consentBlocked';
 import { lookupIntegrationType } from '../../utils/integrationServiceMapping';
+import { CONSENT_REQUIRED_CODE } from '../../../../services/kg/privacy/consentInterlock';
 import { subscribeToGmailOAuthCompletion } from './gmailOAuthCompletionStore';
 
 interface UseIntegrationStatusReturn {
@@ -69,6 +73,9 @@ function applyConsentBlocked(
     ...status,
     consentBlocked: consentBlockReason !== undefined,
     consentBlockReason,
+    consentWithdrawn:
+      consentBlockReason === CONSENT_REQUIRED_CODE &&
+      isExplicitConsentRevocation(record),
   };
 }
 

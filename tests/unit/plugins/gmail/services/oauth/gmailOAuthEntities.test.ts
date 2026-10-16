@@ -131,6 +131,34 @@ describe('gmailOAuthEntities attempt status (DW-201)', () => {
     }
   );
 
+  it.each([
+    ['pending', true, true],
+    ['pending', false, false],
+    ['error', true, false],
+  ])(
+    'status %s with a stored grant=%s reports wasConnected=%s (durable evidence, not the transient status)',
+    async (status, stored, wasConnected) => {
+      const entityService = entityServiceReturning([
+        { id: 'int-1', properties: { status } },
+      ]);
+      const hasStoredGrant = vi.fn().mockResolvedValue(stored);
+
+      const result = await resolveGmailIntegrationEntity(
+        entityService,
+        secureStorage,
+        config,
+        hasStoredGrant
+      );
+
+      expect(result.wasConnected).toBe(wasConnected);
+      if (status === 'pending') {
+        expect(hasStoredGrant).toHaveBeenCalledWith('int-1');
+      } else {
+        expect(hasStoredGrant).not.toHaveBeenCalled();
+      }
+    }
+  );
+
   it('a freshly created entity is never wasConnected', async () => {
     const entityService = entityServiceReturning([]);
 

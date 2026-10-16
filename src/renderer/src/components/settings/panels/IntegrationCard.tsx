@@ -99,6 +99,22 @@ const ComingSoonCard: FC<{ service: IntegrationService }> = ({ service }) => {
   );
 };
 
+/**
+ * The card is the one surface that can prove a withdrawal (the consent record
+ * carries a revocation stamp), so only it says "withdrawn"; absent consent
+ * gets the neutral "missing or no longer given" copy.
+ */
+function consentBlockedMessageKey(
+  status: IntegrationService['status']
+): string {
+  if (status.consentBlockReason === CONSENT_UNAVAILABLE_CODE) {
+    return 'integrations.consentUnavailableMessage';
+  }
+  return status.consentWithdrawn
+    ? 'integrations.consentWithdrawnMessage'
+    : 'integrations.consentRequiredMessage';
+}
+
 const ConnectedIntegrationButton: FC<{
   service: IntegrationService;
   statusLine: string;
@@ -164,11 +180,7 @@ const ConnectedIntegrationButton: FC<{
               className="text-sm text-muted-foreground mt-1"
               data-testid={`${id}-consent-blocked-message`}
             >
-              {tSettings(
-                status.consentBlockReason === CONSENT_UNAVAILABLE_CODE
-                  ? 'integrations.consentUnavailableMessage'
-                  : 'integrations.consentRequiredMessage'
-              )}
+              {tSettings(consentBlockedMessageKey(status))}
             </p>
           )}
           {macContactsStatusLine ? (

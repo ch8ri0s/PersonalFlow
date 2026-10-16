@@ -453,17 +453,27 @@ describe('runCheck — epic file vs tracker', () => {
     expect(result.exitCode).toBe(1);
   });
 
-  it('names a done file against a lagging row without an expected value', () => {
+  it('a done file against a lagging row with every story done is reported once, as the row (PR #966)', () => {
     const result = check({
       tracker: '  epic-9: in-progress\n  9-1-alpha: done\n',
       files: { '9-1-alpha.md': story('done', LANDED) },
+      epicFiles: { 'epic-09-thing.md': epicDoc('done') },
+    });
+    // The file is right; only the epic row lags.
+    expect(kinds(result.problems)).toEqual(['epic-status-mismatch:epic-9']);
+  });
+
+  it('names a done file against a lagging row without an expected value while stories are open', () => {
+    const result = check({
+      tracker: '  epic-9: in-progress\n  9-1-alpha: review\n',
+      files: { '9-1-alpha.md': story('review') },
       epicFiles: { 'epic-09-thing.md': epicDoc('done') },
     });
     const problem = result.problems.find(
       (p: Problem) => p.kind === 'epic-file-status-mismatch'
     );
     expect(describeEpicProblem(problem)).toBe(
-      'epic-09-thing.md: status done, but tracker epic-9=in-progress, all story rows done'
+      'epic-09-thing.md: status done, expected in-progress (tracker epic-9=in-progress)'
     );
   });
 
@@ -637,6 +647,109 @@ describe('runCheck — landed revisions', () => {
       files: { '9-1-alpha.md': story('review') },
     });
     expect(result.problems).toEqual([]);
+  });
+});
+
+describe('runCheck — revision and frontmatter edge cases (PR #966)', () => {
+  it.each(['HEAD', 'dev', 'origin/dev', 'HEAD~1', 'main'])(
+    'a ref name (%s) is rejected as unknown-revision, never resolved',
+    (ref) => {
+      const resolve = vi.fn(fakeGit().resolve);
+      const result = check(
+        {
+          ...CLEAN,
+          files: { ...CLEAN.files, '9-1-alpha.md': story('done', ref) },
+        },
+        { git: { ...fakeGit(), resolve } }
+      );
+      expect(result.problems).toEqual([
+        {
+          kind: 'unknown-revision',
+          key: '9-1-alpha',
+          revision: ref,
+          file: '9-1-alpha.md',
+        },
+      ]);
+      // Resolved at most as the comparison ref itself, never as a revision.
+      const asRevision = resolve.mock.calls.filter(([r]) => r === ref).length;
+      expect(asRevision).toBe(ref === 'origin/dev' ? 1 : 0);
+    }
+  );
+
+  it.each(['null', '~', 'Null', 'NULL', 'null # not landed yet'])(
+    'a YAML null final_revision (%s) counts as missing',
+    (value) => {
+      const result = check({
+        tracker: '  epic-9: done\n  9-1-alpha: done\n',
+        files: { '9-1-alpha.md': story('done', value) },
+        epicFiles: { 'epic-09-thing.md': epicDoc('done') },
+      });
+      expect(kinds(result.problems)).toEqual([
+        'missing-final-revision:9-1-alpha',
+      ]);
+    }
+  );
+
+  it("a quoted 'null' is a string, not a SHA: unknown-revision", () => {
+    const result = check({
+      ...CLEAN,
+      files: { ...CLEAN.files, '9-1-alpha.md': story('done', "'null'") },
+    });
+    expect(kinds(result.problems)).toEqual(['unknown-revision:9-1-alpha']);
+  });
+
+  it('reads the frontmatter of a CRLF story file', () => {
+    const crlf = story('done', LANDED).replaceAll('\n', '\r\n');
+    expect(readFrontmatterField(crlf, 'final_revision')).toBe(LANDED);
+    const result = check({
+      ...CLEAN,
+      files: { ...CLEAN.files, '9-1-alpha.md': crlf },
+    });
+    expect(result.problems).toEqual([]);
+  });
+
+  it('reads a CRLF file whose frontmatter opens after a # title line', () => {
+    const crlf = `# Title\r\n\r\n---\r\nfinal_revision: ${LANDED}\r\n---\r\n\r\nStatus: done\r\n\r\n## Story\r\n`;
+    expect(readFrontmatterField(crlf, 'final_revision')).toBe(LANDED);
+    const result = check({
+      ...CLEAN,
+      files: { ...CLEAN.files, '9-1-alpha.md': crlf },
+    });
+    expect(result.problems).toEqual([]);
+  });
+
+  it('never looks up git when there is no revision to verify', () => {
+    const gitFactory = vi.fn(() => {
+      throw new Error('check:epic-close: no git binary in /usr/bin');
+    });
+    const result = check(
+      {
+        tracker: '  epic-9: in-progress\n  9-1-alpha: review\n',
+        files: { '9-1-alpha.md': story('review') },
+      },
+      { git: undefined, gitFactory }
+    );
+    expect(gitFactory).not.toHaveBeenCalled();
+    expect(result.exitCode).toBe(0);
+    expect(result.ref).toEqual({ name: 'origin/dev', sha: null });
+  });
+
+  it('looks git up once there is a revision to verify', () => {
+    const gitFactory = vi.fn(() => fakeGit());
+    const result = check(CLEAN, { git: undefined, gitFactory });
+    expect(gitFactory).toHaveBeenCalledTimes(1);
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('a missing git binary is a setup error only when git is needed', () => {
+    const gitFactory = () => {
+      throw new Error('check:epic-close: no git binary in /usr/bin');
+    };
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { dir, epicsDir } = setup(CLEAN);
+    expect(main(['9'], { dir, epicsDir, exceptions: [], gitFactory })).toBe(2);
+    expect(err).toHaveBeenCalledWith(expect.stringContaining('no git binary'));
   });
 });
 

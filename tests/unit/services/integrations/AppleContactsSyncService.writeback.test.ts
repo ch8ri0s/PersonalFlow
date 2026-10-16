@@ -444,6 +444,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
         processed: 0,
         succeeded: 0,
         failed: 0,
+        deferred: 0,
       });
     });
   });

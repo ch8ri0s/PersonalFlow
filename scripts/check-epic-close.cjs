@@ -22,7 +22,9 @@
  *                              in its story or spec frontmatter
  *   revision-not-in-dev        a `final_revision` is not an ancestor of the ref
  *                              (typically a branch commit that was squashed)
- *   unknown-revision           a `final_revision` resolves to no local commit
+ *   unknown-revision           a `final_revision` is not a hex commit SHA (a
+ *                              ref name such as HEAD or dev is rejected: it
+ *                              moves), or resolves to no local commit
  *
  * A story counts as done for the revision check when its tracker row or any
  * of its files says done. Only the check:sprint-status kinds can be explained
@@ -30,7 +32,9 @@
  * them would be stale to check:sprint-status. Stale exceptions stay its job.
  *
  * Read-only: no `git fetch`, no writes. The ref and its short SHA are printed
- * so a stale origin/dev is visible — fetch first if it looks old.
+ * so a stale origin/dev is visible — fetch first if it looks old. git is only
+ * looked up when there is a revision to verify, so an epic with none runs
+ * without it. A YAML null `final_revision` (`null`, `~`) counts as missing.
  *
  * Usage: npm run check:epic-close -- <epic> [--ref <git-ref>] [--epic-file <path>]
  *   <epic>       62 or epic-62
@@ -178,6 +182,17 @@ function parseArgs(argv) {
   return { epic, ...options };
 }
 
+/** A recorded revision must be a commit SHA: a ref name moves with the branch. */
+const COMMIT_SHA = /^[0-9a-f]{7,64}$/i;
+
+/** YAML 1.2 core-schema nulls (an unquoted empty value is null too). */
+const YAML_NULL = /^(?:null|Null|NULL|~)?$/;
+
+/** Whether a raw YAML scalar is null: unquoted, after its `# comment`. */
+function isYamlNull(raw) {
+  return YAML_NULL.test(raw.replace(/\s#.*$/, '').trim());
+}
+
 /** A raw YAML scalar without its trailing `# comment` and quotes. */
 function yamlScalar(raw) {
   return raw
@@ -234,6 +249,9 @@ function epicFileProblem({ epicKey, epicStatus, allDone, file, text }) {
     ? expected === 'done'
     : fileStatus !== epicStatus || fileStatus !== expected;
   if (!mismatch) return null;
+  // Every story row done and the file says done: the file is right and only
+  // the epic row lags, which epicRowProblem already reports.
+  if (allDone && fileStatus === 'done') return null;
   return {
     kind: 'epic-file-status-mismatch',
     key: epicKey,
@@ -314,7 +332,7 @@ function storyRevisions(dir, files) {
       fs.readFileSync(path.join(dir, a.file), 'utf8'),
       'final_revision'
     );
-    const revision = raw === null ? '' : yamlScalar(raw);
+    const revision = raw === null || isYamlNull(raw) ? '' : yamlScalar(raw);
     if (revision && !seen.has(revision)) seen.set(revision, a.file);
   }
   return [...seen].map(([revision, file]) => ({ revision, file }));
@@ -339,7 +357,12 @@ function collectRevisions({ dir, storyRows, artifacts, problems }) {
         files: story.files.map((a) => a.file),
       });
     }
-    for (const r of revisions) toVerify.push({ key: story.key, ...r });
+    for (const r of revisions) {
+      // A ref name (HEAD, dev, origin/dev) would resolve to wherever that ref
+      // points today, not the commit that landed the story.
+      if (COMMIT_SHA.test(r.revision)) toVerify.push({ key: story.key, ...r });
+      else problems.push({ kind: 'unknown-revision', key: story.key, ...r });
+    }
   }
   return toVerify;
 }
@@ -360,9 +383,21 @@ function loadExceptions() {
 /**
  * Check that each recorded final_revision reached `ref`, pushing a problem for
  * each one that did not. Returns the resolved target, plus an `error` (and no
- * checks) when there is something to verify but no ref resolves.
+ * checks) when there is something to verify but no ref resolves. git is
+ * created only when there is something to verify (`createGit` throws when no
+ * git binary is found), so an epic with no revisions needs none.
  */
-function verifyRevisions({ git, ref, toVerify, problems }) {
+function verifyRevisions({
+  git,
+  gitFactory = createGit,
+  ref,
+  toVerify,
+  problems,
+}) {
+  if (toVerify.length === 0) {
+    return { target: { name: ref || DEFAULT_REFS[0], sha: null } };
+  }
+  git ??= gitFactory();
   const target = resolveRef(git, ref);
   if (toVerify.length > 0 && !target.sha) {
     const what = ref
@@ -391,7 +426,8 @@ function runCheck({
   epicsDir = DEFAULT_EPICS_DIR,
   epicFile,
   exceptions,
-  git = createGit(),
+  git,
+  gitFactory,
   ref,
 } = {}) {
   const warnings = [];
@@ -457,7 +493,13 @@ function runCheck({
   if (fileProblem) problems.push(fileProblem);
 
   const toVerify = collectRevisions({ dir, storyRows, artifacts, problems });
-  const { target, error } = verifyRevisions({ git, ref, toVerify, problems });
+  const { target, error } = verifyRevisions({
+    git,
+    gitFactory,
+    ref,
+    toVerify,
+    problems,
+  });
   if (error) return fail(error);
 
   return {

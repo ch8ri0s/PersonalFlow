@@ -25,6 +25,7 @@ import { logger } from '../../../utils/logger';
 import type { ConsentDecision } from '../services/appleConsentGate';
 import type { AppleContactWritePort } from './AppleSyncConnector';
 import type { AppleSyncTokenSettingsPort } from './AppleSyncTokenStore';
+import { RemoteWriteRefusedError } from '../../../services/kg/sync/remoteWriteRefused';
 
 /** The user's write-back toggle -- the same key the write-back queue, the
  * KG-edit tap, the auto-sync drain and the `macContacts:*` handlers read. */
@@ -84,9 +85,11 @@ export async function isAppleRemoteWriteAllowed(
 }
 
 /** Thrown by a gated port's `create`/`update`/`delete` when the gate refuses.
- * The engine never reaches it on a refusal (it defers first); a direct caller
- * gets a loud per-item failure instead of a silent Apple write. */
-export class AppleRemoteWriteRefusedError extends Error {
+ * The engine usually defers first (`canWriteRemote()`); when the gate flips
+ * between that check and the write, the engine still counts this as a
+ * deferral (it is a {@link RemoteWriteRefusedError}), never a failure. The
+ * write-back queue requeues the entry instead of failing it. */
+export class AppleRemoteWriteRefusedError extends RemoteWriteRefusedError {
   constructor(readonly operation: 'create' | 'update' | 'delete') {
     super(
       `Apple remote ${operation} refused: write-back is disabled or mac_contacts consent is not granted`

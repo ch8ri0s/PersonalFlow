@@ -334,7 +334,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { processed: 1, succeeded: 1, failed: 0 },
+      data: { processed: 1, succeeded: 1, failed: 0, deferred: 0 },
     });
 
     // Exactly one native write, carrying exactly the diffed field.
@@ -517,7 +517,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
     const drain = await syncService.processWriteBackQueue();
     expect(drain).toEqual({
       success: true,
-      data: { processed: 1, succeeded: 1, failed: 0 },
+      data: { processed: 1, succeeded: 1, failed: 0, deferred: 0 },
     });
     expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
     expect(bridgeMocks.update).toHaveBeenCalledWith('apple-consent-regrant-1', {
@@ -902,7 +902,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
         expect(await syncService.processWriteBackQueue()).toEqual({
           success: true,
-          data: { processed: 1, succeeded: 1, failed: 0 },
+          data: { processed: 1, succeeded: 1, failed: 0, deferred: 0 },
         });
         expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
       });
@@ -985,7 +985,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       expect(after.data).toBe(before.data);
     });
 
-    it('DW-169: a revocation landing mid-drain fails the unwritten entry with the REQUIRED message — it is never written to Apple', async () => {
+    it('DW-169 / PR #966: a revocation landing mid-drain requeues the unwritten entry (pending, no retry burned) — it is never written to Apple', async () => {
       const familyNames: Record<string, string> = {
         'dw169-dupont': 'Dupont',
         'dw169-martin': 'Martin',
@@ -1019,7 +1019,7 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
 
       expect(await syncService.processWriteBackQueue()).toEqual({
         success: true,
-        data: { processed: 2, succeeded: 1, failed: 1 },
+        data: { processed: 2, succeeded: 1, failed: 0, deferred: 1 },
       });
       expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
       expect((await makeConsentService().hasConsent('mac_contacts')).data).toBe(
@@ -1034,21 +1034,39 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
       const queueRow = (identifier: string) =>
         db
           .prepare(
-            `SELECT status, error_message FROM write_back_queue WHERE contact_id = ?`
+            `SELECT status, error_message, retry_count FROM write_back_queue WHERE contact_id = ?`
           )
           .get(contactIds[identifier]) as {
           status: string;
           error_message: string | null;
+          retry_count: number;
         };
       expect(queueRow(writtenIdent).status).toBe('completed');
+      // Queued until allowed (D2): it replays once consent is granted again.
       expect(queueRow(unwrittenIdent)).toEqual({
-        status: 'failed',
-        error_message: REQUIRED_ERROR,
+        status: 'pending',
+        error_message: null,
+        retry_count: 0,
       });
       // The unwritten contact was not even read from Apple.
       expect(bridgeMocks.getById.mock.calls.map(([ident]) => ident)).toEqual([
         writtenIdent,
       ]);
+
+      // Re-granting consent replays the deferred entry on the next drain.
+      await consentService.grantConsent('mac_contacts');
+      bridgeMocks.update.mockImplementation(async (ident: string) => ({
+        id: ident,
+      }));
+      expect(await syncService.processWriteBackQueue()).toEqual({
+        success: true,
+        data: { processed: 1, succeeded: 1, failed: 0, deferred: 0 },
+      });
+      expect(bridgeMocks.update).toHaveBeenLastCalledWith(
+        unwrittenIdent,
+        expect.anything()
+      );
+      expect(queueRow(unwrittenIdent).status).toBe('completed');
     });
   });
 

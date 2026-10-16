@@ -106,6 +106,42 @@ describe('IntegrationCard — consent blocked (Story 62.6)', () => {
     );
   });
 
+  it('PR #966 — only a proven revocation says "withdrawn"; absent consent gets neutral copy', () => {
+    const { rerender } = render(
+      <IntegrationCard
+        service={gmailService({
+          connected: true,
+          consentBlocked: true,
+          consentBlockReason: CONSENT_REQUIRED_CODE,
+          consentWithdrawn: true,
+        })}
+        onConnect={vi.fn()}
+        onViewDetails={vi.fn()}
+      />
+    );
+    expect(
+      screen.getByTestId('gmail-consent-blocked-message')
+    ).toHaveTextContent(en.settings.integrations.consentWithdrawnMessage);
+
+    rerender(
+      <IntegrationCard
+        service={gmailService({
+          connected: true,
+          consentBlocked: true,
+          consentBlockReason: CONSENT_REQUIRED_CODE,
+          consentWithdrawn: false,
+        })}
+        onConnect={vi.fn()}
+        onViewDetails={vi.fn()}
+      />
+    );
+    const message = screen.getByTestId('gmail-consent-blocked-message');
+    expect(message).toHaveTextContent(
+      en.settings.integrations.consentRequiredMessage
+    );
+    expect(message.textContent).not.toMatch(/withdrawn/i);
+  });
+
   it('AC2 — four en message values are pairwise distinct by value', () => {
     const values = [
       en.settings.integrations.consentRequiredMessage,

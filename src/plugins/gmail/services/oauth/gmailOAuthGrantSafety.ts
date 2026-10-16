@@ -64,11 +64,15 @@ export interface GmailLoopbackAttempt {
  * settles only while this attempt is still the live one; otherwise Disconnect
  * or a newer attempt owns it. Never throws: the status write and state cleanup
  * are logged on failure.
+ *
+ * @returns Whether the attempt was still live — false when Disconnect
+ *   cancelled it or a newer attempt replaced it, so its failure is stale and
+ *   must not be reported to the user as a failed connect.
  */
 export async function releaseFailedAttempt(
   safety: GmailGrantSafety,
   attempt: GmailLoopbackAttempt
-): Promise<void> {
+): Promise<boolean> {
   const { integrationId, state, wasConnected } = attempt;
   safety.unregisterCallback(state);
   const stillLive =
@@ -94,6 +98,69 @@ export async function releaseFailedAttempt(
     logger.warn('Failed to drop failed Gmail OAuth state', {
       error: describeError(error),
     });
+  }
+  return stillLive;
+}
+
+/**
+ * A start that failed after the entity was flipped to `pending` settles it
+ * the way a failed callback does: back to `connected` for a reconnect,
+ * `error` for a first connect. Logged, never thrown.
+ */
+export async function settleFailedStart(
+  entityService: EntityService,
+  flipped: { integrationId: string; wasConnected: boolean }
+): Promise<void> {
+  try {
+    await markGmailAttemptFailed(
+      entityService,
+      flipped.integrationId,
+      flipped.wasConnected
+    );
+  } catch (error) {
+    logger.error('Failed to settle Gmail integration after a failed start', {
+      error: describeError(error),
+    });
+  }
+}
+
+/** What `startOAuthFlow` must undo when it fails part-way. */
+export interface FailedStartCleanup {
+  flipped?: { integrationId: string; wasConnected: boolean };
+  live?: { integrationId: string; state: string };
+}
+
+/**
+ * Undo a start that failed: abandon the live attempt, close its loopback
+ * (`closeLoopback` stops the server only if the attempt holds it), and settle
+ * the `pending` flip the way a failed callback does. A newer attempt that is
+ * live for the same integration owns its status and live state, so then only
+ * this attempt's own callback and state record go.
+ */
+export async function cleanUpFailedStart(
+  safety: GmailGrantSafety,
+  started: FailedStartCleanup,
+  closeLoopback: (state: string) => void
+): Promise<void> {
+  const integrationId =
+    started.live?.integrationId ?? started.flipped?.integrationId;
+  // Read before abandoning, which would drop the newer attempt's live state.
+  const liveState = integrationId
+    ? safety.liveStateByIntegration.get(integrationId)
+    : undefined;
+  const newerIsLive =
+    liveState !== undefined && liveState !== started.live?.state;
+  if (started.live) {
+    if (newerIsLive) {
+      safety.unregisterCallback(started.live.state);
+      await safety.oauthStateStore.delete(started.live.state).catch(() => {});
+    } else {
+      await abandonLiveAttempt(safety, started.live.integrationId);
+    }
+    closeLoopback(started.live.state);
+  }
+  if (started.flipped && !newerIsLive) {
+    await settleFailedStart(safety.entityService, started.flipped);
   }
 }
 

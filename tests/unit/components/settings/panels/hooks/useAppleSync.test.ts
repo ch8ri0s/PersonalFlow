@@ -278,6 +278,15 @@ describe('useAppleSync consent refusals (DW-204)', () => {
       fallback: `${KEY}writeBack.syncError`,
       toastTitle: `${KEY}writeBack.syncError`,
     },
+    // PR #966: a refused or failed retry is surfaced, never a success toast.
+    {
+      name: 'retryFailed',
+      respond: (r) =>
+        mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue(r),
+      run: (hook) => hook.retryFailed(),
+      fallback: `${KEY}writeBack.retryError`,
+      toastTitle: `${KEY}writeBack.retryError`,
+    },
     {
       name: 'retryQuarantined',
       respond: (r) => mockAppleSyncClient.retryQuarantined.mockResolvedValue(r),
@@ -370,5 +379,113 @@ describe('useAppleSync consent refusals (DW-204)', () => {
 
       expect(error).toBe(site.fallback);
     });
+  });
+});
+
+describe('useAppleSync retryFailed success (PR #966)', () => {
+  it('toasts success only for a successful ServiceResult', async () => {
+    vi.clearAllMocks();
+    mockSettingsClient.get = respondWithRawValue({});
+    mockAppleSyncClient.getStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncStates.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    mockAppleSyncClient.getWriteBackStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncHealth.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue({
+      success: true,
+      data: { retried: 2 },
+    });
+    const { result } = renderHook(() => useAppleSync(t));
+
+    await act(async () => {
+      await result.current.retryFailed();
+    });
+
+    expect(mockToast.success).toHaveBeenCalledWith(
+      'settings.integrations.macContacts.writeBack.retrySuccess'
+    );
+    expect(mockToast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useAppleSync processQueue / retryFailed results (PR #966)', () => {
+  const tc = (key: string, opts?: Record<string, unknown>) =>
+    opts ? `${key}:${JSON.stringify(opts)}` : key;
+  const KEY = 'settings.integrations.macContacts.writeBack.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSettingsClient.get = respondWithRawValue({});
+    for (const fn of [
+      mockAppleSyncClient.getStatus,
+      mockAppleSyncClient.getWriteBackStatus,
+      mockAppleSyncClient.getSyncHealth,
+    ]) {
+      fn.mockResolvedValue({ success: true, data: null });
+    }
+    mockAppleSyncClient.getSyncStates.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+  });
+
+  it('the success toast counts succeeded entries, not a nonexistent field', async () => {
+    mockAppleSyncClient.processWriteBackQueue.mockResolvedValue({
+      success: true,
+      data: { processed: 3, succeeded: 3, failed: 0, deferred: 0 },
+    });
+    const { result } = renderHook(() => useAppleSync(tc));
+
+    await act(async () => {
+      await result.current.processQueue();
+    });
+
+    expect(mockToast.success).toHaveBeenCalledWith(
+      `${KEY}syncSuccess:{"count":3}`,
+      undefined
+    );
+  });
+
+  it('mentions deferred changes when some were requeued', async () => {
+    mockAppleSyncClient.processWriteBackQueue.mockResolvedValue({
+      success: true,
+      data: { processed: 3, succeeded: 1, failed: 0, deferred: 2 },
+    });
+    const { result } = renderHook(() => useAppleSync(tc));
+
+    await act(async () => {
+      await result.current.processQueue();
+    });
+
+    expect(mockToast.success).toHaveBeenCalledWith(
+      `${KEY}syncSuccess:{"count":1}`,
+      { description: `${KEY}syncDeferred:{"count":2}` }
+    );
+  });
+
+  it('an undefined retry result shows the retry failure copy instead of throwing', async () => {
+    mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAppleSync(tc));
+
+    await act(async () => {
+      await result.current.retryFailed();
+    });
+
+    expect(result.current.error).toBe(`${KEY}retryError`);
+    expect(mockToast.error).toHaveBeenCalledWith(`${KEY}retryError`, {
+      description: `${KEY}retryError`,
+    });
+    expect(mockToast.success).not.toHaveBeenCalled();
   });
 });

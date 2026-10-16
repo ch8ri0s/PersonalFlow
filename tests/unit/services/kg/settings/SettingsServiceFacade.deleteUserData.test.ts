@@ -176,4 +176,37 @@ describe('SettingsServiceFacade.deleteUserData (DW-180)', () => {
     expect(result.success).toBe(false);
     expect(entityService.deleteEntity).not.toHaveBeenCalled();
   });
+  it('fails naming the count when a delete returns success:false, still attempting the other rows (DW-270)', async () => {
+    rowsByType.Setting.push({
+      id: 'setting-a2',
+      type: 'Setting',
+      properties: { user_id: 'user-a' },
+    });
+    entityService.deleteEntity.mockImplementation(async (id: string) =>
+      id === 'setting-a'
+        ? { success: false, error: 'locked' }
+        : { success: true }
+    );
+
+    const result = await facade.deleteUserData('user-a');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('1 of 2 Setting row(s) not deleted');
+    // The sibling row was still attempted; later types were not touched.
+    expect(deletedIds()).toEqual(['setting-a', 'setting-a2']);
+    expect(entityService.queryEntities).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a rejected delete as a failed row too', async () => {
+    entityService.deleteEntity.mockImplementation(async (id: string) => {
+      if (id === 'consent-a') throw new Error('db gone');
+      return { success: true };
+    });
+
+    const result = await facade.deleteUserData('user-a');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('1 of 1 Consent row(s) not deleted');
+    expect(deletedIds()).toEqual(['setting-a', 'pref-a', 'consent-a']);
+  });
 });

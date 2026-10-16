@@ -7,9 +7,12 @@
  * seconds later with no return value the renderer can await. Without this
  * bridge the UI stays stuck on the stale "not connected" snapshot.
  *
- * DW-201 — a denial or failed callback arrives as `gmail:oauth:failed`. It
- * gets an error toast, drops the attempt's consent marker, and is published so
- * route-level connect flows stop waiting.
+ * DW-201 — a denial, failed callback or timeout arrives as
+ * `gmail:oauth:failed`. It gets an error toast, drops the attempt's consent
+ * marker (or bars one that has not been set yet), and is published so
+ * route-level connect flows stop waiting. A `stale` failure (Disconnect
+ * cancelled the attempt, or a newer attempt replaced it) gets no toast: the
+ * user did not just fail to connect.
  *
  * Mounted once at the application root so route changes cannot miss the
  * outcome. Each attempt (keyed by its OAuth `state`) is handled once, whether
@@ -23,7 +26,7 @@ import { GMAIL_OAUTH_FAILED_EVENT } from '../../../../shared/ipcChannelAllowlist
 import { useToast } from './useToast';
 import { useConsentRecordedToast } from '../privacy/useConsentRecordedToast';
 import { discardPendingOAuthConsentGrant } from '../privacy/pendingConsentGrant';
-import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
+import { oauthFailureMessage } from '../../utils/consentRefusalMessage';
 import {
   publishGmailOAuthCompletion,
   publishGmailOAuthFailure,
@@ -34,6 +37,7 @@ interface GmailOAuthFailedPayload {
   oauth_state?: string;
   error?: string;
   code?: string;
+  stale?: boolean;
 }
 
 export function useGmailOAuthCompleted(): void {
@@ -87,20 +91,27 @@ export function useGmailOAuthCompleted(): void {
         }
         if (handledAttemptsRef.current.has(data.oauth_state)) return;
 
-        logger.warn('Gmail OAuth failed (loopback)', { code: data.code });
+        const stale = data.stale === true;
+        logger.warn('Gmail OAuth failed (loopback)', {
+          code: data.code,
+          stale,
+        });
         handledAttemptsRef.current.add(data.oauth_state);
         discardPendingOAuthConsentGrant('gmail', data.oauth_state);
-        // `error` is main-process English: show translated copy only.
-        toast.error(t('companies.failedToConnect', { service: 'Gmail' }), {
-          description:
-            consentRefusalMessage(data.code, t) ??
-            t('companies.integrationConnectionFailed'),
-        });
+        if (!stale) {
+          // `error` is main-process English: show translated copy only.
+          toast.error(t('companies.failedToConnect', { service: 'Gmail' }), {
+            description:
+              oauthFailureMessage(data.code, t) ??
+              t('companies.integrationConnectionFailed'),
+          });
+        }
         publishGmailOAuthFailure({
           integrationId: data.integration_id ?? '',
           oauthAttemptId: data.oauth_state,
           error: data.error ?? '',
           ...(data.code ? { code: data.code } : {}),
+          ...(stale ? { stale: true } : {}),
         });
       }
     );

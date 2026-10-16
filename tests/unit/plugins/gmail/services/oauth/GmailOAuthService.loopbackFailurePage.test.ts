@@ -24,6 +24,7 @@ import {
   CONSENT_UNAVAILABLE_CODE,
 } from '../../../../../../src/services/kg/privacy/consentInterlock';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
+import { LOOPBACK_SERVER_TIMEOUT_MS } from '../../../../../../src/shared/oauthLoopback';
 
 vi.mock('electron', () => ({
   app: {
@@ -351,5 +352,56 @@ describe('Gmail loopback OAuth — page served to the browser (DW-201)', () => {
     expect(h.completed).toHaveBeenCalledTimes(1);
     expect(h.failed).not.toHaveBeenCalled();
     expect(tokenCalls).toBe(1);
+  });
+
+  it("a stale attempt's failure leaves a newer flow's server answering (PR #966)", async () => {
+    const h = buildHarness(granted);
+    routeGoogleFetch(false);
+    const fetchMock = global.fetch as ReturnType<typeof vi.fn>;
+    const route = fetchMock.getMockImplementation() as (
+      url: string
+    ) => Promise<unknown>;
+    let tokenRequested!: () => void;
+    const tokenSeen = new Promise<void>((resolve) => {
+      tokenRequested = resolve;
+    });
+    let releaseToken!: () => void;
+    const tokenHeld = new Promise<void>((resolve) => {
+      releaseToken = resolve;
+    });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).includes('/token')) {
+        tokenRequested();
+        await tokenHeld;
+      }
+      return route(url);
+    });
+    const handler = OAuthRedirectHandler.getInstance();
+    const { state, callbackUrl } = await startAttempt(h);
+
+    // The callback arrives and its token exchange hangs at Google...
+    const first = httpGet(`${callbackUrl}?code=auth-code&state=${state}`);
+    await tokenSeen;
+    // ...past the host's auto-stop, which frees the single slot...
+    vi.advanceTimersByTime(LOOPBACK_SERVER_TIMEOUT_MS);
+    expect(handler.getCurrentLoopbackRedirectUri()).toBeNull();
+    // ...and another flow (e.g. Outlook) starts its own server.
+    const newerUri = await handler.startLoopbackServer({
+      port: 0,
+      host: '127.0.0.1',
+    });
+
+    releaseToken();
+    const original = await first;
+
+    expect(original.status).toBe(500);
+    expect(h.failed).toHaveBeenCalledWith(
+      expect.objectContaining({ oauth_state: state })
+    );
+    // The newer server is still running and still answers requests.
+    expect(handler.getCurrentLoopbackRedirectUri()).toBe(newerUri);
+    const probe = await httpGet(`${newerUri}?code=x&state=unknown-state`);
+    expect(probe.status).toBe(400);
+    expect(probe.body).toContain('Invalid or expired OAuth state');
   });
 });

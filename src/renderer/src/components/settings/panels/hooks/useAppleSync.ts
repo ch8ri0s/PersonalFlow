@@ -18,7 +18,11 @@ import {
   fetchSyncIntervalMinutes,
   persistImportStats,
 } from './useAppleSync.settings';
-import { appleSyncErrorMessage } from './useAppleSync.errors';
+import {
+  appleSyncErrorMessage,
+  notifyAppleSyncFailure,
+  notifyWriteBackDrained,
+} from './useAppleSync.errors';
 import { conflictCount } from './useAppleSync.types';
 import type {
   ConflictPolicy,
@@ -432,20 +436,12 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     try {
       const result = await appleSyncClient.processWriteBackQueue();
       if (!result.success) {
-        const message = appleSyncErrorMessage(result, t, 'writeBack.syncError');
-        setError(message);
-        toast.error(
-          t('settings.integrations.macContacts.writeBack.syncError'),
-          { description: message }
-        );
+        const failure = 'writeBack.syncError';
+        notifyAppleSyncFailure({ result, t, failure, setError, toast });
         return;
       }
       await loadWriteBackStatus();
-      const count =
-        result?.data?.completed ?? result?.data?.total_processed ?? 0;
-      toast.success(
-        t('settings.integrations.macContacts.writeBack.syncSuccess', { count })
-      );
+      notifyWriteBackDrained(result.data, t, toast);
     } catch (err) {
       setError((err as Error).message);
       toast.error(t('settings.integrations.macContacts.writeBack.syncError'), {
@@ -458,7 +454,14 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const retryFailed = async () => {
     try {
-      await appleSyncClient.retryFailedWriteBacks();
+      const result = await appleSyncClient.retryFailedWriteBacks();
+      if (!result?.success) {
+        // A refused or failed retry is not a success (PR #966).
+        const failure = 'writeBack.retryError';
+        const failed = result ?? {};
+        notifyAppleSyncFailure({ result: failed, t, failure, setError, toast });
+        return;
+      }
       await loadWriteBackStatus();
       toast.success(
         t('settings.integrations.macContacts.writeBack.retrySuccess')
@@ -476,18 +479,8 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     try {
       const result = await appleSyncClient.retryQuarantined();
       if (!result.success) {
-        const message = appleSyncErrorMessage(
-          result,
-          t,
-          'syncHealth.retryQuarantinedError'
-        );
-        setError(message);
-        toast.error(
-          t(
-            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
-          ),
-          { description: message }
-        );
+        const failure = 'syncHealth.retryQuarantinedError';
+        notifyAppleSyncFailure({ result, t, failure, setError, toast });
         return;
       }
       await loadSyncHealth();

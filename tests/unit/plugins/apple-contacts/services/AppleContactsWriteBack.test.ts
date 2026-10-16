@@ -63,6 +63,7 @@ import {
   type AppleSyncUploadPort,
 } from '../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../../../src/plugins/apple-contacts/services/appleConsentGate';
+import { AppleRemoteWriteRefusedError } from '../../../../../src/plugins/apple-contacts/sync/AppleRemoteWriteGate';
 import type { MacContactRecord } from '../../../../../src/plugins/apple-contacts/native/MacContactsBridge';
 import type {
   HydratedEmail,
@@ -121,6 +122,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     dequeue: ReturnType<typeof vi.fn>;
     markCompleted: ReturnType<typeof vi.fn>;
     markFailed: ReturnType<typeof vi.fn>;
+    requeue: ReturnType<typeof vi.fn>;
     getQueueStats: ReturnType<typeof vi.fn>;
   };
 } {
@@ -149,6 +151,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     dequeue: vi.fn().mockResolvedValue([]),
     markCompleted: vi.fn().mockResolvedValue(undefined),
     markFailed: vi.fn().mockResolvedValue(undefined),
+    requeue: vi.fn(async (ids: readonly string[]) => ids.length),
     getQueueStats: vi.fn().mockResolvedValue({
       pending: 0,
       processing: 0,
@@ -848,7 +851,7 @@ describe('processWriteBackQueue', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { processed: 0, succeeded: 0, failed: 0 },
+      data: { processed: 0, succeeded: 0, failed: 0, deferred: 0 },
     });
     expect(entityGetEntity).not.toHaveBeenCalled();
   });
@@ -867,7 +870,7 @@ describe('processWriteBackQueue', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { processed: 1, succeeded: 1, failed: 0 },
+      data: { processed: 1, succeeded: 1, failed: 0, deferred: 0 },
     });
     expect(writeBackRepo.markCompleted).toHaveBeenCalledWith('q1');
     expect(writeBackRepo.markFailed).not.toHaveBeenCalled();
@@ -904,7 +907,7 @@ describe('processWriteBackQueue', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { processed: 2, succeeded: 1, failed: 1 },
+      data: { processed: 2, succeeded: 1, failed: 1, deferred: 0 },
     });
     expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
       'q1',
@@ -943,7 +946,7 @@ describe('processWriteBackQueue', () => {
     expect(mockBridge.getById).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       success: true,
-      data: { processed: 3, succeeded: 0, failed: 3 },
+      data: { processed: 3, succeeded: 0, failed: 3, deferred: 0 },
     });
     // The offending entry carries the friendly re-authorize message…
     expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
@@ -969,7 +972,7 @@ describe('processWriteBackQueue', () => {
     ['CONSENT_REQUIRED', PRIVACY_CONSENT_REQUIRED_ERROR],
     ['CONSENT_UNAVAILABLE', PRIVACY_CONSENT_UNAVAILABLE_ERROR],
   ] as const)(
-    'DW-169: a mid-drain %s re-check fails the current and every later entry — they are never read or written',
+    'DW-169: a mid-drain %s re-check requeues the current and every later entry, retry count unchanged — they are never read or written',
     async (decision, message) => {
       const { deps, writeBackRepo, entityGetEntity, checkMacContactsConsent } =
         makeDeps();
@@ -997,13 +1000,14 @@ describe('processWriteBackQueue', () => {
 
       expect(result).toEqual({
         success: true,
-        data: { processed: 4, succeeded: 2, failed: 2 },
+        data: { processed: 4, succeeded: 2, failed: 0, deferred: 2 },
       });
       expect(writeBackRepo.markCompleted.mock.calls).toEqual([['q1'], ['q2']]);
-      expect(writeBackRepo.markFailed.mock.calls).toEqual([
-        ['q3', message],
-        ['q4', message],
-      ]);
+      // PR #966: a refusal never burns a retry — the rest go back to pending
+      // and replay once consent is granted again.
+      expect(writeBackRepo.markFailed).not.toHaveBeenCalled();
+      expect(writeBackRepo.requeue.mock.calls).toEqual([[['q3', 'q4']]]);
+      expect(message.length).toBeGreaterThan(0);
       // c3 and c4 are never read, from the KG or from Apple, nor written.
       expect(entityGetEntity.mock.calls).toEqual([['c1'], ['c2']]);
       expect(mockBridge.getById).toHaveBeenCalledTimes(2);
@@ -1012,6 +1016,175 @@ describe('processWriteBackQueue', () => {
       expect(checkMacContactsConsent).toHaveBeenCalledTimes(3);
     }
   );
+
+  it('PR #966: write-back switched off mid-drain requeues the rest — the raw bridge fallback never writes them', async () => {
+    const { deps, writeBackRepo, entityGetEntity, isWriteBackEnabled } =
+      makeDeps();
+    // No engine port: the legacy raw `bridge.update` fallback path.
+    (deps as WriteBackDeps).connector = null as never;
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+      { id: 'q3', contact_id: 'c3' },
+    ]);
+    // The pre-dequeue gate allows; the re-check before q2 sees the toggle off.
+    isWriteBackEnabled.mockResolvedValueOnce(true).mockResolvedValue(false);
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+    mockBridge.update.mockResolvedValue(true);
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 3, succeeded: 1, failed: 0, deferred: 2 },
+    });
+    expect(mockBridge.update).toHaveBeenCalledTimes(1);
+    expect(entityGetEntity.mock.calls).toEqual([['c1']]);
+    expect(writeBackRepo.markFailed).not.toHaveBeenCalled();
+    expect(writeBackRepo.requeue.mock.calls).toEqual([[['q2', 'q3']]]);
+  });
+
+  it('PR #966: the gated port refusing mid-drain (gate flipped after the check) requeues that entry and the rest, no failure', async () => {
+    const { deps, writeBackRepo } = makeDeps();
+    const upload = vi
+      .fn()
+      .mockResolvedValueOnce({ remoteRef: 'apple:x', remoteVersion: 'v1' })
+      .mockRejectedValue(new AppleRemoteWriteRefusedError('update'));
+    (deps as WriteBackDeps).connector = { upload, deleteRemote: vi.fn() };
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+      { id: 'q3', contact_id: 'c3' },
+    ]);
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 3, succeeded: 1, failed: 0, deferred: 2 },
+    });
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(writeBackRepo.markFailed).not.toHaveBeenCalled();
+    expect(writeBackRepo.requeue.mock.calls).toEqual([[['q2', 'q3']]]);
+  });
+
+  it('PR #966: a gate read that throws mid-drain fails closed — the rest are requeued', async () => {
+    const { deps, writeBackRepo, isWriteBackEnabled } = makeDeps();
+    const upload = vi
+      .fn()
+      .mockResolvedValue({ remoteRef: 'apple:x', remoteVersion: 'v1' });
+    (deps as WriteBackDeps).connector = { upload, deleteRemote: vi.fn() };
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+    ]);
+    isWriteBackEnabled
+      .mockResolvedValueOnce(true)
+      .mockRejectedValue(new Error('settings gone'));
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    await processWriteBackQueue(deps);
+
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(writeBackRepo.requeue.mock.calls).toEqual([[['q2']]]);
+  });
+
+  it('PR #966: a failed requeue falls back to markFailed, so no row is left processing', async () => {
+    const { deps, writeBackRepo, checkMacContactsConsent } = makeDeps();
+    (deps as WriteBackDeps).connector = {
+      upload: vi
+        .fn()
+        .mockResolvedValue({ remoteRef: 'apple:x', remoteVersion: 'v1' }),
+      deleteRemote: vi.fn(),
+    };
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+    ]);
+    checkMacContactsConsent
+      .mockResolvedValueOnce('allow')
+      .mockResolvedValue('CONSENT_REQUIRED');
+    writeBackRepo.requeue.mockRejectedValue(new Error('db locked'));
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 2, succeeded: 1, failed: 1, deferred: 0 },
+    });
+    // `dequeue` reads only pending: the row must leave `processing` as failed,
+    // which "Retry failed" recovers.
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q2',
+      PRIVACY_CONSENT_REQUIRED_ERROR
+    );
+  });
+
+  it('PR #966: one markFailed rejecting after a permission halt keeps the count of the rows that were marked', async () => {
+    const { deps, writeBackRepo } = makeDeps();
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+      { id: 'q3', contact_id: 'c3' },
+    ]);
+    (deps as WriteBackDeps).connector = {
+      upload: vi
+        .fn()
+        .mockRejectedValue(new Error('Contacts access not authorized')),
+      deleteRemote: vi.fn(),
+    };
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+    writeBackRepo.markFailed.mockImplementation(async (id: string) => {
+      if (id === 'q2') throw new Error('db locked');
+    });
+
+    const result = await processWriteBackQueue(deps);
+
+    // q1 (the attempted entry) + q3 marked; q2's mark rejected.
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 3, succeeded: 0, failed: 2, deferred: 0 },
+    });
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q3',
+      'Permission revoked'
+    );
+  });
+
+  it('PR #966: the write-back toggle is re-read before every later entry too', async () => {
+    const { deps, writeBackRepo, isWriteBackEnabled } = makeDeps();
+    (deps as WriteBackDeps).connector = {
+      upload: vi
+        .fn()
+        .mockResolvedValue({ remoteRef: 'apple:x', remoteVersion: 'v1' }),
+      deleteRemote: vi.fn(),
+    };
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+      { id: 'q3', contact_id: 'c3' },
+    ]);
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    await processWriteBackQueue(deps);
+
+    // The pre-dequeue gate plus one re-check before q2 and q3.
+    expect(isWriteBackEnabled).toHaveBeenCalledTimes(3);
+  });
 
   it.each([1, 4])(
     'DW-169: while consent holds, a %i-entry drain reads consent once per entry — the gate, then one re-check before each later entry',
@@ -1035,7 +1208,7 @@ describe('processWriteBackQueue', () => {
 
       expect(result).toEqual({
         success: true,
-        data: { processed: n, succeeded: n, failed: 0 },
+        data: { processed: n, succeeded: n, failed: 0, deferred: 0 },
       });
       expect(upload).toHaveBeenCalledTimes(n);
       expect(writeBackRepo.markFailed).not.toHaveBeenCalled();
@@ -1081,7 +1254,7 @@ describe('processWriteBackQueue', () => {
 
     expect(result).toEqual({
       success: true,
-      data: { processed: 2, succeeded: 2, failed: 0 },
+      data: { processed: 2, succeeded: 2, failed: 0, deferred: 0 },
     });
     expect(upload).toHaveBeenCalledTimes(2);
     expect(upload).toHaveBeenNthCalledWith(

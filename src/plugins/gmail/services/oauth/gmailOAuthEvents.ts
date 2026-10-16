@@ -23,8 +23,14 @@ export interface GmailOAuthFailure {
   integration_id: string;
   oauth_state: string;
   error: string;
-  /** Machine code when the failure has one (e.g. `CONSENT_REQUIRED`). */
+  /** Machine code when the failure has one (e.g. `CONSENT_REQUIRED`, `TIMEOUT`). */
   code?: string;
+  /**
+   * True when the attempt was no longer live when it failed — Disconnect
+   * cancelled it or a newer attempt replaced it. The renderer drops its
+   * markers but does not tell the user a connect failed.
+   */
+  stale?: boolean;
 }
 
 export type GmailOAuthCompletionListener = (data: GmailOAuthCompletion) => void;

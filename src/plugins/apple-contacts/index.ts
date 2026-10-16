@@ -51,6 +51,13 @@ export class AppleContactsPlugin implements Plugin {
   readonly name = 'apple-contacts';
 
   private context: PluginContext | null = null;
+  /**
+   * Bumped when an unload or load rollback begins, so an async step that
+   * started under the old lifecycle (the change-watch start) can tell it was
+   * torn down while it awaited — the bridge reference alone stays set until
+   * the end of teardown.
+   */
+  private _lifecycle = 0;
   private _appleSyncService: AppleContactsSyncService | null = null;
   private _writeBackQueueService: WriteBackQueueService | null = null;
   private _autoSyncScheduler: AppleContactsAutoSyncScheduler | null = null;
@@ -278,6 +285,7 @@ export class AppleContactsPlugin implements Plugin {
 
   /** Rollback partial state if onLoad fails after any registration. */
   private async rollbackLoad(ctx: PluginContext): Promise<void> {
+    this._lifecycle += 1;
     try {
       for (const channel of this.registeredChannels) {
         ctx.ipcFactory.unregister(channel);
@@ -317,6 +325,7 @@ export class AppleContactsPlugin implements Plugin {
 
   async onUnload(): Promise<void> {
     logger.info('Apple Contacts plugin unloading...');
+    this._lifecycle += 1;
 
     // Stop auto-sync scheduler (synchronous per scheduler.stop(): void signature)
     if (this._autoSyncScheduler) {
@@ -529,29 +538,61 @@ export class AppleContactsPlugin implements Plugin {
     }
   }
 
-  /** One watch-start attempt; resolves `true` once the watch is running. */
+  /**
+   * The consent (first, DW-208) and Contacts-permission reads the watch start
+   * needs. False on a refusal (logged at info) or when the plugin was torn
+   * down during either read (`stillCurrent`).
+   */
+  private async watchPermitted(
+    syncService: AppleContactsSyncService,
+    stillCurrent: () => boolean
+  ): Promise<boolean> {
+    const decision = await syncService.checkMacContactsConsent();
+    if (!stillCurrent()) return false;
+    if (decision !== 'allow') {
+      logger.info(
+        'Apple change-history watch not started: mac_contacts consent refused (poll-only)',
+        { code: decision }
+      );
+      return false;
+    }
+    const permission = await syncService.getPermissionStatus();
+    if (!stillCurrent()) return false;
+    if (!permission?.success || permission.data?.status !== 'authorized') {
+      logger.info(
+        'Apple change-history watch not started: Contacts permission not granted (poll-only)'
+      );
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * One watch-start attempt; resolves `true` once the watch is running. The
+   * bridge is captured before the consent and permission reads, so after each
+   * await the attempt checks the plugin is still loaded with that same bridge:
+   * an unload or rollback mid-start must not `enable()` a discarded bridge.
+   */
   private async startChangeWatch(): Promise<boolean> {
     if (process.platform !== 'darwin') return false;
     const bridge = this._engineBridge;
     const syncService = this._appleSyncService;
     if (!bridge?.enable || !syncService) return false; // mock/off-darwin bridge without the watch seam
+    const lifecycle = this._lifecycle;
+    const stillCurrent = (): boolean =>
+      this._lifecycle === lifecycle &&
+      this._engineBridge === bridge &&
+      this.context != null;
     try {
-      const decision = await syncService.checkMacContactsConsent();
-      if (decision !== 'allow') {
-        logger.info(
-          'Apple change-history watch not started: mac_contacts consent refused (poll-only)',
-          { code: decision }
-        );
-        return false;
-      }
-      const permission = await syncService.getPermissionStatus();
-      if (!permission?.success || permission.data?.status !== 'authorized') {
-        logger.info(
-          'Apple change-history watch not started: Contacts permission not granted (poll-only)'
-        );
+      if (!(await this.watchPermitted(syncService, stillCurrent))) {
         return false;
       }
       await bridge.enable();
+      if (!stillCurrent()) {
+        // Torn down while enabling: stop the watch this attempt just started.
+        await bridge.disable?.();
+        return false;
+      }
       logger.info('Apple change-history watch enabled');
       return true;
     } catch (error) {

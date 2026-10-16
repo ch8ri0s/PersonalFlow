@@ -90,9 +90,12 @@ export function registerGmailHandlers(
 
       // The Integration entity exists from the moment startOAuthFlow is called
       // (status: 'pending'). A successful token exchange in handleCallback
-      // flips it to 'connected'; a failed loopback attempt settles it to
-      // 'error', or back to 'connected' when a reconnect fails and the
-      // previous grant still stands. Treat anything other than 'connected' as
+      // flips it to 'connected'. A live attempt that fails — a failed
+      // callback, a failed start, or no callback before the loopback server's
+      // auto-stop (`TIMEOUT`) — settles it to 'error', or back to 'connected'
+      // when a reconnect fails and the previous grant still stands. A stale
+      // attempt (cancelled by Disconnect or replaced by a newer one) leaves the
+      // status to the attempt that owns it. Treat anything other than 'connected' as
       // not connected so the renderer's status poll doesn't race the callback
       // and prematurely trigger downstream flows like gmailScan.start.
       const integrationStatus = integration.properties?.status;

@@ -656,7 +656,7 @@ describe('GmailOnboarding', () => {
   describe('DW-202: a consent-stopped discovery scan', () => {
     const RAW = 'Consent for Gmail is missing or has been withdrawn';
     const CONSENT_REQUIRED_COPY =
-      'Access stopped because consent was withdrawn. Restore consent to resume sync.';
+      'Consent for this integration is missing or no longer given. Allow it in Manage consent to continue.';
     const CONSENT_UNAVAILABLE_COPY =
       'Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.';
 
@@ -953,6 +953,106 @@ describe('GmailOnboarding', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('a failure that arrives before startOAuth resolves still ends the step (PR #966)', async () => {
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel === 'gmail:startOAuth') {
+          // The loopback attempt times out before the start IPC resolves.
+          publishGmailOAuthFailure({
+            integrationId: 'gmail-1',
+            oauthAttemptId: 'abc',
+            error: 'Gmail authorization timed out before Google answered',
+            code: 'TIMEOUT',
+          });
+          return Promise.resolve({
+            success: true,
+            data: { auth_url: 'https://accounts.google.com/...', state: 'abc' },
+          });
+        }
+        if (channel === 'gmail:getStatus') {
+          return Promise.resolve({
+            success: true,
+            data: { connected: false, authenticated: false },
+          });
+        }
+        return Promise.resolve({ success: true });
+      });
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(0);
+      expect(screen.getByTestId('gmail-onboarding-error')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'The sign-in was not completed in time. Try connecting again.'
+        )
+      ).toBeInTheDocument();
+    });
+
+    it('a stale failure for the active attempt stops polling without the error panel (PR #966)', async () => {
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(statusPollCount()).toBe(1);
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Gmail authorization was replaced by a newer attempt',
+          stale: true,
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(1);
+      expect(screen.queryByTestId('gmail-onboarding-error')).toBeNull();
+    });
+
+    it('a stale failure replayed before startOAuth resolves starts no poll and shows no error (PR #966)', async () => {
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel === 'gmail:startOAuth') {
+          publishGmailOAuthFailure({
+            integrationId: 'gmail-1',
+            oauthAttemptId: 'abc',
+            error: 'cancelled',
+            stale: true,
+          });
+          return Promise.resolve({
+            success: true,
+            data: { auth_url: 'https://accounts.google.com/...', state: 'abc' },
+          });
+        }
+        return Promise.resolve({ success: true });
+      });
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(0);
+      expect(screen.queryByTestId('gmail-onboarding-error')).toBeNull();
+    });
+
     it('shows the translated consent copy for a consent refusal', async () => {
       render(<GmailOnboarding />);
       await act(async () => {
@@ -971,7 +1071,7 @@ describe('GmailOnboarding', () => {
       await waitFor(() => {
         expect(
           screen.getByText(
-            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+            'Consent for this integration is missing or no longer given. Allow it in Manage consent to continue.'
           )
         ).toBeInTheDocument();
       });

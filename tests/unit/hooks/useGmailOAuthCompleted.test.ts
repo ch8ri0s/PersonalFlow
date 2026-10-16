@@ -243,6 +243,47 @@ describe('useGmailOAuthCompleted', () => {
       expect(toast.error).not.toHaveBeenCalled();
     });
 
+    it('a stale failure (cancelled or superseded attempt) drops the marker and publishes, but shows no toast', () => {
+      markPendingConsentGrant('gmail', 'state-1');
+      const published = vi.fn();
+      subscribeToGmailOAuthFailure(published);
+      renderHook(() => useGmailOAuthCompleted());
+
+      act(() => {
+        failureHandler?.({ ...failure, stale: true });
+      });
+
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(false);
+      expect(published).toHaveBeenCalledWith(
+        expect.objectContaining({ oauthAttemptId: 'state-1', stale: true })
+      );
+    });
+
+    it('a TIMEOUT failure shows the timed-out copy', () => {
+      renderHook(() => useGmailOAuthCompleted());
+
+      act(() => {
+        failureHandler?.({ ...failure, code: 'TIMEOUT' });
+      });
+
+      expect(toast.error).toHaveBeenCalledWith('companies.failedToConnect', {
+        description: 'settings.integrations.oauthTimedOutMessage',
+      });
+    });
+
+    it('a failure that beats the connect action bars its consent marker', () => {
+      renderHook(() => useGmailOAuthCompleted());
+
+      act(() => {
+        failureHandler?.(failure);
+      });
+
+      // The connect action resolves afterwards and tries to set the marker.
+      expect(markPendingConsentGrant('gmail', 'state-1')).toBe(false);
+      expect(consumePendingOAuthConsentGrant('gmail', 'state-1')).toBe(false);
+    });
+
     it('unsubscribes both channels on unmount', () => {
       const { unmount } = renderHook(() => useGmailOAuthCompleted());
       expect(unsubscribes).toHaveLength(2);

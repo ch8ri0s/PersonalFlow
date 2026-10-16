@@ -20,6 +20,7 @@ import { ContactSourceRecordRepository } from './ContactSourceRecordRepository';
 import { FieldProvenanceRepository } from './FieldProvenanceRepository';
 import { FieldPinRepository } from './FieldPinRepository';
 import { ContactInteractionRepository } from './ContactInteractionRepository';
+import { GapRollupRepository } from './GapRollupRepository';
 import { JobChangeHintSuppressionRepository } from './JobChangeHintSuppressionRepository';
 import { DuplicateGroupRepository } from './DuplicateGroupRepository';
 import { ChatMessageRepository } from './ChatMessageRepository';
@@ -217,6 +218,13 @@ export class RepositoryManager {
     return this.lazyHandlerRepo(
       'contactInteraction',
       () => new ContactInteractionRepository(this.db)
+    );
+  }
+
+  getGapRollupRepository(): GapRollupRepository {
+    return this.lazyHandlerRepo(
+      'gapRollup',
+      () => new GapRollupRepository(this.db)
     );
   }
 

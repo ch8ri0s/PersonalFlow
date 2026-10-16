@@ -1091,4 +1091,13 @@ describe('IntelligenceService', () => {
       );
     });
   });
+
+  describe('gapRollup (Epic 49, Story 49.2)', () => {
+    it('forwards to the insights rollup and returns its ServiceResult', async () => {
+      const result = await intelligenceService.gapRollup();
+
+      expect(result.success).toBe(true);
+      expect(result.data!.counts.orphan).toEqual({ total: 0, open: 0 });
+    });
+  });
 });

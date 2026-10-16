@@ -29,6 +29,7 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { ValidationError } from '../../../utils/errors';
 import { DatabaseEncryptionService } from '../../database/security/DatabaseEncryptionService';
 import { paths } from '../../../config/applicationPaths';
 import { AppSettingsService } from './appSettings/AppSettingsService';
@@ -51,6 +52,15 @@ import type {
 // `entityService` and `transactionManager` stay as `any` until Phase 3.1
 // narrows them to the proper facade types — alias indirection removed
 // per Sonar typescript:S6564.
+
+/**
+ * Entity types `deleteUserData` soft-deletes, in deletion order. Rows written
+ * by AppSettingsService, UserPreferencesService and GdprConsentService carry
+ * their owner in `properties.user_id`. Rows without one (app defaults,
+ * integration consents) are not attributable to a user and are spared.
+ */
+const USER_DATA_ENTITY_TYPES = ['Setting', 'Preference', 'Consent'] as const;
+type UserDataEntityType = (typeof USER_DATA_ENTITY_TYPES)[number];
 
 export interface DatabaseInfo {
   database_path: string;
@@ -267,62 +277,68 @@ export class SettingsServiceFacade extends BaseService {
 
   /**
    * Delete all user data (for GDPR compliance)
+   *
+   * DW-180 / #788: scoped to `userId` IN MEMORY, not in SQL. `user_id` is not
+   * in EntityQueryBuilder's ALLOWED_JSON_PATHS, so the old
+   * `properties: { user_id }` filter was dropped with a warning and the
+   * erasure deleted every user's Setting/Preference/Consent rows. Each type is
+   * now loaded with `strict_properties: true` (a future re-added unallowlisted
+   * key fails the query instead of widening it) and only rows whose
+   * `properties.user_id` exactly equals `userId` are deleted; rows with no
+   * `user_id` are not attributable to the user and are spared.
+   *
+   * Fails closed: an empty/non-string `userId` or a failed query returns
+   * `success: false` and deletes nothing further.
    */
   async deleteUserData(userId: string): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Delete all user settings
-        const settingsResult = await this.entityService.queryEntities(
-          {
-            type: 'Setting',
-            properties: { user_id: userId },
-          },
-          {
-            service: this.serviceName,
-            operation: 'deleteUserData',
-          }
-        );
-
-        // Use extractEntities helper to properly handle EntityQueryResult structure
-        const settingsEntities = extractEntities(settingsResult);
-        for (const setting of settingsEntities) {
-          await this.entityService.deleteEntity(setting.id, userId);
+        if (typeof userId !== 'string' || userId.length === 0) {
+          throw new ValidationError(
+            'deleteUserData requires a non-empty string user id — refusing to erase',
+            { userId }
+          );
         }
 
-        // Delete all user preferences
-        const preferencesResult = await this.entityService.queryEntities(
-          {
-            type: 'Preference',
-            properties: { user_id: userId },
-          },
-          {
-            service: this.serviceName,
-            operation: 'operation',
-          }
-        );
-
-        // Use extractEntities helper to properly handle EntityQueryResult structure
-        const preferencesEntities = extractEntities(preferencesResult);
-        for (const preference of preferencesEntities) {
-          await this.entityService.deleteEntity(preference.id, userId);
-        }
-
-        // Delete all user consent records
-        const consentsResult = await this.entityService.queryEntities({
-          type: 'Consent',
-          properties: { user_id: userId },
-        });
-
-        // Use extractEntities helper to properly handle EntityQueryResult structure
-        const consentsEntities = extractEntities(consentsResult);
-        for (const consent of consentsEntities) {
-          await this.entityService.deleteEntity(consent.id, userId);
+        // Sequential on purpose: a failed query must stop the erasure before
+        // later types are touched (fail-closed, DW-180), which Promise.all
+        // cannot do.
+        for (const type of USER_DATA_ENTITY_TYPES) {
+          await this.deleteUserEntitiesOfType(type, userId); // NOSONAR S9382
         }
       },
       {
         service: this.serviceName,
         operation: 'deleteUserData',
       }
+    );
+  }
+
+  /**
+   * Soft-delete the `type` rows owned by `userId`. Throws when the query
+   * fails, so `deleteUserData` stops before touching later types.
+   */
+  private async deleteUserEntitiesOfType(
+    type: UserDataEntityType,
+    userId: string
+  ): Promise<void> {
+    const result = await this.entityService.queryEntities({
+      type,
+      strict_properties: true,
+    });
+    if (!result?.success) {
+      throw new Error(
+        `deleteUserData: ${type} query failed — ${result?.error ?? 'unknown error'}`
+      );
+    }
+
+    const owned = extractEntities(result).filter(
+      (entity) => entity.properties?.user_id === userId
+    );
+    // Each delete commits in its own synchronous transaction, so they cannot
+    // interleave; one failing no longer stops the rest from being attempted.
+    await Promise.all(
+      owned.map((entity) => this.entityService.deleteEntity(entity.id, userId))
     );
   }
 

@@ -138,10 +138,10 @@ describe('Composition Root Gate', () => {
    * CAN reach that key. Asserting it against a settings mock nothing writes is
    * a tautology. These two checks can fail instead.
    *
-   * They are deliberately split, because the naive single sweep ("no
-   * consent-writing module contains the string") is red on arrival:
-   * `consent-backfill.ts` legitimately READS the key to decide whether to
-   * grandfather. It may consult the toggle; it may never set it.
+   * They were split because `consent-backfill.ts` used to READ the key to
+   * decide whether to grandfather, so (b) only forbade writes. Since DW-164
+   * (epic FR32b) the toggle is no longer activation evidence and the backfill
+   * must not even read it, so (b) is now full containment as well.
    */
   describe('Story 62.4 AC7 — consent writes never touch macContacts.writeBackEnabled', () => {
     const WRITE_BACK_KEY = 'macContacts.writeBackEnabled';
@@ -169,37 +169,25 @@ describe('Composition Root Gate', () => {
       expect(violations).toEqual([]);
     });
 
-    it('(b) write-side only: the backfill reads the toggle but never writes it', () => {
+    it('(b) DW-164: the backfill neither reads nor writes the toggle', () => {
       const backfillFiles = findSourceFiles(
         join(SRC_DIR, 'electron/initialization')
       ).filter((file) => /consent-backfill.*\.ts$/.test(file));
 
-      expect(backfillFiles.length).toBeGreaterThan(0);
+      // Guard against a vacuous pass: the backfill module itself is swept.
+      expect(backfillFiles.map((file) => relative(SRC_DIR, file))).toContain(
+        join('electron', 'initialization', 'consent-backfill.ts')
+      );
 
-      const violations: string[] = [];
-      for (const file of backfillFiles) {
-        const content = readFileSync(file, 'utf-8');
-        // Every `writeSetting(` call's key argument — the backfill's own
-        // helper is `writeSetting(deps, KEY, value)`.
-        for (const match of content.matchAll(/writeSetting\(([^)]*)\)/g)) {
-          const args = match[1];
-          if (
-            args.includes('MAC_WRITE_BACK_SETTING') ||
-            args.includes(WRITE_BACK_KEY)
-          ) {
-            violations.push(`${relative(PROJECT_ROOT, file)}: ${match[0]}`);
-          }
-        }
-      }
+      // The literal key, but also an imported or local constant holding it
+      // (`APPLE_WRITE_BACK_ENABLED_SETTING_KEY`, a `MAC_WRITE_BACK_SETTING`).
+      const TOGGLE_REFERENCE =
+        /writeBackEnabled|WRITE_BACK_ENABLED|WRITE_BACK_SETTING|AppleRemoteWriteGate/;
+      const violations = backfillFiles
+        .filter((file) => TOGGLE_REFERENCE.test(readFileSync(file, 'utf-8')))
+        .map((file) => relative(PROJECT_ROOT, file));
 
       expect(violations).toEqual([]);
-      // ...and the read the backfill legitimately performs is still there, so
-      // this assertion is not passing for lack of a subject.
-      const backfill = readFileSync(
-        join(SRC_DIR, 'electron/initialization/consent-backfill.ts'),
-        'utf-8'
-      );
-      expect(backfill).toContain(WRITE_BACK_KEY);
     });
   });
 

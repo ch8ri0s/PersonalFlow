@@ -99,10 +99,15 @@ function makeDbAccess(rawDb: DatabaseInstance): IDatabaseAccess {
 }
 
 /** In-memory Map-backed `AppleSyncTokenSettingsPort` fake — the engine's
- * settings seam (token store, ident map, conflict policy). Left unseeded so
- * the composition defaults to the `review` conflict policy. */
+ * settings seam (token store, ident map, conflict policy, write-back toggle).
+ * No conflict policy is seeded, so the composition defaults to `review`.
+ * Write-back is seeded ON (DW-160): with it off the write gate defers every
+ * upload, which would make the "zero uploads ever reached Apple" conflict-hold
+ * proof below pass vacuously. */
 function makeFakeSettingsPort(): AppleSyncTokenSettingsPort {
-  const values = new Map<string, unknown>();
+  const values = new Map<string, unknown>([
+    ['macContacts.writeBackEnabled', true],
+  ]);
   return {
     async getSetting(key: string) {
       return { success: true, data: values.get(key) };
@@ -273,6 +278,9 @@ describe('Apple sync engine — durable-ident rekey + open-conflict re-consult (
       writePort,
       settings,
       entityService: entityService as unknown as EntityService,
+      // DW-160: consent allows, so the write gate is open and the
+      // zero-upload assertions prove the conflict hold, not a refusal.
+      checkMacContactsConsent: async () => 'allow',
     });
   });
 

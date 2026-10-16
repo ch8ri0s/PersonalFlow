@@ -16,6 +16,7 @@
  *   - Integration/consent entity provisioning + Google revocation in
  *     `./gmailOAuthEntities`.
  *   - In-flight OAuth state in `./GmailOAuthStateStore`.
+ *   - Loopback outcome listeners in `./gmailOAuthEvents`.
  * Shared OAuth types still live in `./gmailOAuthTypes` and are re-exported
  * from `GmailService.ts` for any caller that imported them from the original
  * location.
@@ -28,6 +29,7 @@ import type { EntityService } from '../../../../services/kg/EntityService.types'
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
+import type { OAuthCallbackData } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import {
   buildAuthUrl,
   buildGmailOAuthConfig,
@@ -44,6 +46,11 @@ import type { GmailConsentGate } from '../gmailConsentGate';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
 import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
 import {
+  GmailOAuthEvents,
+  type GmailOAuthCompletionListener,
+  type GmailOAuthFailureListener,
+} from './gmailOAuthEvents';
+import {
   markIntegrationDisconnected,
   reconcileMissingCredentials,
   resolveGmailIntegrationEntity,
@@ -57,7 +64,9 @@ import {
   assertRefreshStillAllowed,
   commitGmailGrant,
   loadIntegration,
+  releaseFailedAttempt,
   type GmailGrantSafety,
+  type GmailLoopbackAttempt,
 } from './gmailOAuthGrantSafety';
 
 export class GmailOAuthService {
@@ -77,21 +86,12 @@ export class GmailOAuthService {
   private readonly cancelledIntegrations = new Set<string>();
 
   /**
-   * Listeners notified after the RFC 8252 loopback callback completes a token
-   * exchange and flips the Integration entity to `status:'connected'`. The
-   * loopback flow finishes entirely in the main process (the renderer never
-   * sees the OAuth `code`), so without this signal the renderer has no way to
-   * know authorization succeeded and its cached status stays stale. The Gmail
-   * plugin's IPC layer subscribes and forwards to the renderer as a
-   * `gmail:oauth:completed` event.
+   * Loopback outcome listeners. The RFC 8252 flow finishes entirely in the
+   * main process (the renderer never sees the OAuth `code`), so these are the
+   * renderer's only signal; the Gmail plugin's IPC layer forwards them as
+   * `gmail:oauth:completed` / `gmail:oauth:failed`.
    */
-  private readonly oauthCompletedListeners = new Set<
-    (data: {
-      integration_id: string;
-      email: string;
-      oauth_state: string;
-    }) => void
-  >();
+  private readonly events = new GmailOAuthEvents();
 
   /**
    * @param consentGate DW-158 — the `gmail` consent gate, consulted at the top
@@ -131,32 +131,19 @@ export class GmailOAuthService {
    * Returns an unsubscribe function. Fires only after the token exchange
    * succeeds and the Integration entity is marked `connected`.
    */
-  onOAuthCompleted(
-    listener: (data: {
-      integration_id: string;
-      email: string;
-      oauth_state: string;
-    }) => void
-  ): () => void {
-    this.oauthCompletedListeners.add(listener);
-    return () => {
-      this.oauthCompletedListeners.delete(listener);
-    };
+  onOAuthCompleted(listener: GmailOAuthCompletionListener): () => void {
+    return this.events.onCompleted(listener);
   }
 
-  /** Notify subscribers that a loopback OAuth flow finished successfully. */
-  private emitOAuthCompleted(data: {
-    integration_id: string;
-    email: string;
-    oauth_state: string;
-  }): void {
-    for (const listener of this.oauthCompletedListeners) {
-      try {
-        listener(data);
-      } catch (error) {
-        logger.warn('Gmail onOAuthCompleted listener threw:', error as Error);
-      }
-    }
+  /**
+   * DW-201 — subscribe to loopback attempts that ended without a grant
+   * (denied, consent refused, invalid state, exchange error). Fires after the
+   * attempt is released. Its status is settled only while it was still the
+   * live attempt; otherwise Disconnect or a newer attempt owns the status and
+   * it is left untouched. Returns an unsubscribe.
+   */
+  onOAuthFailed(listener: GmailOAuthFailureListener): () => void {
+    return this.events.onFailed(listener);
   }
 
   /**
@@ -203,7 +190,7 @@ export class GmailOAuthService {
       }
 
       // Reuse existing Integration entity or create a new one
-      const integration = await resolveGmailIntegrationEntity(
+      const { integration, wasConnected } = await resolveGmailIntegrationEntity(
         this.entityService,
         this.secureStorage,
         config
@@ -237,29 +224,10 @@ export class GmailOAuthService {
       startedLoopback = true;
 
       // Register callback handler
-      this.redirectHandler.registerCallback(state, async (callbackData) => {
-        if (callbackData.error) {
-          logger.error('OAuth callback error:', {
-            error: callbackData.error,
-            description: callbackData.error_description,
-          });
-          return;
-        }
-        const result = await this.handleCallback(
-          callbackData.code,
-          callbackData.state
-        );
-        // The renderer never sees the loopback `code`, so this emit is the
-        // only signal that authorization succeeded — the IPC layer forwards it
-        // so the UI can refresh its (now stale) "not connected" status.
-        if (result.success && result.data) {
-          this.emitOAuthCompleted({
-            integration_id: result.data.integration_id,
-            email: result.data.email,
-            oauth_state: state,
-          });
-        }
-      });
+      const attempt = { integrationId: integration.id, state, wasConnected };
+      this.redirectHandler.registerCallback(state, (callbackData) =>
+        this.onLoopbackCallback(attempt, callbackData)
+      );
 
       // Update config with RFC 8252 compliant redirect URI
       const rfc8252Config = {
@@ -331,8 +299,8 @@ export class GmailOAuthService {
    *
    * DW-158 — the injected consent gate is re-read here, before the
    * state lookup, token exchange, or keychain write. A refusal returns the
-   * gate's exact code, and because the loopback handler only emits
-   * `onOAuthCompleted` on success, no completion event fires either.
+   * gate's exact code; the loopback handler then emits `onOAuthFailed`
+   * with that code instead of a completion.
    */
   async handleCallback(
     code: string,
@@ -683,6 +651,62 @@ export class GmailOAuthService {
   }
 
   // Private helper methods
+
+  /**
+   * Loopback callback (mirrors Outlook's `onLoopbackCallback`). A denial or
+   * failure throws so the host serves its "Authorization Failed" page; the
+   * host then keeps the callback and server, so they are released here first.
+   * The callback is unregistered before any await: the host keeps it while
+   * this request is in flight, and a duplicate GET (reload, re-send) must be
+   * answered as an invalid state rather than race this exchange.
+   */
+  private async onLoopbackCallback(
+    attempt: GmailLoopbackAttempt,
+    data: OAuthCallbackData
+  ): Promise<void> {
+    this.redirectHandler.unregisterCallback(attempt.state);
+    if (data.error || !data.code) {
+      const reason = data.error ?? 'missing_code';
+      logger.warn('Gmail OAuth was not granted', {
+        error: reason,
+        description: data.error_description,
+      });
+      return this.rejectAttempt(attempt, {
+        error: `Gmail authorization was not completed (${reason})`,
+      });
+    }
+    const result = await this.handleCallback(data.code, attempt.state);
+    if (!result.success || !result.data) {
+      return this.rejectAttempt(attempt, {
+        error: result.error || 'Gmail OAuth callback failed',
+        code: result.code,
+      });
+    }
+    // The renderer never sees the loopback `code`, so this emit is the only
+    // signal that authorization succeeded.
+    this.events.emitCompleted({
+      integration_id: result.data.integration_id,
+      email: result.data.email,
+      oauth_state: attempt.state,
+    });
+  }
+
+  /** Release the attempt and our loopback server, signal the renderer, throw. */
+  private async rejectAttempt(
+    attempt: GmailLoopbackAttempt,
+    failure: { error: string; code?: string | number }
+  ): Promise<never> {
+    await releaseFailedAttempt(this.grantSafety(), attempt);
+    // Called from inside our own callback, so the running server is ours.
+    this.redirectHandler.stopLoopbackServer();
+    this.events.emitFailed({
+      integration_id: attempt.integrationId,
+      oauth_state: attempt.state,
+      error: failure.error,
+      ...(failure.code ? { code: String(failure.code) } : {}),
+    });
+    throw new Error(failure.error);
+  }
 
   private grantSafety(): GmailGrantSafety {
     return {

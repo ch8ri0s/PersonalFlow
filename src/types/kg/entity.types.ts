@@ -151,6 +151,16 @@ export interface EntityQueryFilter {
    * (row still current) match, mirroring the company detail Contacts tab.
    */
   company_id?: string;
+  /**
+   * DW-180 / #788: fail-closed mode for {@link properties}. By default a
+   * `properties` key outside the builder's `ALLOWED_JSON_PATHS` is dropped
+   * with a warning, which WIDENS the result set. When true, such a key makes
+   * the query fail (`success: false`) instead. Set it on destructive and
+   * count-before-delete callers, where a widened match would erase or count
+   * the wrong rows. Applies to both `buildEntityQuery` and `countEntities`,
+   * since both build the WHERE clause from this filter.
+   */
+  strict_properties?: boolean;
 }
 
 export interface EntityQueryOptions {

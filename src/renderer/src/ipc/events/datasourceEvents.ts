@@ -18,6 +18,8 @@ export interface DatasourceScanProgressPayload {
   started_at: string;
   estimated_remaining_seconds?: number;
   error_message?: string;
+  /** Consent refusal code (`CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE`) when consent stopped the scan. */
+  error_code?: string;
   scan_rate_per_minute?: number;
   rate_limited?: boolean;
   rate_limit_retry_in_seconds?: number;

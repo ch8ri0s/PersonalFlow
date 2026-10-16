@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   drainWriteBackQueueIfEnabled,
   type AutoSyncWriteBackDrainDeps,
 } from '../../../../../src/plugins/apple-contacts/services/AutoSyncWriteBackDrain';
+import { logger } from '../../../../../src/utils/logger';
 
 vi.mock('../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -26,7 +27,14 @@ function makeDeps(
   };
 }
 
+const CONSENT_REFUSAL_ERROR =
+  'Privacy consent for mac_contacts is missing or has been withdrawn';
+
 describe('drainWriteBackQueueIfEnabled', () => {
+  beforeEach(() => {
+    vi.mocked(logger.warn).mockClear();
+  });
+
   it('drains the write-back queue when write-back is enabled', async () => {
     const deps = makeDeps();
 
@@ -93,5 +101,27 @@ describe('drainWriteBackQueueIfEnabled', () => {
     });
 
     await expect(drainWriteBackQueueIfEnabled(deps)).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Auto-sync: write-back queue drain failed',
+      { error: 'not configured', code: undefined }
+    );
+  });
+
+  it('DW-166: carries the refusal code into the warning when the drain is refused for consent', async () => {
+    const deps = makeDeps({
+      appleSyncService: {
+        processWriteBackQueue: vi.fn().mockResolvedValue({
+          success: false,
+          error: CONSENT_REFUSAL_ERROR,
+          code: 'CONSENT_REQUIRED',
+        }),
+      },
+    });
+
+    await expect(drainWriteBackQueueIfEnabled(deps)).resolves.toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Auto-sync: write-back queue drain failed',
+      { error: CONSENT_REFUSAL_ERROR, code: 'CONSENT_REQUIRED' }
+    );
   });
 });

@@ -1449,7 +1449,7 @@
       "revokeConfirmTitle": "Révoquer le consentement ?",
       "revokeConfirmRetain": "Les données déjà importées restent dans votre Knowledge Graph.",
       "revokeConfirmStopRefresh": "Elles cessent simplement d'être actualisées depuis cette intégration.",
-      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, ou gérer les contacts individuellement depuis la page Contacts.",
+      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.",
       "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.",
       "revokeConfirmAction": "Révoquer le consentement",
       "revokeConfirmCancel": "Annuler",

@@ -19,13 +19,19 @@
  */
 
 import { logger } from '../../../utils/logger';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 export interface AutoSyncWriteBackDrainDeps {
   settingsService: {
     getSetting(key: string): Promise<{ success: boolean; data?: unknown }>;
   };
   appleSyncService: {
-    processWriteBackQueue(): Promise<{ success: boolean; error?: string }>;
+    /** `code` carries a refusal identity (e.g. `CONSENT_REQUIRED` from the
+     * mac_contacts gate) so the drain log can tell a consent stop from a
+     * generic failure (DW-166). */
+    processWriteBackQueue(): Promise<
+      Pick<ServiceResult<unknown>, 'success' | 'error' | 'code'>
+    >;
   };
 }
 
@@ -49,6 +55,7 @@ export async function drainWriteBackQueueIfEnabled(
     if (!result.success) {
       logger.warn('Auto-sync: write-back queue drain failed', {
         error: result.error,
+        code: result.code,
       });
     }
   } catch (error) {

@@ -20,6 +20,10 @@ import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../core/types';
 import { GmailOAuthService } from './oauth/GmailOAuthService';
 import type { OAuthTokens } from './oauth/gmailOAuthTypes';
+import type {
+  GmailOAuthCompletionListener,
+  GmailOAuthFailureListener,
+} from './oauth/gmailOAuthEvents';
 import type { GmailConsentGate } from './gmailConsentGate';
 import {
   resolveGmailAccessTokenOrThrow,
@@ -134,14 +138,17 @@ export class GmailService {
    * to forward a `gmail:oauth:completed` event to the renderer so the UI can
    * refresh its status once the main-process token exchange finishes.
    */
-  onOAuthCompleted(
-    listener: (data: {
-      integration_id: string;
-      email: string;
-      oauth_state: string;
-    }) => void
-  ): () => void {
+  onOAuthCompleted(listener: GmailOAuthCompletionListener): () => void {
     return this.oauth.onOAuthCompleted(listener);
+  }
+
+  /**
+   * DW-201 — subscribe to loopback OAuth attempts that ended without a grant.
+   * The IPC layer forwards each as a `gmail:oauth:failed` event so the
+   * renderer's connect flow stops waiting.
+   */
+  onOAuthFailed(listener: GmailOAuthFailureListener): () => void {
+    return this.oauth.onOAuthFailed(listener);
   }
 
   /**

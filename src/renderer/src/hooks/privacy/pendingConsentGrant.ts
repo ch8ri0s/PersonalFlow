@@ -104,6 +104,19 @@ export function consumePendingOAuthConsentGrant(
   return true;
 }
 
+/**
+ * Drop the marker of an attempt that failed (DW-201). A failed attempt never
+ * completes, so nothing would consume its marker before the TTL.
+ */
+export function discardPendingOAuthConsentGrant(
+  integrationType: string,
+  attemptId: string
+): void {
+  if (pendingGrants.get(attemptId)?.integrationType === integrationType) {
+    pendingGrants.delete(attemptId);
+  }
+}
+
 /** Test-only reset so markers never leak between cases. */
 export function resetPendingConsentGrants(): void {
   pendingGrants.clear();

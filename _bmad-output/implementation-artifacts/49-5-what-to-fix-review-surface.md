@@ -72,15 +72,15 @@ Every story also meets the epic's Definition of Done: `npm run typecheck`, `npm 
   - [x] 3.3 Add a `useGapReview()` hook that exposes `{ items, page, totalContacts, isLoading, error, refetch, recomputeContact }`. It recomputes one contact after an inline action or a `kg:change` for that contact (AC7), and keeps the item on failure (AC8).
   - [x] 3.4 An `aria-live` region announces only the delta (AC7). Add i18n keys in `en.json` and `fr.json`.
 
-- [ ] **Task 4 — MCP `weekly-review` parity** (AC: 6; only once Story 32.8 has landed)
-  - [ ] 4.1 Point step 4 of `src/mcp/plugins/maintenance/prompts/weeklyReview.ts` ("Surface contacts missing key info (no email, no company, no tags)") at `gap-analysis`, as Story 32.8 Task 8.4 already plans. If 32.8 does this itself, only add the parity test.
-  - [ ] 4.2 Parity test: on a shared fixture, the set of contacts with open gaps from `gap-analysis` equals the set this surface lists, before AC4's display rule. Both read through `GapAnalysisService` with the same suppression.
+- [x] **Task 4 — MCP `weekly-review` parity** (AC: 6; only once Story 32.8 has landed)
+  - [x] 4.1 (Done by Story 32.8.) Point step 4 of `src/mcp/plugins/maintenance/prompts/weeklyReview.ts` ("Surface contacts missing key info (no email, no company, no tags)") at `gap-analysis`, as Story 32.8 Task 8.4 already plans. If 32.8 does this itself, only add the parity test.
+  - [x] 4.2 (Done by Story 32.8: `tests/integration/mcp/mcp-gap-analysis.test.ts`.) Parity test: on a shared fixture, the set of contacts with open gaps from `gap-analysis` equals the set this surface lists, before AC4's display rule. Both read through `GapAnalysisService` with the same suppression.
 
 - [ ] **Task 5 — Tests and the post-Epic-85 re-check** (AC: all)
   - [x] 5.1 Backend unit tests: every ordering key and its tie-break, strength absent today, suppression excluded, the `missing_linkedin` display rule (including a contact whose only gap is filtered), page boundaries at 50, an empty base, and a failed query returning a failed `ServiceResult`.
   - [x] 5.2 Real-SQLite integration test: the candidate query against per-page `gapAnalysis` (Task 1.3), and a 10,000-contact page build within the rollup's 2 s target from 49.2.
   - [x] 5.3 Renderer tests: ordering rendered, inline action recompute and the `aria-live` delta, failed action keeps the item, loading, error and all-clear states, keyboard, i18n keys read from `en.json` (not an identity-mocked translator), stable keys.
-  - [ ] 5.4 The MCP parity test (Task 4.2), when 32.8 lands.
+  - [x] 5.4 The MCP parity test (Task 4.2), when 32.8 lands.
   - [ ] 5.5 After Epic 85 retires Gmail, re-check the `stale_interaction` rate on a real base and record it (AC13).
 
 ## Dev Notes
@@ -182,7 +182,7 @@ Claude Opus 5.5 (1M context), via bmad-build (spec `spec-49-5-what-to-fix-review
 - IPC: `kg:intelligence:gapReview` (strict schema: `page`, `page_size`, `focus_entity_id`; no `staleness_days`, no `include_dismissed`), preload passthrough, typed client, decls, contract snapshot and handler channel lists.
 - Renderer: Re-check Queue now has two tabs (Verification, What to fix), `?tab=what-to-fix` deep-links; the Dashboard has a separate "Contacts with Profile Gaps" tile linking there. `WhatToFixList` reuses `ProfileGapItem` (new optional `idScope` for unique ids), the 49.4 `useGapDispositions` and controls per contact, and hosts `ContactModal` (`focusField`) and `LinkCompanyDialog` for the selected contact. `incomplete_role` opens `LinkCompanyDialog` (the inline job-title field exists only on the profile). `stale_interaction` deep-links to `/contacts/:id?tab=notes`; `ContactDetail` now honours `?tab=notes`.
 - The Undo bar is held at list level (`useReviewDispositions`), so it survives a row whose last gap was dismissed or snoozed. The page is kept in the URL (`?tab=what-to-fix&page=N`). `groupGaps`/`announceKeys` moved to `gapPresentation.ts` and the 49.3 focus keeper to `hooks/useGapFocusKeeper.ts`, shared by both surfaces.
-- AC6 (MCP `weekly-review` parity) is pending Story 32.8, as decided (Open Question 3). Task 4 and Task 5.4 are not done.
+- AC6 (MCP `weekly-review` parity) shipped with Story 32.8 (2026-10-16): `weekly-review` step 4 calls `gap-analysis`, and `tests/integration/mcp/mcp-gap-analysis.test.ts` asserts that the contacts per-contact `gap-analysis` reports gaps for equal the graph-wide list plus exactly the `missing_linkedin`-only contact the AC4 display rule hides. Task 4 and Task 5.4 are done.
 - AC13 / Task 5.5 is a post-Epic-85 follow-up: after Gmail is retired, re-check the `stale_interaction` rate on a real base and record it here or in `deferred-work.md`. Not built.
 
 ### File List

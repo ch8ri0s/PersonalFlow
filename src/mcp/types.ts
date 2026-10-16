@@ -21,6 +21,7 @@ import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
+import type { InsightsService } from '../services/kg/intelligence/InsightsService';
 
 /**
  * Container holding all initialized services available to plugins.
@@ -45,6 +46,13 @@ export interface ServiceContainer {
   auditLogService: AuditLogSink;
   /** Review queue the propose-contact tool writes into (AD-10). */
   aiSuggestionRepository: AISuggestionRepository;
+  /**
+   * Deterministic gap engine (Epic 49) behind the `gap-analysis` tool (Story
+   * 32.8). Optional: when it fails to build, the server still boots and the
+   * tool answers with an error. Never in a plugin's `requiredServices`, which
+   * would hide that plugin's other tools too.
+   */
+  insightsService?: InsightsService;
 }
 
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */

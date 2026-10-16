@@ -71,6 +71,22 @@ vi.mock('../../../src/services/kg/workflows/DuplicateDetectionService', () => ({
   },
 }));
 
+// Story 32.8: the gap engine is built from container services; a failure must
+// not take the boot down.
+const mockInsightsCtor = vi.hoisted(() => vi.fn());
+const mockInsightsInitialize = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined)
+);
+vi.mock('../../../src/services/kg/intelligence/InsightsService', () => ({
+  InsightsService: class MockInsightsService {
+    initialize = mockInsightsInitialize;
+    fake = 'insightsService';
+    constructor(...args: unknown[]) {
+      mockInsightsCtor(...args);
+    }
+  },
+}));
+
 import {
   resolveDbPath,
   resolveNotesDir,
@@ -242,6 +258,52 @@ describe('MCP headlessInit', () => {
       ).resolves.toEqual({ success: true });
       stderr.mockRestore();
     });
+
+    it('builds insightsService from the container services (Story 32.8)', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(mockInsightsCtor).toHaveBeenCalledWith(
+        fakeMcpServices.infrastructure.db,
+        fakeMcpServices.kgCore.entityService,
+        fakeMcpServices.kgCore.searchService,
+        fakeMcpServices.kgCore.relationshipService
+      );
+      expect(mockInsightsInitialize).toHaveBeenCalled();
+      expect((container.insightsService as any)?.fake).toBe('insightsService');
+    });
+
+    it.each([
+      [
+        'construction throws',
+        () =>
+          mockInsightsCtor.mockImplementationOnce(() => {
+            throw new Error('ctor boom');
+          }),
+        'ctor boom',
+      ],
+      [
+        'initialize rejects',
+        () =>
+          mockInsightsInitialize.mockRejectedValueOnce(new Error('init boom')),
+        'init boom',
+      ],
+    ])(
+      'boots without insightsService when %s, logging to stderr',
+      async (_label, arrange, message) => {
+        arrange();
+        const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const container = await headlessInit('/tmp/test.db');
+
+        expect(container.insightsService).toBeUndefined();
+        expect(container.entityService).toBe(
+          fakeMcpServices.kgCore.entityService
+        );
+        expect(stderr).toHaveBeenCalledWith(expect.stringContaining(message));
+        expect(mockShutdownRegistry).not.toHaveBeenCalled();
+        stderr.mockRestore();
+      }
+    );
 
     it('creates parent directory for custom db path', async () => {
       await headlessInit('/custom/dir/test.db');

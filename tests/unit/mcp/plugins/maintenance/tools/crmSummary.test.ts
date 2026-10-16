@@ -106,6 +106,35 @@ describe('crm-summary tool', () => {
     expect(result.content[0].text).toContain('DB offline');
   });
 
+  it('scopes each entity query by type, with paging in the options', async () => {
+    await tool_handler({});
+
+    // The filter key is `type`; limit and sort live in the options argument.
+    // Unknown filter keys are dropped silently, which used to make both
+    // totals count every entity type and let Notes or Consent rows into
+    // recent_contacts.
+    const calls = (mock_services.entityService as any).queryEntities.mock.calls;
+    expect(calls).toEqual([
+      [{ type: 'Contact' }, { limit: 1 }],
+      [{ type: 'Company' }, { limit: 1 }],
+      [
+        { type: 'Contact' },
+        { limit: 5, order_by: 'created_at', order_direction: 'DESC' },
+      ],
+    ]);
+  });
+
+  it('reports a failed entity query result as an error, never as 0', async () => {
+    (mock_services.entityService as any).queryEntities
+      .mockResolvedValueOnce({ success: true, data: { total: 3 } })
+      .mockResolvedValueOnce({ success: false, error: 'query refused' })
+      .mockResolvedValueOnce({ success: true, data: { entities: [] } });
+
+    const result = await tool_handler({});
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('query refused');
+  });
+
   it('reports a failed metric query as an error, never as 0', async () => {
     mock_get.mockImplementation(() => {
       throw new Error('no such table: relations');

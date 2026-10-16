@@ -4,7 +4,8 @@
  *
  * Copy is localized from `gapType` + `daysSince`; the backend `description` and
  * `recommendedAction` are English MCP fallbacks and are never rendered here.
- * Severity is shown as text plus an icon, exactly as received.
+ * Severity is shown as text plus an icon, exactly as received. Story 49.4 adds
+ * the Dismiss and Snooze controls beside the action.
  */
 import React from 'react';
 import {
@@ -28,6 +29,10 @@ import type {
   GapSignalView,
   GapType,
 } from '../../ipc/operations/intelligenceOperations';
+import {
+  ProfileGapDispositionControls,
+  type GapDispositionHandlers,
+} from './ProfileGapDispositionControls';
 
 // Exhaustive over the union: a new gap type fails compilation here.
 const GAP_ICONS: Record<GapType, LucideIcon> = {
@@ -65,6 +70,7 @@ interface ProfileGapItemProps {
   onAction: (gapType: GapType) => void;
   registerAction: (gapType: GapType, el: HTMLButtonElement | null) => void;
   onActionFocus: (gapType: GapType) => void;
+  dispositions: GapDispositionHandlers;
   /** Gaps grouped under this one (orphan only). */
   children?: React.ReactNode;
 }
@@ -74,6 +80,7 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
   onAction,
   registerAction,
   onActionFocus,
+  dispositions,
   children,
 }) => {
   const { t } = useTranslation();
@@ -115,6 +122,11 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
         >
           {t(`gaps.${gap.gapType}.action`)}
         </Button>
+        <ProfileGapDispositionControls
+          gapType={gap.gapType}
+          onControlFocus={onActionFocus}
+          {...dispositions}
+        />
       </div>
       {children}
     </li>

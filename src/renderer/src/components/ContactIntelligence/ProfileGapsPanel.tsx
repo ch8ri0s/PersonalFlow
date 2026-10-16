@@ -7,12 +7,16 @@
  * callback that opens an existing one (`ProfileGapActions`). The host bumps
  * `refreshKey` when such an action completes, because relation and note writes
  * do not broadcast a `kg:change` for the contact.
+ *
+ * Story 49.4: each gap can be dismissed or snoozed, with an Undo right after.
+ * Hidden gaps are counted, never mistaken for a complete profile.
  */
 import React, {
   useCallback,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -33,6 +37,9 @@ import type {
 } from '../../ipc/operations/intelligenceOperations';
 import type { ContactModalFocusField } from '../ContactModal/ContactModal';
 import { ProfileGapItem } from './ProfileGapItem';
+import { GapDispositionNotice } from './GapDispositionNotice';
+import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
+import { useGapDispositions } from './hooks/useGapDispositions';
 import {
   useProfileGaps,
   type ProfileGapMemory,
@@ -98,17 +105,28 @@ function nextFocusTarget(
   return before ?? null;
 }
 
+/** Announcement keys; a delta caused by a disposition names it (Story 49.4). */
+function announceKeys(cause: ProfileGapsDelta['cause']) {
+  return {
+    resolved:
+      cause === 'dismiss'
+        ? 'gaps.announce.dismissed'
+        : cause === 'snooze'
+          ? 'gaps.announce.snoozed'
+          : 'gaps.announce.resolved',
+    appeared:
+      cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared',
+  };
+}
+
 function useAnnouncement(delta: ProfileGapsDelta | null): string {
   const { t } = useTranslation();
   if (!delta) return '';
   const label = (gap: GapType) => t(`gaps.${gap}.label`);
+  const keys = announceKeys(delta.cause);
   return [
-    ...delta.resolved.map((gap) =>
-      t('gaps.announce.resolved', { gap: label(gap) })
-    ),
-    ...delta.appeared.map((gap) =>
-      t('gaps.announce.appeared', { gap: label(gap) })
-    ),
+    ...delta.resolved.map((gap) => t(keys.resolved, { gap: label(gap) })),
+    ...delta.appeared.map((gap) => t(keys.appeared, { gap: label(gap) })),
   ].join('. ');
 }
 
@@ -206,11 +224,36 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const { gaps, status, refetch, announcement } = useProfileGaps(
-    contactId,
-    actions.refreshKey,
-    actions.gapMemory
+  const {
+    gaps,
+    hiddenCount,
+    status,
+    refetch,
+    announcement,
+    markDisposition,
+    settleDisposition,
+  } = useProfileGaps(contactId, actions.refreshKey, actions.gapMemory);
+  const {
+    pendingGap,
+    failure,
+    lastAction,
+    dismiss,
+    snooze,
+    undo,
+    closeNotice,
+  } = useGapDispositions(contactId, { markDisposition, settleDisposition });
+  const dispositions = useMemo<GapDispositionHandlers>(
+    () => ({
+      onDismiss: (gapType) => void dismiss(gapType),
+      onSnooze: (gapType, days) => void snooze(gapType, days),
+      pendingGap,
+    }),
+    [dismiss, snooze, pendingGap]
   );
+  // The undo bar unmounts on success; keep keyboard focus in the panel.
+  const handleUndo = useCallback(async () => {
+    if (await undo()) headingRef.current?.focus();
+  }, [undo]);
 
   const { top, nested } = groupGaps(status === 'ready' ? gaps : []);
   const order = [...top, ...nested].map((g) => g.gapType);
@@ -237,6 +280,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       onAction={handleAction}
       registerAction={registerAction}
       onActionFocus={onActionFocus}
+      dispositions={dispositions}
     >
       {children}
     </ProfileGapItem>
@@ -269,6 +313,13 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       </CardHeader>
       <CardContent>
         <GapsLiveRegion delta={announcement} />
+        <GapDispositionNotice
+          lastAction={lastAction}
+          failure={failure}
+          busy={pendingGap !== null}
+          onUndo={() => void handleUndo()}
+          onClose={closeNotice}
+        />
 
         {status === 'loading' && (
           <div
@@ -301,7 +352,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
           </Alert>
         )}
 
-        {status === 'ready' && gaps.length === 0 && (
+        {status === 'ready' && gaps.length === 0 && hiddenCount === 0 && (
           <p
             className="flex items-center gap-2 text-sm py-2"
             data-testid="profile-gaps-complete"
@@ -314,12 +365,27 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
           </p>
         )}
 
+        {status === 'ready' && gaps.length === 0 && hiddenCount > 0 && (
+          <p className="text-sm py-2" data-testid="profile-gaps-all-hidden">
+            {t('gaps.disposition.allHidden')}
+          </p>
+        )}
+
         {status === 'ready' && gaps.length > 0 && (
           <ul aria-labelledby={headingId} data-testid="profile-gaps-list">
             {top.map((gap) =>
               renderItem(gap, gap.gapType === 'orphan' ? nestedList : undefined)
             )}
           </ul>
+        )}
+
+        {status === 'ready' && hiddenCount > 0 && (
+          <p
+            className="text-xs text-muted-foreground pt-2"
+            data-testid="profile-gaps-hidden-count"
+          >
+            {t('gaps.disposition.hidden', { count: hiddenCount })}
+          </p>
         )}
       </CardContent>
     </Card>

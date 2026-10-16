@@ -1011,6 +1011,7 @@ describe('ContactDetail Page', () => {
       );
       expect(mockGapAnalysis).toHaveBeenCalledWith({
         entityId: 'contact-123',
+        includeDismissed: true,
       });
     });
 

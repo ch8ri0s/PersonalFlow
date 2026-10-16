@@ -64,6 +64,25 @@ export interface GapSignalView {
   confidence: number;
   /** Whole days since the last interaction; non-null only for a stale contact with a known interaction. */
   daysSince: number | null;
+  /**
+   * Story 49.4, with `includeDismissed` only: what hides this gap, or null when
+   * it is open. `until` (ISO) is set for a snooze.
+   */
+  disposition?: { action: 'dismiss' | 'snooze'; until?: string } | null;
+}
+
+/** Story 49.4 — what the user does with a gap; `clear` undoes the last one. */
+export type GapDispositionAction = 'dismiss' | 'snooze' | 'clear';
+
+/** Story 49.4 — camelCase view of the stored `gap_disposition` record. */
+export interface GapDispositionView {
+  id: string;
+  entityId: string;
+  gapType: GapType;
+  action: GapDispositionAction;
+  observedAt: string;
+  snoozeUntil: string | null;
+  revertsId: string | null;
 }
 
 export interface IntelligenceDirectOperations {
@@ -110,7 +129,22 @@ export interface IntelligenceDirectOperations {
    */
   gapAnalysis: (params: {
     entityId: string;
+    /** Story 49.4: also return dismissed / snoozed gaps, annotated. */
+    includeDismissed?: boolean;
   }) => Promise<ServiceResult<GapSignalView[]>>;
+
+  /**
+   * Story 49.4 — dismiss, snooze (1–365 whole days) or clear one gap. The
+   * main process broadcasts `kg:change` for the contact on success.
+   * Uses: window.kg.intelligence.gapDisposition
+   */
+  gapDisposition: (params: {
+    entityId: string;
+    gapType: GapType;
+    action: GapDispositionAction;
+    snoozeDays?: number;
+    reason?: string;
+  }) => Promise<ServiceResult<GapDispositionView>>;
 
   /**
    * Extract entities from text using AI

@@ -13,7 +13,7 @@
  * 49.3/49.5) and the MCP `gap-analysis` tool (Story 32.8). It reads only
  * `getEntity` and `getEntityRelations`, both present in the MCP
  * `ServiceContainer`, so Story 32.8 can construct it headlessly; the
- * interaction reader is optional. The narrowed dependency types leave no AI
+ * interaction and disposition (Story 49.4) readers are optional. The narrowed dependency types leave no AI
  * provider in reach — the compile-time guarantee of determinism.
  */
 
@@ -34,6 +34,12 @@ import {
   MS_PER_DAY,
 } from '../integrations/recencyConstants';
 import { ValidationError } from '../../../utils/errors';
+import { GAP_ORDER, toMs } from './gapPrimitives';
+import {
+  applyGapSuppression,
+  readDispositionContexts,
+  type GapDispositionReader,
+} from './gapDisposition';
 import {
   hasEmail,
   hasLinkedin,
@@ -41,6 +47,8 @@ import {
   hasRole,
   hasTypedCompany,
 } from './gapPresence';
+
+export { GAP_ORDER, toMs } from './gapPrimitives';
 
 /**
  * Deterministic severity table (Story 49.1 AC8 / 49.5 prioritization). The
@@ -63,20 +71,6 @@ const SEVERITY_RANK: Record<GapSignal['severity'], number> = {
   low: 2,
 };
 
-/**
- * Every gap type, in the tie-break order within one severity, so every
- * consumer sees the same list.
- */
-export const GAP_ORDER: readonly GapType[] = [
-  'orphan',
-  'missing_email',
-  'missing_company_relation',
-  'incomplete_role',
-  'stale_interaction',
-  'missing_phone',
-  'missing_linkedin',
-];
-
 type GapEntityReader = Pick<EntityService, 'getEntity'>;
 type GapRelationReader = Pick<RelationshipService, 'getEntityRelations'>;
 
@@ -95,23 +89,6 @@ export interface GapInteractionReader {
     contactId: string,
     notAfter?: string
   ): LatestInteraction | null;
-}
-
-/** `YYYY-MM-DD HH:MM:SS` — SQLite `CURRENT_TIMESTAMP`, which is UTC. */
-const SQLITE_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/;
-
-/**
- * Parse a timestamp to epoch ms, or null when absent/unparseable. A zone-less
- * SQLite timestamp is read as UTC; `new Date()` would read it as local time.
- */
-export function toMs(value: string | Date | null | undefined): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const normalized =
-    typeof value === 'string' && SQLITE_UTC_TIMESTAMP.test(value)
-      ? `${value.replace(' ', 'T')}Z`
-      : value;
-  const ms = new Date(normalized).getTime();
-  return Number.isNaN(ms) ? null : ms;
 }
 
 /** Validate the caller's staleness window; reject rather than guess. */
@@ -367,7 +344,13 @@ export class GapAnalysisService {
   constructor(
     private readonly entityService: GapEntityReader,
     private readonly relationshipService: GapRelationReader,
-    private readonly interactionReader?: GapInteractionReader
+    private readonly interactionReader?: GapInteractionReader,
+    /**
+     * Story 49.4: dismissals and snoozes. Optional like the interaction
+     * reader, so the MCP container can build it over its own handle; without
+     * it no gap is ever hidden.
+     */
+    private readonly dispositionReader?: GapDispositionReader
   ) {}
 
   /**
@@ -375,11 +358,27 @@ export class GapAnalysisService {
    * an unknown, soft-deleted or non-Contact id, an invalid `staleness_days`,
    * or a failed lookup, so "no gaps" always means a real contact with nothing
    * missing. Callers wrap in `safeExecute` for the `ServiceResult` envelope.
+   *
+   * Dismissed and snoozed gaps (Story 49.4) are left out unless
+   * `include_dismissed` is set, which keeps them annotated with their
+   * `disposition`.
    */
   async analyze(
     entityId: string,
     options?: GapAnalysisOptions
   ): Promise<GapSignal[]> {
+    return (await this.analyzeDetailed(entityId, options)).gaps;
+  }
+
+  /**
+   * {@link analyze}, plus the latest interaction it read (epoch ms, or null),
+   * which the disposition recorder needs to tell whether a `stale_interaction`
+   * dismissal is still in force.
+   */
+  async analyzeDetailed(
+    entityId: string,
+    options?: GapAnalysisOptions
+  ): Promise<{ gaps: GapSignal[]; lastInteractionMs: number | null }> {
     const stalenessDays = resolveStalenessDays(options);
 
     const entityResult = await this.entityService.getEntity(entityId);
@@ -406,7 +405,7 @@ export class GapAnalysisService {
       stalenessDays
     );
 
-    return evaluateGaps({
+    const signals = evaluateGaps({
       entityId,
       entity,
       properties: parseProperties(entity.properties),
@@ -416,6 +415,21 @@ export class GapAnalysisService {
       stalenessDays,
       now,
     });
+
+    // Story 49.4: one disposition read per call, not one per gap.
+    const context = this.dispositionReader
+      ? readDispositionContexts(this.dispositionReader, [entityId], now).get(
+          entityId
+        )
+      : undefined;
+    const gaps = applyGapSuppression({
+      signals,
+      context,
+      lastInteractionMs: lastMs,
+      now,
+      includeDismissed: options?.include_dismissed === true,
+    });
+    return { gaps, lastInteractionMs: lastMs };
   }
 
   // ---- data loading -------------------------------------------------------

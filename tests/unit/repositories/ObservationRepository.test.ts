@@ -211,3 +211,92 @@ describe('ObservationRepository.create', () => {
     ).toThrow(/FOREIGN KEY constraint failed/);
   });
 });
+
+describe('ObservationRepository.findByEntityAndType (Story 49.4)', () => {
+  let db: Database.Database;
+  let repo: ObservationRepository;
+
+  beforeEach(() => {
+    db = createTestDatabase();
+    repo = new ObservationRepository(createMockDb(db));
+    seedEntity(db);
+    seedEntity(db, 'entity-fixture-2');
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  /** A raw row with a chosen observed_at: create() always stamps the write time. */
+  function insertRaw(
+    id: string,
+    observedAt: string,
+    {
+      entityId = ENTITY_ID,
+      type = 'gap_disposition',
+      data = '{"properties":{}}',
+    }: { entityId?: string; type?: string; data?: string } = {}
+  ): void {
+    db.prepare(
+      `INSERT INTO observations
+         (id, entity_id, observed_at, observer_type, observation_type, data)
+       VALUES (?, ?, ?, 'system', ?, ?)`
+    ).run(id, entityId, observedAt, type, data);
+  }
+
+  it('create returns the stamped write time, stored as observed_at and created_at', () => {
+    const stamped = repo.create(basePayload());
+    const row = db
+      .prepare('SELECT observed_at, created_at FROM observations WHERE id = ?')
+      .get('obs-1') as ObservationRow;
+    expect(row).toEqual({ observed_at: stamped, created_at: stamped });
+    expect(new Date(stamped).toISOString()).toBe(stamped);
+  });
+
+  it('round-trips nested properties through create', () => {
+    repo.create(
+      basePayload({
+        observation_type: 'gap_disposition',
+        properties: {
+          gap_type: 'missing_email',
+          snooze_until: '2026-11-01T00:00:00.000Z',
+        },
+      })
+    );
+    const [row] = repo.findByEntityAndType([ENTITY_ID], 'gap_disposition');
+    expect(row.data.properties).toEqual({
+      gap_type: 'missing_email',
+      snooze_until: '2026-11-01T00:00:00.000Z',
+    });
+    expect(typeof row.seq).toBe('number');
+  });
+
+  it('orders newest first across timestamp formats and filters entity and type', () => {
+    insertRaw('iso-early', '2026-10-01T08:30:00.000Z');
+    // Zone-less 09:00 is later than 08:30Z although it sorts lower as text.
+    insertRaw('zoneless-later', '2026-10-01 09:00:00');
+    insertRaw('other-entity', '2026-10-02T00:00:00.000Z', {
+      entityId: 'entity-fixture-2',
+    });
+    insertRaw('other-type', '2026-10-03T00:00:00.000Z', { type: 'anomaly' });
+
+    expect(
+      repo.findByEntityAndType([ENTITY_ID], 'gap_disposition').map((r) => r.id)
+    ).toEqual(['zoneless-later', 'iso-early']);
+    expect(
+      repo.findByEntityAndType(null, 'gap_disposition').map((r) => r.id)
+    ).toEqual(['other-entity', 'zoneless-later', 'iso-early']);
+    expect(repo.findByEntityAndType([], 'gap_disposition')).toEqual([]);
+  });
+
+  it('breaks an observed_at tie by insertion order and skips invalid JSON', () => {
+    const stamp = '2026-10-01T08:00:00.000Z';
+    insertRaw('first', stamp);
+    insertRaw('second', stamp);
+    insertRaw('broken', stamp, { data: 'not json' });
+
+    expect(
+      repo.findByEntityAndType([ENTITY_ID], 'gap_disposition').map((r) => r.id)
+    ).toEqual(['second', 'first']);
+  });
+});

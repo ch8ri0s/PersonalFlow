@@ -20,6 +20,13 @@
 
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
+/**
+ * `observation_type` of a dismiss / snooze / clear on a profile gap (Story
+ * 49.4). Exported once: every site that filters or counts observations
+ * imports it to leave these UI-state rows out.
+ */
+export const GAP_DISPOSITION_OBSERVATION_TYPE = 'gap_disposition';
+
 export interface ObservationCreateData {
   id: string;
   entity_id: string;
@@ -34,6 +41,28 @@ export interface ObservationCreateData {
   created_by?: string;
 }
 
+/** A stored observation with its `data` JSON parsed. */
+export interface ObservationRecord {
+  id: string;
+  entity_id: string;
+  observed_at: string;
+  created_at: string | null;
+  observation_type: string;
+  /** SQLite `rowid`: insertion order, the tie-break after `observed_at`. */
+  seq: number;
+  data: Record<string, unknown>;
+}
+
+interface ObservationRow {
+  id: string;
+  entity_id: string;
+  observed_at: string;
+  created_at: string | null;
+  observation_type: string;
+  seq: number;
+  data: string;
+}
+
 export class ObservationRepository {
   private db: IDatabaseAccess;
 
@@ -42,10 +71,45 @@ export class ObservationRepository {
   }
 
   /**
-   * Create a new observation record.
+   * Observations of one type on any of `entity_ids` (every entity when null),
+   * newest first: by `observed_at` (compared through `julianday`, since stored
+   * formats mix ISO and zone-less values), then insertion order. Rows whose
+   * `data` is not valid JSON are skipped. Read-only, so it works on a
+   * read-only handle.
+   */
+  findByEntityAndType(
+    entity_ids: readonly string[] | null,
+    observation_type: string
+  ): ObservationRecord[] {
+    if (entity_ids?.length === 0) return [];
+    const entityFilter =
+      entity_ids === null
+        ? ''
+        : 'AND entity_id IN (SELECT value FROM json_each(?))';
+    const params: unknown[] =
+      entity_ids === null
+        ? [observation_type]
+        : [observation_type, JSON.stringify(entity_ids)];
+    const rows: ObservationRow[] = this.db
+      .prepare(
+        `SELECT id, entity_id, observed_at, created_at, observation_type,
+                rowid AS seq, data
+         FROM observations
+         WHERE observation_type = ?
+           ${entityFilter}
+           AND json_valid(data)
+         ORDER BY julianday(observed_at) DESC, rowid DESC`
+      )
+      .all(...params);
+    return rows.map((row) => ({ ...row, data: JSON.parse(row.data) ?? {} }));
+  }
+
+  /**
+   * Create a new observation record, stamped with the write time, which it
+   * returns (stored as both `observed_at` and `created_at`).
    * Observations are immutable — no update/delete methods.
    */
-  create(observation: ObservationCreateData): void {
+  create(observation: ObservationCreateData): string {
     const timestamp = new Date().toISOString();
     const observerType = observation.created_by ? 'user' : 'system';
 
@@ -84,5 +148,6 @@ export class ObservationRepository {
         observation.confidence,
         timestamp
       );
+    return timestamp;
   }
 }

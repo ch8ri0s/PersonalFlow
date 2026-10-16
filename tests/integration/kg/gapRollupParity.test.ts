@@ -407,6 +407,27 @@ describe('gapRollup performance on a migrated database (AC8)', () => {
         `INSERT INTO contact_interactions (id, contact_id, source, interaction_type, occurred_at, source_ref)
          VALUES (?, ?, 'gmail', 'email', ?, ?)`
       );
+      // Story 49.4: dispositions on a share of the contacts, plus inherited
+      // ones through merge chains, so `open` is measured with suppression.
+      const disposition = db.prepare(
+        `INSERT INTO observations
+           (id, entity_id, observed_at, observer_type, observation_type, data, created_at)
+         VALUES (?, ?, ?, 'user', 'gap_disposition', ?, ?)`
+      );
+      const merge = db.prepare(
+        `INSERT INTO merge_history
+           (id, source_entity_ids, source_entity_type, target_entity_id,
+            field_selections, merged_by)
+         VALUES (?, ?, 'Contact', ?, '{}', 'perf')`
+      );
+      const dispose = (id: string, i: number, properties: object) =>
+        disposition.run(
+          `disp-${id}-${i}`,
+          id,
+          isoDaysAgo(10),
+          JSON.stringify({ properties }),
+          isoDaysAgo(10)
+        );
       for (let i = 0; i < count; i++) {
         const id = `bulk-${i}`;
         const props =
@@ -429,6 +450,31 @@ describe('gapRollup performance on a migrated database (AC8)', () => {
         if (i % 7 === 0) {
           ia.run(`ia-${i}`, id, isoDaysAgo(i % 120), `ia-${i}`);
         }
+        if (i % 6 === 0) {
+          dispose(id, 1, { gap_type: 'missing_linkedin', action: 'dismiss' });
+          dispose(id, 2, {
+            gap_type: 'missing_phone',
+            action: 'snooze',
+            snooze_until: isoDaysAgo(-30),
+          });
+        }
+        if (i % 50 === 0) {
+          // A two-step chain (a into b into this contact) carrying a dismissal.
+          const a = `loser-a-${i}`;
+          const b = `loser-b-${i}`;
+          ent.run(a, 'Contact', a, '{}', isoDaysAgo(365), null);
+          ent.run(b, 'Contact', b, '{}', isoDaysAgo(365), null);
+          db.prepare(
+            `UPDATE entities SET is_current = 0, deleted_at = ? WHERE id IN (?, ?)`
+          ).run(isoDaysAgo(20), a, b);
+          dispose(a, 1, { gap_type: 'incomplete_role', action: 'dismiss' });
+          dispose(a, 2, {
+            gap_type: 'missing_company_relation',
+            action: 'dismiss',
+          });
+          merge.run(`m-a-${i}`, JSON.stringify([a]), b);
+          merge.run(`m-b-${i}`, JSON.stringify([b]), id);
+        }
       }
     });
     insertMany();
@@ -448,6 +494,16 @@ describe('gapRollup performance on a migrated database (AC8)', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.counts.missing_email.total).toBeGreaterThan(0);
+      const counts = result.data!.counts;
+      expect(counts.missing_linkedin.open).toBeLessThan(
+        counts.missing_linkedin.total
+      );
+      // Inherited through the merge chains.
+      expect(
+        counts.incomplete_role.open + counts.missing_company_relation.open
+      ).toBeLessThan(
+        counts.incomplete_role.total + counts.missing_company_relation.total
+      );
       expect(elapsed).toBeLessThan(budgetMs);
     },
     30_000

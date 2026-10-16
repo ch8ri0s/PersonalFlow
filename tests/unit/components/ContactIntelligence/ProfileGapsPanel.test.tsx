@@ -35,10 +35,13 @@ const { hookState, mockUseProfileGaps } = vi.hoisted(() => {
   const hookState: { current: UseProfileGapsResult } = {
     current: {
       gaps: [],
+      hiddenCount: 0,
       status: 'loading',
       error: null,
       refetch: () => {},
       announcement: null,
+      markDisposition: () => {},
+      settleDisposition: () => {},
     },
   };
   return {
@@ -99,10 +102,13 @@ function makeActions(): ProfileGapActions {
 function setHook(partial: Partial<UseProfileGapsResult>) {
   hookState.current = {
     gaps: [],
+    hiddenCount: 0,
     status: 'ready',
     error: null,
     refetch: vi.fn(),
     announcement: null,
+    markDisposition: vi.fn(),
+    settleDisposition: vi.fn(),
     ...partial,
   };
 }
@@ -395,23 +401,21 @@ describe('ProfileGapsPanel — keyboard and semantics (AC11)', () => {
     );
   });
 
-  it('reaches every action by Tab in list order, orphan first', async () => {
+  it('reaches every action by Tab in list order, orphan first, each followed by its dismiss and snooze controls', async () => {
     setHook({
       gaps: [gap('orphan'), gap('missing_email'), gap('missing_phone')],
     });
     renderPanel();
     const user = userEvent.setup();
 
-    await user.tab();
-    expect(screen.getByTestId('profile-gap-orphan-action')).toHaveFocus();
-    await user.tab();
-    expect(
-      screen.getByTestId('profile-gap-missing_email-action')
-    ).toHaveFocus();
-    await user.tab();
-    expect(
-      screen.getByTestId('profile-gap-missing_phone-action')
-    ).toHaveFocus();
+    for (const type of ['orphan', 'missing_email', 'missing_phone']) {
+      for (const control of ['action', 'dismiss', 'snooze']) {
+        await user.tab();
+        expect(
+          screen.getByTestId(`profile-gap-${type}-${control}`)
+        ).toHaveFocus();
+      }
+    }
   });
 
   it('moves focus to the next item when the focused gap resolves', () => {
@@ -522,6 +526,35 @@ describe('gaps.* copy in the locale files (AC3, AC9)', () => {
       ]);
       expect(gaps.announce.appeared).toContain('{{gap}}');
       expect(gaps.announce.resolved).toContain('{{gap}}');
+      // Story 49.4 disposition copy.
+      for (const key of ['dismissed', 'snoozed', 'restored']) {
+        expect(gaps.announce[key], `${lng} announce.${key}`).toContain(
+          '{{gap}}'
+        );
+      }
+      const d = gaps.disposition;
+      for (const key of ['dismiss', 'snooze', 'dismissedNotice']) {
+        expect(d[key], `${lng} disposition.${key}`).toContain('{{gap}}');
+      }
+      for (const key of [
+        'snoozeMenuLabel',
+        'snoozeDays_one',
+        'snoozeDays_other',
+        'snoozedNotice_one',
+        'snoozedNotice_other',
+        'undo',
+        'closeNotice',
+        'hidden_one',
+        'hidden_other',
+        'allHidden',
+      ]) {
+        expect(d[key], `${lng} disposition.${key}`).toBeTruthy();
+      }
+      for (const action of ['dismiss', 'snooze', 'clear']) {
+        expect(d.error[action], `${lng} error.${action}`).toContain('{{gap}}');
+      }
+      // Undo is neutral: it may restore an older snooze, not show the gap.
+      expect(d.undoLabel).toBeUndefined();
     }
   );
 });

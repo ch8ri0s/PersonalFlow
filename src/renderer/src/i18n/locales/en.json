@@ -3873,7 +3873,10 @@
     },
     "announce": {
       "appeared": "{{gap}} gap found",
-      "resolved": "{{gap}} gap resolved"
+      "resolved": "{{gap}} gap resolved",
+      "dismissed": "{{gap}} gap dismissed",
+      "snoozed": "{{gap}} gap snoozed",
+      "restored": "{{gap}} gap shown again"
     },
     "missing_email": {
       "label": "Email",
@@ -3910,6 +3913,26 @@
       "label": "Connections",
       "description": "Not linked to any company, contact or other record",
       "action": "Link this contact"
+    },
+    "disposition": {
+      "dismiss": "Dismiss the {{gap}} gap",
+      "snooze": "Snooze the {{gap}} gap",
+      "snoozeMenuLabel": "Snooze for",
+      "snoozeDays_one": "{{count}} day",
+      "snoozeDays_other": "{{count}} days",
+      "dismissedNotice": "{{gap}} gap dismissed",
+      "snoozedNotice_one": "{{gap}} gap snoozed for {{count}} day",
+      "snoozedNotice_other": "{{gap}} gap snoozed for {{count}} days",
+      "undo": "Undo",
+      "closeNotice": "Close",
+      "hidden_one": "{{count}} gap dismissed or snoozed",
+      "hidden_other": "{{count}} gaps dismissed or snoozed",
+      "allHidden": "No open gaps",
+      "error": {
+        "dismiss": "The {{gap}} gap could not be dismissed.",
+        "snooze": "The {{gap}} gap could not be snoozed.",
+        "clear": "The {{gap}} gap could not be shown again."
+      }
     }
   }
 }

@@ -707,6 +707,7 @@ describe('GapAnalysisService (Epic 49)', () => {
       mockEntityService,
       mockRelationshipService,
       undefined,
+      undefined,
     ]);
   });
 
@@ -721,6 +722,28 @@ describe('GapAnalysisService (Epic 49)', () => {
       mockEntityService,
       mockRelationshipService,
       reader,
+      undefined,
+    ]);
+  });
+
+  it('holds only the disposition reader as a further dependency when one is wired (Story 49.4)', () => {
+    const reader = { getLatestInteraction: vi.fn() };
+    const dispositions = {
+      getDispositions: vi.fn(),
+      getMergeAncestors: vi.fn(),
+      getRelationWriteEvidence: vi.fn(),
+    };
+    const wired = new GapAnalysisService(
+      mockEntityService,
+      mockRelationshipService,
+      reader,
+      dispositions
+    );
+    expect(Object.values(wired)).toEqual([
+      mockEntityService,
+      mockRelationshipService,
+      reader,
+      dispositions,
     ]);
   });
 

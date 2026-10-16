@@ -2,7 +2,9 @@
 /**
  * Minimal real-SQLite schema for the Story 49.2 gap-rollup unit tests: only
  * the columns `GapRollupRepository` reads, mirroring the migrations
- * (`20251001000000-create-kg-core-tables`, `20260713010000-add-contact-interactions`).
+ * (`20251001000000-create-kg-core-tables`, `20251117000000-add-dedup-merge-tables`,
+ * `20260713010000-add-contact-interactions`). Story 49.4 added the tables and
+ * columns the disposition reads need.
  * The full migrated-database parity check lives in
  * `tests/integration/kg/gapRollupParity.test.ts`.
  */
@@ -26,11 +28,34 @@ export function createGapRollupSchema(rawDb: Database.Database): void {
       to_entity_id TEXT NOT NULL,
       relation_type TEXT NOT NULL,
       properties JSON,
-      is_current INTEGER DEFAULT 1
+      is_current INTEGER DEFAULT 1,
+      source TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      deleted_at DATETIME
+    );
+    CREATE TABLE observations (
+      id TEXT PRIMARY KEY,
+      entity_id TEXT NOT NULL,
+      observed_at DATETIME NOT NULL,
+      observer_type TEXT NOT NULL,
+      observation_type TEXT NOT NULL,
+      data JSON,
+      confidence REAL DEFAULT 1.0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE merge_history (
+      id TEXT PRIMARY KEY,
+      source_entity_ids TEXT NOT NULL,
+      target_entity_id TEXT NOT NULL,
+      merged_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      is_undone INTEGER DEFAULT 0
     );
     CREATE TABLE contact_interactions (
       id TEXT PRIMARY KEY,
       contact_id TEXT NOT NULL,
+      source TEXT,
+      interaction_type TEXT,
       occurred_at TEXT NOT NULL
     );
   `);

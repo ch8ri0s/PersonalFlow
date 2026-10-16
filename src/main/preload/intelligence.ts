@@ -3,6 +3,7 @@
  * Intelligence sub-API: kg:intelligence:* channels.
  */
 import { ipcRenderer } from 'electron';
+import type { GapType } from '../../services/kg/IntelligenceService.types';
 
 export const intelligenceAPI = {
   generateText: (prompt: string, options?: any) =>
@@ -51,8 +52,16 @@ export const intelligenceAPI = {
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
   // Story 49.3 — per-contact gap analysis. Passthrough: the typed renderer
   // client (intelligenceDirectClient) is the single case-transform point.
-  gapAnalysis: (params: { entity_id: string }) =>
+  gapAnalysis: (params: { entity_id: string; include_dismissed?: boolean }) =>
     ipcRenderer.invoke('kg:intelligence:gapAnalysis', params),
+  // Story 49.4 — dismiss / snooze / clear one gap. Passthrough, like gapAnalysis.
+  gapDisposition: (params: {
+    entity_id: string;
+    gap_type: GapType;
+    action: 'dismiss' | 'snooze' | 'clear';
+    snooze_days?: number;
+    reason?: string;
+  }) => ipcRenderer.invoke('kg:intelligence:gapDisposition', params),
   nlQuery: (query: string) =>
     ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
   // Story 56.3 — persist extracted experiences[] as dated works_at history.

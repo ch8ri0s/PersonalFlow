@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { FC, useState } from 'react';
+import React, { FC, useEffect, useState } from 'react';
 import {
   HardDrive,
   BarChart3,
@@ -15,6 +15,7 @@ import { useTranslation } from '../../../hooks';
 import DataStoragePanel from './DataStoragePanel';
 import TelemetrySettings from '../privacy/TelemetrySettings';
 import AuditLogView from '../privacy/AuditLogView';
+import { SETTINGS_NAVIGATE_EVENT } from './MCPSettingsSection.parts';
 
 interface Section {
   id: string;
@@ -32,6 +33,19 @@ const PrivacySettingsPanel: FC<PrivacySettingsPanelProps> = ({
 }) => {
   const { tSettings } = useTranslation();
   const [openSection, setOpenSection] = useState<string | null>(null);
+
+  // Story 69.9: Agent Activity / audit entry link opens this section
+  useEffect(() => {
+    const onNavigate = (event: Event) => {
+      const detail = (event as CustomEvent<{ section?: string }>).detail;
+      if (detail?.section === 'audit') {
+        setOpenSection('audit');
+      }
+    };
+    window.addEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
+    return () =>
+      window.removeEventListener(SETTINGS_NAVIGATE_EVENT, onNavigate);
+  }, []);
 
   const toggle = (id: string) =>
     setOpenSection((prev) => (prev === id ? null : id));

@@ -10,6 +10,48 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../ui/shadcn/button';
 import type { GmailScanProgress } from '../../../hooks/integrations/useGmailScan';
+import { consentRefusalMessage } from '../../../utils/consentRefusalMessage';
+import { GmailScanConsentCta } from './GmailScanConsentCta';
+
+interface GmailScanErrorProps {
+  errorCode?: string;
+  errorMessage?: string;
+  onScanAgain: () => void;
+}
+
+/**
+ * DW-202: a consent-stopped scan shows the translated consent copy (never the
+ * backend English `errorMessage`) plus the Manage consent CTA. Any other error
+ * keeps the raw message. Try Again is always offered.
+ */
+const GmailScanError = ({
+  errorCode,
+  errorMessage,
+  onScanAgain,
+}: GmailScanErrorProps) => {
+  const { t } = useTranslation();
+  const consentMessage = consentRefusalMessage(errorCode, t);
+  const message = consentMessage ?? errorMessage;
+
+  return (
+    <div className="space-y-3">
+      <div className="rounded-md bg-error-50 p-3 dark:bg-error-950/20">
+        <p className="text-sm font-medium text-error-700 dark:text-error-300">
+          {t('gmail.scan.error', { defaultValue: 'Scan failed' })}
+        </p>
+        {message && (
+          <p className="mt-1 text-xs text-error-600 dark:text-error-300">
+            {message}
+          </p>
+        )}
+      </div>
+      {consentMessage !== null && <GmailScanConsentCta />}
+      <Button variant="outline" size="sm" onClick={onScanAgain}>
+        {t('gmail.scan.retry', { defaultValue: 'Try Again' })}
+      </Button>
+    </div>
+  );
+};
 
 interface GmailScanSummaryProps {
   progress: GmailScanProgress;
@@ -29,25 +71,14 @@ export const GmailScanSummary = ({
   const { t } = useTranslation();
 
   const isCancelled = progress.status === 'cancelled';
-  const isError = progress.status === 'error';
 
-  if (isError) {
+  if (progress.status === 'error') {
     return (
-      <div className="space-y-3">
-        <div className="rounded-md bg-error-50 p-3 dark:bg-error-950/20">
-          <p className="text-sm font-medium text-error-700 dark:text-error-300">
-            {t('gmail.scan.error', { defaultValue: 'Scan failed' })}
-          </p>
-          {progress.errorMessage && (
-            <p className="mt-1 text-xs text-error-600 dark:text-error-300">
-              {progress.errorMessage}
-            </p>
-          )}
-        </div>
-        <Button variant="outline" size="sm" onClick={onScanAgain}>
-          {t('gmail.scan.retry', { defaultValue: 'Try Again' })}
-        </Button>
-      </div>
+      <GmailScanError
+        errorCode={progress.errorCode}
+        errorMessage={progress.errorMessage}
+        onScanAgain={onScanAgain}
+      />
     );
   }
 

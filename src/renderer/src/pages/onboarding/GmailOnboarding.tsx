@@ -9,6 +9,8 @@ import { useUIStore } from '../../stores/uiStore';
 import { gmailClient, settingsClient } from '../../ipc/clients';
 import { useConsentGatedConnect } from '../../hooks/privacy/useConsentGatedConnect';
 import { pollOAuthStatus } from './gmailOAuthPolling';
+import { subscribeToGmailOAuthFailure } from '../../hooks/app/gmailOAuthCompletionStore';
+import { consentRefusalMessage } from '../../utils/consentRefusalMessage';
 import {
   GmailOnboardingErrorPanel,
   GmailOnboardingSummaryPanel,
@@ -91,6 +93,28 @@ export const GmailOnboarding: React.FC = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // DW-201: a denied or failed loopback callback for the attempt this wizard
+  // is waiting on stops the poll and shows the error panel.
+  useEffect(
+    () =>
+      subscribeToGmailOAuthFailure((failure) => {
+        if (failure.oauthAttemptId !== activeOAuthAttemptRef.current) return;
+        activeOAuthAttemptRef.current = null;
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+        // `failure.error` is main-process English: show translated copy only.
+        if (mountedRef.current) {
+          setError(
+            consentRefusalMessage(failure.code, t) ??
+              t('onboarding.gmail.error.message')
+          );
+        }
+      }),
+    [t]
+  );
 
   /**
    * Start the OAuth flow via gmail:startOAuth.
@@ -376,6 +400,8 @@ export const GmailOnboarding: React.FC = () => {
 
   /** Cancel OAuth and return to explanation step */
   const handleCancelConnect = useCallback(() => {
+    // A later denial in the still-open Google tab must not reopen the error.
+    activeOAuthAttemptRef.current = null;
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = null;

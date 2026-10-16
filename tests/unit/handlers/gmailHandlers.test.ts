@@ -16,6 +16,7 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { GMAIL_OAUTH_FAILED_EVENT } from '../../../src/shared/ipcChannelAllowlist';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -147,8 +148,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
     it('forwards a service OAuth completion to the renderer via webContents.send', () => {
       let capturedListener:
-        | ((d: { integration_id: string; email: string }) => void)
-        | undefined;
+        ((d: { integration_id: string; email: string }) => void) | undefined;
       mockServices.gmailService!.onOAuthCompleted = vi.fn(
         (cb: (d: { integration_id: string; email: string }) => void) => {
           capturedListener = cb;
@@ -183,8 +183,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
     it('does not send when the main window is destroyed', () => {
       let capturedListener:
-        | ((d: { integration_id: string; email: string }) => void)
-        | undefined;
+        ((d: { integration_id: string; email: string }) => void) | undefined;
       mockServices.gmailService!.onOAuthCompleted = vi.fn(
         (cb: (d: { integration_id: string; email: string }) => void) => {
           capturedListener = cb;
@@ -209,6 +208,100 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       // Default mock gmailService has no onOAuthCompleted — must be a no-op,
       // not a crash, so pre-loopback service builds keep working.
       expect(() => registerGmailHandlers(factory, mockServices)).not.toThrow();
+    });
+
+    it('does not crash when there is no Gmail service at all', () => {
+      expect(() =>
+        registerGmailHandlers(factory, {
+          ...mockServices,
+          gmailService: undefined,
+        })
+      ).not.toThrow();
+    });
+  });
+
+  // DW-201 — a denied or failed loopback attempt reaches the renderer so its
+  // connect flow stops waiting.
+  describe('gmail:oauth:failed bridge (loopback → renderer)', () => {
+    const failure = {
+      integration_id: 'int-1',
+      oauth_state: 'state-1',
+      error: 'Gmail authorization was not completed (access_denied)',
+    };
+
+    function captureFailedListener() {
+      const captured: {
+        listener?: (d: typeof failure & { code?: string }) => void;
+      } = {};
+      mockServices.gmailService!.onOAuthFailed = vi.fn((cb) => {
+        captured.listener = cb;
+        return () => {};
+      }) as any;
+      return captured;
+    }
+
+    afterEach(() => {
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        webContents: {},
+      });
+    });
+
+    it('forwards a service OAuth failure as GMAIL_OAUTH_FAILED_EVENT, payload raw', () => {
+      const captured = captureFailedListener();
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => false,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      captured.listener!({ ...failure, code: CONSENT_REQUIRED_CODE });
+
+      expect(GMAIL_OAUTH_FAILED_EVENT).toBe('gmail:oauth:failed');
+      expect(send).toHaveBeenCalledWith(GMAIL_OAUTH_FAILED_EVENT, {
+        ...failure,
+        code: CONSENT_REQUIRED_CODE,
+      });
+    });
+
+    it('subscribes completed and failed independently', () => {
+      captureFailedListener();
+      mockServices.gmailService!.onOAuthCompleted = vi.fn(
+        () => () => {}
+      ) as any;
+
+      registerGmailHandlers(factory, mockServices);
+
+      expect(mockServices.gmailService!.onOAuthCompleted).toHaveBeenCalledTimes(
+        1
+      );
+      expect(mockServices.gmailService!.onOAuthFailed).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not send when the main window is destroyed', () => {
+      const captured = captureFailedListener();
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => true,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      captured.listener!(failure);
+
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('does not crash when there is no main window', () => {
+      const captured = captureFailedListener();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue(null);
+
+      registerGmailHandlers(factory, mockServices);
+
+      expect(() => captured.listener!(failure)).not.toThrow();
     });
   });
 
@@ -751,7 +844,31 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Invalid authorization code');
+      expect(result).not.toHaveProperty('code');
     });
+
+    // DW-203 — same code forwarding as gmail:startOAuth.
+    it.each([CONSENT_REQUIRED_CODE, CONSENT_UNAVAILABLE_CODE])(
+      'forwards the failure code %s',
+      async (code) => {
+        mockServices.gmailService!.handleCallback = vi.fn().mockResolvedValue({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+
+        registerGmailHandlers(factory, mockServices);
+        const handler = registeredHandlers.get('gmail:completeOAuth').handler;
+
+        const result = await handler({ code: 'auth-code', state: 'state-1' });
+
+        expect(result).toEqual({
+          success: false,
+          error: 'Consent refused',
+          code,
+        });
+      }
+    );
   });
 
   describe('gmail:disconnect handler', () => {

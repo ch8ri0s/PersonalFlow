@@ -15,6 +15,7 @@ import {
 } from './gmailScanSuggestions';
 import { registerGmailDataHandlers } from './gmailDataHandlers';
 import { GmailOAuthTokenStore } from '../services/oauth/GmailOAuthTokenStore';
+import { bridgeGmailOAuthEvents } from './gmailOAuthEventBridge';
 
 /**
  * Return the first Gmail Integration entity, or null if none exists.
@@ -88,8 +89,10 @@ export function registerGmailHandlers(
       }
 
       // The Integration entity exists from the moment startOAuthFlow is called
-      // (status: 'pending'). Only handleCallback flips it to 'connected' after
-      // a successful token exchange. Treat anything other than 'connected' as
+      // (status: 'pending'). A successful token exchange in handleCallback
+      // flips it to 'connected'; a failed loopback attempt settles it to
+      // 'error', or back to 'connected' when a reconnect fails and the
+      // previous grant still stands. Treat anything other than 'connected' as
       // not connected so the renderer's status poll doesn't race the callback
       // and prematurely trigger downstream flows like gmailScan.start.
       const integrationStatus = integration.properties?.status;
@@ -332,6 +335,7 @@ export function registerGmailHandlers(
       return {
         success: false,
         error: result.error || 'Failed to complete OAuth flow',
+        ...(result.code ? { code: result.code } : {}),
       };
     },
   });
@@ -594,26 +598,9 @@ export function registerGmailHandlers(
   // Scan-related handlers are in gmailScanSuggestions.ts
   channels.push(...registerGmailScanHandlers(factory, services));
 
-  // Bridge the main-process loopback OAuth completion to the renderer. The RFC
-  // 8252 flow exchanges the code entirely in the main process, so the renderer
-  // never learns authorization succeeded and its cached status stays "not
-  // connected" until a manual refresh. Forward the service's completion signal
-  // as a `gmail:oauth:completed` event so status hooks can refetch immediately.
-  const gmailService = services.gmailService;
-  if (gmailService && typeof gmailService.onOAuthCompleted === 'function') {
-    gmailService.onOAuthCompleted(
-      (data: {
-        integration_id: string;
-        email: string;
-        oauth_state: string;
-      }) => {
-        const mainWindow = getMainWindow();
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('gmail:oauth:completed', data);
-        }
-      }
-    );
-  }
+  // Forward the main-process loopback OAuth outcome (completed / failed) to
+  // the renderer — it never sees the loopback `code` (see the bridge module).
+  bridgeGmailOAuthEvents(services.gmailService);
 
   logger.info('Gmail handlers registered with factory');
   return channels;

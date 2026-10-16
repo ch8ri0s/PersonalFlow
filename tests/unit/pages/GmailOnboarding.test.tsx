@@ -12,6 +12,10 @@ import {
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
+import {
+  publishGmailOAuthFailure,
+  resetGmailOAuthCompletionStore,
+} from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -644,6 +648,155 @@ describe('GmailOnboarding', () => {
 
       expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument();
     }, 10000);
+  });
+
+  // ── DW-201: loopback OAuth failure ───────────────────────────────────────
+
+  describe('DW-201: a failed loopback attempt ends the connecting step', () => {
+    /** startOAuth resolves attempt `abc`; status keeps reporting pending. */
+    function stubPendingAttempt() {
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel === 'gmail:startOAuth') {
+          return Promise.resolve({
+            success: true,
+            data: { auth_url: 'https://accounts.google.com/...', state: 'abc' },
+          });
+        }
+        if (channel === 'gmail:getStatus') {
+          return Promise.resolve({
+            success: true,
+            data: { connected: false, authenticated: false },
+          });
+        }
+        return Promise.resolve({ success: true });
+      });
+    }
+
+    function statusPollCount(): number {
+      return (window.kg.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'gmail:getStatus'
+      ).length;
+    }
+
+    beforeEach(() => {
+      resetGmailOAuthCompletionStore();
+      stubPendingAttempt();
+    });
+
+    it('stops polling and shows the error panel for the active attempt', async () => {
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(statusPollCount()).toBe(1);
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Gmail authorization was not completed (access_denied)',
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(1);
+      expect(screen.getByTestId('gmail-onboarding-error')).toBeInTheDocument();
+      // Translated copy only — never the main-process English `error`.
+      expect(
+        screen.getByText(
+          'Something went wrong while connecting to Gmail. Please try again.'
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          'Gmail authorization was not completed (access_denied)'
+        )
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the translated consent copy for a consent refusal', async () => {
+      render(<GmailOnboarding />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Consent for Gmail is missing or has been withdrawn',
+          code: 'CONSENT_REQUIRED',
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+          )
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('ignores a failure for an attempt the user cancelled', async () => {
+      render(<GmailOnboarding />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-cancel-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Gmail authorization was not completed (access_denied)',
+        });
+      });
+
+      expect(
+        screen.getByTestId('gmail-onboarding-explanation')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-onboarding-error')
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores a failure for any other attempt', async () => {
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'another-attempt',
+          error: 'denied elsewhere',
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(2);
+      expect(
+        screen.getByTestId('gmail-onboarding-connecting')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-onboarding-error')
+      ).not.toBeInTheDocument();
+    });
   });
 
   // ── Navigation ───────────────────────────────────────────────────────────

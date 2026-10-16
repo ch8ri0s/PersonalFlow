@@ -1753,7 +1753,9 @@ location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow r
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: medium
 reason: The registered loopback handler in GmailOAuthService.startOAuthFlow returns normally when handleCallback fails, so OAuthRedirectHandler takes its success branch. This happens for every handleCallback failure (invalid state, exchange error), so it predates this change.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-oauth-failure-signaling
+resolution-undo: 28dbbe6ed6accbeb6df9e3a23ec2b768812735e7dd014dfba73c295207150ce6 2026-10-16 7374617475733a206f70656e
 
 ### DW-202: No renderer surface reads the Gmail scan progress error_code, so a consent-stopped scan shows only the raw message, with no grant-consent call to action.
 
@@ -1771,7 +1773,9 @@ location: src/plugins/gmail/handlers/gmailHandlers.ts gmail:completeOAuth
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: low
 reason: gmailHandlers.ts completeOAuth returns only { success:false, error }. Its only consumer, OAuthCallback.tsx, renders result.error and never reads a code, so nothing is observable today. Out of the spec's IPC-contract boundary.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-oauth-failure-signaling
+resolution-undo: 28dbbe6ed6accbeb6df9e3a23ec2b768812735e7dd014dfba73c295207150ce6 2026-10-16 7374617475733a206f70656e
 
 ### DW-204: Renderer shows raw backend error strings for Apple consent refusals instead of i18n keys mapped from CONSENT_REQUIRED / CONSENT_UNAVAILABLE.
 
@@ -2403,4 +2407,22 @@ location: scripts/check-epic-close.cjs:302 (collectRevisions); no final_revision
 source_spec: `spec-dw-200-epic-close-reconciliation-check.md`
 severity: medium
 reason: No file under .claude/skills/, _bmad/ or the installed bmad-loop tool (~/.local/share/uv/tools/bmad-loop) contains "final_revision". The 29 artifacts that carry it were written by hand or ad hoc (e.g. 1a36dcbac "docs(53-4): record final_revision commit hash in story frontmatter"). check:epic-close 86, the most recent close (2026-10-14), exits 1 with 10 problems, all missing-final-revision. The intent requires the check, so the check is right. The gap is upstream: a writer step that records the landed dev commit (a team override under _bmad/custom/ for the build/dev workflows, or the bmad-loop orchestrator at merge time). That is agent workflow configuration outside DW-200's intent, so it is deferred.
+status: open
+
+### DW-277: An abandoned Gmail loopback attempt (the user closes the Google tab) never gets a terminal outcome. The Integration stays `pending`, and the renderer's connect flows keep waiting.
+
+origin: spec-deferred a73e0f42c9a3
+location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow (no abandon timer)
+source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
+severity: medium
+reason: OAuthRedirectHandler auto-stops the loopback server after LOOPBACK_SERVER_TIMEOUT_MS but never invokes or unregisters the callback. Gmail has no equivalent of Outlook's scheduleAbandonCleanup, so no gmail:oauth:failed is emitted. useGmailStatus keeps loading:true, and GmailOnboarding polls gmail:getStatus until it unmounts or the user presses Cancel. This predates DW-201, which covers callbacks that fail; here no callback ever arrives.
+status: open
+
+### DW-278: A Gmail startOAuthFlow that fails after flipping the Integration to `pending` cancels the still-live earlier attempt and leaves the status unsettled. The usual cause is a second Connect hitting the
+
+origin: spec-deferred 40877743b341
+location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow catch (abandonLiveAttempt)
+source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
+severity: medium
+reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegration is re-pointed before startLoopbackServer, so a busy slot or an openExternal failure happens after both. The catch then runs abandonLiveAttempt, which adds the id to cancelledIntegrations and drops the live state. The first attempt's callback stays registered: an approval then fails as invalid state, and a denial leaves `pending`, because releaseFailedAttempt sees a cancelled attempt. Refresh is blocked until the next start. Outlook avoids this by acquiring the loopback before touching any entity or attempt state.
 status: open

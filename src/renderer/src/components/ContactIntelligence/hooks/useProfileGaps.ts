@@ -98,7 +98,12 @@ export function useProfileGaps(
   memory?: ProfileGapMemory
 ): UseProfileGapsResult {
   // A remount of the same contact starts from the host's last list.
-  const [seed] = useState(() => memory?.read(contactId) ?? null);
+  // Read once, on the first render (a lazily initialised ref).
+  const seedRef = useRef<GapSignalView[] | null | undefined>(undefined);
+  if (seedRef.current === undefined) {
+    seedRef.current = memory?.read(contactId) ?? null;
+  }
+  const seed = seedRef.current;
   const [gaps, setGaps] = useState<GapSignalView[]>(seed ?? []);
   const [status, setStatusState] = useState<ProfileGapsStatus>(
     seed ? 'ready' : 'loading'
@@ -189,15 +194,16 @@ export function useProfileGaps(
     const slot = { contactId };
     inFlight.current = slot;
     try {
-      // Loop only while this loop owns the slot and the hook is mounted.
-      do {
+      // Run again for a trailing trigger, but only while this run owns the
+      // slot and the hook is mounted.
+      const drain = async (): Promise<void> => {
         trailing.current = false;
         await runOnce();
-      } while (
-        trailing.current &&
-        inFlight.current === slot &&
-        mounted.current
-      );
+        if (trailing.current && inFlight.current === slot && mounted.current) {
+          return drain();
+        }
+      };
+      await drain();
     } finally {
       if (inFlight.current === slot) inFlight.current = null;
     }

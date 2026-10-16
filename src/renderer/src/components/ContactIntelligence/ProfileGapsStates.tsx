@@ -97,16 +97,15 @@ interface RetryProps {
 export const GapsLoading: React.FC = () => {
   const { t } = useTranslation();
   return (
-    <div
+    <output
       className="flex items-center py-4"
-      role="status"
       data-testid="profile-gaps-loading"
     >
       <LoadingSpinner size="sm" centered={false} />
       <span className="text-sm text-muted-foreground ml-2">
         {t('gaps.loading')}
       </span>
-    </div>
+    </output>
   );
 };
 
@@ -135,8 +134,7 @@ export const GapsRefreshError: React.FC<RetryProps> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <div
-      role="status"
+    <output
       className="flex items-center justify-between gap-2 text-xs text-muted-foreground pb-2"
       data-testid="profile-gaps-refresh-error"
     >
@@ -150,7 +148,7 @@ export const GapsRefreshError: React.FC<RetryProps> = ({
         variant="ghost"
         testId="profile-gaps-refresh-retry"
       />
-    </div>
+    </output>
   );
 };
 

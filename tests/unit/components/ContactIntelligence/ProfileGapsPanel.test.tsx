@@ -324,10 +324,10 @@ describe('ProfileGapsPanel — states (AC6, AC7)', () => {
     setHook({ gaps: [gap('missing_email')], refreshError: 'x' });
     renderPanel();
 
-    expect(screen.getByTestId('profile-gaps-refresh-error')).toHaveAttribute(
-      'role',
-      'status'
-    );
+    // An <output> element: implicit role "status", a polite live region.
+    const hint = screen.getByTestId('profile-gaps-refresh-error');
+    expect(hint.tagName).toBe('OUTPUT');
+    expect(screen.getAllByRole('status')).toContain(hint);
   });
 
   it('moves focus to the heading when a successful refresh Retry removes the hint', () => {

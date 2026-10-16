@@ -1337,7 +1337,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: AppleSyncConnector.ts
 source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
 reason: The Apple engine pass reaches AppleSyncConnector.upload/deleteRemote on READ consent alone — `macContacts.writeBackEnabled` is never consulted on that path, so FR32 is not satisfied outside the write-back queue. Evidence: Story 62.4 AC6 Scope / Open Question 1; `runEngineOnce` gates on consent only, `AppleSyncConnector.ts` contains zero consent and zero writeBackEnabled references, and `decideLocalOnly` returns COPY_LOCAL_TO_REMOTE unconditionally for a local-only row. Adding isWriteBackEnabled to runEngineOnce is the WRONG fix — the pass is bidirectional and it would also stop reads, violating FR33. Needs an upload-side gate inside the engine composition, as its own story. Decide before Epic 62 release.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-engine-upload-write-gate
+resolution-undo: e5e3d977ef9218f487d833034f4f9bd4712d9866b63f856f7899cea194e5b80d 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Build upload-side write gate in the engine composition — Wrap the Apple writePort in composeAppleSyncEngine with a write-consent gate that consults macContacts.writeBackEnabled (and mac_contacts consent) per call; when disabled, upload/deleteRemote become no-ops that leave local-only rows local and do not mark them synced, while the read half of the pass continues. Add engine-level tests proving no writePort call occurs with write-back off and that reads still import.
 
 ### DW-161: `macContacts:getStatus` ships ungated and returns real contact data — contactCount plus the first three real contact names via bridge.list() — with no consent gate and, unlike…
@@ -1375,7 +1377,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/62-4-apple-contacts-access-requires-consent.md`
 reason: The write toggle is already treated as evidence of READ consent — `grandfatherMacContacts` mints a full mac_contacts consent record from `macContacts.writeBackEnabled` alone, with no disclosure, no audit entry and no Consent entity behind the toggle itself. Evidence: Story 62.4 AC7 / Open Question 2, promoted to epic FR32b. Either the toggle needs an audit trail and a disclosure, or the epic should stop calling it "consent per direction". Product decision, and it becomes visible the moment 62.6 surfaces consent state.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-mac-contacts-grandfather-import-only
+resolution-undo: 7928fc8c7a9722737bbb87641cf2ee07aa2f7af09b359b581cb35d57809d113a 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Stop grandfathering from the write toggle alone — Grandfather mac_contacts consent only from real import evidence (lastImportAt); users with only writeBackEnabled get the activation disclosure on next use. Update backfill tests and the epic's FR32b wording.
 
 ### DW-165: `privacyHandlers.ts` no longer constructs a ConsentService, so the story's stated blocker to a GLOBAL `new ConsentService(` guard in composition-root-gate.test.ts may be gone
@@ -1393,7 +1397,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
 reason: `AutoSyncWriteBackDrain` types/logs `processWriteBackQueue` as `{ success, error? }` only — AC3 consent `code` is dropped on the auto-sync drain path (looks like a generic drain failure). Evidence: Blind Hunter 62.4 review; surface in 62.6 with FR34/FR35.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-writeback-consent-fidelity
+resolution-undo: fb75fef908f8124af3c43d75d9173a14d48063b17489db847bce6756ee4505b4 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 728c147fd16ebe17cf42f48ff4e1c7e55e2576fb55df20ad1997eaa77741db76 2026-10-06 7374617475733a206f70656e
 
@@ -1403,7 +1409,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
 reason: Sealed+absent refusals reuse `PRIVACY_CONSENT_REVOKED_ERROR` ("has been revoked") for never-granted cases — honest "missing or withdrawn" wording lives on Gmail already. Evidence: Blind Hunter 62.4; AC3 pins this message today. Align copy in 62.6 surfacing.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-writeback-consent-fidelity
+resolution-undo: fb75fef908f8124af3c43d75d9173a14d48063b17489db847bce6756ee4505b4 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 728c147fd16ebe17cf42f48ff4e1c7e55e2576fb55df20ad1997eaa77741db76 2026-10-06 7374617475733a206f70656e
 
@@ -1422,7 +1430,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-4-appl
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-62-4-apple-contacts-access-requires-consent.md`
 reason: Seal can flip true between isSealed and getConsent (TOCTOU allow-once); write-back batch does not re-check privacy consent mid-drain (unlike OS permission). Evidence: Edge Case Hunter 62.4 JSON findings; same class as Gmail seal race deferred from 62.3.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-writeback-consent-fidelity
+resolution-undo: fb75fef908f8124af3c43d75d9173a14d48063b17489db847bce6756ee4505b4 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: abab4a46dc827a04a3aa26b6074eb32b782389011f73b452b5d98260d9185f3c 2026-10-06 7374617475733a206f70656e
 
@@ -1452,7 +1462,9 @@ origin: migrated from legacy ledger ("Deferred from: implementation of 62-5-with
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-62-5-withdraw-consent-without-disconnecting.md`
 reason: Gmail revoke third-clause copy still says "export or delete" without a provenance-scoped bulk delete path (Open Question 1 / FR37 honesty). Evidence: Blind Hunter 62.5; product copy decision for 62.6 or a Gmail delete story.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-revoke-copy-honesty
+resolution-undo: 5ab78eca6959a51bbc8e4a3e8da14d2755a725fe569cc9b46a82623725757f88 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Make copy honest (export + per-contact delete) — Rewrite revokeConfirmExportOrDeleteGmail in en/fr locales to state data can be exported or individual contacts removed from the Contacts page, without implying a bulk Gmail delete; update affected snapshot/i18n tests.
 
 ### DW-173: FR22 credentials-untouched still not asserted against an Integration/token row after revoke (ConsentService cannot reach them today)
@@ -1524,7 +1536,9 @@ resolution: already resolved: 21e56ed65: src/electron/initialization/consent-bac
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/query/EntityQueryBuilder.ts:274
 reason: Unknown JSON property filters still widen queries by being silently dropped (`src/services/kg/query/EntityQueryBuilder.ts:274`). This is the pre-existing systemic behavior behind issue #788 and other over-broad queries.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-entity-query-strict-delete-scope
+resolution-undo: df2cc41d00c9e92ab3c91a848aed51a8b931ffc8291a9d23d9903f9df87b40a3 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Fix #788 now, fail closed only for destructive callers — Fix deleteUserData so it cannot match rows by an unallowlisted key (allowlist user_id or scope deletes correctly), and add a strict option to the builder that throws on unknown keys, enabled for delete/count-before-delete paths; keep the warning for reads. Add a real-SQLite test proving deleteUserData spares other users' Consent rows.
 
 ### DW-181: Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail
@@ -1532,7 +1546,9 @@ decision: 2026-10-06 Fix #788 now, fail closed only for destructive callers — 
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/privacy/ConsentService.ts:439
 reason: Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-consent-history-integrity
+resolution-undo: 740957f9f7da6c6dd39b6897044d1101f9288d45ee77098ae71be4fad7aa54e9 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff56511 2026-10-06 7374617475733a206f70656e
 
@@ -1550,7 +1566,9 @@ resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff5651
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/privacy/ConsentService.ts:449
 reason: Malformed audit metadata still defaults to a fabricated `grant` action (`src/services/kg/privacy/ConsentService.ts:449`) instead of validating or marking the row as corrupt.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-consent-history-integrity
+resolution-undo: 740957f9f7da6c6dd39b6897044d1101f9288d45ee77098ae71be4fad7aa54e9 2026-10-15 7374617475733a206f70656e
 reopened: 2026-10-15. The sweep bundle that closed this was dropped in the rebuild onto dev, whose Epic 62 retro-hardening PRs (#924/#928/#929/#950) reimplemented the area; re-verify against dev's code.
 resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff56511 2026-10-06 7374617475733a206f70656e
 
@@ -1723,7 +1741,9 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 62; owner Olivier / BMAD workflow; sprint-status status open)
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-epic-close-reconciliation-check
+resolution-undo: 8541c54cfdc8b65e2ffe38cc71ef13e58dfe65c66993929373c14e76d1e7dfc4 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Build a standalone check script — Add scripts/check-epic-close.cjs that, for a given epic, reports mismatches between story spec frontmatter status, sprint-status.yaml development_status, epic file status, and whether each done story's final_revision exists in dev history; exit non-zero on mismatch. Document invoking it before retrospectives; do not modify installer-managed skills.
 
 ### DW-201: Loopback OAuth callback failures (now including consent refusals) still serve the browser "Authorization Successful" page and leave the renderer waiting on a pending Integration.
@@ -1733,7 +1753,9 @@ location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow r
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: medium
 reason: The registered loopback handler in GmailOAuthService.startOAuthFlow returns normally when handleCallback fails, so OAuthRedirectHandler takes its success branch. This happens for every handleCallback failure (invalid state, exchange error), so it predates this change.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-oauth-failure-signaling
+resolution-undo: 28dbbe6ed6accbeb6df9e3a23ec2b768812735e7dd014dfba73c295207150ce6 2026-10-16 7374617475733a206f70656e
 
 ### DW-202: No renderer surface reads the Gmail scan progress error_code, so a consent-stopped scan shows only the raw message, with no grant-consent call to action.
 
@@ -1742,7 +1764,9 @@ location: src/renderer/src (Gmail scan progress components)
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: medium
 reason: grep for error_code/errorCode under src/renderer/src finds only AIAssistant chat types; GmailScanProgress and DataSourceScanProgress do not read it. Pre-existing UI gap.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-scan-consent-cta
+resolution-undo: a1c2b64f5c4f8d0a465dd1e46eab9d9f907d10c4b300027be2349bd2a8f10e6f 2026-10-16 7374617475733a206f70656e
 
 ### DW-203: The gmail:completeOAuth IPC handler drops result.code on failure, unlike gmail:startOAuth, which forwards it.
 
@@ -1751,7 +1775,9 @@ location: src/plugins/gmail/handlers/gmailHandlers.ts gmail:completeOAuth
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: low
 reason: gmailHandlers.ts completeOAuth returns only { success:false, error }. Its only consumer, OAuthCallback.tsx, renders result.error and never reads a code, so nothing is observable today. Out of the spec's IPC-contract boundary.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-oauth-failure-signaling
+resolution-undo: 28dbbe6ed6accbeb6df9e3a23ec2b768812735e7dd014dfba73c295207150ce6 2026-10-16 7374617475733a206f70656e
 
 ### DW-204: Renderer shows raw backend error strings for Apple consent refusals instead of i18n keys mapped from CONSENT_REQUIRED / CONSENT_UNAVAILABLE.
 
@@ -1760,7 +1786,9 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:442-
 source_spec: `spec-dw-apple-consent-refusal-fidelity.md`
 severity: medium
 reason: useAppleSync.processQueue (and sibling handlers at lines 109/234/317/359/394/491 at baseline) put result.error into setError and the toast description, so the backend English text (now "Privacy consent for mac_contacts is missing or has been withdrawn") reaches users untranslated and exposes the internal id mac_contacts. Pre-existing at e7f3931ac; not caused by this change.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-205: useIntegrationManifests has no production consumer; delete it or record why it is kept.
@@ -1801,7 +1829,9 @@ location: src/plugins/apple-contacts/index.ts:487
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
 severity: medium
 reason: index.ts:487-507 calls this._engineBridge.enable() (AppleChangeHistoryBridge.ts:238-242: authorize + watchChanges) after getPermissionStatus() === 'authorized'; no checkMacContactsConsent(). Pre-existing (not touched by this change); downstream engine runs are already gated, the watch subprocess itself is not. Sibling dev-only surface: macContacts:viewContacts (macContactHandlers.ts:99-106) calls bridge.list() ungated behind NODE_ENV=development. Not among DW-162's three named surfaces.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 
 ### DW-209: macContacts:requestPermission IPC reaches StatusOperations.requestPermission -> bridge.enable() with no mac_contacts consent gate; only connector:authenticate is gated.
 
@@ -1810,7 +1840,9 @@ location: src/plugins/apple-contacts/handlers/macContactHandlers.ts:142
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
 severity: medium
 reason: macContactHandlers.ts:142-151 -> AppleContactsSyncService.requestPermission -> StatusOperations.ts:285-286 bridge.enable(). Pre-existing; deliberately left ungated because renderer callers (useAppleSync.ts:229 Grant Access, integrationStatusChannels.ts:140) would need CONSENT_REQUIRED surfacing (62.6) and a product decision on whether the panel's Grant Access must route through useConsentGatedConnect first.
-status: open
+status: done 2026-10-15
+resolution: resolved by sweep bundle dw-apple-consent-gated-surfaces
+resolution-undo: 2e6c0a696ad7443672faba5279e8ef07b73550ab03eedf2c851c30509085dddf 2026-10-15 7374617475733a206f70656e
 decision: 2026-10-06 Gate in main and route Grant Access through consent — Add a mac_contacts consent check to macContacts:requestPermission returning CONSENT_REQUIRED/CONSENT_UNAVAILABLE, route the panel's Grant Access through useConsentGatedConnect so disclosure is shown first, and surface the codes via i18n in useAppleSync; add tests.
 
 ### DW-210: The nightly prompt-eval job cannot complete: its 30-minute job timeout is below the eval's real runtime, so neither rich_profile_f1 nor the DW-10 long-career fixture is ever measured in CI.
@@ -1879,140 +1911,551 @@ severity: medium
 reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
 status: open
 
-## Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev
+### DW-217: The Outlook contacts grant and a future Microsoft calendar grant share one `Integration{provider:'outlook'}` entity, so reconnecting contacts could take over and delist a calendar account
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`
-  summary: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account.
-  evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
-  summary: Make renderer consent status reads consistent. Add latest-request sequencing to `useConsent.fetchConsents` (stale responses, failures and `isLoading` never overwrite a newer request), and commit consent + seal as one sequenced snapshot in `useIntegrationStatus` (no mixed-time pair, and a failed seal read never keeps an old `sealPresent`). Epic 62 retro finding 7a/7b.
-  evidence: Split from the #19+#24 disclosure-lifecycle spec on 2026-10-09 to keep it near the size target. These fixes touch the Integrations card blocked badge and the consent row, not the disclosure dialog, and ship independently. Code: `src/renderer/src/hooks/useConsent.ts:49-79` (no request id; two overlapping `getConsents` on mount from `useConsent` and `useSettingsLogic.ts:358`); `src/renderer/src/hooks/app/useIntegrationStatus.ts:121-144,198-207,401-405` (independent states merged at render). `useIntegrationStatus` has about 30 lines of headroom before its function-size ratchet, so extract a snapshot helper hook. Existing tests (`tests/unit/hooks/useConsent.test.tsx`, `useIntegrationStatus.test.ts` "persisted consent block reason") await everything and pin no interleaving.
-  status: done 2026-10-14
-  resolution: Resolved by `spec-62-retro-24-consent-read-sequencing.md`. `useConsent.fetchConsents` now carries a request id (only the latest request commits rows, `error` and `isLoading`; an unmount bump drops late responses), and `useIntegrationStatus` reads one `{consents, sealPresent, readFailed}` snapshot from the new `useConsentStatusSnapshot` hook, which reads both stores in parallel and commits once. A failed seal read now reports `sealPresent: false`. Deferred-promise tests pin it per file: `useConsent.test.tsx` pins the stale response and stale failure, overlapping `isLoading`, the latest read's failure, and no commit after unmount; `useConsentStatusSnapshot.test.tsx` pins the half-loaded snapshot, the stale refresh, `sealPresent: false` + `readFailed` after a failed seal read, a failed consent read, and no commit after unmount; `useIntegrationStatus.test.ts` pins the half-loaded pair at card level (the Design Notes fixture) and guards the `readFailed` → `CONSENT_UNAVAILABLE` wiring, which does not by itself pin `sealPresent`. The `useIntegrationStatus` size baseline went from 320 to 266.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
-  summary: The e2e `consoleMonitor`/`logCapture` fixtures may be created only when an `afterEach` that requests them runs, after the test body, which would make the console-error and fatal-log assertions in about 48 specs no-ops (severity medium, unverified).
-  evidence: The pattern is `test.afterEach(async ({ consoleMonitor, logCapture }) => …)` with lazy, non-auto fixtures in `tests/e2e/fixtures/fresh-electron-app.fixture.ts:61-66`; the auto fixture at `electron-app.fixture.ts:456` is a different one. A reviewer read Playwright's `workerMain.js` (`_runEachHooksForSuites` → `resolveParametersAndRunFunction`) and concluded hook-only fixtures are set up when the hook runs; that wasn't checked independently. To settle: a probe spec that calls `console.error` in the test body and checks `consoleMonitor.assertNoErrors()` in `afterEach` catches it. If it doesn't, request the fixtures in each test's own signature (expect boot-noise fallout; see console-gates-catch-boot-noise).
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
-  summary: A language change re-runs every Settings integration status load, because `loadGmailStatus` depends on `t`. That re-fires `refreshConsents`, the seal read and the five status loads, and can re-show the "Gmail session expired" toast.
-  evidence: `src/renderer/src/hooks/app/useIntegrationStatus.ts:146-181` (`useCallback(..., [toast, t])`) re-keys `loadAllStatuses`, and `src/renderer/src/pages/settings/useSettingsLogic.ts:357-359` re-runs it on identity. This predates the disclosure-lifecycle fix and unmounts nothing, since status reloads set no page-level loading flag. Same `tRef` cure as `useSettings`; it belongs with the deferred consent-status sequencing work.
-  status: done 2026-10-14
-  resolution: Resolved by `spec-62-retro-24-consent-read-sequencing.md`. `loadGmailStatus` reads `t` through `tRef` (deps `[toast]`), so a language change keeps `loadAllStatuses` stable and no longer re-runs the status loads. `useIntegrationStatus.test.ts` "language change" pins both the stable identity and that the expired-session toast still uses the current language.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
-  summary: A failed settings load is never shown to the user, because the `settings.loadFailed` message stored in `useSettings`'s `saveMessage` is rendered by no component.
-  evidence: `src/renderer/src/hooks/app/useSettings.ts` (`loadSettings` → `showMessage('error', …)`) sets it, and `useSettingsLogic.ts:272` returns it, but no `src/renderer` component reads `saveMessage`. This predates the change: the old spinner swap didn't show it either, and a failed load leaves defaults or stale settings on screen silently. Fix: toast the load failure or render the message, and pin it with a test.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
-  summary: Async transactions on the single shared SQLite connection are not isolated from each other, so any write that runs while another flow's async `TransactionManager.withTransaction` is open joins it and is undone by that flow's rollback, and a consent transaction nested in a foreign one only RELEASEs a savepoint (severity medium, unverified reachability).
-  evidence: `MainDatabaseService` tracks nesting with one depth counter per connection (`src/main/db/MainDatabaseService.ts:419-517`), not per owner. Retro-20 serialized consent transactions against each other with a global key, but cannot isolate them from non-consent writers without changing `TransactionManager` or `recordDecline`, which that spec forbids. The same exposure already applied to every plain auto-commit write made while another async transaction was open. To settle: audit every async `withTransaction` body (`ContactNoteWorkflow.ts:91`, `ContactCreationWorkflow.ts:159`, `BulkImportEngine.ts:125`, `linkedinCaptureReconcile.ts:360`, `SyncStateOperations.ts:329`, …) for awaits on network, file, or timer I/O while the transaction is open. Any hit makes the hazard reachable and calls for a connection-level async transaction queue.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
-  summary: `MainDatabaseService.commit` decrements `transactionDepth` before running COMMIT, so a COMMIT that throws leaves depth 0 with the SQLite transaction still open; `TransactionManager`'s rollback then throws "No active transaction to rollback", masking the real error and wedging the connection for later `BEGIN IMMEDIATE` calls.
-  evidence: `src/main/db/MainDatabaseService.ts:455-470` (`transactionDepth--` precedes `COMMIT`) and `:488-494` (rollback throws at depth 0); `TransactionManager.attemptTransaction` calls `rollback()` in its catch. This predates retro-20 and affects every transaction user. Fix shape: run COMMIT before decrementing, and in the catch only roll back while the raw handle reports `inTransaction`.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
-  summary: One Consent row whose `properties` is malformed JSON makes every Consent query raise (SQLite `json_extract` errors instead of skipping the row), so all integrations read as unreadable, Allow and Revoke both fail, and the startup backfill never seals (severity medium, unverified reachability).
-  evidence: `ConsentService.findConsentEntity` filters on `json_extract(properties, '$.integration_type')` through `EntityQueryBuilder`, and SQLite JSON functions raise on malformed input. No migration adds a `json_valid` CHECK. This predates retro item 23, which only improved the outcome from dropped to flagged `unreadable`. The repair copy and actions assume a readable store. Reachable only by a hand edit or storage corruption. To settle it, decide whether the query layer should exclude `json_valid(properties) = 0` rows or whether a repair tool should quarantine them.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
-  summary: `IntegrationConsentRow` renders a whole-list consent load failure (`useConsent` error, e.g. IPC or service unavailable) as "Not granted" with Review-and-allow, and hides Revoke for every integration (severity medium).
-  evidence: `deriveState(undefined)` returns `'absent'` while `loadError` is set (`src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx`); Revoke renders only for `'granted'`. This predates retro item 23, which removed the per-row path into it (`getAllConsents` no longer fails on one integration). The fix is a list-level "could not verify" state that keeps Revoke reachable.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-22-backfill-hardening.md`
-  summary: The production startup wiring of the consent backfill (`src/main/index.ts` `registerServiceHandlers` → `startConsentBackfill(services)`) is untested. Reverting it to the old build-then-schedule block, which silently skips a missing service, fails no test (severity medium).
-  evidence: Nothing in `tests/` or `e2e/` runs `registerServiceHandlers`. `main/index.ts` is excluded from coverage in `vitest.config.ts`, and the only references to it are text scans for IPC channels (`ipc-contract-integrity.test.ts:100`, `ipc-channels.contract.test.ts:72`). `startConsentBackfill` itself is unit-tested in `consent-backfill.test.ts`. Closing this needs a composition-root startup harness, or an e2e check that a missing-service boot raises `privacy.consentBackfill.failureCount`.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
-  summary: `GmailConnector.fetchData` still rebuilds a failed `getMessages` from `error` alone, dropping the `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` code, so a generic `connector:sync` caller still cannot tell a Gmail refusal from an unreadable store (severity low until a consumer reads `code`).
-  evidence: `src/plugins/gmail/GmailConnector.ts:132-137` returns `{ success: false, error }`, while `GmailService.getMessages` returns the code (site 6 of `gmail-consent-code-preservation.test.ts`). The `GmailService.consentGate.test.ts` connector pin only checks `success: false`. Retro item 25 fixed the Apple connector only. The fix is the same one-line spread Apple now uses, plus a code assertion on the Gmail connector pin. No production caller invokes `connector:sync` today.
-- source*spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
-  summary: `AppleContactsConnector.testConnection` reports healthy ("Connected to Apple Contacts") while `mac_contacts` consent is withdrawn, and `authenticate` / `testConnection` rebuild their failures without `code`, so `connector:test-connection` contradicts every `connector:sync` refusal (severity low).
-  evidence: `testConnection` (`src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167`) derives health from `getStatus()` alone (`available && connected`) and never consults the consent gate. Story 62.5 keeps TCC and the connected flag on withdrawal, so `connected` stays true. Settling it means deciding whether connector health should reflect consent (a CONSENT*\* code on the health result) or stay a pure connectivity probe.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
-  summary: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar` (no sidebar ever calls it).
-  evidence: `components/sidebar/Expanded.tsx:25` and `GraphSidebar.tsx:185` destructure it as `_onCollapse`; it predates Story 86.1. Story 87.3 replaces these sidebars, which is the natural place to drop it.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
-  summary: De-duplicate the ~11 layout `vi.mock` stubs shared by `AppLayout.test.tsx` and `SidebarModeSwitch.test.tsx` when Story 86.3 rewrites the mode-switch test around `AppShell`.
-  evidence: Sonar's new-code duplication gate (≤3%) counts test files; `tests/unit/**` is not in `sonar.cpd.exclusions`. The test imports `AppLayout`, which 86.3 deletes.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
-  summary: Feed `layerCount` from the remaining floating layers that can open on the contact page next to the LinkedIn column — the tippy WikiLink suggestion popup and any hand-rolled `role="menu"` / `listbox` dropdown — when Story 87.5 makes `selectLayerOpen` detach the native view.
-  evidence: `components/Notes/wikiLinkSuggestion.ts:71` appends a tippy popup to `document.body`; `selectLayerOpen` has no consumer until 87.5, which owns the "nothing draws over the native view" rule.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
-  summary: Record in `tests/CLAUDE.md` that `stores/uiStore` mocks must keep `getState` (partial `importOriginal` mocks), and in `src/renderer/CLAUDE.md` that hand-rolled modals/layers call `useModalPresence` / `useLayerPresence` and shortcuts use `isTextEntryTarget`.
-  evidence: 7 test files mock `stores/uiStore` without `getState`; the shared primitives now call `useUIStore.getState()` in an effect, so the first such test that opens a layer fails far from the cause. Agent-context files, so deferred by the workflow rules.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
-  summary: RESOLVED in Story 86.3 — the shared layout `vi.mock` stubs now live in `tests/unit/renderer/components/helpers/shellStubs.tsx`.
-  evidence: `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx` both import the helper.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
-  summary: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window.
-  evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
-  summary: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`).
-  evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
-  summary: Build the plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS` too; its hand copy lacks the `IEntityRepository` `Entity` ban.
-  evidence: `eslint.config.js` plugin block (~:425) vs `SRC_RESTRICTED_IMPORT_PATTERNS`.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
-  summary: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname.
-  evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-4-shell-owned-shortcuts-and-page-context.md`
-  summary: When Epic 87's rail adds a Dashboard item, make `/` resolve to the `/dashboard` nav route and enforce "exactly one current item" (first-segment matching can mark sibling items such as `/settings/a` and `/settings/b` both current).
-  evidence: `utils/routeMetadata.ts` `getNavRoute('/')` is `null` while `/dashboard` gives `'/dashboard'`; `sidebar/navShared.ts` `isNavItemActive` compares first segments; no nav item has a multi-segment path today.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
-  summary: Keep the previous graph when a refresh's node fetch succeeds but its seed-edge fetch fails (e.g. the `getBatch` 50/min rate limit), instead of swapping in a graph without edges.
-  evidence: `hooks/domain/useGraphSeed.ts` swaps `seedNodes` before `fetchSeedRelations` runs in `useExpandCollapseGraph`; refreshes during imports raise the call rate.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
-  summary: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit.
-  evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-6-one-action-to-leave-graph-mode.md`
-  summary: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts (requirement for Stories 86.7 / 86.9, whose callers pass a path).
-  evidence: reproduced in review — Graph at `/companies`, `navigateClassic('/contacts')` mounted Companies then Contacts: `enterClassic` updates zustand synchronously (`useSyncExternalStore`) while HashRouter wraps location updates in `startTransition`.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
-  summary: Extend the startup-bundle gate to the lazy chunks Classic loads at startup (first page, shell overlays) and add a direction lint ban (Classic code must not import `components/RelationshipGraph/**`, `sigma`, `graphology*` or `hooks/domain/useGraphSeed`), since the barrel ban has no bundle effect on its own.
-  evidence: review of 86.8 — today only `GraphModeCanvas` and `Network` reach `vendor-graph`, but nothing guards Dashboard or the shell's lazy chunks; `useGraphSeed.ts:17` imports `RelationshipGraph/GraphLegend` by module path, which the barrel ban allows.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
-  summary: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root `CLAUDE.md` CI-gate list, `tests/CLAUDE.md` and `src/renderer/CLAUDE.md`.
-  evidence: none of the agent-context guides mention the gate; agent-context files, so deferred.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
-  summary: Record in `src/renderer/CLAUDE.md` that Graph-reachable surfaces navigate only through `navigateClassic` (lint-enforced), that a leave with a path waits for the router commit, and that a descendant `useLayoutEffect` must not call `navigateClassic`.
-  evidence: the nested renderer guide is silent on AD-116; agent-context file, so deferred.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
-  summary: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`.
-  evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
-  summary: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press).
-  evidence: `components/RelationshipGraph/useGraphEscape.ts` calls `preventDefault()` when it cleared something (frozen rule), and Radix `DismissableLayer` dismisses only when `!event.defaultPrevented` (`@radix-ui/react-dismissable-layer`, escape branch).
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
-  summary: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container.
-  evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
-  summary: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone.
-  evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
-  summary: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption.
-  evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
-- source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
-  summary: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`).
-  evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
-  summary: Extract the seal re-check rule ("re-read the seal before allowing an unsealed, non-granted record") into one `consentInterlock.ts` helper used by all three gates.
-  evidence: bmad-review (adversarial #2), 2026-10-15. The rule is hand-copied in `appleConsentGate.ts` (`evaluateMacContactsConsent`), `gmailConsentGate.ts` (`createGmailConsentGate`) and `src/plugins/core/activationConsent.ts`. Item 24 existed because the copy had been missed in Apple. The `!sealPresent` term is an equivalent mutant given `classifyConsentAccess`, which one shared helper would settle. Refactor across three plugins, so not done in item 24.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
-  summary: Let the Integrations cards tell "consent never read" from "read and clean": add a `loaded` flag (or a `null` snapshot) to `useConsentStatusSnapshot`, and leave `consentBlocked` unstamped until the first refresh commits.
-  evidence: bmad-review (adversarial #3) and the build review (B5/E2). `INITIAL_SNAPSHOT` `{[], unsealed, readable}` equals a clean read, so a revoked card shows unblocked until `loadAllStatuses` commits. The old in-hook `useConsent()` had the same initial state, so this predates item 24. The hook also does no mount read and relies on `useSettingsLogic` calling `loadAllStatuses`, which its API does not document.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
-  summary: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere. Call it from `reloadStatusFor` for consent-gated services, and/or broadcast `kg:change` from the privacy grant/revoke handlers and the backfill seal write, with the snapshot subscribed to it.
-  evidence: bmad-review (adversarial #4). Only `loadAllStatuses` refreshes the snapshot. The Refresh button, OAuth completion (`subscribeToGmailOAuthCompletion`) and consent writes from other surfaces or MCP re-stamp the card with whatever snapshot is current. `src/electron/handlers/migrated/privacyHandlers.ts` emits no `kg:change` (renderer CLAUDE.md: live views must react to `kg:change`). Predates item 24.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
-  summary: Translate consent load errors. Have `readConsentRows` return an error code and log the raw message, and have `IntegrationConsentRow` render a `useTranslation()` string in place of `CONSENT_LOAD_ERROR` or an exception message.
-  evidence: bmad-review (adversarial #7). `useConsent.ts` returns the English `CONSENT_LOAD_ERROR`, `result.error` or `err.message`, and `IntegrationConsentRow.tsx` renders `displayError = error ?? loadError` in a `role="alert"` verbatim. That breaks the i18n rule and can show technical text. The pre-item-24 `fetchConsents` did the same; the extraction only moved it into a shared helper.
-- source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
-  summary: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`, which fires a `kg:privacy:getConsents` read and holds consent state nobody reads, on every mount.
-  evidence: bmad-review (adversarial #9). `useConsentGatedConnect.ts` uses only `grantConsent` from `useConsent()`, and it is mounted by IntegrationsPanel, GmailSyncPanel, GmailOnboarding and useGmailStatus. A non-hook grant wrapper (or a `useConsent({ read: false })` mode) removes the redundant IPC read and one more independent copy of the consent rows. Predates item 24.
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/plugins/outlook/services/oauth/outlookOAuthEntities.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`
+reason: The Outlook contacts grant and a future Microsoft calendar grant would share one KG entity key (`Integration{provider:'outlook'}`), so reconnecting Outlook contacts could take over a calendar-granted entity, overwrite its `scopes` with the contacts list, and silently delist the calendar account. Evidence: `getOutlookIntegration` (`src/plugins/outlook/services/oauth/outlookOAuthEntities.ts`) returns the first `Integration{provider:'outlook'}` with no scope or purpose filter, and `resolveIntegrationEntity`/`markConnected` rewrite its `scopes`; `CALENDAR_ACCOUNT_ENTITY_PROVIDER.microsoft` is also `'outlook'`. This cannot happen today because no Microsoft calendar connect flow exists, but whoever wires one must give the calendar grant a distinct entity `provider`/`integration_type` (or make both flows share one entity whose scopes are the union) before shipping it.
+status: open
 
-## Deferred from: code review of 49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md (2026-10-14)
+### DW-218: Renderer consent status reads are unsequenced: `useConsent.fetchConsents` has no latest-request guard and `useIntegrationStatus` merges consent and seal read at different times
 
-- source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
-  summary: The AC10 performance test (under 300ms in a seeded 10K-entity graph) runs on mocks: 10,000 in-memory relations and a mocked `db.get`. It times JS filtering only and never touches SQLite.
-  evidence: `tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375` is in the mocked-DB `node` project. Both relation endpoint columns are indexed (`idx_relations_from`, `idx_relations_to`), and nothing calls `gapAnalysis` until Story 49.3. Fold a timing assertion over a seeded DB into the `node-db` integration test the 49-1 review asks for (a 10K seeder exists in `tests/performance/pagination-benchmark.perf.test.ts`).
-  status: done 2026-10-15
-  resolution: Resolved by the Epic 49 review (finding C16, PR #955, `1457d1b55`). `tests/integration/kg/gapAnalysisRecency.test.ts` "analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)" seeds 10,000 entities and a 2,000-relation hub contact on migrated SQLite and asserts under 300 ms. Closed by sprint-planning 2026-10-15.
-- source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
-  summary: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts.
-  evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/useConsent.ts + src/renderer/src/hooks/app/useIntegrationStatus.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
+reason: Make renderer consent status reads consistent. Add latest-request sequencing to `useConsent.fetchConsents` (stale responses, failures and `isLoading` never overwrite a newer request), and commit consent + seal as one sequenced snapshot in `useIntegrationStatus` (no mixed-time pair, and a failed seal read never keeps an old `sealPresent`). Epic 62 retro finding 7a/7b. Evidence: Split from the #19+#24 disclosure-lifecycle spec on 2026-10-09 to keep it near the size target. These fixes touch the Integrations card blocked badge and the consent row, not the disclosure dialog, and ship independently. Code: `src/renderer/src/hooks/useConsent.ts:49-79` (no request id; two overlapping `getConsents` on mount from `useConsent` and `useSettingsLogic.ts:358`); `src/renderer/src/hooks/app/useIntegrationStatus.ts:121-144,198-207,401-405` (independent states merged at render). `useIntegrationStatus` has about 30 lines of headroom before its function-size ratchet, so extract a snapshot helper hook. Existing tests (`tests/unit/hooks/useConsent.test.tsx`, `useIntegrationStatus.test.ts` "persisted consent block reason") await everything and pin no interleaving. Pre-migration annotations: marked done 2026-10-14 | resolution — Resolved by `spec-62-retro-24-consent-read-sequencing.md`. `useConsent.fetchConsents` now carries a request id (only the latest request commits rows, `error` and `isLoading`; an unmount bump drops late responses), and `useIntegrationStatus` reads one `{consents, sealPresent, readFailed}` snapshot from the new `useConsentStatusSnapshot` hook, which reads both stores in parallel and commits once. A failed seal read now reports `sealPresent: false`. Deferred-promise tests pin it per file: `useConsent.test.tsx` pins the stale response and stale failure, overlapping `isLoading`, the latest read's failure, and no commit after unmount; `useConsentStatusSnapshot.test.tsx` pins the half-loaded snapshot, the stale refresh, `sealPresent: false` + `readFailed` after a failed seal read, a failed consent read, and no commit after unmount; `useIntegrationStatus.test.ts` pins the half-loaded pair at card level (the Design Notes fixture) and guards the `readFailed` → `CONSENT_UNAVAILABLE` wiring, which does not by itself pin `sealPresent`. The `useIntegrationStatus` size baseline went from 320 to 266.
+status: open
+
+### DW-219: The e2e `consoleMonitor`/`logCapture` fixtures may only be created when the `afterEach` requesting them runs, making console-error and fatal-log assertions in ~48 specs no-ops
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: tests/e2e/fixtures/fresh-electron-app.fixture.ts:61-66
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
+reason: The e2e `consoleMonitor`/`logCapture` fixtures may be created only when an `afterEach` that requests them runs, after the test body, which would make the console-error and fatal-log assertions in about 48 specs no-ops (severity medium, unverified). Evidence: The pattern is `test.afterEach(async ({ consoleMonitor, logCapture }) => …)` with lazy, non-auto fixtures in `tests/e2e/fixtures/fresh-electron-app.fixture.ts:61-66`; the auto fixture at `electron-app.fixture.ts:456` is a different one. A reviewer read Playwright's `workerMain.js` (`_runEachHooksForSuites` → `resolveParametersAndRunFunction`) and concluded hook-only fixtures are set up when the hook runs; that wasn't checked independently. To settle: a probe spec that calls `console.error` in the test body and checks `consoleMonitor.assertNoErrors()` in `afterEach` catches it. If it doesn't, request the fixtures in each test's own signature (expect boot-noise fallout; see console-gates-catch-boot-noise).
+status: open
+
+### DW-220: A language change re-runs every Settings integration status load because `loadGmailStatus` depends on `t`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/app/useIntegrationStatus.ts:146-181
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
+reason: A language change re-runs every Settings integration status load, because `loadGmailStatus` depends on `t`. That re-fires `refreshConsents`, the seal read and the five status loads, and can re-show the "Gmail session expired" toast. Evidence: `src/renderer/src/hooks/app/useIntegrationStatus.ts:146-181` (`useCallback(..., [toast, t])`) re-keys `loadAllStatuses`, and `src/renderer/src/pages/settings/useSettingsLogic.ts:357-359` re-runs it on identity. This predates the disclosure-lifecycle fix and unmounts nothing, since status reloads set no page-level loading flag. Same `tRef` cure as `useSettings`; it belongs with the deferred consent-status sequencing work. Pre-migration annotations: marked done 2026-10-14 | resolution — Resolved by `spec-62-retro-24-consent-read-sequencing.md`. `loadGmailStatus` reads `t` through `tRef` (deps `[toast]`), so a language change keeps `loadAllStatuses` stable and no longer re-runs the status loads. `useIntegrationStatus.test.ts` "language change" pins both the stable identity and that the expired-session toast still uses the current language.
+status: open
+
+### DW-221: A failed settings load is never shown to the user: the `settings.loadFailed` message in `useSettings`'s `saveMessage` is rendered by no component
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/app/useSettings.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-19-24-consent-disclosure-lifecycle.md`
+reason: A failed settings load is never shown to the user, because the `settings.loadFailed` message stored in `useSettings`'s `saveMessage` is rendered by no component. Evidence: `src/renderer/src/hooks/app/useSettings.ts` (`loadSettings` → `showMessage('error', …)`) sets it, and `useSettingsLogic.ts:272` returns it, but no `src/renderer` component reads `saveMessage`. This predates the change: the old spinner swap didn't show it either, and a failed load leaves defaults or stale settings on screen silently. Fix: toast the load failure or render the message, and pin it with a test.
+status: open
+
+### DW-222: Async transactions on the single shared SQLite connection are not isolated, so a foreign write joins an open async `withTransaction` and is undone by its rollback
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/main/db/MainDatabaseService.ts:419-517
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+reason: Async transactions on the single shared SQLite connection are not isolated from each other, so any write that runs while another flow's async `TransactionManager.withTransaction` is open joins it and is undone by that flow's rollback, and a consent transaction nested in a foreign one only RELEASEs a savepoint (severity medium, unverified reachability). Evidence: `MainDatabaseService` tracks nesting with one depth counter per connection (`src/main/db/MainDatabaseService.ts:419-517`), not per owner. Retro-20 serialized consent transactions against each other with a global key, but cannot isolate them from non-consent writers without changing `TransactionManager` or `recordDecline`, which that spec forbids. The same exposure already applied to every plain auto-commit write made while another async transaction was open. To settle: audit every async `withTransaction` body (`ContactNoteWorkflow.ts:91`, `ContactCreationWorkflow.ts:159`, `BulkImportEngine.ts:125`, `linkedinCaptureReconcile.ts:360`, `SyncStateOperations.ts:329`, …) for awaits on network, file, or timer I/O while the transaction is open. Any hit makes the hazard reachable and calls for a connection-level async transaction queue.
+status: open
+
+### DW-223: `MainDatabaseService.commit` decrements `transactionDepth` before COMMIT, so a throwing COMMIT masks the real error and wedges the connection
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/main/db/MainDatabaseService.ts:455-470
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
+reason: `MainDatabaseService.commit` decrements `transactionDepth` before running COMMIT, so a COMMIT that throws leaves depth 0 with the SQLite transaction still open; `TransactionManager`'s rollback then throws "No active transaction to rollback", masking the real error and wedging the connection for later `BEGIN IMMEDIATE` calls. Evidence: `src/main/db/MainDatabaseService.ts:455-470` (`transactionDepth--` precedes `COMMIT`) and `:488-494` (rollback throws at depth 0); `TransactionManager.attemptTransaction` calls `rollback()` in its catch. This predates retro-20 and affects every transaction user. Fix shape: run COMMIT before decrementing, and in the catch only roll back while the raw handle reports `inTransaction`.
+status: open
+
+### DW-224: One Consent row with malformed `properties` JSON makes every Consent query raise, so all integrations read as unreadable and the backfill never seals
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/services/kg/privacy/ConsentService.ts (findConsentEntity)
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
+reason: One Consent row whose `properties` is malformed JSON makes every Consent query raise (SQLite `json_extract` errors instead of skipping the row), so all integrations read as unreadable, Allow and Revoke both fail, and the startup backfill never seals (severity medium, unverified reachability). Evidence: `ConsentService.findConsentEntity` filters on `json_extract(properties, '$.integration_type')` through `EntityQueryBuilder`, and SQLite JSON functions raise on malformed input. No migration adds a `json_valid` CHECK. This predates retro item 23, which only improved the outcome from dropped to flagged `unreadable`. The repair copy and actions assume a readable store. Reachable only by a hand edit or storage corruption. To settle it, decide whether the query layer should exclude `json_valid(properties) = 0` rows or whether a repair tool should quarantine them.
+status: open
+
+### DW-225: `IntegrationConsentRow` renders a whole-list consent load failure as "Not granted" and hides Revoke for every integration
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
+reason: `IntegrationConsentRow` renders a whole-list consent load failure (`useConsent` error, e.g. IPC or service unavailable) as "Not granted" with Review-and-allow, and hides Revoke for every integration (severity medium). Evidence: `deriveState(undefined)` returns `'absent'` while `loadError` is set (`src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx`); Revoke renders only for `'granted'`. This predates retro item 23, which removed the per-row path into it (`getAllConsents` no longer fails on one integration). The fix is a list-level "could not verify" state that keeps Revoke reachable.
+status: open
+
+### DW-226: The production startup wiring of the consent backfill (`registerServiceHandlers` → `startConsentBackfill`) is untested
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/main/index.ts (registerServiceHandlers)
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-22-backfill-hardening.md`
+reason: The production startup wiring of the consent backfill (`src/main/index.ts` `registerServiceHandlers` → `startConsentBackfill(services)`) is untested. Reverting it to the old build-then-schedule block, which silently skips a missing service, fails no test (severity medium). Evidence: Nothing in `tests/` or `e2e/` runs `registerServiceHandlers`. `main/index.ts` is excluded from coverage in `vitest.config.ts`, and the only references to it are text scans for IPC channels (`ipc-contract-integrity.test.ts:100`, `ipc-channels.contract.test.ts:72`). `startConsentBackfill` itself is unit-tested in `consent-backfill.test.ts`. Closing this needs a composition-root startup harness, or an e2e check that a missing-service boot raises `privacy.consentBackfill.failureCount`.
+status: open
+
+### DW-227: `GmailConnector.fetchData` drops the `CONSENT_REQUIRED`/`CONSENT_UNAVAILABLE` code when it rebuilds a failed `getMessages`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/plugins/gmail/GmailConnector.ts:132-137
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
+reason: `GmailConnector.fetchData` still rebuilds a failed `getMessages` from `error` alone, dropping the `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` code, so a generic `connector:sync` caller still cannot tell a Gmail refusal from an unreadable store (severity low until a consumer reads `code`). Evidence: `src/plugins/gmail/GmailConnector.ts:132-137` returns `{ success: false, error }`, while `GmailService.getMessages` returns the code (site 6 of `gmail-consent-code-preservation.test.ts`). The `GmailService.consentGate.test.ts` connector pin only checks `success: false`. Retro item 25 fixed the Apple connector only. The fix is the same one-line spread Apple now uses, plus a code assertion on the Gmail connector pin. No production caller invokes `connector:sync` today.
+status: open
+
+### DW-228: `AppleContactsConnector.testConnection` reports healthy while `mac_contacts` consent is withdrawn, and `authenticate`/`testConnection` drop the failure `code`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-25-apple-connector-refusal-codes.md`
+reason: `AppleContactsConnector.testConnection` reports healthy ("Connected to Apple Contacts") while `mac_contacts` consent is withdrawn, and `authenticate` / `testConnection` rebuild their failures without `code`, so `connector:test-connection` contradicts every `connector:sync` refusal (severity low). Evidence: `testConnection` (`src/plugins/apple-contacts/connector/AppleContactsConnector.ts:150-167`) derives health from `getStatus()` alone (`available && connected`) and never consults the consent gate. Story 62.5 keeps TCC and the connected flag on withdrawal, so `connected` stays true. Settling it means deciding whether connector health should reflect consent (a CONSENT_* code on the health result) or stay a pure connectivity probe. Migration note: the legacy bullet's `source_spec` marker had been mangled to `source*spec` (and `CONSENT_*` to `CONSENT*\*`) by a formatter, so its manifest title was the spec path; title and text here are restored from the bullet.
+status: open
+
+### DW-229: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/sidebar/Expanded.tsx:24 + src/renderer/src/components/sidebar/GraphSidebar.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+reason: Remove the dead `onCollapse` prop from `SidebarProps`, `ExpandedSidebar`, `CollapsedSidebar` and `GraphSidebar` (no sidebar ever calls it). Evidence: `components/sidebar/Expanded.tsx:25` and `GraphSidebar.tsx:185` destructure it as `_onCollapse`; it predates Story 86.1. Story 87.3 replaces these sidebars, which is the natural place to drop it.
+status: open
+
+### DW-230: De-duplicate the ~11 layout `vi.mock` stubs shared by the shell test and `SidebarModeSwitch.test.tsx`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: tests/unit/renderer/components/helpers/shellStubs.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-1-sidebar-state-survives-a-mode-switch.md`
+reason: De-duplicate the ~11 layout `vi.mock` stubs shared by `AppLayout.test.tsx` and `SidebarModeSwitch.test.tsx` when Story 86.3 rewrites the mode-switch test around `AppShell`. Evidence: Sonar's new-code duplication gate (≤3%) counts test files; `tests/unit/**` is not in `sonar.cpd.exclusions`. The test imports `AppLayout`, which 86.3 deletes. Merged with a later legacy bullet from the same spec describing the same issue: "RESOLVED in Story 86.3 — the shared layout `vi.mock` stubs now live in `tests/unit/renderer/components/helpers/shellStubs.tsx`." Evidence: `AppShell.test.tsx` and `SidebarModeSwitch.test.tsx` both import the helper.
+status: open
+
+### DW-231: Feed `layerCount` from the contact page's remaining floating layers (tippy WikiLink popup, hand-rolled menu/listbox dropdowns) when Story 87.5 makes `selectLayerOpen` detach the native view
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/Notes/wikiLinkSuggestion.ts:71
+source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+reason: Feed `layerCount` from the remaining floating layers that can open on the contact page next to the LinkedIn column — the tippy WikiLink suggestion popup and any hand-rolled `role="menu"` / `listbox` dropdown — when Story 87.5 makes `selectLayerOpen` detach the native view. Evidence: `components/Notes/wikiLinkSuggestion.ts:71` appends a tippy popup to `document.body`; `selectLayerOpen` has no consumer until 87.5, which owns the "nothing draws over the native view" rule.
+status: open
+
+### DW-232: Record the `uiStore` mock `getState` rule in `tests/CLAUDE.md` and the modal/layer presence and `isTextEntryTarget` rules in `src/renderer/CLAUDE.md`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: tests/CLAUDE.md + src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-86-2-one-modal-open-signal-and-one-text-entry-check.md`
+reason: Record in `tests/CLAUDE.md` that `stores/uiStore` mocks must keep `getState` (partial `importOriginal` mocks), and in `src/renderer/CLAUDE.md` that hand-rolled modals/layers call `useModalPresence` / `useLayerPresence` and shortcuts use `isTextEntryTarget`. Evidence: 7 test files mock `stores/uiStore` without `getState`; the shared primitives now call `useUIStore.getState()` in an effect, so the first such test that opens a layer fails far from the cause. Agent-context files, so deferred by the workflow rules.
+status: open
+
+### DW-233: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/layout/AppShell.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+reason: Give the shell's top bar, side panels (AI chat, drawer) and lazy overlays their own error boundaries so a crash or chunk-load failure there no longer reaches the root boundary and replaces the window. Evidence: `layout/AppShell.tsx` renders `ShellTopBar`, `ShellSidePanels`, `ShellOverlays` unguarded, as `AppLayout` did; Story 86.7 covers only the rail content's boundary (AD-110).
+status: open
+
+### DW-234: Translate `RouteErrorBoundary`'s fallback and stop showing or logging raw `error.toString()` in production
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/ErrorBoundary/RouteErrorBoundary.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+reason: Translate `RouteErrorBoundary`'s fallback ("Page Error", "Try Again", "Go Home", "Reload Application", "Error Details") and stop showing/logging raw `error.toString()` in production (use `getSafeErrorContext`). Evidence: pre-existing literals and raw error text in `components/ErrorBoundary/RouteErrorBoundary.tsx`; keys `errors.tryAgain`, `errors.reloadApp`, `notFound.goHome` exist.
+status: open
+
+### DW-235: Build the ESLint plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS`; its hand copy lacks the `IEntityRepository` `Entity` ban
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: eslint.config.js (plugin block)
+source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+reason: Build the plugin block's `no-restricted-imports` patterns from `SRC_RESTRICTED_IMPORT_PATTERNS` too; its hand copy lacks the `IEntityRepository` `Entity` ban. Evidence: `eslint.config.js` plugin block (~:425) vs `SRC_RESTRICTED_IMPORT_PATTERNS`.
+status: open
+
+### DW-236: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/layout/ShellSidePanels.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-3-one-shell-for-classic-pages.md`
+reason: Store the drawer's entity type with `selectedEntityId` instead of deriving it from the pathname. Evidence: `layout/ShellSidePanels.tsx` (carried from `AppLayout:265-277`): a drawer opened on a contact and kept open on `/companies` passes the contact id as an organization.
+status: open
+
+### DW-237: When Epic 87's rail adds a Dashboard item, resolve `/` to the `/dashboard` nav route and enforce exactly one current nav item
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/utils/routeMetadata.ts + src/renderer/src/components/sidebar/navShared.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-86-4-shell-owned-shortcuts-and-page-context.md`
+reason: When Epic 87's rail adds a Dashboard item, make `/` resolve to the `/dashboard` nav route and enforce "exactly one current item" (first-segment matching can mark sibling items such as `/settings/a` and `/settings/b` both current). Evidence: `utils/routeMetadata.ts` `getNavRoute('/')` is `null` while `/dashboard` gives `'/dashboard'`; `sidebar/navShared.ts` `isNavItemActive` compares first segments; no nav item has a multi-segment path today.
+status: open
+
+### DW-238: Keep the previous graph when a refresh's node fetch succeeds but its seed-edge fetch fails, instead of swapping in a graph without edges
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/domain/useGraphSeed.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+reason: Keep the previous graph when a refresh's node fetch succeeds but its seed-edge fetch fails (e.g. the `getBatch` 50/min rate limit), instead of swapping in a graph without edges. Evidence: `hooks/domain/useGraphSeed.ts` swaps `seedNodes` before `fetchSeedRelations` runs in `useExpandCollapseGraph`; refreshes during imports raise the call rate.
+status: open
+
+### DW-239: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/electron/handlers/migrated/tagHandlers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-86-5-the-graph-stays-current-after-a-create.md`
+reason: Make `tagHandlers.ts` broadcast `kg:change` for tag create/rename/delete so the Tag graph refreshes on every tag edit. Evidence: `src/electron/handlers/migrated/tagHandlers.ts` has no broadcast; only tags created through `kg:entity:create` emit `tag`.
+status: open
+
+### DW-240: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/stores/ui/viewModeSlice.ts (navigateClassic / enterClassic)
+source_spec: `_bmad-output/implementation-artifacts/spec-86-6-one-action-to-leave-graph-mode.md`
+reason: Make `navigateClassic(path)` from Graph mode land the URL and the mode change in one render, so the page at the old URL never mounts (requirement for Stories 86.7 / 86.9, whose callers pass a path). Evidence: reproduced in review — Graph at `/companies`, `navigateClassic('/contacts')` mounted Companies then Contacts: `enterClassic` updates zustand synchronously (`useSyncExternalStore`) while HashRouter wraps location updates in `startTransition`.
+status: open
+
+### DW-241: Extend the startup-bundle gate to the lazy chunks Classic loads at startup and add a direction lint ban on graph imports from Classic code
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: scripts/check-startup-bundle.cjs + eslint.config.js
+source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+reason: Extend the startup-bundle gate to the lazy chunks Classic loads at startup (first page, shell overlays) and add a direction lint ban (Classic code must not import `components/RelationshipGraph/**`, `sigma`, `graphology*` or `hooks/domain/useGraphSeed`), since the barrel ban has no bundle effect on its own. Evidence: review of 86.8 — today only `GraphModeCanvas` and `Network` reach `vendor-graph`, but nothing guards Dashboard or the shell's lazy chunks; `useGraphSeed.ts:17` imports `RelationshipGraph/GraphLegend` by module path, which the barrel ban allows.
+status: open
+
+### DW-242: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root, tests and renderer `CLAUDE.md` guides
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: CLAUDE.md + tests/CLAUDE.md + src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-86-8-graph-code-stays-out-of-the-startup-bundle.md`
+reason: Document `check:startup-bundle` and the "graph code only through `React.lazy`" rule in the root `CLAUDE.md` CI-gate list, `tests/CLAUDE.md` and `src/renderer/CLAUDE.md`. Evidence: none of the agent-context guides mention the gate; agent-context files, so deferred.
+status: open
+
+### DW-243: Record the `navigateClassic` rules (AD-116) in `src/renderer/CLAUDE.md`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+reason: Record in `src/renderer/CLAUDE.md` that Graph-reachable surfaces navigate only through `navigateClassic` (lint-enforced), that a leave with a path waits for the router commit, and that a descendant `useLayoutEffect` must not call `navigateClassic`. Evidence: the nested renderer guide is silent on AD-116; agent-context file, so deferred.
+status: open
+
+### DW-244: "Open in Classic" on an Email or Phone graph node opens `/contacts/<emailId>` instead of the owning contact
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/graph-mode/overlays/NodeDetailOverlay.tsx + src/renderer/src/hooks/domain/useGraphNavigation.ts:26-27
+source_spec: `_bmad-output/implementation-artifacts/spec-86-9-one-way-out-of-graph-mode.md`
+reason: "Open in Classic" on an Email or Phone graph node should open the owning contact, not `/contacts/<emailId>`. Evidence: `graph-mode/overlays/NodeDetailOverlay.tsx` `canOpenInClassic` admits them; `hooks/domain/useGraphNavigation.ts:26-27` routes every non-company to `/contacts/<id>` (pre-existing).
+status: open
+
+### DW-245: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press)
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/RelationshipGraph/useGraphEscape.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+reason: Decide whether an open Radix tooltip should close on the same Escape that clears the graph (today it needs a second press). Evidence: `components/RelationshipGraph/useGraphEscape.ts` calls `preventDefault()` when it cleared something (frozen rule), and Radix `DismissableLayer` dismisses only when `!event.defaultPrevented` (`@radix-ui/react-dismissable-layer`, escape branch).
+status: open
+
+### DW-246: Give the graph context menus the full menu keyboard model and move non-item content out of the `role="menu"` container
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/RelationshipGraph/EntityContextMenu.tsx + src/renderer/src/components/RelationshipGraph/EdgeContextMenu.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+reason: Give the graph context menus the full menu keyboard model (Up/Down/Home/End, focus on the first item, `role="separator"`), and move non-item content such as `EdgeContextMenu`'s evidence text out of the `role="menu"` container. Evidence: `EntityContextMenu.tsx` / `EdgeContextMenu.tsx` declare `role="menu"` with only Escape and Tab handling; screen readers in menu mode skip the evidence `<p>` (pre-existing in `EdgeContextMenu`).
+status: open
+
+### DW-247: Restore focus on the graph's non-Escape close paths and fall back to the graph container when the pre-menu focus target is gone
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+reason: Restore focus on the graph's non-Escape close paths — a context-menu item chosen, the search overlay and node detail closed by Escape — and fall back to the graph container when the element focused before a menu opened is gone. Evidence: `SigmaGraphCanvas.tsx` closes the menu with `setContextMenu(null)` from item actions; `GraphModeCanvas` / `KnowledgeGraphView` close the overlays without moving focus; focus drops to `<body>` (pre-existing).
+status: open
+
+### DW-248: Let an Escape typed in a text field outside the graph overlays clear that field instead of the graph
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/components/RelationshipGraph/useGraphEscape.ts + src/renderer/src/pages/Network/components/SearchInput.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+reason: Let an Escape typed in a text field outside the graph overlays (e.g. Classic `/network`'s `SearchInput`) clear that field instead of the graph, using `isTextEntryTarget` with a `[data-graph-overlay]` exemption. Evidence: `useGraphEscape.ts` acts on any target outside its yield list; `pages/Network/components/SearchInput.tsx` keeps the caret in the input after focusing a node.
+status: open
+
+### DW-249: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/CLAUDE.md
+source_spec: `_bmad-output/implementation-artifacts/spec-86-10-escape-in-graph-mode-respects-open-dialogs.md`
+reason: Record in `src/renderer/CLAUDE.md` that the graph's Escape is one `window` capture listener, so `stopPropagation()` no longer shields a component; anything in front of or beside the graph must register presence (`useModalPresence` / `useLayerPresence`) or carry a yield marker (`data-shell-panel`, `role="menu"`, `role="dialog"` without `data-graph-overlay`). Evidence: the AI chat regression found in 86.10 review came from exactly this; agent-context file, so deferred.
+status: open
+
+### DW-250: Extract the seal re-check rule into one `consentInterlock.ts` helper used by all three consent gates
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/plugins/apple-contacts/services/appleConsentGate.ts + src/plugins/gmail/services/gmailConsentGate.ts + src/plugins/core/activationConsent.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
+reason: Extract the seal re-check rule ("re-read the seal before allowing an unsealed, non-granted record") into one `consentInterlock.ts` helper used by all three gates. Evidence: bmad-review (adversarial #2), 2026-10-15. The rule is hand-copied in `appleConsentGate.ts` (`evaluateMacContactsConsent`), `gmailConsentGate.ts` (`createGmailConsentGate`) and `src/plugins/core/activationConsent.ts`. Item 24 existed because the copy had been missed in Apple. The `!sealPresent` term is an equivalent mutant given `classifyConsentAccess`, which one shared helper would settle. Refactor across three plugins, so not done in item 24.
+status: open
+
+### DW-251: Let the Integrations cards tell "consent never read" from "read and clean" via a `loaded` flag on `useConsentStatusSnapshot`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/app/useConsentStatusSnapshot.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
+reason: Let the Integrations cards tell "consent never read" from "read and clean": add a `loaded` flag (or a `null` snapshot) to `useConsentStatusSnapshot`, and leave `consentBlocked` unstamped until the first refresh commits. Evidence: bmad-review (adversarial #3) and the build review (B5/E2). `INITIAL_SNAPSHOT` `{[], unsealed, readable}` equals a clean read, so a revoked card shows unblocked until `loadAllStatuses` commits. The old in-hook `useConsent()` had the same initial state, so this predates item 24. The hook also does no mount read and relies on `useSettingsLogic` calling `loadAllStatuses`, which its API does not document.
+status: open
+
+### DW-252: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/app/useIntegrationStatus.ts (reloadStatusFor) + src/electron/handlers/migrated/privacyHandlers.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
+reason: Refresh the consent snapshot when a card is refreshed or consent changes elsewhere. Call it from `reloadStatusFor` for consent-gated services, and/or broadcast `kg:change` from the privacy grant/revoke handlers and the backfill seal write, with the snapshot subscribed to it. Evidence: bmad-review (adversarial #4). Only `loadAllStatuses` refreshes the snapshot. The Refresh button, OAuth completion (`subscribeToGmailOAuthCompletion`) and consent writes from other surfaces or MCP re-stamp the card with whatever snapshot is current. `src/electron/handlers/migrated/privacyHandlers.ts` emits no `kg:change` (renderer CLAUDE.md: live views must react to `kg:change`). Predates item 24.
+status: open
+
+### DW-253: Translate consent load errors instead of rendering `CONSENT_LOAD_ERROR` or raw exception text in `IntegrationConsentRow`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/useConsent.ts (readConsentRows) + src/renderer/src/components/settings/privacy/IntegrationConsentRow.tsx
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
+reason: Translate consent load errors. Have `readConsentRows` return an error code and log the raw message, and have `IntegrationConsentRow` render a `useTranslation()` string in place of `CONSENT_LOAD_ERROR` or an exception message. Evidence: bmad-review (adversarial #7). `useConsent.ts` returns the English `CONSENT_LOAD_ERROR`, `result.error` or `err.message`, and `IntegrationConsentRow.tsx` renders `displayError = error ?? loadError` in a `role="alert"` verbatim. That breaks the i18n rule and can show technical text. The pre-item-24 `fetchConsents` did the same; the extraction only moved it into a shared helper.
+status: open
+
+### DW-254: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`
+
+origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev"), 2026-10-15
+location: src/renderer/src/hooks/privacy/useConsentGatedConnect.ts
+source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-24-consent-read-sequencing.md`
+reason: Stop `useConsentGatedConnect` from mounting a full `useConsent()` just to get `grantConsent`, which fires a `kg:privacy:getConsents` read and holds consent state nobody reads, on every mount. Evidence: bmad-review (adversarial #9). `useConsentGatedConnect.ts` uses only `grantConsent` from `useConsent()`, and it is mounted by IntegrationsPanel, GmailSyncPanel, GmailOnboarding and useGmailStatus. A non-hook grant wrapper (or a `useConsent({ read: false })` mode) removes the redundant IPC read and one more independent copy of the consent rows. Predates item 24.
+status: open
+
+### DW-255: The GapAnalysisService AC10 performance test (under 300ms over 10K entities) runs on mocks and never touches SQLite
+
+origin: migrated from legacy ledger ("Deferred from: code review of 49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md (2026-10-14)"), 2026-10-15
+location: tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375
+source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
+reason: The AC10 performance test (under 300ms in a seeded 10K-entity graph) runs on mocks: 10,000 in-memory relations and a mocked `db.get`. It times JS filtering only and never touches SQLite. Evidence: `tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375` is in the mocked-DB `node` project. Both relation endpoint columns are indexed (`idx_relations_from`, `idx_relations_to`), and nothing calls `gapAnalysis` until Story 49.3. Fold a timing assertion over a seeded DB into the `node-db` integration test the 49-1 review asks for (a 10K seeder exists in `tests/performance/pagination-benchmark.perf.test.ts`).
+status: done 2026-10-15
+resolution: Resolved by the Epic 49 review (finding C16, PR #955, `1457d1b55`). `tests/integration/kg/gapAnalysisRecency.test.ts` "analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)" seeds 10,000 entities and a 2,000-relation hub contact on migrated SQLite and asserts under 300 ms. Closed by sprint-planning 2026-10-15.
+
+### DW-256: crm-summary's orphan and missing-info counts filter on the nonexistent `e.entity_type` column, so the MCP tool always reports 0
+
+origin: migrated from legacy ledger ("Deferred from: code review of 49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md (2026-10-14)"), 2026-10-15
+location: src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77
+source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
+reason: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts. Evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
+status: open
+
+### DW-257: The Settings "Process queue" toast always reports "0 change(s) synced" and success, even when entries failed.
+
+origin: spec-deferred 5aa5c9430426
+location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:455
+source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
+severity: medium
+reason: useAppleSync.ts:455-459 reads result.data.completed ?? result.data.total_processed, but processWriteBackQueue returns { processed, succeeded, failed } and the macContacts client applies no key transform, so the count is always 0. A drain halted mid-batch by consent (success: true, failed > 0) also shows the success toast. Predates DW-166/167/169.
+status: open
+
+### DW-258: The consent-blocked integration card says "Access stopped because consent was withdrawn" for every CONSENT_REQUIRED, including never-granted (sealed + absent) states.
+
+origin: spec-deferred cae04084af08
+location: src/renderer/src/components/settings/panels/IntegrationCard.tsx:167
+source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
+severity: low
+reason: IntegrationCard.tsx:167-171 renders the shared key integrations.consentRequiredMessage (en.json:1273, fr.json:966) whenever consentBlockReason is not CONSENT_UNAVAILABLE, across integrations, so never-granted users read a withdrawal they never made. DW-167's ledger note asked to "align copy in 62.6 surfacing"; the backend wording is now honest, but this renderer copy still is not.
+status: open
+
+### DW-259: Apple consent refusal messages name the internal identifier mac_contacts, which renderer toasts show verbatim, whereas the Gmail and plugin-activation refusals use display names.
+
+origin: spec-deferred 889c429d7152
+location: src/plugins/apple-contacts/services/AppleContactsWriteBack.ts:280
+source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
+severity: low
+reason: PRIVACY_CONSENT_REQUIRED_ERROR and PRIVACY_CONSENT_UNAVAILABLE_ERROR both start "Privacy consent for mac_contacts", and useAppleSync shows result.error in toasts and setError. The siblings read "Consent for Gmail ..." / "Consent for ${displayName} ...". Both Apple messages used this subject before this change; this bundle kept it, as replay hunk 60dc29295 did.
+status: open
+
+### DW-260: Once started, the Apple change-history watch keeps running for the rest of the session after mac_contacts consent is withdrawn.
+
+origin: spec-deferred 4bab908bcb9b
+location: src/plugins/apple-contacts/index.ts:493
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: medium
+reason: index.ts startChangeWatch gates only the START. After kg:privacy:revokeConsent, the helper's CNContactStoreDidChange observer stays alive. Every address-book edit pings, which triggers a gated engine run that refuses and logs. No contact data enters the KG, but a native observer on the address book outlives the consent. This is pre-existing: before this change the watch ran regardless of consent. AppleChangeHistoryBridge.disable() cannot be reused because it calls removeAllListeners('changed') and would strip the plugin's wake-up listener. A stop that keeps the listeners needs a new bridge method around the private 'unwatchChanges' RPC, plus a restart once consent returns.
+status: open
+
+### DW-261: useAppleSync.retryFailed ignores the macContacts:retryFailedWriteBacks result, so a consent refusal (or 'Write-back is not enabled') shows the retry-success toast.
+
+origin: spec-deferred 2c415873f461
+location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:459
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: medium
+reason: useAppleSync.ts retryFailed awaits appleSyncClient.retryFailedWriteBacks(), then always runs loadWriteBackStatus() and toast.success(writeBack.retrySuccess). The handler (macContactHandlers.ts retryFailedWriteBacks) returns processWriteBackQueue(), which refuses with consentRefusal(decision) when mac_contacts consent is refused. This is pre-existing and was not among DW-204's listed sites. A fix must check result.success, route the failure through appleSyncErrorMessage with a writeBack.retryError fallback, and keep the hook function within its 448-line baseline.
+status: open
+
+### DW-262: A mid-session grant of mac_contacts consent or TCC permission starts neither the live change-history watch nor the auto-sync scheduler until the next engine run or an app restart.
+
+origin: spec-deferred bd5e078ae554
+location: src/plugins/apple-contacts/index.ts:469
+source_spec: `spec-dw-apple-consent-gated-surfaces.md`
+severity: low
+reason: The DW-208 retry runs only inside runEngineOnce, after a consented, non-aborted pass, as the intent prescribes. Engine runs come only from scheduler ticks, from watch pings (which never happen while the watch is off), and from the write-back tap. AppleContactsAutoSyncScheduler.start() refuses when TCC is not authorized at load, and Grant Access (macContacts:requestPermission) does not restart it. A first-time connect therefore stays poll-less and watch-less until restart. That scheduler half is pre-existing. When the scheduler is running, the watch starts on the next consented tick.
+status: open
+
+### DW-263: Stores sealed under privacy.consentBackfill.v1 before DW-164 keep any grandfathered mac_contacts record that the write toggle alone minted.
+
+origin: spec-deferred 9f9ccab773ca
+location: src/electron/initialization/consent-backfill.ts:220
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: low
+reason: The backfill never re-runs on a sealed store, so the import-only rule reaches only stores that have not sealed yet. An existing record does not say which signal minted it, and revoking it retroactively would be an unrequested consent write. No git tag contains the backfill commit 801de86c9, so this most likely affects only dev/local installs. Recorded in epic FR32b and known-open item 4; the ledger has no entry for it.
+status: open
+
+### DW-264: The Mac Contacts write-back toggle still has no disclosure, no audit entry and no Consent entity, so revoking write-back leaves nothing in the audit log while revoking read consent does.
+
+origin: spec-deferred 1d15a61ea99d
+location: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md (FR32b)
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: medium
+reason: DW-164's reason gave two options: give the toggle an audit trail and disclosure, or stop calling it consent per direction. The 2026-10-06 decision only stopped the backfill from treating the toggle as read evidence. The asymmetry remains (epic FR32b, "What DW-164 does not change") and is visible in 62.6's consent surfaces. Once DW-164 closes, the ledger tracks it nowhere.
+status: open
+
+### DW-265: Epic 62 still describes the Apple engine upload path as ungated by writeBackEnabled, although DW-160 added AppleRemoteWriteGate.
+
+origin: spec-deferred 0c6900f3b1a8
+location: _bmad-output/planning-artifacts/epics/epic-62-consent-on-activation.md (FR32, FR coverage map, known-open item 2)
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: low
+reason: FR32's "NOT satisfied" amendment (d), the FR32 coverage line ("Engine upload/deleteRemote still ungated") and known-open item 2 all predate DW-160 (commit fe74aa738, ledger status done), whose spec forbade planning-artifact edits. As a result the epic now shows resolved and stale-open items side by side.
+status: open
+
+### DW-266: PR CI never runs node-db-isolated integration files, including the new DW-164 real-SQLite test in consent-revoke-gate.test.ts.
+
+origin: spec-deferred c512df829ed9
+location: .github/workflows/optimized-unified-ci-cd.yml:395
+source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
+severity: medium
+reason: vitest.config.ts excludes tests/integration/plugins/consent-revoke-gate.test.ts from node-db and routes it to node-db-isolated. The blocking "Integration (related)" job runs `vitest related --run --project node-db` only (.github/workflows/optimized-unified-ci-cd.yml:395-403), so the file runs only nightly (test:ci:full) and locally. The routing predates this change and affects all three node-db-isolated files.
+status: open
+
+### DW-267: PR CI never runs tests/integration/plugins/consent-revoke-gate.test.ts, the real-SQLite consent grant/revoke/history suite.
+
+origin: spec-deferred aaeb2c73ae76
+location: .github/workflows/optimized-unified-ci-cd.yml:402
+source_spec: `spec-dw-consent-history-integrity.md`
+severity: medium
+reason: The `Integration (related)` job runs `vitest related --run --project node-db` (.github/workflows/optimized-unified-ci-cd.yml:402), but vitest.config.ts:227 excludes the file from `node-db` and lists it only under `node-db-isolated` (vitest.config.ts:248). It therefore runs only nightly (`test:ci:full`) or locally, even when a PR touches ConsentService. Pre-existing CI configuration, not caused by this change; verified locally that the file passes 36/36 under `--project node-db-isolated`.
+status: open
+
+### DW-268: Sibling destructive callers still filter on unallowlisted keys, so their deletes widen and they never adopted strict_properties.
+
+origin: spec-deferred a47c87f0d1cd
+location: src/services/kg/settings/appSettings/AppSettingsService.ts:369
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: AppSettingsService.deleteSetting (:369-389) queries {key, user_id}, drops user_id, and deletes the newest row with that key, which can belong to any user or be the global row. It is reachable over IPC through kg:settings:delete (settingsHandlers.ts:206-216). UserSessionService.getUserSessions (:217-226) filters on {user_id, is_active} and deleteSession (:180-201) on {session_token}, so revokeAllUserSessions, the first step of UserService.deleteUser, revokes every user's sessions. This path is latent: nothing calls deleteUser. The LinkedIn disconnect (linkedinHandlers.ts:172-180) and the Gmail fallback disconnect (gmailHandlers.ts:392-403) drop integration_id. Today this is harmless: nothing writes the 'integration_tokens' category, and the Gmail branch is documented as unreachable. Setting strict_properties on any of these makes them throw, because user_id is not allowlisted. Each site needs its own scoped rework, in the style of deleteUserData.
+status: open
+
+### DW-269: The account-deletion flow ignores deleteUserData's ServiceResult, so the new fail-closed outcomes do not stop the User entity from being deleted.
+
+origin: spec-deferred 350a9902dc55
+location: src/services/kg/helpers/UserCRUDHelper.ts:88
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: deleteUserAccount (UserCRUDHelper.ts:88) awaits deleteUserData(userId) and drops the result. It then runs deleteEntity(userId), and UserService.deleteUser reports success. The pattern predates this change, and the old deleteUserData nearly always reported success anyway. The path is latent: nothing in src calls deleteUser.
+status: open
+
+### DW-270: deleteUserData ignores each deleteEntity ServiceResult, so a failed soft-delete still reports a successful erasure.
+
+origin: spec-deferred d24b80f0c1d4
+location: src/services/kg/settings/SettingsServiceFacade.ts:336
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: deleteUserEntitiesOfType (SettingsServiceFacade.ts, the deleteEntity loop) awaits deleteEntity without checking result.success. The old three-block implementation did the same; the rewrite kept it.
+status: open
+
+### DW-271: The setSetting, setPreferences, recordConsent and revokeConsent upserts look rows up by the dropped user_id key, so one user's write overwrites another user's row and properties.user_id does not
+
+origin: spec-deferred cdea2961598b
+location: src/services/kg/settings/appSettings/AppSettingsService.ts:126
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: AppSettingsService.setSetting (:126-196) updates entities[0] for {key}. It keeps the existing properties, including the other user's user_id, so erasing user A can soft-delete a row holding user B's value. The same lookup shape appears in UserPreferencesService (:124-129), GdprConsentService.recordConsent (:60-65) and revokeConsent (:196-224). The intent rules out changing these reads. That is why the node-db test seeds its rows through createEntity.
+status: open
+
+### DW-272: The Mac Contacts revoke clause still ties "delete" to Contacts → Export ("export or delete that data … from Contacts → Export"), which is the same implication DW-172 removed from the Gmail copy.
+
+origin: spec-deferred 45ccadf78436
+location: src/renderer/src/i18n/locales/en.json:1726
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: medium
+reason: en.json revokeConfirmExportOrDeleteMac and fr.json revokeConfirmExportOrDeleteMac are unchanged. Contacts → Export only exports (pages/contacts/ContactActions.tsx export item). The DW-172 intent explicitly says to leave the Mac variant alone, so this is pre-existing and out of scope. The new real-catalog test pins the Mac string byte for byte, so a future reword must update that row.
+status: open
+
+### DW-273: The Mac Contacts revoke clause says "via Delete Imported Contacts in this dialog", but that button lives in the parent IntegrationDetailDialog, not in the revoke confirmation where the sentence is
+
+origin: spec-deferred 2eb8d022dff2
+location: src/renderer/src/i18n/locales/en.json:1726
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: low
+reason: RevokeConfirmDialog in IntegrationConsentRow.tsx shows only Cancel and Revoke consent. The Delete Imported Contacts control is in IntegrationDetailDialog.tsx. This is pre-existing Mac copy that the intent excludes from DW-172.
+status: open
+
+### DW-274: The "Contacts → Export" breadcrumb in both revoke clauses is approximate. The real path is Contacts page → Actions menu → Export Contacts.
+
+origin: spec-deferred 29a3046be654
+location: src/renderer/src/pages/contacts/ContactActions.tsx:63
+source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
+severity: low
+reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
+status: open
+
+### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.
+
+origin: spec-deferred a6bdeab18ef1
+location: CLAUDE.md:91; _bmad/custom/bmad-retrospective.toml (does not exist)
+source_spec: `spec-dw-200-epic-close-reconciliation-check.md`
+severity: low
+reason: A bmad-retrospective run follows its own step files and may never act on a CLAUDE.md line. The installer-safe hook is a team override, _bmad/custom/bmad-retrospective.toml (activation_steps_prepend or persistent_facts), the same surface _bmad/custom/bmad-create-epics-and-stories.toml already uses. The DW-200 decision asked only to document the check, and the fix edits agent workflow configuration, so it is deferred rather than patched.
+status: open
+
+### DW-276: No workflow records final_revision, so check:epic-close reports missing-final-revision for every done story unless someone writes the landed SHA by hand.
+
+origin: spec-deferred 51fcdb3cf399
+location: scripts/check-epic-close.cjs:302 (collectRevisions); no final_revision writer in _bmad/custom/ or the bmad-loop orchestrator
+source_spec: `spec-dw-200-epic-close-reconciliation-check.md`
+severity: medium
+reason: No file under .claude/skills/, _bmad/ or the installed bmad-loop tool (~/.local/share/uv/tools/bmad-loop) contains "final_revision". The 29 artifacts that carry it were written by hand or ad hoc (e.g. 1a36dcbac "docs(53-4): record final_revision commit hash in story frontmatter"). check:epic-close 86, the most recent close (2026-10-14), exits 1 with 10 problems, all missing-final-revision. The intent requires the check, so the check is right. The gap is upstream: a writer step that records the landed dev commit (a team override under _bmad/custom/ for the build/dev workflows, or the bmad-loop orchestrator at merge time). That is agent workflow configuration outside DW-200's intent, so it is deferred.
+status: open
+
+### DW-277: An abandoned Gmail loopback attempt (the user closes the Google tab) never gets a terminal outcome. The Integration stays `pending`, and the renderer's connect flows keep waiting.
+
+origin: spec-deferred a73e0f42c9a3
+location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow (no abandon timer)
+source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
+severity: medium
+reason: OAuthRedirectHandler auto-stops the loopback server after LOOPBACK_SERVER_TIMEOUT_MS but never invokes or unregisters the callback. Gmail has no equivalent of Outlook's scheduleAbandonCleanup, so no gmail:oauth:failed is emitted. useGmailStatus keeps loading:true, and GmailOnboarding polls gmail:getStatus until it unmounts or the user presses Cancel. This predates DW-201, which covers callbacks that fail; here no callback ever arrives.
+status: open
+
+### DW-278: A Gmail startOAuthFlow that fails after flipping the Integration to `pending` cancels the still-live earlier attempt and leaves the status unsettled. The usual cause is a second Connect hitting the
+
+origin: spec-deferred 40877743b341
+location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow catch (abandonLiveAttempt)
+source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
+severity: medium
+reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegration is re-pointed before startLoopbackServer, so a busy slot or an openExternal failure happens after both. The catch then runs abandonLiveAttempt, which adds the id to cancelledIntegrations and drops the live state. The first attempt's callback stays registered: an approval then fails as invalid state, and a denial leaves `pending`, because releaseFailedAttempt sees a cancelled attempt. Refresh is blocked until the next start. Outlook avoids this by acquiring the loopback before touching any entity or attempt state.
+status: open
+
+### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
+origin: spec-deferred 4037e5284a0f
+location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: medium
+reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-trigger on an empty inbox) polls gmailScanClient.progress() and treats status 'error' as finished. It only refreshes suggestions; a failed gmail:refresh result only does console.warn. A user who withdrew Gmail consent (Story 62.5) presses Refresh and sees nothing. This predates DW-202: the inbox never showed any scan error, and it reads no transform DW-202 changed. A fix needs an error state in the inbox and the consent copy plus GmailScanConsentCta there.
+status: open
+
+### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
+origin: spec-deferred 6b7143804274
+location: src/plugins/gmail/services/GmailScanHelpers.ts:345
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: low
+reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestrator.setErrorStatus pass error.message to activityRegistryService.failActivity. ActivityCard and ActivityStepList then render that text as-is. The CONSENT_* code never reaches the activity record, so the renderer cannot translate it. This predates DW-202.
+status: open
+
+### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
+origin: spec-deferred 8dc4381cb4a9
+location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: low
+reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
+status: open
+
+## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
+
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: Automatic Outlook sync triggers. An interval scheduler (~15 min, mirroring `CalendarAutoSyncScheduler`), a debounced app-focus trigger (needs a new host `ctx.electron.onWindowFocus` hook; no window-focus listener exists today), an auto-sync setting, and a background-run progress event (`outlook:sync:progress`). Owner decision (2026-10-09): on by default after connect, with a toggle in the Outlook detail panel.
   evidence: Split from Story 54.2 at the spec size gate (about 4,000 tokens against a 1,600 target). It ships independently once 54.2's manual "Sync now" exists, and reuses 54.2's single-flight `OutlookSyncRunner`.
@@ -2064,6 +2507,16 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-4-dismiss-snooze-gaps.md`
   summary: A gap disposition write may nest inside an in-flight async merge transaction and be rolled back after reporting success.
   evidence: Unverified (maybe-false, medium if real). `GapDispositionRecorder` writes in `withTransaction`; async transactions share one depth counter (memory feedback_async-tx-shared-depth-counter). Settle with a test that awaits a merge transaction mid-flight and records a disposition in between, then rolls the merge back.
+  status: open
+
+## Deferred from: review of PR #963, Story 49.3 Profile Gaps panel (2026-10-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-3-profile-gaps-review-fixes.md`
+  summary: The Profile Gaps panel cannot see relation or company changes made outside the contact page (sync, LinkedIn import, merge, company deletion, a `works_at` edit in another window), so it can keep showing "Link a company" or "Not contacted in N days" after the data is fixed elsewhere, or "Profile is complete" after a relation was removed, until the next contact `kg:change` or page action.
+  evidence: No relation `kg:change` broadcast exists (`src/renderer/src/hooks/domain/useGraphChangeRefresh.ts:22`: "Relation-only edits broadcast no `kg:change` today"), and the 49.3 review-fix spec forbids adding one. `useProfileGaps` subscribes to `contact` changes only; the host `refreshKey` covers writes made from this page. Fix once relation writes broadcast (filter on either endpoint equal to the contact), or refetch on window focus/visibility.
+  status: open
+
+## Deferred from: Story 49.5 What to Fix review surface (2026-10-16)
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
   summary: Story 49.5 AC6 — MCP `weekly-review` parity with the What to Fix list — waits on Story 32.8.
@@ -2074,7 +2527,9 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
   summary: Story 49.5 AC13 — re-check the `stale_interaction` rate on a real base after Epic 85 retires Gmail.
   evidence: Gmail is a main writer of `last_interaction_at`; record the measured rate in the 49-5 story or here.
+  status: open
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-32-8-intelligence-plugin-gap-analysis-tool.md`
   summary: `npm run mcp:skill:gen` (`tsx scripts/generate-mcp-skill.ts`) crashes before writing, so SKILL.md and skillContent.ts can only be regenerated by calling `renderSkill` / `renderContentModule` from a test runner.
   evidence: Found while building 32.8 and reproduced on the base commit 8dec6132b: under tsx the import chain reaches `src/utils/electronLogger.ts`, which fails with "'electron' does not provide an export named 'app'". `skillSync.test.ts` still guards drift, but the documented regeneration command is broken.
+  status: open

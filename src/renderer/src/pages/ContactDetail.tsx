@@ -136,6 +136,9 @@ const ContactDetail: React.FC = () => {
     setActiveTab,
     openNoteDialog: notesApi.openNoteDialog,
     openEditModal,
+    jobTitle: contact?.jobTitle || contact?.position || '',
+    isLoadingNotes: notesApi.isLoadingNotes,
+    refreshAfterLink: refreshContactAndGaps,
   });
 
   const { updateField, canUndo, undo, clearUndoStack } = useContactInlineEdit({
@@ -243,6 +246,8 @@ const ContactDetail: React.FC = () => {
           setIsLinkCompanyDialogOpen: gapHost.setIsLinkCompanyDialogOpen,
           profileGapActions: gapHost.profileGapActions,
           onDialogCloseAutoFocus: gapHost.handleDialogCloseAutoFocus,
+          onCompanyLinked: gapHost.handleCompanyLinked,
+          onNoteDialogCloseAutoFocus: gapHost.handleNoteDialogCloseAutoFocus,
           onBack: handleBack,
           onEdit: handleEdit,
           onAddTag: () => setIsAddTagDialogOpen(true),

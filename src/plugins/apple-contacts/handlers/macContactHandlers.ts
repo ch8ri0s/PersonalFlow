@@ -5,6 +5,8 @@
  */
 import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
 import type { MacContactHandlerServices } from './handler-services.types';
+import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
+import { consentRefusal } from '../services/AppleContactsWriteBack';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 
@@ -41,6 +43,25 @@ function assertService<K extends keyof MacContactHandlerServices>(
   if (!services[key]) {
     throw new Error(`${SERVICE_DISPLAY_NAMES[key]} not initialized`);
   }
+}
+
+/**
+ * Story 62.4 `mac_contacts` consent gate for the handlers that reach the
+ * native bridge themselves (`requestPermission` runs `bridge.enable()`, the
+ * dev-only `viewContacts` runs `bridge.list()`). Read in the MAIN process at
+ * CALL time, never memoised. Returns the shared {@link consentRefusal}
+ * (logging the refused `channel` and code), or `null` when consent allows.
+ */
+async function macContactsConsentRefusal(
+  appleSyncService: Pick<AppleContactsSyncService, 'checkMacContactsConsent'>,
+  channel: string
+): Promise<ReturnType<typeof consentRefusal> | null> {
+  const decision = await appleSyncService.checkMacContactsConsent();
+  if (decision === 'allow') return null;
+  logger.info(`${channel} refused: mac_contacts consent refused`, {
+    code: decision,
+  });
+  return consentRefusal(decision);
 }
 
 // Helper function for status handlers
@@ -95,6 +116,12 @@ function registerStatusHandlers(
           };
         }
 
+        const refusal = await macContactsConsentRefusal(
+          services.appleSyncService,
+          'macContacts:viewContacts'
+        );
+        if (refusal) return refusal;
+
         const bridge = (
           services.appleSyncService as any
         ).getMacContactsBridge();
@@ -147,6 +174,12 @@ function registerPermissionHandlers(
         logger.info('[IPC Handler] macContacts:requestPermission called');
 
         assertService(services, 'appleSyncService');
+
+        const refusal = await macContactsConsentRefusal(
+          services.appleSyncService,
+          'macContacts:requestPermission'
+        );
+        if (refusal) return refusal;
 
         const result = await services.appleSyncService.requestPermission();
         logger.debug('macContacts:requestPermission result', {

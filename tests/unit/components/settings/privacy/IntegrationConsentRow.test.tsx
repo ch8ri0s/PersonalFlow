@@ -65,11 +65,41 @@ vi.mock('../../../../../src/renderer/src/ui', () => ({
   ),
 }));
 
+type LocaleCatalog = Record<string, unknown>;
+
+function loadLocale(locale: 'en' | 'fr'): LocaleCatalog {
+  return JSON.parse(
+    readFileSync(
+      join(process.cwd(), `src/renderer/src/i18n/locales/${locale}.json`),
+      'utf8'
+    )
+  );
+}
+
+// Null (the default, reset in beforeEach) keeps the identity mock: every
+// translator returns the key it was given. A test that sets a real catalog
+// gets the stored string instead, namespaced as useTranslation does it:
+// tSettings(k) reads `settings.<k>`, tCommon(k) reads `common.<k>`. Params
+// are NOT interpolated (`{{date}}` stays raw), and a miss returns the bare
+// key rather than i18next's fallback.
+let mockLocale: LocaleCatalog | null = null;
+
+function translateFrom(prefix: string | null, key: string): string {
+  if (!mockLocale) return key;
+  const path = prefix ? `${prefix}.${key}` : key;
+  let node: unknown = mockLocale;
+  for (const segment of path.split('.')) {
+    if (typeof node !== 'object' || node === null) return key;
+    node = (node as LocaleCatalog)[segment];
+  }
+  return typeof node === 'string' ? node : key;
+}
+
 vi.mock('../../../../../src/renderer/src/hooks', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
-    tCommon: (key: string) => key,
-    tSettings: (key: string) => key,
+    t: (key: string) => translateFrom(null, key),
+    tCommon: (key: string) => translateFrom('common', key),
+    tSettings: (key: string) => translateFrom('settings', key),
   }),
 }));
 
@@ -144,6 +174,7 @@ function fullHookReturn(consents: unknown[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockLocale = null;
   resetPendingConsentGrants();
   grantConsent.mockResolvedValue(undefined);
   revokeConsent.mockResolvedValue(undefined);
@@ -343,13 +374,8 @@ describe('IntegrationConsentRow', () => {
   });
 
   it('ships the unavailable copy in en and fr', () => {
-    for (const locale of ['en', 'fr']) {
-      const copy = JSON.parse(
-        readFileSync(
-          join(process.cwd(), `src/renderer/src/i18n/locales/${locale}.json`),
-          'utf8'
-        )
-      ).settings.integrationConsent;
+    for (const locale of ['en', 'fr'] as const) {
+      const copy = (loadLocale(locale) as any).settings.integrationConsent;
       expect(copy.stateUnavailable).toEqual(expect.any(String));
       expect(copy.unavailable).toEqual(expect.any(String));
     }
@@ -479,14 +505,9 @@ describe('IntegrationConsentRow', () => {
       screen.getByTestId('integration-consent-revoke-export-or-delete')
     ).toHaveTextContent('integrationConsent.revokeConfirmExportOrDeleteGmail');
 
-    const en = JSON.parse(
-      readFileSync(
-        join(process.cwd(), 'src/renderer/src/i18n/locales/en.json'),
-        'utf8'
-      )
-    );
-    const copy = en.settings.integrationConsent;
-    const forbidden = ['remove', 'delete', 'clear', 'erase', 'wipe'];
+    const copy = (loadLocale('en') as any).settings.integrationConsent;
+    // Stems, so inflections (deletion, removal, erasure, wiping) match too.
+    const forbidden = ['remov', 'delet', 'clear', 'eras', 'wip'];
     for (const key of [
       'revokeConfirmRetain',
       'revokeConfirmStopRefresh',
@@ -500,8 +521,102 @@ describe('IntegrationConsentRow', () => {
     expect(copy.revokeConfirmExportOrDeleteMac).toContain(
       'Delete Imported Contacts'
     );
-    expect(copy.revokeConfirmExportOrDeleteGmail.toLowerCase()).toContain(
-      'export'
-    );
+    // DW-172: Contacts → Export only exports, and Gmail has no bulk delete.
+    // Nothing up to and including that path may carry a delete-family verb,
+    // so "export or delete … from Contacts → Export" cannot come back.
+    const gmail: string = copy.revokeConfirmExportOrDeleteGmail;
+    const exportPath = 'Contacts → Export';
+    expect(gmail).toContain(exportPath);
+    const exportClause = gmail
+      .slice(0, gmail.indexOf(exportPath) + exportPath.length)
+      .toLowerCase();
+    expect(exportClause).toContain('export');
+    for (const verb of forbidden) {
+      expect(exportClause).not.toMatch(new RegExp(`\\b${verb}\\w*`));
+    }
   });
+});
+
+// DW-172 — FR37 honesty: the Gmail revoke clause names only what exists
+// (export from Contacts → Export, per-contact removal on the Contacts page).
+// Rendered through the real catalogs so the surface is pinned, not the key.
+describe('IntegrationConsentRow revoke copy (real catalogs)', () => {
+  function grantedRow(integrationType: 'gmail' | 'outlook' | 'mac_contacts') {
+    mockUseConsent.mockReturnValue(
+      fullHookReturn([
+        consentFixture({
+          integrationType,
+          granted: true,
+          grantedAt: '2025-01-01T00:00:00Z',
+        }),
+      ])
+    );
+    render(<IntegrationConsentRow integrationType={integrationType} />);
+    fireEvent.click(screen.getByTestId('integration-consent-revoke'));
+    return screen.getByTestId('integration-consent-revoke-export-or-delete')
+      .textContent;
+  }
+
+  const enNonMacCopy =
+    'You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.';
+
+  // Outlook falls back to the Gmail key, so it must render the same clause.
+  it.each([
+    {
+      integrationType: 'gmail' as const,
+      locale: 'en' as const,
+      expected: enNonMacCopy,
+      exportOrDelete: 'export or delete',
+      macBulkDelete: 'Delete Imported Contacts',
+    },
+    {
+      integrationType: 'gmail' as const,
+      locale: 'fr' as const,
+      expected:
+        'Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.',
+      exportOrDelete: 'exporter ou supprimer',
+      macBulkDelete: 'Supprimer les contacts importés',
+    },
+    {
+      integrationType: 'outlook' as const,
+      locale: 'en' as const,
+      expected: enNonMacCopy,
+      exportOrDelete: 'export or delete',
+      macBulkDelete: 'Delete Imported Contacts',
+    },
+  ])(
+    '$integrationType ($locale) names only export and per-contact removal',
+    ({ integrationType, locale, expected, exportOrDelete, macBulkDelete }) => {
+      mockLocale = loadLocale(locale);
+      const clause = grantedRow(integrationType);
+
+      expect(clause).toBe(expected);
+      expect(clause?.toLowerCase()).not.toContain(exportOrDelete);
+      expect(clause).not.toContain(macBulkDelete);
+    }
+  );
+
+  it.each([
+    {
+      locale: 'en' as const,
+      expected:
+        'You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.',
+      macBulkDelete: 'Delete Imported Contacts',
+    },
+    {
+      locale: 'fr' as const,
+      expected:
+        'Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.',
+      macBulkDelete: 'Supprimer les contacts importés',
+    },
+  ])(
+    'Mac Contacts ($locale) still names its real bulk-delete path',
+    ({ locale, expected, macBulkDelete }) => {
+      mockLocale = loadLocale(locale);
+      const clause = grantedRow('mac_contacts');
+
+      expect(clause).toBe(expected);
+      expect(clause).toContain(macBulkDelete);
+    }
+  );
 });

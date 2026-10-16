@@ -18,15 +18,18 @@ export function groupGaps(gaps: GapSignalView[]): {
   return { top: [orphan], nested: gaps.filter((g) => g !== orphan) };
 }
 
+/** Key for a gap that left the list: a disposition names itself (Story 49.4). */
+function resolvedKey(cause: GapDispositionAction | undefined): string {
+  if (cause === 'dismiss') return 'gaps.announce.dismissed';
+  if (cause === 'snooze') return 'gaps.announce.snoozed';
+  return 'gaps.announce.resolved';
+}
+
 /** Announcement keys; a delta caused by a disposition names it (Story 49.4). */
 export function announceKeys(cause: GapDispositionAction | undefined) {
   return {
-    resolved:
-      cause === 'dismiss'
-        ? 'gaps.announce.dismissed'
-        : cause === 'snooze'
-          ? 'gaps.announce.snoozed'
-          : 'gaps.announce.resolved',
+    resolved: resolvedKey(cause),
+    // An undo shows the gap again.
     appeared:
       cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared',
   };

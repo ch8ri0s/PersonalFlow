@@ -12,7 +12,7 @@ import {
 } from '../../../src/services/kg/privacy/consentInterlock';
 import {
   consentRefusal,
-  PRIVACY_CONSENT_REVOKED_ERROR,
+  PRIVACY_CONSENT_REQUIRED_ERROR,
 } from '../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../src/plugins/apple-contacts/services/appleConsentGate';
 
@@ -253,7 +253,7 @@ describe('AppleContactsConnector', () => {
 
       expect(result).toEqual({
         success: false,
-        error: PRIVACY_CONSENT_REVOKED_ERROR,
+        error: PRIVACY_CONSENT_REQUIRED_ERROR,
         code: 'CONSENT_REQUIRED',
       });
       expect(mockAppleSyncService.getStatus).not.toHaveBeenCalled();
@@ -294,7 +294,7 @@ describe('AppleContactsConnector', () => {
       expect(first.success).toBe(true);
       expect(second).toEqual({
         success: false,
-        error: PRIVACY_CONSENT_REVOKED_ERROR,
+        error: PRIVACY_CONSENT_REQUIRED_ERROR,
         code: 'CONSENT_REQUIRED',
       });
       expect(

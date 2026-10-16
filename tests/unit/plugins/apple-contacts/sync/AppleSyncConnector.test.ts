@@ -296,6 +296,44 @@ describe('AppleSyncConnector', () => {
     });
   });
 
+  describe('canWriteRemote (DW-160 per-write gate seam)', () => {
+    it('is always true for a write port without a gate (plain fakes unchanged)', async () => {
+      const connector = new AppleSyncConnector(
+        new MockAppleChangeHistoryBridge(),
+        makeWritePort()
+      );
+
+      await expect(connector.canWriteRemote()).resolves.toBe(true);
+    });
+
+    it("delegates to the write port's live isWriteAllowed() on every call", async () => {
+      const isWriteAllowed = vi
+        .fn()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true);
+      const connector = new AppleSyncConnector(
+        new MockAppleChangeHistoryBridge(),
+        { ...makeWritePort(), isWriteAllowed }
+      );
+
+      await expect(connector.canWriteRemote()).resolves.toBe(false);
+      await expect(connector.canWriteRemote()).resolves.toBe(true);
+      expect(isWriteAllowed).toHaveBeenCalledTimes(2);
+    });
+
+    it('propagates a rejecting gate so the engine counts the item failed', async () => {
+      const connector = new AppleSyncConnector(
+        new MockAppleChangeHistoryBridge(),
+        {
+          ...makeWritePort(),
+          isWriteAllowed: vi.fn().mockRejectedValue(new Error('gate down')),
+        }
+      );
+
+      await expect(connector.canWriteRemote()).rejects.toThrow('gate down');
+    });
+  });
+
   describe('echo-suppression round trip (AC3, Task 5.2)', () => {
     it('upload() sets transactionAuthor: "PersonalFLOW" on an update call', async () => {
       const bridge = new MockAppleChangeHistoryBridge();

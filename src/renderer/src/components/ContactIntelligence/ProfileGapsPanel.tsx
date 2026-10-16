@@ -11,24 +11,9 @@
  * Story 49.4: each gap can be dismissed or snoozed, with an Undo right after.
  * Hidden gaps are counted, never mistaken for a complete profile.
  */
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { AlertTriangle, CircleCheck, ListChecks } from 'lucide-react';
-import { LoadingSpinner } from '../LoadingSpinner';
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-} from '../../ui';
+import React, { useCallback, useEffect, useId, useMemo, useRef } from 'react';
+import { ListChecks } from 'lucide-react';
+import { Card, CardContent, CardHeader } from '../../ui';
 import { useTranslation } from 'react-i18next';
 import type {
   GapSignalView,
@@ -36,23 +21,31 @@ import type {
 } from '../../ipc/operations/intelligenceOperations';
 import type { ContactModalFocusField } from '../ContactModal/ContactModal';
 import { ProfileGapItem } from './ProfileGapItem';
-import { announceKeys, groupGaps } from './gapPresentation';
-import { useGapFocusKeeper } from './hooks/useGapFocusKeeper';
 import { GapDispositionNotice } from './GapDispositionNotice';
 import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
 import { useGapDispositions } from './hooks/useGapDispositions';
+import { useProfileGaps, type ProfileGapMemory } from './hooks/useProfileGaps';
+import { useGapFocusKeeper } from './useGapFocusKeeper';
+import { groupGaps } from './gapPresentation';
 import {
-  useProfileGaps,
-  type ProfileGapMemory,
-  type ProfileGapsDelta,
-} from './hooks/useProfileGaps';
+  GapsAllHidden,
+  GapsComplete,
+  GapsError,
+  GapsHiddenCount,
+  GapsLiveRegion,
+  GapsLoading,
+  GapsRefreshError,
+} from './ProfileGapsStates';
 
 export interface ProfileGapActions {
   /** Opens `ContactModal` in edit mode, focused on the given field. */
   onEditContactField: (field: ContactModalFocusField) => void;
   /** Opens the page-level `LinkCompanyDialog`. */
   onLinkCompany: () => void;
-  /** Focuses the inline job-title field, then opens `LinkCompanyDialog`. */
+  /**
+   * Focuses the inline job-title field, then opens `LinkCompanyDialog`; after
+   * a successful link, an empty job title enters edit mode.
+   */
   onAddRole: () => void;
   /** Switches to the Notes tab and opens its add-note dialog. */
   onLogInteraction: () => void;
@@ -80,42 +73,6 @@ const GAP_ACTIONS: Record<GapType, (actions: ProfileGapActions) => void> = {
   orphan: (a) => a.onLinkCompany(),
 };
 
-function useAnnouncement(delta: ProfileGapsDelta | null): string {
-  const { t } = useTranslation();
-  if (!delta) return '';
-  const label = (gap: GapType) => t(`gaps.${gap}.label`);
-  const keys = announceKeys(delta.cause);
-  return [
-    ...delta.resolved.map((gap) => t(keys.resolved, { gap: label(gap) })),
-    ...delta.appeared.map((gap) => t(keys.appeared, { gap: label(gap) })),
-  ].join('. ');
-}
-
-/**
- * Text is set after the region mounts (a region inserted with content is often
- * not announced) and keyed on the delta sequence, so an identical consecutive
- * delta still produces a new text node.
- */
-const GapsLiveRegion: React.FC<{ delta: ProfileGapsDelta | null }> = ({
-  delta,
-}) => {
-  const message = useAnnouncement(delta);
-  const [live, setLive] = useState({ key: 0, text: '' });
-  useEffect(() => {
-    if (delta) setLive({ key: delta.sequence, text: message });
-  }, [delta, message]);
-  return (
-    <div
-      aria-live="polite"
-      aria-atomic="true"
-      className="sr-only"
-      data-testid="profile-gaps-live"
-    >
-      <span key={live.key}>{live.text}</span>
-    </div>
-  );
-};
-
 interface ProfileGapsPanelProps {
   contactId: string;
   actions: ProfileGapActions;
@@ -128,10 +85,12 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const {
     gaps,
     hiddenCount,
     status,
+    refreshError,
     refetch,
     announcement,
     markDisposition,
@@ -154,17 +113,11 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
     }),
     [dismiss, snooze, pendingGap]
   );
-  // The undo bar unmounts on success; keep keyboard focus in the panel.
-  const handleUndo = useCallback(async () => {
-    if (await undo()) headingRef.current?.focus();
-  }, [undo]);
 
   const { top, nested } = groupGaps(status === 'ready' ? gaps : []);
   const order = [...top, ...nested].map((g) => g.gapType);
-  const { registerAction, onActionFocus, focusFallback } = useGapFocusKeeper(
-    order,
-    headingRef
-  );
+  const { registerAction, onActionFocus, onActionBlur, focusFallback } =
+    useGapFocusKeeper({ order, headingRef, panelRef });
 
   const { registerFocusFallback } = actions;
   useEffect(() => {
@@ -184,6 +137,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       onAction={handleAction}
       registerAction={registerAction}
       onActionFocus={onActionFocus}
+      onActionBlur={onActionBlur}
       dispositions={dispositions}
     >
       {children}
@@ -201,8 +155,14 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       </ul>
     ) : undefined;
 
+  const focusHeading = useCallback(() => headingRef.current?.focus(), []);
+  // The undo bar unmounts on success; keep keyboard focus in the panel.
+  const handleUndo = useCallback(async () => {
+    if (await undo()) focusHeading();
+  }, [undo, focusHeading]);
+  const ready = status === 'ready';
   return (
-    <Card data-testid="profile-gaps-panel">
+    <Card ref={panelRef} data-testid="profile-gaps-panel">
       <CardHeader>
         <h3
           id={headingId}
@@ -224,73 +184,23 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
           onUndo={() => void handleUndo()}
           onClose={closeNotice}
         />
-
-        {status === 'loading' && (
-          <div
-            className="flex items-center py-4"
-            role="status"
-            data-testid="profile-gaps-loading"
-          >
-            <LoadingSpinner size="sm" centered={false} />
-            <span className="text-sm text-muted-foreground ml-2">
-              {t('gaps.loading')}
-            </span>
-          </div>
-        )}
-
+        {status === 'loading' && <GapsLoading />}
         {status === 'error' && (
-          <Alert data-testid="profile-gaps-error">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertDescription className="flex items-center justify-between gap-2">
-              <span>{t('gaps.error')}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={refetch}
-                data-testid="profile-gaps-retry"
-              >
-                {t('gaps.retry')}
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <GapsError onRetry={refetch} onFocusLost={focusHeading} />
         )}
-
-        {status === 'ready' && gaps.length === 0 && hiddenCount === 0 && (
-          <p
-            className="flex items-center gap-2 text-sm py-2"
-            data-testid="profile-gaps-complete"
-          >
-            <CircleCheck
-              className="h-4 w-4 text-[var(--color-success-600)]"
-              aria-hidden="true"
-            />
-            {t('gaps.empty')}
-          </p>
+        {ready && refreshError && (
+          <GapsRefreshError onRetry={refetch} onFocusLost={focusHeading} />
         )}
-
-        {status === 'ready' && gaps.length === 0 && hiddenCount > 0 && (
-          <p className="text-sm py-2" data-testid="profile-gaps-all-hidden">
-            {t('gaps.disposition.allHidden')}
-          </p>
-        )}
-
-        {status === 'ready' && gaps.length > 0 && (
+        {ready && gaps.length === 0 && hiddenCount === 0 && <GapsComplete />}
+        {ready && gaps.length === 0 && hiddenCount > 0 && <GapsAllHidden />}
+        {ready && gaps.length > 0 && (
           <ul aria-labelledby={headingId} data-testid="profile-gaps-list">
             {top.map((gap) =>
               renderItem(gap, gap.gapType === 'orphan' ? nestedList : undefined)
             )}
           </ul>
         )}
-
-        {status === 'ready' && hiddenCount > 0 && (
-          <p
-            className="text-xs text-muted-foreground pt-2"
-            data-testid="profile-gaps-hidden-count"
-          >
-            {t('gaps.disposition.hidden', { count: hiddenCount })}
-          </p>
-        )}
+        {ready && hiddenCount > 0 && <GapsHiddenCount count={hiddenCount} />}
       </CardContent>
     </Card>
   );

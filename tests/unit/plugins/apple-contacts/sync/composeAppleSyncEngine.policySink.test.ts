@@ -182,6 +182,8 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
       writePort: makeWritePort(),
       settings,
       entityService: makeFakeEntityService(rawDb),
+      // DW-160: required compose dep; this suite never reaches an upload.
+      checkMacContactsConsent: async () => 'allow',
     });
     await runAppleSyncOnce(composition);
 

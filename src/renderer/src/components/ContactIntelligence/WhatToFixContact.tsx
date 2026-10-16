@@ -20,7 +20,7 @@ import type {
 import { ProfileGapItem } from './ProfileGapItem';
 import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
 import { groupGaps } from './gapPresentation';
-import { useGapFocusKeeper } from './hooks/useGapFocusKeeper';
+import { useGapFocusKeeper } from './useGapFocusKeeper';
 
 interface WhatToFixContactProps {
   item: GapReviewItemView;
@@ -57,6 +57,7 @@ export const WhatToFixContact: React.FC<WhatToFixContactProps> = ({
   const { t } = useTranslation();
   const nameId = useId();
   const nameRef = useRef<HTMLButtonElement>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
   const { entityId } = item;
 
   const dispositions = useMemo<GapDispositionHandlers>(
@@ -76,16 +77,20 @@ export const WhatToFixContact: React.FC<WhatToFixContactProps> = ({
 
   const { top, nested } = groupGaps(item.gaps);
   const order = [...top, ...nested].map((g) => g.gapType);
-  const { registerAction, onActionFocus } = useGapFocusKeeper(order, nameRef);
+  const { registerAction, onActionFocus, onActionBlur } = useGapFocusKeeper({
+    order,
+    headingRef: nameRef,
+    panelRef: rowRef,
+  });
 
   const renderGap = (gap: GapSignalView, children?: React.ReactNode) => (
     <ProfileGapItem
       key={`${entityId}-${gap.gapType}`}
       gap={gap}
-      idScope={entityId}
       onAction={handleAction}
       registerAction={registerAction}
       onActionFocus={onActionFocus}
+      onActionBlur={onActionBlur}
       dispositions={dispositions}
     >
       {children}
@@ -104,6 +109,7 @@ export const WhatToFixContact: React.FC<WhatToFixContactProps> = ({
 
   return (
     <li
+      ref={rowRef}
       className="px-4 py-3"
       aria-labelledby={nameId}
       data-testid={`what-to-fix-item-${entityId}`}

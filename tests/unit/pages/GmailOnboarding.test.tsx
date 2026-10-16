@@ -12,6 +12,11 @@ import {
 } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { spyOnNavigateClassic } from '../renderer/components/helpers/shellStore';
+import {
+  publishGmailOAuthFailure,
+  resetGmailOAuthCompletionStore,
+} from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
+import { transformScanProgressFromBackend } from '../../../src/main/preload/helpers/transforms';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -644,6 +649,390 @@ describe('GmailOnboarding', () => {
 
       expect(screen.getByText('Rate limit exceeded')).toBeInTheDocument();
     }, 10000);
+  });
+
+  // ── DW-202: consent-stopped discovery scan ───────────────────────────────
+
+  describe('DW-202: a consent-stopped discovery scan', () => {
+    const RAW = 'Consent for Gmail is missing or has been withdrawn';
+    const CONSENT_REQUIRED_COPY =
+      'Access stopped because consent was withdrawn. Restore consent to resume sync.';
+    const CONSENT_UNAVAILABLE_COPY =
+      'Access is paused because consent for this integration could not be read. Use Manage consent to allow or revoke it.';
+
+    /**
+     * Emit a backend `gmail:scan:progress` payload through the real preload
+     * transform, so the snake_case `error_code` must survive the bridge.
+     */
+    function emitBackendProgress(raw: Record<string, unknown>) {
+      expect(capturedProgressCallback).not.toBeNull();
+      act(() => {
+        capturedProgressCallback!(transformScanProgressFromBackend(raw));
+      });
+    }
+
+    function consentStopped(code: string) {
+      return {
+        status: 'error',
+        total_emails: 120,
+        scanned_emails: 40,
+        discovered_contacts: 0,
+        duplicates_skipped: 0,
+        started_at: '2026-10-16T08:00:00.000Z',
+        error_message: RAW,
+        error_code: code,
+      };
+    }
+
+    function grantCalls() {
+      return (window.kg.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'kg:privacy:grantConsent'
+      );
+    }
+
+    it.each([
+      ['CONSENT_REQUIRED', CONSENT_REQUIRED_COPY],
+      ['CONSENT_UNAVAILABLE', CONSENT_UNAVAILABLE_COPY],
+    ])(
+      '%s: translated consent copy, no raw message, Manage consent CTA, actions kept',
+      async (code, copy) => {
+        render(<GmailOnboarding />);
+        await driveToDiscovery();
+
+        emitBackendProgress(consentStopped(code));
+
+        expect(
+          await screen.findByTestId('gmail-onboarding-error')
+        ).toBeInTheDocument();
+        expect(screen.getByText(copy)).toBeInTheDocument();
+        expect(screen.queryByText(RAW)).not.toBeInTheDocument();
+        expect(
+          screen.getByTestId('gmail-scan-manage-consent')
+        ).toHaveTextContent('Manage consent');
+        expect(screen.getByText('Retry')).toBeInTheDocument();
+        expect(screen.getByText('Try Manual Instead')).toBeInTheDocument();
+        expect(screen.getByText('Skip')).toBeInTheDocument();
+      },
+      10000
+    );
+
+    it('Manage consent reveals the Gmail consent row; Allow grants without OAuth or a rescan', async () => {
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel === 'kg:privacy:getConsents') {
+          return Promise.resolve({
+            success: true,
+            data: [
+              {
+                integration_type: 'gmail',
+                granted: false,
+                scopes: [],
+                granted_at: null,
+                revoked_at: '2026-10-01T00:00:00Z',
+                source: 'user_granted',
+              },
+            ],
+          });
+        }
+        // The disclosure dialog only enables Allow once the manifest loads.
+        if (channel === 'kg:privacy:getIntegrationManifest') {
+          const field = { label_key: 'x.label', description_key: 'x.desc' };
+          return Promise.resolve({
+            success: true,
+            data: {
+              integration_type: 'gmail',
+              display_name_key: 'x.name',
+              summary_key: 'x.summary',
+              sync_direction: 'read_only',
+              sync_direction_key: 'x.direction',
+              accessed_data: [field],
+              not_accessed_data: [field],
+              data_flow_description_key: 'x.flow',
+              learn_more_content_key: 'x.more',
+            },
+          });
+        }
+        return Promise.resolve({ success: true });
+      });
+      const oauthStartsBefore = startOAuthCallCount();
+      const scanStartsBefore = (
+        window.kg.gmailScan.start as ReturnType<typeof vi.fn>
+      ).mock.calls.length;
+
+      emitBackendProgress(consentStopped('CONSENT_REQUIRED'));
+      const cta = await screen.findByTestId('gmail-scan-manage-consent');
+      expect(cta).toHaveAttribute('aria-expanded', 'false');
+
+      fireEvent.click(cta);
+
+      expect(cta).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('integration-consent-row')).toBeInTheDocument();
+      const review = await screen.findByTestId(
+        'integration-consent-review-and-allow'
+      );
+      await waitFor(() => expect(review).not.toBeDisabled());
+      fireEvent.click(review);
+      const allow = await screen.findByTestId('integration-consent-allow');
+      await waitFor(() => expect(allow).not.toBeDisabled());
+      await act(async () => {
+        fireEvent.click(allow);
+      });
+
+      await waitFor(() => expect(grantCalls()).toHaveLength(1));
+      expect(grantCalls()[0][1]).toEqual(
+        expect.objectContaining({ integration_type: 'gmail' })
+      );
+      expect(startOAuthCallCount()).toBe(oauthStartsBefore);
+      expect(
+        (window.kg.gmailScan.start as ReturnType<typeof vi.fn>).mock.calls
+      ).toHaveLength(scanStartsBefore);
+      expect(screen.getByTestId('gmail-onboarding-error')).toBeInTheDocument();
+    }, 10000);
+
+    it('a consent stop after Cancel does not put the CTA on a later OAuth failure', async () => {
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+      emitBackendProgress({
+        ...consentStopped('CONSENT_REQUIRED'),
+        status: 'scanning',
+      });
+      fireEvent.click(
+        await screen.findByTestId('gmail-discovery-cancel-button')
+      );
+      expect(
+        await screen.findByTestId('gmail-onboarding-summary')
+      ).toBeInTheDocument();
+
+      // The cancelled scan's consent stop still lands on the live listener.
+      emitBackendProgress(consentStopped('CONSENT_REQUIRED'));
+      await screen.findByTestId('gmail-scan-manage-consent');
+
+      // Retry from the summary step → explanation → Connect → OAuth fails.
+      fireEvent.click(screen.getByText('Retry'));
+      stubInvokeWithGrantedConsent(() =>
+        Promise.resolve({ success: false, error: 'OAuth failed' })
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      expect(await screen.findByText('OAuth failed')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-scan-manage-consent')
+      ).not.toBeInTheDocument();
+    }, 10000);
+
+    it('Retry restarts discovery and drops the CTA', async () => {
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+      emitBackendProgress(consentStopped('CONSENT_REQUIRED'));
+      await screen.findByTestId('gmail-scan-manage-consent');
+
+      await act(async () => {
+        fireEvent.click(screen.getByText('Retry'));
+      });
+
+      expect(window.kg.gmailScan.start).toHaveBeenCalledTimes(2);
+      expect(
+        screen.getByTestId('gmail-onboarding-discovery')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-scan-manage-consent')
+      ).not.toBeInTheDocument();
+
+      // The retried scan fails for another reason: plain error, no CTA.
+      emitBackendProgress({
+        ...consentStopped('CONSENT_REQUIRED'),
+        error_code: undefined,
+        error_message: 'Rate limit exceeded',
+      });
+      expect(
+        await screen.findByText('Rate limit exceeded')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-scan-manage-consent')
+      ).not.toBeInTheDocument();
+    }, 10000);
+
+    it.each([
+      ['a raw message', 'Rate limit exceeded', 'Rate limit exceeded'],
+      [
+        'no message',
+        undefined,
+        'Something went wrong while connecting to Gmail. Please try again.',
+      ],
+    ])(
+      'a non-consent scan error with %s keeps today’s text and shows no CTA',
+      async (_label, errorMessage, expected) => {
+        render(<GmailOnboarding />);
+        await driveToDiscovery();
+
+        emitBackendProgress({
+          ...consentStopped('RATE_LIMITED'),
+          error_message: errorMessage,
+        });
+
+        expect(await screen.findByText(expected)).toBeInTheDocument();
+        expect(
+          screen.queryByTestId('gmail-scan-manage-consent')
+        ).not.toBeInTheDocument();
+      },
+      10000
+    );
+  });
+
+  // ── DW-201: loopback OAuth failure ───────────────────────────────────────
+
+  describe('DW-201: a failed loopback attempt ends the connecting step', () => {
+    /** startOAuth resolves attempt `abc`; status keeps reporting pending. */
+    function stubPendingAttempt() {
+      stubInvokeWithGrantedConsent((channel) => {
+        if (channel === 'gmail:startOAuth') {
+          return Promise.resolve({
+            success: true,
+            data: { auth_url: 'https://accounts.google.com/...', state: 'abc' },
+          });
+        }
+        if (channel === 'gmail:getStatus') {
+          return Promise.resolve({
+            success: true,
+            data: { connected: false, authenticated: false },
+          });
+        }
+        return Promise.resolve({ success: true });
+      });
+    }
+
+    function statusPollCount(): number {
+      return (window.kg.invoke as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([channel]) => channel === 'gmail:getStatus'
+      ).length;
+    }
+
+    beforeEach(() => {
+      resetGmailOAuthCompletionStore();
+      stubPendingAttempt();
+    });
+
+    it('stops polling and shows the error panel for the active attempt', async () => {
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(statusPollCount()).toBe(1);
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Gmail authorization was not completed (access_denied)',
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(1);
+      expect(screen.getByTestId('gmail-onboarding-error')).toBeInTheDocument();
+      // Translated copy only — never the main-process English `error`.
+      expect(
+        screen.getByText(
+          'Something went wrong while connecting to Gmail. Please try again.'
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(
+          'Gmail authorization was not completed (access_denied)'
+        )
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the translated consent copy for a consent refusal', async () => {
+      render(<GmailOnboarding />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Consent for Gmail is missing or has been withdrawn',
+          code: 'CONSENT_REQUIRED',
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            'Access stopped because consent was withdrawn. Restore consent to resume sync.'
+          )
+        ).toBeInTheDocument();
+      });
+      // DW-202: the Manage consent CTA belongs to a consent-stopped scan only.
+      expect(
+        screen.queryByTestId('gmail-scan-manage-consent')
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores a failure for an attempt the user cancelled', async () => {
+      render(<GmailOnboarding />);
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-cancel-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'abc',
+          error: 'Gmail authorization was not completed (access_denied)',
+        });
+      });
+
+      expect(
+        screen.getByTestId('gmail-onboarding-explanation')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-onboarding-error')
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores a failure for any other attempt', async () => {
+      render(<GmailOnboarding />);
+      vi.useFakeTimers({ now: Date.now() });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('gmail-connect-button'));
+      });
+
+      act(() => {
+        publishGmailOAuthFailure({
+          integrationId: 'gmail-1',
+          oauthAttemptId: 'another-attempt',
+          error: 'denied elsewhere',
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      vi.useRealTimers();
+
+      expect(statusPollCount()).toBe(2);
+      expect(
+        screen.getByTestId('gmail-onboarding-connecting')
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('gmail-onboarding-error')
+      ).not.toBeInTheDocument();
+    });
   });
 
   // ── Navigation ───────────────────────────────────────────────────────────

@@ -4,10 +4,11 @@
  *
  * Copy is localized from `gapType` + `daysSince`; the backend `description` and
  * `recommendedAction` are English MCP fallbacks and are never rendered here.
- * Severity is shown as text plus an icon, exactly as received. Story 49.4 adds
- * the Dismiss and Snooze controls beside the action.
+ * Severity is shown as text plus an icon, exactly as received; assistive
+ * technology hears it as "High priority" through the action's description.
+ * Story 49.4 adds the Dismiss and Snooze controls beside the action.
  */
-import React from 'react';
+import React, { useId } from 'react';
 import {
   Briefcase,
   Building2,
@@ -70,12 +71,11 @@ interface ProfileGapItemProps {
   onAction: (gapType: GapType) => void;
   registerAction: (gapType: GapType, el: HTMLButtonElement | null) => void;
   onActionFocus: (gapType: GapType) => void;
+  onActionBlur: (
+    gapType: GapType,
+    event: React.FocusEvent<HTMLButtonElement>
+  ) => void;
   dispositions: GapDispositionHandlers;
-  /**
-   * Story 49.5: makes the description id unique when several contacts' gaps
-   * share a page (the "What to Fix" list passes the contact id).
-   */
-  idScope?: string;
   /** Gaps grouped under this one (orphan only). */
   children?: React.ReactNode;
 }
@@ -85,16 +85,16 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
   onAction,
   registerAction,
   onActionFocus,
+  onActionBlur,
   dispositions,
-  idScope,
   children,
 }) => {
   const { t } = useTranslation();
+  const baseId = useId();
   const Icon = GAP_ICONS[gap.gapType];
   const SeverityIcon = SEVERITY_ICONS[gap.severity];
-  const descriptionId = idScope
-    ? `profile-gap-${idScope}-${gap.gapType}-description`
-    : `profile-gap-${gap.gapType}-description`;
+  const descriptionId = `${baseId}-description`;
+  const severityId = `${baseId}-severity`;
 
   return (
     <li className="py-2" data-testid={`profile-gap-${gap.gapType}`}>
@@ -108,6 +108,7 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
             {t(gapDescriptionKey(gap), { daysSince: gap.daysSince })}
           </p>
           <span
+            id={severityId}
             className={cn(
               'inline-flex items-center gap-1 text-xs font-medium',
               SEVERITY_CLASSES[gap.severity]
@@ -115,7 +116,10 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
             data-testid={`profile-gap-${gap.gapType}-severity`}
           >
             <SeverityIcon className="h-3 w-3" aria-hidden="true" />
-            {t(`gaps.severity.${gap.severity}`)}
+            <span aria-hidden="true">{t(`gaps.severity.${gap.severity}`)}</span>
+            <span className="sr-only">
+              {t(`gaps.severityAccessible.${gap.severity}`)}
+            </span>
           </span>
         </div>
         <Button
@@ -125,7 +129,8 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
           ref={(el) => registerAction(gap.gapType, el)}
           onClick={() => onAction(gap.gapType)}
           onFocus={() => onActionFocus(gap.gapType)}
-          aria-describedby={descriptionId}
+          onBlur={(event) => onActionBlur(gap.gapType, event)}
+          aria-describedby={`${descriptionId} ${severityId}`}
           data-testid={`profile-gap-${gap.gapType}-action`}
         >
           {t(`gaps.${gap.gapType}.action`)}

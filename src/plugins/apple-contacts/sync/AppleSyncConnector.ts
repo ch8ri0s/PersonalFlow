@@ -80,6 +80,13 @@ export interface AppleContactWritePort {
     id: string,
     options?: { transactionAuthor?: string }
   ): Promise<boolean>;
+  /**
+   * DW-160: live "may PersonalFLOW write to Apple right now" check, re-read on
+   * every call (`AppleRemoteWriteGate.gateAppleWritePort` supplies it in
+   * production). Optional: a port without it is treated as always writable,
+   * which keeps plain test fakes unchanged.
+   */
+  isWriteAllowed?(): Promise<boolean>;
 }
 
 /** The stored raw-record READ shape for one email/phone entry (mirrors
@@ -288,6 +295,15 @@ export class AppleSyncConnector implements SyncConnector {
    * completed was an authoritative full enumeration (dropEverything/expiry). */
   isFullResync(): boolean {
     return this.lastRunWasFullResync;
+  }
+
+  /** DW-160 per-write capability check (`SyncConnector.canWriteRemote`): the
+   * engine defers an upload/delete when this resolves `false`. Delegates to
+   * the write port's live gate on every call; a port without one is always
+   * writable. */
+  async canWriteRemote(): Promise<boolean> {
+    if (!this.writePort.isWriteAllowed) return true;
+    return this.writePort.isWriteAllowed();
   }
 
   async *listChanges(): AsyncIterable<ConnectorEvent> {

@@ -102,7 +102,11 @@ export interface GapDispositionContext {
   relationWriteMs: Map<string, number>;
 }
 
-const ACTIONS: readonly GapDispositionAction[] = ['dismiss', 'snooze', 'clear'];
+const ACTIONS: ReadonlySet<string> = new Set<GapDispositionAction>([
+  'dismiss',
+  'snooze',
+  'clear',
+]);
 
 /** Julian day of the Unix epoch. */
 const UNIX_EPOCH_JD = 2440587.5;
@@ -129,7 +133,7 @@ export function parseDisposition(
   const props = record.data?.properties as Record<string, unknown> | undefined;
   const gapType = props?.gap_type as GapType;
   const action = props?.action as GapDispositionAction;
-  if (!GAP_ORDER.includes(gapType) || !ACTIONS.includes(action)) return null;
+  if (!GAP_ORDER.includes(gapType) || !ACTIONS.has(action)) return null;
   const observedMs = toMs(record.observed_at);
   if (observedMs === null) return null;
   const snoozeUntilMs = toMs(asString(props?.snooze_until));
@@ -203,10 +207,8 @@ export function readDispositionContexts(
       ),
     ];
     if (dispositions.length > 0) {
-      dispositionsByContact.set(
-        contactId,
-        dispositions.sort(compareLatestFirst)
-      );
+      dispositions.sort(compareLatestFirst);
+      dispositionsByContact.set(contactId, dispositions);
     }
   }
 

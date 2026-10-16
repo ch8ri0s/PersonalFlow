@@ -117,10 +117,13 @@ export function useGapDispositions(
     [record]
   );
 
-  const undo = useCallback(async () => {
-    if (!lastAction) return false;
-    return record({ gapType: lastAction.gapType, action: 'clear' });
-  }, [lastAction, record]);
+  const undo = useCallback(
+    (): Promise<boolean> =>
+      lastAction
+        ? record({ gapType: lastAction.gapType, action: 'clear' })
+        : Promise.resolve(false),
+    [lastAction, record]
+  );
 
   const closeNotice = useCallback(() => {
     setLastAction(null);

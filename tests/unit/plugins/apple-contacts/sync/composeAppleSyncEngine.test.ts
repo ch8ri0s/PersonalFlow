@@ -23,19 +23,30 @@ import { AppleChangeHistoryTokenError } from '../../../../../src/plugins/apple-c
 import { AppleContactsAutoSyncScheduler } from '../../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler';
 import type { AppleContactWritePort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import type { AppleSyncTokenSettingsPort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
-import { APPLE_SOURCE_CONNECTOR } from '../../../../../src/plugins/apple-contacts/sync/AppleLocalStore';
+import {
+  APPLE_SOURCE_CONNECTOR,
+  AppleLocalStore,
+} from '../../../../../src/plugins/apple-contacts/sync/AppleLocalStore';
 import {
   composeAppleSyncEngine,
+  makeDefaultEntityResolver,
   runAppleSyncOnce,
   wireChangeNotificationTrigger,
 } from '../../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
 import { RepositoryConflictSink } from '../../../../../src/services/kg/sync/RepositoryConflictSink';
 import { PolicyDrivenConflictSink } from '../../../../../src/services/kg/sync/PolicyDrivenConflictSink';
 import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { up as upSourceOnContactSourceRecords } from '../../../../../src/database/migrations/20260920000000-add-source-to-contact-source-records';
 import { up as upSyncStatus } from '../../../../../src/database/migrations/20260712000000-sync-status';
+import { up as upSyncStatusQuarantine } from '../../../../../src/database/migrations/20260719000000-add-sync-status-quarantine';
 import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
 import { up as upSyncCursors } from '../../../../../src/database/migrations/20260920010000-add-sync-cursors';
+import type { ConsentDecision } from '../../../../../src/plugins/apple-contacts/services/appleConsentGate';
+
+/** DW-160: the composition's consent dep. Suites that never upload pass the
+ * allowing gate; write-back stays unset, so the write gate still refuses. */
+const allowConsent = async (): Promise<ConsentDecision> => 'allow';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -67,6 +78,28 @@ function makeWritePort(): AppleContactWritePort {
       return { id };
     },
     async delete() {
+      return true;
+    },
+  };
+}
+
+/** DW-160: a raw write port that records every call that reaches it. */
+function makeRecordingWritePort(): AppleContactWritePort & {
+  calls: Array<{ op: 'create' | 'update' | 'delete'; id?: string }>;
+} {
+  const calls: Array<{ op: 'create' | 'update' | 'delete'; id?: string }> = [];
+  return {
+    calls,
+    async create() {
+      calls.push({ op: 'create' });
+      return { id: 'apple-assigned' };
+    },
+    async update(id) {
+      calls.push({ op: 'update', id });
+      return { id };
+    },
+    async delete(id) {
+      calls.push({ op: 'delete', id });
       return true;
     },
   };
@@ -151,6 +184,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings: makeFakeSettings(),
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
 
     const summary = await runAppleSyncOnce(composition);
@@ -179,6 +213,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings,
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
 
     await runAppleSyncOnce(composition);
@@ -199,6 +234,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings: makeFakeSettings(),
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
     const summary = await runAppleSyncOnce(composition);
 
@@ -219,6 +255,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings: makeFakeSettings(),
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
     await runAppleSyncOnce(composition);
     expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe('tok-1');
@@ -292,6 +329,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings: makeFakeSettings(),
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
 
     const first = await runAppleSyncOnce(composition);
@@ -327,6 +365,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
       writePort: makeWritePort(),
       settings: makeFakeSettings(),
       entityService: makeFakeEntityService(rawDb),
+      checkMacContactsConsent: allowConsent,
     });
 
     // The engine keeps its sink private; bracket access pins the concrete
@@ -421,6 +460,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
         writePort: makeWritePort(),
         settings: makeFakeSettings(),
         entityService: makeFakeEntityService(rawDb),
+        checkMacContactsConsent: allowConsent,
       });
       const summary = await runAppleSyncOnce(composition);
 
@@ -454,6 +494,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
         writePort: makeWritePort(),
         settings: makeFakeSettings(),
         entityService: makeFakeEntityService(rawDb),
+        checkMacContactsConsent: allowConsent,
       });
       await runAppleSyncOnce(composition);
 
@@ -493,6 +534,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
         writePort: makeWritePort(),
         settings: makeFakeSettings(),
         entityService: makeFakeEntityService(rawDb),
+        checkMacContactsConsent: allowConsent,
       });
       await runAppleSyncOnce(composition);
 
@@ -521,6 +563,7 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
         writePort: makeWritePort(),
         settings: makeFakeSettings(),
         entityService: makeFakeEntityService(rawDb),
+        checkMacContactsConsent: allowConsent,
       });
       await runAppleSyncOnce(composition);
 
@@ -539,11 +582,219 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
         writePort: makeWritePort(),
         settings: makeFakeSettings(),
         entityService: makeFakeEntityService(rawDb),
+        checkMacContactsConsent: allowConsent,
       });
 
       composition.cursorStore.save('apple', 'PROBE');
       expect(composition.cursorStore.load('apple')).toBe('PROBE');
       expect(composition.cursorStore.load('outlook:acct-a')).toBeNull();
+    });
+  });
+
+  // DW-160 (FR32/FR33): the production composition wraps the write port in the
+  // upload-side gate. With write-back off or consent not 'allow', the engine
+  // pass keeps importing but never reaches the raw Apple port; once both
+  // allow, the deferred local change is written exactly once.
+  describe('upload-side write gate (DW-160)', () => {
+    const WRITE_BACK_KEY = 'macContacts.writeBackEnabled';
+    const LOCAL_IDENT = 'local-only-1';
+
+    let settings: AppleSyncTokenSettingsPort;
+    let entityService: EntityService;
+    let writePort: ReturnType<typeof makeRecordingWritePort>;
+    let consent: ConsentDecision;
+
+    beforeEach(async () => {
+      await upSyncStatusQuarantine(rawDb);
+      settings = makeFakeSettings();
+      entityService = makeFakeEntityService(rawDb);
+      writePort = makeRecordingWritePort();
+      consent = 'allow';
+    });
+
+    async function setWriteBack(value: boolean): Promise<void> {
+      await settings.setSetting({
+        key: WRITE_BACK_KEY,
+        value,
+        category: 'mac_contacts',
+      });
+    }
+
+    /** A KG-side row on the apple source with no sync_status row yet --
+     * the decision table seeds it remote (COPY_LOCAL_TO_REMOTE). */
+    async function seedLocalOnlyRow(): Promise<void> {
+      const repo = new ContactSourceRecordRepository(db);
+      const store = new AppleLocalStore(
+        repo,
+        makeDefaultEntityResolver(repo, entityService)
+      );
+      await store.write({
+        ident: LOCAL_IDENT,
+        payload: { ident: LOCAL_IDENT, first_name: 'Lou', last_name: 'Local' },
+      });
+    }
+
+    async function compose(bridge: MockAppleChangeHistoryBridge) {
+      return composeAppleSyncEngine({
+        db,
+        bridge,
+        writePort,
+        settings,
+        entityService,
+        checkMacContactsConsent: async () => consent,
+      });
+    }
+
+    function statusRow(ident: string): Record<string, unknown> | undefined {
+      return rawDb
+        .prepare(
+          `SELECT * FROM sync_status WHERE source = 'apple' AND ident = ?`
+        )
+        .get(ident) as Record<string, unknown> | undefined;
+    }
+
+    /** Local-only row + a remote add, with the cursor scripted to 'tok-1'. */
+    async function refusedRunFixture() {
+      await seedLocalOnlyRow();
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({
+        type: 'add',
+        contact_id: 'remote-1',
+        contact: { first_name: 'Rae', last_name: 'Remote' },
+      });
+      bridge.finalToken('tok-1');
+      return { bridge, composition: await compose(bridge) };
+    }
+
+    it.each([
+      ['write-back is unset (consent allow)', undefined, 'allow'],
+      ['write-back is off (consent allow)', false, 'allow'],
+      [
+        'consent is withdrawn (write-back on)',
+        true,
+        'CONSENT_REQUIRED' as ConsentDecision,
+      ],
+      [
+        'consent is unreadable (write-back on)',
+        true,
+        'CONSENT_UNAVAILABLE' as ConsentDecision,
+      ],
+    ] as const)(
+      'when %s: zero Apple writes, remote add imported, local row deferred, cursor saved',
+      async (_label, writeBack, decision) => {
+        if (writeBack !== undefined) await setWriteBack(writeBack);
+        consent = decision;
+        const { composition } = await refusedRunFixture();
+
+        const summary = await runAppleSyncOnce(composition);
+
+        expect(writePort.calls).toEqual([]);
+        expect(summary.deferred).toBe(1);
+        expect(summary.failed).toBe(0);
+        expect(summary.applied).toBe(1); // the remote add
+        expect(
+          rawDb
+            .prepare(
+              `SELECT remote_id FROM contact_source_records WHERE source = 'apple' ORDER BY remote_id`
+            )
+            .all()
+        ).toEqual([{ remote_id: LOCAL_IDENT }, { remote_id: 'remote-1' }]);
+        expect(statusRow(LOCAL_IDENT)).toBeUndefined();
+        expect(statusRow('remote-1')).toBeDefined();
+        expect(composition.cursorStore.load(APPLE_SOURCE_CONNECTOR)).toBe(
+          'tok-1'
+        );
+      }
+    );
+
+    it('once write-back is on and consent allows, the deferred row is written exactly once and recorded', async () => {
+      const { composition } = await refusedRunFixture();
+      await runAppleSyncOnce(composition); // write-back unset: deferred
+      expect(writePort.calls).toEqual([]);
+
+      await setWriteBack(true);
+      const allowed = await runAppleSyncOnce(composition);
+
+      // Exactly one write. It is an update: the live apple source record makes
+      // the ident known-on-Apple to the connector (Story 53.6 Patch C).
+      expect(writePort.calls).toEqual([{ op: 'update', id: LOCAL_IDENT }]);
+      expect(allowed.deferred).toBe(0);
+      expect(allowed.failed).toBe(0);
+      expect(statusRow(LOCAL_IDENT)).toMatchObject({
+        remote_ref: `apple:${LOCAL_IDENT}`,
+        tombstoned_at: null,
+      });
+
+      const settled = await runAppleSyncOnce(composition);
+      expect(writePort.calls).toHaveLength(1); // never written twice
+      expect(settled.deferred).toBe(0);
+    });
+
+    it('re-reads consent on every pass of the same composition (never captured at compose time)', async () => {
+      await setWriteBack(true);
+      consent = 'CONSENT_REQUIRED';
+      const { composition } = await refusedRunFixture(); // composed ONCE
+
+      const refused = await runAppleSyncOnce(composition);
+      expect(writePort.calls).toEqual([]);
+      expect(refused.deferred).toBe(1);
+
+      consent = 'allow';
+      const allowed = await runAppleSyncOnce(composition);
+
+      expect(writePort.calls).toEqual([{ op: 'update', id: LOCAL_IDENT }]);
+      expect(allowed.deferred).toBe(0);
+    });
+
+    it('a local delete is deferred while refused (base kept) and propagates once allowed', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({ type: 'add', contact_id: 'doomed', contact: {} });
+      bridge.change({ type: 'add', contact_id: 'anchor', contact: {} });
+      const composition = await compose(bridge);
+      await runAppleSyncOnce(composition); // import both
+
+      const repo = new ContactSourceRecordRepository(db);
+      await new AppleLocalStore(
+        repo,
+        makeDefaultEntityResolver(repo, entityService)
+      ).tombstone('doomed');
+
+      const refused = await runAppleSyncOnce(composition);
+
+      expect(writePort.calls).toEqual([]);
+      expect(refused.deferred).toBe(1);
+      expect(refused.failed).toBe(0);
+      expect(statusRow('doomed')?.tombstoned_at).toBeNull();
+
+      await setWriteBack(true);
+      const allowed = await runAppleSyncOnce(composition);
+
+      expect(writePort.calls).toEqual([{ op: 'delete', id: 'doomed' }]);
+      expect(allowed.deferred).toBe(0);
+      expect(statusRow('doomed')?.tombstoned_at).not.toBeNull();
+    });
+
+    it('repeated deferral never quarantines the row and never counts a failure', async () => {
+      const { composition } = await refusedRunFixture();
+
+      for (let run = 1; run <= 7; run += 1) {
+        const summary = await runAppleSyncOnce(composition);
+        expect(summary.deferred).toBe(1);
+        expect(summary.failed).toBe(0);
+        expect(summary.quarantinedNew).toBe(0);
+        expect(summary.quarantinedSkipped).toBe(0);
+      }
+
+      expect(writePort.calls).toEqual([]);
+      // No inert failure-counter row was ever created for the deferred ident.
+      expect(statusRow(LOCAL_IDENT)).toBeUndefined();
+      expect(
+        rawDb
+          .prepare(
+            `SELECT COUNT(*) AS n FROM sync_status WHERE quarantined_at IS NOT NULL OR failure_count > 0`
+          )
+          .get()
+      ).toEqual({ n: 0 });
     });
   });
 });

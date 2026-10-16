@@ -87,6 +87,7 @@
     "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
     "check:startup-bundle": "node scripts/check-startup-bundle.cjs",
     "check:sprint-status": "node scripts/check-sprint-status.cjs",
+    "check:epic-close": "node scripts/check-epic-close.cjs",
     "coverage:diff": "node scripts/diff-coverage.cjs",
     "mutation": "stryker run",
     "mutation:diff": "node scripts/mutation-diff.cjs",

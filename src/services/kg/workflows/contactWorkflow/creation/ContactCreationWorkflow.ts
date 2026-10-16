@@ -588,19 +588,19 @@ export class ContactCreationWorkflow {
     await this.opikEndSpan(createSpan);
 
     if (!contactResult.data) {
+      // Field names only, never values: on the sync path contactData is a
+      // third-party account's contact (names, emails, phones). The error is
+      // logged again by the caller, so its details stay value-free too.
+      const fields = Object.keys(ctx.contactData);
       logger.error('Failed to create contact entity', {
-        contactData: ctx.contactData,
+        fields,
         operation: 'createContact',
         error: contactResult.error,
-        fullResult: contactResult,
       });
       throw new DatabaseError(
         `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
         {
-          contactData: {
-            firstName: ctx.contactData.first_name,
-            lastName: ctx.contactData.last_name,
-          },
+          fields,
           operation: 'createContact',
           error: contactResult.error,
         }

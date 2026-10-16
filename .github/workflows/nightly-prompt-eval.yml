@@ -1,15 +1,22 @@
 name: Nightly Prompt Eval
 
 # Story 51.7 (AC4/AC5): the prompt-quality ratchet is model-in-the-loop and
-# slow (~3 min over ~57 fixtures) — same isolation rationale as the other
-# nightly-only jobs (full-tests/performance/mutation in nightly-tests.yml).
-# It runs ONLY on schedule/workflow_dispatch, NEVER on the PR path — the fast,
-# model-free scorer/config smoke test stays in the blocking suite, and
+# slow — same isolation rationale as the other nightly-only jobs
+# (full-tests/performance/mutation in nightly-tests.yml). It runs ONLY on
+# schedule/workflow_dispatch, NEVER on the PR path — the fast, model-free
+# scorer/config smoke test stays in the blocking suite, and
 # optimized-unified-ci-cd.yml is untouched by this file.
+#
+# Runtime (DW-210): ~19 min locally over 62 fixtures (2026-10-14), and CI
+# runners are ~3-4x slower, so a full run takes ~65-75 min. The old 30-minute
+# limit cancelled every run before the ratchet step (run 37722154767 reached
+# 41 of 61 tests), so the job billed 30 min a night and measured nothing.
+# 120 min leaves headroom for runner variance and the DW-10 1024-token
+# retries; weekly keeps the billed minutes below the old weekday schedule.
 
 on:
   schedule:
-    - cron: '0 3 * * 1-5' # weekday 3am UTC
+    - cron: '0 3 * * 1' # Monday 3am UTC (weekly, see DW-210 above)
   workflow_dispatch: {}
 
 concurrency:
@@ -23,7 +30,7 @@ jobs:
   prompt-eval:
     name: Ratcheted Prompt Eval (gemma-3-1b-it-ONNX q4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
 

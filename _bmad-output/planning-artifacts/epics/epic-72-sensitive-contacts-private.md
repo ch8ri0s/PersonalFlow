@@ -87,6 +87,7 @@ _Covers: CA-7, AR-12 (untrusted text); AD-22._
 ### Story 72.4: Choose what agents never see
 
 _Amended 2026-10-05 (AD-25, AD-22): per-host redaction in `agent_host_grants`, new defaults, and Summaries Only; no global redaction setting._
+_Amended 2026-10-16 (Story 69.9 review, D1): owns the "never receives email, phone or notes by default" promise. When the filter ships, the AI Agent Access consent dialog regains its never-receives list and the demystifier sample is rebuilt from the filtered output (deferred-work DW-217)._
 
 As a privacy-conscious user,
 I want to choose, per assistant, which kinds of data it never receives,

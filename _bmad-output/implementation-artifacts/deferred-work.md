@@ -617,7 +617,7 @@ status: open
 ### DW-75: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired…
 
 origin: migrated from legacy ledger ("Deferred from: follow-up code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)"), 2026-10-06
-location: src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired under an unrelated heading. Evidence: At `90fbaa4b7` the `workRelationships` branch of `useGraphSeed.ts` fetched Contacts **and** Companies ("Story 61.1 closes that gap, making the two branches identical fetches"), while the test at that revision asserted `expect(mockGetByType).not.toHaveBeenCalledWith({type:'Contact', lightweight:true})` and `seedNodes` `toHaveLength(2)`. The file is matched by the happy-dom vitest project (`src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}`, `vitest.config.ts:265`), so it does run. Either the 61.1/61.3 "all tests green" claims were untrue or the PR gate did not execute this project — both are worth settling before trusting the next green run, and the same class of stale assertion may sit elsewhere in that directory.
 status: open
@@ -722,7 +722,7 @@ decision: 2026-10-06 Detect truncation and disclose it honestly — When getByTy
 ### DW-87: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-5-declutter-and-disclosure (2026-07-29)"), 2026-10-06
-location: src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts`
 reason: the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
 status: done 2026-07-29
 resolution: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites — the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
@@ -773,7 +773,7 @@ status: open
 ### DW-94: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an…
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an ESLint complexity suppression still exists. Evidence: `useExpandCollapseGraph.helpers.ts:363` and `:390`; the only references anywhere are their own describes at `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412` and `:435`. No barrel, no dynamic import. Contrast `runForceLayoutOnVisibleNodes` / `applyDegreeSizing`, which have real callers at `useExpandCollapseGraph.ts:27,30`. Re-running this story's own reachability method on the surviving file flags both immediately. `eslint-suppressions.json:433` (`sonarjs/cognitive-complexity`, count 1) resolves to `spreadHorizontally:363` — so a 27-line unreachable function is keeping a suppression alive. Explicitly protected by this spec's "Never" clause; must be taken by 61-6a-ii/iii, which gut this file anyway.
 status: open
@@ -781,7 +781,7 @@ status: open
 ### DW-95: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged. Evidence: Reproduced on a clean stashed tree at `ae36823b0`: `11 failed | 36 passed (47)`, byte-identical to the post-change run, so this diff neither causes nor fixes it. Failures at `:247`, `:500`, `:518`, `:614`, `:644`, `:857`, `:887`, `:910`, `:935`, `:1194`, `:1251`; the `:1251` assertion is a tag-mode min-connections cascade expecting `hidden === false`, which points at Story 61.5's replacement of the `minConnections` scalar with `getDeclutterPolicy` having updated only the `tests/unit` copy of the helper tests and not this hook suite. Blocks any honest "graph suites are green" claim for 61-6a-ii and 61-6a-iii, which both edit this exact file.
 status: done 2026-10-06
@@ -824,7 +824,7 @@ status: open
 ### DW-100: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: __tests__/useExpandCollapseGraph.helpers.test.ts
+location: `__tests__/useExpandCollapseGraph.helpers.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted. Evidence: `networkNodeToGraphNode`, `networkEdgeToGraphEdge`, `computeInitialPosition`, `bfsReachableFromSeeds` (all in `useExpandCollapseGraph.helpers.ts`) and `makeModeNeighborFilter` (in `.seedEdges.ts`) were imported by `useExpandCollapseGraph.ts` solely for `expandNode`/`collapseNode`; this story removed those imports. Their only remaining references are their own describes in `__tests__/useExpandCollapseGraph.helpers.test.ts`. Deliberately not taken here: this spec's Code Map scoped the change to import removal, and deleting the definitions plus their tests would have doubled the diff of an already-`oversized` story. `spec-61-6a-iii` does not currently name them — it must, or they survive the epic. seen-again: 2026-08-23 (Story 61.6f) — `makeModeNeighborFilter` is now DELETED (with its `ModeFilterEdge`/`MODE_ENTITY_ALLOWLIST` cascade and its 6-test describe); the four `useExpandCollapseGraph.helpers.ts` exports named here remain, still test-only-referenced, and are re-tracked by the new open entry under "Deferred from: implementation of 61-6f" below.
 status: open
@@ -841,7 +841,7 @@ resolution: already resolved: tests/e2e/pages/GraphModePage.ts has no expandNode
 ### DW-102: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: __tests__/useExpandCollapseGraph.test.ts
+location: `__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed. Evidence: Verified by stash round-trip at `0004a7854`: baseline `11 failed | 132 passed`, post-change `6 failed | 106 passed`. The 5 that disappeared were inside blocks this story deletes; the surviving 6 (`min-connections filter` ×4, `mode switch (Story 61.2)` ×2) are byte-identical assertions in blocks this spec explicitly keeps. All 6 assert the pre-Story-61.5 min-connections semantics that `getDeclutterPolicy` superseded — fixing them means re-deriving the expectations against the declutter policy, which is neither 61-6a-ii nor 61-6a-iii's stated job and needs its own story. seen-again: 2026-07-31 (Story 61.6b) — down from 6 to **2**. The 4 `min-connections filter` reds are gone: that describe was deleted along with the `minSeedConnections` hook option it asserted (unwritable once the option went, not merely failing), and replaced by one green `resetToSeedView` declutter-reapply test. The 2 survivors are `mode switch (Story 61.2)` at `:314` and `:371` (post-deletion line numbers). Their cause is NOT min-connections — neither ever passed `minSeedConnections`; both fail on Tag mode's `hubMinContacts: 2` rule pruning a hub with 0 and 1 distinct seeded Contacts respectively. Still needs its own story, now correctly scoped as a declutter-policy expectations rewrite.
 status: done 2026-10-06
@@ -1563,6 +1563,7 @@ reason: FrameBuffer rejects a read chunk whose aggregate bytes exceed the limit 
 status: open
 
 ### DW-185: Decide FR-NG3: implement reports_to/manages/colleagues secondary edges or amend Epic 61 to retire the FR with rationale
+
 origin: retro action item epic-61-retro-item-12-decide-fr-ng3-implement-reports_to-manag
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1572,6 +1573,7 @@ status: open
 decision: 2026-10-06 Retire FR-NG3 with rationale — Amend epic-61-network-two-mode-graph.md to mark FR-NG3 retired with a rationale and update the drift note; close the retro action item in sprint-status.yaml.
 
 ### DW-186: Make NFR-NG6 honest: add one measured layout-timing assertion at a stated scale, or reword the perf budget as aspirational
+
 origin: retro action item epic-61-retro-item-13-make-nfr-ng6-honest-add-one-measured-lay
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1581,6 +1583,7 @@ status: open
 decision: 2026-10-06 Add a measured layout-timing assertion — Add a perf test (tests/performance) that seeds a synthetic graph at a stated scale (e.g. 5k nodes), runs the chunked ForceAtlas2 layout path, and asserts the settle/interactive budgets with a CI-tolerant margin; reference NFR-NG6.
 
 ### DW-187: Decide graph search: wire openGraphSearch to a trigger (resolve Cmd-K coexistence) or delete GraphSearchOverlay and its wiring
+
 origin: retro action item epic-61-retro-item-14-decide-graph-search-wire-opengraphsearch
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1590,6 +1593,7 @@ status: open
 decision: 2026-10-06 Delete GraphSearchOverlay and its wiring — Delete GraphSearchOverlay.tsx, its lazy import/render in GraphModeCanvas.tsx, openGraphSearch/closeGraphSearch and searchOverlayOpen in graphSlice/types/viewModeSlice, the useGraphModeKeyboard branch, unused i18n keys and their tests.
 
 ### DW-188: Run graph e2e (or a smoke subset) on epic-branch PRs so an epic merge is never the suite first CI execution; consider folding tests/e2e into lint+typecheck
+
 origin: retro action item epic-61-retro-item-15-run-graph-e2e-or-a-smoke-subset-on-epic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1598,6 +1602,7 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner dev lo
 status: open
 
 ### DW-189: Author the useExpandCollapseGraph.helpers.ts orphan-set deletion story from the open 61-6f ledger entry (9 symbols + spreadHorizontally suppression)
+
 origin: retro action item epic-61-retro-item-16-author-the-useexpandcollapsegraph-helper
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1606,6 +1611,7 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner dev lo
 status: open
 
 ### DW-190: Add an epic-close reconciliation checklist step: sweep epic-file status, registry index, story frontmatter, and phantom-story references before closing an epic
+
 origin: retro action item epic-61-retro-item-17-add-an-epic-close-reconciliation-checkli
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1614,7 +1620,8 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivie
 status: open
 decision: 2026-10-06 Fold into the DW-200 script — Extend the scripts/check-epic-close.cjs built for DW-200 to also check the epic registry index (_bmad-output/planning-artifacts/epics/index.md) status and flag phantom story references (story keys cited in epic/retro files with no spec or sprint-status entry); document it as the epic-close checklist step.
 
-### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src __tests__ + tests/unit copies with divergent fixtures)
+### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src `__tests__` + tests/unit copies with divergent fixtures)
+
 origin: retro action item epic-61-retro-item-18-consolidate-the-duplicate-useexpandcolla
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-61-retro-2026-08-24.md`
@@ -1623,6 +1630,7 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner dev lo
 status: open
 
 ### DW-192: Stabilize the consent disclosure lifecycle and add an Electron fresh-DB disclosure and detail-refresh regression
+
 origin: retro action item epic-62-retro-item-19-stabilize-the-consent-disclosure-lifecyc
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1633,6 +1641,7 @@ resolution: resolved on dev by PR #928 (`d01ba98a2` keep the consent disclosure 
 resolution-undo: c4301c14a9267c8571b81393eaa4a99a714714edd561237f5c10b01848a138cc 2026-10-06 7374617475733a206f70656e
 
 ### DW-193: Make consent grant and revoke mutations atomic with their mandatory audit writes
+
 origin: retro action item epic-62-retro-item-20-make-consent-grant-and-revoke-mutations
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1643,6 +1652,7 @@ resolution: resolved on dev by PR #924 (`f22ec6d88` roll back grant and revoke w
 resolution-undo: 6b37b4d879434645c3749affe6fbe70aefec28efc888b2aa1401d85d6ff56511 2026-10-06 7374617475733a206f70656e
 
 ### DW-194: Clear Epic 62 component-size and AppSettingsService lint regressions
+
 origin: retro action item epic-62-retro-item-21-clear-epic-62-component-size-and-appsett
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1652,6 +1662,7 @@ status: done 2026-10-06
 resolution: already resolved: 7c168666a split useIntegrationStatus/useConsentGatedConnect/GmailOnboarding (npm run check:components: all within limits, GmailOnboarding 444/500); f77d15bff trimmed AppSettingsService.ts to ~423 effective lines under max-lines 500 skipComments/skipBlankLines
 
 ### DW-195: Harden consent backfill inputs, unavailable startup wiring, and absent diagnostics counters
+
 origin: retro action item epic-62-retro-item-22-harden-consent-backfill-inputs-unavailab
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1662,6 +1673,7 @@ resolution: resolved on dev by PR #929 (`fc31323b7` count skipped backfills and 
 resolution-undo: b82af612d0452b1f402bf42e0d565df6472fe2a41e208c963e8383e8d73c95b6 2026-10-06 7374617475733a206f70656e
 
 ### DW-196: Fail closed on malformed consent and seal payloads through one strict decoder
+
 origin: retro action item epic-62-retro-item-23-fail-closed-on-malformed-consent-and-sea
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1672,6 +1684,7 @@ resolution: resolved on dev by PR #929 (`98bcad3f9` fail closed on malformed con
 resolution-undo: abab4a46dc827a04a3aa26b6074eb32b782389011f73b452b5d98260d9185f3c 2026-10-06 7374617475733a206f70656e
 
 ### DW-197: Close consent snapshot, request sequencing, pending-dialog, and OAuth completion race gaps
+
 origin: retro action item epic-62-retro-item-24-close-consent-snapshot-request-sequencin
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1682,6 +1695,7 @@ resolution: resolved on dev by PR #928 (pending-dialog replacement, early OAuth 
 resolution-undo: 7e2ab35f511504ba26faf3d447f2decf5495859ac3bcc534360ec23314669d07 2026-10-06 7374617475733a206f70656e
 
 ### DW-198: Preserve Apple consent refusal codes through AppleContactsConnector.fetchData
+
 origin: retro action item epic-62-retro-item-25-preserve-apple-consent-refusal-codes-thr
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1692,6 +1706,7 @@ resolution: resolved on dev by PR #929 (`5615f7c8c` keep consent refusal codes t
 resolution-undo: 728c147fd16ebe17cf42f48ff4e1c7e55e2576fb55df20ad1997eaa77741db76 2026-10-06 7374617475733a206f70656e
 
 ### DW-199: Render release decisions for Apple engine upload, macContacts:getStatus, Calendar, ConflictDetectionService, and issue 788
+
 origin: retro action item epic-62-retro-item-26-render-release-decisions-for-apple-engin
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1702,6 +1717,7 @@ resolution: closed by human decision: Calendar gated (ad70fa1cf) and getStatus f
 decision: 2026-10-06 Close; decisions tracked per entry — Calendar gated (ad70fa1cf) and getStatus fixed (f31ee2840); remaining gaps owned by DW-160, DW-162, DW-180 decisions/bundles.
 
 ### DW-200: Automate epic-close reconciliation across story specs, sprint status, and landed revisions
+
 origin: retro action item epic-62-retro-item-27-automate-epic-close-reconciliation-acros
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
@@ -1711,6 +1727,7 @@ status: open
 decision: 2026-10-06 Build a standalone check script — Add scripts/check-epic-close.cjs that, for a given epic, reports mismatches between story spec frontmatter status, sprint-status.yaml development_status, epic file status, and whether each done story's final_revision exists in dev history; exit non-zero on mismatch. Document invoking it before retrospectives; do not modify installer-managed skills.
 
 ### DW-201: Loopback OAuth callback failures (now including consent refusals) still serve the browser "Authorization Successful" page and leave the renderer waiting on a pending Integration.
+
 origin: spec-deferred 2cbdf31f4d86
 location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow registerCallback handler
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
@@ -1719,6 +1736,7 @@ reason: The registered loopback handler in GmailOAuthService.startOAuthFlow retu
 status: open
 
 ### DW-202: No renderer surface reads the Gmail scan progress error_code, so a consent-stopped scan shows only the raw message, with no grant-consent call to action.
+
 origin: spec-deferred f23201446475
 location: src/renderer/src (Gmail scan progress components)
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
@@ -1727,6 +1745,7 @@ reason: grep for error_code/errorCode under src/renderer/src finds only AIAssist
 status: open
 
 ### DW-203: The gmail:completeOAuth IPC handler drops result.code on failure, unlike gmail:startOAuth, which forwards it.
+
 origin: spec-deferred 0d38146be0ea
 location: src/plugins/gmail/handlers/gmailHandlers.ts gmail:completeOAuth
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
@@ -1735,6 +1754,7 @@ reason: gmailHandlers.ts completeOAuth returns only { success:false, error }. It
 status: open
 
 ### DW-204: Renderer shows raw backend error strings for Apple consent refusals instead of i18n keys mapped from CONSENT_REQUIRED / CONSENT_UNAVAILABLE.
+
 origin: spec-deferred 97bd7844408b
 location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:442-452
 source_spec: `spec-dw-apple-consent-refusal-fidelity.md`
@@ -1744,6 +1764,7 @@ status: open
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-205: useIntegrationManifests has no production consumer; delete it or record why it is kept.
+
 origin: spec-deferred 946db40f5e85
 location: src/renderer/src/hooks/privacy/useIntegrationManifest.ts:141
 source_spec: `spec-dw-consent-disclosure-lifecycle.md`
@@ -1753,6 +1774,7 @@ status: open
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-206: Integration statuses and the consent snapshot still commit independently, so a status can briefly render against the initial (empty, unsealed → allow) or previous snapshot.
+
 origin: spec-deferred 2ccf8f066a1b
 location: src/renderer/src/hooks/app/useConsentSnapshot.ts:33
 source_spec: `spec-dw-consent-renderer-race-sequencing.md`
@@ -1762,6 +1784,7 @@ status: open
 note: 2026-10-15. Its source spec belonged to a sweep bundle dropped in the rebuild onto dev; re-verify against dev's implementation before building.
 
 ### DW-207: The Diagnostics counter parser accepts digit strings ('3'), but the main-process readFailureCount treats any non-number as malformed and never overwrites it.
+
 origin: spec-deferred dccbfc1d3c77
 location: src/renderer/src/components/settings/panels/DiagnosticsPanel.tsx:45
 source_spec: `spec-dw-consent-backfill-hardening.md`
@@ -1772,6 +1795,7 @@ resolution: already resolved: origin/dev fc31323b7 (2026-10-09, 'stop misreading
 decision: 2026-10-06 Reject strings in the renderer — Drop the digit-string branch from DiagnosticsPanel.parseBackfillFailureCount so it matches the main process (numbers only), updating its tests.
 
 ### DW-208: AppleContactsPlugin.enableChangeWatchIfPermitted starts the engine change-history watch (authorize + watchChanges) on every onLoad gated only on TCC permission, never on mac_contacts consent.
+
 origin: spec-deferred 110959a39ce3
 location: src/plugins/apple-contacts/index.ts:487
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
@@ -1780,6 +1804,7 @@ reason: index.ts:487-507 calls this._engineBridge.enable() (AppleChangeHistoryBr
 status: open
 
 ### DW-209: macContacts:requestPermission IPC reaches StatusOperations.requestPermission -> bridge.enable() with no mac_contacts consent gate; only connector:authenticate is gated.
+
 origin: spec-deferred 6350503e40de
 location: src/plugins/apple-contacts/handlers/macContactHandlers.ts:142
 source_spec: `spec-dw-apple-contacts-ungated-surfaces.md`
@@ -1789,6 +1814,7 @@ status: open
 decision: 2026-10-06 Gate in main and route Grant Access through consent — Add a mac_contacts consent check to macContacts:requestPermission returning CONSENT_REQUIRED/CONSENT_UNAVAILABLE, route the panel's Grant Access through useConsentGatedConnect so disclosure is shown first, and surface the codes via i18n in useAppleSync; add tests.
 
 ### DW-210: The nightly prompt-eval job cannot complete: its 30-minute job timeout is below the eval's real runtime, so neither rich_profile_f1 nor the DW-10 long-career fixture is ever measured in CI.
+
 origin: spec-deferred 0f76072f6cec
 location: .github/workflows/nightly-prompt-eval.yml:26
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
@@ -1797,6 +1823,7 @@ reason: .github/workflows/nightly-prompt-eval.yml:26 sets timeout-minutes: 30 an
 status: open
 
 ### DW-211: AI utility-process RPC timers start before the child dequeues a request, so embed/generate calls queued behind a long generation time out while still waiting and their work is discarded.
+
 origin: spec-deferred 57fc27c34831
 location: src/services/ai/process/AIProcessManager.ts (send) + src/services/ai/process/handleAIProcessRequest.ts
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
@@ -1805,6 +1832,7 @@ reason: AIProcessManager.send() arms setTimeout before postMessage; handleAIProc
 status: open
 
 ### DW-212: eval:ratchet fails linkedin_text_field_accuracy (0.3333 vs committed baseline 0.4583, tolerance 0.10) on current dev.
+
 origin: spec-deferred 259264e73fa3
 location: eval/prompts/baselines/baseline.json (linkedin_text_field_accuracy)
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
@@ -1813,6 +1841,7 @@ reason: The 2026-10-06 run at base SHA 451c8bbc already scored 0.3333, before th
 status: open
 
 ### DW-213: The eval cannot tie the long-career fixture's score to the raised-budget retry, and the macro-averaged rich_profile_f1 (±0.10, still bootstrap/null) cannot flag a single-fixture DW-10 regression.
+
 origin: spec-deferred fb12de5fc753
 location: eval/prompts/testcases.mjs + eval/prompts/providers/localModelProvider.ts
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
@@ -1821,6 +1850,7 @@ reason: One fixture of 10 falling from 0.615 to 0 moves the macro mean by ~0.06,
 status: open
 
 ### DW-214: Rich-profile extraction failures are invisible in logs: the extractor logs nothing on its failure branch and kg:linkedin-tab:enrich collapses failures to LINKEDIN_TAB_ENRICH_FAILED without logging
+
 origin: spec-deferred f468483a3b1c
 location: src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts (failure branch) + src/electron/handlers/migrated/linkedinTabHandlers.ts
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
@@ -1847,6 +1877,15 @@ origin: review of spec-54-1-connect-a-microsoft-365-account.md, 2026-10-06 (hand
 location: src/electron/initialization/integration-services.ts:135
 severity: medium
 reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
+status: open
+
+### DW-217: AI Agent Access cannot promise "never email, phone or notes" until Story 72.4's response filter ships
+
+origin: review of PR #965 (Story 69.9 AI Agent Access panel), decision D1 by Olivier, 2026-10-16
+location: src/renderer/src/components/settings/panels/MCPSettingsSection.parts.tsx
+source_spec: `spec-69-9-ai-agent-access-review-fixes.md`
+severity: medium
+reason: No default response filter exists: `find-contacts` returns `emails` for every contact (`baseContact` in `src/mcp/utils.ts`) and `get-contact` returns phone numbers and notes. Story 69.9 therefore ships truthful copy (the consent dialog lists what assistants receive today; the demystifier sample equals real `mapEntityToContact` output). When Story 72.4's per-host redaction lands, restore a never-receives list in the consent dialog (en/fr), rebuild `agentAccessDemystifierFixture.ts` from the filtered output, and update the drift test in `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx`.
 status: open
 
 ## Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev
@@ -1983,3 +2022,7 @@ status: open
   summary: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts.
   evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
   status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-69-9-ai-agent-access-review-fixes.md`
+  summary: The AI Agent Access demystifier drift test compares its sample against `mapEntityToContact` only, not the real `find-contacts` handler output (envelope `{ contacts, total }` is pinned against itself).
+  evidence: `tests/unit/renderer/components/settings/panels/MCPSettingsSection.test.tsx` drift gate asserts `total === real.length` from the fixture; a change to `src/mcp/plugins/contacts/tools/findContacts.ts`'s envelope or mapper would stay green. Settle by running the real handler over a stub search service returning `AGENT_ACCESS_SAMPLE_ENTITIES` — natural home is the Story 69.3 catalog rebuild that deletes the fixture. Severity medium (unverified impact; today's envelope matches).

@@ -32,7 +32,8 @@ should search.
 ## Access levels
 
 Tools are grouped into three consent categories, each independently switchable
-by the user in **PersonalFLOW → Settings → AI Agent Access**:
+by the user in **PersonalFLOW → Settings → Integrations → AI Agent Access →
+What assistants may do**:
 
 | Category | Default | Covers |
 |---|---|---|
@@ -43,9 +44,15 @@ by the user in **PersonalFLOW → Settings → AI Agent Access**:
 **A tool you cannot see is a tool the user switched off.** If a task needs a
 tool that is not on this connection, do not report a broken server and do not
 look for a workaround — say plainly which category is disabled, and offer
-either to raise it in Settings → AI Agent Access or to make the change in the
-app directly. The master switch (`mcp_enabled`) is off by default, so a
-connection existing at all means the user opted in deliberately.
+either to turn it on under Settings → Integrations → AI Agent Access → What
+assistants may do, or to make the change in the app directly. The master switch
+(`mcp_enabled`) is off by default, so a connection existing at all means the
+user opted in deliberately.
+
+**`MCP_DISABLED` means the user turned agent access off.** Every tool re-checks
+the master switch on each call, so a tool that worked a moment ago can return an
+error whose JSON carries `"code": "MCP_DISABLED"`. Stop calling tools, tell the
+user agent access is off, and do not retry until they turn it back on.
 
 Every call you make is recorded in PersonalFLOW's audit log — scope only, never
 contact data. The user can see what you looked at.

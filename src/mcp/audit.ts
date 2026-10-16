@@ -185,6 +185,14 @@ export function installAuditLogging(
   };
 }
 
+function isErrorResult(result: unknown): boolean {
+  return (
+    typeof result === 'object' &&
+    result !== null &&
+    (result as { isError?: unknown }).isError === true
+  );
+}
+
 async function recordInvocation(
   auditLog: AuditLogSink,
   invocation: {
@@ -195,7 +203,10 @@ async function recordInvocation(
     failed: boolean;
   }
 ): Promise<void> {
-  const { name, category, args, result, failed } = invocation;
+  const { name, category, args, result } = invocation;
+  // A refusal (`isError: true`, e.g. MCP_DISABLED or a consent denial) returned
+  // nothing to the agent, so it is recorded like a throw.
+  const failed = invocation.failed || isErrorResult(result);
 
   try {
     const outcome = failed ? 'failed' : 'succeeded';

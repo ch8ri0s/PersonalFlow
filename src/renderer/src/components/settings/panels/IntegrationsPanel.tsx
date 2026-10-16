@@ -259,7 +259,7 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
       {/* Consent disclosure before connecting Gmail / Mac Contacts (Story 62.2) */}
       {consentDialog}
 
-      {/* MCP Settings Section (Story 32.6) */}
+      {/* AI Agent Access panel (Story 69.9) */}
       <MCPSettingsSection />
 
       {/* Integration Detail Dialog (AC4) */}

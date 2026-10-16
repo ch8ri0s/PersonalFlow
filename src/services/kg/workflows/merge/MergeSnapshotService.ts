@@ -4,6 +4,7 @@
  * Handles snapshot creation and restoration for merge operations
  */
 
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../../utils/logger';
 import { DatabaseError } from '../../../../utils/errors';
 import type { Entity } from '../../EntityService.types';
@@ -121,6 +122,11 @@ interface RelationshipServiceLike {
   }): Promise<ServiceResult<unknown>>;
 }
 
+/** Id for a new `contact_snapshots` row. */
+function newSnapshotId(): string {
+  return `snap_${randomUUID()}`;
+}
+
 export class MergeSnapshotService {
   constructor(
     private readonly entityService: EntityServiceLike,
@@ -162,7 +168,7 @@ export class MergeSnapshotService {
     try {
       const relationships = await this.fetchGroupedRelationships(primary.id);
       const primarySnapshot = await this.snapshotRepo.create({
-        id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
+        id: newSnapshotId(),
         entity_id: primary.id,
         entity_type: primary.type as 'Contact' | 'Company',
         snapshot_data: primary.properties || {},
@@ -194,7 +200,7 @@ export class MergeSnapshotService {
     try {
       const relationships = await this.fetchGroupedRelationships(duplicate.id);
       const snapshot = await this.snapshotRepo.create({
-        id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
+        id: newSnapshotId(),
         entity_id: duplicate.id,
         entity_type: duplicate.type as 'Contact' | 'Company',
         snapshot_data: duplicate.properties || {},

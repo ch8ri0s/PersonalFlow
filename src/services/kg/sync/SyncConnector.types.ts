@@ -121,6 +121,20 @@ export interface SyncConnector {
    */
   confirmsGenuineEmpty?(): boolean | Promise<boolean>;
 
+  /**
+   * Optional per-write capability check (DW-160). The engine awaits it
+   * immediately before EVERY `upload()`/`deleteRemote()` it decides on, so an
+   * implementation must re-read its inputs on each call -- never cache. A
+   * `false` DEFERS that one write: the connector is not called, no base row
+   * is written or tombstoned, the item is not counted as failed, and the
+   * cursor still advances. Like any non-throwing outcome it breaks the item's
+   * consecutive-failure streak. The ident stays un-synced and is re-decided
+   * on the next run (`SyncRunSummary.deferred`). A rejection is a
+   * per-item failure like any other throw. Connectors that don't implement it
+   * write unconditionally -- existing behavior is unchanged.
+   */
+  canWriteRemote?(): Promise<boolean>;
+
   readonly capabilities?: ConnectorCapabilities;
 }
 
@@ -323,6 +337,14 @@ export interface SyncRunSummary {
    * `skipped`, which counts NONE/REFRESH/GC outcomes of processed items.
    */
   quarantinedSkipped: number;
+  /**
+   * Remote writes (`upload`/`deleteRemote`) the connector declined this run
+   * via `canWriteRemote()` (DW-160). Not failures: they write or tombstone no
+   * base row, never hold the cursor, and are re-decided next run -- but, like
+   * any non-throwing outcome, each one breaks its item's consecutive-failure
+   * streak. Additive: always 0 for connectors without the check.
+   */
+  deferred: number;
   /**
    * Connector cursor to persist after a fully successful, non-aborted run
    * (Open Question 1). `undefined` means the run aborted or had per-item

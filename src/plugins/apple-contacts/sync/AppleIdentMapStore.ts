@@ -4,13 +4,14 @@
  * (Story 53.5 review PATCH F1).
  *
  * Apple assigns its OWN identifier when a local-only contact is first pushed
- * (`AppleContactWritePort.create()`). The shared, UNMODIFIED `SyncEngine`
- * (ADR-E2) calls `SyncConnector.upload(ident, payload)`/`deleteRemote(ident)`
- * with the ORIGINAL local `ident` on every subsequent call for that same
- * item -- the engine never threads `remote_ref`/base-snapshot state back into
- * the connector (confirmed against `SyncConnector.types.ts`/`SyncEngine.ts`:
- * `applyItem`'s `COPY_LOCAL_TO_REMOTE`/`DELETE_REMOTE` branches always pass
- * `state.ident`, never `remote.ref`/`base?.remote_ref`). Without a durable
+ * (`AppleContactWritePort.create()`). The shared, provider-neutral
+ * `SyncEngine` (ADR-E2) calls `SyncConnector.upload(ident, payload)`/
+ * `deleteRemote(ident)` with the ORIGINAL local `ident` on every subsequent
+ * call for that same item -- the engine never threads `remote_ref`/
+ * base-snapshot state back into the connector (confirmed against
+ * `SyncConnector.types.ts`/`SyncEngine.ts`: `copyLocalToRemote`/
+ * `deleteFromRemote` always pass `state.ident`, never `remote.ref`/
+ * `base?.remote_ref`). Without a durable
  * rekey, editing that SAME local-only contact a second time re-hits
  * `upload()`'s create-vs-update decision under the ORIGINAL local ident
  * (never recognized as a known Apple id) and silently DUPLICATES the Apple

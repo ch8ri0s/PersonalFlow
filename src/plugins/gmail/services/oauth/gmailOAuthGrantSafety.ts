@@ -7,7 +7,10 @@
 import { logger } from '../../../../utils/logger';
 import type { EntityService } from '../../../../services/kg/EntityService.types';
 import type { Entity } from '../../../../services/kg/EntityService.types';
-import { createConsentEntity } from './gmailOAuthEntities';
+import {
+  createConsentEntity,
+  markGmailAttemptFailed,
+} from './gmailOAuthEntities';
 import { rollbackStoredTokens } from './gmailOAuthRollback';
 import type { GmailOAuthStateStore } from './GmailOAuthStateStore';
 import type { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
@@ -41,6 +44,54 @@ export async function abandonLiveAttempt(
     await safety.oauthStateStore.delete(state);
   } catch (error) {
     logger.warn('Failed to drop in-flight Gmail OAuth state', {
+      error: describeError(error),
+    });
+  }
+}
+
+/** One loopback attempt, captured when `startOAuthFlow` registers its callback. */
+export interface GmailLoopbackAttempt {
+  integrationId: string;
+  state: string;
+  /** The Integration was `connected` before start flipped it to `pending`. */
+  wasConnected: boolean;
+}
+
+/**
+ * DW-201 — release a loopback attempt that ended without a grant: the status
+ * and cleanup half of Outlook's `onLoopbackCallback`. The callback is always
+ * unregistered and the state record's delete always attempted. The status
+ * settles only while this attempt is still the live one; otherwise Disconnect
+ * or a newer attempt owns it. Never throws: the status write and state cleanup
+ * are logged on failure.
+ */
+export async function releaseFailedAttempt(
+  safety: GmailGrantSafety,
+  attempt: GmailLoopbackAttempt
+): Promise<void> {
+  const { integrationId, state, wasConnected } = attempt;
+  safety.unregisterCallback(state);
+  const stillLive =
+    safety.liveStateByIntegration.get(integrationId) === state &&
+    !safety.cancelledIntegrations.has(integrationId);
+  if (stillLive) {
+    safety.liveStateByIntegration.delete(integrationId);
+    try {
+      await markGmailAttemptFailed(
+        safety.entityService,
+        integrationId,
+        wasConnected
+      );
+    } catch (error) {
+      logger.error('Failed to settle Gmail integration after a failed OAuth', {
+        error: describeError(error),
+      });
+    }
+  }
+  try {
+    await safety.oauthStateStore.delete(state);
+  } catch (error) {
+    logger.warn('Failed to drop failed Gmail OAuth state', {
       error: describeError(error),
     });
   }

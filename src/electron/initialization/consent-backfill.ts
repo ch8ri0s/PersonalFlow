@@ -16,10 +16,14 @@
  *   an existing record to `grandfathered`, so a genuine user grant survives
  *   untouched and a re-run writes nothing (idempotency comes from there, not
  *   from a pre-check here).
- * - **Silent until activated.** A user with neither signal is grandfathered
- *   into NOTHING. Given that a stray Consent row used to open the LinkedIn
- *   extension's capture gate, minting records speculatively is a privacy
- *   defect, not a convenience.
+ * - **Silent until activated.** A user without real activation evidence (a
+ *   connected Gmail Integration entity, or a recorded Mac Contacts import) is
+ *   grandfathered into NOTHING. Given that a stray Consent row used to open
+ *   the LinkedIn extension's capture gate, minting records speculatively is a
+ *   privacy defect, not a convenience. The Mac Contacts write-back toggle is
+ *   NOT evidence (DW-164, epic FR32b): it has no disclosure, audit entry or
+ *   Consent entity of its own, so a toggle-only user gets no record and the
+ *   sealed gate sends them through the activation disclosure on next use.
  *
  * The seal (`privacy.consentBackfill.v1`) is written only after every write
  * succeeded, so a partial failure retries on the next startup rather than
@@ -63,7 +67,6 @@ export const CONSENT_BACKFILL_FAILURE_MARKER =
 export { CONSENT_BACKFILL_FAILURE_THRESHOLD };
 
 const MAC_LAST_IMPORT_SETTING = 'macContacts.lastImportAt';
-const MAC_WRITE_BACK_SETTING = 'macContacts.writeBackEnabled';
 /** The `toISOString()` shape: `YYYY-MM-DDTHH:mm:ss(.sss)Z`. */
 const ISO_UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/;
 
@@ -217,26 +220,23 @@ async function grandfatherGmail(
 async function grandfatherMacContacts(
   deps: ConsentBackfillDependencies
 ): Promise<void> {
-  // Mac Contacts has no Integration entity — connectedness is settings plus an
-  // OS permission, so EITHER signal counts as "already using it".
+  // Mac Contacts has no Integration entity. Only a recorded import is evidence
+  // of prior READ use (DW-164, epic FR32b). The write-back toggle is never
+  // consulted: it has no disclosure or audit entry of its own.
   const lastImport = await deps.settingsService.getSetting(
     MAC_LAST_IMPORT_SETTING
   );
-  const writeBack = await deps.settingsService.getSetting(
-    MAC_WRITE_BACK_SETTING
-  );
 
-  const imported =
-    lastImport?.success === true && isImportTimestamp(lastImport.data);
-  const writesBack = writeBack?.success === true && writeBack.data === true;
-
-  if (imported || writesBack) {
-    await grandfather(deps, 'mac_contacts');
-    return;
+  // An unreadable `lastImportAt` fails the run (no seal, counter +1): sealing
+  // past it would permanently skip a user who really did import.
+  if (lastImport?.success !== true) {
+    throw new Error(
+      `Failed to read Mac Contacts activation state: ${lastImport?.error ?? 'unknown error'}`
+    );
   }
 
-  if (lastImport?.success !== true || writeBack?.success !== true) {
-    throw new Error('Failed to read Mac Contacts activation state');
+  if (isImportTimestamp(lastImport.data)) {
+    await grandfather(deps, 'mac_contacts');
   }
 }
 

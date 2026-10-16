@@ -18,6 +18,7 @@ import {
   fetchSyncIntervalMinutes,
   persistImportStats,
 } from './useAppleSync.settings';
+import { appleSyncErrorMessage } from './useAppleSync.errors';
 import { conflictCount } from './useAppleSync.types';
 import type {
   ConflictPolicy,
@@ -105,9 +106,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success) {
         setStatus(result.data ?? null);
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.statusError')
-        );
+        setError(appleSyncErrorMessage(result, t, 'statusError'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -157,8 +156,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
         setSyncHealth({
           lastSync: (raw.last_sync ?? raw.lastSync ?? null) as string | null,
           tokenState: (raw.token_state ?? raw.tokenState) as
-            | 'present'
-            | 'resync-pending',
+            'present' | 'resync-pending',
           pendingConflicts: (raw.pending_conflicts ??
             raw.pendingConflicts ??
             0) as number,
@@ -230,10 +228,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success) {
         await loadStatus();
       } else {
-        setError(
-          result.error ||
-            t('settings.integrations.macContacts.permissionFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'permissionFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -313,9 +308,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
           }
         }
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.importFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'importFailed'));
       }
     } catch (err) {
       setError((err as Error).message);
@@ -355,9 +348,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
         await loadSyncStates();
       } else {
-        setError(
-          result.error || t('settings.integrations.macContacts.importFailed')
-        );
+        setError(appleSyncErrorMessage(result, t, 'importFailed'));
       }
     } catch (err) {
       const message =
@@ -441,9 +432,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     try {
       const result = await appleSyncClient.processWriteBackQueue();
       if (!result.success) {
-        const message =
-          result.error ||
-          t('settings.integrations.macContacts.writeBack.syncError');
+        const message = appleSyncErrorMessage(result, t, 'writeBack.syncError');
         setError(message);
         toast.error(
           t('settings.integrations.macContacts.writeBack.syncError'),
@@ -487,11 +476,11 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     try {
       const result = await appleSyncClient.retryQuarantined();
       if (!result.success) {
-        const message =
-          result.error ||
-          t(
-            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
-          );
+        const message = appleSyncErrorMessage(
+          result,
+          t,
+          'syncHealth.retryQuarantinedError'
+        );
         setError(message);
         toast.error(
           t(

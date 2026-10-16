@@ -117,6 +117,47 @@ export interface GapSignal {
    * contact has never had one, and on every other gap type.
    */
   days_since: number | null;
+  /**
+   * Story 49.4: present only when `include_dismissed` is set. The dismissal or
+   * snooze that hides this gap, or null when the gap is open. A field gap
+   * grouped under a hidden `orphan` carries the orphan's disposition.
+   */
+  disposition?: GapDispositionState | null;
+}
+
+/**
+ * Story 49.4: what a user did with a gap. `clear` undoes the disposition in
+ * force (it is stored with `reverts_id`); nothing is ever updated or deleted.
+ */
+export type GapDispositionAction = 'dismiss' | 'snooze' | 'clear';
+
+/** A disposition currently hiding a gap; `until` (ISO) only for a snooze. */
+export interface GapDispositionState {
+  action: 'dismiss' | 'snooze';
+  until?: string;
+}
+
+/** Input of `recordGapDisposition` (options object, snake_case). */
+export interface RecordGapDispositionOptions {
+  entity_id: string;
+  gap_type: GapType;
+  action: GapDispositionAction;
+  /** Whole days, 1 to 365; required for `snooze` and rejected otherwise. */
+  snooze_days?: number;
+  reason?: string;
+  created_by?: string;
+}
+
+/** The `gap_disposition` observation a call appended. */
+export interface GapDispositionRecord {
+  id: string;
+  entity_id: string;
+  gap_type: GapType;
+  action: GapDispositionAction;
+  observed_at: string;
+  snooze_until: string | null;
+  /** `clear` only: the disposition it undoes. */
+  reverts_id: string | null;
 }
 
 /**
@@ -126,14 +167,20 @@ export interface GapSignal {
  */
 export interface GapAnalysisOptions {
   staleness_days?: number;
+  /**
+   * Story 49.4: return dismissed and snoozed gaps too, each annotated with its
+   * `disposition`. Without it, hidden gaps are left out.
+   */
+  include_dismissed?: boolean;
 }
 
 /** One gap type's graph-wide count (Story 49.2). */
 export interface GapRollupCount {
   total: number;
   /**
-   * `total` minus the gaps dismissed or snoozed (Story 49.4). Equals `total`
-   * until a disposition store exists.
+   * Contacts for which this gap is not hidden by a dismissal or snooze (Story
+   * 49.4): the same suppression `gapAnalysis` applies, never `total` minus a
+   * disposition count.
    */
   open: number;
 }
@@ -152,6 +199,60 @@ export interface GapRollup {
    * zero-filled) while Epic 48 relation tiers do not exist.
    */
   relation_provenance?: { inferred: number; structural: number };
+}
+
+/**
+ * Options of `gapReview` (Story 49.5): a 1-based page and its size (default
+ * 50, at most 100). There is deliberately no `staleness_days` and no
+ * `include_dismissed`: the review list always uses the shared window and the
+ * 49.4 suppression.
+ */
+export interface GapReviewOptions {
+  page?: number;
+  page_size?: number;
+  /**
+   * Contacts to recompute after inline actions or `kg:change` (at most 50):
+   * the page then also carries `focus`, each one's entry wherever it now
+   * sits, from the same pass.
+   */
+  focus_entity_ids?: string[];
+}
+
+/** One contact on the "What to Fix" list with its open gaps (Story 49.5). */
+export interface GapReviewItem {
+  entity_id: string;
+  /** Null when the contact has no usable name; the renderer localizes a fallback. */
+  display_name: string | null;
+  /** `entities.last_interaction_at` as stored (the third sort key). */
+  last_interaction_at: string | null;
+  /**
+   * Open gaps in `gapAnalysis` order, minus `missing_linkedin` when the
+   * contact has neither a role nor a typed company (the surface's display
+   * rule). Never empty.
+   */
+  gaps: GapSignal[];
+}
+
+/** One recomputed contact of a `gapReview` page (Story 49.5). */
+export interface GapReviewFocus {
+  entity_id: string;
+  item: GapReviewItem | null;
+}
+
+/** One page of the prioritized "What to Fix" list (Story 49.5, FR-GA7). */
+export interface GapReviewPage {
+  items: GapReviewItem[];
+  /** Contacts with at least one listed gap, across every page. */
+  total_contacts: number;
+  page: number;
+  page_size: number;
+  /**
+   * Only with `focus_entity_ids`: one entry per requested id, in request
+   * order. `item` is that contact's entry, on this page or not, or null when
+   * it has no listed gap (or is not a current contact). An array, not a map:
+   * the renderer's key transform would rewrite ids used as keys.
+   */
+  focus?: GapReviewFocus[];
 }
 
 // Re-export ServiceResult for convenience
@@ -215,4 +316,8 @@ export interface IntelligenceService {
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>>;
   gapRollup(): Promise<ServiceResult<GapRollup>>;
+  gapReview(options?: GapReviewOptions): Promise<ServiceResult<GapReviewPage>>;
+  recordGapDisposition(
+    options: RecordGapDispositionOptions
+  ): Promise<ServiceResult<GapDispositionRecord>>;
 }

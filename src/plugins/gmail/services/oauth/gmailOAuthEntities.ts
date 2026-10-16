@@ -53,12 +53,16 @@ export async function createIntegrationEntity(
   return result.data;
 }
 
-/** Reuse the Gmail Integration entity or create a fresh one. */
+/**
+ * Reuse the Gmail Integration entity or create a fresh one, and flip it to
+ * `pending` for the new attempt. `wasConnected` reports the status before that
+ * flip, so a failed reconnect can put `connected` back (DW-201).
+ */
 export async function resolveGmailIntegrationEntity(
   entityService: EntityService,
   secureStorage: SecureStorage,
   config: OAuthConfig
-): Promise<Entity> {
+): Promise<{ integration: Entity; wasConnected: boolean }> {
   const existing = await entityService.queryEntities({
     type: 'Integration',
     properties: { provider: 'gmail' },
@@ -69,6 +73,8 @@ export async function resolveGmailIntegrationEntity(
     existing.data.entities.length > 0
   ) {
     const integration = existing.data.entities[0];
+    // Read before the `pending` write below can touch the entity.
+    const wasConnected = integration.properties?.status === 'connected';
     await entityService.updateEntity(integration.id, {
       client_id: config.client_id,
       redirect_uri: config.redirect_uri,
@@ -85,9 +91,37 @@ export async function resolveGmailIntegrationEntity(
     logger.info('Reusing existing Integration entity', {
       integration_id: integration.id.substring(0, 8) + '...',
     });
-    return integration;
+    return { integration, wasConnected };
   }
-  return createIntegrationEntity(entityService, secureStorage, config);
+  return {
+    integration: await createIntegrationEntity(
+      entityService,
+      secureStorage,
+      config
+    ),
+    wasConnected: false,
+  };
+}
+
+/**
+ * Settle the status of a loopback attempt that ended without a grant.
+ * A reconnect of a `connected` account leaves that connection in place (the
+ * previous grant is still in the keychain); a first-time connect is `error`.
+ * Throws when the write fails, so the caller decides how loud to be.
+ */
+export async function markGmailAttemptFailed(
+  entityService: EntityService,
+  integration_id: string,
+  wasConnected: boolean
+): Promise<void> {
+  const result = await entityService.updateEntity(integration_id, {
+    status: wasConnected ? 'connected' : 'error',
+  });
+  if (!result.success) {
+    throw new Error(
+      result.error || 'Failed to settle the Gmail integration status'
+    );
+  }
 }
 
 /** Flip the Gmail Integration entity to `disconnected`. */

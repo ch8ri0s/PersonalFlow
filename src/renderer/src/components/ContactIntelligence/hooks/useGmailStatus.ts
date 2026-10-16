@@ -3,7 +3,10 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
 import { gmailClient } from '../../../ipc/clients';
 import { useConsentGatedConnect } from '../../../hooks/privacy/useConsentGatedConnect';
-import { subscribeToGmailOAuthCompletion } from '../../../hooks/app/gmailOAuthCompletionStore';
+import {
+  subscribeToGmailOAuthCompletion,
+  subscribeToGmailOAuthFailure,
+} from '../../../hooks/app/gmailOAuthCompletionStore';
 import { useTranslation } from '../../../hooks';
 
 interface GmailStatus {
@@ -90,6 +93,11 @@ export const useGmailStatus = () => {
     const unsubscribeCompletion = subscribeToGmailOAuthCompletion(() => {
       if (!cancelled) void checkGmailStatus();
     });
+    // DW-201: a failed attempt never completes, so re-read status to settle
+    // the `loading` that `startOAuthFlow` left set.
+    const unsubscribeFailure = subscribeToGmailOAuthFailure(() => {
+      if (!cancelled) void checkGmailStatus();
+    });
 
     const checkWithRetry = async () => {
       const success = await checkGmailStatus();
@@ -110,6 +118,7 @@ export const useGmailStatus = () => {
         clearTimeout(retryTimeoutRef.current);
       }
       unsubscribeCompletion();
+      unsubscribeFailure();
     };
   }, [checkGmailStatus]);
 

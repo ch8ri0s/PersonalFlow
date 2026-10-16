@@ -83,6 +83,15 @@ export const IPC_EXACT_INVOKE_CHANNELS = [
 export const OUTLOOK_OAUTH_COMPLETED_EVENT = 'outlook:oauth:completed';
 
 /**
+ * DW-201 — main → renderer event fired when a Gmail loopback OAuth attempt
+ * ends without a grant (denied, consent refused, invalid state, exchange
+ * error). Payload `{ integration_id, oauth_state, error, code? }`. One constant
+ * shared by the plugin (sender), the renderer bridge (listener) and the
+ * preload event allowlist below.
+ */
+export const GMAIL_OAUTH_FAILED_EVENT = 'gmail:oauth:failed';
+
+/**
  * Push events the renderer may subscribe to via ipcRenderer.on().
  * Live list is what preload used to keep only in VALID_EVENT_CHANNELS.
  */
@@ -106,6 +115,7 @@ export const IPC_EVENT_CHANNELS = [
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
   'gmail:oauth:completed',
+  GMAIL_OAUTH_FAILED_EVENT,
   OUTLOOK_OAUTH_COMPLETED_EVENT,
   'export:progress',
   'app:networkStatusChanged',

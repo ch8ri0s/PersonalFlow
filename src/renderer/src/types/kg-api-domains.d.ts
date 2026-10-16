@@ -8,7 +8,10 @@
  */
 
 import type { ServiceResult, UnsubscribeFunction } from './kg-api-core';
-import type { CareerBackfillResult } from '../ipc/operations/intelligenceOperations';
+import type {
+  CareerBackfillResult,
+  GapType,
+} from '../ipc/operations/intelligenceOperations';
 
 // Extraction queue status
 export interface ExtractionQueueStatus {
@@ -115,6 +118,31 @@ export interface IntelligenceOperations {
 
   // Natural language KG query (Story 29.3)
   nlQuery: (query: string) => Promise<ServiceResult>;
+
+  // Story 49.3 — per-contact gap analysis (snake_case GapSignal[] payload;
+  // renderer code goes through intelligenceDirectClient for camelCase).
+  gapAnalysis: (params: {
+    entity_id: string;
+    include_dismissed?: boolean;
+  }) => Promise<ServiceResult>;
+
+  // Story 49.5 — one page of the "What to Fix" list (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapReview: (params: {
+    page?: number;
+    page_size?: number;
+    focus_entity_ids?: string[];
+  }) => Promise<ServiceResult>;
+
+  // Story 49.4 — dismiss / snooze / clear one gap (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapDisposition: (params: {
+    entity_id: string;
+    gap_type: GapType;
+    action: 'dismiss' | 'snooze' | 'clear';
+    snooze_days?: number;
+    reason?: string;
+  }) => Promise<ServiceResult>;
 
   // Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
   backfillCareerHistory: (params: {
@@ -379,6 +407,8 @@ export interface GmailScanProgress {
   startedAt: string;
   estimatedRemainingSeconds?: number;
   errorMessage?: string;
+  /** DW-202: consent refusal code (`CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE`) when consent stopped the scan. */
+  errorCode?: string;
   scanRatePerMinute?: number;
   /** Story 5.6: Rate limit status */
   rateLimited?: boolean;

@@ -14,6 +14,7 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { logger } from '../../../utils/logger';
+import { ValidationError } from '../../../utils/errors';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import type {
   Entity,
@@ -280,6 +281,11 @@ export class EntityQueryBuilder extends BaseServiceDB {
    * filter WIDENS the result set, so callers relying on it silently match the
    * wrong rows (calendar meeting dedup, and every `Consent` lookup before
    * Story 62.1 allowlisted the consent discriminators).
+   *
+   * DW-180 / #788: with `filters.strict_properties` set, such a key throws a
+   * `ValidationError` naming it instead — the caller's `safeExecute` turns it
+   * into `success: false`. Destructive callers opt in so a dropped filter
+   * fails loudly rather than widening a delete to every row of the type.
    */
   private appendPropertyConditions(
     filters: EntityQueryFilter,
@@ -289,10 +295,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
     if (!filters.properties) return;
 
     for (const [key, value] of Object.entries(filters.properties)) {
-      if (!this.validateJsonPath(key)) {
-        logger.warn(
-          `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
-        );
+      if (!this.acceptPropertyKey(key, filters.strict_properties === true)) {
         continue;
       }
 
@@ -320,6 +323,27 @@ export class EntityQueryBuilder extends BaseServiceDB {
       // bind time.
       params.push(typeof value === 'boolean' ? (value ? 1 : 0) : value);
     }
+  }
+
+  /**
+   * Gate one `properties` filter key: true when it may be filtered on. A key
+   * outside ALLOWED_JSON_PATHS is dropped with a warning (false) — or, under
+   * `strict_properties`, refused with a `ValidationError` naming it (DW-180).
+   * Extracted from appendPropertyConditions to keep it inside the complexity
+   * budget.
+   */
+  private acceptPropertyKey(key: string, strict: boolean): boolean {
+    if (this.validateJsonPath(key)) return true;
+    if (strict) {
+      throw new ValidationError(
+        `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — refused (strict_properties)`,
+        { key }
+      );
+    }
+    logger.warn(
+      `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
+    );
+    return false;
   }
 
   /**

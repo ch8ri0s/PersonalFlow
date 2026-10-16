@@ -8,6 +8,7 @@
 import React from 'react';
 import { XCircle, CheckCircle, PartyPopper } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
+import { GmailScanConsentCta } from '../../components/integrations/GmailScan/GmailScanConsentCta';
 
 /** Discovery results from Gmail scan */
 export interface DiscoveryResults {
@@ -20,11 +21,13 @@ interface GmailOnboardingErrorPanelProps {
   onRetry: () => void;
   onTryManual: () => void;
   onSkip: () => void;
+  /** DW-202: the discovery scan was stopped by consent — offer Manage consent. */
+  showConsentCta?: boolean;
 }
 
 export const GmailOnboardingErrorPanel: React.FC<
   GmailOnboardingErrorPanelProps
-> = ({ message, onRetry, onTryManual, onSkip }) => {
+> = ({ message, onRetry, onTryManual, onSkip, showConsentCta = false }) => {
   const { t } = useTranslation();
   return (
     <div
@@ -39,6 +42,11 @@ export const GmailOnboardingErrorPanel: React.FC<
         {t('onboarding.gmail.error.title')}
       </h2>
       <p className="text-muted-foreground mb-6">{message}</p>
+      {showConsentCta && (
+        <div className="mb-6">
+          <GmailScanConsentCta />
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row gap-3 justify-center">
         <button
           onClick={onRetry}

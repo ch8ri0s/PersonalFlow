@@ -15,6 +15,8 @@ export type { DuplicateScanProgress } from '../../../hooks/domain/useDuplicateSc
 export { useGmailSuggestions } from './useGmailSuggestions';
 export { useGmailStatus } from './useGmailStatus';
 export { useBulkAdd } from './useBulkAdd';
+export { useProfileGaps } from './useProfileGaps';
+export type { UseProfileGapsResult } from './useProfileGaps';
 
 // UI state management hooks
 export { useContactModalState } from './useContactModalState';

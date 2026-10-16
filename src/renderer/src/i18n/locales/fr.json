@@ -208,7 +208,9 @@
     "unverifiedContacts": "Non vérifiés depuis 6+ mois",
     "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
-    "loadingData": "Chargement des données du tableau de bord..."
+    "loadingData": "Chargement des données du tableau de bord...",
+    "profileGaps": "Contacts avec lacunes de profil",
+    "profileGapsUnavailable": "Nombre de lacunes de profil indisponible"
   },
   "suggestions": {
     "title": "Suggestions IA",
@@ -1449,7 +1451,7 @@
       "revokeConfirmTitle": "Révoquer le consentement ?",
       "revokeConfirmRetain": "Les données déjà importées restent dans votre Knowledge Graph.",
       "revokeConfirmStopRefresh": "Elles cessent simplement d'être actualisées depuis cette intégration.",
-      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, ou gérer les contacts individuellement depuis la page Contacts.",
+      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.",
       "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.",
       "revokeConfirmAction": "Révoquer le consentement",
       "revokeConfirmCancel": "Annuler",
@@ -2972,7 +2974,11 @@
     "title": "File de revérification",
     "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
     "empty": "Aucun contact à revérifier pour le moment.",
-    "openContact": "Ouvrir {{name}} pour revérifier"
+    "openContact": "Ouvrir {{name}} pour revérifier",
+    "tabs": {
+      "verification": "Vérification",
+      "whatToFix": "À corriger"
+    }
   },
   "merge": {
     "success": {
@@ -3872,5 +3878,112 @@
   "graph": {
     "loadError": "Le graphe n'a pas pu être chargé.",
     "backToClassic": "Retour à la vue Classique"
+  },
+  "gaps": {
+    "panelTitle": "Lacunes du profil",
+    "loading": "Recherche des lacunes de ce profil…",
+    "error": "Les lacunes du profil n'ont pas pu être vérifiées.",
+    "retry": "Réessayer",
+    "refreshError": "Impossible d'actualiser les lacunes. Dernier résultat affiché.",
+    "empty": "Le profil est complet",
+    "nestedLabel": "Autres lacunes de ce contact",
+    "severity": {
+      "high": "Élevée",
+      "medium": "Moyenne",
+      "low": "Faible"
+    },
+    "severityAccessible": {
+      "high": "Priorité élevée",
+      "medium": "Priorité moyenne",
+      "low": "Priorité faible"
+    },
+    "announce": {
+      "appeared": "Lacune détectée : {{gap}}",
+      "resolved": "Lacune résolue : {{gap}}",
+      "dismissed": "Lacune ignorée : {{gap}}",
+      "snoozed": "Lacune mise en attente : {{gap}}",
+      "restored": "Lacune de nouveau affichée : {{gap}}"
+    },
+    "missing_email": {
+      "label": "E-mail",
+      "description": "Aucune adresse e-mail enregistrée",
+      "action": "Ajouter un e-mail"
+    },
+    "missing_phone": {
+      "label": "Téléphone",
+      "description": "Aucun numéro de téléphone enregistré",
+      "action": "Ajouter un téléphone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "Aucun profil LinkedIn enregistré",
+      "action": "Ajouter le profil LinkedIn"
+    },
+    "missing_company_relation": {
+      "label": "Entreprise",
+      "description": "A un poste ou un nom d'entreprise, mais n'est lié à aucune entreprise",
+      "action": "Lier une entreprise"
+    },
+    "incomplete_role": {
+      "label": "Poste",
+      "description": "Ni poste ni entreprise",
+      "action": "Ajouter le poste et l'entreprise"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Pas contacté depuis {{daysSince}} jours",
+      "descriptionNever": "Aucune interaction enregistrée",
+      "action": "Consigner une interaction"
+    },
+    "orphan": {
+      "label": "Liens",
+      "description": "N'est lié à aucune entreprise, aucun contact ni aucun autre élément",
+      "action": "Lier ce contact"
+    },
+    "disposition": {
+      "dismiss": "Ignorer la lacune {{gap}}",
+      "snooze": "Mettre en attente la lacune {{gap}}",
+      "snoozeMenuLabel": "Mettre en attente pendant",
+      "snoozeDays_one": "{{count}} jour",
+      "snoozeDays_other": "{{count}} jours",
+      "dismissedNotice": "Lacune ignorée : {{gap}}",
+      "snoozedNotice_one": "Lacune {{gap}} en attente pendant {{count}} jour",
+      "snoozedNotice_other": "Lacune {{gap}} en attente pendant {{count}} jours",
+      "undo": "Annuler",
+      "closeNotice": "Fermer",
+      "hidden_one": "{{count}} lacune ignorée ou en attente",
+      "hidden_other": "{{count}} lacunes ignorées ou en attente",
+      "allHidden": "Aucune lacune ouverte",
+      "error": {
+        "dismiss": "La lacune {{gap}} n'a pas pu être ignorée.",
+        "snooze": "La lacune {{gap}} n'a pas pu être mise en attente.",
+        "clear": "La lacune {{gap}} n'a pas pu être affichée de nouveau."
+      }
+    },
+    "review": {
+      "title": "À corriger",
+      "description": "Contacts avec des lacunes de profil ouvertes, les plus importantes d'abord. Corrigez, ignorez ou mettez en attente chaque lacune ici.",
+      "loading": "Recherche des lacunes de profil…",
+      "error": "La liste des lacunes de profil n'a pas pu être chargée.",
+      "pageError": "Cette page n'a pas pu être chargée. La dernière liste chargée est affichée.",
+      "allClear": "Aucune lacune de profil ouverte. Tous les contacts sont complets.",
+      "total_one": "{{count}} contact avec des lacunes ouvertes",
+      "total_other": "{{count}} contacts avec des lacunes ouvertes",
+      "gapCount_one": "{{count}} lacune",
+      "gapCount_other": "{{count}} lacunes",
+      "contactGaps": "Lacunes de {{name}}",
+      "unnamed": "Contact sans nom",
+      "recomputeError": "Les lacunes de ce contact n'ont pas pu être actualisées. Les dernières lacunes connues sont affichées.",
+      "recomputeRetry": "Actualiser les lacunes de {{name}}",
+      "actionError": "L'action {{gap}} n'a pas pu être ouverte.",
+      "pagination": "Pages de la liste à corriger",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageOf": "Page {{page}} sur {{count}}",
+      "announce": {
+        "contact": "{{name}} : {{changes}}",
+        "left": "{{name}} n'a plus de lacune à corriger"
+      }
+    }
   }
 }

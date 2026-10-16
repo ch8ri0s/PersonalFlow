@@ -144,6 +144,9 @@ describe('kg:intelligence:nlQuery handler', () => {
       expectRegisteredChannels(factory, [
         'kg:intelligence:generateText',
         'kg:intelligence:enrichEntity',
+        'kg:intelligence:gapAnalysis',
+        'kg:intelligence:gapDisposition',
+        'kg:intelligence:gapReview',
         'kg:intelligence:extractEntities',
         'kg:intelligence:generateEmbedding',
         'kg:intelligence:extraction:status',

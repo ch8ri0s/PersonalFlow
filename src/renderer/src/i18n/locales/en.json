@@ -208,7 +208,9 @@
     "unverifiedContacts": "Unverified 6+ Months",
     "unverifiedContactsUnavailable": "Unverified count unavailable",
     "recentActivity": "Recent Activity",
-    "loadingData": "Loading dashboard data..."
+    "loadingData": "Loading dashboard data...",
+    "profileGaps": "Contacts with Profile Gaps",
+    "profileGapsUnavailable": "Profile gap count unavailable"
   },
   "suggestions": {
     "title": "AI Suggestions",
@@ -1756,7 +1758,7 @@
       "revokeConfirmTitle": "Revoke consent?",
       "revokeConfirmRetain": "Data already imported stays in your Knowledge Graph.",
       "revokeConfirmStopRefresh": "It simply stops being refreshed from this integration.",
-      "revokeConfirmExportOrDeleteGmail": "You can export or delete that data at any time from Contacts → Export, or manage individual contacts from the Contacts page.",
+      "revokeConfirmExportOrDeleteGmail": "You can export that data at any time from Contacts → Export, or remove individual contacts from the Contacts page.",
       "revokeConfirmExportOrDeleteMac": "You can export or delete that data at any time from Contacts → Export, from the Contacts page, or via Delete Imported Contacts in this dialog.",
       "revokeConfirmAction": "Revoke consent",
       "revokeConfirmCancel": "Cancel",
@@ -2972,7 +2974,11 @@
     "title": "Re-check Queue",
     "description": "Contacts that have gone longest without verification — re-check the stalest first.",
     "empty": "No contacts need re-checking right now.",
-    "openContact": "Open {{name}} to re-check"
+    "openContact": "Open {{name}} to re-check",
+    "tabs": {
+      "verification": "Verification",
+      "whatToFix": "What to fix"
+    }
   },
   "merge": {
     "success": {
@@ -3872,5 +3878,112 @@
   "graph": {
     "loadError": "The graph could not be loaded.",
     "backToClassic": "Back to Classic"
+  },
+  "gaps": {
+    "panelTitle": "Profile gaps",
+    "loading": "Checking this profile for gaps…",
+    "error": "The profile gaps could not be checked.",
+    "retry": "Retry",
+    "refreshError": "Couldn't refresh the gaps. Showing the last result.",
+    "empty": "Profile is complete",
+    "nestedLabel": "Other gaps on this contact",
+    "severity": {
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
+    "severityAccessible": {
+      "high": "High priority",
+      "medium": "Medium priority",
+      "low": "Low priority"
+    },
+    "announce": {
+      "appeared": "{{gap}} gap found",
+      "resolved": "{{gap}} gap resolved",
+      "dismissed": "{{gap}} gap dismissed",
+      "snoozed": "{{gap}} gap snoozed",
+      "restored": "{{gap}} gap shown again"
+    },
+    "missing_email": {
+      "label": "Email",
+      "description": "No email address on file",
+      "action": "Add email"
+    },
+    "missing_phone": {
+      "label": "Phone",
+      "description": "No phone number on file",
+      "action": "Add phone"
+    },
+    "missing_linkedin": {
+      "label": "LinkedIn",
+      "description": "No LinkedIn profile on file",
+      "action": "Add LinkedIn profile"
+    },
+    "missing_company_relation": {
+      "label": "Company",
+      "description": "Has a role or company name but is not linked to a company",
+      "action": "Link a company"
+    },
+    "incomplete_role": {
+      "label": "Role",
+      "description": "No job title or company",
+      "action": "Add job title and company"
+    },
+    "stale_interaction": {
+      "label": "Interaction",
+      "description": "Not contacted in {{daysSince}} days",
+      "descriptionNever": "No recorded interaction",
+      "action": "Log an interaction"
+    },
+    "orphan": {
+      "label": "Connections",
+      "description": "Not linked to any company, contact or other record",
+      "action": "Link this contact"
+    },
+    "disposition": {
+      "dismiss": "Dismiss the {{gap}} gap",
+      "snooze": "Snooze the {{gap}} gap",
+      "snoozeMenuLabel": "Snooze for",
+      "snoozeDays_one": "{{count}} day",
+      "snoozeDays_other": "{{count}} days",
+      "dismissedNotice": "{{gap}} gap dismissed",
+      "snoozedNotice_one": "{{gap}} gap snoozed for {{count}} day",
+      "snoozedNotice_other": "{{gap}} gap snoozed for {{count}} days",
+      "undo": "Undo",
+      "closeNotice": "Close",
+      "hidden_one": "{{count}} gap dismissed or snoozed",
+      "hidden_other": "{{count}} gaps dismissed or snoozed",
+      "allHidden": "No open gaps",
+      "error": {
+        "dismiss": "The {{gap}} gap could not be dismissed.",
+        "snooze": "The {{gap}} gap could not be snoozed.",
+        "clear": "The {{gap}} gap could not be shown again."
+      }
+    },
+    "review": {
+      "title": "What to fix",
+      "description": "Contacts with open profile gaps, the most important first. Fix, dismiss or snooze each gap here.",
+      "loading": "Looking for profile gaps…",
+      "error": "The list of profile gaps could not be loaded.",
+      "pageError": "This page could not be loaded. The last loaded list is shown.",
+      "allClear": "No open profile gaps. Every contact is complete.",
+      "total_one": "{{count}} contact with open gaps",
+      "total_other": "{{count}} contacts with open gaps",
+      "gapCount_one": "{{count}} gap",
+      "gapCount_other": "{{count}} gaps",
+      "contactGaps": "Gaps for {{name}}",
+      "unnamed": "Unnamed contact",
+      "recomputeError": "This contact's gaps could not be refreshed. The last known gaps are shown.",
+      "recomputeRetry": "Refresh the gaps of {{name}}",
+      "actionError": "The {{gap}} action could not be opened.",
+      "pagination": "What to fix pages",
+      "previous": "Previous",
+      "next": "Next",
+      "pageOf": "Page {{page}} of {{count}}",
+      "announce": {
+        "contact": "{{name}}: {{changes}}",
+        "left": "{{name}} has no gaps left to fix"
+      }
+    }
   }
 }

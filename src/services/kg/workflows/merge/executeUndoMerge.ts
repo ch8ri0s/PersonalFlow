@@ -3,10 +3,10 @@
  * Merge undo transaction body.
  *
  * Kept out of EntityMergeService so that file stays under the max-lines
- * gate. Restores soft-deleted losers, reverts the survivor's properties
- * and transferred relations, then rolls back survivorship side-effects
- * (pins + reassigned source records) that the property snapshot does
- * not cover.
+ * gate. Restores soft-deleted losers, moves their re-homed interactions
+ * back, reverts the survivor's properties and transferred relations, then
+ * rolls back survivorship side-effects (pins + reassigned source records)
+ * that the property snapshot does not cover.
  */
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
@@ -19,6 +19,7 @@ import {
   revertTargetRelationshipsFromSnapshot,
   type RelationshipReverter,
 } from './mergeRelationshipRevert';
+import { restoreDuplicateInteractions } from './reassignInteractions';
 
 /** Just enough of EntityService to read the survivor's live properties. */
 interface EntityReader {
@@ -61,6 +62,18 @@ export async function executeUndoMerge(opts: {
       opts.userId,
       opts.mergeHistoryId
     );
+
+  // Move the interactions the merge re-homed back onto each restored loser
+  // and recompute both sides' last_interaction_*. After the restore (the
+  // recompute skips non-current rows) and before the target property revert,
+  // whose update drops the survivor's cached row so reads see the new
+  // columns. Snapshots that predate this record nothing: a no-op.
+  restoreDuplicateInteractions({
+    db: opts.db,
+    targetEntityId: mergeHistory.target_entity_id,
+    sourceEntityIds: mergeHistory.source_entity_ids,
+    snapshots,
+  });
 
   // Revert the target's properties to its pre-merge snapshot. The target
   // itself stays current — undo must not clone it under a new UUID.

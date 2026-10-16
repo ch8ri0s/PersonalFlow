@@ -194,6 +194,33 @@ describe('MergeSnapshotService - TDD', () => {
       expect(dupeSnapshot.snapshot_relationships).toBeDefined();
     });
 
+    it('records each duplicate its own moved interaction ids, never the primary', async () => {
+      const primary = createTestEntity('primary-mi', 'Ann', {});
+      const dupeA = createTestEntity('dupe-a', 'Ann A', {});
+      const dupeB = createTestEntity('dupe-b', 'Ann B', {});
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => data);
+
+      await service.createMergeSnapshots(
+        primary,
+        [dupeA, dupeB],
+        'merge-mi',
+        new Map([['dupe-a', ['ci-1', 'ci-2']]])
+      );
+
+      const byEntity = new Map(
+        mockSnapshotRepo.create.mock.calls.map(([data]) => [
+          data.entity_id,
+          data.moved_interaction_ids,
+        ])
+      );
+      expect(byEntity.get('dupe-a')).toEqual(['ci-1', 'ci-2']);
+      expect(byEntity.get('dupe-b')).toBeUndefined();
+      expect(byEntity.get('primary-mi')).toBeUndefined();
+    });
+
     it('should handle relationship service errors gracefully', async () => {
       const primary = createTestEntity('primary-3', 'Bob', {
         first_name: 'Bob',

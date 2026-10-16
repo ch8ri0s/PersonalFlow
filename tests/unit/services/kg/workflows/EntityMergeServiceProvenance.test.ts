@@ -412,6 +412,21 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           PRIMARY KEY (entity_id, field),
           FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
         );
+        -- Merge re-homes the loser's interactions onto the survivor
+        -- (DW-55/DW-59) on this same handle. Mirrors
+        -- 20260713010000-add-contact-interactions.
+        CREATE TABLE contact_interactions (
+          id               TEXT PRIMARY KEY,
+          contact_id       TEXT NOT NULL,
+          source           TEXT NOT NULL,
+          interaction_type TEXT NOT NULL,
+          occurred_at      TEXT NOT NULL,
+          source_ref       TEXT NOT NULL,
+          created_at       TEXT DEFAULT (datetime('now')),
+          FOREIGN KEY (contact_id) REFERENCES entities(id) ON DELETE CASCADE
+        );
+        CREATE UNIQUE INDEX idx_contact_interactions_dedup
+          ON contact_interactions(contact_id, source, source_ref);
       `);
       rawDb.prepare("INSERT INTO entities VALUES ('p1', 'Contact', 1)").run();
     });

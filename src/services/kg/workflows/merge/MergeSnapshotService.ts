@@ -123,19 +123,24 @@ interface RelationshipServiceLike {
 
 export class MergeSnapshotService {
   constructor(
-    private entityService: EntityServiceLike,
-    private relationshipService: RelationshipServiceLike,
-    private snapshotRepo: ContactSnapshotRepository
+    private readonly entityService: EntityServiceLike,
+    private readonly relationshipService: RelationshipServiceLike,
+    private readonly snapshotRepo: ContactSnapshotRepository
   ) {}
 
   /**
    * Create snapshots for entities before merge, including relationships.
    * Relationships are grouped by relation_type for structured restoration.
+   *
+   * `movedInteractionIds` (keyed by duplicate id) records which
+   * `contact_interactions` rows the merge re-homed off each duplicate, so
+   * undo can move exactly those back (see `reassignInteractions.ts`).
    */
   async createMergeSnapshots(
     primary: Entity,
     duplicates: Entity[],
-    mergeHistoryId: string
+    mergeHistoryId: string,
+    movedInteractionIds: ReadonlyMap<string, string[]> = new Map()
   ): Promise<string[]> {
     const snapshotIds: string[] = [];
 
@@ -154,6 +159,7 @@ export class MergeSnapshotService {
           snapshot_reason: 'pre_merge',
           merge_history_id: mergeHistoryId,
           expires_at: null,
+          moved_interaction_ids: movedInteractionIds.get(duplicate.id),
         });
         snapshotIds.push(snapshot.id);
       } catch (error) {

@@ -19,6 +19,10 @@ import { ContactInfoTab } from './tabs/ContactInfoTab';
 import { LinkedInTab } from './tabs/LinkedInTab';
 import { CompanyTab } from './CompanyTab';
 import { EntityNotesTab } from '../Notes';
+import {
+  ProfileGapsPanel,
+  type ProfileGapActions,
+} from '../ContactIntelligence/ProfileGapsPanel';
 import type { EmploymentData } from '../Employment';
 import type { Contact } from '../../types/contacts';
 import type { Company } from '../../types/entities';
@@ -53,6 +57,8 @@ export interface ContactDetailTabsProps {
   onNoteAdded: NotesTabProps['onNoteAdded'];
   onNoteDeleted: NotesTabProps['onNoteDeleted'];
   onEditNote: NotesTabProps['onEditNote'];
+  /** Story 49.3: Profile Gaps panel callbacks, grouped to keep the prop count flat. */
+  profileGapActions: ProfileGapActions;
   t: Translate;
 }
 
@@ -76,6 +82,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
   onNoteAdded,
   onNoteDeleted,
   onEditNote,
+  profileGapActions,
   t,
 }) => (
   <Tabs
@@ -118,7 +125,16 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         setContact={setContact}
         contactId={contactId}
         onEdit={onEdit}
+        onFieldSaved={profileGapActions.onActionCompleted}
       />
+      <div className="mt-6">
+        {/* Keyed so prev/next never paints the previous contact's gaps. */}
+        <ProfileGapsPanel
+          key={contactId}
+          contactId={contactId}
+          actions={profileGapActions}
+        />
+      </div>
     </TabsContent>
 
     <TabsContent value="company" data-testid="contact-company-tab">
@@ -129,6 +145,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         employment={employment}
         employmentHistory={employmentHistory}
         onRefresh={onRefresh}
+        onLinkCompany={profileGapActions.onLinkCompany}
         t={t}
       />
     </TabsContent>

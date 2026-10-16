@@ -33,6 +33,9 @@ import type {
 /** Display mode for form variant */
 export type FormDisplayMode = 'simple' | 'background' | 'full';
 
+/** Story 49.3 — a field the edit form can focus once open. */
+export type ContactModalFocusField = 'email' | 'phone' | 'linkedinUrl';
+
 /** Unified callback type that accepts both signatures */
 type UnifiedOnSubmit =
   | ((data: ContactSubmissionData) => void | Promise<void>)
@@ -71,6 +74,13 @@ export interface ContactModalProps {
   variant?: string;
   /** @deprecated No longer used — kept for backward compatibility */
   initialStep?: number;
+  /**
+   * Story 49.3 — focus this field once the modal opens (Profile Gaps actions).
+   * `linkedinUrl` lives in the advanced section, which is shown for it.
+   */
+  focusField?: ContactModalFocusField;
+  /** Story 49.3 — lets the host redirect focus when the opening trigger unmounted. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 // =============================================================================
@@ -87,6 +97,8 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
     contactId,
     onSubmit,
     isSubmitting,
+    focusField,
+    onCloseAutoFocus,
   } = props;
 
   const triggerRef = useRef<Element | null>(null);
@@ -109,6 +121,18 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
   const handleCancel = useCallback(() => {
     onOpenChange(false);
   }, [onOpenChange]);
+
+  const handleOpenAutoFocus = useCallback(
+    (event: Event) => {
+      if (!focusField || !(event.target instanceof HTMLElement)) return;
+      const target = findFocusFieldInput(event.target, focusField);
+      if (target) {
+        event.preventDefault();
+        target.focus();
+      }
+    },
+    [focusField]
+  );
 
   // Convert ContactFormData to StreamlinedContactData if needed
   const streamlinedInitialData = initialData
@@ -147,10 +171,12 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
         data-testid="contact-modal-dialog"
         className="max-w-2xl max-h-[90vh] flex flex-col overflow-hidden rounded-xl bg-background! border border-border/50 shadow-2xl"
         overlayClassName="bg-black/20 backdrop-blur-[2px]"
+        onOpenAutoFocus={handleOpenAutoFocus}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <FormVariant
           mode={mode}
-          displayMode={displayMode}
+          displayMode={focusField === 'linkedinUrl' ? 'full' : displayMode}
           initialData={streamlinedInitialData}
           contactId={contactId}
           onSubmit={handleFormSubmit}
@@ -167,6 +193,19 @@ export const ContactModal = ContactModalInternal;
 // =============================================================================
 // Helpers
 // =============================================================================
+
+/** The first empty input for the field (the row to fill), else its first input. */
+function findFocusFieldInput(
+  container: HTMLElement,
+  field: ContactModalFocusField
+): HTMLInputElement | null {
+  const inputs = Array.from(
+    container.querySelectorAll<HTMLInputElement>(
+      `input[data-focus-field="${field}"]`
+    )
+  );
+  return inputs.find((input) => input.value === '') ?? inputs[0] ?? null;
+}
 
 function convertEmails(
   emails: ContactFormData['emails']

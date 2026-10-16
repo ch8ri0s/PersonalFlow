@@ -125,6 +125,7 @@ const EmailSection: React.FC<{
             value={email.value}
             onChange={(e) => updateEmail(index, 'value', e.target.value)}
             placeholder={tContacts('form.emailPlaceholder')}
+            data-focus-field="email"
             className={`bg-input-background ${validationErrors[`email-${index}`] ? 'border-destructive' : ''}`}
           />
           <Button
@@ -248,6 +249,7 @@ const PhoneRow: React.FC<{
           value={phone.value || ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={tContacts('form.phonePlaceholder')}
+          data-focus-field="phone"
           className={`bg-input-background ${validationError ? 'border-destructive' : ''}`}
           aria-describedby={`phone-${index}-helper`}
           inputMode="tel"

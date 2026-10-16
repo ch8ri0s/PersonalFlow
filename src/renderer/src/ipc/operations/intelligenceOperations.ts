@@ -37,6 +37,35 @@ export interface CareerBackfillResult {
   skippedNoCompany: number;
 }
 
+/** Story 49.3 — the closed gap taxonomy shipped by 49.1. */
+export type GapType =
+  | 'missing_email'
+  | 'missing_phone'
+  | 'missing_company_relation'
+  | 'missing_linkedin'
+  | 'stale_interaction'
+  | 'orphan'
+  | 'incomplete_role';
+
+export type GapSeverity = 'high' | 'medium' | 'low';
+
+/**
+ * Story 49.3 — camelCase view of a 49.1 `GapSignal`, as delivered by
+ * `intelligenceDirectClient`. `description` and `recommendedAction` are the
+ * English MCP fallbacks: the renderer never displays them and localizes from
+ * `gapType` + `daysSince` instead.
+ */
+export interface GapSignalView {
+  entityId: string;
+  gapType: GapType;
+  severity: GapSeverity;
+  description: string;
+  recommendedAction: string;
+  confidence: number;
+  /** Whole days since the last interaction; non-null only for a stale contact with a known interaction. */
+  daysSince: number | null;
+}
+
 export interface IntelligenceDirectOperations {
   /**
    * Generate text using the local AI model
@@ -73,6 +102,15 @@ export interface IntelligenceDirectOperations {
     entityId: string,
     options?: Record<string, unknown>
   ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Story 49.3 — deterministic per-contact gap analysis, already sorted by
+   * severity then type. A failed result means "unknown", never "no gaps".
+   * Uses: window.kg.intelligence.gapAnalysis
+   */
+  gapAnalysis: (params: {
+    entityId: string;
+  }) => Promise<ServiceResult<GapSignalView[]>>;
 
   /**
    * Extract entities from text using AI

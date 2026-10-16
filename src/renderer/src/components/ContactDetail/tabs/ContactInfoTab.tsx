@@ -38,6 +38,8 @@ interface ContactInfoTabProps {
   onEdit?: () => void;
   /** Optional callback when tags change */
   onTagsChange?: (tags: string[]) => void;
+  /** Optional callback after an inline field save completes (Story 49.3 gap refetch) */
+  onFieldSaved?: () => void;
 }
 
 export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
@@ -45,6 +47,7 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   setContact,
   contactId,
   onTagsChange,
+  onFieldSaved,
 }) => {
   const { t } = useTranslation();
   const toast = useToast();
@@ -98,8 +101,9 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   const handleFieldSave = useCallback(
     (fieldName: string) => async (value: string) => {
       await updateField(fieldName, value);
+      onFieldSaved?.();
     },
-    [updateField]
+    [updateField, onFieldSaved]
   );
 
   return (

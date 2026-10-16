@@ -78,3 +78,31 @@ export function scoreBestMatchCandidate(
     bSource: candidateSource,
   });
 }
+
+/**
+ * Collect primary + secondary emails and phones for dedupe-key
+ * generation. Extracted from `tryHashBasedDedup` so the hash dedup
+ * method's cyclomatic complexity stays inside the project budget —
+ * each `?.` and `||` counts as a branch (and, since Story 54.2, out of
+ * `ContactCreationWorkflow` to keep that file under `max-lines`).
+ */
+export function gatherDedupeKeyInput(
+  contactData: ContactCreationWorkflowOptions['contact_data']
+): {
+  primaryEmail: string;
+  primaryPhone: string;
+  allEmails: string[];
+  allPhones: string[];
+} {
+  const primaryEmail = contactData.email || '';
+  const primaryPhone = contactData.phone || '';
+  const allEmails = [
+    primaryEmail,
+    ...(contactData.emails?.map((e) => e.address) || []),
+  ].filter(Boolean);
+  const allPhones = [
+    primaryPhone,
+    ...(contactData.phones?.map((p) => p.number) || []),
+  ].filter(Boolean);
+  return { primaryEmail, primaryPhone, allEmails, allPhones };
+}

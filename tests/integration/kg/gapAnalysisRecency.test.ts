@@ -30,6 +30,7 @@ import { MS_PER_DAY } from '../../../src/services/kg/integrations/recencyConstan
 const CONTACT_ID = 'gap-contact';
 
 let db: BetterSqlite3.Database;
+let entities: ReturnType<typeof createEntityServiceFacade>;
 let relationships: RelationshipServiceFacade;
 let interactions: ContactInteractionRepository;
 let service: GapAnalysisService;
@@ -76,7 +77,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
   db = new Database(':memory:');
   await createMigrator(db as never).up();
-  const entities = createEntityServiceFacade(db as never);
+  entities = createEntityServiceFacade(db as never);
   await entities.initialize();
   relationships = createRelationshipServiceFacade(db as never);
   await relationships.initialize();
@@ -122,9 +123,79 @@ describe('GapAnalysisService on a migrated database (Story 49.1)', () => {
   });
 
   it('counts a note attached through has_note', async () => {
-    insertEntity('note-1', 'Note', { content: 'Coffee chat' });
+    insertEntity('note-1', 'Note', { content: 'Coffee chat' }, isoDaysAgo(2));
     await relate('note-1', 'has_note');
     expect(await staleGap()).toBeUndefined();
+  });
+
+  it('dates a note by the Note entity, so a re-created relation (merge) does not refresh it', async () => {
+    insertEntity('note-old', 'Note', { content: 'Old chat' }, isoDaysAgo(200));
+    // The relation is created now, as a merge transfer would re-create it.
+    await relate('note-old', 'has_note');
+    expect((await staleGap())!.days_since).toBe(200);
+  });
+
+  it('sees an interaction recorded after the contact was cached (production wiring)', async () => {
+    // Production InsightsService wires the interaction reader; getEntity is
+    // cached and recordInteraction never invalidates it.
+    service = new GapAnalysisService(entities, relationships, interactions);
+    expect(await staleGap()).toBeDefined(); // warms the entity cache
+
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'gmail',
+      interaction_type: 'email',
+      occurred_at: isoDaysAgo(10),
+      source_ref: 'msg-2',
+    });
+    expect(await staleGap()).toBeUndefined();
+  });
+
+  it('does not let a far-future interaction hide an older valid one (production wiring)', async () => {
+    service = new GapAnalysisService(entities, relationships, interactions);
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'gmail',
+      interaction_type: 'email',
+      occurred_at: isoDaysAgo(10),
+      source_ref: 'msg-recent',
+    });
+    // Corrupt or clock-skewed: beyond the one-window future horizon. It also
+    // bumps entities.last_interaction_at, so both sources point past it.
+    interactions.recordInteraction({
+      contact_id: CONTACT_ID,
+      source: 'calendar',
+      interaction_type: 'meeting',
+      occurred_at: isoDaysAgo(-400),
+      source_ref: 'evt-far-future',
+    });
+    expect(await staleGap()).toBeUndefined();
+  });
+
+  it('analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)', async () => {
+    const insertMany = db.transaction(() => {
+      const ent = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current, created_at)
+         VALUES (?, 'Contact', ?, '{}', 1, ?)`
+      );
+      const rel = db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties)
+         VALUES (?, ?, ?, 'knows', '{}')`
+      );
+      const created = isoDaysAgo(30);
+      for (let i = 0; i < 10_000; i++) {
+        ent.run(`bulk-${i}`, `bulk-${i}`, created);
+        if (i < 2_000) rel.run(`bulk-rel-${i}`, CONTACT_ID, `bulk-${i}`);
+      }
+    });
+    insertMany();
+
+    const started = performance.now();
+    const gaps = await service.analyze(CONTACT_ID);
+    const elapsed = performance.now() - started;
+
+    expect(gaps.map((g) => g.gap_type)).not.toContain('orphan');
+    expect(elapsed).toBeLessThan(300);
   });
 
   it('treats a past works_at as no company link', async () => {

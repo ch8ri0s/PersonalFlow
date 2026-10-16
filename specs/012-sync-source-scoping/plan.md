@@ -769,8 +769,7 @@ export async function down(db: Database.Database): Promise<void> {
         `SELECT token, last_completed_at FROM sync_cursors WHERE source = ?`
       )
       .get(APPLE_SOURCE) as
-      | { token: string | null; last_completed_at: string | null }
-      | undefined;
+      { token: string | null; last_completed_at: string | null } | undefined;
 
     // Write the cursor back so a rollback does not silently force a resync.
     if (row?.token) {
@@ -1810,6 +1809,6 @@ Story 54.0 AC8. Closes PersonalFlow-bv4."
 
 ## Done criteria
 
-- `bd close PersonalFlow-bv4`
+- Mark `PersonalFlow-bv4` done in `_bmad-output/implementation-artifacts/beads-archive.md` (Beads was removed on 2026-10-15)
 - Set `54-0-shared-sync-core-source-scoping: done` in `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `PersonalFlow-tc4`, `4i6`, `icx`, `d67`, `b1f`, `567`, `4rq` are unblocked (they depend on `bv4`); `bd ready` should list them
+- `PersonalFlow-tc4`, `4i6`, `icx`, `d67`, `b1f`, `567`, `4rq` are unblocked (they depend on `bv4`); move the ones you pick up from `beads-archive.md` into `deferred-work.md` or a story

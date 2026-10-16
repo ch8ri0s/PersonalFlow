@@ -59,9 +59,7 @@
  */
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { SuggestionScoringService } from '../integrations/SuggestionScoringService';
-
-/** Milliseconds per day (matches SuggestionScoringService). */
-const MS_PER_DAY = 86_400_000;
+import { MS_PER_DAY } from '../integrations/recencyConstants';
 
 /** Urgency cutoffs in whole days since the last freshness signal. */
 const HIGH_URGENCY_DAYS = 365;

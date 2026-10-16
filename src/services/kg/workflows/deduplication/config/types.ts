@@ -523,7 +523,7 @@ export interface SurvivorshipConfig {
    * strategies. Earlier sources take precedence over later ones. Values
    * are `MergeSource`-shaped (e.g. `'apple_contacts'`, not `'apple'`).
    *
-   * @default ['manual', 'apple_contacts', 'linkedin', 'gmail']
+   * @default ['manual', 'apple_contacts', 'outlook', 'linkedin', 'gmail', 'unknown']
    */
   sourcePriority: string[];
 

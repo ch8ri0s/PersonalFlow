@@ -617,7 +617,7 @@ status: open
 ### DW-75: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired…
 
 origin: migrated from legacy ledger ("Deferred from: follow-up code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useGraphSeed.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired under an unrelated heading. Evidence: At `90fbaa4b7` the `workRelationships` branch of `useGraphSeed.ts` fetched Contacts **and** Companies ("Story 61.1 closes that gap, making the two branches identical fetches"), while the test at that revision asserted `expect(mockGetByType).not.toHaveBeenCalledWith({type:'Contact', lightweight:true})` and `seedNodes` `toHaveLength(2)`. The file is matched by the happy-dom vitest project (`src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}`, `vitest.config.ts:265`), so it does run. Either the 61.1/61.3 "all tests green" claims were untrue or the PR gate did not execute this project — both are worth settling before trusting the next green run, and the same class of stale assertion may sit elsewhere in that directory.
 status: open
@@ -722,7 +722,7 @@ decision: 2026-10-06 Detect truncation and disclose it honestly — When getByTy
 ### DW-87: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-5-declutter-and-disclosure (2026-07-29)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts`
 reason: the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
 status: done 2026-07-29
 resolution: RESOLVED — duplicate `useExpandCollapseGraph.helpers` test suites — the pre-existing duplication logged above (planning of 61-5) is resolved by this review. The colocated suite `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts` was reduced to the coverage it uniquely owns (mapping, layout, community, bridge, sizing helpers — 51 tests); `applyMinConnectionsFilter` and `countVisible*` are now owned solely by `tests/unit/hooks/useExpandCollapseGraph.helpers.test.ts`. This also fixed the 15 failing tests the colocated suite had after the dev session rewrote only the `tests/unit` copy (old numeric-threshold signature → `getDeclutterPolicy(2)` throw), which was blocking the CI unit gate.
@@ -773,7 +773,7 @@ status: open
 ### DW-94: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an…
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.helpers.test.ts:412
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `spreadHorizontally` and `runHubSpokeLayout` are dead exports kept green only by their own tests — the same deadness signature this story deleted — and `spreadHorizontally` is the sole reason an ESLint complexity suppression still exists. Evidence: `useExpandCollapseGraph.helpers.ts:363` and `:390`; the only references anywhere are their own describes at `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.helpers.test.ts:412` and `:435`. No barrel, no dynamic import. Contrast `runForceLayoutOnVisibleNodes` / `applyDegreeSizing`, which have real callers at `useExpandCollapseGraph.ts:27,30`. Re-running this story's own reachability method on the surviving file flags both immediately. `eslint-suppressions.json:433` (`sonarjs/cognitive-complexity`, count 1) resolves to `spreadHorizontally:363` — so a 27-line unreachable function is keeping a suppression alive. Explicitly protected by this spec's "Never" clause; must be taken by 61-6a-ii/iii, which gut this file anyway.
 status: open
@@ -781,7 +781,7 @@ status: open
 ### DW-95: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: src/renderer/src/hooks/domain/**tests**/useExpandCollapseGraph.test.ts
+location: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-i-delete-dead-layout-modules.md`
 reason: `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` fails 11 of 47 tests on the branch — pre-existing, unrelated to this deletion, and currently unlogged. Evidence: Reproduced on a clean stashed tree at `ae36823b0`: `11 failed | 36 passed (47)`, byte-identical to the post-change run, so this diff neither causes nor fixes it. Failures at `:247`, `:500`, `:518`, `:614`, `:644`, `:857`, `:887`, `:910`, `:935`, `:1194`, `:1251`; the `:1251` assertion is a tag-mode min-connections cascade expecting `hidden === false`, which points at Story 61.5's replacement of the `minConnections` scalar with `getDeclutterPolicy` having updated only the `tests/unit` copy of the helper tests and not this hook suite. Blocks any honest "graph suites are green" claim for 61-6a-ii and 61-6a-iii, which both edit this exact file.
 status: done 2026-10-06
@@ -824,7 +824,7 @@ status: open
 ### DW-100: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: **tests**/useExpandCollapseGraph.helpers.test.ts
+location: `__tests__/useExpandCollapseGraph.helpers.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: Five `useExpandCollapseGraph.helpers.ts` exports lost their last production caller in this story and are now kept green only by their own tests — the same deadness signature 61-6a-i deleted. Evidence: `networkNodeToGraphNode`, `networkEdgeToGraphEdge`, `computeInitialPosition`, `bfsReachableFromSeeds` (all in `useExpandCollapseGraph.helpers.ts`) and `makeModeNeighborFilter` (in `.seedEdges.ts`) were imported by `useExpandCollapseGraph.ts` solely for `expandNode`/`collapseNode`; this story removed those imports. Their only remaining references are their own describes in `__tests__/useExpandCollapseGraph.helpers.test.ts`. Deliberately not taken here: this spec's Code Map scoped the change to import removal, and deleting the definitions plus their tests would have doubled the diff of an already-`oversized` story. `spec-61-6a-iii` does not currently name them — it must, or they survive the epic. seen-again: 2026-08-23 (Story 61.6f) — `makeModeNeighborFilter` is now DELETED (with its `ModeFilterEdge`/`MODE_ENTITY_ALLOWLIST` cascade and its 6-test describe); the four `useExpandCollapseGraph.helpers.ts` exports named here remain, still test-only-referenced, and are re-tracked by the new open entry under "Deferred from: implementation of 61-6f" below.
 status: open
@@ -841,7 +841,7 @@ resolution: already resolved: tests/e2e/pages/GraphModePage.ts has no expandNode
 ### DW-102: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed
 
 origin: migrated from legacy ledger ("Deferred from: code review of 61-6a-i-delete-dead-layout-modules (2026-07-30)"), 2026-10-06
-location: **tests**/useExpandCollapseGraph.test.ts
+location: `__tests__/useExpandCollapseGraph.test.ts`
 source_spec: `_bmad-output/implementation-artifacts/spec-61-6a-ii-delete-expand-collapse-undo.md`
 reason: The pre-existing red tests in `__tests__/useExpandCollapseGraph.test.ts` are down from 11 to 6, but the remaining 6 are untouched and still unfixed. Evidence: Verified by stash round-trip at `0004a7854`: baseline `11 failed | 132 passed`, post-change `6 failed | 106 passed`. The 5 that disappeared were inside blocks this story deletes; the surviving 6 (`min-connections filter` ×4, `mode switch (Story 61.2)` ×2) are byte-identical assertions in blocks this spec explicitly keeps. All 6 assert the pre-Story-61.5 min-connections semantics that `getDeclutterPolicy` superseded — fixing them means re-deriving the expectations against the declutter policy, which is neither 61-6a-ii nor 61-6a-iii's stated job and needs its own story. seen-again: 2026-07-31 (Story 61.6b) — down from 6 to **2**. The 4 `min-connections filter` reds are gone: that describe was deleted along with the `minSeedConnections` hook option it asserted (unwritable once the option went, not merely failing), and replaced by one green `resetToSeedView` declutter-reapply test. The 2 survivors are `mode switch (Story 61.2)` at `:314` and `:371` (post-deletion line numbers). Their cause is NOT min-connections — neither ever passed `minSeedConnections`; both fail on Tag mode's `hubMinContacts: 2` rule pruning a hub with 0 and 1 distinct seeded Contacts respectively. Still needs its own story, now correctly scoped as a declutter-policy expectations rewrite.
 status: done 2026-10-06
@@ -1638,7 +1638,7 @@ reason: retrospective action item from sprint-status.yaml (epic 61; owner Olivie
 status: open
 decision: 2026-10-06 Fold into the DW-200 script — Extend the scripts/check-epic-close.cjs built for DW-200 to also check the epic registry index (_bmad-output/planning-artifacts/epics/index.md) status and flag phantom story references (story keys cited in epic/retro files with no spec or sprint-status entry); document it as the epic-close checklist step.
 
-### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src **tests** + tests/unit copies with divergent fixtures)
+### DW-191: Consolidate the duplicate useExpandCollapseGraph.helpers test suites (src `__tests__` + tests/unit copies with divergent fixtures)
 
 origin: retro action item epic-61-retro-item-18-consolidate-the-duplicate-useexpandcolla
 location: n/a
@@ -2221,7 +2221,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 49-1-gapanal
 location: tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375
 source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
 reason: The AC10 performance test (under 300ms in a seeded 10K-entity graph) runs on mocks: 10,000 in-memory relations and a mocked `db.get`. It times JS filtering only and never touches SQLite. Evidence: `tests/unit/services/kg/intelligence/GapAnalysisService.test.ts:362-375` is in the mocked-DB `node` project. Both relation endpoint columns are indexed (`idx_relations_from`, `idx_relations_to`), and nothing calls `gapAnalysis` until Story 49.3. Fold a timing assertion over a seeded DB into the `node-db` integration test the 49-1 review asks for (a 10K seeder exists in `tests/performance/pagination-benchmark.perf.test.ts`).
-status: open
+status: done 2026-10-15
+resolution: Resolved by the Epic 49 review (finding C16, PR #955, `1457d1b55`). `tests/integration/kg/gapAnalysisRecency.test.ts` "analyzes a hub contact in a 10K-entity graph within the 300 ms budget (NFR-GA1)" seeds 10,000 entities and a 2,000-relation hub contact on migrated SQLite and asserts under 300 ms. Closed by sprint-planning 2026-10-15.
 
 ### DW-256: crm-summary's orphan and missing-info counts filter on the nonexistent `e.entity_type` column, so the MCP tool always reports 0
 
@@ -2452,3 +2453,53 @@ source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: low
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
 status: open
+
+## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Automatic Outlook sync triggers. An interval scheduler (~15 min, mirroring `CalendarAutoSyncScheduler`), a debounced app-focus trigger (needs a new host `ctx.electron.onWindowFocus` hook; no window-focus listener exists today), an auto-sync setting, and a background-run progress event (`outlook:sync:progress`). Owner decision (2026-10-09): on by default after connect, with a toggle in the Outlook detail panel.
+  evidence: Split from Story 54.2 at the spec size gate (about 4,000 tokens against a 1,600 target). It ships independently once 54.2's manual "Sync now" exists, and reuses 54.2's single-flight `OutlookSyncRunner`.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Source-record `methods` (emails, phones) and `organization` never project into the hydrated contact. A contact provisioned by Outlook (or Apple) sync keeps a create-time snapshot of its company, email and phone, and later Outlook edits to those fields never reach the contact.
+  evidence: The read-time golden view overlays only the raw record's own keys (`first_name`, `last_name`, `job_title`, …); `emails`/`phones`/`company` are hydration-owned (`manualEditSourceRecordTap.ts`). Story 54.2 seeds `company`, `job_title` and the first valid email and phone at creation so its acceptance criterion holds; matched (non-provisioned) records seed nothing. The fix is cross-cutting (survivorship/hydration projection) and covers Apple too.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: The integration detail dialog says "Auto-sync enabled" for every connected non-Apple service, Outlook included, with no real flag behind it.
+  evidence: `IntegrationDetailDialog.tsx:286-300` renders `companies.autoSyncEnabled` unconditionally for connected non-macContacts services. Outlook has no automatic sync until the deferred triggers follow-up lands. The dialog is near its size limit, so this needs a per-service capability flag.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Unverified — if Graph omits null-valued properties from contacts-delta entries, `isPartialEntry` treats almost every entry as partial and refetches it, roughly one extra request per contact on a first sync.
+  evidence: maybe-false, medium if true. Settle it by recording one live `/me/contactFolders/{id}/contacts/delta?$select=…` response and checking whether null fields are present.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Unverified — `contactFolders/delta` may list hidden or system contact folders (for example a recipient cache), whose contacts would then be imported, and any listed folder answering 400/403 on its `contacts/delta` fails every Outlook sync run.
+  evidence: maybe-false, medium if true. Every folder the folder delta reports is walked, and a non-gone, non-404 error rethrows and fails the run. Settle it by recording one live `contactFolders/delta` listing for a real mailbox and checking which folders appear.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: oauth-core token refresh has no timeout, so a hung Microsoft `/token` call leaves Outlook's single-flight sync stuck in "Syncing…" until the app restarts.
+  evidence: This predates 54.2 (the 54.1 review also noted the missing exchange timeout). The Graph client awaits `getAccessToken()` inside a limiter slot, and every later "Sync now" joins the hung run. The fix belongs in oauth-core (`oauthHttp.ts` refresh/exchange, e.g. `AbortSignal.timeout`).
+  status: open
+
+## Deferred from: bmad-review of Story 54.2 (commit 1c03dc9f3, 2026-10-14)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: The first-sync dedup sweep never fires when the first cursor-saving run follows a cursorless run that created contacts but failed one item (and so saved no cursor), because the gate keys on `cursorBefore === null && applied > 0`.
+  evidence: Review action B6 (verdict out of scope; it needs the owner to renegotiate the frozen "first-sync dedup" trigger, spec Boundaries and matrix). In that sequence the contacts created by the failed first run are never swept. The commit and story text "the sweep runs once after an account's first sync" overstates this.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Contacts created by sync runs after an account's first sync are only dedup-checked by the legacy `checkSingleContact`. It writes `duplicate_suggestions`, which no screen has read since Story 4.1 removed its IPC, so they never reach the review queue.
+  evidence: Review action B7 (verdict out of scope). The gap predates 54.2 (`ContactCreationWorkflow.runBackgroundDuplicateCheck`), and Apple has the same gap. Automatic dedup of later-run sync contacts is new scope beyond the frozen "sweep once" intent.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: The background first-sync dedup sweep is invisible. It joins the global dedup job tail, so a user's "Find duplicates" waits behind it with no status, and a cancelled sweep is never re-attempted.
+  evidence: Review action B8 (verdict out of scope). The spec mandates PERF-02 global dedup-job serialization (`dedupJobControllers`), and spec triage rejected a sweep retry. Follow-up: show the sweep in the Duplicates job status, let a user job pre-empt it, and re-attempt a cancelled first-sync sweep.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: Blocking keys are computed only from plural `emails[]`/`phones[]`. Contacts whose email or phone arrive singular (Outlook sync, the manual form) get null `email_norm`/`phone_e164` keys, so the dedup sweep never pairs two of them that share only an email or phone.
+  evidence: Review action B9 (verdict out of scope, pre-existing Story 52.3 gap in `ContactWorkflowFacade.recordBlockingKeys`, affects every createContact caller). Fix: fall back to `emails[0]`/`phones[0]` and run a one-off refresh of rows with null keys.
+  status: open
+- source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
+  summary: `ContactCreationWorkflow.createContactEntity` logs the full `contactData` on failure (names, emails, phones), which on the sync path means PII from a third-party account in the logs.
+  evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).
+  status: open

@@ -146,9 +146,10 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
   },
 
   survivorship: {
-    // Manual entry and Apple Contacts are user-curated; LinkedIn/Gmail are
-    // scraped/derived — mirrors merge.sourcePriority's rationale but keyed
-    // by MergeSource-shaped names (Story 52.5) rather than RecordSource.
+    // Manual entry, Apple Contacts and Outlook (Story 54.2) are user-curated;
+    // LinkedIn/Gmail are scraped/derived — mirrors merge.sourcePriority's
+    // rationale but keyed by MergeSource-shaped names (Story 52.5) rather
+    // than RecordSource.
     // 'apple_contacts', not 'apple': FieldCandidate.source is always the
     // post-`connectorToSource` MergeSource value. 'unknown' (Story 52.7
     // Phase A) is last: the backfill migration's "no connector could be
@@ -156,6 +157,7 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
     sourcePriority: [
       'manual',
       'apple_contacts',
+      'outlook',
       'linkedin',
       'gmail',
       'unknown',

@@ -93,6 +93,24 @@ describe('InsightsService', () => {
       });
     });
 
+    it('agrees with the missing_phone gap: a phone stored only in properties suppresses "No phone number on file"', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'contact-123',
+          type: 'Contact',
+          properties: { phones: [{ number: '+41 79 000 00 00' }] },
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      });
+      const result = await service.generateInsights('contact-123');
+      expect(result.success).toBe(true);
+      expect((result.data as any[]).map((i) => i.description)).not.toContain(
+        'No phone number on file'
+      );
+    });
+
     it('should generate the Company-specific insight set for a bare Company', async () => {
       const contactInsights = await service.generateInsights('contact-1');
 
@@ -282,14 +300,15 @@ describe('InsightsService', () => {
       });
     });
 
-    it('returns a successful empty result for a missing or soft-deleted contact (AC11)', async () => {
+    it('reports a missing or soft-deleted contact as a failed result, never as "no gaps" (AC11)', async () => {
       // getEntity filters `deleted_at IS NULL`, so a soft-deleted contact reads as null.
       mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: null,
       });
       const result = await service.gapAnalysis('gone-id');
-      expect(result).toMatchObject({ success: true, data: [] });
+      expect(result.success).toBe(false);
+      expect(result.data).toBeUndefined();
     });
 
     it('reports a failed relations lookup as a failed result, not as gaps', async () => {

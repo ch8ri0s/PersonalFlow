@@ -101,7 +101,7 @@ Protected branches: `main` (production), `dev` (integration) — no direct push.
 
 ### Issue Tracking & Review
 
-- Issues are tracked with **beads** (`bd ready`, `bd sync`) — workflow + end-of-session "Landing the Plane" ritual: see `AGENTS.md`.
+- Follow-up work is tracked in `_bmad-output/implementation-artifacts/deferred-work.md` and `sprint-status.yaml`. Beads (`bd`) was removed on 2026-10-15; its issues, including the still-open ones, are archived in `beads-archive.md` in the same directory, so `PersonalFlow-xxx` IDs resolve there. End-of-session "Landing the Plane" ritual: see `AGENTS.md`.
 - Code review checklist: **`REVIEW.md`** (repo root) — used by `/code-review`, human reviewers, and CI reviewers.
 
 ### Planning Documents

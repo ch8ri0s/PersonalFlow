@@ -69,7 +69,9 @@ interface FieldResolutionContext {
 /**
  * Maps a `contact_source_records` connector to the `MergeSource` used in
  * provenance rows. 'apple' -> 'apple_contacts'; every other connector value
- * (linkedin/gmail/manual) is already a valid `MergeSource`.
+ * (linkedin/gmail/manual/outlook) is already a valid `MergeSource`. Outlook
+ * (Story 54.2) must stay in `MergeSource`: `toMergeSource` maps anything it
+ * does not know to 'manual', which would outrank every real connector.
  */
 function connectorToSource(connector: SourceConnector): MergeSource {
   return connector === 'apple' ? 'apple_contacts' : toMergeSource(connector);

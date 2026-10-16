@@ -20,7 +20,7 @@
  * before any entity write, loopback server or browser — a refusal carries
  * `CONSENT_REQUIRED` / `CONSENT_UNAVAILABLE` on the `ServiceResult.code`.
  *
- * No sync here: contact folders / delta land in Story 54.2.
+ * No sync here: the contact delta walk is `sync/OutlookSyncRunner` (Story 54.2).
  */
 import { logger } from '../../../../utils/logger';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';

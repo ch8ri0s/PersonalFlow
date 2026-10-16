@@ -10,6 +10,7 @@ import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { LinkedInService } from '../services/LinkedInService';
 import type { PluginContext } from '../../core/types';
+import { getTokensFromKeychain } from '../services/LinkedInApiHelpers';
 import {
   getLastExtensionContactAt,
   isExtensionConnected,
@@ -41,17 +42,21 @@ export function registerLinkedInHandlers(
     schema: schemas.linkedIn.getStatus,
     rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
     handler: async (): Promise<any> => {
-      // Check if LinkedIn integration entity exists in KG
+      // An Integration row is created as `pending` when the browser opens and
+      // remains after Disconnect (`disconnected`). Only `connected` plus a
+      // live keychain grant is a connected account — otherwise Disconnect
+      // appears to stick until the next status poll, then flips back on.
       const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: { provider: 'linkedin' },
       });
 
-      const hasIntegration =
-        integrationResult?.success &&
-        (integrationResult.data?.entities?.length ?? 0) > 0;
+      const integrations =
+        integrationResult?.success && integrationResult.data?.entities
+          ? integrationResult.data.entities
+          : [];
 
-      if (!hasIntegration) {
+      if (integrations.length === 0) {
         return {
           success: true,
           data: {
@@ -62,14 +67,46 @@ export function registerLinkedInHandlers(
         };
       }
 
-      // Check OAuth tokens validity
-      const integration = integrationResult.data!.entities[0];
+      const integration = integrations.find(
+        (entity) => entity.properties?.status === 'connected'
+      );
+      if (!integration) {
+        const latest = integrations[0];
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: `OAuth ${latest.properties?.status ?? 'pending'}`,
+            integration_id: latest.id,
+          },
+        };
+      }
+
       const isAuthenticated = await checkTokenValidity(ctx, integration.id);
+      if (!isAuthenticated) {
+        const tokens = await getTokensFromKeychain(
+          integration.id,
+          ctx.secureStorage
+        );
+        if (!tokens?.access_token) {
+          return {
+            success: true,
+            data: {
+              connected: false,
+              authenticated: false,
+              reason: 'Reconnect required',
+              integration_id: integration.id,
+              email: integration.properties?.user_email,
+            },
+          };
+        }
+      }
 
       return {
         success: true,
         data: {
-          connected: hasIntegration,
+          connected: true,
           authenticated: isAuthenticated,
           integration_id: integration.id,
           configured_at: integration.created_at,
@@ -148,7 +185,10 @@ export function registerLinkedInHandlers(
     schema: schemas.linkedIn.disconnect,
     rateLimit: { maxRequests: 5, windowMs: 60000 }, // 5 per minute
     handler: async (): Promise<any> => {
-      // Find LinkedIn integration entity
+      // `startOAuthFlow` creates a fresh Integration on every Connect, so a
+      // leftover connected/pending sibling can outlive Disconnect of
+      // `entities[0]`. Drop every identity grant; the service owns keychain
+      // delete + consent revoke + the disconnected flag the callback checks.
       const integrationResult = await ctx.entityService.queryEntities({
         type: 'Integration',
         properties: { provider: 'linkedin' },
@@ -164,31 +204,29 @@ export function registerLinkedInHandlers(
         };
       }
 
-      const integration = integrationResult.data.entities[0];
-
-      // Remove OAuth tokens (Setting entities)
-      const tokenSettings = await ctx.entityService.queryEntities({
-        type: 'Setting',
-        properties: {
-          integration_id: integration.id,
-          category: 'integration_tokens',
-        },
-      });
-
-      if (tokenSettings?.success && tokenSettings.data?.entities?.length) {
-        for (const setting of tokenSettings.data.entities) {
-          await ctx.entityService.deleteEntity(setting.id);
+      const integrations = integrationResult.data.entities;
+      // `disconnect` never rejects (it returns a ServiceResult), so one
+      // failing account cannot short-circuit the others.
+      const results = await Promise.all(
+        integrations.map((integration) =>
+          linkedinService.disconnect(integration.id)
+        )
+      );
+      let lastError: string | undefined;
+      for (const result of results) {
+        if (!result.success) {
+          lastError = result.error || 'Failed to disconnect LinkedIn';
         }
       }
 
-      // Update integration status
-      await ctx.entityService.updateEntity(integration.id, {
-        status: 'disconnected',
-        disconnected_at: new Date(),
-      });
+      if (lastError) {
+        return { success: false, error: lastError };
+      }
 
+      const integration = integrations[0];
       logger.info('LinkedIn integration disconnected', {
         integration_id: integration.id,
+        count: integrations.length,
       });
 
       return {
@@ -487,43 +525,30 @@ export function registerLinkedInHandlers(
 }
 
 /**
- * Check if OAuth tokens are valid
+ * Check if the production keychain grant is still usable.
+ * Identity OAuth stores tokens under `personalflow-linkedin-oauth`, not
+ * Setting entities — looking at Settings made every connected account
+ * report `authenticated: false`.
  */
 async function checkTokenValidity(
   ctx: PluginContext,
   integrationId: string
 ): Promise<boolean> {
   try {
-    // Find OAuth token settings
-    const tokenResult = await ctx.entityService.queryEntities({
-      type: 'Setting',
-      properties: {
-        integration_id: integrationId,
-        key: `oauth_tokens_${integrationId}`,
-      },
-    });
-
-    if (!tokenResult?.success || !tokenResult.data?.entities?.length) {
-      return false;
-    }
-
-    const tokenSetting = tokenResult.data.entities[0];
-    const tokens = tokenSetting.properties?.value;
-
-    // Check if tokens exist and are not expired
+    const tokens = await getTokensFromKeychain(
+      integrationId,
+      ctx.secureStorage
+    );
     if (!tokens?.access_token) {
       return false;
     }
 
     if (tokens.expires_at) {
       const expiresAt = new Date(tokens.expires_at);
-      const now = new Date();
-
       // Token is expired if it expires within the next 5 minutes
-      return expiresAt.getTime() > now.getTime() + 5 * 60 * 1000;
+      return expiresAt.getTime() > Date.now() + 5 * 60 * 1000;
     }
 
-    // If no expiration date, assume valid
     return true;
   } catch (error) {
     logger.error('Token validity check error:', error as Error);

@@ -114,8 +114,7 @@ export class ContactSourceRecordRepository {
           `SELECT entity_id FROM contact_source_records WHERE source = ? AND remote_id = ?`
         )
         .get(record.source, record.remoteId) as
-        | { entity_id: string }
-        | undefined;
+        { entity_id: string } | undefined;
       if (existingOwner && existingOwner.entity_id !== record.entityId) {
         throw new SourceRecordEntityConflictError(
           record.source,
@@ -194,8 +193,9 @@ export class ContactSourceRecordRepository {
    * is harmless today only because nothing yet writes `source !== connector`.
    * Four call sites are sync-scope reads that must migrate to
    * `getBySourceRemoteId` (or otherwise thread `source` through) before a
-   * multi-account connector lands -- tracked as beads `PersonalFlow-b1f` and
-   * `PersonalFlow-567`:
+   * multi-account connector lands -- tracked as `PersonalFlow-b1f` and
+   * `PersonalFlow-567` (open issues in
+   * `_bmad-output/implementation-artifacts/beads-archive.md`):
    *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts`
    *    (`makeDefaultEntityResolver.resolveEntityId`)
    *  - `plugins/apple-contacts/sync/composeAppleSyncEngine.ts` (the
@@ -229,8 +229,7 @@ export class ContactSourceRecordRepository {
       WHERE connector = ? AND remote_id = ?
     `);
     const row = stmt.get(connector, remoteId) as
-      | ContactSourceRecordRow
-      | undefined;
+      ContactSourceRecordRow | undefined;
     return row ? this.toRecord(row) : null;
   }
 
@@ -261,8 +260,7 @@ export class ContactSourceRecordRepository {
       WHERE source = ? AND remote_id = ?
     `);
     const row = stmt.get(source, remoteId) as
-      | ContactSourceRecordRow
-      | undefined;
+      ContactSourceRecordRow | undefined;
     return row ? this.toRecord(row) : null;
   }
 

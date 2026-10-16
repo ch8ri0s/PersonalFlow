@@ -43,7 +43,10 @@ export async function submitMultiStepModal(
     // formatting can leave it disabled briefly after fill; clicking while
     // disabled times out instead of advancing the wizard. If the modal
     // closes or the button detaches meanwhile, treat that as progress.
-    let buttonState: 'ready' | 'closed' | 'gone' | 'disabled' = 'disabled';
+    // Initialised through `as` so TypeScript keeps the full union: the only
+    // writes happen inside the poll callback, which control-flow analysis
+    // does not track, so a plain initialiser narrows it to 'disabled'.
+    let buttonState = 'disabled' as 'ready' | 'closed' | 'gone' | 'disabled';
     await expect
       .poll(
         async () => {

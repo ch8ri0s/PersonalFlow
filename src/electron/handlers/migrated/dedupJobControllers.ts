@@ -54,6 +54,15 @@ export function endDedupJob(
   releaseByController.delete(controller);
 }
 
+/**
+ * True while a job of `kind` is active or queued. Read-only — unlike
+ * `beginDedupJob` it never aborts anything, so a background caller (the
+ * Story 54.2 first-sync sweep) can step aside for a sweep the user started.
+ */
+export function isDedupJobActive(kind: DedupJobKind): boolean {
+  return latestByKind.has(kind);
+}
+
 /** Abort every active or queued latest job; returns the affected kinds. */
 export function cancelDedupJobs(): DedupJobKind[] {
   const aborted: DedupJobKind[] = [];

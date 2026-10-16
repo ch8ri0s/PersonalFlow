@@ -98,6 +98,7 @@ import type {
   GmailScanOperations,
 } from './operations/gmailOperations';
 import type { LinkedInOperations } from './operations/linkedinOperations';
+import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
 
 /**
@@ -827,6 +828,16 @@ export const linkedinClient = createIPCClient<LinkedInOperations>(
   'linkedin',
   integrationConfig
 );
+
+/**
+ * Outlook contact-sync client (Story 54.2) — `outlook:sync` and
+ * `outlook:getSyncStatus`. Both take an empty payload; snake_case responses
+ * arrive camelCase.
+ */
+export const outlookClient = createIPCClient<OutlookOperations>('outlook', {
+  ...integrationConfig,
+  transformToCamelCase: true,
+});
 
 /**
  * kg:subscribe / kg:unsubscribe — UnifiedData change-feed bookkeeping.

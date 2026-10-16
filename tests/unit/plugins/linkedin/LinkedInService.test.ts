@@ -55,6 +55,7 @@ import {
   getTokensFromKeychain,
   fetchLinkedInUserInfo,
   getValidAccessToken,
+  storeTokensInKeychain,
   LINKEDIN_OIDC_ISSUER,
 } from '../../../../src/plugins/linkedin/services/LinkedInApiHelpers';
 import { exchangePkceCodeForTokens } from '../../../../src/plugins/linkedin/services/pkceOAuthHelpers';
@@ -63,6 +64,7 @@ import { exchangePkceCodeForTokens } from '../../../../src/plugins/linkedin/serv
 const getTokensMock = getTokensFromKeychain as any;
 const fetchUserInfoMock = fetchLinkedInUserInfo as any;
 const getValidAccessTokenMock = getValidAccessToken as any;
+const storeTokensMock = storeTokensInKeychain as any;
 const exchangeTokensMock = exchangePkceCodeForTokens as any;
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -427,7 +429,53 @@ describe('LinkedInService', () => {
         expect(res.error).toBe(
           'Failed to get LinkedIn userinfo: 403 Forbidden'
         );
+        expect(storeTokensMock).not.toHaveBeenCalled();
         expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+      });
+
+      it('refuses a callback after Disconnect so the grant cannot come back', async () => {
+        ctx.entityService.getEntity.mockResolvedValue({
+          success: true,
+          data: { id: 'int-1', properties: { status: 'disconnected' } },
+        });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const svc = new LinkedInService(ctx as any);
+        const res = await svc.handleCallback('code-1', 'state-1');
+
+        expect(res.success).toBe(false);
+        expect(res.error).toContain('Invalid or expired OAuth state');
+        expect(exchangeTokensMock).not.toHaveBeenCalled();
+        expect(storeTokensMock).not.toHaveBeenCalled();
+        expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+        expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
+      });
+
+      it('drops a keychain write if Disconnect lands during the callback', async () => {
+        ctx.entityService.getEntity
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'pending' } },
+          })
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'pending' } },
+          })
+          .mockResolvedValueOnce({
+            success: true,
+            data: { id: 'int-1', properties: { status: 'disconnected' } },
+          });
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const svc = new LinkedInService(ctx as any);
+        const res = await svc.handleCallback('code-1', 'state-1');
+
+        expect(res.success).toBe(false);
+        expect(storeTokensMock).toHaveBeenCalled();
+        expect(ctx.secureStorage.deletePassword).toHaveBeenCalledWith(
+          'personalflow-linkedin-oauth',
+          'int-1'
+        );
+        expect(ctx.entityService.updateEntity).not.toHaveBeenCalled();
+        expect(ctx.entityService.createEntity).not.toHaveBeenCalled();
       });
     });
 

@@ -93,8 +93,28 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
   /**
    * The most-recent interaction for `contactId` across all sources, or `null`
    * when the contact has none.
+   *
+   * `notAfter` (canonical UTC ISO, like `occurred_at`) bounds the read: rows
+   * later than it are skipped, so a caller that rejects far-future values as
+   * corrupt still gets the newest valid row instead of none. Still an index
+   * seek: the bound is a range on the indexed `occurred_at`.
    */
-  getLatestInteraction(contactId: string): LatestInteraction | null {
+  getLatestInteraction(
+    contactId: string,
+    notAfter?: string
+  ): LatestInteraction | null {
+    if (notAfter !== undefined) {
+      const bounded = this.db.prepare(`
+        SELECT occurred_at, interaction_type, source
+        FROM contact_interactions
+        WHERE contact_id = ? AND occurred_at <= ?
+        ORDER BY occurred_at DESC
+        LIMIT 1
+      `);
+      const row = bounded.get(contactId, notAfter) as
+        LatestInteraction | undefined;
+      return row ?? null;
+    }
     const stmt = this.db.prepare(`
       SELECT occurred_at, interaction_type, source
       FROM contact_interactions

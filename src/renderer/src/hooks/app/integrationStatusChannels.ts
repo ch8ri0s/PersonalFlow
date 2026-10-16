@@ -8,7 +8,11 @@
  */
 import { logger } from '../../utils/logger';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { appleSyncClient, settingsClient } from '../../ipc/clients';
+import {
+  appleSyncClient,
+  outlookClient,
+  settingsClient,
+} from '../../ipc/clients';
 import { isAsyncOAuthIntegration } from '../../utils/integrationServiceMapping';
 
 function describeError(error: unknown): string {
@@ -124,7 +128,19 @@ export async function fetchCalendarStatus(): Promise<IntegrationStatus | null> {
   }
 }
 
-/** `outlook:getStatus` → status, or null on failure. */
+/**
+ * Story 54.2 — the last successful Outlook contact sync, or undefined when
+ * there is none or it cannot be read (a display field, never required).
+ */
+async function fetchOutlookLastSync(): Promise<Date | undefined> {
+  const result = await outlookClient.getSyncStatus();
+  const lastCompletedAt = result.success
+    ? result.data?.lastCompletedAt
+    : undefined;
+  return lastCompletedAt ? new Date(lastCompletedAt) : undefined;
+}
+
+/** `outlook:getStatus` (+ last sync when connected) → status, or null. */
 export async function fetchOutlookStatus(): Promise<IntegrationStatus | null> {
   try {
     const result = await globalThis.kg.invoke('outlook:getStatus', {});
@@ -136,6 +152,9 @@ export async function fetchOutlookStatus(): Promise<IntegrationStatus | null> {
       connected: result.data.connected,
       authenticated: result.data.authenticated,
       email: result.data.email,
+      lastSync: result.data.connected
+        ? await fetchOutlookLastSync()
+        : undefined,
     };
   } catch (error) {
     logger.debug('Outlook status not available:', {

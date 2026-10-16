@@ -1,104 +1,116 @@
 ---
-title: Implementation readiness — sprint-planning gate 2026-10-14
-checked: 2026-10-14
-baseline: origin/dev ef9cd936a (after PR #944, Epic 86)
-gate_current: 'CONCERNS — nothing blocks the sprint; the next stories of Epics 49, 54, 60 and 87 need story edits before they start'
-decision: 'Olivier: proceed and record the findings; leave the story amendments to the owning sessions or bmad-correct-course'
-previous: reviews/implementation-readiness-report-2026-10-05-app-shell.md
+title: Implementation readiness — sprint-planning gate 2026-10-15
+checked: 2026-10-15
+baseline: origin/dev 6c62c99b5 (after PR #956)
+gate_current: 'CONCERNS — nothing blocks the sprint; Epic 87 is ready to start; Epic 49 stories re-derived from the amended epic in this run'
+decision: 'Olivier: proceed, record the gate, and re-derive the 49-2..49-5 story files from the amended epic'
+previous: reviews/implementation-readiness-report-2026-10-14.md
 ---
 
-# Implementation readiness — sprint-planning gate 2026-10-14
+# Implementation readiness — sprint-planning gate 2026-10-15
 
 **Question:** could a developer implement the next stories without inventing decisions nothing records?
 
-**Verdict: CONCERNS** (`bmad-sprint-planning`). Two read-only reviewers checked the next stories against `origin/dev` at `ef9cd936a`. One covered Epics 87/88 against Epic 86 as built. The other covered 49-2, 54-2 and 60-1 against what their predecessors shipped. Their main code claims were spot-checked: `crmSummary.ts` column, `getNavRoute('/')`, `AppShell.tsx` rail frame, the local 54-2 branches. Neither reviewer could use CodeGraph, because this worktree has no index, so the evidence comes from grep and git. Neither reviewer ran tests.
+**Verdict: CONCERNS** (`bmad-sprint-planning`). This run re-checked the 2026-10-14 findings against the nine PRs merged since (#947–#956). Scope: the in-progress epics (49, 54, 62), Epic 60, and the next program epics (87, 88). The backlog programs (Assistant Front-End 69–85, Evidence Ledger 74–76) were not re-checked; nothing about them changed.
 
-Scope: the in-progress epics (49, 54, 60, 62) and the next program epics (87, 88). The backlog programs (Assistant Front-End 69–85, Evidence Ledger 74–76) were not re-checked; nothing about them changed since 2026-10-13.
+## Resolved since 2026-10-14
 
-## Findings by epic
+| Finding (2026-10-14)                                                                                                                    | Resolved by                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 49-1 merged without a review; recency source undecided                                                                                  | PR #948 (`bmad-code-review`, 4 decisions by Olivier, 10 patches). 49-1 is `done`.                                                                                                      |
+| 49-2 contract drift (`HALF_LIFE_DAYS`), forward dependency on Epic 48, dismissal semantics undecided, `gapAnalysis` vs `analyze` naming | PR #955 (Epic 49 review, `implementation-artifacts/epic-49-review-2026-10-15.md`). The epic now carries a "49.1 as shipped — decisions binding on 49.2–49.5" block and every decision. |
+| Epic 62 retro item 24 (second half)                                                                                                     | PR #950. Retro items 19–25 are all done.                                                                                                                                               |
+| 87.3 M1/M2 and the program's broken input paths                                                                                         | PR #952.                                                                                                                                                                               |
 
-### Epic 49 — CONCERNS (49-2 needs story edits)
+## Open findings
 
-| Sev   | Story       | Finding                                                                                                                                                                                                                                                                                                                                                                                                                       | Fix                                                                                                                   |
-| ----- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| block | 49-2        | AC4/AC7 lift crm-summary's SQL verbatim and require byte-for-byte output. That SQL filters on `e.entity_type`, but the column is `type` (`create-kg-core-tables.ts:11`). The try/catch returns 0, so crm-summary always reports 0, and its test mocks `prepare`. This cannot coexist with AC3's "match `gapAnalysis` 1:1".                                                                                                    | Beads **PersonalFlow-tk8**. Amend 49-2: fix the column, relax AC7 to "same output shape", require a real-SQLite test. |
-| major | 49-1 → 49-2 | Open question 2 (the interaction-recency source) was answered in code and never approved. `GapAnalysisService.ts:132-147` takes `MAX(created_at)` over Meeting/Call/Note, while the live source is `entities.last_interaction_at` (migration `20260713050000`, read by `EngagementSuggestionService`). Email and MCP interactions are ignored, and a meeting's `created_at` is its sync time. 49-2 copies whatever 49-1 uses. | Decide the source in the 49-1 code review before 49-2 starts.                                                         |
-| major | 49-2        | Contract drift. It imports `SuggestionScoringService.HALF_LIFE_DAYS`, which is now private; the export is `RECENCY_HALF_LIFE_DAYS` (`recencyConstants.ts:16`). Its predicates are narrower than the shipped ones (`GapAnalysisService.ts:151-271`). Types and method names match.                                                                                                                                             | Amend 49-2.                                                                                                           |
-| major | 49-2/49-4   | Forward dependencies. AC5 feature-detects Epic 48, which is backlog and has an undefined probe. 49-4's dismissal filter inside `GapAnalysisService` leaves open whether the rollup counts gaps before or after dismissal.                                                                                                                                                                                                     | Make AC5 a documented no-op and decide the dismissal semantics now.                                                   |
-| minor | 49-4/49-5   | Both call the method `gapAnalysis`; on `GapAnalysisService` it is `analyze`.                                                                                                                                                                                                                                                                                                                                                  | Amend.                                                                                                                |
+### Epic 49 — CONCERNS, addressed in this run
 
-49-1 itself is **review**, not done. PR #933 merged with no recorded review. Its claude-review, Preflight and E2E checks were red, and tests, coverage and mutation were skipped. The story's tasks are unchecked and its Dev Agent Record is empty. Next: `bmad-code-review` on 49-1.
+- **Major — the story files contradicted the amended epic.** `49-2`…`49-5` dated from 2026-07-06. 49-2 still imported `SuggestionScoringService.HALF_LIFE_DAYS`, required byte-for-byte `crm-summary` output and lifted the broken `e.entity_type` SQL. A developer starting from a story file would have rebuilt what #955 corrected. **Fixed in this run:** all four story files re-derived from the amended epic, with code references re-verified on `6c62c99b5`. The forks' code findings are listed under "Story re-derivation" below.
+- **Major — `PersonalFlow-tk8`** (`crm-summary` queries `e.entity_type`; always reports 0) was still open, and since Beads was removed today it lived only in `beads-archive.md`. **Folded into 49-2 as Task 0** and marked migrated in the archive.
 
-### Epic 54 — FAIL as written; do not start 54-2 from the story
+### Epic 54 — unchanged, do not start 54-2 from the story
 
-- **Blocker, duplicate work.** 54-2 is already built on two unpushed local branches (73 files, about +8.6k lines each). `feature/54-2-per-folder-delta-sync` (`7cec2c74f`) is in worktree `54-2-delta-sync`. `feature/54-2-outlook-delta-sync` (`1c03dc9f3`) is the same commit rebased, in worktree `tiny-eagle`, which also holds uncommitted edits. Its spec (`done`) settles the open decisions: source `outlook:<uid>`, one `sync_cursors` row per account, a run capability on PluginContext, triggers deferred. **Land that branch**; don't re-implement from the story on dev.
-- **Blocker: the story on dev is stale.**
-  - Task 2's plugin-owned `outlook_delta_tokens` table is the option ADR-0039 rejected; the core has `sync_cursors` and `SyncCursorStore`.
-  - The story uses `source='outlook'`, but spec 012 requires `outlook:<accountId>`.
-  - Task 5.1 calls a `SyncEngine` import "allowed", and `outlook-boundary.test.ts:187` lists exactly that import as a violation.
-  - Beads ni6, 567, icx, d67 and 4rq are still open.
-- **Major.**
-  - The AC8 app-focus trigger has no host hook.
-  - "Delete synced data" has no AC or task.
-  - PR #926's A10/A11 were routed to 54.2 and are not in the story.
-  - DW-4 and DW-5 are cited on the 54-1 row but don't exist in `deferred-work.md`.
+54-2 is still built only on the two unpushed branches (`feature/54-2-per-folder-delta-sync` in worktree `54-2-delta-sync`, `feature/54-2-outlook-delta-sync` in `tiny-eagle`). Neither is an ancestor of dev. The story on dev is still stale (see the 2026-10-14 report), and the Beads issues it cites (ni6, 567, icx, d67, 4rq) are now archive-only; move them into the story or `deferred-work.md` when the branch lands. **Next:** land the branch.
 
-### Epic 60 — status corrected; 60-1 must be re-planned
+### Epic 60 — unchanged
 
-There is no Parallel code on dev, so `epic-60` moves in-progress → **backlog** (approved by Olivier). **Blocker: 60-1 predates Epic 62.**
+60-1 predates Epic 62. `bmad-correct-course` before any Epic 60 story starts.
 
-- Granting consent from `parallel:connect` fails `consent-single-writer.test.ts:167`.
-- Task 1.3 edits the deleted `consentGate.ts`.
-- ADR-0040 wants the strict Outlook-style boundary with `createActivationConsentGate`.
-- Open questions 2 (the audit event type) and 3 (no egress-allowlist seam on PluginContext) remain.
+### Epic 62 — a decision, not a gap
 
-Fix: `bmad-correct-course` before any Epic 60 story starts.
+Only retro items 26 (release decisions for the Apple engine upload, `macContacts:getStatus`, Calendar, ConflictDetectionService, issue 788) and 27 (automate epic-close reconciliation) remain, both owned by Olivier. The epic stays `in-progress` because the retro verdict was REJECTED. Closing it means closing 26/27, or accepting them as open action items and re-rating the retro.
 
-### Epic 62 — retro remainder ready
+### Epics 87/88 — ready
 
-Retro items 19, 20, 22, 23 and 25 are done (PRs #924, #928, #929, all on dev). Item 21 was verified done this run: `7c168666a` and `f77d15bff`, `check:components` is clean, and `AppSettingsService.ts` has about 423 code lines against a limit of 500. Item 24's second half is now unblocked, because the three PRs it waited on have merged. That half is `useConsent` latest-request sequencing plus one consent+seal snapshot (`deferred-work.md`, source_spec `spec-62-retro-19-24-…`). Items 26 and 27 belong to Olivier. The epic stays in-progress until item 24 closes (the retro verdict was REJECTED).
+87.3 is amended. The remaining 87.x minors stay with their stories (see the 2026-10-14 report). **Epic 87 can start with `bmad-build`.**
 
-### Epics 87/88 — CONCERNS (87.3 needs two amendments)
+## Tracking reconciliation
 
-Epic 86 delivered every surface that 87 and 88 build on. All 22 Epic-86 follow-ups were triaged; two fall inside Epic 87's scope with no criterion that owns them.
+- **Generator dry-run** (82 epic files, 407 stories): still unusable for this file — 149 dropped orphans, 101 renamed "new" entries. Its only status signal, `7-4`/`7-5` upgraded from disk, is the known frozen backlog (story files `Status: deferred`). Nothing written by the script; the planning README forbids regeneration.
+- `validate`: only the deliberate `epic-68: superseded`. `check:sprint-status`: 0 unexplained, 0 stale exceptions.
+- **No status changes.** The tracker already matched the code (49-1 done, retro item 24 done).
+- The script's "next ready story" (`18-1`) is an orphan epic with no epic file and is ignored.
 
-- **M1 · 87.3.** The rail frame/boundary split that 86.7 deferred has no owner. `AppShell.tsx:73` wraps `<RailBoundary/>` in `shell-rail-frame`, and `RailBoundary` hard-codes `w-16`/`w-64` (56/224px at the 14px root). 86.7's criterion "frame, brand mark and footer stay" on a rail error is still unmet. Amend 87.3: the frame receives `RailBoundary` inside `<nav>`, and the placeholder and fallback use `--shell-rail-width`.
-- **M2 · 87.3.** "Dashboard is also current on `/`" conflicts with "`aria-current` comes from `activeNavRoute`", because `getNavRoute('/')` returns null (`routeMetadata.ts:49-52`). Amend 87.3 to map `/` to `/dashboard`, and test that exactly one item is current.
-- **Minors.**
-  - **87.10 / 87.3:** the `useNavigate` ban on `components/sidebar/` already exists from 86.9.
-  - **87.3:** the stated reason for removing `sidebar.aboutPersonalCRM` is stale; the key is already an orphan.
-  - **87.5:** the tippy WikiLink layer follow-up, plus `Select`, belong in its detach tests.
-  - **87.8 / 87.11:** the graph capture-phase Escape handler `preventDefault`s before a tooltip can close. This needs an AD-107 decision through `bmad-correct-course`.
-  - **87.8:** it creates `utils/platform.ts` (the file doesn't exist yet), and ⌘B should reuse `matchShellShortcut`, which ignores auto-repeat.
-  - **87.12 vs 87.9:** `AiChatSidebar` always returns focus to the top-bar toggle, and the AD-115 return target is undefined below 1400px.
-  - **87.1:** the colour check must ignore HTML entities (`ShellContent.tsx:60`, `StageIndicators.tsx`).
-- **Broken input paths.**
-  - The `epics-app-shell-nav-rail.md` frontmatter and line 32 cite `planning-artifacts/prd.md`. That file is now `prds/prd-PersonalFlow-2026-01-28/prd.md` (`d5780ee70`).
-  - `DESIGN.md:9` and `EXPERIENCE.md:9` cite the old `ux-design-specification.md` path.
-- **Epic-86 follow-ups in 87/88 scope:** #1 dead `onCollapse` (87.3 + 87.10), #3 tippy layers (87.5), #10 Dashboard on `/` (87.3), #18 tooltip Escape (87.8/87.11).
-  - #13 was already fixed by 86.9, but the ledger was never updated.
-  - #6 is out of scope: error boundaries for the top bar, panels and overlays. It deserves a correct-course item, because 87.9 and 88.3 add more unguarded chrome.
+## Story re-derivation (this run)
 
-### Cross-artifact conflicts
+Each story file was rewritten from the amended epic by its own fork, with code references re-checked on `6c62c99b5` (grep and Read; this worktree has no CodeGraph index). Each carries an "Amended 2026-10-15" line and keeps undecided points as Open Questions. The code contradicted the epic in these places:
 
-- `epics/index.md` (Coverage, Numbering Notes) still calls 31 and 33 "intentional gaps". `sprint-status.yaml` has tracked both since 2026-10-14 (registered by the consistency check, all stories done) and has no epic files for them, just like 17, 18 and 30.
-- The `epics/index.md` Epic List statuses date from 2026-10-08. For example, 64 and 65 still read _in progress_ but are done in the tracker.
-- Epics 7, 29 and 32 are `done` with stories still backlog or ready-for-dev; each row explains why. 32-8 (MCP gap-analysis tool) depended on 49-1 and can now be planned.
+**Defect in shipped code (49-1)**
 
-## Tracking reconciliation (this run, hand edits; generator not run for real)
+- `getLatestInteraction` reads only the newest `contact_interactions` row; `GapAnalysisService` then discards it if it is beyond the future window. One far-future row therefore hides every older valid interaction, and the contact reads as never-contacted and stale. Recorded as 49-2 Open Question 3; it needs a fix to 49-1 (take the newest row within the horizon).
 
-- **Generator:** the dry-run is still unusable (149 dropped orphans, 105 renamed duplicates). Its only real gap was the missing `epic-64..67-retrospective` rows, now added as `optional`. `validate` reports only the deliberate `epic-68: superseded`.
-- **49-1:** in-progress → review, matching the story file. Its `scripts/sprint-status-exceptions.json` entry was removed, since PR #933 has landed.
-- **epic-60:** in-progress → backlog.
-- **Retro item 21:** open → done, with evidence on the row.
-- **33-2:** annotated as merged to dev in #942.
-- **Not changed:** 54-2 stays ready-for-dev on dev. Its review state lives on the unlanded branches and arrives with them.
-- **Checks:** `check:sprint-status` passes with 0 unexplained and 0 stale exceptions.
+**49-2 — rollup**
+
+- tk8 is wider than filed: `getTopTags` also queries `e.entity_type`, so three `crm-summary` metrics are broken, not two (top tags are always empty). Task 0 covers all three.
+- `crmSummary.test.ts` "handles query failure gracefully" pins the return-0-on-error behaviour that hid tk8 (Open Question: should `crm-summary` keep returning 0 on error?).
+- `hasMeaningfulValue` also counts finite numbers and recurses into nested objects; the epic's "Presence" bullet omits both. The parity test must cover them.
+- Epic 48 is backlog and no relation carries a tier on dev, so `relation_provenance` is always omitted for now; the probe is an Open Question.
+
+**49-3 — profile panel**
+
+- **The epic's action table names edit controls that do not exist.** `ContactModal` cannot open scoped to a field (`initialStep` is deprecated and unused); emails and phones are read-only in the Information tab; there is no "employment editor with a company picker" (`EmploymentEditModal` edits dates and title only; `LinkCompanyDialog` is the only company picker). The story maps the company and orphan actions to `LinkCompanyDialog` and proposes a `focusField` prop. **Decided and amended 2026-10-15:** `focusField` on `ContactModal`, `LinkCompanyDialog` for company and orphan gaps, one page-level dialog; epic table updated.
+- **`kg:change` does not fire for most fixes.** `relationHandlers.ts` never broadcasts it, and note creation broadcasts the note's id, not the contact's. The story adds an explicit refetch after every action taken from the panel.
+- The channel is `kg:intelligence:gapAnalysis`, matching its camelCase siblings, and its strict `{ entity_id }` schema makes passing `staleness_days` impossible. The key conversion happens only in `intelligenceDirectClient`, because the intelligence preload passes payloads through untouched.
+- The panel mounts in `ContactDetailTabs.tsx`, which is already past the prop limit; the story asks for one grouped `profileGapActions` prop.
+
+**49-4 — dismiss and snooze**
+
+- **The continuity rule cannot be met as written.** `analyze` is a pure read and the MCP handle can be read-only, so "the first recompute without the gap" cannot be recorded. The fork's `updated_at` proxy was then reviewed (`bmad-review`, adversarial and edge-case lenses) and rejected: embedding writes, dedupe-key rewrites, every relation write and the merge itself bump `entities.updated_at` with no user edit. **Decided by Olivier: option D**, per-type evidence (interactions for `stale_interaction`, matching relation writes for the rest, never `updated_at`), with a property added then cleared accepted as an undetectable miss. Dismissing `orphan` hides its grouped gaps. 49.4 owns the rollup's `open` SQL. Story and epic amended.
+- **Merges do not transfer observations today.** `EntityMergeService` soft-deletes the loser, and its observations stay with it. Inheritance is new behaviour, and merge undo has to account for it; the fork recommends reading the losers' dispositions through `merge_history`.
+- The `gap_disposition` exclusion must also cover both branches of `EntityQueryRepository.addObservationsFilter` and the two delete-impact counts in `EntityLifecycleService`.
+- `ObservationRepository` has only `create()`; it needs a read method.
+- If the proxy rule is taken, 49-2's `open` count must apply the same rule in SQL.
+
+**49-5 — "What to Fix"**
+
+- **Epic 55's "cockpit" is smaller than the epic assumes.** The reconnect-suggestions UI (`EngagementSuggestionsTab.tsx`) was deleted in `b6c583617`. Only the Dashboard staleness tile (which measures `last_verified_at`) and `/recheck-queue` remain.
+- **No rail slot is free.** 87.3 / UX-DR118 fixes SMART LISTS at three items. The story recommends a tab on the Re-check Queue page plus a Dashboard deep-link (Open Question 1).
+- **Epic 32 Story 32.8 conflicts with the amended Epic 49.** It registers `gap-analysis` in the AI-provider-gated intelligence plugin (Principle 6), and its rollup reuses `contacts_missing_info` (Principle 4). The MCP `ServiceContainer` has no `InsightsService`. 32.8 has no story file yet; **amend Epic 32 before it is written.**
+- Base-wide ordering by open-gap count is feasible: take per-contact `(entity_id, gap_type)` rows from 49.2's predicates, subtract dispositions in bulk, cut the page, then call `gapAnalysis` only for those 50 contacts. This needs small additions to 49.2 and 49.4 (Open Question 2).
+- Relationship strength does not exist anywhere in `src/`, and 11.2 is backlog.
+
+**Net for Epic 49:** 49-2 can start now (its Open Questions are local). 49-3's action table is decided and the epic amended; 49-4's continuity rule is decided (option D), and its merge question (Open Question 2) remains. 49-5 waits on 49.2, 49.4 and the Epic 32 amendment.
+
+## Addendum — after #958–#960 (same day, origin/dev `fe948f6fc`)
+
+A second `bmad-sprint-planning` session ran in parallel from `6d3b7fc93` and reached the same verdict. Its edits were rebased onto this report after #958–#960 merged, and only the parts this report did not already cover were kept.
+
+- **Epic 54:** 54-2 landed through #960 (`fe948f6fc`, head `e807af1a1`: the 2026-10-09 build commit rebased onto dev, plus a review follow-up). The tracker marks it done, and its spec carries the approved 54.3 spec. The "do not start 54-2 from the story" finding is closed. Three of the five archive-only Beads issues are still live: `spec-54-2-per-folder-delta-sync-into-the-engine.md` cites PersonalFlow-567 (source-prefix policy fallback) as not landed, and PersonalFlow-4rq and PersonalFlow-icx as residuals for 54.3. All five (ni6, 567, icx, d67, 4rq) are still `open` in `beads-archive.md` and absent from `deferred-work.md`.
+- **Epic 49:** #958 fixed the 49-1 far-future interaction defect ("Defect in shipped code" above). 49-2 can start.
+- **Epic 62: closed.** Olivier approved `epic-62` in-progress → done as a human override of the retro's machine verdict `rejected`. Everything behind that verdict is fixed on dev: audit atomicity #924, disclosure lifecycle #928, retro hardening #929, item 21 (`7c168666a`, `f77d15bff`), item 24 #950. Items 26 and 27 stay open as Olivier-owned action items.
+- **Hygiene:**
+  - `epics/index.md` listed Epics 31 (Graph Intelligence Layer) and 33 (Closed Alpha Release Readiness) as unused gaps, though both shipped in March 2026. They are now listed as done. Statuses were also refreshed for 49, 62, 64, 65 and 86.
+  - `epic-64` and `epic-65` frontmatter changed from `in-progress` to `done`.
+  - `deferred-work.md`: the 49-1 "AC10 performance test runs on mocks" entry is closed, because #955 (C16) added the 10,000-entity SQLite assertion.
+  - The `e807af1a1` commit hook ran Prettier over the unformatted ledger and rewrote 7 bare `__tests__` paths to `**tests**` (the `location:` lines of DW-75, DW-87, DW-94, DW-95, DW-100 and DW-102, plus the DW-191 heading). They are restored in backticks, so the hook leaves them alone. The ledger is now Prettier-clean.
+- **Checks on `fe948f6fc` plus these edits:** `validate` flags only `epic-68: superseded`; `check:sprint-status` is clean; there are no duplicate keys.
 
 ## Next
 
-1. `bmad-code-review` on 49-1, settling the recency source. Then amend 49-2 and fix PersonalFlow-tk8.
-2. Land the 54-2 branch (coordinate with worktree `tiny-eagle`).
-3. Epic 62 retro item 24, second half (dev loop).
-4. ~~Amend 87.3 (M1, M2) and the program's input paths before `bmad-build` starts Epic 87.~~ Done 2026-10-14: M1, M2, the dead `onCollapse` (#1) and the two stale reasons are in 87.3 (87.10's `useNavigate` clause aligned); the PRD and UX spec paths are fixed in the epics file, `DESIGN.md` and `EXPERIENCE.md`. The other 87.x minors stay with their stories.
-5. `bmad-correct-course` for 60-1 against Epic 62 and ADR-0040, when Epic 60 is re-prioritized.
+1. Epic 87 — `bmad-build` from 87.1.
+2. ~~Fix the 49-1 far-future interaction defect~~ (#958), then `bmad-build` 49-2 (Task 0 fixes `crm-summary` first).
+3. ~~Olivier decides the 49-4 continuity rule~~ (decided: option D); ~~amend the Epic 49 action table for 49-3~~ (done); amend Epic 32 Story 32.8 (Principles 4 and 6) before its story file is written.
+4. ~~Land the 54-2 branch~~ (#960). Move PersonalFlow-567, -4rq and -icx (and check ni6 and d67 against what 54-2 built) out of `beads-archive.md` into `deferred-work.md` or the 54.3 story before 54.3 starts.
+5. ~~Epic 62 — decide items 26/27 and whether to close the epic~~ (closed by Olivier; 26 and 27 stay open).
+6. `bmad-correct-course` for Epic 60 when it is re-prioritized.

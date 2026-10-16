@@ -152,6 +152,54 @@ describe('SurvivorshipService', () => {
       expect(result.values.title).toBe('Manual Title');
     });
 
+    // Story 54.2: manual > apple_contacts > outlook > linkedin > gmail > unknown.
+    it('outlook ranks after apple but before linkedin, gmail and unknown', () => {
+      const service = new SurvivorshipService();
+      const below = [
+        sourceRecord({
+          connector: 'unknown',
+          payload: { title: 'Unknown Title' },
+          observedAt: 9000,
+        }),
+        sourceRecord({
+          connector: 'gmail',
+          payload: { title: 'Gmail Title' },
+          observedAt: 9000,
+        }),
+        sourceRecord({
+          connector: 'linkedin',
+          payload: { title: 'LinkedIn Title' },
+          observedAt: 9000,
+        }),
+        sourceRecord({
+          connector: 'outlook',
+          payload: { title: 'Outlook Title' },
+          observedAt: 1000,
+        }),
+      ];
+      const outlookWins = service.computeGoldenView('e1', below, {
+        existingProperties: {},
+      });
+      expect(outlookWins.values.title).toBe('Outlook Title');
+      expect(
+        outlookWins.provenance.find((p) => p.field === 'title')?.source
+      ).toBe('outlook');
+
+      const appleWins = service.computeGoldenView(
+        'e1',
+        [
+          ...below,
+          sourceRecord({
+            connector: 'apple',
+            payload: { title: 'Apple Title' },
+            observedAt: 500,
+          }),
+        ],
+        { existingProperties: {} }
+      );
+      expect(appleWins.values.title).toBe('Apple Title');
+    });
+
     it('two same-tier sources: newer observedAt wins', () => {
       const service = new SurvivorshipService();
       const records = [

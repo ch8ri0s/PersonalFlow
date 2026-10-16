@@ -9,7 +9,7 @@
  * These tests pin the payload of every calendar invocation to `{}`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import {
   CONSENT_BACKFILL_SEAL_KEY,
   CONSENT_REQUIRED_CODE,
@@ -46,10 +46,13 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-const { mockGetConsents, mockSettingsGet } = vi.hoisted(() => ({
-  mockGetConsents: vi.fn(),
-  mockSettingsGet: vi.fn(),
-}));
+const { mockGetConsents, mockSettingsGet, mockOutlookSyncStatus } = vi.hoisted(
+  () => ({
+    mockGetConsents: vi.fn(),
+    mockSettingsGet: vi.fn(),
+    mockOutlookSyncStatus: vi.fn(),
+  })
+);
 
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   appleSyncClient: { disconnect: vi.fn() },
@@ -60,6 +63,9 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
     // `data` is the raw stored value itself (or `null` when unset) --
     // never `{ value }` -- see settings-get-value-shape.test.ts.
     get: (...args: unknown[]) => mockSettingsGet(...args),
+  },
+  outlookClient: {
+    getSyncStatus: (...args: unknown[]) => mockOutlookSyncStatus(...args),
   },
 }));
 
@@ -72,6 +78,10 @@ import {
   publishOutlookOAuthCompletion,
   resetOutlookOAuthCompletionStore,
 } from '../../../src/renderer/src/hooks/app/outlookOAuthCompletionStore';
+import {
+  publishOutlookSyncCompletion,
+  resetOutlookSyncCompletionStore,
+} from '../../../src/renderer/src/hooks/app/outlookSyncCompletionStore';
 
 describe('useIntegrationStatus — calendar channels', () => {
   let mockInvoke: ReturnType<typeof vi.fn>;
@@ -607,8 +617,13 @@ describe('useIntegrationStatus — Outlook (Story 54.1)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetOutlookOAuthCompletionStore();
+    resetOutlookSyncCompletionStore();
     mockGetConsents.mockResolvedValue({ success: true, data: [] });
     mockSettingsGet.mockResolvedValue({ success: true, data: null });
+    mockOutlookSyncStatus.mockResolvedValue({
+      success: true,
+      data: { lastCompletedAt: null, inProgress: false },
+    });
     outlookConnected = false;
     mockInvoke = vi.fn(async (channel: string) => {
       if (channel === 'outlook:getStatus') {
@@ -740,6 +755,30 @@ describe('useIntegrationStatus — Outlook (Story 54.1)', () => {
     });
     // The success toast belongs to the app-root bridge, not this hook.
     expect(mockToastApi.success).not.toHaveBeenCalled();
+  });
+
+  it('Story 54.2: a completed Sync now reloads the card with its last-sync time', async () => {
+    outlookConnected = true;
+    const { result } = renderHook(() => useIntegrationStatus());
+    mockOutlookSyncStatus.mockResolvedValue({
+      success: true,
+      data: {
+        lastCompletedAt: '2026-10-09T08:00:00.000Z',
+        inProgress: false,
+      },
+    });
+
+    await act(async () => {
+      publishOutlookSyncCompletion();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() =>
+      expect(result.current.outlookStatus?.lastSync).toEqual(
+        new Date('2026-10-09T08:00:00.000Z')
+      )
+    );
   });
 
   it('stops listening to completions on unmount', async () => {

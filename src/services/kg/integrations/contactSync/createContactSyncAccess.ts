@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Host composition of the frozen `SyncEngine` for plugin contact sync
+ * (Story 54.2). A plugin hands over only a `SyncConnector` factory; the host
+ * builds everything else, mirroring the Apple composition
+ * (`composeAppleSyncEngine.ts`):
+ *
+ *  - `SyncStatusRepository` base snapshot + `PolicyDrivenConflictSink`
+ *    (no per-source policy is configured, so conflicts stay open for review);
+ *  - a `SourceRecordLocalStore` scoped to the request's `source`, whose new
+ *    idents become contacts through the contact workflow (the injected
+ *    `contactCreator` port — see `contactSyncEntityResolver`). A run with no
+ *    cursor yet is a first sync: its contacts skip the per-contact duplicate
+ *    scan (the first-sync sweep covers them); every later run's contacts get
+ *    that scan;
+ *  - the per-source cursor from `SyncCursorStore`, handed to the connector
+ *    factory and saved again ONLY when the engine returns a new one;
+ *  - the `kg:change` port, fired with Apple's rule (`applied > 0`, or a
+ *    conflict auto-resolved this run);
+ *  - `onFirstSync(source)`, fired once — fire-and-forget — when a source with
+ *    no cursor completes a run that saved one and applied changes.
+ *
+ * Every request is scoped to the bound provenance connector: a source outside
+ * `<connector>:` is refused, so a plugin can only ever write its own
+ * connector's raw records.
+ *
+ * Engine frozen (ADR-E2): nothing under `src/services/kg/sync/**` changes.
+ *
+ * @module services/kg/integrations/contactSync/createContactSyncAccess
+ */
+
+import { logger } from '../../../../utils/logger';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import type { SourceConnector } from '../../../../types/merge-source';
+import { SyncEngine } from '../../sync/SyncEngine';
+import { PolicyDrivenConflictSink } from '../../sync/PolicyDrivenConflictSink';
+import { ConflictResolutionService } from '../../sync/ConflictResolutionService';
+import type {
+  SyncConnector,
+  SyncRunSummary,
+} from '../../sync/SyncConnector.types';
+import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import { SyncStatusRepository } from '../../../../repositories/SyncStatusRepository';
+import { SyncConflictRepository } from '../../../../repositories/SyncConflictRepository';
+import { ObservationRepository } from '../../../../repositories/ObservationRepository';
+import { SyncCursorStore } from '../../../../repositories/SyncCursorStore';
+import { SourceRecordLocalStore } from './SourceRecordLocalStore';
+import {
+  createContactSyncEntityResolver,
+  type ContactSyncContactCreator,
+} from './contactSyncEntityResolver';
+
+/** One engine run over a single delta stream. */
+export interface ContactSyncRequest {
+  /** Sync scope, prefixed `<connector>:` (e.g. `outlook:<account id>`). */
+  readonly source: string;
+  /** Build the run's connector from the persisted cursor (null = none). */
+  makeConnector(cursor: string | null): SyncConnector;
+}
+
+/** Structurally the plugin-facing `PluginContactSyncAccess`. */
+export interface ContactSyncAccess {
+  runSync(request: ContactSyncRequest): Promise<SyncRunSummary>;
+  lastCompletedAt(source: string): string | null;
+}
+
+export interface ContactSyncAccessDeps {
+  db: IDatabaseAccess;
+  /** Creates a new ident's contact through the contact workflow. */
+  contactCreator: ContactSyncContactCreator;
+  /** Provenance connector this access is bound to. */
+  connector: SourceConnector;
+  /** `source` stamped on a created contact (a contact-form source value). */
+  entitySource: string;
+  /** `kg:change` port: called when a run changed contact data. */
+  onContactsChanged?: (source: string) => void;
+  /** Called once per source after its first cursor-saving, applying run. */
+  onFirstSync?: (source: string) => Promise<void> | void;
+}
+
+interface EngineComposition {
+  engine: SyncEngine;
+  sink: PolicyDrivenConflictSink;
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function composeEngine(
+  deps: ContactSyncAccessDeps,
+  source: string,
+  isFirstSyncRun: boolean
+): EngineComposition {
+  const statusRepo = new SyncStatusRepository(deps.db);
+  const sourceRecordRepo = new ContactSourceRecordRepository(deps.db);
+  const conflictRepo = new SyncConflictRepository(deps.db);
+  const resolutionService = new ConflictResolutionService({
+    conflictRepo,
+    statusRepo,
+    sourceRecordRepo,
+    observationRepo: new ObservationRepository(deps.db),
+    db: deps.db,
+  });
+  const sink = new PolicyDrivenConflictSink({
+    conflictRepo,
+    resolutionService,
+    policyConfig: {},
+  });
+  const localStore = new SourceRecordLocalStore({
+    sourceRecordRepo,
+    entityResolver: createContactSyncEntityResolver({
+      sourceRecordRepo,
+      contactCreator: deps.contactCreator,
+      source,
+      entitySource: deps.entitySource,
+      isFirstSyncRun,
+    }),
+    connector: deps.connector,
+    source,
+  });
+  const engine = new SyncEngine({
+    statusRepo,
+    localStore,
+    sink,
+    // The engine only passes synchronous callbacks to this runner.
+    withTransaction: <T>(fn: () => T): T => deps.db.withTransaction(fn),
+  });
+  return { engine, sink };
+}
+
+function notifyChanged(deps: ContactSyncAccessDeps, source: string): void {
+  try {
+    deps.onContactsChanged?.(source);
+  } catch (error) {
+    logger.warn('Contact sync change broadcast failed', {
+      connector: deps.connector,
+      error: describeError(error),
+    });
+  }
+}
+
+function startFirstSync(deps: ContactSyncAccessDeps, source: string): void {
+  const onFirstSync = deps.onFirstSync;
+  if (!onFirstSync) return;
+  // Fire-and-forget: the sync result never waits on the dedup sweep.
+  void Promise.resolve()
+    .then(() => onFirstSync(source))
+    .catch((error: unknown) => {
+      logger.warn('First-sync follow-up failed', {
+        connector: deps.connector,
+        error: describeError(error),
+      });
+    });
+}
+
+export function createContactSyncAccess(
+  deps: ContactSyncAccessDeps
+): ContactSyncAccess {
+  const cursorStore = new SyncCursorStore(deps.db);
+  const prefix = `${deps.connector}:`;
+
+  const assertInScope = (source: string): void => {
+    if (!source.startsWith(prefix) || source.length === prefix.length) {
+      throw new Error(
+        `Contact sync source "${source}" is outside the "${prefix}" scope`
+      );
+    }
+  };
+
+  return {
+    async runSync(request) {
+      const { source } = request;
+      assertInScope(source);
+      const cursorBefore = cursorStore.load(source);
+      const { engine, sink } = composeEngine(
+        deps,
+        source,
+        cursorBefore === null
+      );
+
+      const summary = await engine.run(request.makeConnector(cursorBefore));
+
+      if (summary.newToken !== undefined) {
+        cursorStore.save(source, summary.newToken);
+      }
+      if (summary.applied > 0 || sink.autoResolvedCount > 0) {
+        notifyChanged(deps, source);
+      }
+      if (
+        cursorBefore === null &&
+        summary.newToken !== undefined &&
+        summary.applied > 0
+      ) {
+        startFirstSync(deps, source);
+      }
+      return summary;
+    },
+
+    lastCompletedAt(source) {
+      assertInScope(source);
+      return cursorStore.loadLastCompletedAt(source);
+    },
+  };
+}

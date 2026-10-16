@@ -28,6 +28,15 @@ describe('sourceRecordTap', () => {
       expect(mapSourceToConnector('manual')).toBe('manual');
     });
 
+    // Story 54.2: Outlook v1 is read-only — its raw records come from the
+    // Graph delta sync alone, never from a KG create/edit tap.
+    it.each(['outlook', 'Outlook', ' OUTLOOK '])(
+      'maps the sync-owned connector %j -> null',
+      (source) => {
+        expect(mapSourceToConnector(source)).toBeNull();
+      }
+    );
+
     it('maps an unrecognized source (csv) -> null', () => {
       expect(mapSourceToConnector('csv')).toBeNull();
     });
@@ -47,6 +56,15 @@ describe('sourceRecordTap', () => {
 
   describe('buildCreateSourceRecordInput', () => {
     const observedAt = 1_700_000_000_000;
+
+    it('never builds an outlook record for a contact created with source outlook (Story 54.2)', () => {
+      const result = buildCreateSourceRecordInput(
+        'entity-1',
+        { source: 'outlook', first_name: 'Ada', email: 'ada@contoso.com' },
+        observedAt
+      );
+      expect(result).toBeNull();
+    });
 
     it('returns null when source does not map to a known connector', () => {
       const result = buildCreateSourceRecordInput(

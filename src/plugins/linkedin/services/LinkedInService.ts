@@ -26,6 +26,7 @@ import {
   retrieveOAuthStateSetting,
   deleteOAuthStateSetting,
   exchangePkceCodeForTokens,
+  assertNotDisconnectedIntegration,
 } from './pkceOAuthHelpers';
 
 export interface OAuthConfig {
@@ -154,11 +155,8 @@ export class LinkedInService {
       );
       if (!stateData) throw new Error('Invalid or expired OAuth state');
 
-      const integration = await this.ctx.entityService.getEntity(
-        stateData.integration_id
-      );
-      if (!integration.success || !integration.data)
-        throw new Error('Integration not found');
+      const integrationId = stateData.integration_id;
+      await this.loadLiveIntegration(integrationId);
 
       const config = await this.getOAuthConfig();
       const tokens = await exchangePkceCodeForTokens({
@@ -167,15 +165,27 @@ export class LinkedInService {
         code_verifier: stateData.code_verifier,
         error_prefix: 'Token exchange failed',
       });
+      // Resolve identity BEFORE touching the keychain so a failed userinfo
+      // call cannot leave a grant the user already Disconnect'd.
+      const userInfo = await this.resolveUserInfo(tokens, config);
 
+      await this.loadLiveIntegration(integrationId);
       await storeTokensInKeychain(
-        stateData.integration_id,
+        integrationId,
         tokens,
         this.ctx.secureStorage
       );
-      const userInfo = await this.resolveUserInfo(tokens, config);
+      try {
+        await this.loadLiveIntegration(integrationId);
+      } catch (error) {
+        await this.ctx.secureStorage.deletePassword(
+          'personalflow-linkedin-oauth',
+          integrationId
+        );
+        throw error;
+      }
 
-      await this.ctx.entityService.updateEntity(stateData.integration_id, {
+      await this.ctx.entityService.updateEntity(integrationId, {
         status: 'connected',
         user_email: userInfo.email || '',
         // The OIDC `sub` is the stable, never-reassigned subject id. It is
@@ -198,7 +208,7 @@ export class LinkedInService {
         success: true,
         data: {
           email: userInfo.email || '',
-          integration_id: stateData.integration_id,
+          integration_id: integrationId,
         },
       };
     } catch (error) {
@@ -392,6 +402,19 @@ export class LinkedInService {
       auth_url: 'https://www.linkedin.com/oauth/v2/authorization',
       token_url: 'https://www.linkedin.com/oauth/v2/accessToken',
     };
+  }
+
+  /**
+   * Re-read the Integration and refuse if Disconnect already won.
+   * Used before the code exchange and again before/after the keychain write.
+   */
+  private async loadLiveIntegration(integrationId: string): Promise<Entity> {
+    const integration = await this.ctx.entityService.getEntity(integrationId);
+    if (!integration.success || !integration.data) {
+      throw new Error('Integration not found');
+    }
+    assertNotDisconnectedIntegration(integration.data);
+    return integration.data;
   }
 
   private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {

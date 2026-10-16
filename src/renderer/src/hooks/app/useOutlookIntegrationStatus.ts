@@ -9,6 +9,9 @@
  * to "connected as …" without a manual refresh. (The toast and the consent
  * confirmation are the bridge's, so they fire once whatever is mounted.)
  *
+ * Story 54.2: it also reloads when a "Sync now" completes
+ * (`outlookSyncCompletionStore`), so the card's last-sync time is current.
+ *
  * Split out so `useIntegrationStatus` stays within its component-size
  * baseline.
  */
@@ -16,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { IntegrationStatus } from '../../components/settings/types';
 import { fetchOutlookStatus } from './integrationStatusChannels';
 import { subscribeToOutlookOAuthCompletion } from './outlookOAuthCompletionStore';
+import { subscribeToOutlookSyncCompletion } from './outlookSyncCompletionStore';
 
 export interface UseOutlookIntegrationStatusReturn {
   outlookStatus: IntegrationStatus | null;
@@ -45,6 +49,14 @@ export function useOutlookIntegrationStatus(): UseOutlookIntegrationStatusReturn
   useEffect(
     () =>
       subscribeToOutlookOAuthCompletion(() => {
+        void loadOutlookStatus();
+      }),
+    [loadOutlookStatus]
+  );
+
+  useEffect(
+    () =>
+      subscribeToOutlookSyncCompletion(() => {
         void loadOutlookStatus();
       }),
     [loadOutlookStatus]

@@ -45,6 +45,7 @@ import {
   type CaptureContactData,
 } from '../services/linkedinCaptureReconcile';
 import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
+import { buildContactSyncAccess } from './contactSyncWiring';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
 import { SecureConfigService } from '../../services/kg/SecureConfigService';
@@ -135,8 +136,8 @@ export async function initializeIntegrationServices(
   pluginRegistry.register(new OutlookPlugin());
 
   let auditLogService:
-    | import('../../services/kg/privacy/AuditLogService').AuditLogService
-    | null = null;
+    import('../../services/kg/privacy/AuditLogService').AuditLogService | null =
+    null;
   try {
     const getAuditLog = getSharedAuditLogService();
     auditLogService = getAuditLog();
@@ -217,8 +218,9 @@ function buildCaptureReconciler(deps: {
 /**
  * Build an PluginContext for a plugin.
  * Extracted from initializeIntegrationServices for max-lines compliance.
+ * Exported so tests can pin the host wiring (e.g. Story 54.2 `contactSync`).
  */
-function buildElectronContext(
+export function buildElectronContext(
   pluginName: string,
   deps: {
     kgEntityService: EntityService;
@@ -262,6 +264,12 @@ function buildElectronContext(
       suggestionRepository: deps.suggestionRepository,
       transactionManager: deps.transactionManager,
       db: deps.db,
+    }),
+    // Story 54.2 — the host-composed contact sync engine, bound to the
+    // plugin's own provenance connector (null for every other plugin).
+    contactSync: buildContactSyncAccess(pluginName, {
+      db: deps.db,
+      getContactWorkflow: () => _lazyContactWorkflowService,
     }),
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {

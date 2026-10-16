@@ -2,6 +2,7 @@
 export type {
   AuthState,
   ConnectorConfig,
+  ConnectorEvent,
   ConnectorMetadata,
   ContactData,
   ElectronAccess,
@@ -15,13 +16,18 @@ export type {
   EmailHeaderEnvelope,
   EmitHeadersOptions,
   OAuthAccess,
+  PluginContactSyncAccess,
+  PluginContactSyncRequest,
   PluginContext,
   PluginSettingsAccessor,
   PluginStatus,
+  RawRecord,
   SecureConfigAccess,
   SecureStorage,
+  SyncConnector,
   SyncOptions,
   SyncResult,
+  SyncRunSummary,
   ValidationResult,
 } from './types';
 export {

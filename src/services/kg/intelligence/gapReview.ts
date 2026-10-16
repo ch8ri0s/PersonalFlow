@@ -155,12 +155,15 @@ function compareCandidates(a: Candidate, b: Candidate): number {
     compareDescNullsLast(a.strength, b.strength) ||
     b.item.gaps.length - a.item.gaps.length ||
     compareDescNullsLast(a.lastMs, b.lastMs) ||
-    (a.item.entity_id < b.item.entity_id
-      ? -1
-      : a.item.entity_id > b.item.entity_id
-        ? 1
-        : 0)
+    compareIds(a.item.entity_id, b.item.entity_id)
   );
+}
+
+/** Code-unit order (not localeCompare), so the final tie-break is stable. */
+function compareIds(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }
 
 export interface ComputeGapReviewOptions extends GapReviewOptions {

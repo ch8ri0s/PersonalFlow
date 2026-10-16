@@ -98,7 +98,7 @@ export const Dashboard: React.FC = () => {
         <StatCard
           icon={<ListChecks className="h-6 w-6" aria-hidden="true" />}
           value={
-            gapContactsCount === null ? (
+            gapContactsCount ?? (
               <span
                 role="img"
                 aria-label={tDashboard(
@@ -107,8 +107,6 @@ export const Dashboard: React.FC = () => {
               >
                 —
               </span>
-            ) : (
-              gapContactsCount
             )
           }
           label={tDashboard('profileGaps')}

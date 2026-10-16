@@ -194,6 +194,35 @@ async function runClassification(
   };
 }
 
+type RichProfileResult = Awaited<
+  ReturnType<LinkedInProfileLLMExtractor['extractRichProfile']>
+>;
+
+/**
+ * Scorers read only success/profile/error. `detail` (the validation issues)
+ * and the raw replies are carried so a failing fixture in out/latest.json
+ * says why it failed, not only `schema_validation_failed`.
+ */
+function richProfileOutput(result: RichProfileResult): unknown {
+  const failure = result as {
+    detail?: unknown;
+    raw?: unknown;
+    rawFirstAttempt?: unknown;
+  };
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+    ...(result.success
+      ? {}
+      : {
+          detail: failure.detail ?? null,
+          raw: failure.raw ?? null,
+          raw_first_attempt: failure.rawFirstAttempt ?? null,
+        }),
+  };
+}
+
 async function runLinkedInText(
   services: EvalServices,
   input: CapabilityInput
@@ -202,11 +231,7 @@ async function runLinkedInText(
     visibleText: requiredString(input.visible_text),
     profileUrl: optionalString(input.profile_url),
   });
-  return {
-    success: result.success,
-    profile: result.data ?? null,
-    error: result.error ?? null,
-  };
+  return richProfileOutput(result);
 }
 
 // Story 51.7 (AC1): rich-profile fixtures exercise the SAME shipped
@@ -221,11 +246,7 @@ async function runRichProfile(
     voyagerJson: input.voyager_json,
     profileUrl: optionalString(input.profile_url),
   });
-  return {
-    success: result.success,
-    profile: result.data ?? null,
-    error: result.error ?? null,
-  };
+  return richProfileOutput(result);
 }
 
 // Story 51.7 (AC2) code review follow-up (D1): each fixture's payload is

@@ -122,6 +122,22 @@ describe('EntityMergeService — aggregation-rule tap (Story 52.2 Phase B)', () 
         pinned_at  INTEGER NOT NULL,
         PRIMARY KEY (entity_id, field)
       );
+
+      -- Merge re-homes the loser's interactions onto the representative
+      -- (DW-55/DW-59) on this handle too. Mirrors
+      -- migrations/20260713010000-add-contact-interactions.ts minus the
+      -- contact_id FK (no 'entities' table in this fixture).
+      CREATE TABLE contact_interactions (
+        id               TEXT PRIMARY KEY,
+        contact_id       TEXT NOT NULL,
+        source           TEXT NOT NULL,
+        interaction_type TEXT NOT NULL,
+        occurred_at      TEXT NOT NULL,
+        source_ref       TEXT NOT NULL,
+        created_at       TEXT DEFAULT (datetime('now'))
+      );
+      CREATE UNIQUE INDEX idx_contact_interactions_dedup
+        ON contact_interactions(contact_id, source, source_ref);
     `);
     dbAccess = makeDbAccess(rawDb);
     ruleRepo = new AggregationRuleRepository(dbAccess);

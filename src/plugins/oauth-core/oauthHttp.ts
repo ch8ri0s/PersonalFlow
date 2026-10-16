@@ -11,6 +11,13 @@ import type { OAuthEndpointConfig, OAuthTokens } from './types';
 import { normalizeTokenResponse } from './tokenExpiry';
 
 /**
+ * Upper bound on one token-endpoint round trip, body read included. Without
+ * it a hung `/token` call never settles, and every later token request for
+ * that integration joins the hung single-flight refresh.
+ */
+export const TOKEN_REQUEST_TIMEOUT_MS = 15_000;
+
+/**
  * Build an authorization URL for the PKCE desktop-app flow. `extraParams`
  * carries provider quirks (Google: `access_type=offline` + `prompt=consent`;
  * Microsoft: `response_mode=query`).
@@ -79,6 +86,7 @@ export async function exchangeCodeForTokens(
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: params.toString(),
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
   });
 
   logger.debug('Token exchange response received', {
@@ -130,6 +138,7 @@ export async function performTokenRefresh(
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: params.toString(),
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {

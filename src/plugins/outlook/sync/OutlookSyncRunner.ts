@@ -59,7 +59,11 @@ export interface OutlookSyncRunData {
   conflicts: number;
   skipped: number;
   failed: number;
-  /** True when the StorageEmpty rail stopped the run (nothing written). */
+  /**
+   * True when an empty-side rail stopped the run (nothing written):
+   * `storage-empty`, or `full-resync-empty` (a full re-walk listed zero
+   * contacts the account previously had, DW-46). The reason is logged.
+   */
   aborted: boolean;
   /**
    * Of `failed`, the items this run quarantined: the engine skips them from
@@ -238,6 +242,7 @@ export class OutlookSyncRunner {
       failed: summary.failed,
       quarantined_new: summary.quarantinedNew,
       aborted: summary.aborted?.reason ?? null,
+      aborted_side: summary.aborted?.side ?? null,
     });
     return {
       status: 'completed',

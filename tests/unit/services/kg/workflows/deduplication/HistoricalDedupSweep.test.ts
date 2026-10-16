@@ -9,9 +9,18 @@
  * re-runs are idempotent (guarded by `findPendingGroupByEntityIds`), and
  * the blocking-key backfill step runs before the sweep proper.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
+
+import Database from 'better-sqlite3';
 import fc from 'fast-check';
 import { HistoricalDedupSweep } from '../../../../../../src/services/kg/workflows/deduplication/HistoricalDedupSweep';
+import { BlockingKeyService as RealBlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
+import { BlockingKeyRepository } from '../../../../../../src/repositories/BlockingKeyRepository';
+import { up as upContactBlockingKeys } from '../../../../../../src/database/migrations/20260709000000-add-contact-blocking-keys';
+import { KG_SCHEMA } from '../../../../../setup/testSchema';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 import type { UnifiedDedupMatcher } from '../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import type { BlockingKeyService } from '../../../../../../src/services/kg/workflows/deduplication/blocking/BlockingKeyService';
@@ -28,8 +37,11 @@ interface FakeRow {
 
 /**
  * Minimal in-memory stand-in for the two SQL shapes `HistoricalDedupSweep`
- * issues: the blocking-key backfill scan (`NOT EXISTS` against a
+ * issues: the blocking-key backfill scan (the only query that reads
+ * `contact_blocking_keys`; modelled as "no complete row yet" against a
  * `backfilled` set this fake tracks) and the main id-ordered contact scan.
+ * The backfill's null-key repair predicate needs real SQLite — see the
+ * "blocking-key repair (real SQLite)" block at the bottom of this file.
  * `get()` resolves a single contact by id (used for the candidate side of a
  * pair), returning `undefined` once "soft-deleted" (removed from `rows`) —
  * mirrors `is_current = 1` filtering without a real database.
@@ -48,7 +60,7 @@ function fakeDb(initialRows: FakeRow[]): {
   const db = {
     all: vi.fn(async (sql: string, params: unknown[] = []) => {
       const [afterId, limit] = params as [string, number];
-      const candidates = sql.includes('NOT EXISTS')
+      const candidates = sql.includes('contact_blocking_keys')
         ? sortedAfter(afterId).filter((r) => !backfilled.has(r.id))
         : sortedAfter(afterId);
       return candidates.slice(0, limit);
@@ -627,5 +639,232 @@ describe('HistoricalDedupSweep', () => {
       expect(result.scanned).toBe(0);
       expect(blockingKeyService.upsertForEntity).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+/**
+ * The backfill's null-key repair predicate is SQL over `properties` JSON, so
+ * it is exercised against real SQLite (KG schema + the blocking-keys
+ * migration) with the real BlockingKeyService/Repository. Only the matcher,
+ * merge service and group repo stay fakes — the sweep proper is not under
+ * test here.
+ */
+describe('HistoricalDedupSweep blocking-key repair (real SQLite)', () => {
+  let db: Database.Database;
+  let access: IDatabaseAccess;
+  let blockingKeyService: RealBlockingKeyService;
+  let upsertSpy: ReturnType<typeof vi.spyOn>;
+  let scorePair: ReturnType<typeof vi.fn>;
+  let sweep: HistoricalDedupSweep;
+
+  beforeEach(async () => {
+    db = new Database(':memory:');
+    db.pragma('foreign_keys = ON');
+    db.exec(KG_SCHEMA);
+    await upContactBlockingKeys(db as never);
+    access = {
+      all: async (sql: string, params: unknown[] = []) =>
+        db.prepare(sql).all(...params),
+      get: async (sql: string, params: unknown[] = []) =>
+        db.prepare(sql).get(...params),
+      prepare: (sql: string) => db.prepare(sql),
+    } as unknown as IDatabaseAccess;
+    blockingKeyService = new RealBlockingKeyService({
+      repo: new BlockingKeyRepository(access),
+    });
+    upsertSpy = vi.spyOn(blockingKeyService, 'upsertForEntity');
+    scorePair = vi.fn().mockReturnValue({
+      overall: 0.1,
+      isDuplicate: false,
+      fieldScores: {},
+      fieldBreakdown: [],
+      band: 'no_match',
+      sameSource: false,
+      keepSeparate: false,
+    });
+    sweep = new HistoricalDedupSweep({
+      db: access,
+      matcher: { scorePair } as unknown as UnifiedDedupMatcher,
+      blockingKeyService,
+      duplicateGroupRepo: {
+        findPendingGroupByEntityIds: vi.fn().mockResolvedValue(null),
+        create: vi.fn(),
+        addMember: vi.fn(),
+      } as unknown as DuplicateGroupRepository,
+      entityMergeService: {
+        mergeEntities: vi.fn(),
+      } as unknown as EntityMergeService,
+    });
+  });
+
+  afterEach(() => {
+    upsertSpy.mockRestore();
+    db.close();
+  });
+
+  /** Seeds a Contact; `properties` is raw text so malformed JSON can be planted. */
+  function seedContact(id: string, properties: string | null): void {
+    db.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current)
+       VALUES (?, 'Contact', ?, ?, 1)`
+    ).run(id, id, properties);
+  }
+
+  /** The row the pre-fix create tap wrote for a plural-shape contact. */
+  function seedNullKeyRow(id: string): void {
+    new BlockingKeyRepository(access).upsert(id, {
+      emailNorm: null,
+      phoneE164: null,
+      nameDm: 'JN',
+      companyDomain: null,
+      linkedinUrlNorm: null,
+    });
+  }
+
+  function keysOf(id: string) {
+    return db
+      .prepare(
+        'SELECT email_norm, phone_e164 FROM contact_blocking_keys WHERE entity_id = ?'
+      )
+      .get(id) as { email_norm: string | null; phone_e164: string | null };
+  }
+
+  function upsertedIds(): string[] {
+    return upsertSpy.mock.calls.map(([entityId]) => entityId as string);
+  }
+
+  it('re-keys a row with null email/phone keys when properties carry plural emails[]/phones[]', async () => {
+    seedContact(
+      'c1',
+      JSON.stringify({
+        first_name: 'Jane',
+        last_name: 'Plural',
+        emails: [
+          { address: 'other@example.com', type: 'other', is_primary: false },
+          { address: 'Jane+Work@Example.com', type: 'work', is_primary: true },
+        ],
+        phones: [{ number: '079 123 45 67', type: 'mobile', is_primary: true }],
+      })
+    );
+    seedNullKeyRow('c1');
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(upsertedIds()).toEqual(['c1']);
+    expect(keysOf('c1')).toEqual({
+      email_norm: 'jane@example.com',
+      phone_e164: '+41791234567',
+    });
+  });
+
+  it('repairs a row that has its email key but a null phone key', async () => {
+    seedContact(
+      'c1',
+      JSON.stringify({ email: 'a@example.com', phones: ['+41 79 555 66 77'] })
+    );
+    blockingKeyService.upsertForEntity('c1', { email: 'a@example.com' });
+    upsertSpy.mockClear();
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(upsertedIds()).toEqual(['c1']);
+    expect(keysOf('c1')).toEqual({
+      email_norm: 'a@example.com',
+      phone_e164: '+41795556677',
+    });
+  });
+
+  it('makes two contacts that share only a plural email blocking candidates of each other', async () => {
+    for (const [id, first] of [
+      ['c1', 'Anna'],
+      ['c2', 'Zoe'],
+    ] as const) {
+      seedContact(
+        id,
+        JSON.stringify({
+          first_name: first,
+          last_name: id,
+          emails: [{ address: 'shared@example.com', is_primary: true }],
+        })
+      );
+      seedNullKeyRow(id);
+    }
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(scorePair).toHaveBeenCalledTimes(1);
+    expect(scorePair.mock.calls[0][2]).toEqual({ aId: 'c1', bId: 'c2' });
+  });
+
+  it('is idempotent: a repaired row and a contact without a usable email/phone are never re-selected', async () => {
+    seedContact('c1', JSON.stringify({ emails: ['a@example.com'] }));
+    seedNullKeyRow('c1');
+    // No email/phone at all, blank values, and a phone the normalizer
+    // cannot key (no digit before its extension marker): the rows must stay
+    // null-keyed without being re-selected on every run.
+    seedContact('c2', JSON.stringify({ first_name: 'No', last_name: 'Keys' }));
+    seedNullKeyRow('c2');
+    seedContact(
+      'c3',
+      JSON.stringify({
+        email: '  ',
+        emails: [],
+        phones: [{ number: 'ext 12' }],
+      })
+    );
+    seedNullKeyRow('c3');
+
+    await sweep.run({ batchSize: 1 });
+    expect(upsertedIds()).toEqual(['c1']);
+
+    upsertSpy.mockClear();
+    await sweep.run({ batchSize: 1 });
+    expect(upsertedIds()).toEqual([]);
+    expect(keysOf('c2')).toEqual({ email_norm: null, phone_e164: null });
+    expect(keysOf('c3')).toEqual({ email_norm: null, phone_e164: null });
+  });
+
+  it('does not let a malformed or non-object properties row break the backfill query', async () => {
+    // 'a*' ids sort before the repairable contact, so the scan must get past them.
+    seedContact('a1', 'not json{');
+    seedNullKeyRow('a1');
+    seedContact('a2', '');
+    seedNullKeyRow('a2');
+    seedContact('a3', null);
+    seedNullKeyRow('a3');
+    seedContact('a4', '"just a string"');
+    seedNullKeyRow('a4');
+    seedContact('a5', JSON.stringify({ emails: 'not-an-array@example.com' }));
+    seedNullKeyRow('a5');
+    seedContact(
+      'c1',
+      JSON.stringify({ emails: [{ value: 'c1@example.com' }] })
+    );
+    seedNullKeyRow('c1');
+
+    const result = await sweep.run({ batchSize: 10 });
+
+    expect(result.cancelled).toBe(false);
+    expect(upsertedIds()).toEqual(['c1']);
+    expect(keysOf('c1').email_norm).toBe('c1@example.com');
+  });
+
+  it('still backfills a contact that has no blocking-key row at all', async () => {
+    seedContact('c1', JSON.stringify({ first_name: 'No', last_name: 'Row' }));
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(upsertedIds()).toEqual(['c1']);
+    expect(keysOf('c1')).toEqual({ email_norm: null, phone_e164: null });
+  });
+
+  it('skips soft-deleted contacts', async () => {
+    seedContact('c1', JSON.stringify({ emails: ['a@example.com'] }));
+    seedNullKeyRow('c1');
+    db.prepare(`UPDATE entities SET is_current = 0 WHERE id = 'c1'`).run();
+
+    await sweep.run({ batchSize: 10 });
+
+    expect(upsertedIds()).toEqual([]);
   });
 });

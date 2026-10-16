@@ -19,6 +19,7 @@ import {
   serializeOutlookCursor,
 } from '../../../../../src/plugins/outlook/sync/OutlookSyncConnector';
 import { GRAPH_BASE_URL } from '../../../../../src/plugins/outlook/services/graph/OutlookGraphClient';
+import { logger } from '../../../../../src/utils/logger';
 import type {
   PluginContactSyncRequest,
   SyncRunSummary,
@@ -248,24 +249,27 @@ describe('runs', () => {
     });
   });
 
-  it('reports a StorageEmpty abort as aborted', async () => {
-    const m = setup();
-    m.runSync.mockResolvedValueOnce(
-      summary({
-        applied: 0,
-        newToken: undefined,
-        aborted: {
-          reason: 'storage-empty',
-          source: 'outlook:u-1',
-          side: 'remote',
-        },
-      })
-    );
-    expect((await m.runner.runNow()).data).toMatchObject({
-      status: 'completed',
-      aborted: true,
-    });
-  });
+  it.each(['storage-empty', 'full-resync-empty'] as const)(
+    'reports a %s abort as aborted and logs its reason',
+    async (reason) => {
+      const m = setup();
+      m.runSync.mockResolvedValueOnce(
+        summary({
+          applied: 0,
+          newToken: undefined,
+          aborted: { reason, source: 'outlook:u-1', side: 'remote' },
+        })
+      );
+      expect((await m.runner.runNow()).data).toMatchObject({
+        status: 'completed',
+        aborted: true,
+      });
+      expect(logger.info).toHaveBeenCalledWith(
+        'Outlook contact sync finished',
+        expect.objectContaining({ aborted: reason, aborted_side: 'remote' })
+      );
+    }
+  );
 
   it('double click: a second Sync now joins the run in flight and gets its summary', async () => {
     const m = setup();

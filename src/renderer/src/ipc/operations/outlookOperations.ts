@@ -19,7 +19,10 @@ export interface OutlookSyncCompleted {
   conflicts: number;
   skipped: number;
   failed: number;
-  /** The StorageEmpty rail stopped the run; nothing was written. */
+  /**
+   * An empty-side rail stopped the run (a side that had contacts suddenly
+   * listed none, incremental sync or full re-walk); nothing was written.
+   */
   aborted: boolean;
   /** Of `failed`, the items set aside this run: never retried automatically. */
   quarantinedNew: number;

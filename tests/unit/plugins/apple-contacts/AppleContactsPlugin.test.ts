@@ -587,6 +587,42 @@ describe('AppleContactsPlugin', () => {
       expect(sendToRenderer).not.toHaveBeenCalled();
     });
 
+    // An empty-side rail held the pass (nothing written): the reason --
+    // including DW-46's full-resync-empty -- must reach the log.
+    it.each(['storage-empty', 'full-resync-empty'] as const)(
+      'a %s abort reports failure, broadcasts nothing, and logs its reason',
+      async (reason) => {
+        setupDarwin();
+        const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+        const warn = vi
+          .spyOn(logger, 'warn')
+          .mockImplementation(() => undefined);
+        try {
+          const { detectChanges } =
+            await loadPluginCapturingScheduler(sendToRenderer);
+
+          vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+            applied: 0,
+            conflicts: 0,
+            skipped: 0,
+            failed: 0,
+            aborted: { reason, source: 'apple', side: 'remote' },
+          } as any);
+
+          const result = await detectChanges();
+
+          expect(result).toEqual({ success: false });
+          expect(sendToRenderer).not.toHaveBeenCalled();
+          expect(warn).toHaveBeenCalledWith(
+            'Apple engine sync aborted (empty-side safety rail)',
+            { reason, side: 'remote' }
+          );
+        } finally {
+          warn.mockRestore();
+        }
+      }
+    );
+
     // Story 62.4 (AC4, AC9): a refusing mac_contacts consent must gate the
     // ENGINE run too — no pull, no upload, no broadcast — while returning a
     // clean result so the scheduler keeps ticking (re-grant resumes).

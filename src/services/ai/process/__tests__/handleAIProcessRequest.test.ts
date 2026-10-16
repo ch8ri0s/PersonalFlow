@@ -2,6 +2,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { handleAIProcessRequest } from '../handleAIProcessRequest';
 import type { InferencePipelines } from '../handleAIProcessRequest';
+import {
+  AI_PROCESS_QUEUED_REQUEST_TYPES,
+  type AIProcessRequest,
+} from '../protocol';
+
+/** Let every pending microtask and one macrotask turn run. */
+const flushTurn = (): Promise<void> =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
 
 function pipelines(
   overrides: Partial<InferencePipelines> = {}
@@ -41,7 +51,7 @@ describe('handleAIProcessRequest', () => {
     expect(response.id).toBe('2');
   });
 
-  it('serializes overlapping embed calls', async () => {
+  it('serializes overlapping embed calls and reports each start only when it is dequeued (DW-211)', async () => {
     const order: string[] = [];
     let releaseFirst: () => void = () => undefined;
     const firstGate = new Promise<void>((resolve) => {
@@ -55,6 +65,11 @@ describe('handleAIProcessRequest', () => {
         return { data: [0] };
       }),
     });
+    const hooks = {
+      onStart: (id: string): void => {
+        order.push(`started:${id}`);
+      },
+    };
 
     const first = handleAIProcessRequest(
       {
@@ -62,7 +77,8 @@ describe('handleAIProcessRequest', () => {
         type: 'embed',
         payload: { input: 'a', pooling: 'mean', normalize: true },
       },
-      impl
+      impl,
+      hooks
     );
     const second = handleAIProcessRequest(
       {
@@ -70,15 +86,86 @@ describe('handleAIProcessRequest', () => {
         type: 'embed',
         payload: { input: 'b', pooling: 'mean', normalize: true },
       },
-      impl
+      impl,
+      hooks
     );
 
-    await vi.waitFor(() => {
-      expect(order).toEqual(['start:a']);
-    });
-    releaseFirst();
+    try {
+      await vi.waitFor(() => {
+        expect(order).toEqual(['started:a', 'start:a']);
+      });
+      // `b` is still waiting behind `a`: it must not report started yet.
+      await flushTurn();
+      await flushTurn();
+      expect(order).toEqual(['started:a', 'start:a']);
+    } finally {
+      // The inference queue is module-global: never leave it gated, or a
+      // failure here would hang every later test in this file.
+      releaseFirst();
+    }
     await Promise.all([first, second]);
-    expect(order).toEqual(['start:a', 'end:a', 'start:b', 'end:b']);
+    expect(order).toEqual([
+      'started:a',
+      'start:a',
+      'end:a',
+      'started:b',
+      'start:b',
+      'end:b',
+    ]);
+  });
+
+  it('calls onStart for every queued request type and never for ping (DW-211)', async () => {
+    const onStart = vi.fn();
+    const impl = pipelines();
+    const queued: AIProcessRequest[] = [
+      {
+        id: 'e1',
+        type: 'embed',
+        payload: { input: 'x', pooling: 'mean', normalize: true },
+      },
+      { id: 'g1', type: 'generate', payload: { messages: [], options: {} } },
+      { id: 'w1', type: 'warmup-text' },
+    ];
+    // Main arms the queue backstop exactly for these types; keep both sides
+    // of the contract in lockstep.
+    expect(queued.map((request) => request.type)).toEqual([
+      ...AI_PROCESS_QUEUED_REQUEST_TYPES,
+    ]);
+
+    for (const request of queued) {
+      const response = await handleAIProcessRequest(request, impl, {
+        onStart,
+      });
+      expect(response).toMatchObject({ id: request.id, success: true });
+    }
+    await handleAIProcessRequest({ id: 'p1', type: 'ping' }, impl, {
+      onStart,
+    });
+
+    expect(onStart.mock.calls).toEqual([['e1'], ['g1'], ['w1']]);
+  });
+
+  it('reports started before running work that then fails', async () => {
+    const onStart = vi.fn();
+    const impl = pipelines({
+      generate: vi.fn().mockImplementation(async () => {
+        expect(onStart).toHaveBeenCalledWith('gf');
+        throw new Error('generation exploded');
+      }),
+    });
+
+    const response = await handleAIProcessRequest(
+      { id: 'gf', type: 'generate', payload: { messages: [], options: {} } },
+      impl,
+      { onStart }
+    );
+
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(response).toEqual({
+      id: 'gf',
+      success: false,
+      error: 'generation exploded',
+    });
   });
 
   it('returns a failed response for unknown types', async () => {

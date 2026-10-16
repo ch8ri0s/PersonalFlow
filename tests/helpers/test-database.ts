@@ -12,6 +12,7 @@ import {
   ensureMigratedContactListCacheTable,
   ensureMigratedContactSourceRecordsTable,
   ensureMigratedContactFieldPinsTable,
+  ensureMigratedContactInteractionsTable,
 } from './facade-factory';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -280,6 +281,7 @@ async function initializeSchema(db: Database): Promise<void> {
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
   ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedContactInteractionsTable(db);
 }
 
 /**

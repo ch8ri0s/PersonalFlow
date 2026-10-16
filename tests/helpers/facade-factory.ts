@@ -175,6 +175,45 @@ export function ensureMigratedContactFieldPinsTable(
 }
 
 /**
+ * Test fixture for the contact_interactions table in its MIGRATED shape
+ * (migration 20260713010000-add-contact-interactions).
+ *
+ * Merge re-homes the loser's interactions onto the survivor (DW-55/DW-59)
+ * on the merge's own handle, so a test database without this table fails
+ * the whole merge with "no such table: contact_interactions".
+ *
+ * Only the table + indexes: the denormalized `entities.last_interaction_*`
+ * columns (migration 20260713050000) are touched only when a merge actually
+ * moves rows, so tests that seed interactions apply that migration
+ * themselves. The FK is omitted for the same reason as
+ * contact_source_records above.
+ */
+export function ensureMigratedContactInteractionsTable(
+  db: Database.Database
+): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_interactions (
+      id               TEXT PRIMARY KEY,
+      contact_id       TEXT NOT NULL,
+      source           TEXT NOT NULL,
+      interaction_type TEXT NOT NULL,
+      occurred_at      TEXT NOT NULL,
+      source_ref       TEXT NOT NULL,
+      created_at       TEXT DEFAULT (datetime('now'))
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_contact_interactions_dedup
+      ON contact_interactions(contact_id, source, source_ref);
+    CREATE INDEX IF NOT EXISTS idx_contact_interactions_latest
+      ON contact_interactions(contact_id, occurred_at DESC);
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Same rationale as above.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
@@ -182,6 +221,7 @@ export function createDatabaseWrapper(db: Database.Database): any {
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
   ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedContactInteractionsTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -234,6 +274,7 @@ export function createTransactionEnabledDatabaseWrapper(
   ensureMigratedContactListCacheTable(db);
   ensureMigratedContactSourceRecordsTable(db);
   ensureMigratedContactFieldPinsTable(db);
+  ensureMigratedContactInteractionsTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 

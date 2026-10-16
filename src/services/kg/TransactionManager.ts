@@ -18,10 +18,7 @@ const RETRYABLE_SQLITE_ERRORS = new Set([
 
 export interface TransactionOptions {
   isolationLevel?:
-    | 'READ_UNCOMMITTED'
-    | 'READ_COMMITTED'
-    | 'REPEATABLE_READ'
-    | 'SERIALIZABLE';
+    'READ_UNCOMMITTED' | 'READ_COMMITTED' | 'REPEATABLE_READ' | 'SERIALIZABLE';
   timeout?: number;
   maxRetries?: number;
 }
@@ -88,7 +85,15 @@ export class TransactionManager {
       this.db.commit();
       return result;
     } catch (error) {
-      this.db.rollback();
+      // A failing rollback must not replace the original error: the retry
+      // decision reads its SQLite code (a BUSY COMMIT must stay retryable).
+      try {
+        this.db.rollback();
+      } catch (rollbackError) {
+        logger.error('Transaction rollback failed', {
+          errorMessage: (rollbackError as Error).message,
+        });
+      }
       throw error;
     }
   }

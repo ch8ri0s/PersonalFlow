@@ -299,18 +299,24 @@ export class EntityQueryBuilder extends BaseServiceDB {
         continue;
       }
 
+      // json_extract RAISES on malformed JSON, so one corrupt row used to
+      // fail the whole query (every Consent lookup at once). The CASE makes
+      // a malformed row's value NULL, which no `=`/`LIKE` matches; CASE, not
+      // AND, because SQLite does not promise to evaluate AND terms in order.
+      const extracted = `CASE WHEN json_valid(properties) THEN json_extract(properties, '$.${key}') END`;
+
       if (value === null) {
-        conditions.push(`json_extract(properties, '$.${key}') IS NULL`);
+        conditions.push(`(json_valid(properties) AND ${extracted} IS NULL)`);
         continue;
       }
 
       if (typeof value === 'string' && value.includes('%')) {
-        conditions.push(`json_extract(properties, '$.${key}') LIKE ?`);
+        conditions.push(`${extracted} LIKE ?`);
         params.push(value);
         continue;
       }
 
-      conditions.push(`json_extract(properties, '$.${key}') = ?`);
+      conditions.push(`${extracted} = ?`);
       // SQLite cannot bind a JS boolean, and `json_extract` surfaces JSON
       // `true`/`false` as integer 1/0 — so booleans (e.g. the Consent
       // `granted` flag) must be bound as integers or the query throws at

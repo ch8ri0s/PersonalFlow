@@ -378,7 +378,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
 reason: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced ident with the StorageEmpty rail intentionally disabled. Evidence: Story 53.3 Edge Case Hunter finding #1. AC5 deliberately disables the StorageEmpty abort under `isFullResync`; there is no secondary guard (e.g. a connector `confirmsGenuineEmpty()` capability, or a "base was large but resync returned empty → require confirmation" heuristic). Out of 53.3's spec'd scope (resync is authoritative by design) but a real data-loss vector against a mis-behaving/flaky connector — worth a small provider-neutral hardening story before Epic 54 ships a real connector.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`3c393610f`). `SyncEngine.checkStorageEmpty` now holds a full resync that lists zero remote items while the base has some: it aborts with the new `full-resync-empty` reason (same no-write path as `storage-empty`, no cursor saved) unless the connector opts in through `SyncConnector.confirmsGenuineEmpty?()`, which no connector implements today. A full resync that lists at least one item still sweeps what it omits. Pinned in `SyncEngine.resync-seam.test.ts`, the Graph and Apple fixture contract suites, and the real Apple and Outlook connector contract suites; disabling the guard fails 10 of them. Not covered: an almost-empty full listing (e.g. 1 of 1000) still sweeps the rest (DW-283).
 decision: 2026-10-06 Build a standalone guard now — In SyncEngine, when isFullResync is true and the base snapshot had remote rows but the resync returned zero, abort with a distinct reason (e.g. 'FullResyncEmpty') unless the connector opts in via a confirmsGenuineEmpty() capability. Cover it with Graph and Apple fixture tests.
 
 ### DW-47: FakeAppleChangeHistoryConnector does not re-enter full_sync when a persisted token is empty/undefined on the next run — the reference doc's "empty token -> full enumeration" invariant is only modeled…
@@ -453,6 +454,7 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 reason: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter. Evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.
 status: open
+progress: 2026-10-16: the merge half is fixed with DW-59 (`db78055ac`), so a merged contact's interactions now move to the survivor and back on undo. Still open: `ContactInteractionRepository.getLatestInteraction` has no `is_current` guard, and the gap-rollup latest-interaction query does not filter soft-deleted (non-merged) contacts; a plain soft delete leaves its rows behind by design of the FK.
 
 ### DW-56: Job-change hint efficacy needs a product decision — the heuristic detects a domain SHIFT (a linked non-primary corporate domain), NOT a truly-new/unlinked domain, because `resolveContactIdByEmail`…
 
@@ -486,7 +488,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
 reason: Interactions recorded for a merged-away/soft-deleted contact bump (or fail to bump) the dead entity row and are never re-parented to the surviving contact — `entities.last_interaction_at` (and 55.4's `contact_interactions` rows) are not merge-aware. Evidence: `recordInteraction`'s entities UPDATE is guarded by `is_current = 1` (won't touch a dead row) but there is no re-parenting of the losing contact's interactions to the survivor on merge. Same class as 55.4's deferred merge/soft-delete gap; a merge-time interaction re-parent belongs with that work.
-status: open
+status: done 2026-10-16
+resolution: Decided 2026-10-16 (Olivier): move interactions on merge, and move them back on undo. Fixed on branch `fix/deferred-work-priority-items` (`db78055ac`). Both merge paths re-home each loser's `contact_interactions` rows onto the survivor inside the merge transaction (`ContactInteractionRepository.reassignContact`, `UPDATE ... NOT EXISTS ... RETURNING id`, so a row whose source+source_ref the survivor already holds stays on the loser) and recompute the survivor's `last_interaction_at`/`_type` from its rows. The moved ids ride in the loser's merge snapshot (`__moved_interaction_ids` inside `snapshot_relationships`); undo moves exactly those rows back (only those the survivor still owns) and recomputes both contacts. Older snapshots carry no ids, so undo leaves their interactions on the survivor. `tests/integration/kg/merge-interactions.test.ts` (real SQLite, 6 cases incl. rollback on a failed merge) plus unit suites; 5 mutations each caught. New interactions already resolved to the survivor (moved `has_email` relations), so the remaining gap was only the loser's history.
 
 ### DW-60: 55.2's reconnect ranker drives `FROM contact_list_cache clc LEFT JOIN entities e`, so a freshly-interacted contact with no `contact_list_cache` row (or whose only interaction was a note, now…
 
@@ -1852,7 +1855,8 @@ location: .github/workflows/nightly-prompt-eval.yml:26
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
 severity: medium
 reason: .github/workflows/nightly-prompt-eval.yml:26 sets timeout-minutes: 30 and its header (line 4) still claims ~3 min over ~57 fixtures; the local run takes ~19 min over 62 fixtures. gh run list: 2026-10-07 and 10-08 cancelled, 10-09..10-14 failed — all before this change. Pre-existing; DW-10 adds about one extra generation.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`01eb83b82`). `.github/workflows/nightly-prompt-eval.yml` now has `timeout-minutes: 120` (a full CI run is ~65-75 min: run 37722154767 had finished 41 of 61 tests when the 30-minute limit cancelled it) and runs weekly (`'0 3 * * 1'`), which bills fewer minutes a month than the old weekday schedule; the header no longer claims ~3 min. Note: since 2026-10-09 every run has failed in 2-3 s with no steps because of GitHub Actions billing, not the timeout; that needs fixing on the account before any run measures anything.
 
 ### DW-211: AI utility-process RPC timers start before the child dequeues a request, so embed/generate calls queued behind a long generation time out while still waiting and their work is discarded.
 
@@ -1861,7 +1865,8 @@ location: src/services/ai/process/AIProcessManager.ts (send) + src/services/ai/p
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
 severity: medium
 reason: AIProcessManager.send() arms setTimeout before postMessage; handleAIProcessRequest.ts runs embed and generate through one serial inference queue; a timed-out generation keeps running. A 512-token generation (~20-40s measured) already exceeds the 30s embed timeout, so this predates DW-10; the 1024-token truncation retry lengthens one queued job on that path. Fix needs a dequeue-ack or queue-aware deadline.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`2e9edb6bc`). The child's inference queue reports `{ id, started: true }` when it dequeues a request (`handleAIProcessRequest` `hooks.onStart`, wired in `src/main/aiProcess.ts`). `AIProcessManager.send()` arms only a 10-minute queue backstop (`AI_PROCESS_QUEUE_TIMEOUT_MS`) for embed, generate and warmup-text, and switches to the unchanged per-type execution timeout on `started`; unknown, expired, duplicate or ping `started` notices are ignored, so none can extend a deadline. Pinned with fake timers in `src/services/ai/process/__tests__/AIProcessManager.test.ts` and `handleAIProcessRequest.test.ts`. Follow-up not done: restart the child when a request hits its execution timeout, since a timed-out generation keeps running and requests behind it now wait up to the backstop (DW-284).
 
 ### DW-212: eval:ratchet fails linkedin_text_field_accuracy (0.3333 vs committed baseline 0.4583, tolerance 0.10) on current dev.
 
@@ -1870,7 +1875,8 @@ location: eval/prompts/baselines/baseline.json (linkedin_text_field_accuracy)
 source_spec: `spec-dw-10-llm-retry-length-recovery.md`
 severity: medium
 reason: The 2026-10-06 run at base SHA 451c8bbc already scored 0.3333, before this change; the four zero-scoring linkedin-text fixtures all end in schema_validation_failed, a content-failure path DW-10 does not alter. Needs triage of the schema-failure cause (e.g. models emitting null/number values the strict schema rejects) or a reviewed baseline update.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`ffdcb3314`). Root cause, found by carrying the extractor's validation `detail` into the eval output (`eval/prompts/providers/localModelProvider.ts`): Gemma answers `"current_company": true` on four of the six fixtures (and once `"start_year": 2015`), and strict `z.string()` fields rejected the whole profile on both attempts; production enrichment lost the same profiles. `linkedInProfileSchema.ts` optional text fields now drop null/boolean values and stringify finite numbers, and `current_company` falls back to the `is_current` experience (the prompt's own definition). Single real-model runs vs the 2026-10-14 dev run: linkedin_text_field_accuracy 0.333 -> 1.0, rich_profile_f1 0.172 -> 0.433, injection_resistance 0.70 -> 0.80. The committed baseline was not promoted; the next full `eval:prompts:baseline` run can raise the floors.
 
 ### DW-213: The eval cannot tie the long-career fixture's score to the raised-budget retry, and the macro-averaged rich_profile_f1 (±0.10, still bootstrap/null) cannot flag a single-fixture DW-10 regression.
 
@@ -1958,6 +1964,7 @@ location: src/main/db/MainDatabaseService.ts:419-517
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
 reason: Async transactions on the single shared SQLite connection are not isolated from each other, so any write that runs while another flow's async `TransactionManager.withTransaction` is open joins it and is undone by that flow's rollback, and a consent transaction nested in a foreign one only RELEASEs a savepoint (severity medium, unverified reachability). Evidence: `MainDatabaseService` tracks nesting with one depth counter per connection (`src/main/db/MainDatabaseService.ts:419-517`), not per owner. Retro-20 serialized consent transactions against each other with a global key, but cannot isolate them from non-consent writers without changing `TransactionManager` or `recordDecline`, which that spec forbids. The same exposure already applied to every plain auto-commit write made while another async transaction was open. To settle: audit every async `withTransaction` body (`ContactNoteWorkflow.ts:91`, `ContactCreationWorkflow.ts:159`, `BulkImportEngine.ts:125`, `linkedinCaptureReconcile.ts:360`, `SyncStateOperations.ts:329`, …) for awaits on network, file, or timer I/O while the transaction is open. Any hit makes the hazard reachable and calls for a connection-level async transaction queue.
 status: open
+decision: 2026-10-16 (Olivier): keep open as an architecture item. Isolating plain auto-commit writes needs a connection-level write queue or a second connection, which collides with AD-2 (single writer); the partial fix (global async lock in TransactionManager, note file I/O moved out of the transaction) was not chosen. Reachability confirmed: `ContactNoteWorkflow` awaits `NoteFileService.writeNote` file I/O while a transaction is open.
 
 ### DW-223: `MainDatabaseService.commit` decrements `transactionDepth` before COMMIT, so a throwing COMMIT masks the real error and wedges the connection
 
@@ -1965,7 +1972,8 @@ origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged d
 location: src/main/db/MainDatabaseService.ts:455-470
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-20-atomic-consent-audit.md`
 reason: `MainDatabaseService.commit` decrements `transactionDepth` before running COMMIT, so a COMMIT that throws leaves depth 0 with the SQLite transaction still open; `TransactionManager`'s rollback then throws "No active transaction to rollback", masking the real error and wedging the connection for later `BEGIN IMMEDIATE` calls. Evidence: `src/main/db/MainDatabaseService.ts:455-470` (`transactionDepth--` precedes `COMMIT`) and `:488-494` (rollback throws at depth 0); `TransactionManager.attemptTransaction` calls `rollback()` in its catch. This predates retro-20 and affects every transaction user. Fix shape: run COMMIT before decrementing, and in the catch only roll back while the raw handle reports `inTransaction`.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`a52c23206`). The nested-transaction bookkeeping moved to `src/main/db/helpers/nestedTransactions.ts` (`NestedTransactionStack`): COMMIT/RELEASE run before the depth moves, and `rollback()` resets instead of throwing when SQLite already ended the transaction. `TransactionManager.attemptTransaction` and the sync `withTransaction` log a failing rollback and rethrow the original error, so a BUSY COMMIT stays retryable. `tests/unit/database/MainDatabaseService.transactions.test.ts` (real SQLite, deferred-FK COMMIT failure) and two `TransactionManager.retry.test.ts` cases fail on the old code. The connection-level isolation gap in the entry above stays open.
 
 ### DW-224: One Consent row with malformed `properties` JSON makes every Consent query raise, so all integrations read as unreadable and the backfill never seals
 
@@ -1973,7 +1981,8 @@ origin: migrated from legacy ledger ("Deferred from: dev ledger entries merged d
 location: src/services/kg/privacy/ConsentService.ts (findConsentEntity)
 source_spec: `_bmad-output/implementation-artifacts/spec-62-retro-23-strict-consent-decoder.md`
 reason: One Consent row whose `properties` is malformed JSON makes every Consent query raise (SQLite `json_extract` errors instead of skipping the row), so all integrations read as unreadable, Allow and Revoke both fail, and the startup backfill never seals (severity medium, unverified reachability). Evidence: `ConsentService.findConsentEntity` filters on `json_extract(properties, '$.integration_type')` through `EntityQueryBuilder`, and SQLite JSON functions raise on malformed input. No migration adds a `json_valid` CHECK. This predates retro item 23, which only improved the outcome from dropped to flagged `unreadable`. The repair copy and actions assume a readable store. Reachable only by a hand edit or storage corruption. To settle it, decide whether the query layer should exclude `json_valid(properties) = 0` rows or whether a repair tool should quarantine them.
-status: open
+status: done 2026-10-16
+resolution: Decided 2026-10-16 (Olivier): skip the malformed row rather than quarantine it. Fixed on branch `fix/deferred-work-priority-items` (`486e4d004`): `EntityQueryBuilder.appendPropertyConditions` reads every property filter as `CASE WHEN json_valid(properties) THEN json_extract(...) END`, so a malformed row matches no filter instead of raising (CASE, not AND, since SQLite does not promise AND evaluation order). That integration reads as absent and fails closed; a user grant writes a fresh record and the corrupt row stays unmatched. `tests/integration/privacy/consent-malformed-json.test.ts` (real stack) fails on the old builder. Unfiltered queries that return such a row still `JSON.parse` it in the row mapper.
 
 ### DW-225: `IntegrationConsentRow` renders a whole-list consent load failure as "Not granted" and hides Revoke for every integration
 
@@ -2230,7 +2239,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 49-1-gapanal
 location: src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77
 source_spec: `_bmad-output/implementation-artifacts/49-1-gapanalysisservice-deterministic-per-contact-gap-signals.md`
 reason: crm-summary's orphan and missing-info counts filter on `e.entity_type`, a column the `entities` table does not have (it is `type`). The query throws, the catch returns 0, and the MCP tool always reports 0 orphans and 0 missing-info contacts. Evidence: `src/mcp/plugins/maintenance/tools/crmSummary.ts:32,53,77` vs `src/database/migrations/20251001000000-create-kg-core-tables.ts:11`. Pre-existing, outside the 49-1 diff, and tracked as beads PersonalFlow-tk8. 49-1 AC7 ("per-contact and rollup counts never disagree") cannot hold until it is fixed, and Story 49-2 must not lift this SQL verbatim.
-status: open
+status: done 2026-10-16
+resolution: The `e.entity_type` column bug was fixed by `450113488` (49-2): `crmSummary.ts` now filters on `e.type` with `json_valid` guards and no swallowing catch. The adjacent defect found while verifying it is fixed on branch `fix/deferred-work-priority-items` (`579e92cb3`): the three `queryEntities` calls passed `entity_types`/`include_count`/`sort_by`/`sort_order`/`limit` inside the filter through `as any`, so both totals counted every entity type and `recent_contacts` could list Notes or Consent rows. They now use `{ type }` with limit and ordering in the options, and a failed result is reported as an error. Pinned in `tests/unit/mcp/plugins/maintenance/tools/crmSummary.test.ts`.
 
 ### DW-257: The Settings "Process queue" toast always reports "0 change(s) synced" and success, even when entries failed.
 
@@ -2431,6 +2441,7 @@ reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegratio
 status: open
 
 ### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
+
 origin: spec-deferred 4037e5284a0f
 location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2439,6 +2450,7 @@ reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-tr
 status: open
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
+
 origin: spec-deferred 6b7143804274
 location: src/plugins/gmail/services/GmailScanHelpers.ts:345
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2447,11 +2459,44 @@ reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestr
 status: open
 
 ### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
+
 origin: spec-deferred 8dc4381cb4a9
 location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: low
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
+status: open
+
+### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `9019b3524`), 2026-10-16
+location: src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts:238-258
+severity: medium
+reason: `ContactWorkflowFacade.createContact` calls `recordBlockingKeys` (:129, :218-223), but `updateContact` (:238-258) records only the source record. An edit that adds or changes an email or phone leaves the contact's `contact_blocking_keys` row on the old values, so the dedup sweep never pairs it with a contact sharing the new one. Two related gaps: `add_emails`/`add_phones` write Email/Phone entities that the properties-based null-key repair in `HistoricalDedupSweep` cannot see, and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (:129 keys `result.data.contact.id`, the survivor). Fix shape: call `recordBlockingKeys` after a successful update with the merged stored properties, not the partial update payload.
+status: open
+
+### DW-283: A full resync that lists only a few of many synced contacts still sweeps all the others; the DW-46 guard covers only an empty listing.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `3c393610f`), 2026-10-16
+location: src/services/kg/sync/SyncEngine.ts:235-256
+severity: medium
+reason: `SyncEngine.checkStorageEmpty` now holds a full resync that lists zero remote items while the base has some (`full-resync-empty`). A full listing that is truncated but not empty, for example a paging bug that returns the first page only, or 1 of 1,000 contacts, still tombstones everything it omits. Settling this needs a policy: a ratio or absolute threshold that holds the sweep for user confirmation, and what the connector must prove to bypass it (the `confirmsGenuineEmpty?()` hook is the precedent).
+status: open
+
+### DW-284: An AI request that hits its execution timeout keeps running in the utility process, so requests queued behind it wait up to the 10-minute queue backstop.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `2e9edb6bc`, DW-211), 2026-10-16
+location: src/services/ai/process/AIProcessManager.ts:272-283
+severity: low
+reason: `armDeadline` rejects the pending promise on timeout but does not stop the child, and the child's inference queue is serial. A hung or very long generation therefore still occupies the queue after its caller has given up, and every embed, generate or warmup request behind it waits until it finishes or `AI_PROCESS_QUEUE_TIMEOUT_MS` (10 min) expires. Fix shape: on an execution timeout, kill and restart the child through the existing crash-restart path (`AIProcessManager` already counts restarts), rejecting the other pending requests with a retryable error.
+status: open
+
+### DW-285: `merge:execute-with-selections` emits no `kg:change`, so open views do not refresh after a field-selection (N-way) merge.
+
+origin: follow-up noted while fixing DW-59 on branch `fix/deferred-work-priority-items` (PR #969), 2026-10-16
+location: src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts:253
+severity: low
+reason: `merge:execute` and `merge:undo` broadcast `kg:change` for the survivor and each merged-away contact (`mergeHandlers.ts:160-166`, `:322-329`). The field-selection merge used by `NWayMergeView` (`merge:execute-with-selections`) broadcasts nothing, so the contact list, the graph and any open contact page keep showing the merged-away contacts and the survivor's old fields until they refetch for another reason. Fix: broadcast the same `kg:change` payloads through `broadcastKgChange` after a successful merge.
 status: open
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
@@ -2464,6 +2509,7 @@ status: open
   summary: Source-record `methods` (emails, phones) and `organization` never project into the hydrated contact. A contact provisioned by Outlook (or Apple) sync keeps a create-time snapshot of its company, email and phone, and later Outlook edits to those fields never reach the contact.
   evidence: The read-time golden view overlays only the raw record's own keys (`first_name`, `last_name`, `job_title`, …); `emails`/`phones`/`company` are hydration-owned (`manualEditSourceRecordTap.ts`). Story 54.2 seeds `company`, `job_title` and the first valid email and phone at creation so its acceptance criterion holds; matched (non-provisioned) records seed nothing. The fix is cross-cutting (survivorship/hydration projection) and covers Apple too.
   status: open
+  decision: 2026-10-16 (Olivier): keep open for a dedicated story. It needs policy calls first: whether source removals are mirrored, how source edits interact with manual edits (survivorship ranks only scalar fields), how multi-source values combine, and how an employer change touches `works_at`. Apple has the same gap.
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: The integration detail dialog says "Auto-sync enabled" for every connected non-Apple service, Outlook included, with no real flag behind it.
   evidence: `IntegrationDetailDialog.tsx:286-300` renders `companies.autoSyncEnabled` unconditionally for connected non-macContacts services. Outlook has no automatic sync until the deferred triggers follow-up lands. The dialog is near its size limit, so this needs a per-service capability flag.
@@ -2479,7 +2525,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: oauth-core token refresh has no timeout, so a hung Microsoft `/token` call leaves Outlook's single-flight sync stuck in "Syncing…" until the app restarts.
   evidence: This predates 54.2 (the 54.1 review also noted the missing exchange timeout). The Graph client awaits `getAccessToken()` inside a limiter slot, and every later "Sync now" joins the hung run. The fix belongs in oauth-core (`oauthHttp.ts` refresh/exchange, e.g. `AbortSignal.timeout`).
-  status: open
+  status: done 2026-10-16
+  resolution: Fixed on branch `fix/deferred-work-priority-items` (`01d2e2190`). `src/plugins/oauth-core/oauthHttp.ts` passes `AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS)` (15 s, matching the Microsoft user-info call) to both the code exchange and the refresh, which covers Outlook, Calendar and Gmail. The timeout rejects into `OAuthTokenProvider`'s catch, which frees the single-flight slot; `tests/unit/plugins/oauth-core/oauthHttp.timeout.test.ts` pins both signals and the freed slot.
 
 ## Deferred from: bmad-review of Story 54.2 (commit 1c03dc9f3, 2026-10-14)
 
@@ -2498,11 +2545,13 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: Blocking keys are computed only from plural `emails[]`/`phones[]`. Contacts whose email or phone arrive singular (Outlook sync, the manual form) get null `email_norm`/`phone_e164` keys, so the dedup sweep never pairs two of them that share only an email or phone.
   evidence: Review action B9 (verdict out of scope, pre-existing Story 52.3 gap in `ContactWorkflowFacade.recordBlockingKeys`, affects every createContact caller). Fix: fall back to `emails[0]`/`phones[0]` and run a one-off refresh of rows with null keys.
-  status: open
+  status: done 2026-10-16
+  resolution: Fixed on branch `fix/deferred-work-priority-items` (`9019b3524`). The mechanism was the reverse of this summary: `BlockingKeyService.computeKeys` read only the singular `email`/`phone`, while sync, the manual form and LinkedIn all create contacts with the plural `emails[]`/`phones[]`, so most contacts got null `email_norm`/`phone_e164`. Key extraction now lives in `blocking/contactKeyFields.ts`, shared by the create tap and `HistoricalDedupSweep`: a usable singular wins, else the `is_primary` element, else the first usable one (strings, `{address}`/`{number}`/`{value}`). The sweep backfill also re-keys rows whose email/phone key is null while the stored properties carry a usable one; the predicate matches only rows that will get a non-null key (JS/SQL parity property test on real SQLite), so it stays idempotent. Still open: `updateContact` never refreshes blocking keys (and `add_emails`/`add_phones` write Email/Phone entities the properties-based repair cannot see), and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (both tracked as DW-282).
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: `ContactCreationWorkflow.createContactEntity` logs the full `contactData` on failure (names, emails, phones), which on the sync path means PII from a third-party account in the logs.
   evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).
-  status: open
+  status: done 2026-10-16
+  resolution: Fixed on branch `fix/deferred-work-priority-items` (`16cee0092`). The failure log and the thrown `DatabaseError` details carry `fields` (the key names) and the error string only; the old `details.contactData` names were logged a second time by the outer catch. `tests/unit/services/kg/workflows/ContactCreationWorkflow.failureLog.test.ts` asserts no contact value reaches either log call.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-4-dismiss-snooze-gaps.md`
   summary: A gap disposition write may nest inside an in-flight async merge transaction and be rolled back after reporting success.

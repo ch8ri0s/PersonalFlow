@@ -116,42 +116,41 @@ export function registerCrmSummary(
     },
     async () => {
       try {
+        // `total` is the full match count (a separate COUNT), so a 1-row
+        // page is enough for the two totals.
         const [contactsResult, companiesResult, recentResult] =
           await Promise.all([
-            (services.entityService as any).queryEntities({
-              entity_types: ['Contact'],
-              limit: 1,
-              include_count: true,
-            }),
-            (services.entityService as any).queryEntities({
-              entity_types: ['Company'],
-              limit: 1,
-              include_count: true,
-            }),
-            (services.entityService as any).queryEntities({
-              entity_types: ['Contact'],
-              limit: 5,
-              sort_by: 'created_at',
-              sort_order: 'desc',
-            }),
+            services.entityService.queryEntities(
+              { type: 'Contact' },
+              { limit: 1 }
+            ),
+            services.entityService.queryEntities(
+              { type: 'Company' },
+              { limit: 1 }
+            ),
+            services.entityService.queryEntities(
+              { type: 'Contact' },
+              { limit: 5, order_by: 'created_at', order_direction: 'DESC' }
+            ),
           ]);
 
-        const totalContacts =
-          contactsResult.data?.total || contactsResult.data?.length || 0;
-        const totalCompanies =
-          companiesResult.data?.total || companiesResult.data?.length || 0;
-        const recentContacts = (
-          recentResult.data?.entities ||
-          recentResult.data ||
-          []
-        )
-          .slice(0, 5)
-          .map((e: any) => ({
-            id: e.id,
-            first_name: e.properties?.first_name || '',
-            last_name: e.properties?.last_name || '',
-            created_at: e.created_at || null,
-          }));
+        const failed = [contactsResult, companiesResult, recentResult].find(
+          (result) => !result.success || !result.data
+        );
+        if (failed) {
+          return errorResponse(
+            `Error: ${failed.error || 'Failed to query entities'}`
+          );
+        }
+
+        const totalContacts = contactsResult.data?.total ?? 0;
+        const totalCompanies = companiesResult.data?.total ?? 0;
+        const recentContacts = (recentResult.data?.entities ?? []).map((e) => ({
+          id: e.id,
+          first_name: e.properties?.first_name || '',
+          last_name: e.properties?.last_name || '',
+          created_at: e.created_at || null,
+        }));
 
         return textResponse({
           total_contacts: totalContacts,

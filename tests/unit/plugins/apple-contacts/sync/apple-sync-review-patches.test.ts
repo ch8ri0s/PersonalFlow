@@ -154,9 +154,9 @@ describe('Story 53.5 review PATCH verification (F1/F2)', () => {
         },
       ]);
 
-      const bridge1 = new MockAppleChangeHistoryBridge();
+      const bridge = new MockAppleChangeHistoryBridge();
       const connector1 = new AppleSyncConnector(
-        bridge1,
+        bridge,
         writePort,
         undefined,
         identMapStore
@@ -165,10 +165,14 @@ describe('Story 53.5 review PATCH verification (F1/F2)', () => {
       expect(first.applied).toBe(1);
       expect(writePort.createCalls).toHaveLength(1);
 
-      // Simulate a restart: a brand-new connector (and bridge) instance, but
-      // the SAME durable identMapStore -- exactly what `composeAppleSyncEngine`
-      // wires via the settings-backed `AppleIdentMapStore` across a real
-      // process restart.
+      // Simulate a restart: a brand-new connector instance, the SAME durable
+      // identMapStore (what `composeAppleSyncEngine` wires via the
+      // settings-backed `AppleIdentMapStore`), the same underlying bridge
+      // (Apple's change-history state survives an app restart) and the
+      // persisted cursor -- mirroring the remote-origin case below. A FRESH
+      // empty bridge would instead model a full re-enumeration listing zero
+      // contacts right after the create, which the engine now holds as
+      // `full-resync-empty` (DW-46) rather than sweeping.
       local.seed([
         {
           ident: 'local-only-2',
@@ -176,11 +180,10 @@ describe('Story 53.5 review PATCH verification (F1/F2)', () => {
           payload: { ident: 'local-only-2', first_name: 'Bo Updated' },
         },
       ]);
-      const bridge2 = new MockAppleChangeHistoryBridge();
       const connector2 = new AppleSyncConnector(
-        bridge2,
+        bridge,
         writePort,
-        undefined,
+        connector1.getNewToken(),
         identMapStore
       );
 

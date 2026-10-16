@@ -92,13 +92,34 @@ export interface SyncConnector {
    * previously-synced (`remote` side present in the base snapshot) ident as
    * an authoritative "gone" signal (guarded mark-and-sweep) instead of
    * "unchanged since last run", and the StorageEmpty rail (NFR-AR4) does not
-   * treat the resulting sweep as the storage-empty glitch it otherwise
-   * guards against. Optional; connectors that don't implement it (53.1/53.2
-   * fakes) are treated as always-incremental -- existing behavior is
-   * unchanged. Never provider-specific: both Graph and Apple connectors
-   * report through this single boolean.
+   * treat a PARTIAL sweep as the storage-empty glitch it otherwise guards
+   * against. A full resync that enumerates ZERO remote items while the base
+   * snapshot still holds remote rows is NOT trusted on this signal alone:
+   * the engine aborts with `full-resync-empty` unless
+   * {@link SyncConnector.confirmsGenuineEmpty} vouches for the emptiness.
+   * Optional; connectors that don't implement it (53.1/53.2 fakes) are
+   * treated as always-incremental -- existing behavior is unchanged. Never
+   * provider-specific: both Graph and Apple connectors report through this
+   * single boolean.
    */
   isFullResync?(): boolean;
+
+  /**
+   * Opt-in proof that an EMPTY full resync is real (DW-46). Consulted only
+   * when `isFullResync()` is `true`, the base snapshot holds remote-present
+   * rows, and the just-drained enumeration listed zero remote items -- the
+   * shape a transient provider glitch (an empty page, a throttled or
+   * half-provisioned mailbox) shares with a genuinely emptied account. Return
+   * `true` ONLY when the connector has independently verified the remote is
+   * empty; the engine then sweeps every previously-synced ident.
+   *
+   * Absent, `false`, or a rejected promise all leave the run unconfirmed: the
+   * engine aborts with `full-resync-empty`, writing nothing and withholding
+   * the cursor (a rejection rejects the run before any write). That
+   * fail-safe abort is the intended default -- do not implement this unless
+   * emptiness can be proven, not merely observed again.
+   */
+  confirmsGenuineEmpty?(): boolean | Promise<boolean>;
 
   /**
    * Optional per-write capability check (DW-160). The engine awaits it
@@ -261,11 +282,23 @@ export interface ConflictSink {
 }
 
 /**
- * Typed StorageEmpty abort (NFR-AR4). When a side that was non-empty in the
- * base snapshot suddenly lists zero items, the run aborts writing nothing.
+ * Why the engine refused to write anything this run.
+ *  - `storage-empty` (NFR-AR4): a side that was non-empty in the base
+ *    snapshot suddenly lists zero items on an ordinary run.
+ *  - `full-resync-empty` (DW-46): the connector reported an authoritative
+ *    full resync that enumerated zero remote items while the base snapshot
+ *    still holds remote rows, and did not confirm the emptiness via
+ *    `SyncConnector.confirmsGenuineEmpty()`. Always `side: 'remote'`.
+ */
+export type SyncAbortReason = 'storage-empty' | 'full-resync-empty';
+
+/**
+ * Typed empty-side abort. When a side that was non-empty in the base
+ * snapshot suddenly lists zero items, the run aborts writing nothing and
+ * withholds the cursor -- see {@link SyncAbortReason} for the two rails.
  */
 export interface StorageEmptyAbort {
-  reason: 'storage-empty';
+  reason: SyncAbortReason;
   source: string;
   /** The side that went unexpectedly empty. */
   side: 'remote' | 'local';
@@ -284,7 +317,10 @@ export interface SyncRunSummary {
   conflicts: number;
   skipped: number;
   failed: number;
-  /** Non-null only when the StorageEmpty rail tripped (nothing was written). */
+  /**
+   * Non-null only when an empty-side rail tripped -- `storage-empty` or
+   * `full-resync-empty` (nothing was written, `newToken` is undefined).
+   */
   aborted: StorageEmptyAbort | null;
   /** Divergent-content conflicts surfaced for Story 53.2. */
   conflictOutcomes: ConflictOutcome[];

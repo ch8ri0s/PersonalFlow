@@ -137,7 +137,7 @@ export class SyncEngine {
     // Provider-neutral resync seam (AC4/AC5): read AFTER draining, mirroring
     // getNewToken(). True for a Graph 410-then-empty-token or Apple
     // DropEverything/expired-token run -- an authoritative full enumeration,
-    // not an incremental delta.
+    // not an incremental delta (an EMPTY one is held by checkStorageEmpty).
     const isFullResync = connector.isFullResync?.() ?? false;
 
     const idents = Array.from(
@@ -177,10 +177,11 @@ export class SyncEngine {
       newToken: undefined,
     };
 
-    // Phase 2 — StorageEmpty rail (AC7). Abort writing nothing when a side
-    // that was non-empty in the base snapshot suddenly lists zero items.
-    const abort = this.checkStorageEmpty(
-      source,
+    // Phase 2 — StorageEmpty rail (AC7) + empty-full-resync guard (DW-46).
+    // Abort writing nothing when a side that was non-empty in the base
+    // snapshot suddenly lists zero items.
+    const abort = await this.checkStorageEmpty(
+      connector,
       baseRows,
       states,
       isFullResync
@@ -227,24 +228,39 @@ export class SyncEngine {
     return summary;
   }
 
-  /** StorageEmpty rail (NFR-AR4). Returns an abort or null. */
-  private checkStorageEmpty(
-    source: string,
+  /**
+   * Empty-side rails (NFR-AR4, DW-46). Returns an abort or null; async only
+   * because the DW-46 opt-in proof may be a connector round-trip.
+   */
+  private async checkStorageEmpty(
+    connector: SyncConnector,
     baseRows: SyncStatusRow[],
     states: Map<string, IdentState>,
     isFullResync: boolean
-  ): StorageEmptyAbort | null {
+  ): Promise<StorageEmptyAbort | null> {
+    const source = connector.source;
     if (this.statusRepo.countBySource(source) === 0) return null; // first-ever run
     const base = countBasePresent(baseRows);
     const now = countStatesPresent(states);
-    // A legitimate resync-from-empty-token authoritatively re-enumerates the
-    // remote side; a remote count dropping to zero there is the connector's
-    // own guarded mark-and-sweep, not the StorageEmpty glitch (AC5). The
-    // local side is never resync-authoritative here, so its check is
-    // unaffected.
-    if (!isFullResync && base.remote > 0 && now.remote === 0) {
-      return { reason: 'storage-empty', source, side: 'remote' };
+    if (base.remote > 0 && now.remote === 0) {
+      if (!isFullResync) {
+        return { reason: 'storage-empty', source, side: 'remote' };
+      }
+      // A full resync authoritatively re-enumerates the remote side, so a
+      // PARTIAL listing sweeps what it omits (AC5). An enumeration of ZERO,
+      // though, is indistinguishable from a transient provider glitch, and
+      // trusting it would tombstone every previously-synced record. Hold it
+      // unless the connector has proven the remote genuinely empty (DW-46).
+      if ((await connector.confirmsGenuineEmpty?.()) !== true) {
+        return { reason: 'full-resync-empty', source, side: 'remote' };
+      }
+      logger.warn('Sync full resync confirmed empty by connector', {
+        source,
+        base_remote: base.remote,
+      });
     }
+    // The local side is never resync-authoritative, so its rail is
+    // unaffected by `isFullResync`.
     if (base.local > 0 && now.local === 0) {
       return { reason: 'storage-empty', source, side: 'local' };
     }

@@ -1411,4 +1411,118 @@ describe('EntityMergeService', () => {
       expect(updatePayload.data.job_title).toBe('Engineer');
     });
   });
+
+  // DW-55/DW-59: the loser's contact_interactions move to the survivor
+  // before the snapshots are written, so the loser snapshot can carry the
+  // exact moved ids for undo. Real-SQLite behaviour lives in
+  // tests/integration/kg/merge-interactions.test.ts.
+  describe('interaction re-homing', () => {
+    const primary = createTestEntity('Contact', {
+      id: 'contact-1',
+      properties: { first_name: 'Ada' },
+    });
+    const duplicate = createTestEntity('Contact', {
+      id: 'contact-2',
+      properties: { first_name: 'Ada' },
+    });
+
+    function serviceWithInteractionDb(callOrder: string[]) {
+      const prepare = vi.fn((sql: string) => ({
+        run: vi.fn(() => {
+          if (
+            sql.includes('SET (last_interaction_at, last_interaction_type)')
+          ) {
+            callOrder.push('recompute');
+          }
+          return { changes: 1 };
+        }),
+        all: vi.fn(() => {
+          if (!sql.includes('UPDATE contact_interactions')) return [];
+          callOrder.push('reassign-interactions');
+          return [{ id: 'ci-1' }, { id: 'ci-2' }];
+        }),
+        get: () => undefined,
+      }));
+      mockSnapshotRepo.create.mockImplementation(async (data: any) => {
+        callOrder.push(`snapshot:${data.entity_id}`);
+        return { ...data, created_at: new Date().toISOString() };
+      });
+      mockEntityService.getEntity.mockImplementation(async (id: string) => ({
+        success: true,
+        data: id === primary.id ? primary : duplicate,
+      }));
+      mockEntityService.updateEntity.mockImplementation(async () => {
+        callOrder.push('update-primary');
+        return { success: true, data: primary };
+      });
+      mockEntityService.deleteEntity.mockResolvedValue({ success: true });
+      return new EntityMergeService({ prepare } as any, {
+        entityService: mockEntityService,
+        relationshipService: mockRelationshipService,
+        transactionManager: mockTransactionManager,
+        mergeHistoryRepo: mockMergeHistoryRepo,
+        snapshotRepo: mockSnapshotRepo,
+        fieldProvenanceRepo: mockFieldProvenanceRepo,
+        deduplicationService: mockDeduplicationService,
+      });
+    }
+
+    const snapshotFor = (entityId: string) =>
+      mockSnapshotRepo.create.mock.calls
+        .map(([data]: [any]) => data)
+        .find((data: any) => data.entity_id === entityId);
+
+    it('mergeEntities moves interactions, recomputes, then snapshots the moved ids', async () => {
+      const callOrder: string[] = [];
+      const service = serviceWithInteractionDb(callOrder);
+
+      const result = await service.mergeEntities({
+        primary_entity_id: primary.id,
+        duplicate_entity_ids: [duplicate.id],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(callOrder.slice(0, 5)).toEqual([
+        'reassign-interactions',
+        'recompute',
+        `snapshot:${duplicate.id}`,
+        `snapshot:${primary.id}`,
+        'update-primary',
+      ]);
+      expect(snapshotFor(duplicate.id).moved_interaction_ids).toEqual([
+        'ci-1',
+        'ci-2',
+      ]);
+      expect(snapshotFor(primary.id).moved_interaction_ids).toBeUndefined();
+    });
+
+    it('mergeWithFieldSelections records the moved ids on the loser snapshot too', async () => {
+      const callOrder: string[] = [];
+      const service = serviceWithInteractionDb(callOrder);
+
+      const result = await service.mergeWithFieldSelections({
+        duplicate_group_id: 'group-ci',
+        representative_entity_id: primary.id,
+        duplicate_entity_ids: [duplicate.id],
+        field_selections: {
+          first_name: 'Ada',
+          last_name: null,
+          company_id: null,
+          selected_email_ids: [],
+          selected_phone_ids: [],
+          selected_meeting_ids: [],
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(callOrder.indexOf('reassign-interactions')).toBeLessThan(
+        callOrder.indexOf(`snapshot:${duplicate.id}`)
+      );
+      expect(snapshotFor(duplicate.id).moved_interaction_ids).toEqual([
+        'ci-1',
+        'ci-2',
+      ]);
+    });
+  });
 });

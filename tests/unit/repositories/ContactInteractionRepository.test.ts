@@ -436,4 +436,307 @@ describe('ContactInteractionRepository', () => {
       });
     });
   });
+
+  // DW-55/DW-59: merge re-homes a loser's interactions onto the survivor and
+  // undo moves exactly those rows back.
+  describe('merge re-homing', () => {
+    const seed = (
+      id: string,
+      contactId: string,
+      row: { source: string; type: string; at: string; ref: string }
+    ) =>
+      rawDb
+        .prepare(
+          `INSERT INTO contact_interactions
+             (id, contact_id, source, interaction_type, occurred_at, source_ref)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        )
+        .run(id, contactId, row.source, row.type, row.at, row.ref);
+
+    const owners = () =>
+      Object.fromEntries(
+        (
+          rawDb
+            .prepare(
+              'SELECT id, contact_id FROM contact_interactions ORDER BY id'
+            )
+            .all() as Array<{ id: string; contact_id: string }>
+        ).map((row) => [row.id, row.contact_id])
+      );
+
+    const readEntity = (id: string) =>
+      rawDb
+        .prepare(
+          'SELECT last_interaction_at, last_interaction_type FROM entities WHERE id = ?'
+        )
+        .get(id);
+
+    describe('reassignContact', () => {
+      it('moves every non-colliding row and returns exactly the moved ids', () => {
+        seed('i1', 'c2', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        seed('i2', 'c2', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-02-01T00:00:00.000Z',
+          ref: 'evt-1',
+        });
+        // Both contacts attended evt-shared: the survivor already has it.
+        seed('i3', 'c2', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-03-01T00:00:00.000Z',
+          ref: 'evt-shared',
+        });
+        seed('s1', 'c1', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-03-01T00:00:00.000Z',
+          ref: 'evt-shared',
+        });
+
+        const moved = repo.reassignContact('c2', 'c1');
+
+        expect([...moved].sort()).toEqual(['i1', 'i2']);
+        expect(owners()).toEqual({ i1: 'c1', i2: 'c1', i3: 'c2', s1: 'c1' });
+      });
+
+      it('collides per (source, source_ref): the same ref under another source still moves', () => {
+        seed('i1', 'c2', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'ref-1',
+        });
+        seed('s1', 'c1', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'ref-1',
+        });
+
+        expect(repo.reassignContact('c2', 'c1')).toEqual(['i1']);
+      });
+
+      it('returns [] for a self-move or a contact without interactions', () => {
+        seed('i1', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        expect(repo.reassignContact('c1', 'c1')).toEqual([]);
+        expect(repo.reassignContact('c2', 'c1')).toEqual([]);
+        expect(owners()).toEqual({ i1: 'c1' });
+      });
+
+      it('leaves entities.last_interaction_* to the caller', () => {
+        seed('i1', 'c2', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        repo.reassignContact('c2', 'c1');
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: null,
+          last_interaction_type: null,
+        });
+      });
+    });
+
+    describe('restoreReassignedContact', () => {
+      it('moves back only the listed ids still owned by the current contact', () => {
+        seed('i1', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        seed('i2', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-02T00:00:00.000Z',
+          ref: 'msg-2',
+        });
+        // Recorded, but has since left the survivor: must not be claimed.
+        rawDb.prepare(`INSERT INTO entities (id) VALUES ('c3')`).run();
+        seed('i3', 'c3', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-03T00:00:00.000Z',
+          ref: 'msg-3',
+        });
+
+        const restored = repo.restoreReassignedContact('c1', 'c2', [
+          'i1',
+          'i3',
+          'missing',
+        ]);
+
+        expect(restored).toBe(1);
+        expect(owners()).toEqual({ i1: 'c2', i2: 'c1', i3: 'c3' });
+      });
+
+      it('leaves a row on the survivor when the original contact regained the same ref (no UNIQUE abort)', () => {
+        seed('i1', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        seed('late', 'c2', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+
+        expect(repo.restoreReassignedContact('c1', 'c2', ['i1'])).toBe(0);
+        expect(owners()).toEqual({ i1: 'c1', late: 'c2' });
+      });
+
+      it('is a no-op for an empty id list or a self-move', () => {
+        seed('i1', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        expect(repo.restoreReassignedContact('c1', 'c2', [])).toBe(0);
+        expect(repo.restoreReassignedContact('c1', 'c1', ['i1'])).toBe(0);
+        expect(owners()).toEqual({ i1: 'c1' });
+      });
+
+      it('binds the ids as one JSON array, so a long history stays under the parameter limit', () => {
+        const ids = Array.from({ length: 1500 }, (_, i) => `bulk-${i}`);
+        const insert = rawDb.transaction(() => {
+          for (const id of ids) {
+            seed(id, 'c1', {
+              source: 'gmail',
+              type: 'email',
+              at: '2026-01-01T00:00:00.000Z',
+              ref: id,
+            });
+          }
+        });
+        insert();
+
+        expect(repo.restoreReassignedContact('c1', 'c2', ids)).toBe(1500);
+      });
+    });
+
+    describe('recomputeLastInteraction', () => {
+      it('picks the newest occurred_at row and its type, ignoring insertion order', () => {
+        seed('a', 'c1', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-05-01T00:00:00.000Z',
+          ref: 'evt-1',
+        });
+        seed('b', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+
+        repo.recomputeLastInteraction('c1');
+
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: '2026-05-01T00:00:00.000Z',
+          last_interaction_type: 'meeting',
+        });
+      });
+
+      it('breaks occurred_at ties like the 55.5 backfill (source DESC, then id DESC)', () => {
+        seed('a', 'c1', {
+          source: 'calendar',
+          type: 'meeting',
+          at: '2026-05-01T00:00:00.000Z',
+          ref: 'evt-1',
+        });
+        seed('b', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-05-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+
+        repo.recomputeLastInteraction('c1');
+
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: '2026-05-01T00:00:00.000Z',
+          last_interaction_type: 'email',
+        });
+      });
+
+      it('can move the value backwards and clears it when no rows remain', () => {
+        rawDb
+          .prepare(
+            `UPDATE entities
+             SET last_interaction_at = '2026-09-01T00:00:00.000Z',
+                 last_interaction_type = 'meeting'
+             WHERE id = 'c1'`
+          )
+          .run();
+        seed('a', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+
+        repo.recomputeLastInteraction('c1');
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: '2026-01-01T00:00:00.000Z',
+          last_interaction_type: 'email',
+        });
+
+        rawDb.prepare(`DELETE FROM contact_interactions`).run();
+        repo.recomputeLastInteraction('c1');
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: null,
+          last_interaction_type: null,
+        });
+      });
+
+      it('skips a soft-deleted contact (is_current = 0), like recordInteraction', () => {
+        rawDb
+          .prepare(`UPDATE entities SET is_current = 0 WHERE id = 'c1'`)
+          .run();
+        seed('a', 'c1', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+
+        repo.recomputeLastInteraction('c1');
+
+        expect(readEntity('c1')).toEqual({
+          last_interaction_at: null,
+          last_interaction_type: null,
+        });
+      });
+
+      it('touches only the requested contact', () => {
+        seed('a', 'c2', {
+          source: 'gmail',
+          type: 'email',
+          at: '2026-01-01T00:00:00.000Z',
+          ref: 'msg-1',
+        });
+        repo.recomputeLastInteraction('c1');
+        expect(readEntity('c2')).toEqual({
+          last_interaction_at: null,
+          last_interaction_type: null,
+        });
+      });
+    });
+  });
 });

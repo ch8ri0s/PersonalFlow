@@ -32,6 +32,12 @@ export interface FakeConnectorOptions {
    * `tests/unit/services/kg/sync/fixtures/` script it faithfully.
    */
   isFullResync?: boolean;
+  /**
+   * Implements `confirmsGenuineEmpty()` (DW-46 opt-in) when given. Omitted by
+   * default so this fake models a connector that does NOT implement it --
+   * the fail-safe path every real connector takes today.
+   */
+  confirmsGenuineEmpty?: () => boolean | Promise<boolean>;
 }
 
 export class FakeConnector implements SyncConnector {
@@ -49,6 +55,9 @@ export class FakeConnector implements SyncConnector {
   private readonly uploadResult: FakeConnectorOptions['uploadResult'];
   private fullResync: boolean;
 
+  /** Present only when scripted via the options (see `FakeConnectorOptions`). */
+  readonly confirmsGenuineEmpty?: () => boolean | Promise<boolean>;
+
   readonly uploads: Array<{ ident: string; payload: RawRecord }> = [];
   readonly deletes: string[] = [];
 
@@ -59,6 +68,9 @@ export class FakeConnector implements SyncConnector {
     this.capabilities = options.capabilities;
     this.uploadResult = options.uploadResult;
     this.fullResync = options.isFullResync ?? false;
+    if (options.confirmsGenuineEmpty) {
+      this.confirmsGenuineEmpty = options.confirmsGenuineEmpty;
+    }
   }
 
   /** Replace the scripted change stream (e.g. between runs). */

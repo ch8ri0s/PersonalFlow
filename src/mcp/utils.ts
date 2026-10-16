@@ -33,6 +33,26 @@ export function errorResponse(message: string): {
   };
 }
 
+/**
+ * Typed error codes a host can branch on. Only the codes this server emits
+ * today are listed; the full AR-29 set lands with the shared host types.
+ */
+export type McpErrorCode = 'MCP_DISABLED';
+
+/**
+ * Build an MCP tool error response whose text is JSON carrying a typed code:
+ * `{"error":{"code":"MCP_DISABLED","message":"..."}}`.
+ */
+export function typedErrorResponse(
+  code: McpErrorCode,
+  message: string
+): {
+  content: { type: 'text'; text: string }[];
+  isError: true;
+} {
+  return errorResponse(JSON.stringify({ error: { code, message } }));
+}
+
 /** Extract base contact fields from an entity. */
 function baseContact(entity: any): Record<string, any> {
   const props = entity.properties || {};

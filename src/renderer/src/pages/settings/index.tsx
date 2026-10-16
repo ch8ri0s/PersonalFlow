@@ -4,7 +4,7 @@
  * Main container for application settings
  */
 
-import React, { FC, useState } from 'react';
+import React, { FC, useCallback, useState } from 'react';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
@@ -70,7 +70,12 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     handleSavePrompt,
     handleResetPrompts,
   } = useSettingsLogic(themeMode, setThemeMode);
-  useSettingsNavigateListener(setActiveTab);
+  const clearSearch = useCallback(() => handleSearch(''), [handleSearch]);
+  const privacyTarget = useSettingsNavigateListener({
+    activeTab,
+    setActiveTab,
+    clearSearch,
+  });
   const hasLoaded = useFirstLoadComplete(isLoading);
 
   if (!hasLoaded) {
@@ -99,6 +104,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         setShowPromptModal={setShowPromptModal}
         integrationServices={integrationServices}
         integrationActions={integrationActions}
+        privacyTarget={privacyTarget}
       />
 
       {showPromptModal && (

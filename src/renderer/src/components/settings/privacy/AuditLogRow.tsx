@@ -3,7 +3,7 @@
  * AuditLogRow - Single expandable row in the audit log
  * Story 6-6: View Audit Log
  */
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FileDown,
   FileUp,
@@ -34,9 +34,18 @@ const EVENT_TYPE_ICONS: Record<AuditEventType, React.ReactNode> = {
   ),
 };
 
-const AuditLogRow: React.FC<{ entry: AuditLogEntryFrontend }> = ({ entry }) => {
+const AuditLogRow: React.FC<{
+  entry: AuditLogEntryFrontend;
+  /** Deep-linked entry: marked `aria-current` and visually ringed. */
+  highlighted?: boolean;
+}> = ({ entry, highlighted = false }) => {
   const [expanded, setExpanded] = useState(false);
   const { tSettings } = useTranslation();
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (highlighted) rowRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [highlighted]);
 
   const formattedDate = new Date(entry.timestamp).toLocaleString();
   const eventTypeLabel =
@@ -44,7 +53,11 @@ const AuditLogRow: React.FC<{ entry: AuditLogEntryFrontend }> = ({ entry }) => {
 
   return (
     <div
-      className="border-b last:border-b-0 py-3 px-4"
+      ref={rowRef}
+      className={`border-b last:border-b-0 py-3 px-4${
+        highlighted ? ' bg-accent/50 ring-2 ring-inset ring-primary' : ''
+      }`}
+      aria-current={highlighted ? 'true' : undefined}
       data-testid={`audit-log-entry-${entry.id}`}
     >
       <div className="flex items-center justify-between">

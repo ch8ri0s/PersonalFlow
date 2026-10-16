@@ -49,6 +49,10 @@ export const intelligenceAPI = {
     priority?: number;
   }) => ipcRenderer.invoke('kg:intelligence:embedding:backfill', params),
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
+  // Story 49.3 — per-contact gap analysis. Passthrough: the typed renderer
+  // client (intelligenceDirectClient) is the single case-transform point.
+  gapAnalysis: (params: { entity_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:gapAnalysis', params),
   nlQuery: (query: string) =>
     ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
   // Story 56.3 — persist extracted experiences[] as dated works_at history.

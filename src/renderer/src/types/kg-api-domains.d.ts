@@ -116,6 +116,10 @@ export interface IntelligenceOperations {
   // Natural language KG query (Story 29.3)
   nlQuery: (query: string) => Promise<ServiceResult>;
 
+  // Story 49.3 — per-contact gap analysis (snake_case GapSignal[] payload;
+  // renderer code goes through intelligenceDirectClient for camelCase).
+  gapAnalysis: (params: { entity_id: string }) => Promise<ServiceResult>;
+
   // Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
   backfillCareerHistory: (params: {
     contact_id: string;

@@ -40,6 +40,7 @@ describe('Intelligence IPC Handlers', () => {
       kgIntelligenceService: {
         generateText: vi.fn(),
         enrichEntity: vi.fn(),
+        gapAnalysis: vi.fn(),
         extractEntities: vi.fn(),
         generateEmbedding: vi.fn(),
         storeEmbedding: vi.fn(),
@@ -77,6 +78,7 @@ describe('Intelligence IPC Handlers', () => {
       expectRegisteredChannels(factory, [
         'kg:intelligence:generateText',
         'kg:intelligence:enrichEntity',
+        'kg:intelligence:gapAnalysis',
         'kg:intelligence:extractEntities',
         'kg:intelligence:generateEmbedding',
         'kg:intelligence:extraction:status',
@@ -362,6 +364,99 @@ describe('Intelligence IPC Handlers', () => {
       );
       expect(handlerConfig.rateLimit.maxRequests).toBe(20);
       expect(handlerConfig.rateLimit.windowMs).toBe(60000);
+    });
+  });
+
+  describe('kg:intelligence:gapAnalysis Handler (Story 49.3)', () => {
+    const channel = 'kg:intelligence:gapAnalysis';
+
+    it('forwards entity_id and returns the ServiceResult unchanged', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            entity_id: 'contact-1',
+            gap_type: 'missing_email',
+            severity: 'high',
+            description: 'No email address on file',
+            recommended_action: 'Add an email address',
+            confidence: 1,
+            days_since: null,
+          },
+        ],
+      };
+      mockServices.kgIntelligenceService!.gapAnalysis = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const result = await registeredHandlers
+        .get(channel)
+        .handler({ entity_id: 'contact-1' });
+
+      expect(result).toBe(mockResult);
+      expect(
+        mockServices.kgIntelligenceService!.gapAnalysis
+      ).toHaveBeenCalledWith('contact-1');
+    });
+
+    it('passes a failed ServiceResult through (never "no gaps")', async () => {
+      const failure = {
+        success: false,
+        error: 'Entity not found',
+        code: 'NOT_FOUND',
+      };
+      mockServices.kgIntelligenceService!.gapAnalysis = vi
+        .fn()
+        .mockResolvedValue(failure);
+
+      const result = await registeredHandlers
+        .get(channel)
+        .handler({ entity_id: 'missing' });
+
+      expect(result).toBe(failure);
+    });
+
+    it('returns SERVICE_UNAVAILABLE when the service is absent', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const result = await registeredHandlers
+        .get(channel)
+        .handler({ entity_id: 'contact-1' });
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('validates a strict { entity_id } schema with no staleness_days', () => {
+      const { schema } = registeredHandlers.get(channel);
+      expect(() => schema.parse({})).toThrow();
+      expect(() => schema.parse({ entity_id: '' })).toThrow();
+      expect(() =>
+        schema.parse({ entity_id: 'contact-1', staleness_days: 30 })
+      ).toThrow();
+      expect(schema.parse({ entity_id: 'contact-1' })).toEqual({
+        entity_id: 'contact-1',
+      });
+    });
+
+    it('is read-only: it never broadcasts kg:change', async () => {
+      vi.mocked(broadcastKgChange).mockClear();
+      mockServices.kgIntelligenceService!.gapAnalysis = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] });
+
+      await registeredHandlers.get(channel).handler({ entity_id: 'contact-1' });
+
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+
+    it('rate-limits to 60 requests per minute', () => {
+      const { rateLimit } = registeredHandlers.get(channel);
+      expect(rateLimit.maxRequests).toBe(60);
+      expect(rateLimit.windowMs).toBe(60000);
     });
   });
 

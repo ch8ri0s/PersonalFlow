@@ -35,6 +35,7 @@ const ContactInfoSection: React.FC<{
     <div className="flex gap-2">
       <Input
         id="linkedinUrl"
+        data-focus-field="linkedinUrl"
         value={formData.linkedinUrl}
         onChange={(e) => updateFormField('linkedinUrl', e.target.value)}
         placeholder="https://linkedin.com/in/johndoe"

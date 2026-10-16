@@ -118,6 +118,7 @@ export {
 export {
   intelligenceGenerateTextSchema,
   intelligenceEnrichEntitySchema,
+  intelligenceGapAnalysisSchema,
   intelligenceExtractEntitiesSchema,
   intelligenceGenerateEmbeddingSchema,
   intelligenceAnalyzeDuplicatesSchema,

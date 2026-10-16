@@ -5,10 +5,7 @@
  */
 
 export type AIProcessRequestType =
-  | 'ping'
-  | 'embed'
-  | 'generate'
-  | 'warmup-text';
+  'ping' | 'embed' | 'generate' | 'warmup-text';
 
 export interface AIProcessRequest {
   id: string;
@@ -21,6 +18,34 @@ export interface AIProcessResponse {
   success: boolean;
   result?: unknown;
   error?: string;
+}
+
+/**
+ * Request types the child runs through its single serial inference queue
+ * (DW-211). Each of them sends an {@link AIProcessStartedNotice} when it is
+ * dequeued; ping stays off the queue (and sends none) so health checks are
+ * never blocked behind a long generation.
+ */
+export const AI_PROCESS_QUEUED_REQUEST_TYPES: ReadonlySet<AIProcessRequestType> =
+  new Set<AIProcessRequestType>(['embed', 'generate', 'warmup-text']);
+
+/**
+ * Child → main notification sent the moment a queued request leaves the
+ * serial inference queue, right before its work begins (DW-211). Main arms
+ * the per-type execution timeout on receipt, so time spent waiting behind
+ * another request no longer counts against it.
+ */
+export interface AIProcessStartedNotice {
+  id: string;
+  started: true;
+}
+
+export function isAIProcessStartedNotice(
+  message: unknown
+): message is AIProcessStartedNotice {
+  if (typeof message !== 'object' || message === null) return false;
+  const candidate = message as Partial<AIProcessStartedNotice>;
+  return typeof candidate.id === 'string' && candidate.started === true;
 }
 
 export interface EmbedPayload {
@@ -41,6 +66,13 @@ export interface GeneratePayload {
 export const AI_PROCESS_PING_TIMEOUT_MS = 5_000;
 export const AI_PROCESS_EMBED_TIMEOUT_MS = 30_000;
 export const AI_PROCESS_GENERATE_TIMEOUT_MS = 60_000;
+/**
+ * Backstop for a queued request that never reports `started` (DW-211). The
+ * embed/generate execution timeouts only start once the child dequeues the
+ * request; this bounds the wait in the child's serial queue so a wedged
+ * queue still rejects the caller eventually instead of hanging forever.
+ */
+export const AI_PROCESS_QUEUE_TIMEOUT_MS = 10 * 60_000;
 /**
  * Output-token budget the base generate timeout covers (DW-10). A generate
  * request asking for more `max_new_tokens` gets a linearly scaled RPC timeout

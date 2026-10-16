@@ -7,6 +7,9 @@ import {
   AI_PROCESS_GENERATE_TIMEOUT_MS,
   AI_PROCESS_MAX_RESTARTS,
   AI_PROCESS_PING_TIMEOUT_MS,
+  AI_PROCESS_QUEUE_TIMEOUT_MS,
+  AI_PROCESS_QUEUED_REQUEST_TYPES,
+  isAIProcessStartedNotice,
   type AIProcessRequest,
   type AIProcessRequestType,
   type AIProcessResponse,
@@ -24,15 +27,23 @@ export interface AIProcessManagerOptions {
   pingTimeoutMs?: number;
   embedTimeoutMs?: number;
   generateTimeoutMs?: number;
+  /** Backstop while a queued request waits for `started` (DW-211). */
+  queueTimeoutMs?: number;
   maxRestarts?: number;
   sleep?: (ms: number) => Promise<void>;
   backoffMs?: (attempt: number) => number;
 }
 
 interface PendingCall {
+  type: AIProcessRequestType;
   resolve: (value: AIProcessResponse) => void;
   reject: (error: Error) => void;
+  /** The active deadline: queue backstop until `started`, then execution. */
   timer: ReturnType<typeof setTimeout>;
+  /** Per-type execution timeout, armed when the child reports `started`. */
+  executionTimeoutMs: number;
+  /** True while a queued request waits in the child's inference queue. */
+  awaitingStart: boolean;
 }
 
 const defaultSleep = (ms: number): Promise<void> =>
@@ -41,6 +52,9 @@ const defaultSleep = (ms: number): Promise<void> =>
   });
 
 const defaultBackoffMs = (attempt: number): number => 1000 * 2 ** attempt;
+
+const timeoutMessage = (type: AIProcessRequestType): string =>
+  `AI process timeout (${type})`;
 
 /**
  * Owns the AI utilityProcess: spawn, ping, RPC, crash restart.
@@ -52,6 +66,7 @@ export class AIProcessManager implements IsolatedInferenceClient {
   private readonly pingTimeoutMs: number;
   private readonly embedTimeoutMs: number;
   private readonly generateTimeoutMs: number;
+  private readonly queueTimeoutMs: number;
   private readonly maxRestarts: number;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly backoffMs: (attempt: number) => number;
@@ -69,6 +84,7 @@ export class AIProcessManager implements IsolatedInferenceClient {
     this.embedTimeoutMs = options.embedTimeoutMs ?? AI_PROCESS_EMBED_TIMEOUT_MS;
     this.generateTimeoutMs =
       options.generateTimeoutMs ?? AI_PROCESS_GENERATE_TIMEOUT_MS;
+    this.queueTimeoutMs = options.queueTimeoutMs ?? AI_PROCESS_QUEUE_TIMEOUT_MS;
     this.maxRestarts = options.maxRestarts ?? AI_PROCESS_MAX_RESTARTS;
     this.sleep = options.sleep ?? defaultSleep;
     this.backoffMs = options.backoffMs ?? defaultBackoffMs;
@@ -217,6 +233,13 @@ export class AIProcessManager implements IsolatedInferenceClient {
     }
   }
 
+  /**
+   * Post one request and settle on its reply. `timeoutMs` is the execution
+   * timeout. Ping arms it immediately. A queued request (embed, generate,
+   * warmup-text) arms only the generous queue backstop and switches to the
+   * execution timeout when the child reports `started` (DW-211), so a request
+   * waiting behind a long generation is not timed out before it runs.
+   */
   private send(
     request: AIProcessRequest,
     timeoutMs: number
@@ -225,17 +248,63 @@ export class AIProcessManager implements IsolatedInferenceClient {
     if (!child) {
       return Promise.reject(new Error('AI process is not running'));
     }
+    const awaitingStart = AI_PROCESS_QUEUED_REQUEST_TYPES.has(request.type);
+    const timer = awaitingStart
+      ? this.armDeadline(
+          request.id,
+          this.queueTimeoutMs,
+          `AI process queue timeout (${request.type})`
+        )
+      : this.armDeadline(request.id, timeoutMs, timeoutMessage(request.type));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pending.delete(request.id);
-        reject(new Error(`AI process timeout (${request.type})`));
-      }, timeoutMs);
-      this.pending.set(request.id, { resolve, reject, timer });
+      this.pending.set(request.id, {
+        type: request.type,
+        resolve,
+        reject,
+        timer,
+        executionTimeoutMs: timeoutMs,
+        awaitingStart,
+      });
       child.postMessage(request);
     });
   }
 
+  private armDeadline(
+    id: string,
+    delayMs: number,
+    message: string
+  ): ReturnType<typeof setTimeout> {
+    return setTimeout(() => {
+      const pending = this.pending.get(id);
+      if (!pending) return;
+      this.pending.delete(id);
+      pending.reject(new Error(message));
+    }, delayMs);
+  }
+
+  /**
+   * The child dequeued a queued request: swap the queue backstop for the
+   * per-type execution timeout. A notice for an unknown or already-settled
+   * id, for a request that is not awaiting start (ping), or a duplicate
+   * notice is ignored, so it can never extend a running deadline.
+   */
+  private onStarted(id: string): void {
+    const pending = this.pending.get(id);
+    if (!pending?.awaitingStart) return;
+    clearTimeout(pending.timer);
+    pending.awaitingStart = false;
+    pending.timer = this.armDeadline(
+      id,
+      pending.executionTimeoutMs,
+      timeoutMessage(pending.type)
+    );
+  }
+
   private onMessage(payload: unknown): void {
+    if (isAIProcessStartedNotice(payload)) {
+      this.onStarted(payload.id);
+      return;
+    }
     const response = payload as AIProcessResponse;
     if (!response || typeof response.id !== 'string') return;
     const pending = this.pending.get(response.id);

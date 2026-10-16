@@ -101,6 +101,13 @@ function parseRelationProperties(raw: string | null): Record<string, any> {
   }
 }
 
+/** BaseRepository CRUD is not supported here; rejects like the async API it stands in for. */
+function notSupported<T>(): Promise<T> {
+  return Promise.reject(
+    new Error('not supported: read-only gap rollup repository')
+  );
+}
+
 export class GapRollupRepository extends BaseRepository<Entity> {
   constructor(db: IDatabaseAccess) {
     super(db, 'entities');
@@ -191,27 +198,27 @@ export class GapRollupRepository extends BaseRepository<Entity> {
   // deliberate throwing stubs, not dead code.
   // ---------------------------------------------------------------------------
 
-  async create(): Promise<Entity> {
-    throw new Error('not supported: read-only gap rollup repository');
+  create(): Promise<Entity> {
+    return notSupported();
   }
 
-  async createMany(): Promise<Entity[]> {
-    throw new Error('not supported: read-only gap rollup repository');
+  createMany(): Promise<Entity[]> {
+    return notSupported();
   }
 
-  async findById(): Promise<Entity | null> {
-    throw new Error('not supported: read-only gap rollup repository');
+  findById(): Promise<Entity | null> {
+    return notSupported();
   }
 
-  async findByIds(): Promise<Entity[]> {
-    throw new Error('not supported: read-only gap rollup repository');
+  findByIds(): Promise<Entity[]> {
+    return notSupported();
   }
 
-  async update(): Promise<Entity | null> {
-    throw new Error('not supported: read-only gap rollup repository');
+  update(): Promise<Entity | null> {
+    return notSupported();
   }
 
-  async delete(): Promise<boolean> {
-    throw new Error('not supported: read-only gap rollup repository');
+  delete(): Promise<boolean> {
+    return notSupported();
   }
 }

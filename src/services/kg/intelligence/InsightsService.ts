@@ -97,7 +97,9 @@ export class InsightsService extends BaseService {
    */
   async gapRollup(): Promise<ServiceResult<GapRollup>> {
     return safeExecute(
-      async () =>
+      // safeExecute awaits inside its try, so a synchronous throw still fails
+      // the result.
+      () =>
         computeGapRollup(
           this.gapRollupRepo,
           this.gapDispositionRepo,

@@ -1138,6 +1138,7 @@
           "syncFailed": "Write-back failed",
           "retrySuccess": "Failed items retried successfully",
           "retryError": "Retry failed",
+          "partialFailure": "{{succeeded}} change(s) synced, {{failed}} failed",
           "retryAction": "Retry",
           "disableAction": "Disable Write-Back"
         },

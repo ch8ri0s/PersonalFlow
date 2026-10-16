@@ -831,6 +831,7 @@
           "syncFailed": "Échec de la synchronisation",
           "retrySuccess": "Éléments échoués réessayés avec succès",
           "retryError": "Échec de la nouvelle tentative",
+          "partialFailure": "{{succeeded}} modification(s) synchronisée(s), {{failed}} en échec",
           "retryAction": "Réessayer",
           "disableAction": "Désactiver"
         },

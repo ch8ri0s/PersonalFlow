@@ -635,6 +635,17 @@ async function failRemainingEntries(
   return remaining.length;
 }
 
+/** What one write-back drain reports. `halt_code` is present only when a
+ * mid-drain consent re-check refused (DW-169) and failed the rest of the
+ * batch, so the Settings toast can say the drain stopped on consent instead
+ * of reporting a bare failure count (DW-257). */
+export interface WriteBackDrainResult {
+  processed: number;
+  succeeded: number;
+  failed: number;
+  halt_code?: Exclude<ConsentDecision, 'allow'>;
+}
+
 /** Process individual queue entries, halting on permission revocation or a
  * mid-drain consent refusal.
  *
@@ -664,15 +675,17 @@ async function processQueueEntries(
     | 'contactHydration'
   >,
   entries: Array<{ id: string; contact_id: string }>
-): Promise<{ succeeded: number; failed: number }> {
+): Promise<Omit<WriteBackDrainResult, 'processed'>> {
   let succeeded = 0;
   let failed = 0;
   let halt: { startIndex: number; reason: string } | null = null;
+  let haltCode: WriteBackDrainResult['halt_code'];
 
   for (let i = 0; i < entries.length; i++) {
     const decision = i > 0 ? await deps.checkMacContactsConsent() : 'allow';
     if (decision !== 'allow') {
       halt = { startIndex: i, reason: consentRefusal(decision).error };
+      haltCode = decision;
       break;
     }
     const entry = entries[i];
@@ -701,7 +714,9 @@ async function processQueueEntries(
   if (halt) {
     failed += await failRemainingEntries(deps.writeBackRepo, entries, halt);
   }
-  return { succeeded, failed };
+  return haltCode
+    ? { succeeded, failed, halt_code: haltCode }
+    : { succeeded, failed };
 }
 
 /**
@@ -710,9 +725,7 @@ async function processQueueEntries(
 export async function processWriteBackQueue(
   deps: WriteBackDeps,
   options?: { batch_size?: number }
-): Promise<
-  ServiceResult<{ processed: number; succeeded: number; failed: number }>
-> {
+): Promise<ServiceResult<WriteBackDrainResult>> {
   // Gap 2 (consent gate): enforce `macContacts.writeBackEnabled` in the
   // main-process service, first thing, before dequeuing or touching macOS.
   // AC6 row 4 pins this ordering — a disabled toggle refuses with its own
@@ -739,11 +752,11 @@ export async function processWriteBackQueue(
       };
     }
 
-    const { succeeded, failed } = await processQueueEntries(deps, entries);
+    const counts = await processQueueEntries(deps, entries);
 
     return {
       success: true,
-      data: { processed: entries.length, succeeded, failed },
+      data: { processed: entries.length, ...counts },
     };
   } catch (error: any) {
     logger.error('Failed to process write-back queue', {

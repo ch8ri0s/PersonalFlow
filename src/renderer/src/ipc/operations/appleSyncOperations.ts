@@ -19,20 +19,14 @@
 import type { ServiceResult } from '../createIPCClient';
 
 export type ApplePermission =
-  | 'notDetermined'
-  | 'restricted'
-  | 'denied'
-  | 'authorized';
+  'notDetermined' | 'restricted' | 'denied' | 'authorized';
 
 export type AppleSyncStatusValue = 'pending' | 'synced' | 'conflict' | 'error';
 
 export type AppleSyncDirection = 'to_apple' | 'from_apple' | 'bidirectional';
 
 export type AppleConflictResolution =
-  | 'prefer_local'
-  | 'prefer_apple'
-  | 'manual'
-  | 'newest';
+  'prefer_local' | 'prefer_apple' | 'manual' | 'newest';
 
 export interface AppleSyncStatus {
   connected: boolean;
@@ -93,6 +87,21 @@ export interface AppleWriteBackQueueStats {
   failed: number;
   total: number;
   total_processed?: number;
+}
+
+/**
+ * What one write-back drain reports (`AppleContactsWriteBack.
+ * processWriteBackQueue`). Both `processWriteBackQueue` and
+ * `retryFailedWriteBacks` return it verbatim, snake_case, because this client
+ * applies no key transform (DW-257/DW-261). `halt_code` is the consent
+ * refusal code, present only when a mid-drain consent re-check stopped the
+ * batch.
+ */
+export interface AppleWriteBackDrainResult {
+  processed: number;
+  succeeded: number;
+  failed: number;
+  halt_code?: string;
 }
 
 /** Token state for the sync-health readout (Story 53.6, AC4). */
@@ -184,10 +193,11 @@ export interface AppleSyncOperations {
   getWriteBackStatus: () => Promise<ServiceResult<AppleWriteBackQueueStats>>;
   processWriteBackQueue: (params?: {
     batch_size?: number;
-  }) => Promise<
-    ServiceResult<{ completed?: number; total_processed?: number }>
+  }) => Promise<ServiceResult<AppleWriteBackDrainResult>>;
+  /** Re-pends failed rows under the retry cap, then drains the queue once. */
+  retryFailedWriteBacks: () => Promise<
+    ServiceResult<AppleWriteBackDrainResult>
   >;
-  retryFailedWriteBacks: () => Promise<ServiceResult<{ retried: number }>>;
 
   /**
    * Un-quarantine one poison item (`ident`) or every currently-quarantined

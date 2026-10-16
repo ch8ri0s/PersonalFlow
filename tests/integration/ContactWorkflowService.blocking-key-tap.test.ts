@@ -192,6 +192,83 @@ describe('ContactWorkflowService - Blocking Key Tap (Story 52.3 Phase B)', () =>
     expect(keys!.companyDomain).toBeTruthy();
   });
 
+  test('records email/phone keys for the plural emails[]/phones[] shape sync and the manual form send', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Paula',
+        last_name: 'Plural',
+        emails: [
+          {
+            address: 'paula.other@example.com',
+            type: 'other',
+            is_primary: false,
+          },
+          {
+            address: 'Paula.Plural@Example.com',
+            type: 'work',
+            is_primary: true,
+          },
+        ],
+        phones: [{ number: '+41791234567', type: 'mobile', is_primary: true }],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys).not.toBeNull();
+    expect(keys!.emailNorm).toBe('paula.plural@example.com');
+    expect(keys!.phoneE164).toBe('+41791234567');
+  });
+
+  test('keys the first element when no plural entry is flagged primary (LinkedIn capture shape)', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Linus',
+        last_name: 'Capture',
+        emails: [
+          { address: 'linus@example.com', is_primary: false },
+          { address: 'linus.alt@example.com', is_primary: false },
+        ],
+        phones: [],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys!.emailNorm).toBe('linus@example.com');
+    expect(keys!.phoneE164).toBeNull();
+  });
+
+  test('writes null email/phone keys (but still a row) for empty plural lists', async () => {
+    const result = await workflow.createContact({
+      contact_data: {
+        first_name: 'Empty',
+        last_name: 'Lists',
+        emails: [],
+        phones: [],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+
+    expect(result.success).toBe(true);
+    const keys = new BlockingKeyRepository(dbService).getByEntity(
+      result.data!.contact!.id
+    );
+    expect(keys).not.toBeNull();
+    expect(keys!.emailNorm).toBeNull();
+    expect(keys!.phoneE164).toBeNull();
+    expect(keys!.nameDm).not.toBeNull();
+  });
+
   test('does not record blocking keys for check_only requests', async () => {
     const result = await workflow.createContact({
       contact_data: {

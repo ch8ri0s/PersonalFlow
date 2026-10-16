@@ -16,24 +16,11 @@ import { normalizeCompanyName } from '../../../../../utils/normalizationUtils';
 import { normalizeLinkedInUrl } from '../../../../../utils/contactHelpers';
 import type { BlockingKeyRepository } from '../../../../../repositories/BlockingKeyRepository';
 import type { ContactBlockingKeys } from '../../../../../types/contact-blocking-key';
-
-/**
- * Backend snake_case field names, matching
- * `ContactCreationWorkflowOptions['contact_data']` — callers (the
- * ContactWorkflowFacade tap) pass `contact_data` straight through without a
- * translation layer. All fields are optional; missing/empty input yields a
- * null key for that field (see individual `compute*Key` helpers).
- */
-export interface BlockingKeyComputeInput {
-  email?: string;
-  phone?: string;
-  first_name?: string;
-  last_name?: string;
-  name?: string;
-  company?: string;
-  linkedin_url?: string;
-  properties?: Record<string, unknown>;
-}
+import {
+  extractEmail,
+  extractPhone,
+  type BlockingKeyComputeInput,
+} from './contactKeyFields';
 
 export interface BlockingKeyServiceDeps {
   repo: BlockingKeyRepository;
@@ -57,10 +44,16 @@ export class BlockingKeyService {
     this.repo = deps.repo;
   }
 
+  /**
+   * Email/phone accept both the singular (`email`/`phone`) and the plural
+   * (`emails[]`/`phones[]`) creation shapes — the singular wins when it is
+   * usable, else the primary-flagged list element, else the first usable
+   * one (see `contactKeyFields`).
+   */
   computeKeys(input: BlockingKeyComputeInput): ContactBlockingKeys {
     return {
-      emailNorm: this.computeEmailKey(input.email),
-      phoneE164: this.computePhoneKey(input.phone),
+      emailNorm: this.computeEmailKey(extractEmail(input)),
+      phoneE164: this.computePhoneKey(extractPhone(input)),
       nameDm: this.computeNameKey(input),
       companyDomain: this.computeCompanyKey(input.company),
       linkedinUrlNorm: this.computeLinkedinKey(input.linkedin_url),

@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Shape-tolerant extraction of the contact fields that blocking keys are
+ * computed from, plus the SQL mirror of the email/phone extraction that the
+ * historical sweep uses to find blocking-key rows missing a key.
+ *
+ * Contacts reach the KG in two shapes. Some callers send singular `email` /
+ * `phone` strings. The main creation callers send plural `emails[]` /
+ * `phones[]` lists: Outlook/Apple sync (`buildContactSyncCreation`), the
+ * manual contact form (`contactCRUDHandlers`) and LinkedIn capture
+ * (`routeSingleCapture`). Stored `properties` keep whatever shape the caller
+ * sent. List elements are `{ address }` (email) / `{ number }` (phone)
+ * objects, a generic `{ value }` object, or bare strings.
+ *
+ * Resolution order for one field:
+ *  1. the singular string, when it is blockable;
+ *  2. else the first blockable list element flagged `is_primary` /
+ *     `isPrimary`;
+ *  3. else the first blockable list element.
+ *
+ * "Blockable" means the match-side normalizer turns the value into a
+ * non-empty key, so a blank/garbage primary never hides a usable secondary.
+ *
+ * The JS extractors and the SQL fragments below must agree on which
+ * properties yield a non-null key, otherwise the sweep's repair pass either
+ * misses rows or re-selects the same row on every run. The parity is pinned
+ * by `tests/unit/services/kg/workflows/deduplication/blocking/contactKeyFields.test.ts`.
+ *
+ * @module deduplication/blocking/contactKeyFields
+ */
+import {
+  EmailNormalizer,
+  PhoneNormalizer,
+} from '../../../../../shared/matching/normalize';
+
+/**
+ * Backend snake_case field names, matching
+ * `ContactCreationWorkflowOptions['contact_data']`. The ContactWorkflowFacade
+ * tap passes `contact_data` straight through without a translation layer, so
+ * both the singular and the plural email/phone shapes arrive here. All fields
+ * are optional; missing, empty or unusable input yields a null key for that
+ * field.
+ */
+export interface BlockingKeyComputeInput {
+  email?: string;
+  /** Plural shape: strings or `{ address | value, is_primary? }` objects. */
+  emails?: readonly unknown[];
+  phone?: string;
+  /** Plural shape: strings or `{ number | value, is_primary? }` objects. */
+  phones?: readonly unknown[];
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  company?: string;
+  linkedin_url?: string;
+  properties?: Record<string, unknown>;
+}
+
+/** Any record that may carry a singular and/or plural email. */
+export interface EmailFieldSource {
+  readonly email?: unknown;
+  readonly emails?: unknown;
+}
+
+/** Any record that may carry a singular and/or plural phone. */
+export interface PhoneFieldSource {
+  readonly phone?: unknown;
+  readonly phones?: unknown;
+}
+
+const emailNormalizer = new EmailNormalizer();
+const phoneNormalizer = new PhoneNormalizer();
+
+/** Object keys tried, in order, on a list element. Mirrored in the SQL below. */
+const EMAIL_ELEMENT_KEYS = ['address', 'value'] as const;
+const PHONE_ELEMENT_KEYS = ['number', 'value'] as const;
+
+function isBlockableEmail(value: unknown): value is string {
+  return typeof value === 'string' && emailNormalizer.normalize(value) !== '';
+}
+
+function isBlockablePhone(value: unknown): value is string {
+  return typeof value === 'string' && phoneNormalizer.normalize(value) !== '';
+}
+
+function isFlaggedPrimary(element: unknown): boolean {
+  if (!element || typeof element !== 'object') return false;
+  const flags = element as { is_primary?: unknown; isPrimary?: unknown };
+  return Boolean(flags.is_primary || flags.isPrimary);
+}
+
+function elementValue(
+  element: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string
+): string | undefined {
+  if (isBlockable(element)) return element;
+  if (!element || typeof element !== 'object') return undefined;
+  const record = element as Record<string, unknown>;
+  for (const key of keys) {
+    const candidate = record[key];
+    if (isBlockable(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+function pickFromList(
+  list: unknown,
+  keys: readonly string[],
+  isBlockable: (value: unknown) => value is string
+): string | undefined {
+  if (!Array.isArray(list)) return undefined;
+  let first: string | undefined;
+  for (const element of list) {
+    const value = elementValue(element, keys, isBlockable);
+    if (value === undefined) continue;
+    if (isFlaggedPrimary(element)) return value;
+    first ??= value;
+  }
+  return first;
+}
+
+/** The email a blocking key is computed from (see module doc for order). */
+export function extractEmail(source: EmailFieldSource): string | undefined {
+  if (isBlockableEmail(source.email)) return source.email;
+  return pickFromList(source.emails, EMAIL_ELEMENT_KEYS, isBlockableEmail);
+}
+
+/** The phone a blocking key is computed from (see module doc for order). */
+export function extractPhone(source: PhoneFieldSource): string | undefined {
+  if (isBlockablePhone(source.phone)) return source.phone;
+  return pickFromList(source.phones, PHONE_ELEMENT_KEYS, isBlockablePhone);
+}
+
+/** `linkedin_url`, else the camelCase `linkedinUrl` some writers stored. */
+export function extractLinkedInUrl(
+  props: Record<string, unknown>
+): string | undefined {
+  const value = props.linkedin_url ?? props.linkedinUrl;
+  return typeof value === 'string' ? value : undefined;
+}
+
+function stringField(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * The flat contact fields blocking and matching need, read from an entity's
+ * parsed `properties` JSON.
+ */
+export function extractContactFields(
+  props: Record<string, unknown>
+): BlockingKeyComputeInput {
+  return {
+    email: extractEmail(props),
+    phone: extractPhone(props),
+    first_name: stringField(props.first_name),
+    last_name: stringField(props.last_name),
+    company: stringField(props.company),
+    linkedin_url: extractLinkedInUrl(props),
+  };
+}
+
+/*
+ * SQL mirrors of `extractEmail` / `extractPhone` — boolean expressions that
+ * are true when the entity's `properties` would yield a non-null
+ * `email_norm` / `phone_e164`. Both expect the entity row aliased as `e`.
+ *
+ * - `json_valid` gates every JSON call through CASE (which, unlike AND,
+ *   guarantees evaluation order): SQLite JSON functions RAISE on malformed
+ *   JSON, so one bad row would otherwise abort the whole batch query.
+ * - List elements are read through `el.value` and nested CASEs, so no JSON
+ *   function ever runs on a bare-string element.
+ * - Email: the email normalizer trims, then is non-empty for any non-blank
+ *   value. `trim()` gets JavaScript's full `String.prototype.trim` set
+ *   (SQLite's default trims only U+0020).
+ * - Phone: the phone normalizer drops everything from the first extension
+ *   marker (`ext`/`extension`, `x`, `#`, `poste`, tried in that order), then
+ *   keeps digits only. The CASE below mirrors that marker order so a value
+ *   like `ext 12` is not reported as blockable.
+ */
+const BLOCKABLE_EMAIL_VALUES_SQL = `
+    SELECT json_extract(e.properties, '$.email') AS v
+     WHERE json_type(e.properties, '$.email') = 'text'
+    UNION ALL
+    SELECT CASE
+             WHEN k.path = '$' THEN
+               CASE WHEN el.type = 'text' THEN el.value END
+             WHEN el.type = 'object' THEN
+               CASE WHEN json_type(el.value, k.path) = 'text'
+                    THEN json_extract(el.value, k.path) END
+           END
+      FROM json_each(e.properties, '$.emails') AS el
+     CROSS JOIN (SELECT '$' AS path
+                 UNION ALL SELECT '$.address'
+                 UNION ALL SELECT '$.value') AS k
+     WHERE json_type(e.properties, '$.emails') = 'array'`;
+
+const BLOCKABLE_PHONE_VALUES_SQL = `
+    SELECT json_extract(e.properties, '$.phone') AS v
+     WHERE json_type(e.properties, '$.phone') = 'text'
+    UNION ALL
+    SELECT CASE
+             WHEN k.path = '$' THEN
+               CASE WHEN el.type = 'text' THEN el.value END
+             WHEN el.type = 'object' THEN
+               CASE WHEN json_type(el.value, k.path) = 'text'
+                    THEN json_extract(el.value, k.path) END
+           END
+      FROM json_each(e.properties, '$.phones') AS el
+     CROSS JOIN (SELECT '$' AS path
+                 UNION ALL SELECT '$.number'
+                 UNION ALL SELECT '$.value') AS k
+     WHERE json_type(e.properties, '$.phones') = 'array'`;
+
+/** True when `e.properties` carries an email that yields a non-null key. */
+export const HAS_BLOCKABLE_EMAIL_SQL = `
+  CASE WHEN json_valid(e.properties) THEN EXISTS (
+    SELECT 1 FROM (${BLOCKABLE_EMAIL_VALUES_SQL})
+     WHERE trim(v, char(9, 10, 11, 12, 13, 32, 160, 5760, 8192, 8193, 8194,
+                        8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232,
+                        8233, 8239, 8287, 12288, 65279)) <> ''
+  ) ELSE 0 END`;
+
+/** True when `e.properties` carries a phone that yields a non-null key. */
+export const HAS_BLOCKABLE_PHONE_SQL = `
+  CASE WHEN json_valid(e.properties) THEN EXISTS (
+    SELECT 1 FROM (${BLOCKABLE_PHONE_VALUES_SQL})
+     WHERE (CASE
+              WHEN instr(lower(v), 'ext') > 0
+                THEN substr(v, 1, instr(lower(v), 'ext') - 1)
+              WHEN instr(v, 'x') > 0 THEN substr(v, 1, instr(v, 'x') - 1)
+              WHEN instr(v, '#') > 0 THEN substr(v, 1, instr(v, '#') - 1)
+              WHEN instr(lower(v), 'poste') > 0
+                THEN substr(v, 1, instr(lower(v), 'poste') - 1)
+              ELSE v
+            END) GLOB '*[0-9]*'
+  ) ELSE 0 END`;

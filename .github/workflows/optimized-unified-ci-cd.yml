@@ -392,14 +392,19 @@ jobs:
         if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run rebuild:node
         if: steps.nm.outputs.cache-hit != 'true'
-      - name: Related integration tests (node-db project)
+      # Both SQLite projects: node-db-isolated holds the integration files whose
+      # vi.mock() factories collide under node-db's isolate:false (among them
+      # consent-revoke-gate.test.ts, the real-SQLite consent suite), so naming
+      # node-db alone left them nightly-only (DW-266/267).
+      - name: Related integration tests (node-db + node-db-isolated projects)
         run: |
           git diff --name-only --diff-filter=ACMR \
             "${{ github.event.pull_request.base.sha }}"...HEAD -- \
             'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
             | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
           if [ -s changed-src.txt ]; then
-            xargs npx --no-install vitest related --run --passWithNoTests --project node-db < changed-src.txt
+            xargs npx --no-install vitest related --run --passWithNoTests \
+              --project node-db --project node-db-isolated < changed-src.txt
           else
             echo "No changed product source — nothing related to run."
           fi

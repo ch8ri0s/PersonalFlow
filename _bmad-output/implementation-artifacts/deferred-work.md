@@ -2064,3 +2064,11 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-4-dismiss-snooze-gaps.md`
   summary: A gap disposition write may nest inside an in-flight async merge transaction and be rolled back after reporting success.
   evidence: Unverified (maybe-false, medium if real). `GapDispositionRecorder` writes in `withTransaction`; async transactions share one depth counter (memory feedback_async-tx-shared-depth-counter). Settle with a test that awaits a merge transaction mid-flight and records a disposition in between, then rolls the merge back.
+  status: open
+
+## Deferred from: review of PR #963, Story 49.3 Profile Gaps panel (2026-10-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-3-profile-gaps-review-fixes.md`
+  summary: The Profile Gaps panel cannot see relation or company changes made outside the contact page (sync, LinkedIn import, merge, company deletion, a `works_at` edit in another window), so it can keep showing "Link a company" or "Not contacted in N days" after the data is fixed elsewhere, or "Profile is complete" after a relation was removed, until the next contact `kg:change` or page action.
+  evidence: No relation `kg:change` broadcast exists (`src/renderer/src/hooks/domain/useGraphChangeRefresh.ts:22`: "Relation-only edits broadcast no `kg:change` today"), and the 49.3 review-fix spec forbids adding one. `useProfileGaps` subscribes to `contact` changes only; the host `refreshKey` covers writes made from this page. Fix once relation writes broadcast (filter on either endpoint equal to the contact), or refetch on window focus/visibility.
+  status: open

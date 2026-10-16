@@ -168,7 +168,10 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
         <CardContent className="text-center py-12">
           <FileText className="h-12 w-12 mx-auto mb-3 text-muted-foreground/50" />
           <p className="text-muted-foreground mb-4">{t('contacts.noNotes')}</p>
-          <Button onClick={onOpenAddNoteDialog}>
+          <Button
+            onClick={onOpenAddNoteDialog}
+            data-testid="entity-notes-add-button"
+          >
             <Plus className="mr-2 h-4 w-4" />
             {t('contacts.addNote')}
           </Button>
@@ -183,7 +186,11 @@ export const EntityNotesTab: React.FC<EntityNotesTabProps> = ({
         <h3 className="text-lg font-semibold">
           {t('contacts.notes')} ({notes.length})
         </h3>
-        <Button onClick={onOpenAddNoteDialog} size="sm">
+        <Button
+          onClick={onOpenAddNoteDialog}
+          size="sm"
+          data-testid="entity-notes-add-button"
+        >
           <Plus className="mr-2 h-4 w-4" />
           {t('contacts.addNote')}
         </Button>

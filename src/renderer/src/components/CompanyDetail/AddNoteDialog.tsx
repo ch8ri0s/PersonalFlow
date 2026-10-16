@@ -43,6 +43,8 @@ interface NoteEditorDialogProps {
   editNote?: NoteData | null;
   onNoteAdded?: (note: NoteData) => void;
   onNoteUpdated?: (noteId: string, content: string, title?: string) => void;
+  /** Story 49.3 — lets the host choose where focus lands when the dialog closes. */
+  onCloseAutoFocus?: (event: Event) => void;
   'data-testid'?: string;
 }
 
@@ -52,7 +54,7 @@ interface NoteEditorDialogProps {
  */
 function autoGenerateTitle(content: string): string {
   const firstLine = content.split('\n')[0] || '';
-  const stripped = firstLine.replace(/[#*_~`>[\]]/g, '').trim();
+  const stripped = firstLine.replaceAll(/[#*_~`>[\]]/g, '').trim();
   if (!stripped) return '';
   return stripped.length > 60 ? stripped.substring(0, 60) + '...' : stripped;
 }
@@ -151,6 +153,7 @@ export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
   editNote,
   onNoteAdded,
   onNoteUpdated,
+  onCloseAutoFocus,
 }) => {
   const { t } = useTranslation();
   const toast = useToast();
@@ -226,7 +229,10 @@ export const NoteEditorDialog: React.FC<NoteEditorDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl h-[80vh] flex flex-col">
+      <DialogContent
+        className="sm:max-w-4xl h-[80vh] flex flex-col"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {isEditMode

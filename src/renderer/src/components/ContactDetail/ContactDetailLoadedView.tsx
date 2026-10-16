@@ -51,6 +51,10 @@ export interface ContactDetailLoadedViewModel {
   setIsLinkCompanyDialogOpen: (open: boolean) => void;
   profileGapActions: ContactDetailTabsProps['profileGapActions'];
   onDialogCloseAutoFocus: (event: Event) => void;
+  /** Story 49.3: LinkCompanyDialog `onLinked` (refresh + role gap follow-up). */
+  onCompanyLinked: () => Promise<void>;
+  /** Story 49.3: note dialog close focus (stale gap → Notes "Add note"). */
+  onNoteDialogCloseAutoFocus: (event: Event) => void;
   onBack: () => void;
   onEdit: () => void;
   onAddTag: () => void;
@@ -223,7 +227,7 @@ export const ContactDetailLoadedView: React.FC<{
       open={m.isLinkCompanyDialogOpen}
       onOpenChange={m.setIsLinkCompanyDialogOpen}
       contactId={m.contactId}
-      onLinked={m.onRefresh}
+      onLinked={m.onCompanyLinked}
       onCloseAutoFocus={m.onDialogCloseAutoFocus}
       t={m.t}
     />
@@ -237,6 +241,7 @@ export const ContactDetailLoadedView: React.FC<{
       editNote={m.editingNote}
       onNoteAdded={m.handleNoteAdded}
       onNoteUpdated={m.handleNoteUpdated}
+      onCloseAutoFocus={m.onNoteDialogCloseAutoFocus}
     />
   </div>
 );

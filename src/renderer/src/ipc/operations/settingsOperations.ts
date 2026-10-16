@@ -51,10 +51,20 @@ export interface SettingsOperations {
     user_id?: string;
   }) => Promise<ServiceResult<unknown>>;
 
-  /** Update a setting (single key-value or bulk object). Channel: kg:settings:update */
+  /** Update a setting (single key-value or bulk object). Channel: kg:settings:update.
+   * For mcp_* keys, data is `{ setting, audit_entry_id }` (Story 69.9). */
   update: (
     params: { key: string; value: unknown } | Record<string, unknown>
-  ) => Promise<ServiceResult<void>>;
+  ) => Promise<
+    ServiceResult<
+      | void
+      | { setting: unknown; audit_entry_id: string | null }
+      | {
+          settings: unknown;
+          audit_entry_ids: Record<string, string | null>;
+        }
+    >
+  >;
 
   /** Batch update multiple settings. Channel: kg:settings:batchUpdate */
   batchUpdate: (params: {

@@ -15,21 +15,11 @@ import React, {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
-import { AlertTriangle, CircleCheck, ListChecks } from 'lucide-react';
-import { LoadingSpinner } from '../LoadingSpinner';
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-} from '../../ui';
+import { ListChecks } from 'lucide-react';
+import { Card, CardContent, CardHeader } from '../../ui';
 import { useTranslation } from 'react-i18next';
 import type {
   GapSignalView,
@@ -40,18 +30,27 @@ import { ProfileGapItem } from './ProfileGapItem';
 import { GapDispositionNotice } from './GapDispositionNotice';
 import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
 import { useGapDispositions } from './hooks/useGapDispositions';
+import { useProfileGaps, type ProfileGapMemory } from './hooks/useProfileGaps';
+import { useGapFocusKeeper } from './useGapFocusKeeper';
 import {
-  useProfileGaps,
-  type ProfileGapMemory,
-  type ProfileGapsDelta,
-} from './hooks/useProfileGaps';
+  GapsAllHidden,
+  GapsComplete,
+  GapsError,
+  GapsHiddenCount,
+  GapsLiveRegion,
+  GapsLoading,
+  GapsRefreshError,
+} from './ProfileGapsStates';
 
 export interface ProfileGapActions {
   /** Opens `ContactModal` in edit mode, focused on the given field. */
   onEditContactField: (field: ContactModalFocusField) => void;
   /** Opens the page-level `LinkCompanyDialog`. */
   onLinkCompany: () => void;
-  /** Focuses the inline job-title field, then opens `LinkCompanyDialog`. */
+  /**
+   * Focuses the inline job-title field, then opens `LinkCompanyDialog`; after
+   * a successful link, an empty job title enters edit mode.
+   */
   onAddRole: () => void;
   /** Switches to the Notes tab and opens its add-note dialog. */
   onLogInteraction: () => void;
@@ -89,129 +88,6 @@ function groupGaps(gaps: GapSignalView[]): {
   return { top: [orphan], nested: gaps.filter((g) => g !== orphan) };
 }
 
-/** Focus target after `removed` unmounts: next survivor, else previous, else null. */
-function nextFocusTarget(
-  previousOrder: GapType[],
-  removed: GapType,
-  survivors: Set<GapType>
-): GapType | null {
-  const index = previousOrder.indexOf(removed);
-  const after = previousOrder.slice(index + 1).find((g) => survivors.has(g));
-  if (after) return after;
-  const before = previousOrder
-    .slice(0, Math.max(index, 0))
-    .reverse()
-    .find((g) => survivors.has(g));
-  return before ?? null;
-}
-
-/** Announcement keys; a delta caused by a disposition names it (Story 49.4). */
-function announceKeys(cause: ProfileGapsDelta['cause']) {
-  return {
-    resolved:
-      cause === 'dismiss'
-        ? 'gaps.announce.dismissed'
-        : cause === 'snooze'
-          ? 'gaps.announce.snoozed'
-          : 'gaps.announce.resolved',
-    appeared:
-      cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared',
-  };
-}
-
-function useAnnouncement(delta: ProfileGapsDelta | null): string {
-  const { t } = useTranslation();
-  if (!delta) return '';
-  const label = (gap: GapType) => t(`gaps.${gap}.label`);
-  const keys = announceKeys(delta.cause);
-  return [
-    ...delta.resolved.map((gap) => t(keys.resolved, { gap: label(gap) })),
-    ...delta.appeared.map((gap) => t(keys.appeared, { gap: label(gap) })),
-  ].join('. ');
-}
-
-/** Keeps keyboard focus inside the panel when the focused gap's item unmounts. */
-function useGapFocusKeeper(
-  order: GapType[],
-  headingRef: React.RefObject<HTMLHeadingElement | null>
-) {
-  const actionRefs = useRef(new Map<GapType, HTMLButtonElement>());
-  const lastFocused = useRef<GapType | null>(null);
-  const previousOrder = useRef<GapType[]>(order);
-  // Next action owed focus after the focused gap resolved while a dialog held
-  // focus; handed out by `focusFallback` when that dialog closes.
-  const pendingTarget = useRef<GapType | null>(null);
-
-  const registerAction = useCallback(
-    (gapType: GapType, el: HTMLButtonElement | null) => {
-      if (el) actionRefs.current.set(gapType, el);
-      else actionRefs.current.delete(gapType);
-    },
-    []
-  );
-
-  const onActionFocus = useCallback((gapType: GapType) => {
-    lastFocused.current = gapType;
-  }, []);
-
-  const orderKey = order.join('|');
-  useLayoutEffect(() => {
-    const before = previousOrder.current;
-    previousOrder.current = order;
-    const removed = lastFocused.current;
-    if (!removed || order.includes(removed)) return;
-    lastFocused.current = null;
-    const target = nextFocusTarget(before, removed, new Set(order));
-    const active = document.activeElement;
-    // Only rescue focus that the unmount dropped; never steal it. If focus is
-    // elsewhere (an open dialog), remember the target for focusFallback.
-    if (active && active !== document.body) {
-      pendingTarget.current = target;
-      return;
-    }
-    const el = target ? actionRefs.current.get(target) : null;
-    (el ?? headingRef.current)?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the order string
-  }, [orderKey]);
-
-  const focusFallback = useCallback(() => {
-    const pending = pendingTarget.current;
-    pendingTarget.current = null;
-    const first = previousOrder.current[0];
-    const el =
-      (pending && actionRefs.current.get(pending)) ||
-      (first && actionRefs.current.get(first));
-    (el || headingRef.current)?.focus();
-  }, [headingRef]);
-
-  return { registerAction, onActionFocus, focusFallback };
-}
-
-/**
- * Text is set after the region mounts (a region inserted with content is often
- * not announced) and keyed on the delta sequence, so an identical consecutive
- * delta still produces a new text node.
- */
-const GapsLiveRegion: React.FC<{ delta: ProfileGapsDelta | null }> = ({
-  delta,
-}) => {
-  const message = useAnnouncement(delta);
-  const [live, setLive] = useState({ key: 0, text: '' });
-  useEffect(() => {
-    if (delta) setLive({ key: delta.sequence, text: message });
-  }, [delta, message]);
-  return (
-    <div
-      aria-live="polite"
-      aria-atomic="true"
-      className="sr-only"
-      data-testid="profile-gaps-live"
-    >
-      <span key={live.key}>{live.text}</span>
-    </div>
-  );
-};
-
 interface ProfileGapsPanelProps {
   contactId: string;
   actions: ProfileGapActions;
@@ -224,24 +100,19 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
   const { t } = useTranslation();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const {
     gaps,
     hiddenCount,
     status,
+    refreshError,
     refetch,
     announcement,
     markDisposition,
     settleDisposition,
   } = useProfileGaps(contactId, actions.refreshKey, actions.gapMemory);
-  const {
-    pendingGap,
-    failure,
-    lastAction,
-    dismiss,
-    snooze,
-    undo,
-    closeNotice,
-  } = useGapDispositions(contactId, { markDisposition, settleDisposition });
+  const { pendingGap, failure, lastAction, dismiss, snooze, undo, closeNotice } =
+    useGapDispositions(contactId, { markDisposition, settleDisposition });
   const dispositions = useMemo<GapDispositionHandlers>(
     () => ({
       onDismiss: (gapType) => void dismiss(gapType),
@@ -250,17 +121,11 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
     }),
     [dismiss, snooze, pendingGap]
   );
-  // The undo bar unmounts on success; keep keyboard focus in the panel.
-  const handleUndo = useCallback(async () => {
-    if (await undo()) headingRef.current?.focus();
-  }, [undo]);
 
   const { top, nested } = groupGaps(status === 'ready' ? gaps : []);
   const order = [...top, ...nested].map((g) => g.gapType);
-  const { registerAction, onActionFocus, focusFallback } = useGapFocusKeeper(
-    order,
-    headingRef
-  );
+  const { registerAction, onActionFocus, onActionBlur, focusFallback } =
+    useGapFocusKeeper({ order, headingRef, panelRef });
 
   const { registerFocusFallback } = actions;
   useEffect(() => {
@@ -280,6 +145,7 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       onAction={handleAction}
       registerAction={registerAction}
       onActionFocus={onActionFocus}
+      onActionBlur={onActionBlur}
       dispositions={dispositions}
     >
       {children}
@@ -297,8 +163,14 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
       </ul>
     ) : undefined;
 
+  const focusHeading = useCallback(() => headingRef.current?.focus(), []);
+  // The undo bar unmounts on success; keep keyboard focus in the panel.
+  const handleUndo = useCallback(async () => {
+    if (await undo()) focusHeading();
+  }, [undo, focusHeading]);
+  const ready = status === 'ready';
   return (
-    <Card data-testid="profile-gaps-panel">
+    <Card ref={panelRef} data-testid="profile-gaps-panel">
       <CardHeader>
         <h3
           id={headingId}
@@ -320,73 +192,23 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
           onUndo={() => void handleUndo()}
           onClose={closeNotice}
         />
-
-        {status === 'loading' && (
-          <div
-            className="flex items-center py-4"
-            role="status"
-            data-testid="profile-gaps-loading"
-          >
-            <LoadingSpinner size="sm" centered={false} />
-            <span className="text-sm text-muted-foreground ml-2">
-              {t('gaps.loading')}
-            </span>
-          </div>
-        )}
-
+        {status === 'loading' && <GapsLoading />}
         {status === 'error' && (
-          <Alert data-testid="profile-gaps-error">
-            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-            <AlertDescription className="flex items-center justify-between gap-2">
-              <span>{t('gaps.error')}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={refetch}
-                data-testid="profile-gaps-retry"
-              >
-                {t('gaps.retry')}
-              </Button>
-            </AlertDescription>
-          </Alert>
+          <GapsError onRetry={refetch} onFocusLost={focusHeading} />
         )}
-
-        {status === 'ready' && gaps.length === 0 && hiddenCount === 0 && (
-          <p
-            className="flex items-center gap-2 text-sm py-2"
-            data-testid="profile-gaps-complete"
-          >
-            <CircleCheck
-              className="h-4 w-4 text-[var(--color-success-600)]"
-              aria-hidden="true"
-            />
-            {t('gaps.empty')}
-          </p>
+        {ready && refreshError && (
+          <GapsRefreshError onRetry={refetch} onFocusLost={focusHeading} />
         )}
-
-        {status === 'ready' && gaps.length === 0 && hiddenCount > 0 && (
-          <p className="text-sm py-2" data-testid="profile-gaps-all-hidden">
-            {t('gaps.disposition.allHidden')}
-          </p>
-        )}
-
-        {status === 'ready' && gaps.length > 0 && (
+        {ready && gaps.length === 0 && hiddenCount === 0 && <GapsComplete />}
+        {ready && gaps.length === 0 && hiddenCount > 0 && <GapsAllHidden />}
+        {ready && gaps.length > 0 && (
           <ul aria-labelledby={headingId} data-testid="profile-gaps-list">
             {top.map((gap) =>
               renderItem(gap, gap.gapType === 'orphan' ? nestedList : undefined)
             )}
           </ul>
         )}
-
-        {status === 'ready' && hiddenCount > 0 && (
-          <p
-            className="text-xs text-muted-foreground pt-2"
-            data-testid="profile-gaps-hidden-count"
-          >
-            {t('gaps.disposition.hidden', { count: hiddenCount })}
-          </p>
-        )}
+        {ready && hiddenCount > 0 && <GapsHiddenCount count={hiddenCount} />}
       </CardContent>
     </Card>
   );

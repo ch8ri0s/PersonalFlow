@@ -379,7 +379,7 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
 reason: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced ident with the StorageEmpty rail intentionally disabled. Evidence: Story 53.3 Edge Case Hunter finding #1. AC5 deliberately disables the StorageEmpty abort under `isFullResync`; there is no secondary guard (e.g. a connector `confirmsGenuineEmpty()` capability, or a "base was large but resync returned empty → require confirmation" heuristic). Out of 53.3's spec'd scope (resync is authoritative by design) but a real data-loss vector against a mis-behaving/flaky connector — worth a small provider-neutral hardening story before Epic 54 ships a real connector.
 status: done 2026-10-16
-resolution: Fixed on branch `fix/deferred-work-priority-items` (`3c393610f`). `SyncEngine.checkStorageEmpty` now holds a full resync that lists zero remote items while the base has some: it aborts with the new `full-resync-empty` reason (same no-write path as `storage-empty`, no cursor saved) unless the connector opts in through `SyncConnector.confirmsGenuineEmpty?()`, which no connector implements today. A full resync that lists at least one item still sweeps what it omits. Pinned in `SyncEngine.resync-seam.test.ts`, the Graph and Apple fixture contract suites, and the real Apple and Outlook connector contract suites; disabling the guard fails 10 of them. Not covered: an almost-empty full listing (e.g. 1 of 1000) still sweeps the rest.
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`3c393610f`). `SyncEngine.checkStorageEmpty` now holds a full resync that lists zero remote items while the base has some: it aborts with the new `full-resync-empty` reason (same no-write path as `storage-empty`, no cursor saved) unless the connector opts in through `SyncConnector.confirmsGenuineEmpty?()`, which no connector implements today. A full resync that lists at least one item still sweeps what it omits. Pinned in `SyncEngine.resync-seam.test.ts`, the Graph and Apple fixture contract suites, and the real Apple and Outlook connector contract suites; disabling the guard fails 10 of them. Not covered: an almost-empty full listing (e.g. 1 of 1000) still sweeps the rest (DW-283).
 decision: 2026-10-06 Build a standalone guard now — In SyncEngine, when isFullResync is true and the base snapshot had remote rows but the resync returned zero, abort with a distinct reason (e.g. 'FullResyncEmpty') unless the connector opts in via a confirmsGenuineEmpty() capability. Cover it with Graph and Apple fixture tests.
 
 ### DW-47: FakeAppleChangeHistoryConnector does not re-enter full_sync when a persisted token is empty/undefined on the next run — the reference doc's "empty token -> full enumeration" invariant is only modeled…
@@ -1866,7 +1866,7 @@ source_spec: `spec-dw-10-llm-retry-length-recovery.md`
 severity: medium
 reason: AIProcessManager.send() arms setTimeout before postMessage; handleAIProcessRequest.ts runs embed and generate through one serial inference queue; a timed-out generation keeps running. A 512-token generation (~20-40s measured) already exceeds the 30s embed timeout, so this predates DW-10; the 1024-token truncation retry lengthens one queued job on that path. Fix needs a dequeue-ack or queue-aware deadline.
 status: done 2026-10-16
-resolution: Fixed on branch `fix/deferred-work-priority-items` (`2e9edb6bc`). The child's inference queue reports `{ id, started: true }` when it dequeues a request (`handleAIProcessRequest` `hooks.onStart`, wired in `src/main/aiProcess.ts`). `AIProcessManager.send()` arms only a 10-minute queue backstop (`AI_PROCESS_QUEUE_TIMEOUT_MS`) for embed, generate and warmup-text, and switches to the unchanged per-type execution timeout on `started`; unknown, expired, duplicate or ping `started` notices are ignored, so none can extend a deadline. Pinned with fake timers in `src/services/ai/process/__tests__/AIProcessManager.test.ts` and `handleAIProcessRequest.test.ts`. Follow-up not done: restart the child when a request hits its execution timeout, since a timed-out generation keeps running and requests behind it now wait up to the backstop.
+resolution: Fixed on branch `fix/deferred-work-priority-items` (`2e9edb6bc`). The child's inference queue reports `{ id, started: true }` when it dequeues a request (`handleAIProcessRequest` `hooks.onStart`, wired in `src/main/aiProcess.ts`). `AIProcessManager.send()` arms only a 10-minute queue backstop (`AI_PROCESS_QUEUE_TIMEOUT_MS`) for embed, generate and warmup-text, and switches to the unchanged per-type execution timeout on `started`; unknown, expired, duplicate or ping `started` notices are ignored, so none can extend a deadline. Pinned with fake timers in `src/services/ai/process/__tests__/AIProcessManager.test.ts` and `handleAIProcessRequest.test.ts`. Follow-up not done: restart the child when a request hits its execution timeout, since a timed-out generation keeps running and requests behind it now wait up to the backstop (DW-284).
 
 ### DW-212: eval:ratchet fails linkedin_text_field_accuracy (0.3333 vs committed baseline 0.4583, tolerance 0.10) on current dev.
 
@@ -2441,6 +2441,7 @@ reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegratio
 status: open
 
 ### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
+
 origin: spec-deferred 4037e5284a0f
 location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2449,6 +2450,7 @@ reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-tr
 status: open
 
 ### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
+
 origin: spec-deferred 6b7143804274
 location: src/plugins/gmail/services/GmailScanHelpers.ts:345
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
@@ -2457,11 +2459,44 @@ reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestr
 status: open
 
 ### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
+
 origin: spec-deferred 8dc4381cb4a9
 location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
 source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
 severity: low
 reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
+status: open
+
+### DW-282: Editing a contact never refreshes its dedup blocking keys, so a contact whose email or phone changes keeps its old `email_norm`/`phone_e164` keys.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `9019b3524`), 2026-10-16
+location: src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts:238-258
+severity: medium
+reason: `ContactWorkflowFacade.createContact` calls `recordBlockingKeys` (:129, :218-223), but `updateContact` (:238-258) records only the source record. An edit that adds or changes an email or phone leaves the contact's `contact_blocking_keys` row on the old values, so the dedup sweep never pairs it with a contact sharing the new one. Two related gaps: `add_emails`/`add_phones` write Email/Phone entities that the properties-based null-key repair in `HistoricalDedupSweep` cannot see, and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (:129 keys `result.data.contact.id`, the survivor). Fix shape: call `recordBlockingKeys` after a successful update with the merged stored properties, not the partial update payload.
+status: open
+
+### DW-283: A full resync that lists only a few of many synced contacts still sweeps all the others; the DW-46 guard covers only an empty listing.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `3c393610f`), 2026-10-16
+location: src/services/kg/sync/SyncEngine.ts:235-256
+severity: medium
+reason: `SyncEngine.checkStorageEmpty` now holds a full resync that lists zero remote items while the base has some (`full-resync-empty`). A full listing that is truncated but not empty, for example a paging bug that returns the first page only, or 1 of 1,000 contacts, still tombstones everything it omits. Settling this needs a policy: a ratio or absolute threshold that holds the sweep for user confirmation, and what the connector must prove to bypass it (the `confirmsGenuineEmpty?()` hook is the precedent).
+status: open
+
+### DW-284: An AI request that hits its execution timeout keeps running in the utility process, so requests queued behind it wait up to the 10-minute queue backstop.
+
+origin: follow-up left by branch `fix/deferred-work-priority-items` (PR #969, `2e9edb6bc`, DW-211), 2026-10-16
+location: src/services/ai/process/AIProcessManager.ts:272-283
+severity: low
+reason: `armDeadline` rejects the pending promise on timeout but does not stop the child, and the child's inference queue is serial. A hung or very long generation therefore still occupies the queue after its caller has given up, and every embed, generate or warmup request behind it waits until it finishes or `AI_PROCESS_QUEUE_TIMEOUT_MS` (10 min) expires. Fix shape: on an execution timeout, kill and restart the child through the existing crash-restart path (`AIProcessManager` already counts restarts), rejecting the other pending requests with a retryable error.
+status: open
+
+### DW-285: `merge:execute-with-selections` emits no `kg:change`, so open views do not refresh after a field-selection (N-way) merge.
+
+origin: follow-up noted while fixing DW-59 on branch `fix/deferred-work-priority-items` (PR #969), 2026-10-16
+location: src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts:253
+severity: low
+reason: `merge:execute` and `merge:undo` broadcast `kg:change` for the survivor and each merged-away contact (`mergeHandlers.ts:160-166`, `:322-329`). The field-selection merge used by `NWayMergeView` (`merge:execute-with-selections`) broadcasts nothing, so the contact list, the graph and any open contact page keep showing the merged-away contacts and the survivor's old fields until they refetch for another reason. Fix: broadcast the same `kg:change` payloads through `broadcastKgChange` after a successful merge.
 status: open
 
 ## Deferred from: implementation of 54-2-per-folder-delta-sync-into-the-engine (2026-10-14; merged from dev on 2026-10-16)
@@ -2511,7 +2546,7 @@ status: open
   summary: Blocking keys are computed only from plural `emails[]`/`phones[]`. Contacts whose email or phone arrive singular (Outlook sync, the manual form) get null `email_norm`/`phone_e164` keys, so the dedup sweep never pairs two of them that share only an email or phone.
   evidence: Review action B9 (verdict out of scope, pre-existing Story 52.3 gap in `ContactWorkflowFacade.recordBlockingKeys`, affects every createContact caller). Fix: fall back to `emails[0]`/`phones[0]` and run a one-off refresh of rows with null keys.
   status: done 2026-10-16
-  resolution: Fixed on branch `fix/deferred-work-priority-items` (`9019b3524`). The mechanism was the reverse of this summary: `BlockingKeyService.computeKeys` read only the singular `email`/`phone`, while sync, the manual form and LinkedIn all create contacts with the plural `emails[]`/`phones[]`, so most contacts got null `email_norm`/`phone_e164`. Key extraction now lives in `blocking/contactKeyFields.ts`, shared by the create tap and `HistoricalDedupSweep`: a usable singular wins, else the `is_primary` element, else the first usable one (strings, `{address}`/`{number}`/`{value}`). The sweep backfill also re-keys rows whose email/phone key is null while the stored properties carry a usable one; the predicate matches only rows that will get a non-null key (JS/SQL parity property test on real SQLite), so it stays idempotent. Still open: `updateContact` never refreshes blocking keys (and `add_emails`/`add_phones` write Email/Phone entities the properties-based repair cannot see), and an auto-merge at create time rewrites the survivor's keys from the incoming payload only.
+  resolution: Fixed on branch `fix/deferred-work-priority-items` (`9019b3524`). The mechanism was the reverse of this summary: `BlockingKeyService.computeKeys` read only the singular `email`/`phone`, while sync, the manual form and LinkedIn all create contacts with the plural `emails[]`/`phones[]`, so most contacts got null `email_norm`/`phone_e164`. Key extraction now lives in `blocking/contactKeyFields.ts`, shared by the create tap and `HistoricalDedupSweep`: a usable singular wins, else the `is_primary` element, else the first usable one (strings, `{address}`/`{number}`/`{value}`). The sweep backfill also re-keys rows whose email/phone key is null while the stored properties carry a usable one; the predicate matches only rows that will get a non-null key (JS/SQL parity property test on real SQLite), so it stays idempotent. Still open: `updateContact` never refreshes blocking keys (and `add_emails`/`add_phones` write Email/Phone entities the properties-based repair cannot see), and an auto-merge at create time rewrites the survivor's keys from the incoming payload only (both tracked as DW-282).
 - source_spec: `_bmad-output/implementation-artifacts/spec-54-2-per-folder-delta-sync-into-the-engine.md`
   summary: `ContactCreationWorkflow.createContactEntity` logs the full `contactData` on failure (names, emails, phones), which on the sync path means PII from a third-party account in the logs.
   evidence: Review action B10 (verdict out of scope, pre-existing log-hygiene gap affecting every createContact caller). Redact to field names plus the error string. The engine failure log carries the account-scoped source, but it is frozen (ADR-E2).

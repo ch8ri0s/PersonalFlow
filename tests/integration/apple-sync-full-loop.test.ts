@@ -74,6 +74,7 @@ import type {
 } from '../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import type { EntityService } from '../../src/services/kg/EntityService.types';
+import type { ConsentDecision } from '../../src/plugins/apple-contacts/services/appleConsentGate';
 import type { PluginEntityChange } from '../../src/plugins/core/types';
 
 type DatabaseInstance = BetterSqlite3.Database;
@@ -101,6 +102,12 @@ function makeDbAccess(rawDb: DatabaseInstance): IDatabaseAccess {
     initialize: async () => {},
   } as IDatabaseAccess;
 }
+
+/** DW-160: the engine's upload-side write gate refuses unless write-back is
+ * on AND consent allows. These scenarios assert real Apple writes (and
+ * "zero writes" holds), so both are granted to keep those proofs non-vacuous. */
+const WRITE_BACK_ON = { 'macContacts.writeBackEnabled': true };
+const allowConsent = async (): Promise<ConsentDecision> => 'allow';
 
 /** In-memory Map-backed `AppleSyncTokenSettingsPort` fake — an unset
  * `macContacts.conflictResolutionPolicy` makes the real composition default to
@@ -422,8 +429,9 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
       db: dbAccess,
       bridge: makeFakeBridge([]),
       writePort,
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityService(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     const first = await runAppleSyncOnce(composition);
@@ -516,8 +524,9 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
       db: dbAccess,
       bridge: makeFakeBridge(events),
       writePort,
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityService(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     const summary = await runAppleSyncOnce(composition);
@@ -578,8 +587,9 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
       bridge: makeFakeBridge(events),
       writePort,
       // No policy setting -> default 'review' (holds both sides open).
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityService(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     const summary = await runAppleSyncOnce(composition);
@@ -663,8 +673,9 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
       db: dbAccess,
       bridge: makeFakeBridge([]),
       writePort,
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityService(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     const summary = await runAppleSyncOnce(composition);

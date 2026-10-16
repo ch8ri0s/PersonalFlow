@@ -270,6 +270,75 @@ describe('Privacy IPC Handlers', () => {
       expect(result.data).toEqual([]);
     });
 
+    // DW-181 — a failed AuditLog query must not resolve to "no audit trail".
+    it('rejects getConsentHistory with the audit-query error when the query fails', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getConsentHistory');
+      (mockServices.kgEntityService as any).queryEntities.mockResolvedValueOnce(
+        { success: false, error: 'disk I/O error' }
+      );
+
+      await expect(
+        handler.handler({ integration_type: 'gmail' })
+      ).rejects.toThrow('Consent audit query failed for gmail: disk I/O error');
+    });
+
+    // DW-183 — a corrupt audit row is flagged, never reported as a grant.
+    it('returns a corrupt audit row as unreadable next to the healthy one', async () => {
+      const handler = registeredHandlers.get('kg:privacy:getConsentHistory');
+      const stamp = '2026-02-16T00:00:00.000Z';
+      (mockServices.kgEntityService as any).queryEntities.mockResolvedValueOnce(
+        {
+          success: true,
+          data: {
+            entities: [
+              {
+                id: 'audit_ok',
+                type: 'AuditLog',
+                properties: {
+                  metadata_json: JSON.stringify({
+                    action: 'revoke',
+                    scopes: ['read_emails'],
+                  }),
+                  timestamp: stamp,
+                },
+                created_at: stamp,
+              },
+              {
+                id: 'audit_corrupt',
+                type: 'AuditLog',
+                properties: { metadata_json: '{not json', timestamp: stamp },
+                created_at: stamp,
+              },
+            ],
+            total: 2,
+            limit: 50,
+            offset: 0,
+          },
+        }
+      );
+
+      const result = await handler.handler({ integration_type: 'gmail' });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toStrictEqual([
+        {
+          id: 'audit_ok',
+          integration_type: 'gmail',
+          action: 'revoke',
+          scopes: ['read_emails'],
+          timestamp: stamp,
+        },
+        {
+          id: 'audit_corrupt',
+          integration_type: 'gmail',
+          action: null,
+          scopes: [],
+          timestamp: stamp,
+          unreadable: true,
+        },
+      ]);
+    });
+
     it('should call hasConsent on hasConsent handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:hasConsent');
 

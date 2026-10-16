@@ -6,9 +6,13 @@ vi.mock('../../../../../../src/utils/logger', () => ({
 }));
 
 import {
+  markGmailAttemptFailed,
   markIntegrationDisconnected,
   reconcileMissingCredentials,
+  resolveGmailIntegrationEntity,
 } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthEntities';
+import type { SecureStorage } from '../../../../../../src/plugins/core/types';
+import type { OAuthConfig } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthTypes';
 import { logger } from '../../../../../../src/utils/logger';
 import type { EntityService } from '../../../../../../src/services/kg/EntityService.types';
 
@@ -69,5 +73,112 @@ describe('gmailOAuthEntities disconnected-status writes', () => {
       failure
     );
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('gmailOAuthEntities attempt status (DW-201)', () => {
+  const config = {
+    client_id: 'cid',
+    client_secret: 'secret',
+    redirect_uri: 'http://127.0.0.1/callback',
+    scopes: ['scope'],
+  } as unknown as OAuthConfig;
+  const secureStorage = {
+    setPassword: vi.fn().mockResolvedValue(undefined),
+  } as unknown as SecureStorage;
+
+  function entityServiceReturning(entities: unknown[]) {
+    return {
+      queryEntities: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities } }),
+      updateEntity: vi.fn().mockResolvedValue({ success: true }),
+      createEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'int-new', properties: { status: 'pending' } },
+      }),
+    } as unknown as EntityService;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ['connected', true],
+    ['error', false],
+    ['disconnected', false],
+    [undefined, false],
+  ])(
+    'reusing an entity whose status was %s reports wasConnected=%s and still writes pending',
+    async (status, wasConnected) => {
+      const entityService = entityServiceReturning([
+        { id: 'int-1', properties: { status } },
+      ]);
+
+      const result = await resolveGmailIntegrationEntity(
+        entityService,
+        secureStorage,
+        config
+      );
+
+      expect(result.integration.id).toBe('int-1');
+      expect(result.wasConnected).toBe(wasConnected);
+      expect(entityService.updateEntity).toHaveBeenCalledWith(
+        'int-1',
+        expect.objectContaining({ status: 'pending' })
+      );
+    }
+  );
+
+  it('a freshly created entity is never wasConnected', async () => {
+    const entityService = entityServiceReturning([]);
+
+    const result = await resolveGmailIntegrationEntity(
+      entityService,
+      secureStorage,
+      config
+    );
+
+    expect(result).toEqual({
+      integration: { id: 'int-new', properties: { status: 'pending' } },
+      wasConnected: false,
+    });
+  });
+
+  it.each([
+    [true, 'connected'],
+    [false, 'error'],
+  ])(
+    'markGmailAttemptFailed(wasConnected=%s) writes status %s',
+    async (wasConnected, status) => {
+      const updateEntity = vi.fn().mockResolvedValue({ success: true });
+
+      await markGmailAttemptFailed(
+        entityServiceWith(updateEntity),
+        'int-1',
+        wasConnected
+      );
+
+      expect(updateEntity).toHaveBeenCalledWith('int-1', { status });
+    }
+  );
+
+  it('markGmailAttemptFailed throws when the write is refused', async () => {
+    const updateEntity = vi
+      .fn()
+      .mockResolvedValue({ success: false, error: 'not found' });
+
+    await expect(
+      markGmailAttemptFailed(entityServiceWith(updateEntity), 'int-1', false)
+    ).rejects.toThrow('not found');
+  });
+
+  it('markGmailAttemptFailed falls back to a generic message', async () => {
+    const updateEntity = vi.fn().mockResolvedValue({ success: false });
+
+    await expect(
+      markGmailAttemptFailed(entityServiceWith(updateEntity), 'int-1', true)
+    ).rejects.toThrow('Failed to settle the Gmail integration status');
   });
 });

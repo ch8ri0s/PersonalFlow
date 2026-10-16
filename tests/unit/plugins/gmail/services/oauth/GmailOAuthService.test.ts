@@ -24,6 +24,8 @@ import type { SettingsService } from '../../../../../../src/services/kg/Settings
 import type { SecureStorage } from '../../../../../../src/plugins/core/types';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
 import { LOOPBACK_BUSY_MESSAGE } from '../../../../../../src/shared/oauthLoopback';
+import type { GmailConsentGate } from '../../../../../../src/plugins/gmail/services/gmailConsentGate';
+import { CONSENT_REQUIRED_CODE } from '../../../../../../src/services/kg/privacy/consentInterlock';
 
 vi.mock('electron', () => ({
   shell: { openExternal: vi.fn().mockResolvedValue(undefined) },
@@ -974,7 +976,7 @@ describe('GmailOAuthService', () => {
         client_secret: 'secret',
       });
       if (!captured) throw new Error('registerCallback was never invoked');
-      await captured(callbackData);
+      return captured(callbackData);
     }
 
     it('notifies listeners after a successful loopback token exchange', async () => {
@@ -996,34 +998,71 @@ describe('GmailOAuthService', () => {
       });
     });
 
-    it('does not notify when the token exchange fails', async () => {
+    // DW-201: a failed callback rejects so the host serves "Authorization
+    // Failed", and emits a failure instead of a completion.
+    it('rejects and signals a failure, not a completion, when the token exchange fails', async () => {
       const { service } = buildHarness();
       vi.spyOn(service, 'handleCallback').mockResolvedValue({
         success: false,
         error: 'token exchange failed',
       });
       const listener = vi.fn();
+      const failed = vi.fn();
       service.onOAuthCompleted(listener);
+      service.onOAuthFailed(failed);
 
-      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
+      await expect(
+        driveLoopbackCallback(service, { code: 'auth-code', state: 'st' })
+      ).rejects.toThrow('token exchange failed');
 
       expect(listener).not.toHaveBeenCalled();
+      expect(failed).toHaveBeenCalledWith({
+        integration_id: INTEGRATION_ID,
+        oauth_state: expect.any(String),
+        error: 'token exchange failed',
+      });
     });
 
-    it('neither exchanges nor notifies when the callback carries an OAuth error', async () => {
+    it('rejects without exchanging when the callback carries an OAuth error', async () => {
       const { service } = buildHarness();
       const handleSpy = vi.spyOn(service, 'handleCallback');
       const listener = vi.fn();
+      const failed = vi.fn();
       service.onOAuthCompleted(listener);
+      service.onOAuthFailed(failed);
 
-      await driveLoopbackCallback(service, {
-        code: '',
-        state: 'st',
-        error: 'access_denied',
-      });
+      await expect(
+        driveLoopbackCallback(service, {
+          code: '',
+          state: 'st',
+          error: 'access_denied',
+        })
+      ).rejects.toThrow(
+        'Gmail authorization was not completed (access_denied)'
+      );
 
       expect(handleSpy).not.toHaveBeenCalled();
       expect(listener).not.toHaveBeenCalled();
+      expect(failed).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the flow going when a failure listener throws', async () => {
+      const { service } = buildHarness();
+      const later = vi.fn();
+      service.onOAuthFailed(() => {
+        throw new Error('listener boom');
+      });
+      service.onOAuthFailed(later);
+
+      await expect(
+        driveLoopbackCallback(service, {
+          code: '',
+          state: 'st',
+          error: 'access_denied',
+        })
+      ).rejects.toThrow('access_denied');
+
+      expect(later).toHaveBeenCalledTimes(1);
     });
 
     it('leaves a busy loopback slot running — it belongs to another flow', async () => {
@@ -1067,25 +1106,66 @@ describe('GmailOAuthService', () => {
       expect(redirectHandler.stopLoopbackServer).toHaveBeenCalledTimes(1);
     });
 
-    it('stops notifying after unsubscribe', () => {
+    it('stops notifying after unsubscribe', async () => {
       const { service } = buildHarness();
-      const listener = vi.fn();
-      const unsubscribe = service.onOAuthCompleted(listener);
-      unsubscribe();
-
-      (
-        service as unknown as {
-          emitOAuthCompleted: (d: {
-            integration_id: string;
-            email: string;
-          }) => void;
-        }
-      ).emitOAuthCompleted({
-        integration_id: INTEGRATION_ID,
-        email: 'oschaer@gmail.com',
+      vi.spyOn(service, 'handleCallback').mockResolvedValue({
+        success: true,
+        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
       });
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener)();
+
+      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
 
       expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('stops signalling failures after unsubscribe', async () => {
+      const { service } = buildHarness();
+      const failed = vi.fn();
+      service.onOAuthFailed(failed)();
+
+      await expect(
+        driveLoopbackCallback(service, { code: '', state: 'st' })
+      ).rejects.toThrow('missing_code');
+
+      expect(failed).not.toHaveBeenCalled();
+    });
+
+    // A duplicate loopback GET (reload / re-send) must not re-enter while the
+    // first exchange is in flight: the host answers it as an invalid state
+    // only once the callback is gone.
+    it('unregisters its callback before the exchange settles', async () => {
+      const { service } = buildHarness();
+      const redirectHandler = (service as unknown as { redirectHandler: any })
+        .redirectHandler;
+      let settle: (value: {
+        success: true;
+        data: { email: string; integration_id: string };
+      }) => void = () => undefined;
+      const handleSpy = vi.spyOn(service, 'handleCallback').mockReturnValue(
+        new Promise((resolve) => {
+          settle = resolve;
+        })
+      );
+
+      const pending = driveLoopbackCallback(service, {
+        code: 'auth-code',
+        state: 'st',
+      });
+      await vi.waitFor(() => expect(handleSpy).toHaveBeenCalled());
+
+      const [registeredState] =
+        redirectHandler.registerCallback.mock.calls.at(-1);
+      expect(redirectHandler.unregisterCallback).toHaveBeenCalledWith(
+        registeredState
+      );
+
+      settle({
+        success: true,
+        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+      });
+      await expect(pending).resolves.toBeUndefined();
     });
   });
 
@@ -1112,7 +1192,9 @@ describe('GmailOAuthService', () => {
       };
     }
 
-    function buildLiveHarness(): LiveHarness {
+    function buildLiveHarness(
+      consentGate: GmailConsentGate = async () => null
+    ): LiveHarness {
       const keychain = new Map<string, string>();
       const settings = new Map<string, unknown>();
       const entity = {
@@ -1194,7 +1276,7 @@ describe('GmailOAuthService', () => {
           entityService,
           settingsService,
           secureStorage,
-          async () => null
+          consentGate
         ),
         entityService,
         settingsService,
@@ -1210,6 +1292,7 @@ describe('GmailOAuthService', () => {
     }
 
     function routeGoogleFetch(opts?: {
+      tokenOk?: boolean;
       userInfoOk?: boolean;
       userInfoHold?: Promise<void>;
     }): void {
@@ -1217,6 +1300,9 @@ describe('GmailOAuthService', () => {
         async (url: string) => {
           const href = String(url);
           if (href.includes('/token')) {
+            if (opts?.tokenOk === false) {
+              return { ok: false, status: 400, text: async () => 'bad code' };
+            }
             return {
               ok: true,
               json: async () => ({
@@ -1387,6 +1473,350 @@ describe('GmailOAuthService', () => {
       const result = await pending;
       expect(result.success).toBe(false);
       expect(storedGrant(h)).toBeNull();
+    });
+
+    // ────────────────────────────────────────────────────────────────────
+    // DW-201 — a loopback attempt that ends without a grant is released,
+    // its status settled, the renderer signalled, and the host told to
+    // serve "Authorization Failed" (the handler rejects).
+    // ────────────────────────────────────────────────────────────────────
+    describe('loopback failure release (DW-201)', () => {
+      type LoopbackHandler = (data: {
+        code: string;
+        state: string;
+        error?: string;
+      }) => Promise<void>;
+
+      function redirectMock(h: LiveHarness) {
+        return (
+          h.service as unknown as {
+            redirectHandler: {
+              startLoopbackServer: ReturnType<typeof vi.fn>;
+              registerCallback: ReturnType<typeof vi.fn>;
+              unregisterCallback: ReturnType<typeof vi.fn>;
+              stopLoopbackServer: ReturnType<typeof vi.fn>;
+            };
+          }
+        ).redirectHandler;
+      }
+
+      /** Start an attempt and return its state plus the registered handler. */
+      async function startAttempt(
+        h: LiveHarness,
+        opts: { firstTime?: boolean } = {}
+      ): Promise<{ state: string; loopback: LoopbackHandler }> {
+        if (opts.firstTime) {
+          h.entity.properties = { ...h.entity.properties, status: 'pending' };
+        } else {
+          h.keychain.set(
+            `${KEYCHAIN_SERVICE}:${INTEGRATION_ID}`,
+            JSON.stringify(OLD_TOKENS)
+          );
+        }
+        const redirect = redirectMock(h);
+        redirect.startLoopbackServer.mockResolvedValue(
+          'http://127.0.0.1:54321/callback'
+        );
+        const start = await h.service.startOAuthFlow({
+          client_id: 'cid',
+          client_secret: 'secret',
+        });
+        if (!start.success || !start.data) {
+          throw new Error(start.error || 'startOAuthFlow failed');
+        }
+        const call = redirect.registerCallback.mock.calls.findLast(
+          ([registered]) => registered === start.data!.state
+        );
+        if (!call) throw new Error('loopback callback was not registered');
+        return { state: start.data.state, loopback: call[1] };
+      }
+
+      function stateRecordExists(h: LiveHarness, state: string): boolean {
+        return h.keychain.has(`PersonalFlow-Gmail-OAuth-State:${state}`);
+      }
+
+      function statusWrites(h: LiveHarness): unknown[] {
+        return (
+          h.entityService.updateEntity as ReturnType<typeof vi.fn>
+        ).mock.calls
+          .map(([, patch]) => (patch as { status?: unknown }).status)
+          .filter((status) => status !== undefined);
+      }
+
+      it('provider denied: releases the attempt, marks error, signals and rejects', async () => {
+        const h = buildLiveHarness();
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        const handleSpy = vi.spyOn(h.service, 'handleCallback');
+        const failed = vi.fn();
+        const completed = vi.fn();
+        h.service.onOAuthFailed(failed);
+        h.service.onOAuthCompleted(completed);
+        const redirect = redirectMock(h);
+        vi.mocked(h.entityService.getEntity).mockClear();
+        vi.mocked(h.settingsService.getSetting).mockClear();
+        vi.mocked(h.secureStorage.getPassword).mockClear();
+
+        await expect(
+          loopback({ code: '', state, error: 'access_denied' })
+        ).rejects.toThrow(
+          'Gmail authorization was not completed (access_denied)'
+        );
+
+        expect(handleSpy).not.toHaveBeenCalled();
+        expect(h.entity.properties.status).toBe('error');
+        expect(redirect.unregisterCallback).toHaveBeenCalledWith(state);
+        expect(redirect.stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(stateRecordExists(h, state)).toBe(false);
+        expect(h.settingsService.deleteSetting).toHaveBeenCalledWith(
+          `oauth_state_${state}`
+        );
+        expect(failed).toHaveBeenCalledWith({
+          integration_id: INTEGRATION_ID,
+          oauth_state: state,
+          error: 'Gmail authorization was not completed (access_denied)',
+        });
+        expect(completed).not.toHaveBeenCalled();
+        // The failure path reads nothing back.
+        expect(h.entityService.getEntity).not.toHaveBeenCalled();
+        expect(h.settingsService.getSetting).not.toHaveBeenCalled();
+        expect(h.secureStorage.getPassword).not.toHaveBeenCalled();
+      });
+
+      it('no code and no error: same release with reason missing_code', async () => {
+        const h = buildLiveHarness();
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(loopback({ code: '', state })).rejects.toThrow(
+          'Gmail authorization was not completed (missing_code)'
+        );
+
+        expect(h.entity.properties.status).toBe('error');
+        expect(redirectMock(h).stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(failed).toHaveBeenCalledWith(
+          expect.objectContaining({
+            oauth_state: state,
+            error: 'Gmail authorization was not completed (missing_code)',
+          })
+        );
+      });
+
+      it('consent refused at callback: forwards the gate code, no fetch, no keychain read', async () => {
+        // The service consults the gate only at callback (start is gated at
+        // the IPC handler), so a refusing gate models consent withdrawn
+        // after start.
+        const gate = vi.fn().mockResolvedValue({
+          error: 'Consent for Gmail is missing or has been withdrawn',
+          code: CONSENT_REQUIRED_CODE,
+        });
+        const h = buildLiveHarness(gate);
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+        vi.mocked(h.secureStorage.getPassword).mockClear();
+        vi.mocked(h.settingsService.getSetting).mockClear();
+
+        await expect(loopback({ code: 'auth-code', state })).rejects.toThrow(
+          'Consent for Gmail is missing or has been withdrawn'
+        );
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(h.secureStorage.getPassword).not.toHaveBeenCalled();
+        expect(h.settingsService.getSetting).not.toHaveBeenCalled();
+        expect(h.entity.properties.status).toBe('error');
+        expect(redirectMock(h).stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(stateRecordExists(h, state)).toBe(false);
+        expect(failed).toHaveBeenCalledWith({
+          integration_id: INTEGRATION_ID,
+          oauth_state: state,
+          error: 'Consent for Gmail is missing or has been withdrawn',
+          code: CONSENT_REQUIRED_CODE,
+        });
+      });
+
+      it('invalid or expired state: signals the state error', async () => {
+        const h = buildLiveHarness();
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        await h.settingsService.deleteSetting(`oauth_state_${state}`);
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(loopback({ code: 'auth-code', state })).rejects.toThrow(
+          'Invalid or expired OAuth state'
+        );
+
+        expect(failed).toHaveBeenCalledWith({
+          integration_id: INTEGRATION_ID,
+          oauth_state: state,
+          error: 'Invalid or expired OAuth state',
+        });
+        expect(h.entity.properties.status).toBe('error');
+      });
+
+      it('token exchange error: signals the exchange error and keeps no tokens', async () => {
+        const h = buildLiveHarness();
+        routeGoogleFetch({ tokenOk: false });
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(loopback({ code: 'auth-code', state })).rejects.toThrow(
+          'Token exchange failed'
+        );
+
+        expect(storedGrant(h)).toBeNull();
+        expect(h.entity.properties.status).toBe('error');
+        expect(failed).toHaveBeenCalledWith(
+          expect.objectContaining({ error: 'Token exchange failed' })
+        );
+      });
+
+      it('failed reconnect: writes connected back, never error, and keeps the old grant', async () => {
+        const h = buildLiveHarness();
+        routeGoogleFetch({ tokenOk: false });
+        const { state, loopback } = await startAttempt(h);
+        expect(h.entity.properties.status).toBe('pending');
+
+        await expect(loopback({ code: 'auth-code', state })).rejects.toThrow(
+          'Token exchange failed'
+        );
+
+        expect(h.entity.properties.status).toBe('connected');
+        expect(statusWrites(h)).not.toContain('error');
+        expect(storedGrant(h)?.refresh_token).toBe('1//old');
+      });
+
+      it('denied reconnect: writes connected back', async () => {
+        const h = buildLiveHarness();
+        const { state, loopback } = await startAttempt(h);
+
+        await expect(
+          loopback({ code: '', state, error: 'access_denied' })
+        ).rejects.toThrow('access_denied');
+
+        expect(h.entity.properties.status).toBe('connected');
+        expect(statusWrites(h)).not.toContain('error');
+      });
+
+      it('attempt replaced by a newer one: no status write, still releases and signals', async () => {
+        const h = buildLiveHarness();
+        const first = await startAttempt(h, { firstTime: true });
+        const second = await startAttempt(h, { firstTime: true });
+        const redirect = redirectMock(h);
+        redirect.unregisterCallback.mockClear();
+        vi.mocked(h.entityService.updateEntity).mockClear();
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(
+          first.loopback({
+            code: '',
+            state: first.state,
+            error: 'access_denied',
+          })
+        ).rejects.toThrow('access_denied');
+
+        expect(statusWrites(h)).toEqual([]);
+        expect(h.entity.properties.status).toBe('pending');
+        expect(redirect.unregisterCallback).toHaveBeenCalledWith(first.state);
+        expect(redirect.unregisterCallback).not.toHaveBeenCalledWith(
+          second.state
+        );
+        expect(redirect.stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(failed).toHaveBeenCalledWith(
+          expect.objectContaining({ oauth_state: first.state })
+        );
+        // The newer attempt is still live and can still complete.
+        routeGoogleFetch();
+        const completed = await h.service.handleCallback(
+          'auth-code',
+          second.state
+        );
+        expect(completed.success).toBe(true);
+      });
+
+      it('attempt cancelled by Disconnect: disconnected status stands', async () => {
+        const h = buildLiveHarness();
+        (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+          ok: true,
+        });
+        const { state, loopback } = await startAttempt(h);
+        await h.service.disconnect(INTEGRATION_ID);
+        const redirect = redirectMock(h);
+        redirect.unregisterCallback.mockClear();
+        vi.mocked(h.entityService.updateEntity).mockClear();
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(
+          loopback({ code: '', state, error: 'access_denied' })
+        ).rejects.toThrow('access_denied');
+
+        expect(statusWrites(h)).toEqual([]);
+        expect(h.entity.properties.status).toBe('disconnected');
+        expect(redirect.unregisterCallback).toHaveBeenCalledWith(state);
+        expect(redirect.stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(failed).toHaveBeenCalledTimes(1);
+      });
+
+      it('a failing status write is logged, never thrown: still releases, signals and rejects', async () => {
+        const h = buildLiveHarness();
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        vi.mocked(h.entityService.updateEntity).mockRejectedValue(
+          new Error('db locked')
+        );
+        vi.mocked(h.settingsService.deleteSetting).mockRejectedValue(
+          new Error('settings gone')
+        );
+        const failed = vi.fn();
+        h.service.onOAuthFailed(failed);
+
+        await expect(
+          loopback({ code: '', state, error: 'access_denied' })
+        ).rejects.toThrow('Gmail authorization was not completed');
+
+        expect(redirectMock(h).unregisterCallback).toHaveBeenCalledWith(state);
+        expect(redirectMock(h).stopLoopbackServer).toHaveBeenCalledTimes(1);
+        expect(failed).toHaveBeenCalledTimes(1);
+      });
+
+      it('success is unchanged: completion signalled, no failure, host stops the server', async () => {
+        const h = buildLiveHarness();
+        routeGoogleFetch();
+        const { state, loopback } = await startAttempt(h, {
+          firstTime: true,
+        });
+        const failed = vi.fn();
+        const completed = vi.fn();
+        h.service.onOAuthFailed(failed);
+        h.service.onOAuthCompleted(completed);
+
+        await expect(
+          loopback({ code: 'auth-code', state })
+        ).resolves.toBeUndefined();
+
+        expect(h.entity.properties.status).toBe('connected');
+        expect(completed).toHaveBeenCalledWith({
+          integration_id: INTEGRATION_ID,
+          email: 'user@gmail.com',
+          oauth_state: state,
+        });
+        expect(failed).not.toHaveBeenCalled();
+        expect(redirectMock(h).stopLoopbackServer).not.toHaveBeenCalled();
+      });
     });
   });
 });

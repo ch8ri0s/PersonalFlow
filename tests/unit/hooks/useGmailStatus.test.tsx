@@ -4,19 +4,25 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGmailStatus } from '../../../src/renderer/src/components/ContactIntelligence/hooks/useGmailStatus';
 import {
   publishGmailOAuthCompletion,
+  publishGmailOAuthFailure,
   resetGmailOAuthCompletionStore,
 } from '../../../src/renderer/src/hooks/app/gmailOAuthCompletionStore';
 
-const { getStatus } = vi.hoisted(() => ({ getStatus: vi.fn() }));
+const { getStatus, startOAuth } = vi.hoisted(() => ({
+  getStatus: vi.fn(),
+  startOAuth: vi.fn(),
+}));
 
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
-  gmailClient: { getStatus, startOAuth: vi.fn() },
+  gmailClient: { getStatus, startOAuth },
 }));
+// Run the connect action straight away, as a granted consent gate does.
 vi.mock(
   '../../../src/renderer/src/hooks/privacy/useConsentGatedConnect',
   () => ({
     useConsentGatedConnect: () => ({
-      requestConnect: vi.fn(),
+      requestConnect: (_type: string, action: () => Promise<unknown>) =>
+        action(),
       consentDialog: null,
     }),
   })
@@ -48,5 +54,30 @@ describe('useGmailStatus OAuth completion refresh', () => {
     });
 
     await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+  });
+
+  // DW-201 — a failed attempt never completes; without this the `loading`
+  // set by the connect action never settled.
+  it('settles loading when the application publishes an OAuth failure', async () => {
+    startOAuth.mockResolvedValue({ success: true, data: { state: 'state-1' } });
+    const { result } = renderHook(() => useGmailStatus());
+    await waitFor(() => expect(result.current.gmailStatus.loading).toBe(false));
+
+    await act(async () => {
+      await result.current.handleConnectGmail();
+    });
+    expect(result.current.gmailStatus.loading).toBe(true);
+
+    await act(async () => {
+      publishGmailOAuthFailure({
+        integrationId: 'gmail-1',
+        oauthAttemptId: 'state-1',
+        error: 'Gmail authorization was not completed (access_denied)',
+      });
+    });
+
+    await waitFor(() => expect(result.current.gmailStatus.loading).toBe(false));
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    expect(result.current.gmailStatus.isConnected).toBe(false);
   });
 });

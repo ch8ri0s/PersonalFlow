@@ -74,6 +74,11 @@
       "kind": "untracked-story-file",
       "keys": ["61-6-retire-the-old-graph", "61-6a-retire-expand-on-click"],
       "reason": "Split parents, kept as reference. 61-6 was split into 61-6a…e and 61-6a into 61-6a-i/ii/iii (tracker comments, 2026-07-30). Only the leaves are tracked, all done."
+    },
+    {
+      "kind": "untracked-story-file",
+      "key": "49-3-profile-gaps-review-fixes",
+      "reason": "Review-fix spec for Story 49.3 (PR #963 review, commit 57e1303f6), not a story of its own. Its work is tracked by the 49-3-profile-gaps-panel-in-the-contact-profile row, which is done."
     }
   ]
 }

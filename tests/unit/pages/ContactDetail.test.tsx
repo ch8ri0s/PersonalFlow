@@ -240,9 +240,11 @@ vi.mock(
     LinkCompanyDialog: ({
       open,
       onLinked,
+      onCloseAutoFocus,
     }: {
       open: boolean;
       onLinked: () => Promise<void>;
+      onCloseAutoFocus?: (event: Event) => void;
     }) => (
       <div data-testid="link-company-dialog-host">
         {open && (
@@ -250,6 +252,15 @@ vi.mock(
             Linked
           </button>
         )}
+        {/* Story 49.3: stands in for Radix's close auto-focus event. */}
+        <button
+          data-testid="mock-link-company-close-focus"
+          onClick={() =>
+            onCloseAutoFocus?.(new Event('focusOutside', { cancelable: true }))
+          }
+        >
+          close focus
+        </button>
       </div>
     ),
   })
@@ -298,6 +309,14 @@ const tabStubs = vi.hoisted(() => ({
         <div data-testid="contact-location">{contact.location}</div>
       )}
       {contact.bio && <div data-testid="contact-bio">{contact.bio}</div>}
+      {/* Stands in for the inline job-title field; a click enters edit mode. */}
+      <div
+        data-testid="contact-job-title-field"
+        tabIndex={0}
+        onClick={(e) => {
+          e.currentTarget.dataset.editing = 'true';
+        }}
+      />
     </div>
   ),
   CompanyTab: ({ company }: { company: any }) => (
@@ -346,6 +365,7 @@ vi.mock('../../../src/renderer/src/components/Notes', () => ({
     notes: Array<{ id: string; content: string }>;
   }) => (
     <div data-testid="entity-notes-tab">
+      <button data-testid="entity-notes-add-button">Add note</button>
       {notes?.length === 0 && <div data-testid="no-notes">No notes yet</div>}
       {notes?.map((note) => (
         <div key={note.id} data-testid={`note-${note.id}`}>
@@ -375,15 +395,29 @@ vi.mock('../../../src/renderer/src/components/CompanyDetail', () => ({
   NoteEditorDialog: ({
     open,
     onOpenChange,
+    onCloseAutoFocus,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-  }) =>
-    open ? (
-      <div data-testid="note-editor-dialog">
-        <button onClick={() => onOpenChange(false)}>Close Dialog</button>
-      </div>
-    ) : null,
+    onCloseAutoFocus?: (event: Event) => void;
+  }) => (
+    <>
+      {open && (
+        <div data-testid="note-editor-dialog">
+          <button onClick={() => onOpenChange(false)}>Close Dialog</button>
+        </div>
+      )}
+      {/* Story 49.3: stands in for Radix's close auto-focus event. */}
+      <button
+        data-testid="mock-note-close-autofocus"
+        onClick={() =>
+          onCloseAutoFocus?.(new Event('focusOutside', { cancelable: true }))
+        }
+      >
+        close focus
+      </button>
+    </>
+  ),
 }));
 
 // Mock DetailPageHeader and EntityCard
@@ -1096,6 +1130,61 @@ describe('ContactDetail Page', () => {
       expect(mockOpenNoteDialog).toHaveBeenCalled();
       expect(await screen.findByTestId('entity-notes-tab')).toBeInTheDocument();
     });
+
+    it('returns focus to the Notes "Add note" button when the stale-gap note dialog closes (D2)', async () => {
+      mockGapAnalysis.mockResolvedValue({
+        success: true,
+        data: [gap('stale_interaction')],
+      });
+      renderContactDetail();
+
+      await user.click(
+        await screen.findByTestId('profile-gap-stale_interaction-action')
+      );
+      await screen.findByTestId('entity-notes-tab');
+      act(() => {
+        screen.getByTestId('mock-note-close-autofocus').click();
+      });
+
+      expect(screen.getByTestId('entity-notes-add-button')).toHaveFocus();
+    });
+
+    it.each([
+      [
+        'an empty job title and position',
+        'enters edit mode',
+        { jobTitle: '', position: undefined },
+        'true',
+      ],
+      [
+        'only a position set',
+        'stays closed',
+        { jobTitle: '', position: 'CTO' },
+        undefined,
+      ],
+    ] as const)(
+      'after the role gap links a company with %s, the job-title field %s',
+      async (_label, _outcome, overrides, expected) => {
+        mockContactClientGetDetail.mockResolvedValue(
+          createGetDetailResponse(createMockContact({ ...overrides }))
+        );
+        mockGapAnalysis.mockResolvedValue({
+          success: true,
+          data: [gap('incomplete_role')],
+        });
+        renderContactDetail();
+
+        await user.click(
+          await screen.findByTestId('profile-gap-incomplete_role-action')
+        );
+        await user.click(screen.getByTestId('mock-link-company-linked'));
+        await user.click(screen.getByTestId('mock-link-company-close-focus'));
+
+        expect(
+          screen.getByTestId('contact-job-title-field').dataset.editing
+        ).toBe(expected);
+      }
+    );
 
     it('refetches gaps after a note is added (onInteractionChanged)', async () => {
       renderContactDetail();

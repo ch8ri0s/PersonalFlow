@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -9,6 +9,7 @@ vi.mock(
   '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthEntities',
   () => ({
     createConsentEntity: vi.fn().mockResolvedValue(undefined),
+    markGmailAttemptFailed: vi.fn().mockResolvedValue(undefined),
   })
 );
 
@@ -20,9 +21,14 @@ import {
   assertRefreshStillAllowed,
   commitGmailGrant,
   loadIntegration,
+  releaseFailedAttempt,
   type GmailGrantSafety,
 } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthGrantSafety';
-import { createConsentEntity } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthEntities';
+import {
+  createConsentEntity,
+  markGmailAttemptFailed,
+} from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthEntities';
+import { logger } from '../../../../../../src/utils/logger';
 import type { Entity } from '../../../../../../src/services/kg/EntityService.types';
 
 function connectedEntity(overrides: Partial<Entity> = {}): Entity {
@@ -189,6 +195,89 @@ describe('gmailOAuthGrantSafety', () => {
         GMAIL_OAUTH_STATE_INVALID
       );
       expect(safety.tokenStore.delete).toHaveBeenCalledWith('int-1');
+    });
+  });
+
+  // DW-201 — the status + cleanup half of a failed loopback attempt.
+  describe('releaseFailedAttempt', () => {
+    const attempt = {
+      integrationId: 'int-1',
+      state: 'state-1',
+      wasConnected: false,
+    };
+
+    beforeEach(() => {
+      vi.mocked(markGmailAttemptFailed).mockClear();
+      vi.mocked(markGmailAttemptFailed).mockResolvedValue(undefined);
+      vi.mocked(logger.error).mockClear();
+      vi.mocked(logger.warn).mockClear();
+    });
+
+    it('settles a live attempt and drops its live state, callback and record', async () => {
+      const safety = buildSafety();
+
+      await releaseFailedAttempt(safety, { ...attempt, wasConnected: true });
+
+      expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.liveStateByIntegration.has('int-1')).toBe(false);
+      expect(markGmailAttemptFailed).toHaveBeenCalledWith(
+        safety.entityService,
+        'int-1',
+        true
+      );
+      expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
+      // Not a Disconnect: refresh stays allowed.
+      expect(safety.cancelledIntegrations.has('int-1')).toBe(false);
+    });
+
+    it('leaves the status to a newer attempt that replaced the state', async () => {
+      const safety = buildSafety({
+        liveStateByIntegration: new Map([['int-1', 'state-2']]),
+      });
+
+      await releaseFailedAttempt(safety, attempt);
+
+      expect(markGmailAttemptFailed).not.toHaveBeenCalled();
+      expect(safety.liveStateByIntegration.get('int-1')).toBe('state-2');
+      expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
+    });
+
+    it('leaves the status to Disconnect once the integration is cancelled', async () => {
+      const safety = buildSafety({
+        cancelledIntegrations: new Set(['int-1']),
+      });
+
+      await releaseFailedAttempt(safety, attempt);
+
+      expect(markGmailAttemptFailed).not.toHaveBeenCalled();
+      expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(safety.oauthStateStore.delete).toHaveBeenCalledWith('state-1');
+    });
+
+    it('logs, never throws, when the status write or the record delete fails', async () => {
+      vi.mocked(markGmailAttemptFailed).mockRejectedValue(
+        new Error('db locked')
+      );
+      const safety = buildSafety({
+        oauthStateStore: {
+          delete: vi.fn().mockRejectedValue(new Error('settings gone')),
+        } as never,
+      });
+
+      await expect(
+        releaseFailedAttempt(safety, attempt)
+      ).resolves.toBeUndefined();
+
+      expect(safety.unregisterCallback).toHaveBeenCalledWith('state-1');
+      expect(logger.error).toHaveBeenCalledWith(
+        'Failed to settle Gmail integration after a failed OAuth',
+        { error: 'db locked' }
+      );
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Failed to drop failed Gmail OAuth state',
+        { error: 'settings gone' }
+      );
     });
   });
 });

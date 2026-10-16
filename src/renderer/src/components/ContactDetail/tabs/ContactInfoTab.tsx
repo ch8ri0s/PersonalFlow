@@ -27,6 +27,13 @@ import { contactEntityClient } from '../../../ipc/clients';
 import { logger } from '../../../utils/logger';
 import type { Contact } from '../../../types/domain/contact';
 
+/**
+ * Inline fields whose save can change a profile gap (49.1: the role half of
+ * `incomplete_role` / `missing_company_relation`). Location and bio cannot,
+ * and their own `kg:change` already reaches the panel.
+ */
+const GAP_RELEVANT_FIELDS: ReadonlySet<string> = new Set(['jobTitle']);
+
 interface ContactInfoTabProps {
   /** Contact data */
   contact: Contact;
@@ -38,7 +45,7 @@ interface ContactInfoTabProps {
   onEdit?: () => void;
   /** Optional callback when tags change */
   onTagsChange?: (tags: string[]) => void;
-  /** Optional callback after an inline field save completes (Story 49.3 gap refetch) */
+  /** Optional callback after a gap-relevant inline save completes (Story 49.3 gap refetch) */
   onFieldSaved?: () => void;
 }
 
@@ -101,7 +108,7 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   const handleFieldSave = useCallback(
     (fieldName: string) => async (value: string) => {
       await updateField(fieldName, value);
-      onFieldSaved?.();
+      if (GAP_RELEVANT_FIELDS.has(fieldName)) onFieldSaved?.();
     },
     [updateField, onFieldSaved]
   );

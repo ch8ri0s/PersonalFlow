@@ -9,7 +9,13 @@
  *   panel-launched actions refetch explicitly);
  * - drops responses for a previous contact or an older request;
  * - reports only the gap types that appeared or resolved between two
- *   successful results, so the live region never re-reads the whole list.
+ *   successful results, so the live region never re-reads the whole list;
+ * - drops items whose gap type or severity this renderer does not know;
+ * - keeps the last good list when a background refresh fails (`refreshError`);
+ * - runs one request at a time, coalescing any burst of triggers into at most
+ *   one trailing request;
+ * - seeds a remount of the same contact from the host's memory, so a tab
+ *   round-trip starts `ready` and revalidates silently.
  *
  * Story 49.4: it asks for dismissed and snoozed gaps too and keeps only the
  * open ones in `gaps`, so `hiddenCount` lets the panel tell "complete" from
@@ -20,9 +26,10 @@
  *
  * The list is rendered in received order: the service already sorts it.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { intelligenceDirectClient } from '../../../ipc/clients';
 import { dataService, type Change } from '../../../services/UnifiedDataService';
+import { filterKnownGaps, splitDispositions } from './profileGapPayload';
 import type {
   GapDispositionAction,
   GapSignalView,
@@ -44,10 +51,16 @@ export interface ProfileGapsDelta {
 export interface UseProfileGapsResult {
   /** Open gaps only. */
   gaps: GapSignalView[];
-  /** Gaps a dismissal or snooze currently hides. */
+  /** Dispositions hiding gaps (Story 49.4); see `splitDispositions`. */
   hiddenCount: number;
   status: ProfileGapsStatus;
+  /** Set when the status is `error` (nothing to show). */
   error: string | null;
+  /**
+   * Set when a refresh failed while a list was already shown: the list stays
+   * `ready` and the panel shows a non-blocking hint with Retry.
+   */
+  refreshError: string | null;
   refetch: () => void;
   /** Null until a successful refetch changes the gap set; the first load is silent. */
   announcement: ProfileGapsDelta | null;
@@ -58,14 +71,15 @@ export interface UseProfileGapsResult {
 }
 
 /**
- * Host-held record of the last successful gap set for one contact. It outlives
- * the panel, which Radix unmounts when the user switches tabs (e.g. the
- * stale_interaction action opens the Notes tab), so a remount can still
- * announce what an action resolved. One slot: a newly opened contact reads null.
+ * Host-held record of the last successful gap list for one contact. It
+ * outlives the panel, which Radix unmounts when the user switches tabs (e.g.
+ * the stale_interaction action opens the Notes tab), so a remount can start
+ * from that list and still announce what an action resolved. One slot: a newly
+ * opened contact reads null.
  */
 export interface ProfileGapMemory {
-  read: (contactId: string) => GapType[] | null;
-  write: (contactId: string, gapTypes: GapType[]) => void;
+  read: (contactId: string) => GapSignalView[] | null;
+  write: (contactId: string, gaps: GapSignalView[]) => void;
 }
 
 export function diffGapTypes(
@@ -109,121 +123,221 @@ export function announcedDelta(
   };
 }
 
+/**
+ * The cause of the next announced delta (Story 49.4). `mark` names the
+ * disposition being written; `settle(seq)` says the refetch owed after the
+ * write is any request numbered above `seq`. A changed result consumes the
+ * cause; so does the owed request (even with nothing visible changed, e.g. a
+ * clear that restores an older snooze), succeeded or failed, so a later
+ * unrelated delta is never mislabeled. A request already in flight before the
+ * write cannot consume an owed cause on its own.
+ */
+function useDispositionCause() {
+  const cause = useRef<GapDispositionAction | null>(null);
+  const owedAfter = useRef<number | null>(null);
+  const mark = useCallback((action: GapDispositionAction | null) => {
+    cause.current = action;
+    if (action === null) owedAfter.current = null;
+  }, []);
+  const settle = useCallback((seq: number) => {
+    owedAfter.current = seq;
+  }, []);
+  /** The cause for request `seq`'s delta, consuming it when due. */
+  const take = useCallback((seq: number, changed: boolean) => {
+    const current = cause.current;
+    const owed = owedAfter.current !== null && seq > owedAfter.current;
+    if (changed || owed) {
+      cause.current = null;
+      if (owed) owedAfter.current = null;
+    }
+    return changed ? current : null;
+  }, []);
+  const reset = useCallback(() => {
+    cause.current = null;
+    owedAfter.current = null;
+  }, []);
+  return useMemo(
+    () => ({ mark, settle, take, reset }),
+    [mark, settle, take, reset]
+  );
+}
+
+type GapResult = Awaited<
+  ReturnType<typeof intelligenceDirectClient.gapAnalysis>
+>;
+
+async function fetchGaps(contactId: string): Promise<GapResult> {
+  try {
+    return await intelligenceDirectClient.gapAnalysis({
+      entityId: contactId,
+      includeDismissed: true,
+    });
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export function useProfileGaps(
   contactId: string,
   refreshKey = 0,
   memory?: ProfileGapMemory
 ): UseProfileGapsResult {
-  const [gaps, setGaps] = useState<GapSignalView[]>([]);
+  // A remount of the same contact starts from the host's last list.
+  // Read once, on the first render (a lazily initialised ref).
+  const seedRef = useRef<GapSignalView[] | null | undefined>(undefined);
+  if (seedRef.current === undefined) {
+    seedRef.current = memory?.read(contactId) ?? null;
+  }
+  const seed = seedRef.current;
+  const [gaps, setGaps] = useState<GapSignalView[]>(seed ?? []);
   const [hiddenCount, setHiddenCount] = useState(0);
-  const [status, setStatus] = useState<ProfileGapsStatus>('loading');
+  const [statusState, setStatusState] = useState<ProfileGapsStatus>(
+    seed ? 'ready' : 'loading'
+  );
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState<ProfileGapsDelta | null>(
     null
   );
 
+  const statusRef = useRef<ProfileGapsStatus>(statusState);
+  const setStatus = useCallback((next: ProfileGapsStatus) => {
+    statusRef.current = next;
+    setStatusState(next);
+  }, []);
+
   const requestSeq = useRef(0);
   const deltaSeq = useRef(0);
   // Last successful gap set for this contact; null means "no baseline yet".
-  const baseline = useRef<GapType[] | null>(null);
+  const baseline = useRef<GapType[] | null>(
+    seed ? seed.map((g) => g.gapType) : null
+  );
+  const warnedUnknown = useRef(new Set<string>());
   const orphanHidden = useRef(false);
-  const pendingCause = useRef<GapDispositionAction | null>(null);
-  // A settle refetch is owed: whichever load completes next (the settle one or
-  // a newer one that superseded it) consumes the cause, and a failure drops it.
-  const settleOwed = useRef(false);
+  const dispositionCause = useDispositionCause();
   const memoryRef = useRef(memory);
   memoryRef.current = memory;
+  // Single flight: the contact whose request is running, and whether another
+  // trigger arrived meanwhile (served by one trailing request). Each loop owns
+  // its slot object, so a loop superseded by a contact switch (A→B→A) neither
+  // loops on nor clears the slot of the loop that replaced it.
+  const inFlight = useRef<{ contactId: string } | null>(null);
+  const trailing = useRef(false);
+  const mounted = useRef(true);
 
-  // `settle`: this refetch follows a disposition write, so it consumes the
-  // pending cause even when nothing visible changed (a clear that restores an
-  // older snooze), and a later unrelated delta is not mislabeled.
-  const load = useCallback(
-    async (settle = false) => {
-      if (settle) settleOwed.current = true;
-      const seq = ++requestSeq.current;
-      // Keep the current list on screen while revalidating: unmounting every
-      // item would drop keyboard focus (AC11). A first load or a retry after an
-      // error shows loading.
-      setStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+  /** One request; returns without effect when a newer request superseded it. */
+  const runOnce = useCallback(async () => {
+    const seq = ++requestSeq.current;
+    // Keep the current list on screen while revalidating: unmounting every
+    // item would drop keyboard focus (AC11). A first load or a retry after an
+    // error shows loading.
+    if (statusRef.current !== 'ready') setStatus('loading');
 
-      let result: Awaited<
-        ReturnType<typeof intelligenceDirectClient.gapAnalysis>
-      >;
-      try {
-        result = await intelligenceDirectClient.gapAnalysis({
-          entityId: contactId,
-          includeDismissed: true,
-        });
-      } catch (err) {
-        result = {
-          success: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
+    const result = await fetchGaps(contactId);
+    if (seq !== requestSeq.current) return; // stale contact or older request
 
-      if (seq !== requestSeq.current) return; // stale contact or older request
-
-      if (!result.success || !Array.isArray(result.data)) {
-        pendingCause.current = null;
-        settleOwed.current = false;
-        setError(result.error ?? 'gap analysis failed');
-        setStatus('error');
+    const fail = (message: string) => {
+      if (statusRef.current === 'ready' && baseline.current !== null) {
+        setRefreshError(message); // keep the known-good list
         return;
       }
+      setError(message);
+      setStatus('error');
+    };
 
-      const next = result.data.filter((g) => !g.disposition);
-      const nextTypes = next.map((g) => g.gapType);
-      const rawOrphan = result.data.find((g) => g.gapType === 'orphan');
-      const hiddenOrphanResolved = orphanHidden.current && !rawOrphan;
-      orphanHidden.current = Boolean(rawOrphan?.disposition);
-      const previous = baseline.current;
-      baseline.current = nextTypes;
-      memoryRef.current?.write(contactId, nextTypes);
-      setGaps(next);
-      // Gaps grouped under a hidden orphan are one disposition, counted once.
-      setHiddenCount(
-        orphanHidden.current ? 1 : result.data.length - next.length
-      );
-      setError(null);
-      setStatus('ready');
+    if (!result.success || !Array.isArray(result.data)) {
+      dispositionCause.take(seq, false);
+      fail(result.error ?? 'gap analysis failed');
+      return;
+    }
 
-      if (previous) {
-        const cause = pendingCause.current;
-        const { appeared, resolved } = announcedDelta(previous, nextTypes, {
-          cause,
+    const known = filterKnownGaps(result.data, warnedUnknown.current);
+    // Gaps exist but none is renderable: never claim the profile is complete.
+    if (known.length === 0 && result.data.length > 0) {
+      dispositionCause.take(seq, false);
+      fail('no recognised gap in the result');
+      return;
+    }
+    const visible = splitDispositions(known);
+    const hiddenOrphanResolved = orphanHidden.current && !visible.hasOrphan;
+    orphanHidden.current = visible.orphanHidden;
+    const next = visible.open;
+    const nextTypes = next.map((g) => g.gapType);
+    const previous = baseline.current;
+    baseline.current = nextTypes;
+    memoryRef.current?.write(contactId, next);
+    setGaps(next);
+    setHiddenCount(visible.hiddenCount);
+    setError(null);
+    setRefreshError(null);
+    setStatus('ready');
+
+    const { appeared, resolved } = previous
+      ? announcedDelta(previous, nextTypes, {
+          cause: null,
           hiddenOrphanResolved,
-        });
-        if (appeared.length > 0 || resolved.length > 0) {
-          pendingCause.current = null;
-          deltaSeq.current += 1;
-          setAnnouncement({
-            appeared,
-            resolved,
-            sequence: deltaSeq.current,
-            ...(cause && { cause }),
-          });
-        }
-      }
-      if (settleOwed.current) {
-        pendingCause.current = null;
-        settleOwed.current = false;
-      }
-    },
-    [contactId]
-  );
+        })
+      : { appeared: [], resolved: [] };
+    const changed = appeared.length > 0 || resolved.length > 0;
+    const cause = dispositionCause.take(seq, changed);
+    if (changed && previous) {
+      // Recompute with the cause: a disposition touching orphan collapses.
+      const delta = announcedDelta(previous, nextTypes, {
+        cause,
+        hiddenOrphanResolved,
+      });
+      deltaSeq.current += 1;
+      setAnnouncement({
+        ...delta,
+        sequence: deltaSeq.current,
+        ...(cause && { cause }),
+      });
+    }
+  }, [contactId, setStatus, dispositionCause]);
 
-  // A newly opened contact starts silent; a remount of the same contact diffs
-  // against the host's memory of its last successful set.
+  const load = useCallback(async () => {
+    if (inFlight.current?.contactId === contactId) {
+      trailing.current = true;
+      return;
+    }
+    const slot = { contactId };
+    inFlight.current = slot;
+    try {
+      // Run again for a trailing trigger, but only while this run owns the
+      // slot and the hook is mounted.
+      const drain = async (): Promise<void> => {
+        trailing.current = false;
+        await runOnce();
+        if (trailing.current && inFlight.current === slot && mounted.current) {
+          return drain();
+        }
+      };
+      await drain();
+    } finally {
+      if (inFlight.current === slot) inFlight.current = null;
+    }
+  }, [contactId, runOnce]);
+
+  // A newly opened contact starts from the host's memory if it has one,
+  // silent otherwise. The mount already seeded state from it.
+  const previousContactId = useRef(contactId);
   useEffect(() => {
-    baseline.current = memoryRef.current?.read(contactId) ?? null;
-    orphanHidden.current = false;
-    pendingCause.current = null;
-    settleOwed.current = false;
-    setGaps([]);
+    if (previousContactId.current === contactId) return;
+    previousContactId.current = contactId;
+    const remembered = memoryRef.current?.read(contactId) ?? null;
+    baseline.current = remembered ? remembered.map((g) => g.gapType) : null;
+    setGaps(remembered ?? []);
     setHiddenCount(0);
-    setStatus('loading');
+    orphanHidden.current = false;
+    dispositionCause.reset();
+    setStatus(remembered ? 'ready' : 'loading');
+    setError(null);
+    setRefreshError(null);
     setAnnouncement(null);
-  }, [contactId]);
+  }, [contactId, setStatus, dispositionCause]);
 
   useEffect(() => {
     void load();
@@ -242,34 +356,33 @@ export function useProfileGaps(
     });
   }, [contactId, load]);
 
-  // Invalidate any in-flight request on unmount.
-  useEffect(
-    () => () => {
+  // Invalidate any in-flight request, and its trailing request, on unmount.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       requestSeq.current += 1;
-    },
-    []
-  );
+    };
+  }, []);
 
   const refetch = useCallback(() => {
     void load();
   }, [load]);
 
-  const markDisposition = useCallback((action: GapDispositionAction | null) => {
-    pendingCause.current = action;
-  }, []);
-
   const settleDisposition = useCallback(() => {
-    void load(true);
-  }, [load]);
+    dispositionCause.settle(requestSeq.current);
+    void load();
+  }, [dispositionCause, load]);
 
   return {
     gaps,
     hiddenCount,
-    status,
+    status: statusState,
     error,
+    refreshError,
     refetch,
     announcement,
-    markDisposition,
+    markDisposition: dispositionCause.mark,
     settleDisposition,
   };
 }

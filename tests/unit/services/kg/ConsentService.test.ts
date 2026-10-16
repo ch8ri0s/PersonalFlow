@@ -5,9 +5,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   ConsentService,
+  CORRUPT_CONSENT_AUDIT_MARKER,
   DUPLICATE_CONSENT_MARKER,
 } from '../../../../src/services/kg/privacy/ConsentService';
 import { AuditLogService } from '../../../../src/services/kg/privacy/AuditLogService';
+import { logger } from '../../../../src/utils/logger';
 import type { DatabaseService } from '../../../../src/types/services';
 import { createFakeEntityStore } from '../../../helpers/fakeEntityStore';
 
@@ -657,6 +659,243 @@ describe('ConsentService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
+    });
+
+    // DW-181 / DW-183 — an honest history: a failed query fails the read, and
+    // a corrupt row is flagged unreadable instead of reported as a `grant`.
+    const STAMP = '2026-02-16T00:00:00.000Z';
+    const auditRow = (id: string, extra: Record<string, unknown>) => ({
+      id,
+      type: 'AuditLog',
+      properties: {
+        event_type: 'consent_change',
+        integration: 'gmail',
+        timestamp: STAMP,
+        ...extra,
+      },
+      created_at: STAMP,
+    });
+    const returnAuditRows = (rows: unknown[]): void => {
+      mockEntityService.queryEntities.mockResolvedValueOnce({
+        success: true,
+        data: { entities: rows, total: rows.length, limit: 50, offset: 0 },
+      });
+    };
+    const unreadableEntry = (id: string) => ({
+      id,
+      integration_type: 'gmail',
+      action: null,
+      scopes: [],
+      timestamp: STAMP,
+      unreadable: true,
+    });
+
+    it.each(['grant', 'revoke', 'grandfather', 'decline'] as const)(
+      'returns a valid %s row with its scopes and no unreadable key',
+      async (action) => {
+        returnAuditRows([
+          auditRow('audit_ok', {
+            metadata_json: JSON.stringify({ action, scopes: ['read_emails'] }),
+          }),
+        ]);
+
+        const result = await consentService.getConsentHistory('gmail');
+
+        expect(result.success).toBe(true);
+        expect(result.data).toStrictEqual([
+          {
+            id: 'audit_ok',
+            integration_type: 'gmail',
+            action,
+            scopes: ['read_emails'],
+            timestamp: STAMP,
+          },
+        ]);
+        expect(logger.warn).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      [
+        'a failed result',
+        { success: false, error: 'disk I/O error' },
+        'disk I/O error',
+      ],
+      ['a result without success', { data: { entities: [] } }, 'unknown'],
+      ['an undefined result', undefined, 'unknown'],
+    ])(
+      'fails the read on %s instead of returning an empty history',
+      async (_label, queryResult, cause) => {
+        mockEntityService.queryEntities.mockResolvedValueOnce(queryResult);
+
+        const result = await consentService.getConsentHistory('gmail');
+
+        expect(result.success).toBe(false);
+        expect(result.data).toBeUndefined();
+        expect(result.error).toContain(
+          `Consent audit query failed for gmail: ${cause}`
+        );
+      }
+    );
+
+    it('shares the audit-query guard with the grandfather audit repair', async () => {
+      // findConsentEntity reads a grandfathered row; the AuditLog query fails.
+      mockEntityService.queryEntities.mockImplementation(
+        async (filters: { type: string }) =>
+          filters.type === 'Consent'
+            ? {
+                success: true,
+                data: {
+                  entities: [
+                    {
+                      id: 'consent_gf',
+                      type: 'Consent',
+                      properties: {
+                        integration_type: 'gmail',
+                        granted: true,
+                        scopes: ['read_emails'],
+                        source: 'grandfathered',
+                        granted_at: STAMP,
+                        revoked_at: null,
+                      },
+                      created_at: STAMP,
+                    },
+                  ],
+                  total: 1,
+                  limit: 50,
+                  offset: 0,
+                },
+              }
+            : { success: false, error: 'disk I/O error' }
+      );
+
+      const repair = await consentService.grantConsent(
+        'gmail',
+        undefined,
+        'grandfathered'
+      );
+      const history = await consentService.getConsentHistory('gmail');
+
+      expect(repair.success).toBe(false);
+      expect(history.success).toBe(false);
+      expect(repair.error).toBe(
+        'Consent audit query failed for gmail: disk I/O error'
+      );
+      expect(history.error).toBe(repair.error);
+      expect(mockAuditLogService.logEvent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['missing metadata', 'absent', {}],
+      ['missing metadata', 'null', { metadata_json: null }],
+      ['missing metadata', 'empty', { metadata_json: '' }],
+      ['malformed metadata', 'not JSON', { metadata_json: '{not json' }],
+      ['malformed metadata', 'JSON null', { metadata_json: 'null' }],
+      ['malformed metadata', 'a JSON string', { metadata_json: '"grant"' }],
+      ['malformed metadata', 'a JSON array', { metadata_json: '[]' }],
+      [
+        'malformed metadata',
+        'a non-string value',
+        { metadata_json: { action: 'grant', scopes: [] } },
+      ],
+      [
+        'unknown action',
+        'approve',
+        { metadata_json: JSON.stringify({ action: 'approve', scopes: [] }) },
+      ],
+      [
+        'unknown action',
+        'no action key',
+        { metadata_json: JSON.stringify({ scopes: ['read_emails'] }) },
+      ],
+      [
+        'bad scopes',
+        'scopes missing',
+        { metadata_json: JSON.stringify({ action: 'grant' }) },
+      ],
+      [
+        'bad scopes',
+        'scopes not an array',
+        { metadata_json: JSON.stringify({ action: 'revoke', scopes: 'x' }) },
+      ],
+      [
+        'bad scopes',
+        'a non-string scope',
+        {
+          metadata_json: JSON.stringify({
+            action: 'grant',
+            scopes: ['read_emails', 42],
+          }),
+        },
+      ],
+    ])(
+      '%s (%s) comes back unreadable, never as a grant',
+      async (_row, _variant, extra) => {
+        returnAuditRows([auditRow('audit_bad', extra)]);
+
+        const result = await consentService.getConsentHistory('gmail');
+
+        expect(result.success).toBe(true);
+        expect(result.data).toStrictEqual([unreadableEntry('audit_bad')]);
+        expect(logger.warn).toHaveBeenCalledTimes(1);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(CORRUPT_CONSENT_AUDIT_MARKER),
+          { audit_id: 'audit_bad', integration_type: 'gmail' }
+        );
+      }
+    );
+
+    it('keeps every row of a mixed history in query order, flagging only the corrupt ones', async () => {
+      returnAuditRows([
+        auditRow('audit_grant', {
+          metadata_json: JSON.stringify({
+            action: 'grant',
+            scopes: ['read_emails'],
+          }),
+        }),
+        auditRow('audit_corrupt_revoke', {
+          metadata_json: JSON.stringify({
+            action: 'revoked',
+            scopes: ['RAW_METADATA_SENTINEL'],
+          }),
+        }),
+        auditRow('audit_revoke', {
+          metadata_json: JSON.stringify({ action: 'revoke', scopes: [] }),
+        }),
+        auditRow('audit_null', { metadata_json: null }),
+      ]);
+
+      const result = await consentService.getConsentHistory('gmail');
+
+      expect(result.success).toBe(true);
+      expect(result.data).toStrictEqual([
+        {
+          id: 'audit_grant',
+          integration_type: 'gmail',
+          action: 'grant',
+          scopes: ['read_emails'],
+          timestamp: STAMP,
+        },
+        unreadableEntry('audit_corrupt_revoke'),
+        {
+          id: 'audit_revoke',
+          integration_type: 'gmail',
+          action: 'revoke',
+          scopes: [],
+          timestamp: STAMP,
+        },
+        unreadableEntry('audit_null'),
+      ]);
+      // One warn per corrupt row, ids only — never the raw metadata content.
+      expect(vi.mocked(logger.warn).mock.calls.map(([, meta]) => meta)).toEqual(
+        [
+          { audit_id: 'audit_corrupt_revoke', integration_type: 'gmail' },
+          { audit_id: 'audit_null', integration_type: 'gmail' },
+        ]
+      );
+      expect(JSON.stringify(vi.mocked(logger.warn).mock.calls)).not.toContain(
+        'RAW_METADATA_SENTINEL'
+      );
     });
   });
 

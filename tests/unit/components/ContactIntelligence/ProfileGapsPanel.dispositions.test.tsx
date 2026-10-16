@@ -61,6 +61,7 @@ function setHook(partial: Partial<UseProfileGapsResult> = {}) {
     hiddenCount: 0,
     status: 'ready',
     error: null,
+    refreshError: null,
     refetch: vi.fn(),
     announcement: null,
     markDisposition: vi.fn(),

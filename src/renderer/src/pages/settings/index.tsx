@@ -8,6 +8,7 @@ import React, { FC, useState } from 'react';
 import { SettingsHeader } from './SettingsHeader';
 import { SettingsTabs } from './SettingsTabs';
 import { useSettingsLogic } from './useSettingsLogic';
+import { useSettingsNavigateListener } from './useSettingsNavigateListener';
 import PromptManagementModal from '../../components/settings/modals/PromptManagementModal';
 import { ServiceStatusDebug } from '../../components/ServiceStatusDebug';
 
@@ -69,6 +70,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     handleSavePrompt,
     handleResetPrompts,
   } = useSettingsLogic(themeMode, setThemeMode);
+  useSettingsNavigateListener(setActiveTab);
   const hasLoaded = useFirstLoadComplete(isLoading);
 
   if (!hasLoaded) {

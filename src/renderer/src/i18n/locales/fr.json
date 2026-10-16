@@ -690,8 +690,8 @@
         "description": "Configurez les seuils de détection des doublons"
       },
       "mcpServer": {
-        "title": "Accès Agent IA (MCP)",
-        "description": "Permettre aux agents IA de lire et écrire les données de contact via MCP"
+        "title": "Accès agent IA",
+        "description": "Permettre aux assistants IA de consulter les contacts de votre réseau"
       },
       "aiProviders": {
         "title": "Fournisseurs IA",
@@ -953,36 +953,50 @@
         }
       },
       "mcp": {
-        "title": "Accès Agent IA (MCP)",
-        "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
-        "dataAccess": "Les agents IA peuvent rechercher, lire, créer et mettre à jour des contacts, entreprises, relations et observations dans votre graphe de connaissances. La suppression est une autorisation distincte, désactivée par défaut.",
-        "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
-        "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
-        "configTitle": "Configuration MCP",
+        "title": "Accès agent IA",
+        "description": "Laissez des assistants IA consulter et proposer des mises à jour de vos contacts — entièrement sur votre appareil jusqu'à ce qu'ils envoient une réponse.",
+        "dataFlowSentence": "PersonalFLOW n'envoie rien lui-même. Tout ce qu'un assistant lit est envoyé au fournisseur d'IA de cet assistant.",
+        "enableConfirmation": "L'accès agent est activé. Connectez un assistant avec l'extrait de configuration ci-dessous.",
+        "enableConfirmationWithAudit": "L'accès agent est activé. Enregistré comme entrée d'audit {{id}}.",
+        "enableConfirmationAuditFailed": "L'accès agent est activé, mais l'entrée d'audit n'a pas pu être enregistrée.",
+        "disableNote": "L'accès agent est désactivé. Les assistants reçoivent MCP_DISABLED à leur prochain appel.",
+        "viewAuditEntry": "Voir l'entrée d'audit {{id}}",
+        "agentActivityLink": "Activité des agents",
+        "configTitle": "Configuration de l'assistant",
         "binaryPath": "Binaire du serveur",
         "dbPath": "Chemin de la base de données",
-        "mcpJsonTitle": "Configuration Claude Code",
+        "mcpJsonTitle": "mcp.json Claude Code",
         "mcpJsonHint": "Ajoutez ceci à votre fichier mcp.json ou .mcp.json de Claude Code :",
         "copyButton": "Copier",
         "copiedMessage": "Copié dans le presse-papiers",
         "enabled": "Activé",
         "disabled": "Désactivé",
-        "toggleLabel": "Activer l'accès agent IA via MCP",
-        "permissionsTitle": "Autorisations",
-        "allowRead": {
-          "label": "Lecture du graphe",
-          "description": "Rechercher et interroger les contacts, entreprises et relations"
+        "toggleLabel": "Activer l'accès agent",
+        "consent": {
+          "title": "Activer l'accès agent IA ?",
+          "description": "Un assistant que vous connectez peut lire des résumés de contacts depuis votre graphe local. Rien ne quitte votre machine tant que cet assistant ne l'envoie pas à son fournisseur d'IA.",
+          "receivesTitle": "Ce qu'un assistant reçoit par défaut",
+          "receivesName": "Nom",
+          "receivesCompany": "Entreprise",
+          "receivesRole": "Rôle / titre",
+          "receivesSummary": "Court résumé",
+          "neverTitle": "Ce qu'il ne reçoit jamais par défaut",
+          "neverEmail": "Adresses e-mail",
+          "neverPhone": "Numéros de téléphone",
+          "neverNotes": "Notes et observations libres",
+          "youCanTitle": "Vous pouvez",
+          "youCanTurnOff": "Désactiver l'accès agent à tout moment",
+          "youCanActivity": "Voir chaque appel dans Activité des agents",
+          "youCanExport": "Exporter vos données",
+          "whatAssistantSees": "Que voit mon assistant ?",
+          "confirmEnable": "Activer l'accès agent"
         },
-        "allowWrite": {
-          "label": "Création & mise à jour",
-          "description": "Ajouter ou modifier des contacts, notes, liens et fusionner les doublons"
-        },
-        "allowDelete": {
-          "label": "Suppression",
-          "description": "Supprimer des contacts et retirer des relations (désactivé par défaut)"
-        },
-        "permissionEnabledNote": "Redémarrez le serveur MCP dans votre client IA pour que les nouvelles autorisations prennent effet.",
-        "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
+        "demystifier": {
+          "title": "Que voit mon assistant ?",
+          "description": "Exemple d'appel {{tool}} et le JSON filtré que PersonalFLOW renvoie sous le droit par défaut.",
+          "requestLabel": "Requête",
+          "responseLabel": "Réponse filtrée"
+        }
       },
       "consentBlockedLabel": "Bloqué par le consentement",
       "consentRequiredMessage": "L'accès s'est arrêté car le consentement a été retiré. Rétablissez le consentement pour reprendre la synchronisation.",
@@ -1437,7 +1451,7 @@
       "revokeConfirmTitle": "Révoquer le consentement ?",
       "revokeConfirmRetain": "Les données déjà importées restent dans votre Knowledge Graph.",
       "revokeConfirmStopRefresh": "Elles cessent simplement d'être actualisées depuis cette intégration.",
-      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, ou gérer les contacts individuellement depuis la page Contacts.",
+      "revokeConfirmExportOrDeleteGmail": "Vous pouvez exporter ces données à tout moment via Contacts → Exporter, ou supprimer des contacts individuellement depuis la page Contacts.",
       "revokeConfirmExportOrDeleteMac": "Vous pouvez exporter ou supprimer ces données à tout moment via Contacts → Exporter, depuis la page Contacts, ou via Supprimer les contacts importés dans cette boîte de dialogue.",
       "revokeConfirmAction": "Révoquer le consentement",
       "revokeConfirmCancel": "Annuler",
@@ -3870,12 +3884,18 @@
     "loading": "Recherche des lacunes de ce profil…",
     "error": "Les lacunes du profil n'ont pas pu être vérifiées.",
     "retry": "Réessayer",
+    "refreshError": "Impossible d'actualiser les lacunes. Dernier résultat affiché.",
     "empty": "Le profil est complet",
     "nestedLabel": "Autres lacunes de ce contact",
     "severity": {
       "high": "Élevée",
       "medium": "Moyenne",
       "low": "Faible"
+    },
+    "severityAccessible": {
+      "high": "Priorité élevée",
+      "medium": "Priorité moyenne",
+      "low": "Priorité faible"
     },
     "announce": {
       "appeared": "Lacune détectée : {{gap}}",

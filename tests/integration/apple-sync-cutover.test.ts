@@ -73,6 +73,7 @@ import type {
 } from '../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types';
 import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import type { EntityService } from '../../src/services/kg/EntityService.types';
+import type { ConsentDecision } from '../../src/plugins/apple-contacts/services/appleConsentGate';
 
 type DatabaseInstance = BetterSqlite3.Database;
 
@@ -124,6 +125,12 @@ function makeFakeEntityServiceForResolver(db: DatabaseInstance): EntityService {
     },
   } as unknown as EntityService;
 }
+
+/** DW-160: the engine's upload-side write gate refuses unless write-back is
+ * on AND consent allows. Patch C asserts a real Apple write, so both are
+ * granted to keep that proof non-vacuous. */
+const WRITE_BACK_ON = { 'macContacts.writeBackEnabled': true };
+const allowConsent = async (): Promise<ConsentDecision> => 'allow';
 
 /** In-memory `AppleSyncTokenSettingsPort` fake (Map-backed) so the Patch A
  * test can pre-seed a stale token/flag and observe what
@@ -684,6 +691,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
       writePort: makeFakeWritePort(),
       settings,
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // The stale token was cleared BEFORE being seeded into the connector,
@@ -729,6 +737,7 @@ describe('Story 53.6 — Apple sync cutover', () => {
       writePort: makeFakeWritePort(),
       settings,
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // The gate already fired once -- a genuinely persisted token from a
@@ -825,8 +834,9 @@ describe('Story 53.6 — Apple sync cutover', () => {
       db: makeDbAccess(db),
       bridge: makeFakeBridge([]), // never drained in this test
       writePort,
-      settings: makeFakeSettingsPort(),
+      settings: makeFakeSettingsPort(WRITE_BACK_ON),
       entityService: makeFakeEntityServiceForResolver(db),
+      checkMacContactsConsent: allowConsent,
     });
 
     // A queued write-back drains through the connector BEFORE any

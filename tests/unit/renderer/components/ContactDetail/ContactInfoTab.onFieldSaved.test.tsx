@@ -5,12 +5,15 @@
  * Story 49.3 — ContactInfoTab's hooks into the Profile Gaps panel:
  *   - `onFieldSaved` fires once, after `updateField` resolves, when the inline
  *     job title is saved (the panel refetches on it);
+ *   - it does not fire for fields that cannot change a gap (location, bio),
+ *     whose own kg:change already reaches the panel;
  *   - the inline job-title element `onAddRole` focuses is
  *     `data-testid="contact-job-title-field"`.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
+  act,
   render,
   screen,
   fireEvent,
@@ -91,5 +94,42 @@ describe('ContactInfoTab — Story 49.3 gap hooks', () => {
     resolveUpdate();
 
     await waitFor(() => expect(onFieldSaved).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ['location', 'contact-location'],
+    ['bio', 'contact-bio'],
+  ])('does not call onFieldSaved on a %s save', async (field, testId) => {
+    updateFieldMock.mockResolvedValue(undefined);
+    const onFieldSaved = vi.fn();
+    render(
+      <ContactInfoTab
+        contact={contact}
+        setContact={vi.fn()}
+        contactId="c1"
+        onFieldSaved={onFieldSaved}
+      />
+    );
+
+    fireEvent.click(screen.getByTestId(`${testId}-field`));
+    const input = await within(screen.getByTestId(testId)).findByRole(
+      'textbox'
+    );
+    fireEvent.change(input, { target: { value: 'Geneva' } });
+    fireEvent.blur(input);
+
+    await waitFor(() =>
+      expect(updateFieldMock).toHaveBeenCalledWith(field, 'Geneva')
+    );
+    // Let the save settle: the field leaves edit mode once onSave resolved.
+    await act(async () => {
+      await updateFieldMock.mock.results[0].value;
+    });
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId(testId)).queryByRole('textbox')
+      ).toBeNull()
+    );
+    expect(onFieldSaved).not.toHaveBeenCalled();
   });
 });

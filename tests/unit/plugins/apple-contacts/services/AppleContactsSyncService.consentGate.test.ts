@@ -32,12 +32,13 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { AppleContactsSyncService } from '../../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import { AppleContactsConnector } from '../../../../../src/plugins/apple-contacts/connector/AppleContactsConnector';
 import { ConsentService } from '../../../../../src/services/kg/privacy/ConsentService';
-import { PRIVACY_CONSENT_REVOKED_ERROR } from '../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
+import { PRIVACY_CONSENT_REQUIRED_ERROR } from '../../../../../src/plugins/apple-contacts/services/AppleContactsWriteBack';
 import { PRIVACY_CONSENT_UNAVAILABLE_ERROR } from '../../../../../src/plugins/apple-contacts/services/appleConsentGate';
 import { CONSENT_BACKFILL_SEAL_KEY } from '../../../../../src/services/kg/privacy/consentInterlock';
 import { MockPlatformChecker } from '../../../../../src/utils/PlatformChecker';
 
-const PRIVACY_ERROR = 'Privacy consent for mac_contacts has been revoked';
+const PRIVACY_ERROR =
+  'Privacy consent for mac_contacts is missing or has been withdrawn';
 const UNAVAILABLE_ERROR = 'Privacy consent for mac_contacts could not be read';
 const WRITE_BACK_KEY = 'macContacts.writeBackEnabled';
 
@@ -202,9 +203,9 @@ describe('AppleContactsSyncService — Story 62.4 mac_contacts consent gate', ()
   });
 
   it('exports the two distinct rejection messages the integration pins assert on', () => {
-    expect(PRIVACY_CONSENT_REVOKED_ERROR).toBe(PRIVACY_ERROR);
+    expect(PRIVACY_CONSENT_REQUIRED_ERROR).toBe(PRIVACY_ERROR);
     expect(PRIVACY_CONSENT_UNAVAILABLE_ERROR).toBe(UNAVAILABLE_ERROR);
-    expect(PRIVACY_CONSENT_REVOKED_ERROR).not.toBe(
+    expect(PRIVACY_CONSENT_REQUIRED_ERROR).not.toBe(
       PRIVACY_CONSENT_UNAVAILABLE_ERROR
     );
   });

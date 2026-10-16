@@ -4,7 +4,7 @@
  * chrome lives in ContactDetailLoadedView.
  */
 import React, { useState, useEffect, useCallback, useReducer } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   useEntityNavigation,
@@ -31,7 +31,17 @@ const ContactDetail: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const toast = useToast();
-  const [activeTab, setActiveTab] = useState('information');
+  // Story 49.5: the "What to Fix" stale_interaction action deep-links to the
+  // Notes tab with `?tab=notes`.
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(() =>
+    searchParams.get('tab') === 'notes' ? 'notes' : 'information'
+  );
+  // The page stays mounted across contacts, so apply the deep link on every
+  // navigation, not only the first.
+  useEffect(() => {
+    if (searchParams.get('tab') === 'notes') setActiveTab('notes');
+  }, [id, searchParams]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddTagDialogOpen, setIsAddTagDialogOpen] = useState(false);
 

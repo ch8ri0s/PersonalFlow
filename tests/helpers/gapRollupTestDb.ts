@@ -16,6 +16,7 @@ export function createGapRollupSchema(rawDb: Database.Database): void {
     CREATE TABLE entities (
       id TEXT PRIMARY KEY,
       type TEXT NOT NULL,
+      name TEXT,
       properties JSON,
       is_current INTEGER DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -81,6 +82,7 @@ export interface GapRollupSeeder {
     id: string,
     type: string,
     options?: {
+      name?: string | null;
       properties?: Record<string, unknown> | null;
       createdAt?: string | null;
       lastInteractionAt?: string | null;
@@ -104,12 +106,13 @@ export function gapRollupSeeder(rawDb: Database.Database): GapRollupSeeder {
       rawDb
         .prepare(
           `INSERT INTO entities
-             (id, type, properties, is_current, created_at, deleted_at, last_interaction_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
+             (id, type, name, properties, is_current, created_at, deleted_at, last_interaction_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
           type,
+          options.name ?? null,
           options.properties === null
             ? null
             : JSON.stringify(options.properties ?? {}),

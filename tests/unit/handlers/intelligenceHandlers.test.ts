@@ -42,6 +42,7 @@ describe('Intelligence IPC Handlers', () => {
         enrichEntity: vi.fn(),
         gapAnalysis: vi.fn(),
         recordGapDisposition: vi.fn(),
+        gapReview: vi.fn(),
         extractEntities: vi.fn(),
         generateEmbedding: vi.fn(),
         storeEmbedding: vi.fn(),
@@ -81,6 +82,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:enrichEntity',
         'kg:intelligence:gapAnalysis',
         'kg:intelligence:gapDisposition',
+        'kg:intelligence:gapReview',
         'kg:intelligence:extractEntities',
         'kg:intelligence:generateEmbedding',
         'kg:intelligence:extraction:status',
@@ -484,6 +486,89 @@ describe('Intelligence IPC Handlers', () => {
     });
   });
 
+  describe('kg:intelligence:gapReview Handler (Story 49.5)', () => {
+    const channel = 'kg:intelligence:gapReview';
+
+    it('forwards page and page_size and returns the ServiceResult unchanged', async () => {
+      const page = {
+        success: true,
+        data: { items: [], total_contacts: 0, page: 2, page_size: 50 },
+      };
+      mockServices.kgIntelligenceService!.gapReview = vi
+        .fn()
+        .mockResolvedValue(page);
+
+      const result = await registeredHandlers
+        .get(channel)
+        .handler({ page: 2, page_size: 50 });
+
+      expect(result).toBe(page);
+      expect(
+        mockServices.kgIntelligenceService!.gapReview
+      ).toHaveBeenCalledWith({
+        page: 2,
+        page_size: 50,
+        focus_entity_ids: undefined,
+      });
+
+      await registeredHandlers
+        .get(channel)
+        .handler({ page: 1, focus_entity_ids: ['contact-1'] });
+      expect(
+        mockServices.kgIntelligenceService!.gapReview
+      ).toHaveBeenLastCalledWith({
+        page: 1,
+        page_size: undefined,
+        focus_entity_ids: ['contact-1'],
+      });
+    });
+
+    it('validates bounded paging and rejects staleness_days and include_dismissed (AC3, AC12)', () => {
+      const { schema } = registeredHandlers.get(channel);
+      expect(schema.parse({})).toEqual({});
+      expect(schema.parse({ page: 3, page_size: 100 })).toEqual({
+        page: 3,
+        page_size: 100,
+      });
+      for (const bad of [
+        { page: 0 },
+        { page: 1.5 },
+        { page_size: 0 },
+        { page_size: 101 },
+        { focus_entity_ids: [''] },
+        { focus_entity_ids: [] },
+        { focus_entity_ids: Array.from({ length: 51 }, (_, i) => `c-${i}`) },
+        { page: 100_001 },
+        { staleness_days: 30 },
+        { include_dismissed: true },
+      ]) {
+        expect(() => schema.parse(bad), JSON.stringify(bad)).toThrow();
+      }
+    });
+
+    it('returns SERVICE_UNAVAILABLE when the service is absent', async () => {
+      mockServices.kgIntelligenceService = undefined;
+
+      const result = await registeredHandlers.get(channel).handler({});
+
+      expect(result).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('is read-only: it never broadcasts kg:change', async () => {
+      vi.mocked(broadcastKgChange).mockClear();
+      mockServices.kgIntelligenceService!.gapReview = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
+
+      await registeredHandlers.get(channel).handler({});
+
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+  });
+
   describe('kg:intelligence:gapDisposition Handler (Story 49.4)', () => {
     const channel = 'kg:intelligence:gapDisposition';
     const record = {
@@ -505,17 +590,15 @@ describe('Intelligence IPC Handlers', () => {
         .fn()
         .mockResolvedValue({ success: true, data: record });
 
-      const result = await registeredHandlers
-        .get(channel)
-        .handler(
-          {
-            entity_id: 'contact-1',
-            gap_type: 'missing_email',
-            action: 'dismiss',
-          },
-          {},
-          { userId: 'user-7' }
-        );
+      const result = await registeredHandlers.get(channel).handler(
+        {
+          entity_id: 'contact-1',
+          gap_type: 'missing_email',
+          action: 'dismiss',
+        },
+        {},
+        { userId: 'user-7' }
+      );
 
       expect(result).toEqual({ success: true, data: record });
       expect(

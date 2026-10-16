@@ -71,6 +71,11 @@ interface ProfileGapItemProps {
   registerAction: (gapType: GapType, el: HTMLButtonElement | null) => void;
   onActionFocus: (gapType: GapType) => void;
   dispositions: GapDispositionHandlers;
+  /**
+   * Story 49.5: makes the description id unique when several contacts' gaps
+   * share a page (the "What to Fix" list passes the contact id).
+   */
+  idScope?: string;
   /** Gaps grouped under this one (orphan only). */
   children?: React.ReactNode;
 }
@@ -81,12 +86,15 @@ export const ProfileGapItem: React.FC<ProfileGapItemProps> = ({
   registerAction,
   onActionFocus,
   dispositions,
+  idScope,
   children,
 }) => {
   const { t } = useTranslation();
   const Icon = GAP_ICONS[gap.gapType];
   const SeverityIcon = SEVERITY_ICONS[gap.severity];
-  const descriptionId = `profile-gap-${gap.gapType}-description`;
+  const descriptionId = idScope
+    ? `profile-gap-${idScope}-${gap.gapType}-description`
+    : `profile-gap-${gap.gapType}-description`;
 
   return (
     <li className="py-2" data-testid={`profile-gap-${gap.gapType}`}>

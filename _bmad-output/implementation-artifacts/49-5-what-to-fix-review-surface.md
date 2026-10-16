@@ -1,6 +1,8 @@
 # Story 49.5: "What to Fix" Review Surface
 
-Status: ready-for-dev
+Status: done
+
+Open Questions 1–3 decided 2026-10-16 (see below): Re-check Queue tab plus Dashboard deep-link; reuse the 49.2/49.4 bulk pass; AC6 ships pending until Story 32.8.
 
 Amended 2026-10-15: re-derived from the amended epic after the Epic 49 review (PR #955). It now follows `epic-49-profile-gap-analysis.md` § "Story 49.5" and § "49.1 as shipped — decisions binding on 49.2–49.5". The 2026-07-06 draft is superseded, including its importance proxy, its "VIP" ordering, its new nav item and its `contacts_missing_info` parity claim.
 
@@ -54,30 +56,30 @@ Every story also meets the epic's Definition of Done: `npm run typecheck`, `npm 
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Backend: the prioritized, paginated review list** (AC: 1, 2, 3, 4, 5, 12)
-  - [ ] 1.1 Add `gapReview({ page, page_size = 50 })` to `InsightsService`, with a delegate on `IntelligenceServiceFacade`. It returns `ServiceResult<{ items: Array<{ entity_id; display_name; last_interaction_at; gaps: GapSignal[] }>; total_contacts; page; page_size }>`, in snake_case. It never accepts or passes `staleness_days`.
-  - [ ] 1.2 Candidate query: reuse 49.2's set-based predicates (the same repository and the same parity test) to compute, per contact, the gap types present. Subtract active dispositions in bulk through the 49.4 `GapDispositionReader`, apply AC4's `missing_linkedin` display rule, then order by AC1 in SQL or in one bounded pass, and page. Do not call `gapAnalysis` across the base (Open Question 2 records the approach).
-  - [ ] 1.3 For the page only, call `gapAnalysis(entity_id)` (with suppression) to produce each contact's `GapSignal[]`. Assert in a test that the page's per-contact gap set equals the candidate query's set. A mismatch is a parity bug, not something to paper over.
-  - [ ] 1.4 Relationship strength: a runtime capability probe that adds strength to the ordering only when Epic 11.2 is present (AC2). Today it always reports absent.
+- [x] **Task 1 — Backend: the prioritized, paginated review list** (AC: 1, 2, 3, 4, 5, 12)
+  - [x] 1.1 Add `gapReview({ page, page_size = 50 })` to `InsightsService`, with a delegate on `IntelligenceServiceFacade`. It returns `ServiceResult<{ items: Array<{ entity_id; display_name; last_interaction_at; gaps: GapSignal[] }>; total_contacts; page; page_size }>`, in snake_case. It never accepts or passes `staleness_days`.
+  - [x] 1.2 (Superseded by Open Question 2: the shared `evaluateContactGaps` pass.) Candidate query: reuse 49.2's set-based predicates (the same repository and the same parity test) to compute, per contact, the gap types present. Subtract active dispositions in bulk through the 49.4 `GapDispositionReader`, apply AC4's `missing_linkedin` display rule, then order by AC1 in SQL or in one bounded pass, and page. Do not call `gapAnalysis` across the base (Open Question 2 records the approach).
+  - [x] 1.3 (Superseded by Open Question 2: gaps come from the same pass; parity with `gapAnalysis` is asserted in `tests/integration/kg/gapReview.test.ts`.) For the page only, call `gapAnalysis(entity_id)` (with suppression) to produce each contact's `GapSignal[]`. Assert in a test that the page's per-contact gap set equals the candidate query's set. A mismatch is a parity bug, not something to paper over.
+  - [x] 1.4 Relationship strength: a runtime capability probe that adds strength to the ordering only when Epic 11.2 is present (AC2). Today it always reports absent.
 
-- [ ] **Task 2 — IPC and typed client** (AC: 5, 11, 12)
-  - [ ] 2.1 Add the `kg:intelligence:gap-review` handler in `src/electron/handlers/migrated/intelligenceHandlers.ts`, with a Zod schema in `src/electron/validation/intelligenceSchemas.ts` (`{ page?: number; page_size?: number }`, bounded; no `staleness_days`). Follow the IPC handler ritual in `src/electron/CLAUDE.md`.
-  - [ ] 2.2 Expose it through `src/main/preload/intelligence.ts` and the typed client (`src/renderer/src/ipc/operations/intelligenceOperations.ts`, `src/renderer/src/ipc/clients.ts`), converting snake_case to camelCase at the bridge (AD-5). Reuse the 49.3 gap-analysis client and the 49.4 disposition channels; do not add second copies.
+- [x] **Task 2 — IPC and typed client** (AC: 5, 11, 12)
+  - [x] 2.1 Add the `kg:intelligence:gapReview` handler in `src/electron/handlers/migrated/intelligenceHandlers.ts`, with a Zod schema in `src/electron/validation/intelligenceSchemas.ts` (`{ page?: number; page_size?: number }`, bounded; no `staleness_days`). Follow the IPC handler ritual in `src/electron/CLAUDE.md`.
+  - [x] 2.2 Expose it through `src/main/preload/intelligence.ts` and the typed client (`src/renderer/src/ipc/operations/intelligenceOperations.ts`, `src/renderer/src/ipc/clients.ts`), converting snake_case to camelCase at the bridge (AD-5). Reuse the 49.3 gap-analysis client and the 49.4 disposition channels; do not add second copies.
 
-- [ ] **Task 3 — Renderer surface** (AC: 1, 3, 7, 8, 9, 10, 11)
-  - [ ] 3.1 Build the review list. Reuse 49.3's gap item rendering and action map, and 49.4's dismiss and snooze controls. Extract a shared presentational `GapItem` if `ProfileGapsPanel` and this surface would otherwise duplicate markup.
-  - [ ] 3.2 Place it where Open Question 1 settles (recommended: a section or tab of the Re-check Queue page, `/recheck-queue`). Do not add a rail item without an App Shell decision.
-  - [ ] 3.3 Add a `useGapReview()` hook that exposes `{ items, page, totalContacts, isLoading, error, refetch, recomputeContact }`. It recomputes one contact after an inline action or a `kg:change` for that contact (AC7), and keeps the item on failure (AC8).
-  - [ ] 3.4 An `aria-live` region announces only the delta (AC7). Add i18n keys in `en.json` and `fr.json`.
+- [x] **Task 3 — Renderer surface** (AC: 1, 3, 7, 8, 9, 10, 11)
+  - [x] 3.1 Build the review list. Reuse 49.3's gap item rendering and action map, and 49.4's dismiss and snooze controls. Extract a shared presentational `GapItem` if `ProfileGapsPanel` and this surface would otherwise duplicate markup.
+  - [x] 3.2 Place it where Open Question 1 settles (recommended: a section or tab of the Re-check Queue page, `/recheck-queue`). Do not add a rail item without an App Shell decision.
+  - [x] 3.3 Add a `useGapReview()` hook that exposes `{ items, page, totalContacts, isLoading, error, refetch, recomputeContact }`. It recomputes one contact after an inline action or a `kg:change` for that contact (AC7), and keeps the item on failure (AC8).
+  - [x] 3.4 An `aria-live` region announces only the delta (AC7). Add i18n keys in `en.json` and `fr.json`.
 
 - [ ] **Task 4 — MCP `weekly-review` parity** (AC: 6; only once Story 32.8 has landed)
   - [ ] 4.1 Point step 4 of `src/mcp/plugins/maintenance/prompts/weeklyReview.ts` ("Surface contacts missing key info (no email, no company, no tags)") at `gap-analysis`, as Story 32.8 Task 8.4 already plans. If 32.8 does this itself, only add the parity test.
   - [ ] 4.2 Parity test: on a shared fixture, the set of contacts with open gaps from `gap-analysis` equals the set this surface lists, before AC4's display rule. Both read through `GapAnalysisService` with the same suppression.
 
 - [ ] **Task 5 — Tests and the post-Epic-85 re-check** (AC: all)
-  - [ ] 5.1 Backend unit tests: every ordering key and its tie-break, strength absent today, suppression excluded, the `missing_linkedin` display rule (including a contact whose only gap is filtered), page boundaries at 50, an empty base, and a failed query returning a failed `ServiceResult`.
-  - [ ] 5.2 Real-SQLite integration test: the candidate query against per-page `gapAnalysis` (Task 1.3), and a 10,000-contact page build within the rollup's 2 s target from 49.2.
-  - [ ] 5.3 Renderer tests: ordering rendered, inline action recompute and the `aria-live` delta, failed action keeps the item, loading, error and all-clear states, keyboard, i18n keys read from `en.json` (not an identity-mocked translator), stable keys.
+  - [x] 5.1 Backend unit tests: every ordering key and its tie-break, strength absent today, suppression excluded, the `missing_linkedin` display rule (including a contact whose only gap is filtered), page boundaries at 50, an empty base, and a failed query returning a failed `ServiceResult`.
+  - [x] 5.2 Real-SQLite integration test: the candidate query against per-page `gapAnalysis` (Task 1.3), and a 10,000-contact page build within the rollup's 2 s target from 49.2.
+  - [x] 5.3 Renderer tests: ordering rendered, inline action recompute and the `aria-live` delta, failed action keeps the item, loading, error and all-clear states, keyboard, i18n keys read from `en.json` (not an identity-mocked translator), stable keys.
   - [ ] 5.4 The MCP parity test (Task 4.2), when 32.8 lands.
   - [ ] 5.5 After Epic 85 retires Gmail, re-check the `stale_interaction` rate on a real base and record it (AC13).
 
@@ -142,7 +144,7 @@ Files to update:
 
 - `src/services/kg/intelligence/InsightsService.ts`, `src/services/kg/IntelligenceServiceFacade.ts`, `src/services/kg/IntelligenceService.types.ts` — `gapReview`
 - the 49.2 gap repository — the per-contact gap-set query; the 49.4 `GapDispositionReader` — the bulk active-disposition read
-- `src/electron/validation/intelligenceSchemas.ts`, `src/electron/handlers/migrated/intelligenceHandlers.ts` — `kg:intelligence:gap-review`
+- `src/electron/validation/intelligenceSchemas.ts`, `src/electron/handlers/migrated/intelligenceHandlers.ts` — `kg:intelligence:gapReview`
 - `src/main/preload/intelligence.ts`, `src/renderer/src/ipc/operations/intelligenceOperations.ts`, `src/renderer/src/ipc/clients.ts`
 - `src/renderer/src/pages/ReCheckQueue.tsx` (or wherever Open Question 1 settles), and `src/renderer/src/pages/Dashboard.tsx` for the deep-link tile
 - `src/renderer/src/i18n/locales/en.json`, `fr.json`
@@ -160,18 +162,56 @@ Files to update:
 
 ## Open Questions (resolve before the story starts)
 
-1. **Placement.** Is "What to Fix" a section or tab of the Re-check Queue page (recommended; no rail change), a Dashboard-only entry, or a new rail item? A new rail item needs an App Shell amendment to Story 87.3 / UX-DR118 through `bmad-correct-course`. Related: the reconnect-suggestions UI that the epic lists as an Epic 55 surface was deleted in `b6c583617`, so "embed in the cockpit" can only mean the Dashboard tile or the Re-check Queue.
-2. **Per-contact gap sets and bulk suppression.** Confirm that 49.2's repository exposes the per-contact `(entity_id, gap_type)` query beside the aggregates, and that 49.4's `GapDispositionReader` gains a bulk "active dispositions" read. Both are needed to order by open-gap count without calling `gapAnalysis` across the base. If either story has already started, amend it rather than adding a second predicate here.
-3. **32.8 sequencing.** Ship 49.5 with AC6 pending, verified when 32.8 lands, or hold 49.5 until 32.8 is done? Either way, fix 32.8's AI-gated registration (Task 8.3 with 32.7's `requiredServices`) and its `contacts_missing_info` reuse when it is written as a story.
+1. ~~Placement~~ **Decided 2026-10-16 (Olivier): a tab on the Re-check Queue page (`/recheck-queue`), plus a Dashboard deep-link tile.** No rail item, no App Shell amendment.
+2. ~~Per-contact gap sets and bulk suppression~~ **Decided 2026-10-16 (settled by the shipped design).** 49.2 does not use SQL predicates: `computeGapRollup` bulk-loads every contact's inputs in a constant number of queries and runs the shared `evaluateGaps` in JS, and 49.4 applies `applyGapSuppression` in the same pass. That pass already yields each contact's open, suppressed `GapSignal[]` (with `days_since`). The review list reuses it: expose the per-contact result of that one pass, order and page in memory, and keep a parity test against per-contact `gapAnalysis`. No second predicate and no per-contact `gapAnalysis` across the base. Task 1.2/1.3 and the Dev Notes' "gap set per contact in SQL" are superseded accordingly.
+3. ~~32.8 sequencing~~ **Decided 2026-10-16 (Olivier): ship 49.5 with AC6 pending**, verified when Story 32.8 lands. Fix 32.8's AI-gated registration and its `contacts_missing_info` reuse when it is written as a story.
 
 ## Dev Agent Record
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 5.5 (1M context), via bmad-build (spec `spec-49-5-what-to-fix-review-surface.md`).
 
 ### Debug Log References
 
 ### Completion Notes List
 
+- Backend: `evaluateContactGaps` (`gapRollup.ts`) is the one bulk pass behind both the rollup counts and the review list; `computeGapRollup` keeps its output. `computeGapReview` (`gapReview.ts`) applies the AC4 `missing_linkedin` display rule through `gapPresence`, orders by AC1 in memory and pages 50 (max 100). Task 1.2/1.3 are superseded by Open Question 2: no per-contact `gapAnalysis` is called anywhere on this path. `GapRollupRepository.getContacts` now also reads `entities.name` for the display name.
+- AC2: `getRelationshipStrengthCapability()` returns `null` today; a test injects a fake capability to pin that strength slots after severity.
+- AC7: the request takes an optional `focus_entity_ids` (at most 50); the page then carries `focus`, each contact's entry wherever it now sits (or null), from the same pass. The renderer coalesces recomputes (inline actions, dispositions, `kg:change`) for ~250 ms into one load and announces each contact's delta; a deleted contact is refreshed silently. This field is an addition to the spec's `{ page, page_size }` contract.
+- IPC: `kg:intelligence:gapReview` (strict schema: `page`, `page_size`, `focus_entity_id`; no `staleness_days`, no `include_dismissed`), preload passthrough, typed client, decls, contract snapshot and handler channel lists.
+- Renderer: Re-check Queue now has two tabs (Verification, What to fix), `?tab=what-to-fix` deep-links; the Dashboard has a separate "Contacts with Profile Gaps" tile linking there. `WhatToFixList` reuses `ProfileGapItem` (new optional `idScope` for unique ids), the 49.4 `useGapDispositions` and controls per contact, and hosts `ContactModal` (`focusField`) and `LinkCompanyDialog` for the selected contact. `incomplete_role` opens `LinkCompanyDialog` (the inline job-title field exists only on the profile). `stale_interaction` deep-links to `/contacts/:id?tab=notes`; `ContactDetail` now honours `?tab=notes`.
+- The Undo bar is held at list level (`useReviewDispositions`), so it survives a row whose last gap was dismissed or snoozed. The page is kept in the URL (`?tab=what-to-fix&page=N`). `groupGaps`/`announceKeys` moved to `gapPresentation.ts` and the 49.3 focus keeper to `hooks/useGapFocusKeeper.ts`, shared by both surfaces.
+- AC6 (MCP `weekly-review` parity) is pending Story 32.8, as decided (Open Question 3). Task 4 and Task 5.4 are not done.
+- AC13 / Task 5.5 is a post-Epic-85 follow-up: after Gmail is retired, re-check the `stale_interaction` rate on a real base and record it here or in `deferred-work.md`. Not built.
+
 ### File List
+
+- `src/services/kg/intelligence/gapReview.ts` (new)
+- `src/services/kg/intelligence/gapRollup.ts`
+- `src/services/kg/intelligence/InsightsService.ts`
+- `src/services/kg/IntelligenceServiceFacade.ts`
+- `src/services/kg/IntelligenceService.types.ts`
+- `src/repositories/GapRollupRepository.ts`
+- `src/electron/handlers/migrated/intelligenceHandlers.ts`
+- `src/electron/validation/intelligenceSchemas.ts`
+- `src/main/preload/intelligence.ts`
+- `src/renderer/src/ipc/operations/intelligenceOperations.ts`
+- `src/renderer/src/types/kg-api-domains.d.ts`
+- `src/renderer/src/components/ContactIntelligence/WhatToFixList.tsx` (new)
+- `src/renderer/src/components/ContactIntelligence/WhatToFixContact.tsx` (new)
+- `src/renderer/src/components/ContactIntelligence/hooks/useGapReview.ts` (new)
+- `src/renderer/src/components/ContactIntelligence/hooks/useGapReviewActions.ts` (new)
+- `src/renderer/src/components/ContactIntelligence/hooks/useReviewDispositions.ts` (new)
+- `src/renderer/src/components/ContactIntelligence/hooks/useGapFocusKeeper.ts` (new, moved from `ProfileGapsPanel.tsx`)
+- `src/renderer/src/components/ContactIntelligence/WhatToFixParts.tsx` (new)
+- `src/renderer/src/components/ContactIntelligence/gapPresentation.ts` (new, moved from `ProfileGapsPanel.tsx`)
+- `src/shared/gapReviewLimits.ts` (new)
+- `src/renderer/src/components/ContactIntelligence/ProfileGapItem.tsx`
+- `src/renderer/src/components/ContactIntelligence/ProfileGapsPanel.tsx`
+- `src/renderer/src/hooks/domain/useGapReviewCount.ts` (new)
+- `src/renderer/src/pages/ReCheckQueue.tsx`
+- `src/renderer/src/pages/Dashboard.tsx`
+- `src/renderer/src/pages/ContactDetail.tsx`
+- `src/renderer/src/i18n/locales/en.json`, `fr.json`
+- Tests: `tests/unit/services/kg/intelligence/gapReview.test.ts` (new), `tests/integration/kg/gapReview.test.ts` (new), `tests/unit/components/ContactIntelligence/useGapReview.test.ts` (new), `tests/unit/components/ContactIntelligence/WhatToFixList.test.tsx` (new), `tests/unit/hooks/domain/useGapReviewCount.test.ts` (new), `tests/helpers/gapRollupTestDb.ts`, `tests/unit/repositories/GapRollupRepository.test.ts`, `tests/unit/services/kg/IntelligenceService.test.ts`, `tests/unit/handlers/intelligenceHandlers.test.ts`, `tests/unit/handlers/intelligenceNLQueryHandler.test.ts`, `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`, `tests/unit/renderer/components/ReCheckQueue.test.tsx`, `tests/unit/pages/Dashboard.test.tsx`, `tests/unit/pages/ContactDetail.test.tsx`

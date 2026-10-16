@@ -39,6 +39,8 @@ import type {
   GapSignal,
   GapAnalysisOptions,
   GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
   GapDispositionRecord,
   RecordGapDispositionOptions,
 } from './IntelligenceService.types';
@@ -442,6 +444,16 @@ export class IntelligenceServiceFacade extends BaseService {
    */
   async gapRollup(): Promise<ServiceResult<GapRollup>> {
     return this.insightsService.gapRollup();
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5)
+   * Delegates to: InsightsService
+   */
+  async gapReview(
+    options?: GapReviewOptions
+  ): Promise<ServiceResult<GapReviewPage>> {
+    return this.insightsService.gapReview(options);
   }
 
   /**

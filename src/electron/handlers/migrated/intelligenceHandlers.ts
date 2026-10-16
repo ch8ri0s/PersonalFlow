@@ -92,6 +92,35 @@ export function registerIntelligenceHandlers(
     },
   });
 
+  // ===== GAP REVIEW (Story 49.5) =====
+  // Read-only: one page of the prioritized "What to Fix" list, never
+  // broadcasts kg:change. Paging only; the schema admits no staleness_days.
+  factory.register({
+    channel: 'kg:intelligence:gapReview',
+    schema: schemas.intelligence.gapReview,
+    rateLimit: { maxRequests: 60, windowMs: 60000 }, // 60 per minute
+    handler: async (params) => {
+      logger.debug('Intelligence: Building gap review page', {
+        page: params.page,
+        page_size: params.page_size,
+      });
+
+      if (!services.kgIntelligenceService) {
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+
+      return await services.kgIntelligenceService.gapReview({
+        page: params.page,
+        page_size: params.page_size,
+        focus_entity_ids: params.focus_entity_ids,
+      });
+    },
+  });
+
   // ===== GAP DISPOSITION (Story 49.4) =====
   // Dismiss, snooze or clear one gap. The service validates the contact and
   // the gap and appends the observation; a success broadcasts kg:change for

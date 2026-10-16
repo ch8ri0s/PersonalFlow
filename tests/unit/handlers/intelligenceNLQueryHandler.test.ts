@@ -146,6 +146,7 @@ describe('kg:intelligence:nlQuery handler', () => {
         'kg:intelligence:enrichEntity',
         'kg:intelligence:gapAnalysis',
         'kg:intelligence:gapDisposition',
+        'kg:intelligence:gapReview',
         'kg:intelligence:extractEntities',
         'kg:intelligence:generateEmbedding',
         'kg:intelligence:extraction:status',

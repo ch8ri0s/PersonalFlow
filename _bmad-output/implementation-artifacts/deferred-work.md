@@ -2064,3 +2064,11 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-4-dismiss-snooze-gaps.md`
   summary: A gap disposition write may nest inside an in-flight async merge transaction and be rolled back after reporting success.
   evidence: Unverified (maybe-false, medium if real). `GapDispositionRecorder` writes in `withTransaction`; async transactions share one depth counter (memory feedback_async-tx-shared-depth-counter). Settle with a test that awaits a merge transaction mid-flight and records a disposition in between, then rolls the merge back.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
+  summary: Story 49.5 AC6 — MCP `weekly-review` parity with the What to Fix list — waits on Story 32.8.
+  evidence: Decided by Olivier 2026-10-16 to ship 49.5 with AC6 pending. When 32.8 is written, fix its AI-gated `gap-analysis` registration (Principle 6) and its `contacts_missing_info` reuse (Principle 4), then add the parity test (story Task 4.2).
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
+  summary: Story 49.5 AC13 — re-check the `stale_interaction` rate on a real base after Epic 85 retires Gmail.
+  evidence: Gmail is a main writer of `last_interaction_at`; record the measured rate in the 49-5 story or here.

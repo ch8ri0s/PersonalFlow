@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Presentation rules shared by the Profile Gaps panel (Story 49.3/49.4) and
+ * the "What to Fix" list (Story 49.5).
+ */
+import type {
+  GapDispositionAction,
+  GapSignalView,
+} from '../../ipc/operations/intelligenceOperations';
+
+/** Orphan groups the contact's other gaps under it (Design Principle 5). */
+export function groupGaps(gaps: GapSignalView[]): {
+  top: GapSignalView[];
+  nested: GapSignalView[];
+} {
+  const orphan = gaps.find((g) => g.gapType === 'orphan');
+  if (!orphan) return { top: gaps, nested: [] };
+  return { top: [orphan], nested: gaps.filter((g) => g !== orphan) };
+}
+
+/** Announcement keys; a delta caused by a disposition names it (Story 49.4). */
+export function announceKeys(cause: GapDispositionAction | undefined) {
+  return {
+    resolved:
+      cause === 'dismiss'
+        ? 'gaps.announce.dismissed'
+        : cause === 'snooze'
+          ? 'gaps.announce.snoozed'
+          : 'gaps.announce.resolved',
+    appeared:
+      cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared',
+  };
+}

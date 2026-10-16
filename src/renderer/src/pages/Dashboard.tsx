@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Users, Building2, ShieldAlert } from 'lucide-react';
+import { Users, Building2, ShieldAlert, ListChecks } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { analyticsService } from '../services/AnalyticsService';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
 import { useStaleContactsCount } from '../hooks/domain/useStaleContactsCount';
+import { useGapReviewCount } from '../hooks/domain/useGapReviewCount';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { RecentEntitiesList } from '../components/Recent/RecentEntitiesList';
@@ -41,6 +42,11 @@ export const Dashboard: React.FC = () => {
   const { count: staleContactsCount, error: staleContactsError } =
     useStaleContactsCount();
 
+  // Story 49.5: contacts with open profile gaps, a different signal from
+  // verification staleness; the tile opens the Re-check Queue's What to Fix tab.
+  const { count: gapContactsCount, error: gapContactsError } =
+    useGapReviewCount();
+
   const metrics: DashboardMetrics = {
     totalContacts,
     totalCompanies,
@@ -56,7 +62,7 @@ export const Dashboard: React.FC = () => {
         description={tDashboard('description')}
       />
 
-      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           icon={<Users className="h-6 w-6" aria-hidden="true" />}
           value={metrics.totalContacts}
@@ -88,6 +94,26 @@ export const Dashboard: React.FC = () => {
           label={tDashboard('unverifiedContacts')}
           onClick={() => navigate('/contacts?stale=1')}
           data-testid="stat-unverified-contacts"
+        />
+        <StatCard
+          icon={<ListChecks className="h-6 w-6" aria-hidden="true" />}
+          value={
+            gapContactsCount === null ? (
+              <span
+                role="img"
+                aria-label={tDashboard(
+                  gapContactsError ? 'profileGapsUnavailable' : 'loadingData'
+                )}
+              >
+                —
+              </span>
+            ) : (
+              gapContactsCount
+            )
+          }
+          label={tDashboard('profileGaps')}
+          onClick={() => navigate('/recheck-queue?tab=what-to-fix')}
+          data-testid="stat-profile-gaps"
         />
       </div>
 

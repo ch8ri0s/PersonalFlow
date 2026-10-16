@@ -22,6 +22,8 @@ import type {
   GapSignal,
   GapAnalysisOptions,
   GapRollup,
+  GapReviewOptions,
+  GapReviewPage,
   GapDispositionRecord,
   RecordGapDispositionOptions,
 } from '../IntelligenceService.types';
@@ -36,6 +38,7 @@ import { GapDispositionRepository } from '../../../repositories/GapDispositionRe
 import { GapAnalysisService } from './GapAnalysisService';
 import { GapDispositionRecorder } from './GapDispositionRecorder';
 import { computeGapRollup } from './gapRollup';
+import { computeGapReview } from './gapReview';
 import { hasLinkedin, hasPhone } from './gapPresence';
 
 export class InsightsService extends BaseService {
@@ -109,6 +112,27 @@ export class InsightsService extends BaseService {
         service: this.serviceName,
         operation: 'gapRollup',
       }
+    );
+  }
+
+  /**
+   * One page of the prioritized "What to Fix" list (Epic 49, Story 49.5):
+   * contacts with open gaps, from the same bulk pass and suppression as
+   * `gapRollup`. Invalid paging or a failed query fails the result, never an
+   * empty list.
+   */
+  async gapReview(
+    options: GapReviewOptions = {}
+  ): Promise<ServiceResult<GapReviewPage>> {
+    return safeExecute(
+      () =>
+        computeGapReview(this.gapRollupRepo, this.gapDispositionRepo, {
+          page: options.page,
+          page_size: options.page_size,
+          focus_entity_ids: options.focus_entity_ids,
+          now: Date.now(),
+        }),
+      { service: this.serviceName, operation: 'gapReview' }
     );
   }
 

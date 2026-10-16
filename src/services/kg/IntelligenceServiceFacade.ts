@@ -38,6 +38,7 @@ import type {
   InsightGeneration,
   GapSignal,
   GapAnalysisOptions,
+  GapRollup,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
 import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
@@ -431,6 +432,14 @@ export class IntelligenceServiceFacade extends BaseService {
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>> {
     return this.insightsService.gapAnalysis(entity_id, options);
+  }
+
+  /**
+   * Graph-wide count of contacts per gap type (Epic 49, Story 49.2)
+   * Delegates to: InsightsService
+   */
+  async gapRollup(): Promise<ServiceResult<GapRollup>> {
+    return this.insightsService.gapRollup();
   }
 
   /**

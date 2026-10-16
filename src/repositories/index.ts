@@ -38,6 +38,12 @@ export {
 } from './GraphConnectionRepository';
 export { OfflineQueueRepository } from './OfflineQueueRepository';
 export {
+  GapRollupRepository,
+  type GapRollupContactRow,
+  type GapRollupInteractionRow,
+  type GapRollupNoteRow,
+} from './GapRollupRepository';
+export {
   ContactRelationRepository,
   HydrationRow,
 } from './ContactRelationRepository';

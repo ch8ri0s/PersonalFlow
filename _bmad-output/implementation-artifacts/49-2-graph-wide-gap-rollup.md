@@ -1,6 +1,8 @@
 # Story 49.2: Graph-Wide Gap Rollup
 
-Status: ready-for-dev
+Status: done
+
+Delivered 2026-10-15 by `spec-49-2-graph-wide-gap-rollup.md`, which is the implementation record (tasks, Implementation Notes, Review Triage Log). It departs from this story in two recorded ways: presence and recency are evaluated in JS by the shared `evaluateGaps` over bulk reads instead of SQL predicates (Open Question 2), and `crm-summary` keeps its own orphan SQL instead of constructing the repository (Task 0.3), because MCP tools do not import repositories; a test holds the two counts equal.
 
 Amended 2026-10-15: re-derived from the amended epic (`epics/epic-49-profile-gap-analysis.md` § "Story 49.2" and "49.1 as shipped") after the Epic 49 review (PR #955). The 2026-07-06 version is superseded. It required byte-for-byte `crm-summary` output, imported `SuggestionScoringService.HALF_LIFE_DAYS`, and left the recency source open. Beads `PersonalFlow-tk8` is folded in as Task 0.
 

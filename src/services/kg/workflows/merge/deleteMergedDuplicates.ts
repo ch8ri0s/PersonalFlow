@@ -28,7 +28,11 @@ export async function deleteMergedDuplicates(opts: {
 
   for (const duplicate of opts.duplicates) {
     reassignDuplicateSourceRecords(opts.db, duplicate.id, opts.primaryId);
-    const deleteResult = await opts.entityService.deleteEntity(duplicate.id);
+    // Sequential on purpose: this runs inside the merge's manual
+    // BEGIN/ROLLBACK. With Promise.all, the first failed delete would reject
+    // and roll back while sibling deletes are still pending; they would then
+    // land outside the transaction and auto-commit.
+    const deleteResult = await opts.entityService.deleteEntity(duplicate.id); // NOSONAR S9382
     // Throw so the merge rolls back instead of committing a live "duplicate"
     if (!deleteResult.success) {
       throw new DatabaseError(

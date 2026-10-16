@@ -253,6 +253,32 @@ describe('MergeSnapshotService - TDD', () => {
       expect(dupeSnapshot.snapshot_data).toEqual({ first_name: 'Bob' });
     });
 
+    it('skips a duplicate whose snapshot fails and keeps the rest in order', async () => {
+      const primary = createTestEntity('primary-f', 'Cy', {});
+      const duplicates = ['dupe-f1', 'dupe-f2', 'dupe-f3'].map((id) =>
+        createTestEntity(id, 'Cy', {})
+      );
+      mockRelationshipService.getEntityRelations.mockResolvedValue({
+        data: [],
+      });
+      mockSnapshotRepo.create.mockImplementation(async (data) => {
+        if (data.entity_id === 'dupe-f2') throw new Error('disk full');
+        return { id: `snap-${data.entity_id}` };
+      });
+
+      const snapshotIds = await service.createMergeSnapshots(
+        primary,
+        duplicates,
+        'merge-f'
+      );
+
+      expect(snapshotIds).toEqual([
+        'snap-dupe-f1',
+        'snap-dupe-f3',
+        'snap-primary-f',
+      ]);
+    });
+
     it('should group relationships by relation_type in snapshot', async () => {
       const primary = createTestEntity('primary-4', 'Alice', {
         first_name: 'Alice',

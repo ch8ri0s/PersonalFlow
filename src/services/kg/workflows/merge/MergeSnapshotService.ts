@@ -142,33 +142,21 @@ export class MergeSnapshotService {
     mergeHistoryId: string,
     movedInteractionIds: ReadonlyMap<string, string[]> = new Map()
   ): Promise<string[]> {
-    const snapshotIds: string[] = [];
-
-    // Create snapshots for duplicate entities
-    for (const duplicate of duplicates) {
-      try {
-        const relationships = await this.fetchGroupedRelationships(
-          duplicate.id
-        );
-        const snapshot = await this.snapshotRepo.create({
-          id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
-          entity_id: duplicate.id,
-          entity_type: duplicate.type as 'Contact' | 'Company',
-          snapshot_data: duplicate.properties || {},
-          snapshot_relationships: relationships,
-          snapshot_reason: 'pre_merge',
-          merge_history_id: mergeHistoryId,
-          expires_at: null,
-          moved_interaction_ids: movedInteractionIds.get(duplicate.id),
-        });
-        snapshotIds.push(snapshot.id);
-      } catch (error) {
-        logger.warn('Failed to create snapshot for duplicate entity', {
-          entityId: duplicate.id,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
+    // Create snapshots for duplicate entities. Each one catches its own
+    // failure, so Promise.all never rejects early: every insert settles before
+    // this returns, still inside the caller's merge transaction.
+    const duplicateSnapshotIds = await Promise.all(
+      duplicates.map((duplicate) =>
+        this.snapshotDuplicate(
+          duplicate,
+          mergeHistoryId,
+          movedInteractionIds.get(duplicate.id)
+        )
+      )
+    );
+    const snapshotIds = duplicateSnapshotIds.filter(
+      (id): id is string => id !== null
+    );
 
     // Create snapshot for primary entity
     try {
@@ -192,6 +180,38 @@ export class MergeSnapshotService {
     }
 
     return snapshotIds;
+  }
+
+  /**
+   * Snapshot one duplicate before merge. Returns the snapshot id, or null
+   * (logged) when the snapshot could not be written.
+   */
+  private async snapshotDuplicate(
+    duplicate: Entity,
+    mergeHistoryId: string,
+    movedInteractionIds: string[] | undefined
+  ): Promise<string | null> {
+    try {
+      const relationships = await this.fetchGroupedRelationships(duplicate.id);
+      const snapshot = await this.snapshotRepo.create({
+        id: `snap_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
+        entity_id: duplicate.id,
+        entity_type: duplicate.type as 'Contact' | 'Company',
+        snapshot_data: duplicate.properties || {},
+        snapshot_relationships: relationships,
+        snapshot_reason: 'pre_merge',
+        merge_history_id: mergeHistoryId,
+        expires_at: null,
+        moved_interaction_ids: movedInteractionIds,
+      });
+      return snapshot.id;
+    } catch (error) {
+      logger.warn('Failed to create snapshot for duplicate entity', {
+        entityId: duplicate.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return null;
+    }
   }
 
   /**

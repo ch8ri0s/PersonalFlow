@@ -1764,7 +1764,9 @@ location: src/renderer/src (Gmail scan progress components)
 source_spec: `spec-dw-gmail-oauth-consent-gaps.md`
 severity: medium
 reason: grep for error_code/errorCode under src/renderer/src finds only AIAssistant chat types; GmailScanProgress and DataSourceScanProgress do not read it. Pre-existing UI gap.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-gmail-scan-consent-cta
+resolution-undo: a1c2b64f5c4f8d0a465dd1e46eab9d9f907d10c4b300027be2349bd2a8f10e6f 2026-10-16 7374617475733a206f70656e
 
 ### DW-203: The gmail:completeOAuth IPC handler drops result.code on failure, unlike gmail:startOAuth, which forwards it.
 
@@ -2425,4 +2427,28 @@ location: src/plugins/gmail/services/oauth/GmailOAuthService.ts startOAuthFlow c
 source_spec: `spec-dw-gmail-oauth-failure-signaling.md`
 severity: medium
 reason: resolveGmailIntegrationEntity writes `pending` and liveStateByIntegration is re-pointed before startLoopbackServer, so a busy slot or an openExternal failure happens after both. The catch then runs abandonLiveAttempt, which adds the id to cancelledIntegrations and drops the live state. The first attempt's callback stays registered: an approval then fails as invalid state, and a denial leaves `pending`, because releaseFailedAttempt sees a cancelled attempt. Refresh is blocked until the next start. Outlook avoids this by acquiring the loopback before touching any entity or attempt state.
+status: open
+
+### DW-279: The Suggestions inbox Gmail scan trigger, the one in-app scan surface users can reach, never surfaces a consent-stopped scan: no translated copy and no Manage consent button.
+origin: spec-deferred 4037e5284a0f
+location: src/renderer/src/components/suggestions/useSuggestionsInbox.ts:154
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: medium
+reason: useSuggestionsInbox.ts useGmailScanTrigger (Refresh button, plus auto-trigger on an empty inbox) polls gmailScanClient.progress() and treats status 'error' as finished. It only refreshes suggestions; a failed gmail:refresh result only does console.warn. A user who withdrew Gmail consent (Story 62.5) presses Refresh and sees nothing. This predates DW-202: the inbox never showed any scan error, and it reads no transform DW-202 changed. A fix needs an error state in the inbox and the consent copy plus GmailScanConsentCta there.
+status: open
+
+### DW-280: The Activity Center shows raw backend English ("Consent for Gmail is missing or has been withdrawn") for a consent-stopped Gmail scan.
+origin: spec-deferred 6b7143804274
+location: src/plugins/gmail/services/GmailScanHelpers.ts:345
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: low
+reason: applyGmailScanError (GmailScanHelpers.ts:345) and DataSourceScanOrchestrator.setErrorStatus pass error.message to activityRegistryService.failActivity. ActivityCard and ActivityStepList then render that text as-is. The CONSENT_* code never reaches the activity record, so the renderer cannot translate it. This predates DW-202.
+status: open
+
+### DW-281: Neither the Gmail scan summary error box nor GmailOnboardingErrorPanel is a live region, so screen-reader users are not told when a scan or onboarding step fails.
+origin: spec-deferred 8dc4381cb4a9
+location: src/renderer/src/pages/onboarding/GmailOnboardingPanels.tsx:41
+source_spec: `spec-dw-202-gmail-scan-consent-cta.md`
+severity: low
+reason: GmailOnboardingErrorPanel (used for every onboarding error) renders the message in a plain <p>, with no role="alert" or aria-live. GmailScanSummary's error box is the same. The new Manage consent disclosure follows the WAI-ARIA disclosure pattern, but the error text that introduces it is never announced. This predates DW-202.
 status: open

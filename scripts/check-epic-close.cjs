@@ -69,16 +69,41 @@ const USAGE =
   'Usage: npm run check:epic-close -- <epic> [--ref <git-ref>] [--epic-file <path>]   (<epic>: 62 or epic-62)';
 
 /**
+ * Fixed directories git is looked up in, system ones first. Running plain
+ * `git` would search PATH, which runs whatever `git` an earlier, writable
+ * PATH entry holds (Sonar S4036).
+ */
+const GIT_DIRS = [
+  '/usr/bin',
+  '/usr/local/bin',
+  '/opt/homebrew/bin',
+  String.raw`C:\Program Files\Git\cmd`,
+];
+
+/** Absolute path of the first git binary found in `dirs`. */
+function resolveGitBinary(dirs = GIT_DIRS) {
+  for (const dir of dirs) {
+    for (const name of ['git', 'git.exe']) {
+      const candidate = path.join(dir, name);
+      if (fs.existsSync(candidate)) return candidate;
+    }
+  }
+  throw new Error(`check:epic-close: no git binary in ${dirs.join(', ')}`);
+}
+
+/**
  * Git through execFileSync. GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE are
  * dropped: git hooks export them, and they would point git at another repo.
+ * The binary is resolved up front so a missing git fails loudly instead of
+ * making every revision look unresolvable.
  */
-function createGit(cwd = REPO_ROOT) {
+function createGit(cwd = REPO_ROOT, gitBinary = resolveGitBinary()) {
   const env = { ...process.env };
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
   delete env.GIT_INDEX_FILE;
   const git = (args) =>
-    execFileSync('git', args, {
+    execFileSync(gitBinary, args, {
       cwd,
       env,
       encoding: 'utf8',
@@ -165,7 +190,7 @@ function yamlScalar(raw) {
 /** Epic files named `epic-0*N-<slug>.md` in `epicsDir`, sorted. */
 function findEpicFiles(epicsDir, epic) {
   if (!fs.existsSync(epicsDir)) return [];
-  const pattern = new RegExp(`^epic-0*${epic}-.+\\.md$`);
+  const pattern = new RegExp(String.raw`^epic-0*${epic}-.+\.md$`);
   return fs
     .readdirSync(epicsDir)
     .filter((name) => pattern.test(name))
@@ -333,6 +358,30 @@ function loadExceptions() {
 }
 
 /**
+ * Check that each recorded final_revision reached `ref`, pushing a problem for
+ * each one that did not. Returns the resolved target, plus an `error` (and no
+ * checks) when there is something to verify but no ref resolves.
+ */
+function verifyRevisions({ git, ref, toVerify, problems }) {
+  const target = resolveRef(git, ref);
+  if (toVerify.length > 0 && !target.sha) {
+    const what = ref
+      ? `ref ${ref} does not resolve`
+      : `neither ${DEFAULT_REFS.join(' nor ')} resolves`;
+    return { target, error: `${what} to a commit; pass --ref <git-ref>` };
+  }
+  for (const r of toVerify) {
+    const sha = git.resolve(r.revision);
+    if (!sha) {
+      problems.push({ kind: 'unknown-revision', ...r });
+    } else if (!git.isAncestor(sha, target.sha)) {
+      problems.push({ kind: 'revision-not-in-dev', ...r, ref: target.name });
+    }
+  }
+  return { target };
+}
+
+/**
  * Reconcile one epic. A bad epic, epic file or ref comes back as
  * `exitCode: 2` with an `error` instead of problems.
  */
@@ -408,21 +457,8 @@ function runCheck({
   if (fileProblem) problems.push(fileProblem);
 
   const toVerify = collectRevisions({ dir, storyRows, artifacts, problems });
-  const target = resolveRef(git, ref);
-  if (toVerify.length > 0 && !target.sha) {
-    const what = ref
-      ? `ref ${ref} does not resolve`
-      : `neither ${DEFAULT_REFS.join(' nor ')} resolves`;
-    return fail(`${what} to a commit; pass --ref <git-ref>`);
-  }
-  for (const r of toVerify) {
-    const sha = git.resolve(r.revision);
-    if (!sha) {
-      problems.push({ kind: 'unknown-revision', ...r });
-    } else if (!git.isAncestor(sha, target.sha)) {
-      problems.push({ kind: 'revision-not-in-dev', ...r, ref: target.name });
-    }
-  }
+  const { target, error } = verifyRevisions({ git, ref, toVerify, problems });
+  if (error) return fail(error);
 
   return {
     epic: n,
@@ -506,6 +542,7 @@ module.exports = {
   parseArgs,
   parseEpic,
   createGit,
+  resolveGitBinary,
   describe,
   main,
   USAGE,

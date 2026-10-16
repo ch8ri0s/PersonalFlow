@@ -300,8 +300,11 @@ export class SettingsServiceFacade extends BaseService {
           );
         }
 
+        // Sequential on purpose: a failed query must stop the erasure before
+        // later types are touched (fail-closed, DW-180), which Promise.all
+        // cannot do.
         for (const type of USER_DATA_ENTITY_TYPES) {
-          await this.deleteUserEntitiesOfType(type, userId);
+          await this.deleteUserEntitiesOfType(type, userId); // NOSONAR S9382
         }
       },
       {
@@ -332,9 +335,11 @@ export class SettingsServiceFacade extends BaseService {
     const owned = extractEntities(result).filter(
       (entity) => entity.properties?.user_id === userId
     );
-    for (const entity of owned) {
-      await this.entityService.deleteEntity(entity.id, userId);
-    }
+    // Each delete commits in its own synchronous transaction, so they cannot
+    // interleave; one failing no longer stops the rest from being attempted.
+    await Promise.all(
+      owned.map((entity) => this.entityService.deleteEntity(entity.id, userId))
+    );
   }
 
   // -------------------------------------------------------------------

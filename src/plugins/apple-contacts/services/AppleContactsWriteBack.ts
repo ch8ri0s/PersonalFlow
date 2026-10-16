@@ -626,12 +626,13 @@ async function failRemainingEntries(
   entries: Array<{ id: string; contact_id: string }>,
   halt: { startIndex: number; reason: string }
 ): Promise<number> {
-  let count = 0;
-  for (let i = halt.startIndex; i < entries.length; i++) {
-    await writeBackRepo.markFailed(entries[i].id, halt.reason);
-    count++;
-  }
-  return count;
+  // Each markFailed is one synchronous UPDATE with no transaction, so the
+  // rows are independent; one failing no longer leaves later rows unmarked.
+  const remaining = entries.slice(halt.startIndex);
+  await Promise.all(
+    remaining.map((entry) => writeBackRepo.markFailed(entry.id, halt.reason))
+  );
+  return remaining.length;
 }
 
 /** Process individual queue entries, halting on permission revocation or a

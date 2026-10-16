@@ -26,6 +26,7 @@ const {
   parseArgs,
   parseEpic,
   createGit,
+  resolveGitBinary,
   describe: describeEpicProblem,
   main,
 } = require('../../../scripts/check-epic-close.cjs');
@@ -894,6 +895,35 @@ describe('createGit (real temporary repository)', () => {
     expect(adapter.resolve('deadbeef')).toBeNull();
     expect(adapter.resolve('--all')).toBeNull();
     expect(adapter.resolve('')).toBeNull();
+  });
+});
+
+describe('resolveGitBinary (fixed directories, no PATH lookup)', () => {
+  it('returns the absolute path from the first directory that holds git', () => {
+    const empty = tempDir('epic-close-nogit-');
+    const first = tempDir('epic-close-git1-');
+    const second = tempDir('epic-close-git2-');
+    fs.writeFileSync(path.join(first, 'git'), '');
+    fs.writeFileSync(path.join(second, 'git'), '');
+
+    expect(resolveGitBinary([empty, first, second])).toBe(
+      path.join(first, 'git')
+    );
+  });
+
+  it('finds git.exe for Windows installs', () => {
+    const dir = tempDir('epic-close-gitexe-');
+    fs.writeFileSync(path.join(dir, 'git.exe'), '');
+
+    expect(resolveGitBinary([dir])).toBe(path.join(dir, 'git.exe'));
+  });
+
+  it('throws naming the searched directories when none holds git', () => {
+    const empty = tempDir('epic-close-nogit-');
+
+    expect(() => resolveGitBinary([empty])).toThrow(
+      `check:epic-close: no git binary in ${empty}`
+    );
   });
 });
 

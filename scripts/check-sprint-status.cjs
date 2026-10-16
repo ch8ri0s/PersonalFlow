@@ -79,12 +79,48 @@ function normalizeStatus(raw) {
 }
 
 /**
- * Value after a YAML `status:` key on a single line (no regex — Sonar S8786).
+ * Raw value after a top-level YAML `<key>:` on a single line, or null when the
+ * line holds another key or no value (no regex — Sonar S8786).
  */
-function yamlStatusValue(line) {
-  if (!line.startsWith('status:')) return null;
-  const value = line.slice('status:'.length).trimStart().replaceAll('\r', '');
+function yamlFieldValue(line, key) {
+  const prefix = `${key}:`;
+  if (!line.startsWith(prefix)) return null;
+  const value = line.slice(prefix.length).trimStart().replaceAll('\r', '');
   return value.length > 0 ? value : null;
+}
+
+/**
+ * Where the YAML frontmatter sits: lines `[start, end)`, the body from
+ * `bodyStart`. It opens on line 1, or on line 3 after a `#` title line.
+ * Null when the text has none.
+ */
+function frontmatterRange(lines) {
+  let open;
+  if (lines[0] === '---') open = 0;
+  else if (lines[2] === '---' && lines[0].startsWith('#')) open = 2;
+  else return null;
+  const close = lines.indexOf('---', open + 1);
+  return { start: open + 1, end: close, bodyStart: close + 1 };
+}
+
+/** Raw value of the last `key:` line in `lines[range]`, or null. */
+function lastFieldValue(lines, range, key) {
+  let found = null;
+  for (const l of lines.slice(range.start, range.end)) {
+    const value = yamlFieldValue(l, key);
+    if (value !== null) found = value;
+  }
+  return found;
+}
+
+/**
+ * Raw value of a top-level frontmatter field (the last one wins), or null.
+ * Quotes and trailing `# comments` are kept: `''` comes back as `''`.
+ */
+function readFrontmatterField(text, key) {
+  const lines = text.split('\n');
+  const range = frontmatterRange(lines);
+  return range === null ? null : lastFieldValue(lines, range, key);
 }
 
 /**
@@ -106,18 +142,10 @@ function markdownStatusValue(line) {
  */
 function extractStatus(text) {
   const lines = text.split('\n');
-  let frontmatter = null;
-  let i = 0;
-  if (lines[0] === '---' || (lines[2] === '---' && lines[0].startsWith('#'))) {
-    const open = lines[0] === '---' ? 0 : 2;
-    const close = lines.indexOf('---', open + 1);
-    for (const l of lines.slice(open + 1, close)) {
-      const value = yamlStatusValue(l);
-      if (value !== null) frontmatter = value;
-    }
-    i = close + 1;
-  }
-  for (; i < lines.length; i++) {
+  const range = frontmatterRange(lines);
+  const frontmatter =
+    range === null ? null : lastFieldValue(lines, range, 'status');
+  for (let i = range === null ? 0 : range.bodyStart; i < lines.length; i++) {
     if (lines[i].startsWith('## ')) break;
     const value = markdownStatusValue(lines[i]);
     if (value !== null) return normalizeStatus(value);
@@ -128,19 +156,38 @@ function extractStatus(text) {
 const STORY_FILE = /^(\d+-\d+[a-z]*-.+)\.md$/;
 const SPEC_FILE = /^spec-(\d+-\d+[a-z]*-.+)\.md$/;
 
-/** Story artifacts in `dir`; a story file wins over a spec for the same key. */
-function readStoryArtifacts(dir) {
-  const byKey = new Map();
+/**
+ * Every story and spec file in `dir` with its declared status and
+ * `kind: 'story' | 'spec'` — story files first, each kind in name order.
+ * `*-REVIEW.md` review notes are skipped.
+ */
+function listStoryArtifacts(dir) {
   const names = fs.readdirSync(dir).sort();
-  for (const pattern of [STORY_FILE, SPEC_FILE]) {
+  const list = [];
+  for (const [kind, pattern] of [
+    ['story', STORY_FILE],
+    ['spec', SPEC_FILE],
+  ]) {
     for (const name of names) {
       const m = pattern.exec(name);
-      if (!m || name.endsWith('-REVIEW.md') || byKey.has(m[1])) continue;
+      if (!m || name.endsWith('-REVIEW.md')) continue;
       const status = extractStatus(
         fs.readFileSync(path.join(dir, name), 'utf8')
       );
-      byKey.set(m[1], { key: m[1], file: name, status });
+      list.push({ key: m[1], file: name, kind, status });
     }
+  }
+  return list;
+}
+
+/**
+ * One artifact per key: the story file wins over a spec for the same key, so
+ * that spec is never compared (check-epic-close.cjs covers it).
+ */
+function readStoryArtifacts(dir) {
+  const byKey = new Map();
+  for (const { key, file, status } of listStoryArtifacts(dir)) {
+    if (!byKey.has(key)) byKey.set(key, { key, file, status });
   }
   return [...byKey.values()].sort((a, b) =>
     a.key.localeCompare(b.key, 'en', { numeric: true })
@@ -274,8 +321,15 @@ module.exports = {
   parseDevelopmentStatus,
   normalizeStatus,
   extractStatus,
+  readFrontmatterField,
+  listStoryArtifacts,
   readStoryArtifacts,
   findProblems,
   applyExceptions,
+  describeProblem: describe,
   runCheck,
+  storyId,
+  isStoryKey,
+  DEFAULT_DIR,
+  DEFAULT_EXCEPTIONS,
 };

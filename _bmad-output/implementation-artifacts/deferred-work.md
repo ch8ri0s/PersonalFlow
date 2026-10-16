@@ -1741,7 +1741,9 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/epic-62-retro-2026-09-13.md`
 severity: low
 reason: retrospective action item from sprint-status.yaml (epic 62; owner Olivier / BMAD workflow; sprint-status status open)
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-epic-close-reconciliation-check
+resolution-undo: 8541c54cfdc8b65e2ffe38cc71ef13e58dfe65c66993929373c14e76d1e7dfc4 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Build a standalone check script — Add scripts/check-epic-close.cjs that, for a given epic, reports mismatches between story spec frontmatter status, sprint-status.yaml development_status, epic file status, and whether each done story's final_revision exists in dev history; exit non-zero on mismatch. Document invoking it before retrospectives; do not modify installer-managed skills.
 
 ### DW-201: Loopback OAuth callback failures (now including consent refusals) still serve the browser "Authorization Successful" page and leave the renderer waiting on a pending Integration.
@@ -2383,4 +2385,22 @@ location: src/renderer/src/pages/contacts/ContactActions.tsx:63
 source_spec: `spec-dw-172-gmail-revoke-copy-honesty.md`
 severity: low
 reason: pages/contacts/ContactActions.tsx renders export as the contact-actions-export-item inside the tCommon('actions') dropdown. The label is pre-existing in both the Gmail and Mac strings, and the DW-172 intent prescribes it verbatim.
+status: open
+
+### DW-275: The retrospective workflow never runs check:epic-close itself; it is only documented in the root CLAUDE.md Commands line and the script header.
+
+origin: spec-deferred a6bdeab18ef1
+location: CLAUDE.md:91; _bmad/custom/bmad-retrospective.toml (does not exist)
+source_spec: `spec-dw-200-epic-close-reconciliation-check.md`
+severity: low
+reason: A bmad-retrospective run follows its own step files and may never act on a CLAUDE.md line. The installer-safe hook is a team override, _bmad/custom/bmad-retrospective.toml (activation_steps_prepend or persistent_facts), the same surface _bmad/custom/bmad-create-epics-and-stories.toml already uses. The DW-200 decision asked only to document the check, and the fix edits agent workflow configuration, so it is deferred rather than patched.
+status: open
+
+### DW-276: No workflow records final_revision, so check:epic-close reports missing-final-revision for every done story unless someone writes the landed SHA by hand.
+
+origin: spec-deferred 51fcdb3cf399
+location: scripts/check-epic-close.cjs:302 (collectRevisions); no final_revision writer in _bmad/custom/ or the bmad-loop orchestrator
+source_spec: `spec-dw-200-epic-close-reconciliation-check.md`
+severity: medium
+reason: No file under .claude/skills/, _bmad/ or the installed bmad-loop tool (~/.local/share/uv/tools/bmad-loop) contains "final_revision". The 29 artifacts that carry it were written by hand or ad hoc (e.g. 1a36dcbac "docs(53-4): record final_revision commit hash in story frontmatter"). check:epic-close 86, the most recent close (2026-10-14), exits 1 with 10 problems, all missing-final-revision. The intent requires the check, so the check is right. The gap is upstream: a writer step that records the landed dev commit (a team override under _bmad/custom/ for the build/dev workflows, or the bmad-loop orchestrator at merge time). That is agent workflow configuration outside DW-200's intent, so it is deferred.
 status: open

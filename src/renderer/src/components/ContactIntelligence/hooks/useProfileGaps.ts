@@ -105,7 +105,7 @@ export function useProfileGaps(
   }
   const seed = seedRef.current;
   const [gaps, setGaps] = useState<GapSignalView[]>(seed ?? []);
-  const [status, setStatusState] = useState<ProfileGapsStatus>(
+  const [statusState, setStatusState] = useState<ProfileGapsStatus>(
     seed ? 'ready' : 'loading'
   );
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function useProfileGaps(
     null
   );
 
-  const statusRef = useRef<ProfileGapsStatus>(status);
+  const statusRef = useRef<ProfileGapsStatus>(statusState);
   const setStatus = useCallback((next: ProfileGapsStatus) => {
     statusRef.current = next;
     setStatusState(next);
@@ -254,5 +254,5 @@ export function useProfileGaps(
     void load();
   }, [load]);
 
-  return { gaps, status, error, refreshError, refetch, announcement };
+  return { gaps, status: statusState, error, refreshError, refetch, announcement };
 }

@@ -1362,6 +1362,29 @@ describe('AppleContactsPlugin', () => {
         expect(scheduler.start).toHaveBeenCalledTimes(1); // onLoad only
       });
 
+      it('unload during an in-flight start never re-enables the torn-down bridge', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { getPermissionStatus } = watchSyncService(
+          'allow',
+          'notDetermined'
+        );
+        const { plugin, hooks } = await load();
+        let answer!: (value: unknown) => void;
+        getPermissionStatus.mockReturnValueOnce(
+          new Promise((resolve) => (answer = resolve))
+        );
+
+        const granted = hooks.onPermissionGranted!();
+        await vi.advanceTimersByTimeAsync(0);
+        await plugin.onUnload();
+        answer({ success: true, data: { status: 'authorized' } });
+        await granted;
+
+        expect(bridge.disable).toHaveBeenCalledTimes(1);
+        expect(bridge.enable).not.toHaveBeenCalled();
+      });
+
       it('unload cancels a pending consent re-check', async () => {
         setupDarwin();
         const bridge = watchBridge();

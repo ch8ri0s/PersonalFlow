@@ -311,6 +311,7 @@ export class AppleContactsPlugin implements Plugin {
       }
       this._unsubscribeEntityChange?.();
       this._unsubscribeConsentChange?.();
+      this._changeWatch?.dispose();
       this._syncTrigger?.dispose();
       this._unwireChangeNotification?.();
       // Best-effort stop of the change-history watch/subprocess started above.
@@ -351,6 +352,7 @@ export class AppleContactsPlugin implements Plugin {
     // goes for a pending consent re-check (DW-260).
     this._unsubscribeEntityChange?.();
     this._unsubscribeConsentChange?.();
+    this._changeWatch?.dispose();
     this._syncTrigger?.dispose();
 
     // Unwire the live change-history `changed` listener before the bridge it's

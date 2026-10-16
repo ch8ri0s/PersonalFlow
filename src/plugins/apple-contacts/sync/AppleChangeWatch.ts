@@ -50,11 +50,20 @@ export class AppleChangeWatch {
   private running = false;
   /** Tail of the one-at-a-time operation chain. */
   private tail: Promise<unknown> = Promise.resolve();
+  /** Set on plugin unload: the bridge is being torn down. */
+  private disposed = false;
 
   constructor(private readonly deps: AppleChangeWatchDeps) {}
 
   isRunning(): boolean {
     return this.running;
+  }
+
+  /** Plugin unload/rollback: no later or in-flight operation may touch the
+   * bridge again (an `enable()` would respawn the helper `disable()` just
+   * killed). */
+  dispose(): void {
+    this.disposed = true;
   }
 
   /** Start the watch if consent and permission allow it. Resolves `true` once
@@ -120,6 +129,7 @@ export class AppleChangeWatch {
         );
         return false;
       }
+      if (this.disposed) return false;
       await bridge.enable();
       this.running = true;
       logger.info('Apple change-history watch enabled');
@@ -136,7 +146,7 @@ export class AppleChangeWatch {
   /** One stop attempt. A failed stop leaves the watch marked running, so the
    * next refusal tries again and no start doubles the observer. */
   private async stopNow(code: ConsentDecision): Promise<void> {
-    if (!this.running) return;
+    if (!this.running || this.disposed) return;
     const { bridge } = this.deps;
     if (!bridge.stopWatching) {
       logger.warn(

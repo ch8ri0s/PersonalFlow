@@ -204,6 +204,33 @@ describe('AppleChangeWatch', () => {
     expect(watch.isRunning()).toBe(false);
   });
 
+  it('dispose() stops an in-flight start before enable() and blocks later operations', async () => {
+    const { watch, bridge, getPermissionStatus } = makeWatch();
+    let grant!: (value: unknown) => void;
+    getPermissionStatus.mockReturnValueOnce(
+      new Promise((resolve) => (grant = resolve))
+    );
+
+    const start = watch.ensureStarted();
+    await vi.waitFor(() => expect(getPermissionStatus).toHaveBeenCalled());
+    watch.dispose();
+    grant({ success: true, data: { status: 'authorized' } });
+
+    expect(await start).toBe(false);
+    expect(await watch.ensureStarted()).toBe(false);
+    expect(bridge.enable).not.toHaveBeenCalled();
+  });
+
+  it('dispose() leaves a running watch to the bridge teardown', async () => {
+    const { watch, bridge } = makeWatch();
+    await watch.ensureStarted();
+
+    watch.dispose();
+    await watch.stop('CONSENT_REQUIRED');
+
+    expect(bridge.stopWatching).not.toHaveBeenCalled();
+  });
+
   it('concurrent starts share one enable', async () => {
     const { watch, bridge } = makeWatch();
 

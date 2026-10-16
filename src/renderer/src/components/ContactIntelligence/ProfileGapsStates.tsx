@@ -12,30 +12,16 @@ import { LoadingSpinner } from '../LoadingSpinner';
 import { Alert, AlertDescription, Button } from '../../ui';
 import type { GapType } from '../../ipc/operations/intelligenceOperations';
 import type { ProfileGapsDelta } from './hooks/useProfileGaps';
-
-/** Key for a gap that left the list: a disposition names itself (Story 49.4). */
-function resolvedKey(cause: ProfileGapsDelta['cause']): string {
-  if (cause === 'dismiss') return 'gaps.announce.dismissed';
-  if (cause === 'snooze') return 'gaps.announce.snoozed';
-  return 'gaps.announce.resolved';
-}
-
-/** Key for a gap that joined the list; an undo shows it again. */
-function appearedKey(cause: ProfileGapsDelta['cause']): string {
-  return cause === 'clear' ? 'gaps.announce.restored' : 'gaps.announce.appeared';
-}
+import { announceKeys } from './gapPresentation';
 
 function useAnnouncement(delta: ProfileGapsDelta | null): string {
   const { t } = useTranslation();
   if (!delta) return '';
   const label = (gap: GapType) => t(`gaps.${gap}.label`);
+  const keys = announceKeys(delta.cause);
   return [
-    ...delta.resolved.map((gap) =>
-      t(resolvedKey(delta.cause), { gap: label(gap) })
-    ),
-    ...delta.appeared.map((gap) =>
-      t(appearedKey(delta.cause), { gap: label(gap) })
-    ),
+    ...delta.resolved.map((gap) => t(keys.resolved, { gap: label(gap) })),
+    ...delta.appeared.map((gap) => t(keys.appeared, { gap: label(gap) })),
   ].join('. ');
 }
 

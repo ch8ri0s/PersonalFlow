@@ -208,7 +208,9 @@
     "unverifiedContacts": "Non vérifiés depuis 6+ mois",
     "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
-    "loadingData": "Chargement des données du tableau de bord..."
+    "loadingData": "Chargement des données du tableau de bord...",
+    "profileGaps": "Contacts avec lacunes de profil",
+    "profileGapsUnavailable": "Nombre de lacunes de profil indisponible"
   },
   "suggestions": {
     "title": "Suggestions IA",
@@ -2972,7 +2974,11 @@
     "title": "File de revérification",
     "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
     "empty": "Aucun contact à revérifier pour le moment.",
-    "openContact": "Ouvrir {{name}} pour revérifier"
+    "openContact": "Ouvrir {{name}} pour revérifier",
+    "tabs": {
+      "verification": "Vérification",
+      "whatToFix": "À corriger"
+    }
   },
   "merge": {
     "success": {
@@ -3952,6 +3958,31 @@
         "dismiss": "La lacune {{gap}} n'a pas pu être ignorée.",
         "snooze": "La lacune {{gap}} n'a pas pu être mise en attente.",
         "clear": "La lacune {{gap}} n'a pas pu être affichée de nouveau."
+      }
+    },
+    "review": {
+      "title": "À corriger",
+      "description": "Contacts avec des lacunes de profil ouvertes, les plus importantes d'abord. Corrigez, ignorez ou mettez en attente chaque lacune ici.",
+      "loading": "Recherche des lacunes de profil…",
+      "error": "La liste des lacunes de profil n'a pas pu être chargée.",
+      "pageError": "Cette page n'a pas pu être chargée. La dernière liste chargée est affichée.",
+      "allClear": "Aucune lacune de profil ouverte. Tous les contacts sont complets.",
+      "total_one": "{{count}} contact avec des lacunes ouvertes",
+      "total_other": "{{count}} contacts avec des lacunes ouvertes",
+      "gapCount_one": "{{count}} lacune",
+      "gapCount_other": "{{count}} lacunes",
+      "contactGaps": "Lacunes de {{name}}",
+      "unnamed": "Contact sans nom",
+      "recomputeError": "Les lacunes de ce contact n'ont pas pu être actualisées. Les dernières lacunes connues sont affichées.",
+      "recomputeRetry": "Actualiser les lacunes de {{name}}",
+      "actionError": "L'action {{gap}} n'a pas pu être ouverte.",
+      "pagination": "Pages de la liste à corriger",
+      "previous": "Précédent",
+      "next": "Suivant",
+      "pageOf": "Page {{page}} sur {{count}}",
+      "announce": {
+        "contact": "{{name}} : {{changes}}",
+        "left": "{{name}} n'a plus de lacune à corriger"
       }
     }
   }

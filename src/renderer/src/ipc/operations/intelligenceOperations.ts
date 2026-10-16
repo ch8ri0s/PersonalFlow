@@ -85,6 +85,26 @@ export interface GapDispositionView {
   revertsId: string | null;
 }
 
+/** Story 49.5 — one contact on the "What to Fix" list, camelCase. */
+export interface GapReviewItemView {
+  entityId: string;
+  /** Null when the contact has no usable name; render a localized fallback. */
+  displayName: string | null;
+  lastInteractionAt: string | null;
+  /** Open gaps in `gapAnalysis` order; never empty. */
+  gaps: GapSignalView[];
+}
+
+/** Story 49.5 — one page of the prioritized "What to Fix" list. */
+export interface GapReviewPageView {
+  items: GapReviewItemView[];
+  totalContacts: number;
+  page: number;
+  pageSize: number;
+  /** Only with `focusEntityIds`: one entry per id; `item` null when it has no listed gap. */
+  focus?: Array<{ entityId: string; item: GapReviewItemView | null }>;
+}
+
 export interface IntelligenceDirectOperations {
   /**
    * Generate text using the local AI model
@@ -132,6 +152,19 @@ export interface IntelligenceDirectOperations {
     /** Story 49.4: also return dismissed / snoozed gaps, annotated. */
     includeDismissed?: boolean;
   }) => Promise<ServiceResult<GapSignalView[]>>;
+
+  /**
+   * Story 49.5 — one page (1-based, 50 contacts by default) of the
+   * prioritized "What to Fix" list. Dismissed and snoozed gaps are already
+   * excluded; never re-filter.
+   * Uses: window.kg.intelligence.gapReview
+   */
+  gapReview: (params: {
+    page?: number;
+    pageSize?: number;
+    /** Recompute these contacts too (at most 50; after inline actions or `kg:change`). */
+    focusEntityIds?: string[];
+  }) => Promise<ServiceResult<GapReviewPageView>>;
 
   /**
    * Story 49.4 — dismiss, snooze (1–365 whole days) or clear one gap. The

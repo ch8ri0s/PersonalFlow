@@ -577,9 +577,9 @@ describe('ContactDetail Page', () => {
     vi.clearAllMocks();
   });
 
-  const renderContactDetail = (contactId = 'contact-123') => {
+  const renderContactDetail = (contactId = 'contact-123', search = '') => {
     return render(
-      <MemoryRouter initialEntries={[`/contacts/${contactId}`]}>
+      <MemoryRouter initialEntries={[`/contacts/${contactId}${search}`]}>
         <Routes>
           <Route path="/contacts/:id" element={<ContactDetail />} />
         </Routes>
@@ -760,6 +760,54 @@ describe('ContactDetail Page', () => {
       await waitFor(() => {
         expect(mockRefreshNotes).toHaveBeenCalled();
       });
+    });
+
+    it('opens on the Notes tab with ?tab=notes (Story 49.5 What to Fix deep link)', async () => {
+      renderContactDetail('contact-123', '?tab=notes');
+
+      await waitFor(() => {
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        );
+      });
+      expect(screen.queryByTestId('contact-info-tab')).not.toBeInTheDocument();
+    });
+
+    it('applies ?tab=notes on a later navigation too, while the page stays mounted', async () => {
+      const { useNavigate: useRealNavigate } =
+        await vi.importActual<typeof import('react-router-dom')>(
+          'react-router-dom'
+        );
+      let go!: (to: string) => void;
+      const Navigator = () => {
+        const navigate = useRealNavigate();
+        go = (to) => void navigate(to);
+        return null;
+      };
+      render(
+        <MemoryRouter initialEntries={['/contacts/contact-123']}>
+          <Navigator />
+          <Routes>
+            <Route path="/contacts/:id" element={<ContactDetail />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'false'
+        )
+      );
+
+      act(() => go('/contacts/contact-456?tab=notes'));
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: /notes/i })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
     });
   });
 

@@ -7,13 +7,40 @@
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import userEvent from '@testing-library/user-event';
 
 const mockNavigate = vi.fn();
+const mockSetSearchParams = vi.fn();
+let searchParams = new URLSearchParams();
+let whatToFixProps: {
+  initialPage?: number;
+  onPageChange?: (page: number) => void;
+} = {};
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
+  useSearchParams: () => [searchParams, mockSetSearchParams],
 }));
+
+// Story 49.5: the What to Fix tab has its own suite (WhatToFixList.test.tsx).
+vi.mock(
+  '../../../../src/renderer/src/components/ContactIntelligence/WhatToFixList',
+  () => ({
+    WhatToFixList: (props: {
+      initialPage?: number;
+      onPageChange?: (page: number) => void;
+    }) => {
+      whatToFixProps = props;
+      return (
+        <div
+          data-testid="what-to-fix-stub"
+          data-initial-page={props.initialPage}
+        />
+      );
+    },
+  })
+);
 
 const mockUseContacts = vi.fn();
 vi.mock('../../../../src/renderer/src/hooks', () => ({
@@ -66,6 +93,7 @@ import { ReCheckQueue } from '../../../../src/renderer/src/pages/ReCheckQueue';
 describe('ReCheckQueue (Story 55.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParams = new URLSearchParams();
     mockUseContacts.mockReturnValue({
       data: [
         {
@@ -126,5 +154,71 @@ describe('ReCheckQueue (Story 55.3)', () => {
     render(<ReCheckQueue />);
     fireEvent.click(screen.getByTestId('recheck-queue-row-c-never'));
     expect(mockNavigate).toHaveBeenCalledWith('/contacts/c-never');
+  });
+
+  describe('What to Fix tab (Story 49.5)', () => {
+    it('opens on the verification queue by default', () => {
+      render(<ReCheckQueue />);
+      expect(screen.getByTestId('recheck-queue-list')).toBeInTheDocument();
+      expect(screen.queryByTestId('what-to-fix-stub')).not.toBeInTheDocument();
+      expect(
+        screen.getByTestId('recheck-queue-tab-verification')
+      ).toHaveAttribute('aria-selected', 'true');
+    });
+
+    it('deep-links to the What to Fix tab with ?tab=what-to-fix', () => {
+      searchParams = new URLSearchParams('tab=what-to-fix');
+      render(<ReCheckQueue />);
+      expect(screen.getByTestId('what-to-fix-stub')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('recheck-queue-list')
+      ).not.toBeInTheDocument();
+    });
+
+    /** Applies the last functional setSearchParams update to `prev`. */
+    const lastUpdate = (prev: string) => {
+      const [update, options] = mockSetSearchParams.mock.lastCall!;
+      expect(options).toEqual({ replace: true });
+      return String(update(new URLSearchParams(prev)));
+    };
+
+    it('records the selected tab in the URL and keeps the other params', async () => {
+      render(<ReCheckQueue />);
+      await userEvent
+        .setup()
+        .click(screen.getByTestId('recheck-queue-tab-what-to-fix'));
+      expect(lastUpdate('page=2&q=x')).toBe('page=2&q=x&tab=what-to-fix');
+    });
+
+    it('drops only the tab param when going back to Verification', async () => {
+      searchParams = new URLSearchParams('tab=what-to-fix&page=2');
+      render(<ReCheckQueue />);
+      await userEvent
+        .setup()
+        .click(screen.getByTestId('recheck-queue-tab-verification'));
+      expect(lastUpdate('tab=what-to-fix&page=2')).toBe('page=2');
+    });
+
+    it('seeds the What to Fix page from ?page= and records page changes', () => {
+      searchParams = new URLSearchParams('tab=what-to-fix&page=3');
+      render(<ReCheckQueue />);
+      expect(screen.getByTestId('what-to-fix-stub')).toHaveAttribute(
+        'data-initial-page',
+        '3'
+      );
+      act(() => whatToFixProps.onPageChange?.(4));
+      expect(lastUpdate('tab=what-to-fix&page=3')).toBe(
+        'tab=what-to-fix&page=4'
+      );
+    });
+
+    it('falls back to page 1 on an invalid ?page=', () => {
+      searchParams = new URLSearchParams('tab=what-to-fix&page=-2');
+      render(<ReCheckQueue />);
+      expect(screen.getByTestId('what-to-fix-stub')).toHaveAttribute(
+        'data-initial-page',
+        '1'
+      );
+    });
   });
 });

@@ -201,6 +201,60 @@ export interface GapRollup {
   relation_provenance?: { inferred: number; structural: number };
 }
 
+/**
+ * Options of `gapReview` (Story 49.5): a 1-based page and its size (default
+ * 50, at most 100). There is deliberately no `staleness_days` and no
+ * `include_dismissed`: the review list always uses the shared window and the
+ * 49.4 suppression.
+ */
+export interface GapReviewOptions {
+  page?: number;
+  page_size?: number;
+  /**
+   * Contacts to recompute after inline actions or `kg:change` (at most 50):
+   * the page then also carries `focus`, each one's entry wherever it now
+   * sits, from the same pass.
+   */
+  focus_entity_ids?: string[];
+}
+
+/** One contact on the "What to Fix" list with its open gaps (Story 49.5). */
+export interface GapReviewItem {
+  entity_id: string;
+  /** Null when the contact has no usable name; the renderer localizes a fallback. */
+  display_name: string | null;
+  /** `entities.last_interaction_at` as stored (the third sort key). */
+  last_interaction_at: string | null;
+  /**
+   * Open gaps in `gapAnalysis` order, minus `missing_linkedin` when the
+   * contact has neither a role nor a typed company (the surface's display
+   * rule). Never empty.
+   */
+  gaps: GapSignal[];
+}
+
+/** One recomputed contact of a `gapReview` page (Story 49.5). */
+export interface GapReviewFocus {
+  entity_id: string;
+  item: GapReviewItem | null;
+}
+
+/** One page of the prioritized "What to Fix" list (Story 49.5, FR-GA7). */
+export interface GapReviewPage {
+  items: GapReviewItem[];
+  /** Contacts with at least one listed gap, across every page. */
+  total_contacts: number;
+  page: number;
+  page_size: number;
+  /**
+   * Only with `focus_entity_ids`: one entry per requested id, in request
+   * order. `item` is that contact's entry, on this page or not, or null when
+   * it has no listed gap (or is not a current contact). An array, not a map:
+   * the renderer's key transform would rewrite ids used as keys.
+   */
+  focus?: GapReviewFocus[];
+}
+
 // Re-export ServiceResult for convenience
 export type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
@@ -262,6 +316,7 @@ export interface IntelligenceService {
     options?: GapAnalysisOptions
   ): Promise<ServiceResult<GapSignal[]>>;
   gapRollup(): Promise<ServiceResult<GapRollup>>;
+  gapReview(options?: GapReviewOptions): Promise<ServiceResult<GapReviewPage>>;
   recordGapDisposition(
     options: RecordGapDispositionOptions
   ): Promise<ServiceResult<GapDispositionRecord>>;

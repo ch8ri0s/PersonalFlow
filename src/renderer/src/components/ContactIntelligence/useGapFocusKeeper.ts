@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGapFocusKeeper — Story 49.3 (AC11).
+ * useGapFocusKeeper — Story 49.3 (AC11); also each row of the Story 49.5
+ * "What to Fix" list.
  *
- * Keeps keyboard focus inside the Profile Gaps panel when the focused gap's
+ * Keeps keyboard focus inside the Profile Gaps panel (or a list row) when the focused gap's
  * action unmounts, and never takes focus the user put somewhere else:
  * - the focused gap resolves → its next survivor (else previous, else heading);
  * - the focused gap survives but its action remounted (orphan appearing or
@@ -42,7 +43,9 @@ function focusWasDropped(): boolean {
 
 interface UseGapFocusKeeperOptions {
   order: GapType[];
-  headingRef: React.RefObject<HTMLHeadingElement | null>;
+  /** Where focus lands when no gap action survives (a heading, or a row's name). */
+  headingRef: React.RefObject<HTMLElement | null>;
+  /** The container whose focus `focusFallback` leaves alone. */
   panelRef: React.RefObject<HTMLElement | null>;
 }
 

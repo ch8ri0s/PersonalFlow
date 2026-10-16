@@ -4,6 +4,11 @@
  */
 import { z } from 'zod';
 import { entityTypeSchema, urlSchema } from './commonSchemas';
+import {
+  GAP_REVIEW_MAX_FOCUS_IDS,
+  GAP_REVIEW_MAX_PAGE,
+  GAP_REVIEW_MAX_PAGE_SIZE,
+} from '../../shared/gapReviewLimits';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
@@ -54,6 +59,23 @@ export const intelligenceGapDispositionSchema = z
       path: ['snooze_days'],
     }
   );
+
+// Story 49.5 — one page of the "What to Fix" list. Strict: no staleness_days
+// and no include_dismissed, so the list always uses the shared window and the
+// 49.4 suppression. Bounds come from shared/gapReviewLimits, which
+// computeGapReview enforces too. `focus_entity_ids` recomputes those contacts
+// after inline actions or kg:change (AC7).
+export const intelligenceGapReviewSchema = z
+  .object({
+    page: z.number().int().min(1).max(GAP_REVIEW_MAX_PAGE).optional(),
+    page_size: z.number().int().min(1).max(GAP_REVIEW_MAX_PAGE_SIZE).optional(),
+    focus_entity_ids: z
+      .array(z.string().min(1))
+      .min(1)
+      .max(GAP_REVIEW_MAX_FOCUS_IDS)
+      .optional(),
+  })
+  .strict();
 
 export const intelligenceExtractEntitiesSchema = z.object({
   text: z.string().optional(),
@@ -209,6 +231,7 @@ export const intelligenceSchemas = {
   enrichEntity: intelligenceEnrichEntitySchema,
   gapAnalysis: intelligenceGapAnalysisSchema,
   gapDisposition: intelligenceGapDispositionSchema,
+  gapReview: intelligenceGapReviewSchema,
   extractEntities: intelligenceExtractEntitiesSchema,
   generateEmbedding: intelligenceGenerateEmbeddingSchema,
   analyzeDuplicates: intelligenceAnalyzeDuplicatesSchema,

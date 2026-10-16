@@ -182,6 +182,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:intelligence:extraction:status",
   "kg:intelligence:gapAnalysis",
   "kg:intelligence:gapDisposition",
+  "kg:intelligence:gapReview",
   "kg:intelligence:generateEmbedding",
   "kg:intelligence:generateText",
   "kg:intelligence:nlQuery",

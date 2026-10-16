@@ -126,6 +126,14 @@ export interface IntelligenceOperations {
     include_dismissed?: boolean;
   }) => Promise<ServiceResult>;
 
+  // Story 49.5 — one page of the "What to Fix" list (snake_case payload;
+  // renderer code goes through intelligenceDirectClient).
+  gapReview: (params: {
+    page?: number;
+    page_size?: number;
+    focus_entity_ids?: string[];
+  }) => Promise<ServiceResult>;
+
   // Story 49.4 — dismiss / snooze / clear one gap (snake_case payload;
   // renderer code goes through intelligenceDirectClient).
   gapDisposition: (params: {

@@ -2515,3 +2515,15 @@ status: open
   summary: The Profile Gaps panel cannot see relation or company changes made outside the contact page (sync, LinkedIn import, merge, company deletion, a `works_at` edit in another window), so it can keep showing "Link a company" or "Not contacted in N days" after the data is fixed elsewhere, or "Profile is complete" after a relation was removed, until the next contact `kg:change` or page action.
   evidence: No relation `kg:change` broadcast exists (`src/renderer/src/hooks/domain/useGraphChangeRefresh.ts:22`: "Relation-only edits broadcast no `kg:change` today"), and the 49.3 review-fix spec forbids adding one. `useProfileGaps` subscribes to `contact` changes only; the host `refreshKey` covers writes made from this page. Fix once relation writes broadcast (filter on either endpoint equal to the contact), or refetch on window focus/visibility.
   status: open
+
+## Deferred from: Story 49.5 What to Fix review surface (2026-10-16)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
+  summary: Story 49.5 AC6 — MCP `weekly-review` parity with the What to Fix list — waits on Story 32.8.
+  evidence: Decided by Olivier 2026-10-16 to ship 49.5 with AC6 pending. When 32.8 is written, fix its AI-gated `gap-analysis` registration (Principle 6) and its `contacts_missing_info` reuse (Principle 4), then add the parity test (story Task 4.2).
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
+  summary: Story 49.5 AC13 — re-check the `stale_interaction` rate on a real base after Epic 85 retires Gmail.
+  evidence: Gmail is a main writer of `last_interaction_at`; record the measured rate in the 49-5 story or here.
+  status: open

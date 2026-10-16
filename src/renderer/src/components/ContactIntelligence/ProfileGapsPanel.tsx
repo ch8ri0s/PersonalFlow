@@ -11,13 +11,7 @@
  * Story 49.4: each gap can be dismissed or snoozed, with an Undo right after.
  * Hidden gaps are counted, never mistaken for a complete profile.
  */
-import React, {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-} from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 import { ListChecks } from 'lucide-react';
 import { Card, CardContent, CardHeader } from '../../ui';
 import { useTranslation } from 'react-i18next';
@@ -32,6 +26,7 @@ import type { GapDispositionHandlers } from './ProfileGapDispositionControls';
 import { useGapDispositions } from './hooks/useGapDispositions';
 import { useProfileGaps, type ProfileGapMemory } from './hooks/useProfileGaps';
 import { useGapFocusKeeper } from './useGapFocusKeeper';
+import { groupGaps } from './gapPresentation';
 import {
   GapsAllHidden,
   GapsComplete,
@@ -78,16 +73,6 @@ const GAP_ACTIONS: Record<GapType, (actions: ProfileGapActions) => void> = {
   orphan: (a) => a.onLinkCompany(),
 };
 
-/** Orphan groups the contact's other gaps under it (Design Principle 5). */
-function groupGaps(gaps: GapSignalView[]): {
-  top: GapSignalView[];
-  nested: GapSignalView[];
-} {
-  const orphan = gaps.find((g) => g.gapType === 'orphan');
-  if (!orphan) return { top: gaps, nested: [] };
-  return { top: [orphan], nested: gaps.filter((g) => g !== orphan) };
-}
-
 interface ProfileGapsPanelProps {
   contactId: string;
   actions: ProfileGapActions;
@@ -111,8 +96,15 @@ export const ProfileGapsPanel: React.FC<ProfileGapsPanelProps> = ({
     markDisposition,
     settleDisposition,
   } = useProfileGaps(contactId, actions.refreshKey, actions.gapMemory);
-  const { pendingGap, failure, lastAction, dismiss, snooze, undo, closeNotice } =
-    useGapDispositions(contactId, { markDisposition, settleDisposition });
+  const {
+    pendingGap,
+    failure,
+    lastAction,
+    dismiss,
+    snooze,
+    undo,
+    closeNotice,
+  } = useGapDispositions(contactId, { markDisposition, settleDisposition });
   const dispositions = useMemo<GapDispositionHandlers>(
     () => ({
       onDismiss: (gapType) => void dismiss(gapType),

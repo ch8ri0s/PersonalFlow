@@ -40,6 +40,8 @@ import type { Relation } from '../services/kg/RelationshipService.types';
 /** One current contact with the columns the gap rules read. */
 export interface GapRollupContactRow {
   id: string;
+  /** `entities.name`, a display-name fallback for the Story 49.5 review list. */
+  name: string | null;
   properties: string | null;
   created_at: string | null;
   last_interaction_at: string | null;
@@ -116,7 +118,7 @@ export class GapRollupRepository extends BaseRepository<Entity> {
   /** Every current contact. */
   getContacts(): GapRollupContactRow[] {
     return this.executeQuery<GapRollupContactRow>(
-      `SELECT e.id, e.properties, e.created_at, e.last_interaction_at
+      `SELECT e.id, e.name, e.properties, e.created_at, e.last_interaction_at
        FROM entities e
        WHERE ${CONTACT_POPULATION_SQL}`
     );

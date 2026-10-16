@@ -36,6 +36,7 @@ describe('GapRollupRepository', () => {
   describe('getContacts', () => {
     it('returns current, non-deleted contacts with the columns the rules read', () => {
       seed.entity('c-1', 'Contact', {
+        name: 'Ada Lovelace',
         properties: { email: 'a@example.com' },
         createdAt: '2026-01-02 03:04:05',
         lastInteractionAt: '2026-02-01T00:00:00.000Z',
@@ -49,6 +50,7 @@ describe('GapRollupRepository', () => {
       expect(repo.getContacts()).toEqual([
         {
           id: 'c-1',
+          name: 'Ada Lovelace',
           properties: '{"email":"a@example.com"}',
           created_at: '2026-01-02 03:04:05',
           last_interaction_at: '2026-02-01T00:00:00.000Z',

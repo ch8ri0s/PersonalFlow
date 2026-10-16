@@ -454,6 +454,7 @@ location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
 reason: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter. Evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.
 status: open
+progress: 2026-10-16: the merge half is fixed with DW-59 (`db78055ac`), so a merged contact's interactions now move to the survivor and back on undo. Still open: `ContactInteractionRepository.getLatestInteraction` has no `is_current` guard, and the gap-rollup latest-interaction query does not filter soft-deleted (non-merged) contacts; a plain soft delete leaves its rows behind by design of the FK.
 
 ### DW-56: Job-change hint efficacy needs a product decision — the heuristic detects a domain SHIFT (a linked non-primary corporate domain), NOT a truly-new/unlinked domain, because `resolveContactIdByEmail`…
 
@@ -487,7 +488,8 @@ origin: migrated from legacy ledger ("Deferred from: code review of 53-2-conflic
 location: n/a
 source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
 reason: Interactions recorded for a merged-away/soft-deleted contact bump (or fail to bump) the dead entity row and are never re-parented to the surviving contact — `entities.last_interaction_at` (and 55.4's `contact_interactions` rows) are not merge-aware. Evidence: `recordInteraction`'s entities UPDATE is guarded by `is_current = 1` (won't touch a dead row) but there is no re-parenting of the losing contact's interactions to the survivor on merge. Same class as 55.4's deferred merge/soft-delete gap; a merge-time interaction re-parent belongs with that work.
-status: open
+status: done 2026-10-16
+resolution: Decided 2026-10-16 (Olivier): move interactions on merge, and move them back on undo. Fixed on branch `fix/deferred-work-priority-items` (`db78055ac`). Both merge paths re-home each loser's `contact_interactions` rows onto the survivor inside the merge transaction (`ContactInteractionRepository.reassignContact`, `UPDATE ... NOT EXISTS ... RETURNING id`, so a row whose source+source_ref the survivor already holds stays on the loser) and recompute the survivor's `last_interaction_at`/`_type` from its rows. The moved ids ride in the loser's merge snapshot (`__moved_interaction_ids` inside `snapshot_relationships`); undo moves exactly those rows back (only those the survivor still owns) and recomputes both contacts. Older snapshots carry no ids, so undo leaves their interactions on the survivor. `tests/integration/kg/merge-interactions.test.ts` (real SQLite, 6 cases incl. rollback on a failed merge) plus unit suites; 5 mutations each caught. New interactions already resolved to the survivor (moved `has_email` relations), so the remaining gap was only the loser's history.
 
 ### DW-60: 55.2's reconnect ranker drives `FROM contact_list_cache clc LEFT JOIN entities e`, so a freshly-interacted contact with no `contact_list_cache` row (or whose only interaction was a note, now…
 

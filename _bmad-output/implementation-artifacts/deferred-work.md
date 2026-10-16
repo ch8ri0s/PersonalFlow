@@ -1534,7 +1534,9 @@ resolution: already resolved: 21e56ed65: src/electron/initialization/consent-bac
 origin: migrated from legacy ledger ("Deferred from: code review of epic-62-consent-on-activation (2026-09-10)"), 2026-10-06
 location: src/services/kg/query/EntityQueryBuilder.ts:274
 reason: Unknown JSON property filters still widen queries by being silently dropped (`src/services/kg/query/EntityQueryBuilder.ts:274`). This is the pre-existing systemic behavior behind issue #788 and other over-broad queries.
-status: open
+status: done 2026-10-16
+resolution: resolved by sweep bundle dw-entity-query-strict-delete-scope
+resolution-undo: df2cc41d00c9e92ab3c91a848aed51a8b931ffc8291a9d23d9903f9df87b40a3 2026-10-16 7374617475733a206f70656e
 decision: 2026-10-06 Fix #788 now, fail closed only for destructive callers — Fix deleteUserData so it cannot match rows by an unallowlisted key (allowlist user_id or scope deletes correctly), and add a strict option to the builder that throws on unknown keys, enabled for delete/count-before-delete paths; keep the warning for reads. Add a real-SQLite test proving deleteUserData spares other users' Consent rows.
 
 ### DW-181: Consent-history query failures still become successful empty histories (`src/services/kg/privacy/ConsentService.ts:439`), hiding storage failure as an empty audit trail
@@ -2316,4 +2318,40 @@ location: .github/workflows/optimized-unified-ci-cd.yml:402
 source_spec: `spec-dw-consent-history-integrity.md`
 severity: medium
 reason: The `Integration (related)` job runs `vitest related --run --project node-db` (.github/workflows/optimized-unified-ci-cd.yml:402), but vitest.config.ts:227 excludes the file from `node-db` and lists it only under `node-db-isolated` (vitest.config.ts:248). It therefore runs only nightly (`test:ci:full`) or locally, even when a PR touches ConsentService. Pre-existing CI configuration, not caused by this change; verified locally that the file passes 36/36 under `--project node-db-isolated`.
+status: open
+
+### DW-268: Sibling destructive callers still filter on unallowlisted keys, so their deletes widen and they never adopted strict_properties.
+
+origin: spec-deferred a47c87f0d1cd
+location: src/services/kg/settings/appSettings/AppSettingsService.ts:369
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: AppSettingsService.deleteSetting (:369-389) queries {key, user_id}, drops user_id, and deletes the newest row with that key, which can belong to any user or be the global row. It is reachable over IPC through kg:settings:delete (settingsHandlers.ts:206-216). UserSessionService.getUserSessions (:217-226) filters on {user_id, is_active} and deleteSession (:180-201) on {session_token}, so revokeAllUserSessions, the first step of UserService.deleteUser, revokes every user's sessions. This path is latent: nothing calls deleteUser. The LinkedIn disconnect (linkedinHandlers.ts:172-180) and the Gmail fallback disconnect (gmailHandlers.ts:392-403) drop integration_id. Today this is harmless: nothing writes the 'integration_tokens' category, and the Gmail branch is documented as unreachable. Setting strict_properties on any of these makes them throw, because user_id is not allowlisted. Each site needs its own scoped rework, in the style of deleteUserData.
+status: open
+
+### DW-269: The account-deletion flow ignores deleteUserData's ServiceResult, so the new fail-closed outcomes do not stop the User entity from being deleted.
+
+origin: spec-deferred 350a9902dc55
+location: src/services/kg/helpers/UserCRUDHelper.ts:88
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: deleteUserAccount (UserCRUDHelper.ts:88) awaits deleteUserData(userId) and drops the result. It then runs deleteEntity(userId), and UserService.deleteUser reports success. The pattern predates this change, and the old deleteUserData nearly always reported success anyway. The path is latent: nothing in src calls deleteUser.
+status: open
+
+### DW-270: deleteUserData ignores each deleteEntity ServiceResult, so a failed soft-delete still reports a successful erasure.
+
+origin: spec-deferred d24b80f0c1d4
+location: src/services/kg/settings/SettingsServiceFacade.ts:336
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: deleteUserEntitiesOfType (SettingsServiceFacade.ts, the deleteEntity loop) awaits deleteEntity without checking result.success. The old three-block implementation did the same; the rewrite kept it.
+status: open
+
+### DW-271: The setSetting, setPreferences, recordConsent and revokeConsent upserts look rows up by the dropped user_id key, so one user's write overwrites another user's row and properties.user_id does not
+
+origin: spec-deferred cdea2961598b
+location: src/services/kg/settings/appSettings/AppSettingsService.ts:126
+source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
+severity: medium
+reason: AppSettingsService.setSetting (:126-196) updates entities[0] for {key}. It keeps the existing properties, including the other user's user_id, so erasing user A can soft-delete a row holding user B's value. The same lookup shape appears in UserPreferencesService (:124-129), GdprConsentService.recordConsent (:60-65) and revokeConsent (:196-224). The intent rules out changing these reads. That is why the node-db test seeds its rows through createEntity.
 status: open

@@ -138,6 +138,20 @@ describe('AppleContactsAutoSyncScheduler', () => {
     expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
   });
 
+  // DW-262: start() also runs on a mid-session grant, so it can overlap a
+  // start from the auto-sync toggle. Only one may arm the poll: a second
+  // interval would survive stop(), which clears just one.
+  it('overlapping start() calls arm one interval, and stop() ends polling', async () => {
+    await Promise.all([scheduler.start(), scheduler.start()]);
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+
+    scheduler.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+  });
+
   it('restart after stop works', async () => {
     await scheduler.start();
     scheduler.stop();

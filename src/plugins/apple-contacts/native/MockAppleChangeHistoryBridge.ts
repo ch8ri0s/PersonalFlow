@@ -147,13 +147,20 @@ export class MockAppleChangeHistoryBridge
     this.watching = true;
   }
 
+  /** Mirror the real bridge's `stopWatching()` (DW-260): stop the watch and
+   * keep every `changed` listener, so a later `enable()` resumes it. */
+  async stopWatching(): Promise<void> {
+    this.watching = false;
+  }
+
   /** Mirror the real bridge's `disable()`: stop the watch, drop listeners. */
   async disable(): Promise<void> {
     this.watching = false;
     this.removeAllListeners('changed');
   }
 
-  /** True once {@link enable} has run and {@link disable} has not. */
+  /** True once {@link enable} has run and neither {@link stopWatching} nor
+   * {@link disable} has run since. */
   isWatching(): boolean {
     return this.watching;
   }

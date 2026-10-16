@@ -40,14 +40,14 @@ export function gapRollupDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
     db: rawDb,
     prepare: (sql: string) => rawDb.prepare(sql),
-    all: async (sql: string, params?: unknown[]) =>
-      rawDb.prepare(sql).all(...(params ?? [])) as any[],
-    run: async (sql: string, params?: unknown[]) =>
-      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    all: (sql: string, params?: unknown[]) =>
+      Promise.resolve(rawDb.prepare(sql).all(...(params ?? [])) as any[]),
+    run: (sql: string, params?: unknown[]) =>
+      Promise.resolve(rawDb.prepare(sql).run(...(params ?? [])) as any),
     exec: (sql: string) => rawDb.exec(sql),
     withTransaction: (cb: () => unknown) => rawDb.transaction(cb as any)(),
     isConnected: () => true,
-    initialize: async () => {},
+    initialize: () => Promise.resolve(),
   } as unknown as IDatabaseAccess;
 }
 

@@ -12,6 +12,7 @@
  * appleConsentGate). Only the native bridge is a double.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import type { Mock } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
@@ -42,8 +43,8 @@ describe('Apple change watch follows mac_contacts consent (DW-260/DW-262)', () =
   let consentService: ConsentService;
   let unsubscribe: () => void;
   let bridge: {
-    enable: ReturnType<typeof vi.fn>;
-    stopWatching: ReturnType<typeof vi.fn>;
+    enable: Mock<() => Promise<void>>;
+    stopWatching: Mock<() => Promise<void>>;
   };
   let watch: AppleChangeWatch;
   let reconciles: Array<Promise<string>>;
@@ -91,8 +92,8 @@ describe('Apple change watch follows mac_contacts consent (DW-260/DW-262)', () =
     });
 
     bridge = {
-      enable: vi.fn().mockResolvedValue(undefined),
-      stopWatching: vi.fn().mockResolvedValue(undefined),
+      enable: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
+      stopWatching: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     };
     watch = new AppleChangeWatch({
       bridge,

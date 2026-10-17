@@ -22,6 +22,8 @@ const harness = vi.hoisted(() => ({
   children: [] as unknown[],
   /** Methods the fake helper answers with an error instead of success. */
   failing: new Set<string>(),
+  /** Methods the fake helper never answers. */
+  silent: new Set<string>(),
 }));
 
 vi.mock('node:child_process', async () => {
@@ -37,6 +39,7 @@ vi.mock('node:child_process', async () => {
         write: vi.fn((json: string) => {
           const request = JSON.parse(json) as { id: string; method: string };
           child.methods.push(request.method);
+          if (harness.silent.has(request.method)) return true;
           const ok = !harness.failing.has(request.method);
           const reply = ok
             ? { id: request.id, success: true, data: {} }
@@ -64,6 +67,21 @@ function child(index: number): FakeChild {
   return harness.children[index] as FakeChild;
 }
 
+/** How `promise` stands after `ms`: its value, its error message, or
+ * 'still pending'. */
+async function settledWithin(
+  promise: Promise<unknown>,
+  ms = 50
+): Promise<unknown> {
+  return Promise.race([
+    promise.then(
+      () => 'resolved',
+      (error: Error) => error.message
+    ),
+    new Promise((resolve) => setTimeout(() => resolve('still pending'), ms)),
+  ]);
+}
+
 function notifyChanged(from: FakeChild): void {
   from.stdout.emit(
     'data',
@@ -75,6 +93,7 @@ describe('AppleChangeHistoryBridge.stopWatching (DW-260)', () => {
   beforeEach(() => {
     harness.children.length = 0;
     harness.failing.clear();
+    harness.silent.clear();
     Object.defineProperty(process, 'platform', {
       value: 'darwin',
       writable: true,
@@ -178,5 +197,29 @@ describe('AppleChangeHistoryBridge.stopWatching (DW-260)', () => {
 
     expect(child(0).kill).toHaveBeenCalledTimes(1);
     expect(bridge.listenerCount('changed')).toBe(0);
+  });
+
+  it('a killed helper fails its in-flight calls at once instead of at their 30s timeout', async () => {
+    const bridge = new AppleChangeHistoryBridge();
+    await bridge.enable();
+    harness.silent.add('getChangeHistory');
+    const inFlight = bridge.getChanges();
+    inFlight.catch(() => undefined);
+
+    await bridge.disable();
+
+    expect(await settledWithin(inFlight)).toBe('ContactsHelper stopped');
+  });
+
+  it("a killed helper's half-read output cannot corrupt its successor's first reply", async () => {
+    const bridge = new AppleChangeHistoryBridge();
+    await bridge.enable();
+    await bridge.stopWatching();
+    child(0).stdout.emit('data', Buffer.from('{"id":"stale",'));
+
+    await bridge.disable();
+
+    expect(await settledWithin(bridge.enable())).toBe('resolved');
+    expect(harness.children).toHaveLength(2);
   });
 });

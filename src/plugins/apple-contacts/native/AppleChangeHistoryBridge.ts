@@ -273,15 +273,28 @@ export class AppleChangeHistoryBridge
     this.watching = false;
   }
 
-  /** Kill the helper subprocess (if any) and forget it. */
+  /**
+   * Kill the helper subprocess (if any) and forget it. Its exit handler skips
+   * a helper that is no longer `this.helper`, so the cleanup it would have
+   * done runs here: drop its half-read output, which would otherwise prefix
+   * the next helper's first reply, and fail its pending calls now instead of
+   * at their timeouts.
+   */
   private killHelper(): void {
-    if (!this.helper) return;
+    const child = this.helper;
+    if (!child) return;
+    this.helper = undefined;
     try {
-      this.helper.kill();
+      child.kill();
     } catch {
       // already dead
     }
-    this.helper = undefined;
+    this.stdoutBuffer = '';
+    this.stdoutDecoder = new StringDecoder('utf8');
+    for (const [, entry] of this.pending) {
+      entry.reject(new Error('ContactsHelper stopped'));
+    }
+    this.pending.clear();
   }
 
   /**

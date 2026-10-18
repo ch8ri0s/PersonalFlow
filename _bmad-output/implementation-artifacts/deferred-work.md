@@ -2330,7 +2330,8 @@ location: .github/workflows/optimized-unified-ci-cd.yml:395
 source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
 severity: medium
 reason: vitest.config.ts excludes tests/integration/plugins/consent-revoke-gate.test.ts from node-db and routes it to node-db-isolated. The blocking "Integration (related)" job runs `vitest related --run --project node-db` only (.github/workflows/optimized-unified-ci-cd.yml:395-403), so the file runs only nightly (test:ci:full) and locally. The routing predates this change and affects all three node-db-isolated files.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `ci/related-integration-runs-isolated-project`. The "Integration (related)" step now passes `--project node-db --project node-db-isolated`, so all three isolated files run on a PR whose changed source they import. Checked locally with the job's exact command and `src/plugins/gmail/services/gmailConsentGate.ts` as the changed file: before, "No test files found"; after, consent-revoke-gate.test.ts ran 36/36. ClassifierPerformance.test.ts is safe to add because its timing tests already skip when `CI` is set.
 
 ### DW-267: PR CI never runs tests/integration/plugins/consent-revoke-gate.test.ts, the real-SQLite consent grant/revoke/history suite.
 
@@ -2339,7 +2340,8 @@ location: .github/workflows/optimized-unified-ci-cd.yml:402
 source_spec: `spec-dw-consent-history-integrity.md`
 severity: medium
 reason: The `Integration (related)` job runs `vitest related --run --project node-db` (.github/workflows/optimized-unified-ci-cd.yml:402), but vitest.config.ts:227 excludes the file from `node-db` and lists it only under `node-db-isolated` (vitest.config.ts:248). It therefore runs only nightly (`test:ci:full`) or locally, even when a PR touches ConsentService. Pre-existing CI configuration, not caused by this change; verified locally that the file passes 36/36 under `--project node-db-isolated`.
-status: open
+status: done 2026-10-16
+resolution: Fixed together with DW-266 on branch `ci/related-integration-runs-isolated-project`: the related job now names both SQLite projects, so a PR touching ConsentService (or anything else this suite imports) runs it.
 
 ### DW-268: Sibling destructive callers still filter on unallowlisted keys, so their deletes widen and they never adopted strict_properties.
 

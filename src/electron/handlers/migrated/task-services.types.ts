@@ -7,4 +7,6 @@ import type { TaskService } from '../../../services/kg/tasks/TaskService';
 
 export interface TaskHandlerServices {
   taskService?: TaskService | null;
+  /** Called after a successful create / update / delete (re-arms reminders). */
+  onTasksChanged?: () => void;
 }

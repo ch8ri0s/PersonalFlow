@@ -202,6 +202,45 @@ describe('Task IPC handlers', () => {
     });
   });
 
+  describe('reminder re-arm hook (AC-304)', () => {
+    let onTasksChanged: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      onTasksChanged = vi.fn();
+      ({ factory, registeredHandlers } = makeMockFactory());
+      registerTaskHandlers(factory, {
+        taskService: taskService as any,
+        onTasksChanged,
+      });
+    });
+
+    it('is called after a successful create, update and delete', async () => {
+      await call('kg:task:create', { content: 'x', record_ids: [] });
+      await call('kg:task:update', { id: 't1', patch: { completed: true } });
+      await call('kg:task:delete', { id: 't1' });
+      expect(onTasksChanged).toHaveBeenCalledTimes(3);
+    });
+
+    it('is not called on failure or for list / parseDue', async () => {
+      taskService.create.mockRejectedValue(new Error('nope'));
+      await call('kg:task:create', { content: 'x', record_ids: [] });
+      await call('kg:task:list', {});
+      await call('kg:task:parseDue', { text: 'today', now: NOW, tz: 'UTC' });
+      expect(onTasksChanged).not.toHaveBeenCalled();
+    });
+
+    it('a throwing hook never fails the mutation', async () => {
+      onTasksChanged.mockImplementation(() => {
+        throw new Error('scheduler down');
+      });
+      const result = await call('kg:task:create', {
+        content: 'x',
+        record_ids: [],
+      });
+      expect(result).toMatchObject({ success: true });
+    });
+  });
+
   describe('service unavailable', () => {
     it('returns SERVICE_UNAVAILABLE for the four data channels', async () => {
       ({ factory, registeredHandlers } = makeMockFactory());

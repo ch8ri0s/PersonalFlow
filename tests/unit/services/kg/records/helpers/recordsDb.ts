@@ -54,12 +54,12 @@ export function createRecordsDb(): RecordsDb {
     prepare: (sql: string) => raw.prepare(sql),
     exec: (sql: string) => raw.exec(sql),
     withTransaction: <T>(callback: () => T): T => raw.transaction(callback)(),
-    all: async (sql: string, params: unknown[] = []) =>
-      raw.prepare(sql).all(...params),
-    get: async (sql: string, params: unknown[] = []) =>
-      raw.prepare(sql).get(...params),
-    run: async (sql: string, params: unknown[] = []) =>
-      raw.prepare(sql).run(...params),
+    all: (sql: string, params: unknown[] = []) =>
+      Promise.resolve(raw.prepare(sql).all(...params)),
+    get: (sql: string, params: unknown[] = []) =>
+      Promise.resolve(raw.prepare(sql).get(...params)),
+    run: (sql: string, params: unknown[] = []) =>
+      Promise.resolve(raw.prepare(sql).run(...params)),
     isConnected: () => raw.open,
   } as unknown as IDatabaseAccess;
 

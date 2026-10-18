@@ -63,10 +63,18 @@ export function slugify(title: string): string {
     .normalize('NFKD')
     .replaceAll(/\p{M}/gu, '')
     .toLowerCase()
-    .replaceAll(/[^a-z0-9]+/g, '_')
-    .replaceAll(/^_+|_+$/g, '');
-  if (base === '') return 'field';
-  return /^\d/.test(base) ? `f_${base}` : base;
+    .replaceAll(/[^a-z0-9]+/g, '_');
+  const trimmed = trimUnderscores(base);
+  if (trimmed === '') return 'field';
+  return /^\d/.test(trimmed) ? `f_${trimmed}` : trimmed;
+}
+
+function trimUnderscores(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === '_') start++;
+  while (end > start && value[end - 1] === '_') end--;
+  return value.slice(start, end);
 }
 
 function cleanTitle(raw: string, what: string): string {
@@ -203,8 +211,10 @@ export class AttributeDefinitionService {
 
   private uniqueSlug(entity_type: string, base: string): string {
     let slug = base;
-    for (let n = 2; this.deps.definitions.slugExists(entity_type, slug); n++) {
-      slug = `${base}_${n}`;
+    let suffix = 2;
+    while (this.deps.definitions.slugExists(entity_type, slug)) {
+      slug = `${base}_${suffix}`;
+      suffix++;
     }
     return slug;
   }

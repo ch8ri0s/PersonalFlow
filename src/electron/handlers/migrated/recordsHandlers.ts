@@ -97,7 +97,16 @@ type Result =
   | { success: true; data: unknown }
   | { success: false; error: string; code?: string };
 
+/** The services are synchronous (better-sqlite3); the factory wants a promise. */
 function run<S>(
+  channel: string,
+  service: S | null | undefined,
+  call: (service: S) => unknown
+): Promise<Result> {
+  return Promise.resolve(runSync(channel, service, call));
+}
+
+function runSync<S>(
   channel: string,
   service: S | null | undefined,
   call: (service: S) => unknown
@@ -130,7 +139,7 @@ export function registerRecordsHandlers(
     channel: 'kg:attribute:list',
     schema: ListAttributesSchema,
     rateLimit: READ_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:attribute:list', services.attributeDefinitions, (s) =>
         s.list({
           entity_type: params.entity_type,
@@ -143,7 +152,7 @@ export function registerRecordsHandlers(
     channel: 'kg:attribute:create',
     schema: CreateAttributeSchema,
     rateLimit: WRITE_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:attribute:create', services.attributeDefinitions, (s) =>
         s.create({
           entity_type: params.target.entity_type,
@@ -159,7 +168,7 @@ export function registerRecordsHandlers(
     channel: 'kg:attribute:option:upsert',
     schema: UpsertOptionSchema,
     rateLimit: WRITE_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:attribute:option:upsert', services.attributeDefinitions, (s) =>
         s.upsertOption(params)
       ),
@@ -169,7 +178,7 @@ export function registerRecordsHandlers(
     channel: 'kg:attribute:value:set',
     schema: SetValuesSchema,
     rateLimit: WRITE_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:attribute:value:set', services.attributeValues, (s) =>
         s.setValues({
           entity_id: params.entity_id,
@@ -183,7 +192,7 @@ export function registerRecordsHandlers(
     channel: 'kg:records:query',
     schema: RecordsQuerySchema,
     rateLimit: READ_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:records:query', services.recordsQuery, (s) => s.query(params)),
   });
 
@@ -191,7 +200,7 @@ export function registerRecordsHandlers(
     channel: 'kg:view:list',
     schema: ListViewsSchema,
     rateLimit: READ_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:view:list', services.savedViews, (s) => s.list(params)),
   });
 
@@ -199,7 +208,7 @@ export function registerRecordsHandlers(
     channel: 'kg:view:create',
     schema: CreateViewSchema,
     rateLimit: WRITE_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:view:create', services.savedViews, (s) => s.create(params)),
   });
 
@@ -207,7 +216,7 @@ export function registerRecordsHandlers(
     channel: 'kg:view:update',
     schema: UpdateViewSchema,
     rateLimit: WRITE_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:view:update', services.savedViews, (s) => s.update(params)),
   });
 
@@ -215,7 +224,7 @@ export function registerRecordsHandlers(
     channel: 'kg:history:field',
     schema: FieldHistorySchema,
     rateLimit: READ_LIMIT,
-    handler: async (params) =>
+    handler: (params) =>
       run('kg:history:field', services.fieldHistory, (s) => s.forField(params)),
   });
 }

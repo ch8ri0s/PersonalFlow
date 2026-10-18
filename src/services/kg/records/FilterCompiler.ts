@@ -64,8 +64,19 @@ const OPERATORS_BY_TYPE: Readonly<Record<string, readonly FilterOperator[]>> = {
   'builtin:id': ['eq', 'in'],
 };
 
-const ISO_INSTANT =
-  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_TIME = /^\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
+const ISO_ZONE = /(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** `YYYY-MM-DD`, optionally `THH:MM[:SS[.sss]]` with an optional `Z` or `±HH:MM`. */
+function isIsoDateOrInstant(value: string): boolean {
+  const sep = value.indexOf('T');
+  if (sep === -1) return ISO_DATE.test(value);
+  if (!ISO_DATE.test(value.slice(0, sep))) return false;
+  const time = value.slice(sep + 1);
+  const zone = ISO_ZONE.exec(time);
+  return ISO_TIME.test(zone ? time.slice(0, zone.index) : time);
+}
 
 function reject(message: string, details: Record<string, unknown> = {}): never {
   throw new ValidationError(`Invalid filter: ${message}`, details);
@@ -102,7 +113,7 @@ function compileBuiltinDate(column: string, leaf: FilterLeaf): CompiledFilter {
   const [value] = valuesFor(leaf);
   const valid =
     typeof value === 'string' &&
-    ISO_INSTANT.test(value) &&
+    isIsoDateOrInstant(value) &&
     !Number.isNaN(Date.parse(value));
   if (!valid) reject('expected an ISO-8601 date or instant');
   const cmp = leaf.operator === 'lt' ? '<' : '>';

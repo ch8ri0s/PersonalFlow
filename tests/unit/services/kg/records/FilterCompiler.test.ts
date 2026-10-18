@@ -292,6 +292,43 @@ describe('compileFilter', () => {
       rejects(builtin('name', 'eq', 42));
     });
 
+    it('accepts exactly the ISO-8601 date and instant forms on builtin dates', () => {
+      const accepted = [
+        '2025-01-01',
+        '2025-01-01T10:00',
+        '2025-01-01T10:00:00',
+        '2025-01-01T10:00:00.1',
+        '2025-01-01T10:00:00.123',
+        '2025-01-01T10:00Z',
+        '2025-01-01T10:00:00Z',
+        '2025-01-01T10:00:00.5+02:00',
+        '2025-01-01T10:00-05:00',
+      ];
+      for (const value of accepted) {
+        expect(() =>
+          compileFilter(builtin('created_at', 'lt', value), ctx)
+        ).not.toThrow();
+      }
+      const rejected = [
+        '2025-1-01',
+        '25-01-01',
+        '2025-01-01Z',
+        '2025-01-01T10',
+        '2025-01-01 10:00',
+        '2025-01-01T10:00:00.1234',
+        '2025-01-01T10:00:00+0200',
+        '2025-01-01T10:00:00+02',
+        '2025-01-01T10:00:00.Z',
+        'x2025-01-01',
+        '2025-01-01x',
+        '2025-13-45',
+        '',
+      ];
+      for (const value of rejected) {
+        rejects(builtin('created_at', 'lt', value));
+      }
+    });
+
     it('depth and leaf limits (AC-045)', () => {
       expect(MAX_FILTER_DEPTH).toBe(3);
       expect(MAX_FILTER_LEAVES).toBe(30);

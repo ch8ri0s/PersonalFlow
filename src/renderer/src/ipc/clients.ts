@@ -100,6 +100,7 @@ import type {
 import type { LinkedInOperations } from './operations/linkedinOperations';
 import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
+import type { TaskOperations } from './operations/taskOperations';
 
 /**
  * Default configuration for all clients
@@ -451,6 +452,16 @@ export const kgEntityClient = createIPCClient<{
  */
 export const syncConflictClient = createIPCClient<SyncConflictOperations>(
   'kg:sync:conflict',
+  defaultConfig
+);
+
+/**
+ * Task Client
+ *
+ * Uses invoke pattern for kg:task:* channels (M9: tasks and reminders).
+ */
+export const taskClient = createIPCClient<TaskOperations>(
+  'kg:task',
   defaultConfig
 );
 

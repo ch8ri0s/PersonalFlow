@@ -185,6 +185,9 @@ vi.mock('../../../src/electron/handlers/migrated/activityHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/tagHandlers', () => ({
   registerTagHandlers: vi.fn(),
 }));
+vi.mock('../../../src/electron/handlers/migrated/taskHandlers', () => ({
+  registerTaskHandlers: vi.fn(),
+}));
 vi.mock('../../../src/electron/handlers/migrated/bulkImportHandlers', () => ({
   registerBulkImportHandlers: vi.fn(),
 }));
@@ -244,9 +247,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { JobChangeHintService },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
       import('../../../src/services/kg/workflows/JobChangeHintService'),
     ]);
@@ -279,9 +280,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { registerEmailTagWorkflowHandlers },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
     ]);
 
     vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
@@ -308,9 +307,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { ContactInteractionRepository },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
     ]);
 
@@ -348,9 +345,7 @@ describe('manual-edit survivorship tap production wiring (PR #892)', () => {
       { FieldPinRepository },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
       import('../../../src/repositories/ContactSourceRecordRepository'),
       import('../../../src/repositories/FieldProvenanceRepository'),
       import('../../../src/repositories/FieldPinRepository'),
@@ -389,9 +384,7 @@ describe('manual-edit survivorship tap production wiring (PR #892)', () => {
       { registerEntityHandlers },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
       import('../../../src/electron/handlers/migrated/entityHandlers'),
     ]);
 
@@ -466,5 +459,21 @@ describe('shutdownHandlers — with active factory', () => {
     await shutdownHandlers(); // second call — factory is now null, must be a no-op
 
     expect(mockUnregisterAll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('task handler wiring (M9)', () => {
+  it('registers the task handlers with the factory', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerTaskHandlers },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/taskHandlers'),
+    ]);
+    vi.mocked(registerTaskHandlers).mockClear();
+    await registerHandlersWithFactory({ db: null } as any, {} as any);
+    expect(registerTaskHandlers).toHaveBeenCalledTimes(1);
+    await shutdownHandlers();
   });
 });

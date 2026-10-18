@@ -56,6 +56,7 @@ import { registerNavigationHandlers } from './migrated/navigationHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerTaskHandlers } from './migrated/taskHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
@@ -290,6 +291,12 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  registerAndLog(
+    'Task handlers',
+    factory,
+    (f) => registerTaskHandlers(f, {}),
+    services
+  );
   registerMacosExtensionHandlers(factory, services);
   registerEmailTagAndProvenanceHandlers(factory, services);
   registerSyncConflictHandlerGroup(factory, services);

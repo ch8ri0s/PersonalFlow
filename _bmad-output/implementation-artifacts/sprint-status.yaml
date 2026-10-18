@@ -537,7 +537,7 @@ development_status:
   # Epic 55: Freshness Cockpit (6 stories)
   epic-55: done # all 6 stories merged (PR #624 + 55.2 re-review PR #639); status reconciled 2026-07-14
   55-1-last-verified-at-a-real-verification-timestamp: done # merged in PR #624 (status reconciled 2026-07-14)
-  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: done # backend shipped in PR #624; re-review pass 2026-07-13 (fixed RED handler test, AC7 tiebreaker)
+  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: done # backend shipped in PR #624; renderer consumer = slice 1-reconnect-ui (Reconnect tab on the Re-check Queue); re-review pass 2026-07-13 (fixed RED handler test, AC7 tiebreaker)
   55-3-staleness-everywhere-it-matters: done # Option A (live path) chosen by user; implemented + shipped to PR #624
 
   55-4-interaction-timestamps-from-gmail-and-calendar: done # merged in PR #624 (status reconciled 2026-07-14)

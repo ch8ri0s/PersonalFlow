@@ -2976,9 +2976,23 @@
     "description": "Contacts that have gone longest without verification — re-check the stalest first.",
     "empty": "No contacts need re-checking right now.",
     "openContact": "Open {{name}} to re-check",
+    "reconnect": {
+      "description": "Contacts you have not been in touch with for a while, longest silence first.",
+      "empty": "No contacts need reconnecting right now.",
+      "loading": "Loading reconnect suggestions",
+      "listLabel": "Reconnect suggestions",
+      "openContact": "Open {{name}} to reconnect",
+      "unnamed": "Unnamed contact",
+      "urgency": {
+        "high": "High priority",
+        "medium": "Medium priority",
+        "low": "Low priority"
+      }
+    },
     "tabs": {
       "verification": "Verification",
-      "whatToFix": "What to fix"
+      "whatToFix": "What to fix",
+      "reconnect": "Reconnect"
     }
   },
   "merge": {

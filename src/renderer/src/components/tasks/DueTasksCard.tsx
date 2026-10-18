@@ -46,15 +46,17 @@ export const DueTasksCard: React.FC = () => {
           </Link>
         </div>
 
-        {error ? (
+        {error && (
           <p className="mt-3 text-sm text-muted-foreground">
             {t('tasks.dashboard.statUnavailable')}
           </p>
-        ) : loading ? (
+        )}
+        {!error && loading && (
           <p className="mt-3 text-sm text-muted-foreground">
             {t('tasks.loading')}
           </p>
-        ) : (
+        )}
+        {!error && !loading && (
           <>
             <p className="mt-3 flex gap-4 text-sm">
               <span

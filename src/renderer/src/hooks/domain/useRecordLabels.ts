@@ -19,11 +19,17 @@ const KIND_BY_TYPE: Record<string, RecordLabel['kind']> = {
   Company: 'company',
 };
 
+/** Code-point order (like the default sort): a stable key in every locale. */
+function byCodePoint(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 export function useRecordLabels(ids: string[]): Map<string, RecordLabel> {
   const [labels, setLabels] = useState<Map<string, RecordLabel>>(new Map());
   const requested = useRef<Set<string>>(new Set());
   const mounted = useRef(true);
-  const key = [...new Set(ids)].sort().join('|');
+  const key = [...new Set(ids)].sort(byCodePoint).join('|');
 
   useEffect(() => {
     const missing = [...new Set(ids)].filter(
@@ -32,7 +38,7 @@ export function useRecordLabels(ids: string[]): Map<string, RecordLabel> {
     if (missing.length === 0) return;
     missing.forEach((id) => requested.current.add(id));
 
-    (async () => {
+    void (async () => {
       try {
         const result = await kgEntityClient.getBatch({ ids: missing });
         if (!mounted.current || !result.success || !result.data) return;

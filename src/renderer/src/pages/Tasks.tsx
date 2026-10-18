@@ -25,7 +25,7 @@ const Tasks: React.FC = () => {
   const display = useTaskDisplay(tasks);
 
   useEffect(() => {
-    analyticsService.trackPageView('tasks');
+    void analyticsService.trackPageView('tasks');
   }, []);
 
   const open = tasks.filter((task) => task.completedAt === null);

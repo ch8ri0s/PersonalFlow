@@ -44,6 +44,27 @@ const ComposerForm: React.FC<{
 
   const fetched = useRecordLabels(recordIds);
   const due = useDueParse(dueText);
+  let dueHintText: string;
+  if (due.status === 'ok') {
+    dueHintText = t('tasks.composer.duePreview', {
+      date: formatDueLabel(
+        {
+          dueAt: due.parsed.dueAt,
+          dueHasTime: due.parsed.dueHasTime,
+        },
+        {
+          now: Date.now(),
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          locale: i18n.language,
+          t,
+        }
+      ),
+    });
+  } else if (due.status === 'invalid') {
+    dueHintText = t('tasks.composer.dueUnrecognized');
+  } else {
+    dueHintText = t('tasks.composer.dueHint');
+  }
 
   const selected = useMemo(
     () =>
@@ -118,24 +139,7 @@ const ComposerForm: React.FC<{
           autoComplete="off"
         />
         <p id="task-due-hint" className="text-xs text-muted-foreground">
-          {due.status === 'ok'
-            ? t('tasks.composer.duePreview', {
-                date: formatDueLabel(
-                  {
-                    dueAt: due.parsed.dueAt,
-                    dueHasTime: due.parsed.dueHasTime,
-                  },
-                  {
-                    now: Date.now(),
-                    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                    locale: i18n.language,
-                    t,
-                  }
-                ),
-              })
-            : due.status === 'invalid'
-              ? t('tasks.composer.dueUnrecognized')
-              : t('tasks.composer.dueHint')}
+          {dueHintText}
         </p>
       </div>
 

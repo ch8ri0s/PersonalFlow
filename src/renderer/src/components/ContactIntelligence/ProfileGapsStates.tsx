@@ -100,7 +100,7 @@ export const GapsLoading: React.FC = () => {
       className="flex items-center py-4"
       data-testid="profile-gaps-loading"
     >
-      <LoadingSpinner size="sm" centered={false} />
+      <LoadingSpinner size="sm" centered={false} decorative />
       <span className="text-sm text-muted-foreground ml-2">
         {t('gaps.loading')}
       </span>

@@ -3,7 +3,7 @@
 ```yaml
 slice: 80-1-graph-change-port-with-after-commit-delivery
 frame: ./frame.md
-status: in-progress
+status: shipped
 source_class: non-confidential
 owner: Olivier
 tribe: PersonalFLOW (local-first desktop)
@@ -18,7 +18,7 @@ tribe: PersonalFLOW (local-first desktop)
 
 ## Facts ledger
 
-Canonical: `./facts.yaml` (AC-001..AC-014). Status is updated when the slice ships.
+Canonical: `./facts.yaml` (AC-001..AC-014). All 14 green locally on 2026-10-18; `status: shipped` means a PR is open, not merged.
 
 ## Escalated to humans
 
@@ -26,4 +26,4 @@ Canonical: `./facts.yaml` (AC-001..AC-014). Status is updated when the slice shi
 
 ## Run log
 
-- 2026-10-18 · run 1 · framed, checked, shipping to PR
+- 2026-10-18 · run 1 · framed, checked; facts red→green: 14 (first red: afterCommitGraphChangePort.test.ts, module not found); PR opened

@@ -43,15 +43,21 @@ export const MIGRATION_CHAIN: ReadonlyArray<{
 export async function applyMigrationChain(
   db: BetterSqlite3.Database
 ): Promise<void> {
-  for (const migration of MIGRATION_CHAIN) {
-    try {
-      await migration.up(db);
-    } catch (error) {
-      throw new Error(
-        `Migration ${migration.name} failed in the test harness: ${(error as Error).message}`
-      );
-    }
-  }
+  // Strictly sequential, in filename order: each migration may depend on the
+  // schema the previous one left behind.
+  await MIGRATION_CHAIN.reduce<Promise<void>>(
+    (previous, migration) =>
+      previous.then(async () => {
+        try {
+          await migration.up(db);
+        } catch (error) {
+          throw new Error(
+            `Migration ${migration.name} failed in the test harness: ${(error as Error).message}`
+          );
+        }
+      }),
+    Promise.resolve()
+  );
 }
 
 /**

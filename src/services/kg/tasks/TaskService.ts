@@ -150,6 +150,21 @@ function validateTimestamp(
   return value;
 }
 
+/**
+ * Runs `step` for each item strictly one after another. Task writes go
+ * through the single-writer graph services, and create() rolls back exactly
+ * the relations already written, so these writes must never run concurrently.
+ */
+function inSequence<T>(
+  items: readonly T[],
+  step: (item: T) => Promise<void>
+): Promise<void> {
+  return items.reduce<Promise<void>>(
+    (previous, item) => previous.then(() => step(item)),
+    Promise.resolve()
+  );
+}
+
 export class TaskService {
   private readonly entities: TaskEntityPort;
   private readonly relations: TaskRelationPort;
@@ -187,7 +202,7 @@ export class TaskService {
 
     const createdRelationIds: string[] = [];
     try {
-      for (const recordId of recordIds) {
+      await inSequence(recordIds, async (recordId) => {
         const rel = unwrap(
           await this.relations.createRelation({
             from: entity.id,
@@ -197,7 +212,7 @@ export class TaskService {
           'Linking the task'
         );
         createdRelationIds.push(rel.id);
-      }
+      });
     } catch (error) {
       await this.rollback(entity.id, createdRelationIds);
       throw error;
@@ -259,9 +274,9 @@ export class TaskService {
   async delete(id: string): Promise<void> {
     const entity = await this.requireTask(id);
     const links = await this.taskLinks(entity.id);
-    for (const link of links) {
+    await inSequence(links, async (link) => {
       ensureOk(await this.relations.deleteRelation(link.id), 'Unlinking');
-    }
+    });
     ensureOk(await this.entities.deleteEntity(entity.id), 'Deleting the task');
   }
 
@@ -358,13 +373,15 @@ export class TaskService {
     const wantedSet = new Set(wanted);
     const have = new Set(existing.map((l) => l.to_entity_id));
 
-    for (const link of existing) {
-      if (!wantedSet.has(link.to_entity_id)) {
+    await inSequence(
+      existing.filter((link) => !wantedSet.has(link.to_entity_id)),
+      async (link) => {
         ensureOk(await this.relations.deleteRelation(link.id), 'Unlinking');
       }
-    }
-    for (const recordId of wanted) {
-      if (!have.has(recordId)) {
+    );
+    await inSequence(
+      wanted.filter((recordId) => !have.has(recordId)),
+      async (recordId) => {
         unwrap(
           await this.relations.createRelation({
             from: taskId,
@@ -374,14 +391,15 @@ export class TaskService {
           'Linking the task'
         );
       }
-    }
+    );
+
     return wanted;
   }
 
   private async rollback(taskId: string, relationIds: string[]): Promise<void> {
-    for (const id of relationIds) {
+    await inSequence(relationIds, async (id) => {
       await this.relations.deleteRelation(id).catch(() => undefined);
-    }
+    });
     await this.entities.deleteEntity(taskId).catch(() => undefined);
   }
 

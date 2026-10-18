@@ -185,6 +185,25 @@ describe('contactCRUDHandlers', () => {
       );
     });
 
+    it('records the edit as a user edit for the field_update log (Story 40.2)', async () => {
+      const handler = registeredHandlers.get('kg:workflow:updateContact');
+      mockServices.kgContactWorkflowService!.updateContact = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'contact-123' } });
+
+      await handler.handler({
+        contact_id: 'contact-123',
+        contact_data: { job_title: 'CTO' },
+      });
+
+      expect(
+        mockServices.kgContactWorkflowService!.updateContact
+      ).toHaveBeenCalledWith(
+        'contact-123',
+        expect.objectContaining({ source: 'user' })
+      );
+    });
+
     it('should handle adding emails', async () => {
       const handler = registeredHandlers.get('kg:workflow:updateContact');
 

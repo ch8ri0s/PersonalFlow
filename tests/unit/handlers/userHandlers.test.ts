@@ -28,7 +28,6 @@ describe('User IPC Handlers', () => {
         getUserPreferences: vi.fn(),
         setUserPreference: vi.fn(),
         createUser: vi.fn(),
-        deleteUser: vi.fn(),
         getOnboardingStatus: vi.fn(),
         updateOnboardingStatus: vi.fn(),
       },

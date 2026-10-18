@@ -71,22 +71,3 @@ export function buildUserUpdateData(
     updated_at: new Date().toISOString(),
   };
 }
-
-/**
- * Delete user account and all associated data
- */
-export async function deleteUserAccount(
-  userId: string,
-  revokeAllSessions: () => Promise<any>,
-  deleteUserData: (userId: string) => Promise<any>,
-  deleteEntity: (id: string) => Promise<any>
-): Promise<void> {
-  // Revoke all sessions first
-  await revokeAllSessions();
-
-  // Delete user settings and preferences
-  await deleteUserData(userId);
-
-  // Delete user entity
-  await deleteEntity(userId);
-}

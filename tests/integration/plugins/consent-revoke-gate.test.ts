@@ -1017,9 +1017,15 @@ describe('Consent-revoke gate — mac_contacts connector (GAP #11)', () => {
         return { id: ident };
       });
 
+      // DW-257: the result names the refusal that halted the batch.
       expect(await syncService.processWriteBackQueue()).toEqual({
         success: true,
-        data: { processed: 2, succeeded: 1, failed: 1 },
+        data: {
+          processed: 2,
+          succeeded: 1,
+          failed: 1,
+          halt_code: 'CONSENT_REQUIRED',
+        },
       });
       expect(bridgeMocks.update).toHaveBeenCalledTimes(1);
       expect((await makeConsentService().hasConsent('mac_contacts')).data).toBe(

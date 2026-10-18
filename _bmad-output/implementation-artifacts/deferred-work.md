@@ -2249,7 +2249,8 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:455
 source_spec: `spec-dw-apple-writeback-consent-fidelity.md`
 severity: medium
 reason: useAppleSync.ts:455-459 reads result.data.completed ?? result.data.total_processed, but processWriteBackQueue returns { processed, succeeded, failed } and the macContacts client applies no key transform, so the count is always 0. A drain halted mid-batch by consent (success: true, failed > 0) also shows the success toast. Predates DW-166/167/169.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`b132fa31a`). `useAppleSync` now reads the drain's real `{ processed, succeeded, failed, halt_code? }` shape through the new `useAppleSync.writeBack.ts`: it shows the succeeded count, and any failed entry (or a mid-drain consent halt, flagged by the new `halt_code` from `AppleContactsWriteBack.processWriteBackQueue`) shows an error toast instead of success.
 
 ### DW-258: The consent-blocked integration card says "Access stopped because consent was withdrawn" for every CONSENT_REQUIRED, including never-granted (sealed + absent) states.
 
@@ -2276,7 +2277,8 @@ location: src/plugins/apple-contacts/index.ts:493
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: medium
 reason: index.ts startChangeWatch gates only the START. After kg:privacy:revokeConsent, the helper's CNContactStoreDidChange observer stays alive. Every address-book edit pings, which triggers a gated engine run that refuses and logs. No contact data enters the KG, but a native observer on the address book outlives the consent. This is pre-existing: before this change the watch ran regardless of consent. AppleChangeHistoryBridge.disable() cannot be reused because it calls removeAllListeners('changed') and would strip the plugin's wake-up listener. A stop that keeps the listeners needs a new bridge method around the private 'unwatchChanges' RPC, plus a restart once consent returns.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`3ed02bb7e`, hardened in `30c7d6d28`). The plugin listens for `mac_contacts` Consent writes through `ctx.onEntityChange`, and the new `src/plugins/apple-contacts/sync/AppleChangeWatch.ts` stops the watch on a refusal with the new `AppleChangeHistoryBridge.stopWatching()`, which keeps the `changed` listeners. A refused engine run also stops it, for refusals no Consent write announces (such as the backfill sealing mid-session).
 
 ### DW-261: useAppleSync.retryFailed ignores the macContacts:retryFailedWriteBacks result, so a consent refusal (or 'Write-back is not enabled') shows the retry-success toast.
 
@@ -2285,7 +2287,8 @@ location: src/renderer/src/components/settings/panels/hooks/useAppleSync.ts:459
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: medium
 reason: useAppleSync.ts retryFailed awaits appleSyncClient.retryFailedWriteBacks(), then always runs loadWriteBackStatus() and toast.success(writeBack.retrySuccess). The handler (macContactHandlers.ts retryFailedWriteBacks) returns processWriteBackQueue(), which refuses with consentRefusal(decision) when mac_contacts consent is refused. This is pre-existing and was not among DW-204's listed sites. A fix must check result.success, route the failure through appleSyncErrorMessage with a writeBack.retryError fallback, and keep the hook function within its 448-line baseline.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`b132fa31a`). `retryFailed` now checks its result through the same reader as Process queue (`useAppleSync.writeBack.ts`): a refusal goes through `appleSyncErrorMessage` with the `writeBack.retryError` fallback, and entries that fail again show an error. The hook went from 448 to 425 lines and its size baseline was tightened.
 
 ### DW-262: A mid-session grant of mac_contacts consent or TCC permission starts neither the live change-history watch nor the auto-sync scheduler until the next engine run or an app restart.
 
@@ -2294,7 +2297,8 @@ location: src/plugins/apple-contacts/index.ts:469
 source_spec: `spec-dw-apple-consent-gated-surfaces.md`
 severity: low
 reason: The DW-208 retry runs only inside runEngineOnce, after a consented, non-aborted pass, as the intent prescribes. Engine runs come only from scheduler ticks, from watch pings (which never happen while the watch is off), and from the write-back tap. AppleContactsAutoSyncScheduler.start() refuses when TCC is not authorized at load, and Grant Access (macContacts:requestPermission) does not restart it. A first-time connect therefore stays poll-less and watch-less until restart. That scheduler half is pre-existing. When the scheduler is running, the watch starts on the next consented tick.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `fix/apple-sync-honest-results-and-consent-watch` (`3ed02bb7e`, hardened in `30c7d6d28`). A `mac_contacts` grant (seen through the Consent-write subscription) or a successful Grant Access (new `onPermissionGranted` hook in `macContactHandlers.ts`) runs one consent-gated reconcile in `src/plugins/apple-contacts/index.ts` that starts the watch and the auto-sync scheduler. `AppleContactsAutoSyncScheduler.start()` no longer arms two intervals when two starts overlap.
 
 ### DW-263: Stores sealed under privacy.consentBackfill.v1 before DW-164 keep any grandfathered mac_contacts record that the write toggle alone minted.
 
@@ -2330,7 +2334,8 @@ location: .github/workflows/optimized-unified-ci-cd.yml:395
 source_spec: `spec-dw-164-mac-contacts-grandfather-import-only.md`
 severity: medium
 reason: vitest.config.ts excludes tests/integration/plugins/consent-revoke-gate.test.ts from node-db and routes it to node-db-isolated. The blocking "Integration (related)" job runs `vitest related --run --project node-db` only (.github/workflows/optimized-unified-ci-cd.yml:395-403), so the file runs only nightly (test:ci:full) and locally. The routing predates this change and affects all three node-db-isolated files.
-status: open
+status: done 2026-10-16
+resolution: Fixed on branch `ci/related-integration-runs-isolated-project`. The "Integration (related)" step now passes `--project node-db --project node-db-isolated`, so all three isolated files run on a PR whose changed source they import. Checked locally with the job's exact command and `src/plugins/gmail/services/gmailConsentGate.ts` as the changed file: before, "No test files found"; after, consent-revoke-gate.test.ts ran 36/36. ClassifierPerformance.test.ts is safe to add because its timing tests already skip when `CI` is set.
 
 ### DW-267: PR CI never runs tests/integration/plugins/consent-revoke-gate.test.ts, the real-SQLite consent grant/revoke/history suite.
 
@@ -2339,7 +2344,8 @@ location: .github/workflows/optimized-unified-ci-cd.yml:402
 source_spec: `spec-dw-consent-history-integrity.md`
 severity: medium
 reason: The `Integration (related)` job runs `vitest related --run --project node-db` (.github/workflows/optimized-unified-ci-cd.yml:402), but vitest.config.ts:227 excludes the file from `node-db` and lists it only under `node-db-isolated` (vitest.config.ts:248). It therefore runs only nightly (`test:ci:full`) or locally, even when a PR touches ConsentService. Pre-existing CI configuration, not caused by this change; verified locally that the file passes 36/36 under `--project node-db-isolated`.
-status: open
+status: done 2026-10-16
+resolution: Fixed together with DW-266 on branch `ci/related-integration-runs-isolated-project`: the related job now names both SQLite projects, so a PR touching ConsentService (or anything else this suite imports) runs it.
 
 ### DW-268: Sibling destructive callers still filter on unallowlisted keys, so their deletes widen and they never adopted strict_properties.
 
@@ -2348,7 +2354,9 @@ location: src/services/kg/settings/appSettings/AppSettingsService.ts:369
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: AppSettingsService.deleteSetting (:369-389) queries {key, user_id}, drops user_id, and deletes the newest row with that key, which can belong to any user or be the global row. It is reachable over IPC through kg:settings:delete (settingsHandlers.ts:206-216). UserSessionService.getUserSessions (:217-226) filters on {user_id, is_active} and deleteSession (:180-201) on {session_token}, so revokeAllUserSessions, the first step of UserService.deleteUser, revokes every user's sessions. This path is latent: nothing calls deleteUser. The LinkedIn disconnect (linkedinHandlers.ts:172-180) and the Gmail fallback disconnect (gmailHandlers.ts:392-403) drop integration_id. Today this is harmless: nothing writes the 'integration_tokens' category, and the Gmail branch is documented as unreachable. Setting strict_properties on any of these makes them throw, because user_id is not allowlisted. Each site needs its own scoped rework, in the style of deleteUserData.
-status: open
+status: done 2026-10-16
+resolution: The session part is gone: UserSessionService.getUserSessions and revokeAllUserSessions, the UserService delegators for both, and the filterActiveSessions helper in helpers/UserSessionHelper.ts were deleted along with the uncalled UserService.deleteUser (DW-269). UserSessionService.deleteSession stays because validateSession calls it, but no production code creates a Session entity, since createSession is reached only from UserService.authenticate, which nothing calls. The LinkedIn disconnect has not queried Setting rows since b24d41c88 (2026-10-15); it now disconnects each Integration by id through LinkedInService.disconnect. The Gmail fallback disconnect (gmailHandlers.ts:397-403) still drops integration_id, but no production code writes a Setting with category 'oauth' (the OAuth state rows from GmailOAuthStateStore and pkceOAuthHelpers carry no category and default to 'general'), so its query matches nothing; it is unchanged. AppSettingsService.deleteSetting is unchanged under the decision below.
+decision: 2026-10-16 (Olivier): Remove the unused multi-user deletion code rather than fixing it. PersonalFLOW has exactly one User entity by construction (UserService.createUser refuses whenever any User exists; see DW-271), so the user_id that deleteSetting drops cannot point it at another user's row and the site needs no rework. If multi-user support ever arrives, user_id must be allowlisted in EntityQueryBuilder.ALLOWED_JSON_PATHS (or scoped in memory as deleteUserData does), deleteSetting must look its row up by (key, user_id) with strict_properties, and the dropped username filter in UserService.findUserByUsername must be fixed first so a second user can exist at all.
 
 ### DW-269: The account-deletion flow ignores deleteUserData's ServiceResult, so the new fail-closed outcomes do not stop the User entity from being deleted.
 
@@ -2357,7 +2365,8 @@ location: src/services/kg/helpers/UserCRUDHelper.ts:88
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: deleteUserAccount (UserCRUDHelper.ts:88) awaits deleteUserData(userId) and drops the result. It then runs deleteEntity(userId), and UserService.deleteUser reports success. The pattern predates this change, and the old deleteUserData nearly always reported success anyway. The path is latent: nothing in src calls deleteUser.
-status: open
+status: done 2026-10-16
+resolution: Deleted the uncalled account-deletion path: UserService.deleteUser (src/services/kg/UserService.ts) and deleteUserAccount (src/services/kg/helpers/UserCRUDHelper.ts), plus the session methods only it reached (see DW-268). Searches of src, tests, extensions, scripts, the preload modules, the renderer IPC clients and window d.ts files, src/mcp and the plugins found no caller, no IPC channel and no string-keyed access for either. The only test reference was a stray deleteUser key in the tests/unit/handlers/userHandlers.test.ts service mock, now removed. The 'user:delete' string in securityConfig.auditSensitiveChannels has no handler behind it and was left as is. No planning artifact or spec plans an account-deletion consumer.
 
 ### DW-270: deleteUserData ignores each deleteEntity ServiceResult, so a failed soft-delete still reports a successful erasure.
 
@@ -2366,7 +2375,8 @@ location: src/services/kg/settings/SettingsServiceFacade.ts:336
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: deleteUserEntitiesOfType (SettingsServiceFacade.ts, the deleteEntity loop) awaits deleteEntity without checking result.success. The old three-block implementation did the same; the rewrite kept it.
-status: open
+status: done 2026-10-16
+resolution: deleteUserData is kept. Its only caller was the deleted UserService.deleteUser and no planning artifact or spec plans a consumer, but it is the scoped erasure that the DW-180 decision asked for and the only production user of strict_properties; deleting it is left to an owner call. deleteUserEntitiesOfType (src/services/kg/settings/SettingsServiceFacade.ts) now checks every deleteEntity ServiceResult. It still attempts every owned row of the type, then throws with the failed ids, so deleteUserData returns success false and later types are not touched. Two new unit tests in tests/unit/services/kg/settings/SettingsServiceFacade.deleteUserData.test.ts (a failed and an undefined delete result) fail on the previous code, which reported success.
 
 ### DW-271: The setSetting, setPreferences, recordConsent and revokeConsent upserts look rows up by the dropped user_id key, so one user's write overwrites another user's row and properties.user_id does not
 
@@ -2375,7 +2385,9 @@ location: src/services/kg/settings/appSettings/AppSettingsService.ts:126
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: AppSettingsService.setSetting (:126-196) updates entities[0] for {key}. It keeps the existing properties, including the other user's user_id, so erasing user A can soft-delete a row holding user B's value. The same lookup shape appears in UserPreferencesService (:124-129), GdprConsentService.recordConsent (:60-65) and revokeConsent (:196-224). The intent rules out changing these reads. That is why the node-db test seeds its rows through createEntity.
-status: open
+status: done 2026-10-16
+resolution: No code change. The user_id lookups in AppSettingsService.setSetting, UserPreferencesService.setPreferences, GdprConsentService.recordConsent and GdprConsentService.revokeConsent stay as they are under the decision below: with one User entity, every row they can match belongs to that user or is an unattributed default.
+decision: 2026-10-16 (Olivier): Remove the unused multi-user deletion code rather than fixing it; the user_id scoping of these upserts is moot because PersonalFLOW has exactly one User entity by construction. UserService.createUser (UserService.ts:80) runs checkUserExists, whose findUserByUsername query filters on username, which is not in EntityQueryBuilder.ALLOWED_JSON_PATHS and is dropped, so createUser refuses whenever any User exists. The startup default user comes from initializeDefaultAdminUser (UserService.initialize via CoreServiceRegistry.ts:289-294), and userSessionManager.createDefaultUser falls back to that existing user. If multi-user support ever arrives: allowlist user_id (or scope in memory), make each upsert look its row up by (key, category or consent_type, plus user_id) with strict_properties, stop the update path from carrying another owner's properties.user_id forward, backfill user_id on existing rows, and fix the dropped username filter so createUser can create a second user at all.
 
 ### DW-272: The Mac Contacts revoke clause still ties "delete" to Contacts → Export ("export or delete that data … from Contacts → Export"), which is the same implication DW-172 removed from the Gmail copy.
 
@@ -2570,9 +2582,15 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
   summary: Story 49.5 AC6 — MCP `weekly-review` parity with the What to Fix list — waits on Story 32.8.
   evidence: Decided by Olivier 2026-10-16 to ship 49.5 with AC6 pending. When 32.8 is written, fix its AI-gated `gap-analysis` registration (Principle 6) and its `contacts_missing_info` reuse (Principle 4), then add the parity test (story Task 4.2).
-  status: open
+  status: done 2026-10-16
+  resolution: resolved by Story 32.8 — `gap-analysis` registered in the maintenance plugin (no AI gate), no `contacts_missing_info`, `weekly-review` step 4 calls it, parity test in `tests/integration/mcp/mcp-gap-analysis.test.ts`.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-49-5-what-to-fix-review-surface.md`
   summary: Story 49.5 AC13 — re-check the `stale_interaction` rate on a real base after Epic 85 retires Gmail.
   evidence: Gmail is a main writer of `last_interaction_at`; record the measured rate in the 49-5 story or here.
+  status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-32-8-intelligence-plugin-gap-analysis-tool.md`
+  summary: `npm run mcp:skill:gen` (`tsx scripts/generate-mcp-skill.ts`) crashes before writing, so SKILL.md and skillContent.ts can only be regenerated by calling `renderSkill` / `renderContentModule` from a test runner.
+  evidence: Found while building 32.8 and reproduced on the base commit 8dec6132b: under tsx the import chain reaches `src/utils/electronLogger.ts`, which fails with "'electron' does not provide an export named 'app'". `skillSync.test.ts` still guards drift, but the documented regeneration command is broken.
   status: open

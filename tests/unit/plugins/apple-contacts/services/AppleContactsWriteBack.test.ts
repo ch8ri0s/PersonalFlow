@@ -945,6 +945,8 @@ describe('processWriteBackQueue', () => {
       success: true,
       data: { processed: 3, succeeded: 0, failed: 3 },
     });
+    // A TCC revocation is not a consent refusal: no halt_code (DW-257).
+    expect(result.data).not.toHaveProperty('halt_code');
     // The offending entry carries the friendly re-authorize message…
     expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
       'q1',
@@ -995,9 +997,11 @@ describe('processWriteBackQueue', () => {
 
       const result = await processWriteBackQueue(deps);
 
+      // DW-257: the result names the refusal that stopped the batch, so the
+      // Settings toast can show the consent copy instead of a bare count.
       expect(result).toEqual({
         success: true,
-        data: { processed: 4, succeeded: 2, failed: 2 },
+        data: { processed: 4, succeeded: 2, failed: 2, halt_code: decision },
       });
       expect(writeBackRepo.markCompleted.mock.calls).toEqual([['q1'], ['q2']]);
       expect(writeBackRepo.markFailed.mock.calls).toEqual([

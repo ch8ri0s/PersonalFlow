@@ -44,7 +44,12 @@ async function loadContactAndCascade(
   const entityResult = await (services.entityService as any).getEntity(
     contact_id
   );
-  if (!entityResult.success || !entityResult.data) return null;
+  // Same gate as record-interaction: this tool must not soft-delete a
+  // Company, Note, Consent, or other entity an agent copied from
+  // query-entities / search-graph.
+  if (!entityResult.success || entityResult.data?.type !== 'Contact') {
+    return null;
+  }
 
   const impactResult = await (services.entityService as any).getCascadeImpact(
     contact_id

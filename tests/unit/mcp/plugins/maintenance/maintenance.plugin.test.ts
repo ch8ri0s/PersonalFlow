@@ -56,7 +56,7 @@ describe('MaintenancePlugin', () => {
     ]);
   });
 
-  it('registers 2 tools and 1 prompt when read and write are allowed', () => {
+  it('registers 3 tools and 1 prompt when read and write are allowed', () => {
     plugin.initialize(mock_services as ServiceContainer);
     plugin.register(mock_server, makeGate({ read: true, write: true }));
 
@@ -67,7 +67,11 @@ describe('MaintenancePlugin', () => {
     );
     // merge-contacts was unregistered: it always failed (wrong argument
     // shape for EntityMergeService.mergeEntities).
-    expect(tool_names.sort()).toEqual(['crm-summary', 'find-duplicates']);
+    expect(tool_names.sort()).toEqual([
+      'crm-summary',
+      'find-duplicates',
+      'gap-analysis',
+    ]);
 
     const prompt_names = mock_server.registerPrompt.mock.calls.map(
       (c: any) => c[0]
@@ -84,6 +88,29 @@ describe('MaintenancePlugin', () => {
     );
     expect(tool_names).toContain('find-duplicates');
     expect(tool_names).toContain('crm-summary');
+    expect(tool_names).toContain('gap-analysis');
+    expect(mock_server.registerPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  // Story 32.8 / Epic 49 Principle 6: gap-analysis needs no AI provider and
+  // its service is not a plugin requirement, so its absence hides nothing.
+  it('registers gap-analysis without an insightsService or AI provider', () => {
+    plugin.initialize(mock_services as ServiceContainer);
+    plugin.register(mock_server, makeGate({ read: true }));
+
+    expect(mock_services.insightsService).toBeUndefined();
+    expect(plugin.requiredServices).not.toContain('insightsService');
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
+    expect(tool_names).toContain('gap-analysis');
+  });
+
+  it('registers no tools, gap-analysis included, without read consent', () => {
+    plugin.initialize(mock_services as ServiceContainer);
+    plugin.register(mock_server, makeGate({ write: true, delete: true }));
+
+    expect(mock_server.registerTool).not.toHaveBeenCalled();
     expect(mock_server.registerPrompt).toHaveBeenCalledTimes(1);
   });
 });

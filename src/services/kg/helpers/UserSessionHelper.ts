@@ -7,19 +7,6 @@
 import type { SessionEntity, UserEntity } from '../UserService.types';
 
 /**
- * Filter out expired sessions
- */
-export function filterActiveSessions(
-  sessions: any[],
-  now: Date
-): SessionEntity[] {
-  return sessions.filter(
-    (session: any) =>
-      new Date((session as SessionEntity).properties.expires_at) > now
-  ) as SessionEntity[];
-}
-
-/**
  * Check if session is expired
  */
 export function isSessionExpired(session: SessionEntity): boolean {

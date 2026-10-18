@@ -45,10 +45,7 @@ function isKnownErrorCode(
 }
 
 type RpcMethod =
-  | 'authorize'
-  | 'getChangeHistory'
-  | 'watchChanges'
-  | 'unwatchChanges';
+  'authorize' | 'getChangeHistory' | 'watchChanges' | 'unwatchChanges';
 
 interface RpcRequest {
   id: string;
@@ -130,22 +127,30 @@ export class AppleChangeHistoryBridge
     const helperPath = this.resolveHelperPath();
     if (!helperPath) return;
     try {
-      this.helper = spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
-      this.helper.stdout.on('data', (buf: Buffer) => this.onStdout(buf));
-      this.helper.stderr.on('data', (buf: Buffer) =>
+      const child = spawn(helperPath, [], { stdio: ['pipe', 'pipe', 'pipe'] });
+      this.helper = child;
+      child.stdout.on('data', (buf: Buffer) => {
+        // A helper already replaced (stopWatching's kill fallback) must not
+        // feed the bridge: its observer could still ping 'changed'.
+        if (this.helper === child) this.onStdout(buf);
+      });
+      child.stderr.on('data', (buf: Buffer) =>
         logger.warn('ContactsHelper (change-history) stderr: ' + buf.toString())
       );
-      this.helper.on('error', (err) => {
+      child.on('error', (err) => {
         logger.error('AppleChangeHistoryBridge: helper spawn error', {
           error: err instanceof Error ? err.message : String(err),
           helperPath,
         });
       });
-      this.helper.on('exit', (code, signal) => {
+      child.on('exit', (code, signal) => {
         logger.warn('AppleChangeHistoryBridge: helper exited', {
           code,
           signal,
         });
+        // A helper that was already killed and replaced must not tear down its
+        // successor's state or reject the successor's pending calls.
+        if (this.helper !== child) return;
         this.helper = undefined;
         this.stdoutBuffer = '';
         this.stdoutDecoder = new StringDecoder('utf8');
@@ -243,6 +248,56 @@ export class AppleChangeHistoryBridge
   }
 
   /**
+   * DW-260: stops the native CNContactStoreDidChange observer and keeps
+   * everything else. Unlike {@link disable}, every `changed` listener stays
+   * attached (the plugin's wake-up ping included), so a later `enable()`
+   * resumes the watch. If `unwatchChanges` fails or times out, the helper is
+   * killed: the observer lives in that process, so killing it is the stop
+   * that cannot fail. The next RPC respawns it. A no-op when not watching.
+   * Never throws.
+   */
+  async stopWatching(): Promise<void> {
+    if (!this.watching || !this.helper) {
+      this.watching = false;
+      return;
+    }
+    try {
+      await this.call('unwatchChanges', undefined, 5000);
+    } catch (error) {
+      logger.warn(
+        'AppleChangeHistoryBridge: unwatchChanges failed; stopping the helper',
+        { error: error instanceof Error ? error.message : String(error) }
+      );
+      this.killHelper();
+    }
+    this.watching = false;
+  }
+
+  /**
+   * Kill the helper subprocess (if any) and forget it. Its exit handler skips
+   * a helper that is no longer `this.helper`, so the cleanup it would have
+   * done runs here: drop its half-read output, which would otherwise prefix
+   * the next helper's first reply, and fail its pending calls now instead of
+   * at their timeouts.
+   */
+  private killHelper(): void {
+    const child = this.helper;
+    if (!child) return;
+    this.helper = undefined;
+    try {
+      child.kill();
+    } catch {
+      // already dead
+    }
+    this.stdoutBuffer = '';
+    this.stdoutDecoder = new StringDecoder('utf8');
+    for (const [, entry] of this.pending) {
+      entry.reject(new Error('ContactsHelper stopped'));
+    }
+    this.pending.clear();
+  }
+
+  /**
    * Stops the native observer and tears down the subprocess (Task 2.2 -- no
    * leaked observers across enable/disable cycles).
    */
@@ -255,14 +310,7 @@ export class AppleChangeHistoryBridge
       }
     }
     this.watching = false;
-    if (this.helper) {
-      try {
-        this.helper.kill();
-      } catch {
-        // already dead
-      }
-      this.helper = undefined;
-    }
+    this.killHelper();
     this.removeAllListeners('changed');
   }
 

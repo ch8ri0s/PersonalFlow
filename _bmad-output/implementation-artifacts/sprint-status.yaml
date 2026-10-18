@@ -396,7 +396,7 @@ development_status:
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)
   epic-40: backlog # spec-complete, never started; infrastructure work (post-ARR)
-  40-1-call-site-inventory-and-latency-baseline-for-entity-writes: ready-for-dev
+  40-1-call-site-inventory-and-latency-baseline-for-entity-writes: review # inventory (7 writers) + baseline p95 0.43-0.71 ms @16k + NFR1 budget 5 ms p95, docs/05-implementation/40-1-entity-write-inventory/
   40-2-emit-observations-on-entity-property-writes: ready-for-dev
   40-3-observability-for-entity-write-latency: ready-for-dev
   40-4-observation-storage-growth-guard: ready-for-dev

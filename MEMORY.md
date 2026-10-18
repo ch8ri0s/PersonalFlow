@@ -130,6 +130,16 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   and `DedupeKeyService`); the multi-line pass found 7, including the only
   production choke point, `EntityUpdateService.performUpdate`.
 
+## Story prose can claim a UI that never existed (slice 1-reconnect-ui, 2026-10-18)
+
+- **Rule:** before scoping a "wire the existing UI" story, grep the renderer for the
+  consumer. Story 55.2 said "the dead call in `useConnectionRecommendations.ts:77`
+  / the tab already exists"; neither file existed, so the slice built the whole
+  consumer (hook, list, tab, en+fr keys).
+- **Evidence:** `connectionRecommendationTypes.ts` header already recorded that
+  `EngagementSuggestionsTab` never existed; the typed client and type were the only
+  renderer pieces.
+
 ## 2026-10-18 · Story 40.2 (field_update observations)
 
 ### [tests] `vitest run --silent <path>` swallows the path

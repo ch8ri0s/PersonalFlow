@@ -12,6 +12,7 @@ export type AppleSyncFailure =
   | 'permissionFailed'
   | 'importFailed'
   | 'writeBack.syncError'
+  | 'writeBack.retryError'
   | 'syncHealth.retryQuarantinedError';
 
 /**

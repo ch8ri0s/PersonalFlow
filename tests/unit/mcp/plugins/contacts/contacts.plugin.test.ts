@@ -46,6 +46,7 @@ describe('ContactsPlugin', () => {
     expect(plugin.requiredServices).toContain('searchService');
     expect(plugin.requiredServices).toContain('noteFileService');
     expect(plugin.requiredServices).toContain('contactWorkflowService');
+    expect(plugin.requiredServices).toContain('contactRelationService');
     expect(plugin.requiredServices).toContain('repositoryManager');
     expect(plugin.requiredServices).toContain('aiSuggestionRepository');
   });

@@ -9,6 +9,23 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
   McpServer: vi.fn(),
 }));
 
+const normalizeEntityTags = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    tags_created: 0,
+    relations_created: 0,
+    relations_retired: 0,
+  })
+);
+
+vi.mock(
+  '../../../../../../src/services/kg/workflows/TagNormalizationService',
+  () => ({
+    TagNormalizationService: class {
+      normalizeEntityTags = normalizeEntityTags;
+    },
+  })
+);
+
 import { registerUpdateContact } from '../../../../../../src/mcp/plugins/contacts/tools/updateContact';
 import type {
   ServiceContainer,
@@ -27,6 +44,11 @@ describe('update-contact tool', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    normalizeEntityTags.mockResolvedValue({
+      tags_created: 0,
+      relations_created: 0,
+      relations_retired: 0,
+    });
 
     mock_server = {
       registerTool: vi.fn((_name: string, _config: any, handler: any) => {
@@ -46,6 +68,11 @@ describe('update-contact tool', () => {
       contactWorkflowService: {
         updateContact: vi.fn(),
       } as any,
+      contactRelationService: {
+        findOrCreateCompany: vi.fn(),
+        createWorksAtRelation: vi.fn(),
+      } as any,
+      db: {},
     };
 
     registerUpdateContact(
@@ -218,6 +245,16 @@ describe('update-contact tool', () => {
       success: true,
       data: { contact: { id: 'c-1', properties: {} } },
     });
+    (
+      mock_services.contactRelationService as any
+    ).findOrCreateCompany.mockResolvedValue({
+      id: 'co-1',
+      type: 'Company',
+      name: 'Acme',
+    });
+    (
+      mock_services.contactRelationService as any
+    ).createWorksAtRelation.mockResolvedValue({ id: 'rel-1' });
 
     await tool_handler({ id: 'c-1', company: 'Acme' });
 
@@ -225,6 +262,57 @@ describe('update-contact tool', () => {
       .mock.calls[0][1];
     expect(options.contact_data).toEqual({ company: 'Acme' });
     expect(options.contact_data).not.toHaveProperty('first_name');
+    expect(
+      (mock_services.contactRelationService as any).findOrCreateCompany
+    ).toHaveBeenCalledWith('Acme');
+    expect(
+      (mock_services.contactRelationService as any).createWorksAtRelation
+    ).toHaveBeenCalledWith(
+      { id: 'c-1', properties: {} },
+      { id: 'co-1', type: 'Company', name: 'Acme' },
+      { isCurrent: true }
+    );
+  });
+
+  it('dual-writes tags onto tagged_with relations', async () => {
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: 'c-1', properties: { tags: ['vip'] } } },
+    });
+
+    const result = await tool_handler({ id: 'c-1', tags: ['vip'] });
+
+    expect(result).not.toHaveProperty('isError');
+    const options = (mock_services.contactWorkflowService as any).updateContact
+      .mock.calls[0][1];
+    expect(options.contact_data).toEqual({ tags: ['vip'] });
+    expect(normalizeEntityTags).toHaveBeenCalledWith('c-1');
+  });
+
+  it('returns an error when works_at cannot be created', async () => {
+    (
+      mock_services.contactWorkflowService as any
+    ).updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: 'c-1', properties: { company: 'Acme' } } },
+    });
+    (
+      mock_services.contactRelationService as any
+    ).findOrCreateCompany.mockResolvedValue({
+      id: 'co-1',
+      type: 'Company',
+      name: 'Acme',
+    });
+    (
+      mock_services.contactRelationService as any
+    ).createWorksAtRelation.mockResolvedValue(null);
+
+    const result = await tool_handler({ id: 'c-1', company: 'Acme' });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('employment relationship');
   });
 
   it('returns error on update failure', async () => {

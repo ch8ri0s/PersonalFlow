@@ -155,7 +155,7 @@ function isRealDate(year: number, month: number, day: number): boolean {
 }
 
 // Time follows a space (optionally "at"), or an ISO "T" right after a digit.
-const TIME_SUFFIX = /^(.*?)(?:\s+(?:at\s+)?|(?<=\d)t)(\d{1,2}):(\d{2})$/;
+const CLOCK_SUFFIX = /(\d{1,2}):(\d{2})$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const IN_DAYS = /^in\s+(\d+)\s+days?$/;
 
@@ -163,12 +163,30 @@ function splitTime(text: string): {
   base: string;
   time: { hour: number; minute: number } | null;
 } | null {
-  const m = TIME_SUFFIX.exec(text);
-  if (!m) return { base: text, time: null };
-  const hour = Number(m[2]);
-  const minute = Number(m[3]);
+  const m = CLOCK_SUFFIX.exec(text);
+  const base = m ? baseBeforeClock(text.slice(0, m.index)) : null;
+  if (!m || base === null) return { base: text, time: null };
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
   if (hour > 23 || minute > 59) return null;
-  return { base: m[1].trim(), time: { hour, minute } };
+  return { base: base.trim(), time: { hour, minute } };
+}
+
+/**
+ * What precedes the clock: `<base> `, `<base> at `, or `<digit>t` (ISO).
+ * Linear scan; null when the clock is not a separate time suffix.
+ */
+function baseBeforeClock(before: string): string | null {
+  if (before.endsWith('t') && /\d$/.test(before.slice(0, -1))) {
+    return before.slice(0, -1);
+  }
+  const trimmed = before.trimEnd();
+  if (trimmed === before) return null;
+  const withoutAt = trimmed.slice(0, -2);
+  if (trimmed.endsWith('at') && withoutAt.trimEnd() !== withoutAt) {
+    return withoutAt;
+  }
+  return trimmed;
 }
 
 function resolveBase(base: string, today: LocalParts): CalendarDate | null {

@@ -133,6 +133,10 @@ describe('ReconnectSuggestionsList', () => {
     mockHook.mockReturnValue({ suggestions: [], loading: true, error: null });
     render(<ReconnectSuggestionsList />);
     expect(screen.getByTestId('reconnect-loading')).toBeTruthy();
+    // exposed to assistive tech as a named live status region
+    expect(
+      screen.getByRole('status', { name: 'Loading reconnect suggestions' })
+    ).toBe(screen.getByTestId('reconnect-loading'));
   });
 
   it('shows an error, never the empty state, when the call failed', () => {

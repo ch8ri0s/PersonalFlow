@@ -22,14 +22,13 @@ export const ReconnectSuggestionsList: React.FC = () => {
 
   if (loading) {
     return (
-      <div
+      <output
         className="flex items-center justify-center py-8"
-        role="status"
         aria-label={t('recheckQueue.reconnect.loading')}
         data-testid="reconnect-loading"
       >
         <LoadingSpinner />
-      </div>
+      </output>
     );
   }
 

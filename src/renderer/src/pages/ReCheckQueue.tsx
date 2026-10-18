@@ -37,7 +37,7 @@ const RECHECK_QUEUE_LIMIT = 25;
 const VERIFICATION_TAB = 'verification';
 const WHAT_TO_FIX_TAB = 'what-to-fix';
 const RECONNECT_TAB = 'reconnect';
-const URL_TABS: readonly string[] = [WHAT_TO_FIX_TAB, RECONNECT_TAB];
+const URL_TABS: ReadonlySet<string> = new Set([WHAT_TO_FIX_TAB, RECONNECT_TAB]);
 
 function contactDisplayName(contact: Contact): string {
   const full = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
@@ -163,7 +163,7 @@ export const ReCheckQueue: React.FC = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab') ?? '';
-  const tab = URL_TABS.includes(requestedTab) ? requestedTab : VERIFICATION_TAB;
+  const tab = URL_TABS.has(requestedTab) ? requestedTab : VERIFICATION_TAB;
 
   useEffect(() => {
     void analyticsService.trackPageView('recheck-queue');
@@ -175,7 +175,7 @@ export const ReCheckQueue: React.FC = () => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (URL_TABS.includes(value)) next.set('tab', value);
+          if (URL_TABS.has(value)) next.set('tab', value);
           else next.delete('tab');
           return next;
         },

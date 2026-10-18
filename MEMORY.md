@@ -115,3 +115,26 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   after the repo had already switched to CodeGraph (`codegraph status`: ~39k
   nodes). The live files were already updated; the agent followed a stale
   always-applied rule blob.
+
+## 2026-10-18 · Typed records slice 1a (ADR-0047 / ADR-0048)
+
+### [ipc/renderer] `createIPCClient` joins namespace and method with ONE colon
+
+- **Trigger:** adding a renderer client for a channel with more than two
+  segments after the prefix (`kg:attribute:option:upsert`, `kg:attribute:value:set`).
+- **Rule:** the Proxy builds `${namespace}:${method}`, so a method name cannot
+  carry a colon. Give each deeper family its own client
+  (`createIPCClient('kg:attribute:option')` → `.upsert`) and pin every channel
+  name in a client test that asserts `window.kg.invoke`'s first argument.
+- **Evidence:** `tests/unit/renderer/ipc/recordsClients.test.ts` pins all nine
+  slice channels against the handler names in `recordsHandlers.ts`.
+
+### [merge] `EntityMergeService.ts` sits at the 500-line ESLint cap
+
+- **Trigger:** adding one more merge-time step to both merge paths.
+- **Rule:** do not add a second call per path; widen the existing helper call
+  instead. Slice 1a folded interaction re-homing and custom-value carry-over
+  into `rehomeDuplicates()` (`merge/carryOverAttributeValues.ts`), which cost
+  one argument per call site instead of eight lines.
+- **Evidence:** the two separate `carryOverAttributeValues` calls took the file
+  to 507 lines (`max-lines`); the combined helper keeps it under 500.

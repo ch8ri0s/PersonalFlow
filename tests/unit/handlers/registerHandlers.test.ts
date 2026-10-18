@@ -195,6 +195,11 @@ vi.mock(
   () => ({ registerEmailTagWorkflowHandlers: vi.fn() })
 );
 
+// Mocked so the typed-records wiring test below can inspect its services.
+vi.mock('../../../src/electron/handlers/migrated/recordsHandlers', () => ({
+  registerRecordsHandlers: vi.fn(),
+}));
+
 // DuplicateGroupRepository and MergeFieldSelectionService are instantiated
 // inside registerPrivacyAndExportHandlers when services.db is truthy.
 vi.mock('../../../src/repositories/DuplicateGroupRepository', () => ({
@@ -230,6 +235,33 @@ describe('shutdownHandlers', () => {
   });
 });
 
+describe('typed-records production wiring (slice 1a)', () => {
+  it('registers the records handlers with live services when a db is ready', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerRecordsHandlers },
+      { AttributeValueService },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/recordsHandlers'),
+      import('../../../src/services/kg/records/AttributeValueService'),
+    ]);
+    vi.mocked(registerRecordsHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    expect(registerRecordsHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerRecordsHandlers).mock.calls[0][1];
+    expect(deps.attributeValues).toBeInstanceOf(AttributeValueService);
+
+    await shutdownHandlers();
+  });
+});
+
 describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
   // A one-line condition regression here would silently kill interaction
   // recording + job-change hints (the workflow degrades to tag-only without
@@ -244,9 +276,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { JobChangeHintService },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
       import('../../../src/services/kg/workflows/JobChangeHintService'),
     ]);
@@ -279,9 +309,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { registerEmailTagWorkflowHandlers },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
     ]);
 
     vi.mocked(registerEmailTagWorkflowHandlers).mockClear();
@@ -308,9 +336,7 @@ describe('email-tag workflow production wiring (Stories 55.4/55.6)', () => {
       { ContactInteractionRepository },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/emailTagWorkflowHandlers'),
       import('../../../src/repositories/ContactInteractionRepository'),
     ]);
 
@@ -348,9 +374,7 @@ describe('manual-edit survivorship tap production wiring (PR #892)', () => {
       { FieldPinRepository },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
       import('../../../src/repositories/ContactSourceRecordRepository'),
       import('../../../src/repositories/FieldProvenanceRepository'),
       import('../../../src/repositories/FieldPinRepository'),
@@ -389,9 +413,7 @@ describe('manual-edit survivorship tap production wiring (PR #892)', () => {
       { registerEntityHandlers },
     ] = await Promise.all([
       import('../../../src/electron/handlers/registerHandlers'),
-      import(
-        '../../../src/electron/handlers/migrated/contactWorkflowHandlers'
-      ),
+      import('../../../src/electron/handlers/migrated/contactWorkflowHandlers'),
       import('../../../src/electron/handlers/migrated/entityHandlers'),
     ]);
 

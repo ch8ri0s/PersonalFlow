@@ -29,7 +29,7 @@ import { getDmaConsent } from '../../../../src/plugins/linkedin/dma/dmaConsent';
  * a hand-rolled fake store cannot reproduce the defect, because the defect
  * lives in the allowlist, not in the callers.
  */
-describe('EntityQueryBuilder — Consent JSON property filters (Story 62.1 AC1)', () => {
+describe('EntityQueryBuilder — JSON property filters', () => {
   let realDb: Database.Database;
   let builder: EntityQueryBuilder;
   let entityService: any;
@@ -186,4 +186,47 @@ describe('EntityQueryBuilder — Consent JSON property filters (Story 62.1 AC1)'
       scopes: ['read_emails'],
     });
   });
+
+  it.each([
+    {
+      predicate: 'equality',
+      validProperties: { email: 'good@example.test' },
+      filterProperties: { email: 'good@example.test' },
+    },
+    {
+      predicate: 'LIKE',
+      validProperties: { email: 'good@example.test' },
+      filterProperties: { email: '%@example.test' },
+    },
+    {
+      predicate: 'NULL',
+      validProperties: { first_name: 'No email' },
+      filterProperties: { email: null },
+    },
+  ])(
+    'skips malformed Contact rows for the $predicate predicate',
+    async ({ validProperties, filterProperties }) => {
+      const insert = realDb.prepare(
+        `INSERT INTO entities (id, type, name, properties, is_current)
+         VALUES (?, 'Contact', ?, ?, 1)`
+      );
+      insert.run('corrupt-contact', 'Corrupt Contact', 'not json {');
+      insert.run(
+        'valid-contact',
+        'Valid Contact',
+        JSON.stringify(validProperties)
+      );
+
+      const result = await builder.buildEntityQuery({
+        type: 'Contact',
+        properties: filterProperties,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.entities.map(({ id }) => id)).toEqual([
+        'valid-contact',
+      ]);
+      expect(result.data?.total).toBe(1);
+    }
+  );
 });

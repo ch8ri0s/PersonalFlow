@@ -100,6 +100,7 @@ import type {
 import type { LinkedInOperations } from './operations/linkedinOperations';
 import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
+import type { TimelineOperations } from './operations/timelineOperations';
 
 /**
  * Default configuration for all clients
@@ -451,6 +452,17 @@ export const kgEntityClient = createIPCClient<{
  */
 export const syncConflictClient = createIPCClient<SyncConflictOperations>(
   'kg:sync:conflict',
+  defaultConfig
+);
+
+/**
+ * Record Timeline Client
+ *
+ * Uses invoke pattern for kg:timeline:* channels (Story 11-3). Backs the
+ * contact page's Activity tab: one merged, cursor-paginated event stream.
+ */
+export const timelineClient = createIPCClient<TimelineOperations>(
+  'kg:timeline',
   defaultConfig
 );
 

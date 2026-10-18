@@ -21,6 +21,7 @@ import {
   registerMacosExtensionHandlers,
   registerEmailTagAndProvenanceHandlers,
   registerSyncConflictHandlerGroup,
+  registerTimelineHandlerGroup,
   registerPrivacyAndExportHandlers,
 } from './registerHandlerGroups';
 
@@ -293,6 +294,7 @@ function registerIntegrationHandlers(
   registerMacosExtensionHandlers(factory, services);
   registerEmailTagAndProvenanceHandlers(factory, services);
   registerSyncConflictHandlerGroup(factory, services);
+  registerTimelineHandlerGroup(factory, services);
   registerPrivacyAndExportHandlers(factory, services);
 }
 

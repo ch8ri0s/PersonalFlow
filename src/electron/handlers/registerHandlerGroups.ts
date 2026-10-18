@@ -20,6 +20,9 @@ import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/Me
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
+import { registerTimelineHandlers } from './migrated/timelineHandlers';
+import { RecordTimelineRepository } from '../../repositories/RecordTimelineRepository';
+import { RecordTimelineService } from '../../services/kg/records/RecordTimelineService';
 import {
   registerPrivacyHandlers,
   getSharedAuditLogService,
@@ -172,6 +175,24 @@ export function registerSyncConflictHandlerGroup(
   }
   const count = factory.getMetrics().totalHandlers - before;
   logger.info(`  ✓ Sync conflict handlers: ${count} channels registered`);
+}
+
+/**
+ * Story 11-3: `kg:timeline:get`. The read model needs only the db; without one
+ * the channel still registers and answers SERVICE_UNAVAILABLE.
+ */
+export function registerTimelineHandlerGroup(
+  factory: IPCHandlerFactory,
+  services: HandlerGroupServices
+): void {
+  const repo = handlerRepo(
+    services,
+    (rm) => rm.getRecordTimelineRepository(),
+    (db) => new RecordTimelineRepository(db)
+  );
+  registerAndLog('Timeline handlers', factory, registerTimelineHandlers, {
+    recordTimelineService: repo ? new RecordTimelineService(repo) : null,
+  });
 }
 
 export function registerPrivacyAndExportHandlers(

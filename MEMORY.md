@@ -115,3 +115,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   after the repo had already switched to CodeGraph (`codegraph status`: ~39k
   nodes). The live files were already updated; the agent followed a stale
   always-applied rule blob.
+
+## 2026-10-18 · Story 11-3 (record timeline)
+
+### [kg/data] A KG entity kind can have several property shapes — read every writer's keys
+
+- **Trigger:** reading `entities.properties` for a kind that more than one path writes, such as a `Meeting`.
+- **Rule:** before you write a JSON path, list every writer of that kind and the keys each one stores. `MeetingProperties` (calendar sync) documents `startAt` and `externalId`. The KG `EntityService` path validates `title` and `start_time`, and it snake-cases data keys, so `externalId` is stored as `external_id`. Read every variant with `COALESCE`, and pin each variant with a fixture that uses the writer's real output, not the documented type.
+- **Evidence:** 2026-10-18. The timeline's meeting/interaction dedup passed against a hand-seeded `externalId` fixture but failed on the KG harness. There the real `createEntity` stored `external_id`, and it also rejected a calendar-shaped Meeting that had no `title`/`start_time`.

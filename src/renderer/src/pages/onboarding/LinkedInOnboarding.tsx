@@ -296,6 +296,7 @@ export const LinkedInOnboarding: React.FC = () => {
               <LoadingSpinner
                 size="xl"
                 centered={false}
+                decorative
                 className="mx-auto mb-4"
               />
               <h2 className="text-2xl font-semibold text-foreground mb-2">

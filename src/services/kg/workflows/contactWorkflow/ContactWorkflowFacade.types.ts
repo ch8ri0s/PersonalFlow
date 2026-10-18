@@ -10,6 +10,7 @@
 import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
+import type { FieldUpdateSource } from '../../../../types/kg/fieldUpdate.types';
 import type { Relation } from '../../RelationshipService.types';
 import type { TransactionManager } from '../../TransactionManager';
 import type { ValidationService } from '../../ValidationService';
@@ -229,6 +230,8 @@ export interface ContactUpdateOptions {
   }>;
 
   user_id?: string;
+  /** Recorded on `field_update` observations (Story 40.2; default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export interface ContactUpdateResult {

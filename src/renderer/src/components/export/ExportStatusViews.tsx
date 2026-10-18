@@ -31,7 +31,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({ progress }) => {
       aria-live="polite"
     >
       <div className="flex items-center justify-center">
-        <LoadingSpinner size="md" centered={false} />
+        <LoadingSpinner size="md" centered={false} decorative />
       </div>
       <div className="text-center">
         <p className="font-medium">

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import { visibleEntityTypeSql } from '../../../types/kg/hiddenKinds';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -114,6 +115,7 @@ export class FullTextSearchService extends BaseService {
       SELECT * FROM entities
       WHERE is_current = 1
         AND (name LIKE ? COLLATE NOCASE OR properties LIKE ? COLLATE NOCASE)
+        AND ${visibleEntityTypeSql()}
     `;
 
     const params: any[] = [pattern, pattern];
@@ -171,6 +173,7 @@ export class FullTextSearchService extends BaseService {
           JOIN entities e ON e.id = f.id
           WHERE entities_fts MATCH ?
             AND e.is_current = 1
+            AND ${visibleEntityTypeSql('e.type')}
         `;
 
           const params: any[] = [ftsQuery];

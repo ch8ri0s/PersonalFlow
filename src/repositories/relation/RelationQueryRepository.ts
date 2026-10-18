@@ -5,6 +5,7 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
+import { visibleRelationTypeSql } from '../../types/kg/hiddenKinds';
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
@@ -305,6 +306,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
         FROM relations
         WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
           AND is_current = 1
+          AND ${visibleRelationTypeSql()}
         ORDER BY created_at DESC
       `;
 

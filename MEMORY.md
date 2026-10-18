@@ -147,3 +147,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Trigger:** a regex like `^(.*?)\s*(?:at\s+|t)?\s*(\d{1,2}):(\d{2})$` meant to accept an ISO `T` ("2026-07-04T14:30") and "at 9:05".
 - **Rule:** The lazy group stops at `sa`, the optional `t` takes the last letter of "sat", and "sat 9:00" parses as unknown. Anchor the ISO separator with a lookbehind on a digit (`(?<=\d)t`) and require whitespace for the word forms. Add a test whose weekday ends in the separator letter.
 - **Evidence:** caught by the "sat 9:00" test written after the first green run; the original 18 tests all passed.
+
+## 2026-10-18 · M9 tasks (slice m9-2 Task entity + task_for)
+
+### [graph] A new entity kind that must stay out of the graph needs the exclusion at every traversal site, and one real-SQLite test that wires them all
+
+- **Trigger:** adding a kind/relation (`Task`, `task_for`) that lives in `entities`/`relations` but must not appear in graph views, path finding, network stats, dedup or global search.
+- **Rule:** There is no single chokepoint. Traversal reads `relations` in about a dozen independent places (`NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, `RelationQueryRepository.getGraphEdgesForEntities`, `RelationStatsRepository`, `GraphConnectionRepository` (7 CTEs), `NetworkSearchService.fetchEntityRelations` and `getConnectionsForPathFinding`, `RelationshipNetworkService.traverseRelations/findPath`) and entities in the three search paths (`searchScored`, FTS and its LIKE fallback, semantic). Do NOT filter inside `RelationRepository.getEntityRelationsByDirection`: merge uses it and must still carry the relation to the survivor. Keep the list in `src/types/kg/hiddenKinds.ts` and add one integration test (`tests/integration/kg/task-graph-exclusions.test.ts`) with a fixture whose only A-B route is through the hidden kind.
+- **Evidence:** the fixture failed 11 of 12 tests before the patches; `EntityNetworkQueryBuilder` stayed unpatched until a dedicated assertion was added (the first 12 tests did not touch it).

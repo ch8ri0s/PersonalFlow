@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Narrow service interface for the task IPC handler factory (M9).
- *
- * Slice m9-1 serves only the pure `kg:task:parseDue` channel, so nothing is
- * injected yet. Slice m9-2 adds the `TaskService` here.
+ * `kg:task:parseDue` is pure, so it works even when no service is injected.
  */
-export interface TaskHandlerServices {}
+import type { TaskService } from '../../../services/kg/tasks/TaskService';
+
+export interface TaskHandlerServices {
+  taskService?: TaskService | null;
+}

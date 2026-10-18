@@ -57,6 +57,7 @@ import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerTaskHandlers } from './migrated/taskHandlers';
+import { createTaskService } from '../../services/kg/tasks/createTaskService';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
@@ -294,7 +295,7 @@ function registerIntegrationHandlers(
   registerAndLog(
     'Task handlers',
     factory,
-    (f) => registerTaskHandlers(f, {}),
+    (f, s) => registerTaskHandlers(f, { taskService: createTaskService(s) }),
     services
   );
   registerMacosExtensionHandlers(factory, services);

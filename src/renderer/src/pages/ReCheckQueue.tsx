@@ -13,6 +13,10 @@
  * gaps (`WhatToFixList`). It lives here, in the freshness work queue, rather
  * than as a queue or rail item of its own; `?tab=what-to-fix` deep-links to it
  * (the Dashboard tile does).
+ *
+ * Slice 1-reconnect-ui: a third tab, "Reconnect", lists the contacts going cold
+ * from `relationship:getEngagementSuggestions` (Story 55.2); `?tab=reconnect`
+ * deep-links to it.
  */
 import React, { useCallback, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,6 +28,7 @@ import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
 import { WhatToFixList } from '../components/ContactIntelligence/WhatToFixList';
+import { ReconnectSuggestionsList } from '../components/ContactIntelligence/ReconnectSuggestionsList';
 import { verificationStatus } from '../utils/staleness';
 import type { Contact } from '../types/domain/contact';
 
@@ -31,6 +36,8 @@ const RECHECK_QUEUE_LIMIT = 25;
 
 const VERIFICATION_TAB = 'verification';
 const WHAT_TO_FIX_TAB = 'what-to-fix';
+const RECONNECT_TAB = 'reconnect';
+const URL_TABS: ReadonlySet<string> = new Set([WHAT_TO_FIX_TAB, RECONNECT_TAB]);
 
 function contactDisplayName(contact: Contact): string {
   const full = `${contact.firstName || ''} ${contact.lastName || ''}`.trim();
@@ -155,10 +162,8 @@ function pageParam(raw: string | null): number {
 export const ReCheckQueue: React.FC = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab =
-    searchParams.get('tab') === WHAT_TO_FIX_TAB
-      ? WHAT_TO_FIX_TAB
-      : VERIFICATION_TAB;
+  const requestedTab = searchParams.get('tab') ?? '';
+  const tab = URL_TABS.has(requestedTab) ? requestedTab : VERIFICATION_TAB;
 
   useEffect(() => {
     void analyticsService.trackPageView('recheck-queue');
@@ -170,7 +175,7 @@ export const ReCheckQueue: React.FC = () => {
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev);
-          if (value === WHAT_TO_FIX_TAB) next.set('tab', value);
+          if (URL_TABS.has(value)) next.set('tab', value);
           else next.delete('tab');
           return next;
         },
@@ -219,6 +224,12 @@ export const ReCheckQueue: React.FC = () => {
           >
             {t('recheckQueue.tabs.whatToFix')}
           </TabsTrigger>
+          <TabsTrigger
+            value={RECONNECT_TAB}
+            data-testid="recheck-queue-tab-reconnect"
+          >
+            {t('recheckQueue.tabs.reconnect')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value={VERIFICATION_TAB}>
           <VerificationQueue />
@@ -228,6 +239,9 @@ export const ReCheckQueue: React.FC = () => {
             initialPage={pageParam(searchParams.get('page'))}
             onPageChange={handlePageChange}
           />
+        </TabsContent>
+        <TabsContent value={RECONNECT_TAB}>
+          <ReconnectSuggestionsList />
         </TabsContent>
       </Tabs>
     </div>

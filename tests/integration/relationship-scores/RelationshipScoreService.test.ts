@@ -201,7 +201,7 @@ describe('RelationshipScoreService (real SQLite)', () => {
     service.recompute('c1');
     service.recompute('c2');
     expect(repo.list(['c2']).map((r) => r.contact_id)).toEqual(['c2']);
-    expect(repo.list().length).toBe(2);
+    expect(repo.list()).toHaveLength(2);
   });
 
   it('recomputePage walks contacts in id order with a keyset cursor', () => {
@@ -214,7 +214,7 @@ describe('RelationshipScoreService (real SQLite)', () => {
     expect(p3).toEqual({ processed: 1, failed: 0, last_id: 'e' });
     const p4 = service.recomputePage({ after_id: 'e', limit: 2 });
     expect(p4).toEqual({ processed: 0, failed: 0, last_id: null });
-    expect(repo.list().length).toBe(5);
+    expect(repo.list()).toHaveLength(5);
   });
 
   it('latestComputedAt reports the newest pass time (null when never run)', () => {

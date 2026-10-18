@@ -27,10 +27,9 @@ export function registerStrengthHandlers(
     channel: 'kg:strength:get',
     schema: ContactIdSchema,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: async (params) => {
+    handler: (params) => {
       const svc = services.relationshipScoreService;
-      if (!svc) return unavailable();
-      return svc.get(params.contact_id);
+      return Promise.resolve(svc ? svc.get(params.contact_id) : unavailable());
     },
   });
 
@@ -38,10 +37,11 @@ export function registerStrengthHandlers(
     channel: 'kg:strength:recompute',
     schema: ContactIdSchema,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    handler: (params) => {
       const svc = services.relationshipScoreService;
-      if (!svc) return unavailable();
-      return svc.recompute(params.contact_id);
+      return Promise.resolve(
+        svc ? svc.recompute(params.contact_id) : unavailable()
+      );
     },
   });
 
@@ -49,10 +49,11 @@ export function registerStrengthHandlers(
     channel: 'kg:strength:list',
     schema: ListSchema,
     rateLimit: { maxRequests: 120, windowMs: 60000 },
-    handler: async (params) => {
+    handler: (params) => {
       const svc = services.relationshipScoreService;
-      if (!svc) return unavailable();
-      return svc.list(params.contact_ids);
+      return Promise.resolve(
+        svc ? svc.list(params.contact_ids) : unavailable()
+      );
     },
   });
 }

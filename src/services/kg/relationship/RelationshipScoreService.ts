@@ -80,7 +80,7 @@ export class RelationshipScoreService {
     return {
       processed: ids.length,
       failed,
-      last_id: ids.length > 0 ? ids[ids.length - 1] : null,
+      last_id: ids.length > 0 ? (ids.at(-1) ?? null) : null,
     };
   }
 

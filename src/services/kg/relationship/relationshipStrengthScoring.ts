@@ -95,7 +95,9 @@ function bandFor(score: number, hasSignal: boolean): StrengthBand {
 
 export function computeRelationshipScore(i: StrengthInputs): StrengthResult {
   const lastMs =
-    i.last_interaction_at === null ? NaN : Date.parse(i.last_interaction_at);
+    i.last_interaction_at === null
+      ? Number.NaN
+      : Date.parse(i.last_interaction_at);
   const hasLast = !Number.isNaN(lastMs);
   const daysSince = hasLast
     ? Math.max(0, Math.floor((i.now_ms - lastMs) / DAY_MS))

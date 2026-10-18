@@ -79,7 +79,7 @@ describe('RelationshipScoreRepository', () => {
     repo.upsert(scoreRow('c1', { score: 10 }));
     repo.upsert(scoreRow('c1', { score: 77, has_calendar_12m: true }));
     expect(repo.get('c1')).toMatchObject({ score: 77, has_calendar_12m: true });
-    expect(repo.list().length).toBe(1);
+    expect(repo.list()).toHaveLength(1);
   });
 
   it('list([]) is empty and list(ids) filters', () => {

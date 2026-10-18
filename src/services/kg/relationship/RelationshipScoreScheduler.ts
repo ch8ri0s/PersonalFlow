@@ -78,8 +78,9 @@ export class RelationshipScoreScheduler {
     this.yieldMs = options.yield_ms ?? 25;
   }
 
-  async start(): Promise<void> {
-    if (this.running) return;
+  /** Synchronous; the promise keeps the AD-19 scheduler start contract. */
+  start(): Promise<void> {
+    if (this.running) return Promise.resolve();
     this.running = true;
     this.unsubscribe = this.deps.subscribe((id) => this.onInteraction(id));
 
@@ -87,6 +88,7 @@ export class RelationshipScoreScheduler {
     const stale = last === null || this.deps.now() - last > this.staleAfterMs;
     this.schedulePass(stale ? this.bootDelayMs : this.nightlyDelay());
     logger.info('RelationshipScoreScheduler started');
+    return Promise.resolve();
   }
 
   stop(): void {

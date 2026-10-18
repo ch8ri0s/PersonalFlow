@@ -40,8 +40,8 @@ describe('20261018300000-add-relationship-scores', () => {
   });
   afterEach(() => db.close());
 
-  it('creates relationship_scores with every explainability column', async () => {
-    await up(db);
+  it('creates relationship_scores with every explainability column', () => {
+    up(db);
     const cols = (
       db.prepare(`PRAGMA table_info(relationship_scores)`).all() as {
         name: string;
@@ -68,13 +68,13 @@ describe('20261018300000-add-relationship-scores', () => {
     );
   });
 
-  it('is idempotent', async () => {
-    await up(db);
-    await expect(up(db)).resolves.not.toThrow();
+  it('is idempotent', () => {
+    up(db);
+    expect(() => up(db)).not.toThrow();
   });
 
-  it('cascades the score away when the contact is deleted (GDPR)', async () => {
-    await up(db);
+  it('cascades the score away when the contact is deleted (GDPR)', () => {
+    up(db);
     insertScore(db);
     db.prepare(`DELETE FROM entities WHERE id = 'c1'`).run();
     expect(
@@ -82,8 +82,8 @@ describe('20261018300000-add-relationship-scores', () => {
     ).toEqual({ n: 0 });
   });
 
-  it('rejects an out-of-range score or unknown band', async () => {
-    await up(db);
+  it('rejects an out-of-range score or unknown band', () => {
+    up(db);
     expect(() => insertScore(db, 'c1', 101)).toThrow();
     expect(() =>
       db
@@ -97,17 +97,17 @@ describe('20261018300000-add-relationship-scores', () => {
     ).toThrow();
   });
 
-  it('indexes score for the strength sort', async () => {
-    await up(db);
+  it('indexes score for the strength sort', () => {
+    up(db);
     const idx = db.prepare(`PRAGMA index_list(relationship_scores)`).all() as {
       name: string;
     }[];
     expect(idx.map((i) => i.name)).toContain('idx_relationship_scores_score');
   });
 
-  it('down() drops the table', async () => {
-    await up(db);
-    await down(db);
+  it('down() drops the table', () => {
+    up(db);
+    down(db);
     const row = db
       .prepare(
         `SELECT name FROM sqlite_master WHERE type='table' AND name='relationship_scores'`

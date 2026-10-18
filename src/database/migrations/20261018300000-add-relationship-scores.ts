@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3-multiple-ciphers';
  * stale rows. `idx_relationship_scores_score` backs the strength sort.
  */
 
-export async function up(db: Database.Database): Promise<void> {
+export function up(db: Database.Database): void {
   console.log('Creating relationship_scores table...');
 
   db.exec(`
@@ -49,7 +49,7 @@ export async function up(db: Database.Database): Promise<void> {
   console.log('relationship_scores table + index created');
 }
 
-export async function down(db: Database.Database): Promise<void> {
+export function down(db: Database.Database): void {
   console.log('Dropping relationship_scores table...');
   db.exec(`DROP INDEX IF EXISTS idx_relationship_scores_score;`);
   db.exec(`DROP TABLE IF EXISTS relationship_scores;`);

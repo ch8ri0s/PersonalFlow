@@ -836,19 +836,26 @@ describe('AppleContactsPlugin', () => {
       return { getEnable: () => bridge.enable, getOn: () => bridge.on };
     }
 
-    it('subscribes the tap via ctx.onEntityChange and unsubscribes on unload', async () => {
+    it('subscribes the tap and the consent watcher via ctx.onEntityChange and unsubscribes both on unload', async () => {
       setupDarwin();
-      const unsubscribe = vi.fn();
-      const onEntityChange = vi.fn(() => unsubscribe);
+      const unsubscribeTap = vi.fn();
+      const unsubscribeConsent = vi.fn();
+      const onEntityChange = vi
+        .fn()
+        .mockReturnValueOnce(unsubscribeTap)
+        .mockReturnValueOnce(unsubscribeConsent);
       const plugin = new AppleContactsPlugin();
       const ctx = createMockElectronContext({ onEntityChange } as any);
 
       await plugin.onLoad(ctx);
-      expect(onEntityChange).toHaveBeenCalledTimes(1);
+      // The KG-edit tap, then the DW-260/DW-262 mac_contacts consent watcher.
+      expect(onEntityChange).toHaveBeenCalledTimes(2);
       expect(typeof onEntityChange.mock.calls[0][0]).toBe('function');
+      expect(typeof onEntityChange.mock.calls[1][0]).toBe('function');
 
       await plugin.onUnload();
-      expect(unsubscribe).toHaveBeenCalledTimes(1);
+      expect(unsubscribeTap).toHaveBeenCalledTimes(1);
+      expect(unsubscribeConsent).toHaveBeenCalledTimes(1);
     });
 
     /** Sync service whose consent verdict and TCC status a test can flip. */
@@ -1072,6 +1079,329 @@ describe('AppleContactsPlugin', () => {
       await plugin.onLoad(createMockElectronContext());
 
       expect(getEnable()).toHaveBeenCalledTimes(2);
+    });
+
+    // DW-260 / DW-262: the watch follows mac_contacts consent for the whole
+    // session -- a revoke stops it (keeping the wake-up listener), a grant or
+    // Grant Access starts it and the auto-sync poll.
+    describe('consent follow-through (DW-260/DW-262)', () => {
+      const SETTLE_MS = 250;
+
+      function consentChange(integration: string, granted: boolean) {
+        return {
+          operation: 'updated' as const,
+          entityId: `consent-${integration}`,
+          entityType: 'Consent',
+          entity: {
+            id: `consent-${integration}`,
+            type: 'Consent',
+            properties: { integration_type: integration, granted },
+          },
+        };
+      }
+
+      /** A bridge whose watch seams the test can observe and hold open. */
+      function watchBridge() {
+        const bridge = {
+          getChanges: vi
+            .fn()
+            .mockResolvedValue({ events: [], new_token: null }),
+          on: vi.fn(),
+          off: vi.fn(),
+          enable: vi.fn().mockResolvedValue(undefined),
+          stopWatching: vi.fn().mockResolvedValue(undefined),
+          disable: vi.fn().mockResolvedValue(undefined),
+        };
+        vi.mocked(createAppleChangeHistoryBridge).mockReturnValue(
+          bridge as any
+        );
+        return bridge;
+      }
+
+      /** Load the plugin, keeping every ctx.onEntityChange listener, the
+       * scheduler, the engine-run entrypoint and the handler hooks. */
+      async function load() {
+        const listeners: Array<(change: unknown) => void> = [];
+        const onEntityChange = vi.fn((listener: (c: unknown) => void) => {
+          listeners.push(listener);
+          return vi.fn();
+        });
+        const scheduler = {
+          start: vi.fn().mockResolvedValue(undefined),
+          stop: vi.fn(),
+        };
+        let schedulerDeps: any = null;
+        mocks.schedulerImpl = (deps: any) => {
+          schedulerDeps = deps;
+          return scheduler;
+        };
+        let handlerArgs: unknown[] = [];
+        mocks.registerHandlersImpl = (...args: unknown[]) => {
+          handlerArgs = args;
+        };
+        const plugin = new AppleContactsPlugin();
+        await plugin.onLoad(
+          createMockElectronContext({
+            onEntityChange,
+            electron: { sendToRenderer: vi.fn() },
+          } as any)
+        );
+        return {
+          plugin,
+          scheduler,
+          runEngine: () => schedulerDeps.changeService.detectChanges(),
+          hooks: handlerArgs[2] as {
+            onPermissionGranted?: () => Promise<void>;
+          },
+          /** Deliver one entity change to every subscriber (tap + watcher). */
+          emit: (change: unknown) => listeners.forEach((l) => l(change)),
+        };
+      }
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('DW-260: a mac_contacts revoke stops the running watch without dropping its listener, and a re-grant restarts it', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { emit, scheduler } = await load();
+        expect(bridge.enable).toHaveBeenCalledTimes(1);
+
+        checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+        emit(consentChange('mac_contacts', false));
+        // The re-read waits for the consent write to settle.
+        expect(bridge.stopWatching).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1);
+        // A stop, not a teardown: the wake-up listener stays wired.
+        expect(bridge.disable).not.toHaveBeenCalled();
+        expect(bridge.off).not.toHaveBeenCalled();
+        // A refusal never starts the poll.
+        expect(scheduler.start).toHaveBeenCalledTimes(1);
+
+        checkMacContactsConsent.mockResolvedValue('allow');
+        emit(consentChange('mac_contacts', true));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(bridge.enable).toHaveBeenCalledTimes(2);
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1);
+      });
+
+      it('DW-260: an unreadable consent store counts as refused (fail closed)', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { emit } = await load();
+
+        checkMacContactsConsent.mockRejectedValue(new Error('store gone'));
+        emit(consentChange('mac_contacts', true));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1);
+      });
+
+      it('ignores Consent writes for other integrations', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { emit } = await load();
+        checkMacContactsConsent.mockClear();
+
+        emit(consentChange('gmail', false));
+        emit({
+          ...consentChange('mac_contacts', false),
+          entityType: 'Contact',
+        });
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(checkMacContactsConsent).not.toHaveBeenCalled();
+        expect(bridge.stopWatching).not.toHaveBeenCalled();
+      });
+
+      it('DW-260 backstop: a refused engine run stops a running watch, and the next consented run restarts it', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { runEngine } = await load();
+        expect(bridge.enable).toHaveBeenCalledTimes(1);
+
+        checkMacContactsConsent.mockResolvedValue('CONSENT_UNAVAILABLE');
+        expect(await runEngine()).toEqual({ success: false });
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1);
+
+        checkMacContactsConsent.mockResolvedValue('allow');
+        await runEngine();
+        expect(bridge.enable).toHaveBeenCalledTimes(2);
+      });
+
+      it('a revoke landing while a start is in flight stops the watch only after the start finishes', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'CONSENT_REQUIRED',
+          'authorized'
+        );
+        const { emit } = await load();
+        let finishEnable: () => void = () => undefined;
+        bridge.enable.mockImplementationOnce(
+          () => new Promise<void>((resolve) => (finishEnable = resolve))
+        );
+
+        checkMacContactsConsent.mockResolvedValue('allow');
+        emit(consentChange('mac_contacts', true));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+        expect(bridge.enable).toHaveBeenCalledTimes(1); // held open
+
+        checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+        emit(consentChange('mac_contacts', false));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+        // The stop is queued behind the start, not run beside it.
+        expect(bridge.stopWatching).not.toHaveBeenCalled();
+
+        finishEnable();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1);
+      });
+
+      it('a grant landing while a stop is in flight starts the watch only after the stop finishes', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { emit } = await load();
+        let finishStop: () => void = () => undefined;
+        bridge.stopWatching.mockImplementationOnce(
+          () => new Promise<void>((resolve) => (finishStop = resolve))
+        );
+
+        checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+        emit(consentChange('mac_contacts', false));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+        expect(bridge.stopWatching).toHaveBeenCalledTimes(1); // held open
+
+        checkMacContactsConsent.mockResolvedValue('allow');
+        emit(consentChange('mac_contacts', true));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+        expect(bridge.enable).toHaveBeenCalledTimes(1); // only the onLoad start
+
+        finishStop();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(bridge.enable).toHaveBeenCalledTimes(2);
+      });
+
+      it('DW-262: a mid-session mac_contacts grant starts the watch and the auto-sync poll', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'CONSENT_REQUIRED',
+          'authorized'
+        );
+        const { emit, scheduler } = await load();
+        expect(bridge.enable).not.toHaveBeenCalled();
+        expect(scheduler.start).toHaveBeenCalledTimes(1); // onLoad
+
+        checkMacContactsConsent.mockResolvedValue('allow');
+        emit(consentChange('mac_contacts', true));
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(bridge.enable).toHaveBeenCalledTimes(1);
+        expect(scheduler.start).toHaveBeenCalledTimes(2);
+      });
+
+      it('DW-262: Grant Access starts the watch and the auto-sync poll once TCC is authorized', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { getPermissionStatus } = watchSyncService(
+          'allow',
+          'notDetermined'
+        );
+        const { hooks, scheduler } = await load();
+        expect(bridge.enable).not.toHaveBeenCalled();
+
+        getPermissionStatus.mockResolvedValue({
+          success: true,
+          data: { status: 'authorized' },
+        });
+        await hooks.onPermissionGranted!();
+
+        expect(bridge.enable).toHaveBeenCalledTimes(1);
+        expect(scheduler.start).toHaveBeenCalledTimes(2);
+      });
+
+      it('DW-262: Grant Access under a refused consent starts nothing', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        watchSyncService('CONSENT_REQUIRED', 'authorized');
+        const { hooks, scheduler } = await load();
+
+        await hooks.onPermissionGranted!();
+
+        expect(bridge.enable).not.toHaveBeenCalled();
+        expect(scheduler.start).toHaveBeenCalledTimes(1); // onLoad only
+      });
+
+      it('unload during an in-flight start never re-enables the torn-down bridge', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { getPermissionStatus } = watchSyncService(
+          'allow',
+          'notDetermined'
+        );
+        const { plugin, hooks } = await load();
+        let answer!: (value: unknown) => void;
+        getPermissionStatus.mockReturnValueOnce(
+          new Promise((resolve) => (answer = resolve))
+        );
+
+        const granted = hooks.onPermissionGranted!();
+        await vi.advanceTimersByTimeAsync(0);
+        await plugin.onUnload();
+        answer({ success: true, data: { status: 'authorized' } });
+        await granted;
+
+        expect(bridge.disable).toHaveBeenCalledTimes(1);
+        expect(bridge.enable).not.toHaveBeenCalled();
+      });
+
+      it('unload cancels a pending consent re-check', async () => {
+        setupDarwin();
+        const bridge = watchBridge();
+        const { checkMacContactsConsent } = watchSyncService(
+          'allow',
+          'authorized'
+        );
+        const { plugin, emit } = await load();
+        checkMacContactsConsent.mockClear();
+
+        emit(consentChange('mac_contacts', false));
+        await plugin.onUnload();
+        await vi.advanceTimersByTimeAsync(SETTLE_MS);
+
+        expect(checkMacContactsConsent).not.toHaveBeenCalled();
+        expect(bridge.stopWatching).not.toHaveBeenCalled();
+      });
     });
   });
 

@@ -467,7 +467,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
             }
           }
           if (channel === 'macContacts:processWriteBackQueue') {
-            return { success: true, data: { processed: 3 } };
+            return {
+              success: true,
+              data: { processed: 3, succeeded: 3, failed: 0 },
+            };
           }
           return { success: true, data: {} };
         }
@@ -550,7 +553,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
             }
           }
           if (channel === 'macContacts:retryFailedWriteBacks') {
-            return { success: true, data: { retried: 5 } };
+            return {
+              success: true,
+              data: { processed: 5, succeeded: 5, failed: 0 },
+            };
           }
           return { success: true, data: {} };
         }
@@ -613,7 +619,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
             }
           }
           if (channel === 'macContacts:retryFailedWriteBacks') {
-            return { success: true, data: { retried: 3 } };
+            return {
+              success: true,
+              data: { processed: 3, succeeded: 3, failed: 0 },
+            };
           }
           return { success: true, data: {} };
         }
@@ -654,7 +663,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
             }
           }
           if (channel === 'macContacts:retryFailedWriteBacks') {
-            return { success: true, data: { retried: 2 } };
+            return {
+              success: true,
+              data: { processed: 2, succeeded: 2, failed: 0 },
+            };
           }
           return { success: true, data: {} };
         }
@@ -670,7 +682,10 @@ describe('AppleContactsSyncPanel — Write-Back (Story 9-3)', () => {
       // Re-apply mock after clear
       invoke.mockImplementation(async (channel: string) => {
         if (channel === 'macContacts:retryFailedWriteBacks') {
-          return { success: true, data: { retried: 2 } };
+          return {
+            success: true,
+            data: { processed: 2, succeeded: 2, failed: 0 },
+          };
         }
         if (channel === 'macContacts:getWriteBackStatus') {
           return { success: true, data: { ...queueStatsData, failed: 0 } };

@@ -4,7 +4,10 @@
  * Migrated from macContactHandlers.ts with Zod validation and rate limiting
  */
 import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import type { MacContactHandlerServices } from './handler-services.types';
+import type {
+  MacContactHandlerHooks,
+  MacContactHandlerServices,
+} from './handler-services.types';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import { consentRefusal } from '../services/AppleContactsWriteBack';
 import { schemas } from '../../../electron/validation/schemas';
@@ -148,7 +151,8 @@ function registerStatusHandlers(
 // Helper function for permission handlers
 function registerPermissionHandlers(
   factory: IPCHandlerFactory,
-  services: MacContactHandlerServices
+  services: MacContactHandlerServices,
+  hooks: MacContactHandlerHooks
 ): void {
   factory.register({
     channel: 'macContacts:disconnect',
@@ -185,6 +189,12 @@ function registerPermissionHandlers(
         logger.debug('macContacts:requestPermission result', {
           success: result.success,
         });
+        // DW-262: a grant made mid-session starts the poll and the live watch
+        // now instead of at the next app start. Not awaited: the reply does
+        // not wait on the helper.
+        if (result.success && result.data?.granted === true) {
+          void hooks.onPermissionGranted?.();
+        }
         return result;
       } catch (error: any) {
         logger.error(
@@ -468,10 +478,11 @@ function registerWriteBackHandlers(
 
 export function registerMacContactHandlers(
   factory: IPCHandlerFactory,
-  services: MacContactHandlerServices
+  services: MacContactHandlerServices,
+  hooks: MacContactHandlerHooks = {}
 ): void {
   registerStatusHandlers(factory, services);
-  registerPermissionHandlers(factory, services);
+  registerPermissionHandlers(factory, services, hooks);
   registerSyncHandlers(factory, services);
   registerSyncStateHandlers(factory, services);
   registerAutoSyncHandler(factory, services);

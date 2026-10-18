@@ -43,6 +43,20 @@ describe('weekly-review prompt', () => {
     expect(text).toContain('find-duplicates');
   });
 
+  // Story 32.8: one definition of missing data, shared with What to Fix.
+  it('draws gaps from gap-analysis and states no definition of its own', async () => {
+    const result = await prompt_handler();
+    const text: string = result.messages[0].content.text;
+
+    expect(text).toContain('gap-analysis');
+    expect(text).toContain('What to Fix');
+    expect(text).not.toMatch(/no tags/i);
+    expect(text).not.toMatch(/no email, no company/i);
+    expect(text).not.toMatch(/missing key info/i);
+    expect(text).not.toMatch(/orphan/i);
+    expect(text).not.toMatch(/no notes/i);
+  });
+
   it('takes no arguments', async () => {
     const result = await prompt_handler();
     expect(result.messages).toBeDefined();

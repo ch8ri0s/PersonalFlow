@@ -287,8 +287,11 @@ export class SettingsServiceFacade extends BaseService {
    * `properties.user_id` exactly equals `userId` are deleted; rows with no
    * `user_id` are not attributable to the user and are spared.
    *
-   * Fails closed: an empty/non-string `userId` or a failed query returns
-   * `success: false` and deletes nothing further.
+   * Fails closed: an empty/non-string `userId`, a failed query or a failed
+   * soft-delete (DW-270) returns `success: false` and deletes nothing further.
+   *
+   * No production caller since `UserService.deleteUser` was removed
+   * (2026-10-16); kept as the scoped erasure primitive DW-180 decided on.
    */
   async deleteUserData(userId: string): Promise<ServiceResult<void>> {
     return safeExecute(
@@ -337,9 +340,23 @@ export class SettingsServiceFacade extends BaseService {
     );
     // Each delete commits in its own synchronous transaction, so they cannot
     // interleave; one failing no longer stops the rest from being attempted.
-    await Promise.all(
-      owned.map((entity) => this.entityService.deleteEntity(entity.id, userId))
-    );
+    const outcomes: Array<ServiceResult<unknown> | undefined> =
+      await Promise.all(
+        owned.map((entity) =>
+          this.entityService.deleteEntity(entity.id, userId)
+        )
+      );
+
+    // DW-270: a soft-delete that reports failure fails the erasure and stops
+    // later types, exactly like a failed query (fail closed).
+    const failed = owned.filter((_entity, index) => !outcomes[index]?.success);
+    if (failed.length > 0) {
+      const firstError = outcomes.find((outcome) => !outcome?.success)?.error;
+      throw new Error(
+        `deleteUserData: ${failed.length} of ${owned.length} ${type} row(s) not deleted ` +
+          `(${failed.map((entity) => entity.id).join(', ')}) — ${firstError ?? 'unknown error'}`
+      );
+    }
   }
 
   // -------------------------------------------------------------------

@@ -509,7 +509,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### MCP & Plugin Architecture
 
-- [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_ (+2 draft stories 32.7 `think` / 32.8 `gap-analysis` added 2026-06-14 from gbrain analysis; 32.8 delegates to Epic 49)
+- [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_ (+2 stories added 2026-06-14 from gbrain analysis: 32.7 `think` draft; 32.8 `gap-analysis` done 2026-10-16, in the maintenance plugin, delegating to Epic 49)
 - Epic 33: Closed Alpha Release Readiness — _done_ (all 6 stories in `092c329e1`, 2026-03-22; source `tech-spec-closed-alpha-release-readiness.md`; 33.2 Windows signing regressed and was restored in #942; tracked in sprint-status.yaml only, registered there 2026-10-14 by the consistency check)
 - [Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction](./epic-34-plugin-core-gmail.md) — _validated_
 - [Epic 35: LinkedIn Plugin Extraction](./epic-35-linkedin-plugin.md) — _validated_
@@ -542,7 +542,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 60: Parallel Connector Plugin & On-Demand Contact Research](./epic-60-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped; renumbered from Epic 46)
 - [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 60 foundation stories only)
 - [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
-- [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _in progress_ (49.1 done 2026-10-15 via #933, #948, #955 and #958; 49.2–49.5 story files re-derived from the amended epic in #959; 5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
+- [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _done_ (49.5 AC6 closed by Story 32.8 on 2026-10-16; AC13 post-Epic-85 re-check open in deferred-work.md; 49.1 done 2026-10-15 via #933, #948, #955 and #958; 49.2–49.5 story files re-derived from the amended epic in #959; 5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 
 ### Architecture-Remediation Program (2026-07)
 

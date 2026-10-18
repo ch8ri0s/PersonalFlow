@@ -36,22 +36,20 @@ const inputSchema = {
     .describe('Context for the relationship (e.g., "Met at Web Summit 2025")'),
 };
 
-/** Resolve display name for an entity, falling back to its ID. */
-async function resolveEntityName(
+/** Load a Contact entity, or null when missing / not a Contact. */
+async function loadContact(
   services: ServiceContainer,
   entity_id: string
-): Promise<string> {
+): Promise<{ id: string; name: string } | null> {
   try {
     const res = await (services.entityService as any).getEntity(entity_id);
-    if (res.success && res.data) {
-      const p = res.data.properties || {};
-      const name = `${p.first_name || ''} ${p.last_name || ''}`.trim();
-      return name || entity_id;
-    }
+    if (!res.success || res.data?.type !== 'Contact') return null;
+    const p = res.data.properties || {};
+    const name = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+    return { id: entity_id, name: name || entity_id };
   } catch {
-    // Name resolution failure is non-fatal
+    return null;
   }
-  return entity_id;
 }
 
 /** Build the success response for a newly created relation. */
@@ -95,12 +93,27 @@ export function registerLinkContacts(
 
         const { from_id, to_id, type, context } = args;
 
+        const [fromContact, toContact] = await Promise.all([
+          loadContact(services, from_id),
+          loadContact(services, to_id),
+        ]);
+        if (!fromContact) {
+          return errorResponse(`Contact not found: ${from_id}`);
+        }
+        if (!toContact) {
+          return errorResponse(`Contact not found: ${to_id}`);
+        }
+
+        // RelationshipCRUDService.createRelation reads `from` / `to` / `type`
+        // (CreateRelationOptions). Passing from_entity_id / to_entity_id /
+        // relation_type left those fields undefined, so every call failed
+        // the entity-existence check with "from_entity_id undefined".
         const result = await (
           services.relationshipService as any
         ).createRelation({
-          from_entity_id: from_id,
-          to_entity_id: to_id,
-          relation_type: type,
+          from: from_id,
+          to: to_id,
+          type,
           properties: context ? { context } : {},
         });
 
@@ -110,10 +123,8 @@ export function registerLinkContacts(
           );
         }
 
-        const [from_name, to_name] = await Promise.all([
-          resolveEntityName(services, from_id),
-          resolveEntityName(services, to_id),
-        ]);
+        const from_name = fromContact.name;
+        const to_name = toContact.name;
 
         return buildLinkResponse({
           relation: result.data,

@@ -27,7 +27,6 @@ import {
   buildUserEntityData,
   checkUserExists,
   buildUserUpdateData,
-  deleteUserAccount,
 } from './helpers/UserCRUDHelper';
 import { UserSessionService } from './UserSessionService';
 import type {
@@ -63,8 +62,8 @@ export class UserService extends BaseService {
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private settingsService: any // Will be injected
+    private readonly entityService: any, // Will be injected
+    private readonly settingsService: any // Will be injected
   ) {
     super('UserService', db as any);
     this.sessions = new UserSessionService(entityService);
@@ -300,16 +299,6 @@ export class UserService extends BaseService {
     return this.sessions.deleteSession(token);
   }
 
-  /** Get all active sessions for a user (delegated). */
-  getUserSessions(userId: string): Promise<ServiceResult<SessionEntity[]>> {
-    return this.sessions.getUserSessions(userId);
-  }
-
-  /** Revoke (delete) every active session for a user (delegated). */
-  revokeAllUserSessions(userId: string): Promise<ServiceResult<void>> {
-    return this.sessions.revokeAllUserSessions(userId);
-  }
-
   /**
    * Get comprehensive user profile
    */
@@ -363,26 +352,6 @@ export class UserService extends BaseService {
       {
         service: this.serviceName,
         operation: 'userOperation',
-      }
-    );
-  }
-
-  /**
-   * Delete user account and all associated data
-   */
-  async deleteUser(userId: string): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        await deleteUserAccount(
-          userId,
-          () => this.revokeAllUserSessions(userId),
-          (id) => this.settingsService.deleteUserData(id),
-          (id) => this.entityService.deleteEntity(id)
-        );
-      },
-      {
-        service: this.serviceName,
-        operation: 'deleteUser',
       }
     );
   }

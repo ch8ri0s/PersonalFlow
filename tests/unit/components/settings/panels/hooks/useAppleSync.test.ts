@@ -279,6 +279,15 @@ describe('useAppleSync consent refusals (DW-204)', () => {
       toastTitle: `${KEY}writeBack.syncError`,
     },
     {
+      // DW-261: the retry used to ignore its result entirely.
+      name: 'retryFailed',
+      respond: (r) =>
+        mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue(r),
+      run: (hook) => hook.retryFailed(),
+      fallback: `${KEY}writeBack.retryError`,
+      toastTitle: `${KEY}writeBack.retryError`,
+    },
+    {
       name: 'retryQuarantined',
       respond: (r) => mockAppleSyncClient.retryQuarantined.mockResolvedValue(r),
       run: (hook) => hook.retryQuarantined(),
@@ -370,5 +379,182 @@ describe('useAppleSync consent refusals (DW-204)', () => {
 
       expect(error).toBe(site.fallback);
     });
+  });
+});
+
+// DW-257 / DW-261: "Process queue" and "Retry failed" read the real drain
+// result `{ processed, succeeded, failed, halt_code? }` (the macContacts
+// client applies no key transform). Only a clean drain shows a success toast.
+describe('useAppleSync write-back drain results (DW-257/DW-261)', () => {
+  const KEY = 'settings.integrations.macContacts.';
+  /** Echoes the key plus its interpolation values, so counts are visible. */
+  const tWithValues = (key: string, opts?: Record<string, unknown>) =>
+    opts ? `${key} ${JSON.stringify(opts)}` : key;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockSettingsClient.get = respondWithRawValue({});
+    mockAppleSyncClient.getStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncStates.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    mockAppleSyncClient.getWriteBackStatus.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+    mockAppleSyncClient.getSyncHealth.mockResolvedValue({
+      success: true,
+      data: null,
+    });
+  });
+
+  async function mountHook() {
+    const { result } = renderHook(() => useAppleSync(tWithValues));
+    await waitFor(() => {
+      expect(mockAppleSyncClient.getWriteBackStatus).toHaveBeenCalled();
+    });
+    mockAppleSyncClient.getWriteBackStatus.mockClear();
+    return result;
+  }
+
+  it('processQueue reports the succeeded count from the real drain shape', async () => {
+    mockAppleSyncClient.processWriteBackQueue.mockResolvedValue({
+      success: true,
+      data: { processed: 3, succeeded: 3, failed: 0 },
+    });
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.processQueue();
+    });
+
+    expect(mockToast.success).toHaveBeenCalledWith(
+      `${KEY}writeBack.syncSuccess {"count":3}`
+    );
+    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(mockAppleSyncClient.getWriteBackStatus).toHaveBeenCalledTimes(1);
+    expect(hook.current.processingQueue).toBe(false);
+  });
+
+  it('processQueue reports a batch with failed entries as a failure, with both counts', async () => {
+    mockAppleSyncClient.processWriteBackQueue.mockResolvedValue({
+      success: true,
+      data: { processed: 3, succeeded: 1, failed: 2 },
+    });
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.processQueue();
+    });
+
+    const message = `${KEY}writeBack.partialFailure {"succeeded":1,"failed":2}`;
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.error).toHaveBeenCalledWith(`${KEY}writeBack.syncError`, {
+      description: message,
+    });
+    expect(hook.current.error).toBe(message);
+    // The queue changed, so its stats are refreshed.
+    expect(mockAppleSyncClient.getWriteBackStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['CONSENT_REQUIRED', 'settings.integrations.consentRequiredMessage'],
+    ['CONSENT_UNAVAILABLE', 'settings.integrations.consentUnavailableMessage'],
+  ])(
+    'processQueue halted mid-batch by %s shows the consent copy',
+    async (code, message) => {
+      mockAppleSyncClient.processWriteBackQueue.mockResolvedValue({
+        success: true,
+        data: { processed: 4, succeeded: 2, failed: 2, halt_code: code },
+      });
+      const hook = await mountHook();
+
+      await act(async () => {
+        await hook.current.processQueue();
+      });
+
+      expect(mockToast.success).not.toHaveBeenCalled();
+      expect(mockToast.error).toHaveBeenCalledWith(
+        `${KEY}writeBack.syncError`,
+        { description: message }
+      );
+      expect(hook.current.error).toBe(message);
+    }
+  );
+
+  it('retryFailed shows the retry-success toast only for a clean drain', async () => {
+    mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue({
+      success: true,
+      data: { processed: 2, succeeded: 2, failed: 0 },
+    });
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.retryFailed();
+    });
+
+    expect(mockToast.success).toHaveBeenCalledWith(
+      `${KEY}writeBack.retrySuccess`
+    );
+    expect(mockToast.error).not.toHaveBeenCalled();
+    expect(mockAppleSyncClient.getWriteBackStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('retryFailed reports entries that failed again', async () => {
+    mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue({
+      success: true,
+      data: { processed: 2, succeeded: 0, failed: 2 },
+    });
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.retryFailed();
+    });
+
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.error).toHaveBeenCalledWith(`${KEY}writeBack.retryError`, {
+      description: `${KEY}writeBack.partialFailure {"succeeded":0,"failed":2}`,
+    });
+  });
+
+  it('a refused retry (write-back disabled) shows the refusal, never success, and still refreshes the queue stats', async () => {
+    mockAppleSyncClient.retryFailedWriteBacks.mockResolvedValue({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.retryFailed();
+    });
+
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.error).toHaveBeenCalledWith(`${KEY}writeBack.retryError`, {
+      description: 'Write-back is not enabled',
+    });
+    expect(hook.current.error).toBe('Write-back is not enabled');
+    // The retry re-pends failed rows before its drain refuses.
+    expect(mockAppleSyncClient.getWriteBackStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('a thrown retry is reported with the retry error title', async () => {
+    mockAppleSyncClient.retryFailedWriteBacks.mockRejectedValue(
+      new Error('IPC down')
+    );
+    const hook = await mountHook();
+
+    await act(async () => {
+      await hook.current.retryFailed();
+    });
+
+    expect(mockToast.success).not.toHaveBeenCalled();
+    expect(mockToast.error).toHaveBeenCalledWith(`${KEY}writeBack.retryError`, {
+      description: 'IPC down',
+    });
+    expect(hook.current.error).toBe('IPC down');
   });
 });

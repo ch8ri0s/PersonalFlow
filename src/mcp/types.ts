@@ -17,10 +17,12 @@ import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import type { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
 import type { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
+import type { ContactRelationService } from '../services/kg/workflows/ContactRelationService';
 import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
+import type { InsightsService } from '../services/kg/intelligence/InsightsService';
 
 /**
  * Container holding all initialized services available to plugins.
@@ -39,12 +41,24 @@ export interface ServiceContainer {
   entityMergeService: EntityMergeService;
   contactWorkflowService: ContactWorkflowService;
   /**
+   * Company / works_at writers used by `update-contact`. The live CRM stores
+   * employer on the relation, not `entity.properties.company`.
+   */
+  contactRelationService: ContactRelationService;
+  /**
    * Records every MCP tool invocation (#744). A non-writing sink when the
    * process is read-only under another writer (AD-2).
    */
   auditLogService: AuditLogSink;
   /** Review queue the propose-contact tool writes into (AD-10). */
   aiSuggestionRepository: AISuggestionRepository;
+  /**
+   * Deterministic gap engine (Epic 49) behind the `gap-analysis` tool (Story
+   * 32.8). Optional: when it fails to build, the server still boots and the
+   * tool answers with an error. Never in a plugin's `requiredServices`, which
+   * would hide that plugin's other tools too.
+   */
+  insightsService?: InsightsService;
 }
 
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */

@@ -31,6 +31,7 @@ export class ContactsPlugin extends BasePlugin {
     'searchService',
     'noteFileService',
     'contactWorkflowService',
+    'contactRelationService',
     'repositoryManager',
     'aiSuggestionRepository',
   ];

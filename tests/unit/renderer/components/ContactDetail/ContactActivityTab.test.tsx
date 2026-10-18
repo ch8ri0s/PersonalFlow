@@ -13,6 +13,7 @@ import {
   fireEvent,
   waitFor,
   act,
+  within,
 } from '@testing-library/react';
 import type {
   TimelineEvent,
@@ -149,6 +150,13 @@ describe('ContactActivityTab (Story 11-3)', () => {
       kinds: ['interaction', 'meeting', 'note', 'field_update', 'merge'],
       limit: 25,
     });
+  });
+
+  it('groups the kind toggles under one named group', async () => {
+    mocks.get.mockResolvedValue(ok([email]));
+    renderTab();
+    const group = await screen.findByRole('group', { name: 'Activity types' });
+    expect(within(group).getByRole('button', { name: 'Notes' })).toBeTruthy();
   });
 
   it('toggles a kind with an aria-pressed button and refetches (AC-014)', async () => {

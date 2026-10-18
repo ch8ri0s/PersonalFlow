@@ -49,11 +49,12 @@ export function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
     db: rawDb,
     prepare: (sql: string) => rawDb.prepare(sql),
-    all: async (sql, params) =>
-      rawDb.prepare(sql).all(...(params ?? [])) as any[],
-    get: async (sql, params) => rawDb.prepare(sql).get(...(params ?? [])),
-    run: async (sql, params) =>
-      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    all: (sql, params) =>
+      Promise.resolve(rawDb.prepare(sql).all(...(params ?? [])) as any[]),
+    get: (sql, params) =>
+      Promise.resolve(rawDb.prepare(sql).get(...(params ?? []))),
+    run: (sql, params) =>
+      Promise.resolve(rawDb.prepare(sql).run(...(params ?? [])) as any),
     exec: (sql: string) => rawDb.exec(sql),
     withTransaction: (cb) => rawDb.transaction(cb as any)(),
     beginTransaction: () => rawDb.prepare('BEGIN').run(),
@@ -86,12 +87,7 @@ export class TimelineSeeder {
     id?: string;
   }): string {
     const id = opts.id ?? randomUUID();
-    const props =
-      opts.properties === undefined || opts.properties === null
-        ? null
-        : typeof opts.properties === 'string'
-          ? opts.properties
-          : JSON.stringify(opts.properties);
+    const props = serializeProperties(opts.properties);
     this.db
       .prepare(
         `INSERT INTO entities (id, type, name, properties, is_current, created_at)
@@ -208,4 +204,10 @@ export class TimelineSeeder {
       );
     return id;
   }
+}
+
+function serializeProperties(properties: unknown): string | null {
+  if (properties === undefined || properties === null) return null;
+  if (typeof properties === 'string') return properties;
+  return JSON.stringify(properties);
 }

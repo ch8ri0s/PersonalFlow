@@ -134,10 +134,9 @@ export const ContactActivityTab: React.FC<ContactActivityTabProps> = ({
 
   return (
     <div className="space-y-4" data-testid="contact-activity">
-      <div
-        role="group"
+      <fieldset
         aria-label={t('contacts.activity.filterLabel')}
-        className="flex flex-wrap gap-2"
+        className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0"
       >
         {TIMELINE_KINDS.map((kind) => (
           <Button
@@ -152,7 +151,7 @@ export const ContactActivityTab: React.FC<ContactActivityTabProps> = ({
             {t(`contacts.activity.kinds.${kind}`)}
           </Button>
         ))}
-      </div>
+      </fieldset>
       {body}
       {kinds.length > 0 &&
         timeline.status === 'ready' &&

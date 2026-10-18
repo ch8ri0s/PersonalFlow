@@ -84,7 +84,7 @@ export const DuplicateListLoading: React.FC = () => {
       data-testid="duplicates-list-loading-spinner"
     >
       <div className="text-center">
-        <LoadingSpinner size="md" centered={false} />
+        <LoadingSpinner size="md" centered={false} decorative />
         <p
           className="mt-4 text-sm text-muted-foreground"
           data-testid="duplicates-list-loading-text"

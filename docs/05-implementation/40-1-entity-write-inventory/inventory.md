@@ -55,6 +55,18 @@ Rationale: 5 ms is about 7× the worst measured baseline p95 (0.71 ms). That cov
 
 The budget lives in code as `NFR1_P95_BUDGET_MS` (`tests/performance/utils/entityWriteBudget.ts`). The harness asserts `p95_ms <= NFR1_P95_BUDGET_MS`, so Story 40.2 re-runs the same harness against the audited path.
 
+## Story 40.2 re-run (audited path)
+
+Same harness, run after `writeEntityWithAudit` landed. Each measured call writes one `field_update` observation; the harness asserts 1,050 rows (50 warmup + 1,000 measured).
+
+| run | p50_ms | p95_ms | p99_ms | sample_size | db_entity_count |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.277 | 0.624 | 5.811 | 1000 | 16000 |
+| 2 | 0.308 | 0.952 | 6.262 | 1000 | 16000 |
+| 3 | 0.282 | 0.692 | 6.056 | 1000 | 16000 |
+
+Within budget (≤ 5 ms p95). Median cost of the audit: about +0.05 ms per call.
+
 ## Follow-ups (not in 40.1)
 
 - `EntityCRUDRepository.update` has no production caller: delete it, or route it through the audit helper.

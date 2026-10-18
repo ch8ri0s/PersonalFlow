@@ -1,0 +1,21 @@
+slice: 40-2-field-update-observations
+source: docs/05-implementation/40-2-field-update-observations/contract.md
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - { id: AC-001, statement: "Y sites write through writeEntityWithAudit; helper opens no transaction", verification: unit test, source_ref: "40-2 story#AC1", status: red, proof: null }
+  - { id: AC-002, statement: "N changed fields -> N field_update rows, ADR-0048 data shape", verification: unit test, source_ref: "40-2 story#AC2 + ADR-0048 decision 2", status: red, proof: null }
+  - { id: AC-003, statement: "Rollback on observation insert failure and on entity update failure", verification: unit test, source_ref: "40-2 story#AC3", status: red, proof: null }
+  - { id: AC-004, statement: "idx_observations_entity_type_observed used by history query", verification: unit test, source_ref: "40-2 story#AC4 + ADR-0048 decision 6", status: red, proof: null }
+  - { id: AC-005, statement: "p95 <= 5 ms with audit on", verification: performance gate, source_ref: "40-2 story#AC5", status: red, proof: null }
+  - { id: AC-006, statement: "No backfill", verification: unit test, source_ref: "40-2 story#AC6", status: red, proof: null }
+  - { id: AC-007, statement: "Normalised no-op emits zero rows", verification: unit test, source_ref: "40-2 story#AC7 + ADR-0048 decision 3", status: red, proof: null }
+  - { id: AC-008, statement: "Only Contact/Company audited", verification: unit test, source_ref: "frame Gap 4", status: red, proof: null }
+  - { id: AC-009, statement: "source default system; pass-through; user at IPC edits", verification: unit test, source_ref: "frame Gap 5", status: red, proof: null }
+  - { id: AC-010, statement: "dedupe_keys excluded", verification: unit test, source_ref: "frame Gap 6", status: red, proof: null }
+  - { id: AC-011, statement: "Epic/story text synced, cite 40.1 doc and 5 ms", verification: unit test, source_ref: "40-1 story#AC5", status: red, proof: null }
+commentary: []
+deleted: []
+red_flags:
+  - rule: adr-not-accepted
+    note: "ADR-0048 is Proposed (PR #975); acceptance belongs to Olivier."

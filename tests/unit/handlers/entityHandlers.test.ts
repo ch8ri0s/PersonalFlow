@@ -271,9 +271,11 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.name).toBe('Updated Name');
+      // Story 40.2: an IPC edit is a user edit for the field_update log.
       expect(mockServices.kgEntityService!.updateEntity).toHaveBeenCalledWith(
         'entity-123',
-        { name: 'Updated Name', properties: { status: 'updated' } }
+        { name: 'Updated Name', properties: { status: 'updated' } },
+        { source: 'user' }
       );
     });
 

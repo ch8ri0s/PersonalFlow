@@ -2975,9 +2975,23 @@
     "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
     "empty": "Aucun contact à revérifier pour le moment.",
     "openContact": "Ouvrir {{name}} pour revérifier",
+    "reconnect": {
+      "description": "Contacts avec qui vous n'avez plus échangé depuis un moment, les plus anciens d'abord.",
+      "empty": "Aucun contact à recontacter pour le moment.",
+      "loading": "Chargement des suggestions de reprise de contact",
+      "listLabel": "Suggestions de reprise de contact",
+      "openContact": "Ouvrir {{name}} pour reprendre contact",
+      "unnamed": "Contact sans nom",
+      "urgency": {
+        "high": "Priorité haute",
+        "medium": "Priorité moyenne",
+        "low": "Priorité basse"
+      }
+    },
     "tabs": {
       "verification": "Vérification",
-      "whatToFix": "À corriger"
+      "whatToFix": "À corriger",
+      "reconnect": "Reprendre contact"
     }
   },
   "merge": {

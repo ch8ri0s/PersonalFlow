@@ -47,13 +47,18 @@ export function isAuditedEntityType(entityType: string): boolean {
   return AUDITED_ENTITY_TYPES.has(entityType.toLowerCase());
 }
 
+/** Locale-independent order for distinct keys (object keys never repeat). */
+function byCodeUnit(a: string, b: string): number {
+  return a < b ? -1 : 1;
+}
+
 /** JSON with sorted object keys, so key order never reads as a change. */
 function canonical(value: unknown): string {
   return JSON.stringify(value ?? null, (_key, v: unknown) => {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       return Object.fromEntries(
         Object.entries(v as Record<string, unknown>).sort(([a], [b]) =>
-          a < b ? -1 : a > b ? 1 : 0
+          byCodeUnit(a, b)
         )
       );
     }
@@ -73,7 +78,7 @@ export function diffProperties(
   return [...keys]
     .filter((key) => !UNAUDITED_PROPERTY_KEYS.has(key))
     .filter((key) => canonical(before[key]) !== canonical(after[key]))
-    .sort();
+    .sort(byCodeUnit);
 }
 
 export function writeEntityWithAudit(

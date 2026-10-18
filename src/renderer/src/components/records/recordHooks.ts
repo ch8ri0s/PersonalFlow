@@ -63,20 +63,28 @@ export function useRecordValues(contactIds: readonly string[]) {
   const load = useCallback(async () => {
     const ids = key === '' ? [] : key.split('\n');
     const isLatest = next();
-    const merged: ValuesByContact = {};
+    const chunks: string[][] = [];
     for (let start = 0; start < ids.length; start += VALUE_CHUNK) {
-      const chunk = ids.slice(start, start + VALUE_CHUNK);
-      const result = await recordsClient.query({
-        entityType: 'Contact',
-        viewConfig: {
-          filter: {
-            field: { kind: 'builtin', name: 'id' },
-            operator: 'in',
-            value: chunk,
+      chunks.push(ids.slice(start, start + VALUE_CHUNK));
+    }
+    // Chunks are independent and merged by contact id, so they load together.
+    const results = await Promise.all(
+      chunks.map((chunk) =>
+        recordsClient.query({
+          entityType: 'Contact',
+          viewConfig: {
+            filter: {
+              field: { kind: 'builtin', name: 'id' },
+              operator: 'in',
+              value: chunk,
+            },
           },
-        },
-        limit: VALUE_CHUNK,
-      });
+          limit: VALUE_CHUNK,
+        })
+      )
+    );
+    const merged: ValuesByContact = {};
+    for (const result of results) {
       for (const row of result.data?.rows ?? []) merged[row.id] = row.values;
     }
     if (isLatest()) setValues(merged);

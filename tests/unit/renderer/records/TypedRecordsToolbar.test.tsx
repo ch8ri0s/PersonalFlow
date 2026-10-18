@@ -67,6 +67,12 @@ const value = () => screen.getByLabelText(enText('records.filter.value'));
 const button = (key: string) =>
   screen.getByRole('button', { name: enText(key) });
 
+/** The message is announced: it sits inside a live status region. */
+const inStatusRegion = (text: string) =>
+  screen
+    .getAllByRole('status')
+    .some((region) => region.textContent?.includes(text));
+
 describe('TypedRecordsToolbar', () => {
   beforeEach(() => {
     installRecordsLocale();
@@ -106,6 +112,9 @@ describe('TypedRecordsToolbar', () => {
     expect(
       screen.getByText(enText('records.filter.matching', { count: 1 }))
     ).toBeInTheDocument();
+    expect(
+      inStatusRegion(enText('records.filter.matching', { count: 1 }))
+    ).toBe(true);
     expect(screen.getByTestId('active')).toHaveTextContent('true');
 
     fireEvent.click(button('records.filter.clear'));
@@ -167,6 +176,7 @@ describe('TypedRecordsToolbar', () => {
     expect(
       await screen.findByText(enText('records.views.saved'))
     ).toBeInTheDocument();
+    expect(inStatusRegion(enText('records.views.saved'))).toBe(true);
     fireEvent.click(button('records.views.save'));
     await waitFor(() =>
       expect(mocks.viewUpdate).toHaveBeenCalledWith({

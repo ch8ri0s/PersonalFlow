@@ -156,10 +156,9 @@ export const RecordFilterBar: React.FC<{ records: TypedRecordsState }> = ({
     setConditions(conditions.filter((c) => c.id !== id));
 
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={t('records.filter.label')}
-      className="space-y-2"
+      className="m-0 min-w-0 space-y-2 border-0 p-0"
     >
       {conditions.length > 1 && (
         <select
@@ -210,9 +209,9 @@ export const RecordFilterBar: React.FC<{ records: TypedRecordsState }> = ({
         {records.filterActive &&
           !records.filtered.loading &&
           !records.filtered.error && (
-            <span role="status" className="text-sm text-muted-foreground">
+            <output className="text-sm text-muted-foreground">
               {t('records.filter.matching', { count: records.filtered.total })}
-            </span>
+            </output>
           )}
         {records.filtered.error && (
           <span role="alert" className="text-sm text-destructive">
@@ -220,6 +219,6 @@ export const RecordFilterBar: React.FC<{ records: TypedRecordsState }> = ({
           </span>
         )}
       </div>
-    </div>
+    </fieldset>
   );
 };

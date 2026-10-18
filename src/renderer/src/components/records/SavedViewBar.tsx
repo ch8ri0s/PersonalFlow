@@ -83,9 +83,9 @@ export const SavedViewBar: React.FC<{ records: TypedRecordsState }> = ({
         {t('records.views.save')}
       </Button>
       {status?.kind === 'saved' && (
-        <span role="status" className="text-sm text-muted-foreground">
+        <output className="text-sm text-muted-foreground">
           {t('records.views.saved')}
-        </span>
+        </output>
       )}
       {status?.kind === 'failed' && (
         <span role="alert" className="text-sm text-destructive">

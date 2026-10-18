@@ -37,6 +37,7 @@ describe('delete-contact tool', () => {
           success: true,
           data: {
             id: 'c-1',
+            type: 'Contact',
             properties: { first_name: 'Alice', last_name: 'Wong' },
           },
         }),
@@ -80,6 +81,24 @@ describe('delete-contact tool', () => {
     expect(
       (mock_services.entityService as any).deleteEntity
     ).toHaveBeenCalledWith('c-1');
+  });
+
+  it('refuses to delete a non-contact entity', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'co-1',
+        type: 'Company',
+        properties: { name: 'Acme' },
+      },
+    });
+
+    const result = await tool_handler({ contact_id: 'co-1', confirm: true });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Contact not found');
+    expect(
+      (mock_services.entityService as any).deleteEntity
+    ).not.toHaveBeenCalled();
   });
 
   it('returns error when contact not found', async () => {

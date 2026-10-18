@@ -18,7 +18,7 @@ export const LoadingState: React.FC = () => {
       data-testid="merge-history-loading"
     >
       <div className="text-center">
-        <LoadingSpinner size="md" centered={false} />
+        <LoadingSpinner size="md" centered={false} decorative />
         <p
           className="mt-4 text-sm text-muted-foreground"
           data-testid="merge-history-loading-text"

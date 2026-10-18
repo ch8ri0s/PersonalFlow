@@ -3,11 +3,14 @@
  * update-contact tool — Update any contact fields (partial update).
  * Story 32.2
  *
- * Emails and phones are `has_email` / `has_phone` relations, not
+ * Emails, phones, company, and tags are live graph edges
+ * (`has_email` / `has_phone` / `works_at` / `tagged_with`), not
  * `entity.properties`. Writing them through `updateEntity` reported
- * success while the live CRM (hydration, dedup keys, Gmail matching)
- * kept the old methods. This tool now goes through
- * `ContactWorkflowService.updateContact` the same way the app does.
+ * success while the live CRM (hydration, tag filters, company panel)
+ * kept the old edges. This tool now goes through
+ * `ContactWorkflowService.updateContact` the same way the app does,
+ * then mirrors `contact:changeCompany` / `contact:updateTags` for
+ * company and tags.
  */
 
 import * as z from 'zod/v4';
@@ -26,6 +29,8 @@ import {
   loadOutgoingMethods,
   type ContactMethodRow,
 } from '../../../contactRelations';
+import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
+import type { Entity } from '../../../../services/kg/EntityService.types';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID to update'),
@@ -36,9 +41,16 @@ const inputSchema = {
   company: z
     .string()
     .optional()
-    .describe('Change company (stored on the contact; works_at is app-owned)'),
+    .describe(
+      'Change company — finds or creates the Company and rotates works_at (same path as the app)'
+    ),
   job_title: z.string().optional().describe('Updated job title'),
-  tags: z.array(z.string()).optional().describe('Replace all tags'),
+  tags: z
+    .array(z.string())
+    .optional()
+    .describe(
+      'Replace all tags — dual-writes properties.tags and tagged_with relations'
+    ),
   linkedin_url: z.string().optional().describe('Updated LinkedIn URL'),
 };
 
@@ -171,6 +183,59 @@ function buildUpdateResponse(
   return textResponse({ contact });
 }
 
+/**
+ * Employer lives on `works_at`, which hydration overlays onto
+ * `properties.company`. A properties-only write reports success while the
+ * profile still shows the previous company.
+ */
+async function applyCompanyChange(
+  services: ServiceContainer,
+  contact: Entity,
+  companyName: string
+): Promise<string | null> {
+  const name = companyName.trim();
+  if (!name) return null;
+
+  const company =
+    await services.contactRelationService.findOrCreateCompany(name);
+  if (!company) {
+    return 'Failed to find or create company';
+  }
+
+  const relation = await services.contactRelationService.createWorksAtRelation(
+    contact,
+    company,
+    { isCurrent: true }
+  );
+  if (!relation) {
+    return 'Failed to create employment relationship';
+  }
+  return null;
+}
+
+/**
+ * Tags are dual-written: `properties.tags` (already in contact_data) plus
+ * `tagged_with` edges. The list/graph filters read the edges.
+ */
+async function applyTagRelations(
+  services: ServiceContainer,
+  contactId: string
+): Promise<string | null> {
+  try {
+    const tagNorm = new TagNormalizationService(
+      services.db,
+      services.entityService,
+      services.relationshipService
+    );
+    await tagNorm.normalizeEntityTags(contactId);
+    return null;
+  } catch (error) {
+    return error instanceof Error
+      ? error.message
+      : 'Failed to sync tagged_with relations';
+  }
+}
+
 export function registerUpdateContact(
   server: McpServer,
   services: ServiceContainer,
@@ -204,7 +269,25 @@ export function registerUpdateContact(
           );
         }
 
-        return buildUpdateResponse(result.data.contact, {
+        const contact = result.data.contact as Entity;
+        if (scalars.company !== undefined) {
+          const companyError = await applyCompanyChange(
+            services,
+            contact,
+            scalars.company
+          );
+          if (companyError) {
+            return errorResponse(`Error updating company: ${companyError}`);
+          }
+        }
+        if (scalars.tags !== undefined) {
+          const tagError = await applyTagRelations(services, id);
+          if (tagError) {
+            return errorResponse(`Error updating tags: ${tagError}`);
+          }
+        }
+
+        return buildUpdateResponse(contact, {
           emails,
           phones,
           ...scalars,

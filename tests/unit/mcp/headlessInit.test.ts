@@ -184,6 +184,7 @@ describe('MCP headlessInit', () => {
       expect(container).toHaveProperty('duplicateDetectionService');
       expect(container).toHaveProperty('entityMergeService');
       expect(container).toHaveProperty('contactWorkflowService');
+      expect(container).toHaveProperty('contactRelationService');
     });
 
     it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {
@@ -237,6 +238,9 @@ describe('MCP headlessInit', () => {
       );
       expect(container.contactWorkflowService).toBe(
         fakeMcpServices.workflows.contactWorkflowService
+      );
+      expect(container.contactRelationService).toBe(
+        fakeMcpServices.workflows.contactRelationService
       );
     });
 

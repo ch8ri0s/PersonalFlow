@@ -17,6 +17,7 @@ import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import type { EntityMergeService } from '../services/kg/workflows/EntityMergeService';
 import type { ContactWorkflowService } from '../services/kg/workflows/ContactWorkflowService';
+import type { ContactRelationService } from '../services/kg/workflows/ContactRelationService';
 import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
@@ -39,6 +40,11 @@ export interface ServiceContainer {
   duplicateDetectionService: DuplicateDetectionService;
   entityMergeService: EntityMergeService;
   contactWorkflowService: ContactWorkflowService;
+  /**
+   * Company / works_at writers used by `update-contact`. The live CRM stores
+   * employer on the relation, not `entity.properties.company`.
+   */
+  contactRelationService: ContactRelationService;
   /**
    * Records every MCP tool invocation (#744). A non-writing sink when the
    * process is read-only under another writer (AD-2).

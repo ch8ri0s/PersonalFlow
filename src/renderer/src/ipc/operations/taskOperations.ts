@@ -29,6 +29,8 @@ export interface Task {
   reminderAt: number | null;
   /** Contacts and companies this task is for. */
   recordIds: string[];
+  /** Calendar-day bucket computed by the main process at read time. */
+  bucket: TaskBucket;
   createdAt?: string;
   updatedAt?: string;
 }

@@ -29,6 +29,8 @@ export interface TaskRecord {
   completed_at: number | null;
   reminder_at: number | null;
   record_ids: string[];
+  /** Calendar-day bucket against the service clock and zone at read time. */
+  bucket: DueBucket;
   created_at?: string;
   updated_at?: string;
 }
@@ -385,16 +387,23 @@ export class TaskService {
     await this.entities.deleteEntity(taskId).catch(() => undefined);
   }
 
-  private toRecord(entity: Entity, recordIds: string[]): TaskRecord {
+  private toRecord(
+    entity: Entity,
+    recordIds: string[],
+    clock?: { now: number; tz: string }
+  ): TaskRecord {
     const p = entity.properties ?? {};
+    const dueAt = typeof p.due_at === 'number' ? p.due_at : null;
+    const { now, tz } = clock ?? { now: this.now(), tz: this.timeZone() };
     return {
       id: entity.id,
       content: entity.name ?? '',
-      due_at: typeof p.due_at === 'number' ? p.due_at : null,
+      due_at: dueAt,
       due_has_time: p.due_has_time === true,
       completed_at: typeof p.completed_at === 'number' ? p.completed_at : null,
       reminder_at: typeof p.reminder_at === 'number' ? p.reminder_at : null,
       record_ids: recordIds,
+      bucket: bucketFor({ due_at: dueAt }, now, tz),
       created_at: entity.created_at,
       updated_at: entity.updated_at,
     };

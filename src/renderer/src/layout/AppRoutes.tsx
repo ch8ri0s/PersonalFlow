@@ -23,6 +23,7 @@ const CompanyDetail = lazy(() => import('../pages/CompanyDetail'));
 const Network = lazy(() => import('../pages/Network'));
 const OAuthCallback = lazy(() => import('../pages/OAuthCallback'));
 const Suggestions = lazy(() => import('../pages/Suggestions'));
+const Tasks = lazy(() => import('../pages/Tasks'));
 const Bookmarks = lazy(() => import('../pages/Bookmarks'));
 const BookmarkDetail = lazy(() => import('../pages/BookmarkDetail'));
 
@@ -243,6 +244,14 @@ export const AppRoutes: React.FC = () => {
           element={
             <RouteErrorBoundary routeName="Network">
               <Network />
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="/tasks"
+          element={
+            <RouteErrorBoundary routeName="Tasks">
+              <Tasks />
             </RouteErrorBoundary>
           }
         />

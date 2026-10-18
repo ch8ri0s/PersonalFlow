@@ -19,6 +19,7 @@ import { ContactInfoTab } from './tabs/ContactInfoTab';
 import { LinkedInTab } from './tabs/LinkedInTab';
 import { CompanyTab } from './CompanyTab';
 import { EntityNotesTab } from '../Notes';
+import { RecordTasksTab } from '../tasks/RecordTasksTab';
 import {
   ProfileGapsPanel,
   type ProfileGapActions,
@@ -91,7 +92,7 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
     data-testid="contact-detail-tabs"
   >
     <TabsList
-      className="grid w-full grid-cols-4 mb-6"
+      className="grid w-full grid-cols-5 mb-6"
       data-testid="contact-tabs-list"
     >
       <TabsTrigger value="information" data-testid="contact-tab-information">
@@ -113,6 +114,9 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         >
           {notes.length}
         </Badge>
+      </TabsTrigger>
+      <TabsTrigger value="tasks" data-testid="contact-tab-tasks">
+        {t('tasks.tab.label')}
       </TabsTrigger>
       <TabsTrigger value="linkedin" data-testid="contact-tab-linkedin">
         {t('linkedinTab.tabLabel')}
@@ -166,6 +170,10 @@ export const ContactDetailTabs: React.FC<ContactDetailTabsProps> = ({
         t={t}
         data-testid="contact-entity-notes"
       />
+    </TabsContent>
+
+    <TabsContent value="tasks" data-testid="contact-tasks-tab">
+      <RecordTasksTab recordId={contactId} />
     </TabsContent>
 
     {/* Story 44.2 (D2): thread the stored linkedinUrl + an onUrlSaved callback

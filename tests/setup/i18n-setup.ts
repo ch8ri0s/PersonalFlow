@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import enLocale from '../../src/renderer/src/i18n/locales/en.json';
 
 // Initialize i18n for tests
 // Exported for backward compatibility with tests that call setupI18n() directly
@@ -17,6 +18,8 @@ i18n.use(initReactI18next).init({
   resources: {
     en: {
       translation: {
+        // Tasks (M9): the real catalog, so component tests assert real copy
+        tasks: enLocale.tasks,
         // Import essential translations for tests
         common: {
           save: 'Save',

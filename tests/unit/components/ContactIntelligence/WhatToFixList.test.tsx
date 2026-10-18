@@ -19,22 +19,9 @@ import type {
   GapType,
 } from '../../../../src/renderer/src/ipc/operations/intelligenceOperations';
 
-vi.mock('react-i18next', async () => {
-  const i18next = (await import('i18next')).default;
-  const en = (await import('../../../../src/renderer/src/i18n/locales/en.json'))
-    .default;
-  const i18n = i18next.createInstance();
-  await i18n.init({
-    lng: 'en',
-    resources: { en: { translation: en } },
-    interpolation: { escapeValue: false },
-  });
-  const t = i18n.t.bind(i18n);
-  return {
-    useTranslation: () => ({ t, i18n }),
-    initReactI18next: { type: '3rdParty', init: () => {} },
-  };
-});
+vi.mock('react-i18next', async () =>
+  (await import('../../../helpers/realI18nMock')).realEnI18nModule()
+);
 
 const {
   mockGapReview,

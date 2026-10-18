@@ -51,6 +51,19 @@ const MINIMAL_SCHEMA = `
     created_by TEXT,
     updated_by TEXT
   );
+
+  -- Canonical shape (20251001000000-create-kg-core-tables): the batch update
+  -- path writes field_update observations (Story 40.2).
+  CREATE TABLE IF NOT EXISTS observations (
+    id TEXT PRIMARY KEY,
+    entity_id TEXT NOT NULL,
+    observed_at DATETIME NOT NULL,
+    observer_type TEXT NOT NULL,
+    observation_type TEXT NOT NULL,
+    data JSON,
+    confidence REAL DEFAULT 1.0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
 `;
 
 describe('EntityBatchService', () => {
@@ -342,9 +355,7 @@ describe('EntityBatchService', () => {
       expect(result.success).toBe(true);
 
       const rel = db
-        .prepare(
-          'SELECT is_current, deleted_at FROM relations WHERE id = ?'
-        )
+        .prepare('SELECT is_current, deleted_at FROM relations WHERE id = ?')
         .get('rel-1') as any;
       expect(rel.is_current).toBe(0);
       expect(rel.deleted_at).not.toBeNull();

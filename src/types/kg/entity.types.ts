@@ -5,6 +5,7 @@
  * Backend convention: snake_case for database operations
  */
 
+import type { FieldUpdateSource } from './fieldUpdate.types';
 import type { Relation } from '../../services/kg/RelationshipService.types';
 
 export type EntityType =
@@ -122,6 +123,8 @@ export interface UpdateEntityOptions {
   data?: EntityUpdateData;
   confidence?: number;
   userId?: string;
+  /** Recorded on `field_update` observations (Story 40.2; default 'system'). */
+  source?: FieldUpdateSource;
 }
 
 export interface EntityQueryFilter {

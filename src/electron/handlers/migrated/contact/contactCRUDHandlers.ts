@@ -120,6 +120,8 @@ export function registerContactCRUDHandlers(
           remove_video_accounts: params.remove_video_accounts,
           update_video_accounts: params.update_video_accounts,
           user_id: params.user_id,
+          // Story 40.2: an IPC contact edit is a user edit in the field_update log.
+          source: 'user',
         }
       );
 

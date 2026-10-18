@@ -159,9 +159,10 @@ export function registerTaskHandlers(
     channel: 'kg:task:parseDue',
     schema: ParseDueSchema,
     rateLimit: { maxRequests: 600, windowMs: 60000 },
-    handler: async (params) => ({
-      success: true,
-      data: parseDue({ text: params.text, now: params.now, tz: params.tz }),
-    }),
+    handler: (params) =>
+      Promise.resolve({
+        success: true as const,
+        data: parseDue({ text: params.text, now: params.now, tz: params.tz }),
+      }),
   });
 }

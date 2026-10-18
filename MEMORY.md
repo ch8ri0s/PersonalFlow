@@ -129,6 +129,7 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Evidence:** 2026-10-18: the story's command found 3 hits (two migrations
   and `DedupeKeyService`); the multi-line pass found 7, including the only
   production choke point, `EntityUpdateService.performUpdate`.
+
 ## Story prose can claim a UI that never existed (slice 1-reconnect-ui, 2026-10-18)
 
 - **Rule:** before scoping a "wire the existing UI" story, grep the renderer for the
@@ -138,3 +139,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Evidence:** `connectionRecommendationTypes.ts` header already recorded that
   `EngagementSuggestionsTab` never existed; the typed client and type were the only
   renderer pieces.
+
+## 2026-10-18 · M9 tasks (slice m9-1 due-date parser)
+
+### [parsing] A lazy prefix plus an optional single-letter token eats the end of the word before it
+
+- **Trigger:** a regex like `^(.*?)\s*(?:at\s+|t)?\s*(\d{1,2}):(\d{2})$` meant to accept an ISO `T` ("2026-07-04T14:30") and "at 9:05".
+- **Rule:** The lazy group stops at `sa`, the optional `t` takes the last letter of "sat", and "sat 9:00" parses as unknown. Anchor the ISO separator with a lookbehind on a digit (`(?<=\d)t`) and require whitespace for the word forms. Add a test whose weekday ends in the separator letter.
+- **Evidence:** caught by the "sat 9:00" test written after the first green run; the original 18 tests all passed.

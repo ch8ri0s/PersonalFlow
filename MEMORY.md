@@ -155,3 +155,15 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Trigger:** adding a kind/relation (`Task`, `task_for`) that lives in `entities`/`relations` but must not appear in graph views, path finding, network stats, dedup or global search.
 - **Rule:** There is no single chokepoint. Traversal reads `relations` in about a dozen independent places (`NetworkCTEQueryBuilder`, `EntityNetworkQueryBuilder`, `RelationQueryRepository.getGraphEdgesForEntities`, `RelationStatsRepository`, `GraphConnectionRepository` (7 CTEs), `NetworkSearchService.fetchEntityRelations` and `getConnectionsForPathFinding`, `RelationshipNetworkService.traverseRelations/findPath`) and entities in the three search paths (`searchScored`, FTS and its LIKE fallback, semantic). Do NOT filter inside `RelationRepository.getEntityRelationsByDirection`: merge uses it and must still carry the relation to the survivor. Keep the list in `src/types/kg/hiddenKinds.ts` and add one integration test (`tests/integration/kg/task-graph-exclusions.test.ts`) with a fixture whose only A-B route is through the hidden kind.
 - **Evidence:** the fixture failed 11 of 12 tests before the patches; `EntityNetworkQueryBuilder` stayed unpatched until a dedicated assertion was added (the first 12 tests did not touch it).
+
+## 2026-10-18 · M9 tasks (slice m9-4 UI)
+
+### [ui] A plain-letter shortcut cannot reuse the shell's chord rules
+
+- **Trigger:** adding `t` (new task) to `useShellShortcuts`, whose ⌘K / ⌘⇧A chords deliberately fire from any target, text fields included.
+- **Rule:** Keep the single `window` listener, but match the letter separately (`matchNewTaskShortcut`): no modifiers (Shift included), no key repeat, not `defaultPrevented`, not in `input` / `textarea` / `select` / `contenteditable` / `role=textbox`, and not while `selectModalOpen` (any modal or the palette). Do not widen `matchShellShortcut`: `CommandPalette` relies on it returning only `'commandPalette'`.
+- **Evidence:** `tests/unit/hooks/ui/useShellShortcuts.test.ts` ("t - new task").
+
+### [ui] A new live-view entity kind needs its `kg:change` subscription type added by hand
+
+- **Rule:** The handler broadcasts `entityType: 'task'` (lowercased). `dataService.subscribe` only accepts `SubscribableEntityType`, so `'task'` had to be added next to `'tag'` in `UnifiedDataFacade.types.ts`; the backend `kg:subscribe` is a no-op, so nothing else is needed. Server-computed fields that depend on "today" (the due `bucket`) belong on the record, so every view groups identically.

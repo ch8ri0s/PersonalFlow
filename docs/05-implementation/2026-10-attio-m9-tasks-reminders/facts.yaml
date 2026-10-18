@@ -131,27 +131,27 @@ facts:
   - id: AC-401
     statement: "Tasks page lists tasks grouped by bucket, with completion toggle and delete; reachable from the sidebar and route `/tasks`."
     verification: component test
-    status: red
+    status: green
     proof: null
   - id: AC-402
     statement: "Pressing `t` outside an input opens the quick-create dialog (content, due text with live `parseDue` preview, record picker); submit creates "
     verification: component test
-    status: red
+    status: green
     proof: null
   - id: AC-403
     statement: "The contact and company record pages have a Tasks tab listing that record's tasks and an add control."
     verification: component test
-    status: red
+    status: green
     proof: null
   - id: AC-404
     statement: "The Dashboard shows a 'due' card with overdue + today counts and the first tasks."
     verification: component test
-    status: red
+    status: green
     proof: null
   - id: AC-405
     statement: "All strings via i18n keys (en/fr/de/it parity as the repo requires); icon-only buttons have `aria-label`; dialogs have `DialogDescription`; "
     verification: component test + hardcoded-string scan
-    status: red
+    status: green
     proof: null
   - id: AC-406
     statement: "Typed renderer IPC client converts snake_case <-> camelCase at the bridge."

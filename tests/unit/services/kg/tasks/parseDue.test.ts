@@ -283,3 +283,36 @@ describe('parseDue properties (DST safe)', () => {
     );
   });
 });
+
+describe('parseDue time suffix forms', () => {
+  const at = (text: string) =>
+    parseDue({ text, now: NOW_WED, tz: ZURICH })?.due_has_time ?? null;
+  const due = (text: string) =>
+    parseDue({ text, now: NOW_WED, tz: ZURICH })?.due_at ?? null;
+
+  it('reads a time after a space, after "at", or after an ISO "T"', () => {
+    expect(at('fri at 9:05')).toBe(true);
+    expect(at('fri 9:05')).toBe(true);
+    expect(at('next sat at 9:05')).toBe(true);
+    expect(at('sat 9:05')).toBe(true);
+    expect(at('2026-07-04T14:30')).toBe(true);
+    expect(due('fri at 9:05')).toBe(due('fri 9:05'));
+    expect(due('next sat at 9:05')).toBe(due('next sat 9:05'));
+  });
+
+  it('rejects malformed or out-of-range times', () => {
+    expect(due('at 9:05')).toBeNull();
+    expect(due('fri at 24:00')).toBeNull();
+    expect(due('fri at 9:60')).toBeNull();
+    expect(due('fri at 119:05')).toBeNull();
+    expect(due('fri9:05')).toBeNull();
+    expect(due('2026-07-04 t14:30')).toBeNull();
+  });
+
+  it('stays fast on long separator runs', () => {
+    const text = `fri${' at'.repeat(5000)} 9:05`;
+    const start = performance.now();
+    parseDue({ text, now: NOW_WED, tz: ZURICH });
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});

@@ -89,7 +89,7 @@ export const ReviewStatusNotice: React.FC<{
         className="flex items-center py-4"
         data-testid="what-to-fix-loading"
       >
-        <LoadingSpinner size="sm" centered={false} />
+        <LoadingSpinner size="sm" centered={false} decorative />
         <span className="ml-2 text-sm text-muted-foreground">
           {t('gaps.review.loading')}
         </span>

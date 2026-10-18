@@ -14,6 +14,7 @@ import type {
 import { ValidationService } from '../ValidationService';
 import { EntityEventEmitter } from '../events/EntityEventEmitter';
 import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
+import { writeEntityWithAudit } from '../audit/EntityAuditWriter';
 
 export interface BatchCreateResult {
   total: number;
@@ -231,12 +232,17 @@ export class EntityBatchService extends BaseDatabaseService {
         // withTransaction runs the callback synchronously inside a transaction,
         // matching the prior db.transaction() semantics. Per-item errors are
         // caught in the loop, so the whole batch commits, exactly as before.
+        // Story 40.2: each item runs in its own nested transaction (savepoint),
+        // so a failing item rolls back its own field_update observations
+        // instead of committing them without the entity write.
         const idb = this.db as IDatabaseAccess;
         idb.withTransaction(() => {
           for (let i = 0; i < updates.length; i++) {
             try {
               const updateData = updates[i];
-              const entity = this.updateSingleEntity(updateData);
+              const entity = idb.withTransaction(() =>
+                this.updateSingleEntity(updateData)
+              );
               if (entity) {
                 result.entities.push(entity);
                 result.successful++;
@@ -264,7 +270,7 @@ export class EntityBatchService extends BaseDatabaseService {
   }
 
   private updateSingleEntity(options: UpdateEntityOptions): Entity | null {
-    const { id, name, data, confidence, userId } = options;
+    const { id, name, data, confidence, userId, source } = options;
 
     // Get existing entity using helper method
     const existing = this.executeQuerySingle<any>(
@@ -284,9 +290,16 @@ export class EntityBatchService extends BaseDatabaseService {
     const updatedName =
       name || this.extractName(existing.type, updatedProperties);
 
-    // Update entity using helper method
-    this.executeStatement(
-      `
+    // Story 40.2: the UPDATE plus one field_update observation per changed
+    // property, in the caller's transaction (ADR-0048).
+    writeEntityWithAudit(this.db as IDatabaseAccess, {
+      entityId: id,
+      entityType: existing.type,
+      before: JSON.parse(existing.properties),
+      after: updatedProperties,
+      source: source ?? 'system',
+      update: {
+        sql: `
       UPDATE entities
       SET
         name = ?,
@@ -296,15 +309,16 @@ export class EntityBatchService extends BaseDatabaseService {
         updated_by = ?
       WHERE id = ? AND is_current = 1
     `,
-      [
-        updatedName,
-        JSON.stringify(updatedProperties),
-        confidence ?? existing.confidence,
-        now,
-        userId || null,
-        id,
-      ]
-    );
+        params: [
+          updatedName,
+          JSON.stringify(updatedProperties),
+          confidence ?? existing.confidence,
+          now,
+          userId || null,
+          id,
+        ],
+      },
+    });
 
     return {
       id,

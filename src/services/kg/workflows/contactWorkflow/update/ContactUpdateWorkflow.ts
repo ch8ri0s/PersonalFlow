@@ -149,6 +149,7 @@ export class ContactUpdateWorkflow {
         id: contactId,
         data: { properties: options.contact_data },
         userId: options.user_id,
+        source: options.source,
       });
 
       await this.opikService?.endSpan(updateSpan!);

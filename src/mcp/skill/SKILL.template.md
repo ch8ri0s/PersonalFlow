@@ -3,9 +3,10 @@ name: use-personalflow
 description: >-
   Use the PersonalFLOW MCP server to read and maintain the user's personal CRM
   knowledge graph — look up contacts, see how people are connected, find paths
-  and mutual connections, add contacts and notes, and clean up duplicates. Use
-  when the user asks about their contacts, their network, who they know at a
-  company, how they know someone, or wants to record someone they just met.
+  and mutual connections, add contacts and notes, find what is missing or stale
+  in their records, and clean up duplicates. Use when the user asks about their
+  contacts, their network, who they know at a company, how they know someone,
+  or wants to record someone they just met.
 metadata:
   version: {{VERSION}}
 ---
@@ -28,6 +29,11 @@ Call `crm-summary` once at the start of a session about the user's network. It
 returns totals, recent additions, top tags and data-quality metrics — enough to
 know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
+
+For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
+`contact_id` it lists that contact's gaps, without one it returns the same
+counts and prioritized list as the app's What to Fix view. It is the only
+definition of missing data; do not invent your own.
 
 ## Access levels
 

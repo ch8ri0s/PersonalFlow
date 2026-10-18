@@ -543,6 +543,8 @@ i18n.use(initReactI18next).init({
                 syncError: 'Write-back sync failed',
                 retrySuccess: 'Failed items retried successfully',
                 retryError: 'Retry failed',
+                partialFailure:
+                  '{{succeeded}} change(s) synced, {{failed}} failed',
                 // Legacy aliases kept for backward compat
                 queuePending: 'Pending',
                 queueProcessing: 'Processing',

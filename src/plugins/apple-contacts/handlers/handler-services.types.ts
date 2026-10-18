@@ -29,3 +29,16 @@ export interface MacContactHandlerServices {
   /** Settings service — used by setAutoSync handler to persist the flag. */
   kgSettingsService: SettingsService | null;
 }
+
+/**
+ * Plugin callbacks the handlers fire after a state change. Not services, so
+ * kept apart from {@link MacContactHandlerServices}.
+ */
+export interface MacContactHandlerHooks {
+  /**
+   * DW-262: called after `macContacts:requestPermission` reports the
+   * Contacts permission granted, so the plugin starts the auto-sync poll and
+   * the live watch mid-session. Fired without awaiting; must never reject.
+   */
+  onPermissionGranted?: () => Promise<void>;
+}

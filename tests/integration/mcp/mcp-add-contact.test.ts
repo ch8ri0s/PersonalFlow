@@ -51,6 +51,51 @@ function countContacts(dbPath: string): number {
   }
 }
 
+function currentWorksAtNames(dbPath: string, contactId: string): string[] {
+  const raw = new Database(dbPath, { readonly: true });
+  try {
+    const rows = raw
+      .prepare(
+        `SELECT COALESCE(e.name, json_extract(e.properties, '$.name')) AS name
+         FROM relations r
+         JOIN entities e ON e.id = r.to_entity_id
+         WHERE r.from_entity_id = ?
+           AND r.relation_type = 'works_at'
+           AND r.is_current = 1
+           AND e.is_current = 1
+           AND COALESCE(json_extract(r.properties, '$.is_current'), 1) = 1`
+      )
+      .all(contactId) as Array<{ name: string | null }>;
+    return rows
+      .map((row) => row.name)
+      .filter((name): name is string => Boolean(name));
+  } finally {
+    raw.close();
+  }
+}
+
+function taggedWithNames(dbPath: string, contactId: string): string[] {
+  const raw = new Database(dbPath, { readonly: true });
+  try {
+    const rows = raw
+      .prepare(
+        `SELECT COALESCE(e.name, json_extract(e.properties, '$.name')) AS name
+         FROM relations r
+         JOIN entities e ON e.id = r.to_entity_id
+         WHERE r.from_entity_id = ?
+           AND r.relation_type = 'tagged_with'
+           AND r.is_current = 1
+           AND e.is_current = 1`
+      )
+      .all(contactId) as Array<{ name: string | null }>;
+    return rows
+      .map((row) => row.name)
+      .filter((name): name is string => Boolean(name));
+  } finally {
+    raw.close();
+  }
+}
+
 function emailAddresses(dbPath: string, contactId: string): string[] {
   const raw = new Database(dbPath, { readonly: true });
   try {
@@ -202,5 +247,44 @@ describe('MCP contact write tools', () => {
 
     const { data: profile } = await call('get-contact', { id: existingId });
     expect(profile.contact.emails).toEqual(['ada@new.example']);
+  });
+
+  it('rotates works_at when company is updated', async () => {
+    expect(currentWorksAtNames(dbPath, existingId)).toEqual([]);
+
+    const { result, data } = await call('update-contact', {
+      id: existingId,
+      company: 'Analytical Engines',
+    });
+
+    expect(result.isError, result.content[0]?.text).toBeFalsy();
+    expect(data.contact.company).toBe('Analytical Engines');
+    expect(currentWorksAtNames(dbPath, existingId)).toEqual([
+      'Analytical Engines',
+    ]);
+
+    const { result: second, data: secondData } = await call('update-contact', {
+      id: existingId,
+      company: 'Royal Society',
+    });
+    expect(second.isError, second.content[0]?.text).toBeFalsy();
+    expect(secondData.contact.company).toBe('Royal Society');
+    expect(currentWorksAtNames(dbPath, existingId)).toEqual(['Royal Society']);
+  });
+
+  it('dual-writes tagged_with when tags are replaced', async () => {
+    expect(taggedWithNames(dbPath, existingId)).toEqual([]);
+
+    const { result, data } = await call('update-contact', {
+      id: existingId,
+      tags: ['vip', 'mathematician'],
+    });
+
+    expect(result.isError, result.content[0]?.text).toBeFalsy();
+    expect(data.contact.tags).toEqual(['vip', 'mathematician']);
+    expect(taggedWithNames(dbPath, existingId).sort()).toEqual([
+      'mathematician',
+      'vip',
+    ]);
   });
 });

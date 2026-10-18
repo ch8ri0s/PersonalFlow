@@ -68,7 +68,6 @@ describe('MockAppleChangeHistoryBridge', () => {
         'container-icloud',
       ]);
     });
-
   });
 
   describe('typed events (AC2)', () => {
@@ -173,6 +172,31 @@ describe('MockAppleChangeHistoryBridge', () => {
       bridge.on('changed', (...args: unknown[]) => calls.push(args));
       bridge.simulateChangeNotification();
       expect(calls).toEqual([[]]);
+    });
+  });
+
+  // DW-260: mirrors the real bridge -- stopWatching() ends the watch but,
+  // unlike disable(), keeps the wake-up listeners.
+  describe('stopWatching vs disable', () => {
+    it('stopWatching() stops the watch and keeps the changed listeners', async () => {
+      const listener = (): void => undefined;
+      bridge.on('changed', listener);
+      await bridge.enable();
+
+      await bridge.stopWatching();
+
+      expect(bridge.isWatching()).toBe(false);
+      expect(bridge.listenerCount('changed')).toBe(1);
+    });
+
+    it('disable() stops the watch and drops the changed listeners', async () => {
+      bridge.on('changed', () => undefined);
+      await bridge.enable();
+
+      await bridge.disable();
+
+      expect(bridge.isWatching()).toBe(false);
+      expect(bridge.listenerCount('changed')).toBe(0);
     });
   });
 });

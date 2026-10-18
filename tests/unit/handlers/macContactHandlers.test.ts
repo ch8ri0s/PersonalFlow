@@ -329,6 +329,64 @@ describe('macOS Contacts IPC Handlers', () => {
       expect(service.checkMacContactsConsent).toHaveBeenCalledTimes(2);
       expect(service.requestPermission).toHaveBeenCalledTimes(1);
     });
+
+    // DW-262: a grant made mid-session tells the plugin, which starts the
+    // auto-sync poll and the live watch without waiting for a restart.
+    describe('onPermissionGranted hook (DW-262)', () => {
+      function registerWithHook(): {
+        handlers: Map<string, any>;
+        onPermissionGranted: ReturnType<typeof vi.fn>;
+      } {
+        const local = makeMockFactory();
+        const onPermissionGranted = vi.fn().mockResolvedValue(undefined);
+        registerMacContactHandlers(local.factory, mockServices as any, {
+          onPermissionGranted,
+        });
+        return { handlers: local.registeredHandlers, onPermissionGranted };
+      }
+
+      it('fires once the permission is granted, and returns the result unchanged', async () => {
+        const granted = { success: true, data: { granted: true } };
+        (mockServices.appleSyncService as any).requestPermission = vi
+          .fn()
+          .mockResolvedValue(granted);
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        const result = await handlers
+          .get('macContacts:requestPermission')
+          .handler();
+
+        expect(result).toEqual(granted);
+        expect(onPermissionGranted).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['denied', { success: true, data: { granted: false } }],
+        ['failed', { success: false, error: 'helper missing' }],
+      ])('does not fire when the request was %s', async (_label, outcome) => {
+        (mockServices.appleSyncService as any).requestPermission = vi
+          .fn()
+          .mockResolvedValue(outcome);
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        await handlers.get('macContacts:requestPermission').handler();
+
+        expect(onPermissionGranted).not.toHaveBeenCalled();
+      });
+
+      it('does not fire when consent refuses the request', async () => {
+        const service = mockServices.appleSyncService as any;
+        service.checkMacContactsConsent.mockResolvedValue('CONSENT_REQUIRED');
+        service.requestPermission = vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { granted: true } });
+        const { handlers, onPermissionGranted } = registerWithHook();
+
+        await handlers.get('macContacts:requestPermission').handler();
+
+        expect(onPermissionGranted).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('macContacts:import Handler', () => {

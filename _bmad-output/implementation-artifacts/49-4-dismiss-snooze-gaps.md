@@ -96,7 +96,7 @@ so that the Profile Gaps panel stays a useful to-do list instead of nagging me.
   - [x] 6.3b Orphan grouping (AC13) and AC12 (rejecting a dismissal of a gap that is not emitted; tie order; `clear` restoring a replaced snooze).
   - [x] 6.4 Real-SQLite integration: `ObservationRepository` round-trip (`properties.gap_type` and `snooze_until` survive the `data` folding); `has_observations` filter and delete-impact counts unchanged by a disposition (AC7).
   - [x] 6.5 Merge (AC6, read-through): the survivor inherits an active dismissal and an unexpired snooze through a chain (A into B into C); an expired snooze and a cleared dismissal are not inherited; an undone merge contributes nothing; the survivor's own disposition outranks an inherited one at equal time; a relation a real merge transfers is not evidence.
-  - [x] 6.6 Parity (AC8): the same seeded base gives the same suppressed list through `GapAnalysisService` directly, the IPC handler, and the 49.2 rollup's `open` count. The MCP side joins this test when Story 32.8 lands.
+  - [x] 6.6 Parity (AC8): the same seeded base gives the same suppressed list through `GapAnalysisService` directly, the IPC handler, and the 49.2 rollup's `open` count. The MCP side shipped with Story 32.8 (2026-10-16) as `tests/integration/mcp/mcp-gap-analysis.test.ts`: a `missing_phone` dismissed through `recordGapDisposition` is hidden from per-contact `gap-analysis` and from the rollup's `open`, while `total` still counts it.
   - [x] 6.7 Handler round-trip for `kg:intelligence:gap-disposition` (validation errors, non-Contact id, `kg:change` emitted); panel tests for the controls, i18n keys, keyboard access, `aria-live` deltas and the failed-write state.
 
 ## Dev Notes

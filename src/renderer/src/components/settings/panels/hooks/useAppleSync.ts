@@ -19,6 +19,7 @@ import {
   persistImportStats,
 } from './useAppleSync.settings';
 import { appleSyncErrorMessage } from './useAppleSync.errors';
+import { runWriteBackDrain } from './useAppleSync.writeBack';
 import { conflictCount } from './useAppleSync.types';
 import type {
   ConflictPolicy,
@@ -427,49 +428,28 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  // DW-257/DW-261: both buttons report the real drain result.
+  const drainUi = { t, toast, setError, reloadQueueStats: loadWriteBackStatus };
+
   const processQueue = async () => {
     setProcessingQueue(true);
     try {
-      const result = await appleSyncClient.processWriteBackQueue();
-      if (!result.success) {
-        const message = appleSyncErrorMessage(result, t, 'writeBack.syncError');
-        setError(message);
-        toast.error(
-          t('settings.integrations.macContacts.writeBack.syncError'),
-          { description: message }
-        );
-        return;
-      }
-      await loadWriteBackStatus();
-      const count =
-        result?.data?.completed ?? result?.data?.total_processed ?? 0;
-      toast.success(
-        t('settings.integrations.macContacts.writeBack.syncSuccess', { count })
+      await runWriteBackDrain(
+        () => appleSyncClient.processWriteBackQueue(),
+        'sync',
+        drainUi
       );
-    } catch (err) {
-      setError((err as Error).message);
-      toast.error(t('settings.integrations.macContacts.writeBack.syncError'), {
-        description: (err as Error).message,
-      });
     } finally {
       setProcessingQueue(false);
     }
   };
 
-  const retryFailed = async () => {
-    try {
-      await appleSyncClient.retryFailedWriteBacks();
-      await loadWriteBackStatus();
-      toast.success(
-        t('settings.integrations.macContacts.writeBack.retrySuccess')
-      );
-    } catch (err) {
-      setError((err as Error).message);
-      toast.error(t('settings.integrations.macContacts.writeBack.retryError'), {
-        description: (err as Error).message,
-      });
-    }
-  };
+  const retryFailed = () =>
+    runWriteBackDrain(
+      () => appleSyncClient.retryFailedWriteBacks(),
+      'retry',
+      drainUi
+    );
 
   const retryQuarantined = async () => {
     setRetryingQuarantined(true);

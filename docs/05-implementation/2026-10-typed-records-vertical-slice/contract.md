@@ -116,6 +116,28 @@ Sources: `replica/architecture.md` (docs/attio-recon), ADR-0047, ADR-0048
   survivor already has are unchanged. Verification: one integration test on
   real SQLite through `EntityMergeService.mergeEntities`.
 
+## 7b. UI (slice 1b, stacked on 1a)
+
+- **AC-042a** (drift-sync from 1b) The builtin allowlist also holds `id`,
+  with `eq` and `in` only, so the contacts table can read the visible page's
+  values in one call. Verification: `FilterCompiler.test.ts`.
+- **AC-070** Create-attribute modal: accessible title and `DialogDescription`,
+  types text / number / select / date, options one per line for select only,
+  backend error shown inline and the modal stays open.
+- **AC-071** Contacts table: one column per custom Contact field, placed
+  before the row actions; the cell edits the value per type (select, number,
+  text, date; empty clears) and opens that field's history (option titles,
+  newest first).
+- **AC-072** Minimal filter builder: rows of field · condition · value joined
+  by AND or OR; each field offers only the operators the compiler accepts;
+  Apply shows the matching count and swaps the table to the matching
+  contacts; Clear restores the paginated list; a compiler error is shown.
+- **AC-073** Save-view bar: "Save as view" names and persists the current
+  filter, "Save view" writes it into the selected view, selecting a view
+  applies its filter, a save error is shown.
+- **AC-074** Every new UI string is a `records.*` key present in `en.json` and
+  `fr.json`.
+
 ## 8. Not in this contract
 
 Undo of carried values, export, delete-impact counts, Agent Surface,

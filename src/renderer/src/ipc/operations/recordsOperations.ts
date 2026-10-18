@@ -49,7 +49,7 @@ export interface AttributeDefinitionRecord {
 export type FilterFieldRef =
   | {
       kind: 'builtin';
-      name: 'name' | 'created_at' | 'updated_at' | 'last_interaction_at';
+      name: 'id' | 'name' | 'created_at' | 'updated_at' | 'last_interaction_at';
     }
   | { kind: 'attr'; attributeId: string };
 

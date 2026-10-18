@@ -35,6 +35,12 @@ facts:
   - { id: AC-052, statement: 'kg:view:list ordered; kg:view:update bumps updated_at', verification: unit test, source_ref: 'contract.md#AC-052', slice: 1a, status: green, proof: "feature/typed-records-1a-backend" }
   - { id: AC-053, statement: 'saved view survives reopen of the DB file', verification: integration test (node-db), source_ref: 'contract.md#AC-053', slice: 1a, status: green, proof: "feature/typed-records-1a-backend" }
   - { id: AC-060, statement: 'merge copies loser values survivor lacks, field_update source merge:<id>', verification: integration test (node-db), source_ref: 'contract.md#AC-060', slice: 1a, status: green, proof: "feature/typed-records-1a-backend" }
+  - { id: AC-042a, statement: 'builtin id allowlisted with eq/in only', verification: unit test, source_ref: 'contract.md#AC-042a', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
+  - { id: AC-070, statement: 'create-attribute modal (a11y, 4 types, options, inline error)', verification: component test (happy-dom), source_ref: 'contract.md#AC-070', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
+  - { id: AC-071, statement: 'one column per custom field; cell edit + history', verification: component test (happy-dom), source_ref: 'contract.md#AC-071', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
+  - { id: AC-072, statement: 'minimal AND/OR filter builder with per-type operators', verification: component test + unit test, source_ref: 'contract.md#AC-072', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
+  - { id: AC-073, statement: 'save-view bar: save as, save, select applies', verification: component test (happy-dom), source_ref: 'contract.md#AC-073', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
+  - { id: AC-074, statement: 'records.* keys in en.json and fr.json', verification: unit test (locale parity), source_ref: 'contract.md#AC-074', slice: 1b, status: green, proof: 'feature/typed-records-1b-ui' }
 commentary:
   - statement: 'Boundary/direction paragraph (renderer -> main -> records -> repositories)'
     rewrite: null

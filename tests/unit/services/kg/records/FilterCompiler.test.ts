@@ -212,6 +212,16 @@ describe('compileFilter', () => {
       expect(ids(builtin('name', 'is_empty'))).toEqual([]);
     });
 
+    it('id accepts eq and in only (slice 1b: values for the visible page)', () => {
+      expect(ids(builtin('id', 'in', ['c1', 'c3']))).toEqual(['c1', 'c3']);
+      expect(ids(builtin('id', 'eq', 'c2'))).toEqual(['c2']);
+      for (const operator of ['neq', 'contains', 'is_empty', 'lt']) {
+        expect(() => compileFilter(builtin('id', operator, 'c1'), ctx)).toThrow(
+          ValidationError
+        );
+      }
+    });
+
     it('date columns compare by julianday', () => {
       expect(ids(builtin('created_at', 'lt', '2025-01-01'))).toEqual(['c1']);
       expect(

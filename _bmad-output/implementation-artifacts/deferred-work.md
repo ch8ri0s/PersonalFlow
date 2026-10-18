@@ -2350,7 +2350,9 @@ location: src/services/kg/settings/appSettings/AppSettingsService.ts:369
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: AppSettingsService.deleteSetting (:369-389) queries {key, user_id}, drops user_id, and deletes the newest row with that key, which can belong to any user or be the global row. It is reachable over IPC through kg:settings:delete (settingsHandlers.ts:206-216). UserSessionService.getUserSessions (:217-226) filters on {user_id, is_active} and deleteSession (:180-201) on {session_token}, so revokeAllUserSessions, the first step of UserService.deleteUser, revokes every user's sessions. This path is latent: nothing calls deleteUser. The LinkedIn disconnect (linkedinHandlers.ts:172-180) and the Gmail fallback disconnect (gmailHandlers.ts:392-403) drop integration_id. Today this is harmless: nothing writes the 'integration_tokens' category, and the Gmail branch is documented as unreachable. Setting strict_properties on any of these makes them throw, because user_id is not allowlisted. Each site needs its own scoped rework, in the style of deleteUserData.
-status: open
+status: done 2026-10-16
+resolution: The session part is gone: UserSessionService.getUserSessions and revokeAllUserSessions, the UserService delegators for both, and the filterActiveSessions helper in helpers/UserSessionHelper.ts were deleted along with the uncalled UserService.deleteUser (DW-269). UserSessionService.deleteSession stays because validateSession calls it, but no production code creates a Session entity, since createSession is reached only from UserService.authenticate, which nothing calls. The LinkedIn disconnect has not queried Setting rows since b24d41c88 (2026-10-15); it now disconnects each Integration by id through LinkedInService.disconnect. The Gmail fallback disconnect (gmailHandlers.ts:397-403) still drops integration_id, but no production code writes a Setting with category 'oauth' (the OAuth state rows from GmailOAuthStateStore and pkceOAuthHelpers carry no category and default to 'general'), so its query matches nothing; it is unchanged. AppSettingsService.deleteSetting is unchanged under the decision below.
+decision: 2026-10-16 (Olivier): Remove the unused multi-user deletion code rather than fixing it. PersonalFLOW has exactly one User entity by construction (UserService.createUser refuses whenever any User exists; see DW-271), so the user_id that deleteSetting drops cannot point it at another user's row and the site needs no rework. If multi-user support ever arrives, user_id must be allowlisted in EntityQueryBuilder.ALLOWED_JSON_PATHS (or scoped in memory as deleteUserData does), deleteSetting must look its row up by (key, user_id) with strict_properties, and the dropped username filter in UserService.findUserByUsername must be fixed first so a second user can exist at all.
 
 ### DW-269: The account-deletion flow ignores deleteUserData's ServiceResult, so the new fail-closed outcomes do not stop the User entity from being deleted.
 
@@ -2359,7 +2361,8 @@ location: src/services/kg/helpers/UserCRUDHelper.ts:88
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: deleteUserAccount (UserCRUDHelper.ts:88) awaits deleteUserData(userId) and drops the result. It then runs deleteEntity(userId), and UserService.deleteUser reports success. The pattern predates this change, and the old deleteUserData nearly always reported success anyway. The path is latent: nothing in src calls deleteUser.
-status: open
+status: done 2026-10-16
+resolution: Deleted the uncalled account-deletion path: UserService.deleteUser (src/services/kg/UserService.ts) and deleteUserAccount (src/services/kg/helpers/UserCRUDHelper.ts), plus the session methods only it reached (see DW-268). Searches of src, tests, extensions, scripts, the preload modules, the renderer IPC clients and window d.ts files, src/mcp and the plugins found no caller, no IPC channel and no string-keyed access for either. The only test reference was a stray deleteUser key in the tests/unit/handlers/userHandlers.test.ts service mock, now removed. The 'user:delete' string in securityConfig.auditSensitiveChannels has no handler behind it and was left as is. No planning artifact or spec plans an account-deletion consumer.
 
 ### DW-270: deleteUserData ignores each deleteEntity ServiceResult, so a failed soft-delete still reports a successful erasure.
 
@@ -2368,7 +2371,8 @@ location: src/services/kg/settings/SettingsServiceFacade.ts:336
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: deleteUserEntitiesOfType (SettingsServiceFacade.ts, the deleteEntity loop) awaits deleteEntity without checking result.success. The old three-block implementation did the same; the rewrite kept it.
-status: open
+status: done 2026-10-16
+resolution: deleteUserData is kept. Its only caller was the deleted UserService.deleteUser and no planning artifact or spec plans a consumer, but it is the scoped erasure that the DW-180 decision asked for and the only production user of strict_properties; deleting it is left to an owner call. deleteUserEntitiesOfType (src/services/kg/settings/SettingsServiceFacade.ts) now checks every deleteEntity ServiceResult. It still attempts every owned row of the type, then throws with the failed ids, so deleteUserData returns success false and later types are not touched. Two new unit tests in tests/unit/services/kg/settings/SettingsServiceFacade.deleteUserData.test.ts (a failed and an undefined delete result) fail on the previous code, which reported success.
 
 ### DW-271: The setSetting, setPreferences, recordConsent and revokeConsent upserts look rows up by the dropped user_id key, so one user's write overwrites another user's row and properties.user_id does not
 
@@ -2377,7 +2381,9 @@ location: src/services/kg/settings/appSettings/AppSettingsService.ts:126
 source_spec: `spec-dw-180-entity-query-strict-delete-scope.md`
 severity: medium
 reason: AppSettingsService.setSetting (:126-196) updates entities[0] for {key}. It keeps the existing properties, including the other user's user_id, so erasing user A can soft-delete a row holding user B's value. The same lookup shape appears in UserPreferencesService (:124-129), GdprConsentService.recordConsent (:60-65) and revokeConsent (:196-224). The intent rules out changing these reads. That is why the node-db test seeds its rows through createEntity.
-status: open
+status: done 2026-10-16
+resolution: No code change. The user_id lookups in AppSettingsService.setSetting, UserPreferencesService.setPreferences, GdprConsentService.recordConsent and GdprConsentService.revokeConsent stay as they are under the decision below: with one User entity, every row they can match belongs to that user or is an unattributed default.
+decision: 2026-10-16 (Olivier): Remove the unused multi-user deletion code rather than fixing it; the user_id scoping of these upserts is moot because PersonalFLOW has exactly one User entity by construction. UserService.createUser (UserService.ts:80) runs checkUserExists, whose findUserByUsername query filters on username, which is not in EntityQueryBuilder.ALLOWED_JSON_PATHS and is dropped, so createUser refuses whenever any User exists. The startup default user comes from initializeDefaultAdminUser (UserService.initialize via CoreServiceRegistry.ts:289-294), and userSessionManager.createDefaultUser falls back to that existing user. If multi-user support ever arrives: allowlist user_id (or scope in memory), make each upsert look its row up by (key, category or consent_type, plus user_id) with strict_properties, stop the update path from carrying another owner's properties.user_id forward, backfill user_id on existing rows, and fix the dropped username filter so createUser can create a second user at all.
 
 ### DW-272: The Mac Contacts revoke clause still ties "delete" to Contacts → Export ("export or delete that data … from Contacts → Export"), which is the same implication DW-172 removed from the Gmail copy.
 

@@ -2,11 +2,11 @@
 /**
  * UserSessionService — stateful sub-service extracted from UserService.
  *
- * Owns the in-memory `activeSessions` cache and the five session-lifecycle
- * methods (`createSession` / `validateSession` / `deleteSession` /
- * `getUserSessions` / `revokeAllUserSessions`). UserService keeps a single
- * instance and delegates verbatim, so its public API is byte-identical
- * with the pre-split version.
+ * Owns the in-memory `activeSessions` cache and the three session-lifecycle
+ * methods (`createSession` / `validateSession` / `deleteSession`).
+ * UserService keeps a single instance and delegates verbatim.
+ * `getUserSessions` / `revokeAllUserSessions` were removed on 2026-10-16
+ * with the uncalled `UserService.deleteUser` path (DW-268/DW-269).
  *
  * The Map cache is the invariant worth its own test surface: the first
  * `validateSession` call falls through to the database, populates the cache,
@@ -25,7 +25,6 @@ import { safeExecute } from '../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { SessionEntity, SessionOptions } from './UserService.types';
 import {
-  filterActiveSessions,
   isSessionExpired,
   buildSessionValidationResult,
   updateSessionAccessTime,
@@ -204,59 +203,6 @@ export class UserSessionService {
       {
         service: SERVICE_NAME,
         operation: 'deleteSession',
-      }
-    );
-  }
-
-  /**
-   * Get all active (non-expired) sessions for a user.
-   *
-   * Filters DB results through `filterActiveSessions` so expired sessions
-   * marked active in the DB don't make it back to the caller.
-   */
-  async getUserSessions(
-    userId: string
-  ): Promise<ServiceResult<SessionEntity[]>> {
-    return safeExecute(
-      async () => {
-        const searchResult = await this.entityService.queryEntities(
-          {
-            type: 'Session',
-            properties: { user_id: userId, is_active: true },
-          },
-          {
-            service: SERVICE_NAME,
-            operation: 'getUserSessions',
-          }
-        );
-
-        return filterActiveSessions(
-          searchResult.data?.entities || [],
-          new Date()
-        );
-      },
-      {
-        service: SERVICE_NAME,
-        operation: 'getUserSessions',
-      }
-    );
-  }
-
-  /** Revoke (delete) every active session for a user. */
-  async revokeAllUserSessions(userId: string): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        const sessions = await this.getUserSessions(userId);
-
-        if (sessions.data) {
-          for (const session of sessions.data) {
-            await this.deleteSession(session.properties.session_token);
-          }
-        }
-      },
-      {
-        service: SERVICE_NAME,
-        operation: 'revokeAllUserSessions',
       }
     );
   }

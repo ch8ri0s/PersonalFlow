@@ -176,4 +176,42 @@ describe('SettingsServiceFacade.deleteUserData (DW-180)', () => {
     expect(result.success).toBe(false);
     expect(entityService.deleteEntity).not.toHaveBeenCalled();
   });
+
+  // DW-270: the deleteEntity ServiceResult used to be dropped, so a failed
+  // soft-delete still reported a successful erasure.
+  it('fails closed when a soft-delete reports failure: attempts the whole type, then stops before later types', async () => {
+    rowsByType.Preference = [
+      { id: 'pref-a', type: 'Preference', properties: { user_id: 'user-a' } },
+      { id: 'pref-a2', type: 'Preference', properties: { user_id: 'user-a' } },
+      { id: 'pref-b', type: 'Preference', properties: { user_id: 'user-b' } },
+    ];
+    entityService.deleteEntity.mockImplementation(async (id: string) =>
+      id === 'pref-a'
+        ? { success: false, error: 'boom: pref-a delete' }
+        : { success: true }
+    );
+
+    const result = await facade.deleteUserData('user-a');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Preference');
+    expect(result.error).toContain('pref-a');
+    expect(result.error).toContain('boom: pref-a delete');
+    expect(result.error).not.toContain('pref-a2');
+    // Every owned Preference row was attempted; Consent was never queried.
+    expect(deletedIds()).toEqual(['setting-a', 'pref-a', 'pref-a2']);
+    expect(entityService.queryEntities).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails closed when a soft-delete resolves to nothing', async () => {
+    entityService.deleteEntity.mockResolvedValue(undefined);
+
+    const result = await facade.deleteUserData('user-a');
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Setting');
+    expect(result.error).toContain('unknown error');
+    expect(deletedIds()).toEqual(['setting-a']);
+    expect(entityService.queryEntities).toHaveBeenCalledTimes(1);
+  });
 });

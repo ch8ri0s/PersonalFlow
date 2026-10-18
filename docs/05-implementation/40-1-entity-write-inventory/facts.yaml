@@ -1,0 +1,46 @@
+slice: 40-1-entity-write-inventory
+source: docs/05-implementation/40-1-entity-write-inventory/contract.md
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - id: AC-001
+    statement: "One inventory row per src/ file writing entities.properties"
+    verification: unit test (tests/unit/architecture/entity-write-inventory.test.ts)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC1"
+    status: red
+    proof: null
+  - id: AC-002
+    statement: "Every N row has a one-line justification"
+    verification: unit test (guard)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC2"
+    status: red
+    proof: null
+  - id: AC-003
+    statement: "Harness seeds >=16000 entities and measures 1000 updateEntity calls"
+    verification: performance gate (tests/performance/entity-update-latency.perf.test.ts)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC3"
+    status: red
+    proof: null
+  - id: AC-004
+    statement: "Inventory records p50_ms/p95_ms/p99_ms/sample_size/db_entity_count"
+    verification: unit test (guard)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC3"
+    status: red
+    proof: null
+  - id: AC-005
+    statement: "NFR1 budget = <N> ms p95 with rationale, N == NFR1_P95_BUDGET_MS"
+    verification: unit test (guard)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC4"
+    status: red
+    proof: null
+  - id: AC-006
+    statement: "Story 40.2 links the doc and cites the budget"
+    verification: unit test (delivered by slice 40-2)
+    source_ref: "epic-40-universal-audit-log.md#Story 40.1 AC5"
+    status: red
+    proof: null
+commentary:
+  - statement: "The budget is defensible"
+    rewrite: "Rationale sentence states the arithmetic"
+deleted: []
+red_flags: []

@@ -19,13 +19,13 @@
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
 
-export async function up(db: Database.Database): Promise<void> {
+export function up(db: Database.Database): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_observations_entity_type_observed
       ON observations(entity_id, observation_type, observed_at DESC);
   `);
 }
 
-export async function down(db: Database.Database): Promise<void> {
+export function down(db: Database.Database): void {
   db.exec(`DROP INDEX IF EXISTS idx_observations_entity_type_observed;`);
 }

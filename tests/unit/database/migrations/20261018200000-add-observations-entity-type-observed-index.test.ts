@@ -72,7 +72,7 @@ describe('20261018200000-add-observations-entity-type-observed-index', () => {
     expect(detail).not.toContain('TEMP B-TREE');
   });
 
-  it('backfills no observations and is idempotent', async () => {
+  it('backfills no observations and is idempotent', () => {
     db.prepare(
       `INSERT INTO entities (id, type, name, properties, is_current) VALUES ('e-1', 'Contact', 'x', '{}', 1)`
     ).run();
@@ -83,14 +83,14 @@ describe('20261018200000-add-observations-entity-type-observed-index', () => {
         }
       ).n;
 
-    await up(asCiphers());
+    up(asCiphers());
 
     expect(count()).toBe(0);
     expect(indexColumns()).toHaveLength(3);
   });
 
-  it('down() drops only this index', async () => {
-    await down(asCiphers());
+  it('down() drops only this index', () => {
+    down(asCiphers());
 
     const names = (
       db.prepare(`PRAGMA index_list(observations)`).all() as Array<{

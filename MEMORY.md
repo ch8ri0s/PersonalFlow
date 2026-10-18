@@ -115,3 +115,35 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   after the repo had already switched to CodeGraph (`codegraph status`: ~39k
   nodes). The live files were already updated; the agent followed a stale
   always-applied rule blob.
+
+## 2026-10-18 · Story 11.2 (relationship strength score)
+
+### [scheduler/events] A repository built in many places needs a module-level event port, and its listener fires before commit
+
+- **Trigger:** a background loop must react to writes made through a repository
+  that is constructed in several places (`ContactInteractionRepository` is built
+  by the repository manager, handlers and the calendar plugin).
+- **Rule:** do not thread the scheduler into each construction site. Emit from the
+  one write choke point through a tiny module-level listener set
+  (`contactInteractionEvents.ts`), only when the INSERT really created a row
+  (`info.changes > 0`, not on a conflict no-op), and isolate listener exceptions.
+  The event fires before any enclosing transaction commits, so the consumer must
+  debounce (the score scheduler waits 30 s) rather than read immediately.
+- **Evidence:** `RelationshipScoreScheduler` + `ContactInteractionRepository.insertEvent.test.ts`.
+
+### [tests] Adding a renderer client import to a shared component breaks page tests that partially mock `ipc/clients`
+
+- **Trigger:** mounting a new component that imports a client from `ipc/clients`
+  inside `ContactDetailLoadedView` or the contacts table.
+- **Rule:** vitest's strict mock factories throw on a missing export, so
+  `tests/unit/pages/ContactDetail.test.tsx` (28 tests) went blank. Stub the new
+  component at its barrel in that page test (and assert the stub renders) instead
+  of growing every partial `ipc/clients` mock.
+- **Evidence:** the `RelationshipStrength` barrel mock in `ContactDetail.test.tsx`.
+
+### [tooling] Never run prettier on whole directories to format new files
+
+- **Trigger:** `prettier --write src/services/kg ...` to tidy a slice's files.
+- **Rule:** it silently reformats dozens of unrelated files already on the base
+  branch. List the new files explicitly, or `git checkout --` the strays before
+  committing.

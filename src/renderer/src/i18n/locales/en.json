@@ -3986,5 +3986,34 @@
         "left": "{{name}} has no gaps left to fix"
       }
     }
+  },
+  "relationshipStrength": {
+    "title": "Relationship strength",
+    "column": "Strength",
+    "scoreOutOf": "{{score}}/100",
+    "chipAria": "Relationship strength {{score}} out of 100, {{band}}. Show the reasons.",
+    "cellAria": "Relationship strength {{score}} out of 100, {{band}}",
+    "unscored": "Not scored yet",
+    "bands": {
+      "strong": "Strong",
+      "good": "Good",
+      "weak": "Weak",
+      "cold": "Neglected",
+      "none": "No interactions"
+    },
+    "reasonsTitle": "Why this score",
+    "reasons": {
+      "lastToday": "Last interaction today",
+      "lastDays_one": "Last interaction {{count}} day ago",
+      "lastDays_other": "Last interaction {{count}} days ago",
+      "neverInteracted": "No interaction recorded",
+      "interactions_one": "{{count}} interaction in the last 12 months",
+      "interactions_other": "{{count}} interactions in the last 12 months",
+      "bothChannels": "Both email and calendar contact (bonus)",
+      "meetings_one": "{{count}} shared meeting",
+      "meetings_other": "{{count}} shared meetings"
+    },
+    "recompute": "Recompute",
+    "recomputeFailed": "Could not recompute the score"
   }
 }

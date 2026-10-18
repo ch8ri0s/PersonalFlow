@@ -197,7 +197,8 @@ export interface ContactListOptions {
   has_email?: boolean;
   has_phone?: boolean;
   tag?: string;
-  order_by?: 'name' | 'company' | 'last_interaction' | 'created_at';
+  order_by?:
+    'name' | 'company' | 'last_interaction' | 'strength' | 'created_at';
   order_direction?: 'ASC' | 'DESC';
   limit?: number;
   offset?: number;

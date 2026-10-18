@@ -100,6 +100,7 @@ import type {
 import type { LinkedInOperations } from './operations/linkedinOperations';
 import type { OutlookOperations } from './operations/outlookOperations';
 import type { SyncConflictOperations } from './operations/syncConflictOperations';
+import type { StrengthOperations } from './operations/strengthOperations';
 
 /**
  * Default configuration for all clients
@@ -451,6 +452,18 @@ export const kgEntityClient = createIPCClient<{
  */
 export const syncConflictClient = createIPCClient<SyncConflictOperations>(
   'kg:sync:conflict',
+  defaultConfig
+);
+
+/**
+ * Relationship Strength Client (Story 11.2)
+ *
+ * Invoke pattern for kg:strength:* (get / recompute / list). Rides the generic
+ * `window.kg.invoke` bridge, which the `kg:` allowlist prefix already covers,
+ * so no dedicated preload module is needed.
+ */
+export const strengthClient = createIPCClient<StrengthOperations>(
+  'kg:strength',
   defaultConfig
 );
 

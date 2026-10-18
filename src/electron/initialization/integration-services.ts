@@ -46,6 +46,7 @@ import {
 } from '../services/linkedinCaptureReconcile';
 import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
 import { buildContactSyncAccess } from './contactSyncWiring';
+import { startRelationshipScoreScheduler } from './relationship-score-wiring';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
 import { SecureConfigService } from '../../services/kg/SecureConfigService';
@@ -125,6 +126,14 @@ export async function initializeIntegrationServices(
   // Story 6-8: Start network monitoring and queue processing
   networkStatusService.start();
   offlineQueueService.start();
+
+  // Story 11.2 / AD-19: relationship-strength scheduler (nightly pass +
+  // debounced per-contact recompute). Failure to start must never block boot.
+  startRelationshipScoreScheduler({ db }).catch((error: unknown) => {
+    logger.warn('RelationshipScoreScheduler failed to start', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
 
   // Story 34-2/35-1/36-1: Plugin registry — Gmail, LinkedIn, and Apple Contacts
   // are registered plugins. plugin.{name}.enabled (defaults to true) controls loading.

@@ -15,6 +15,7 @@ import { BulkAddTagsDialog, TagOperation } from './BulkAddTagsDialog';
 import { BulkRemoveTagsDialog } from './BulkRemoveTagsDialog';
 import { BulkExportDialog, ExportFormat } from './BulkExportDialog';
 import { useContactBulkOperations } from '../../hooks/domain/useContactBulkOperations';
+import { useStrengthMap } from '../../hooks/domain/useRelationshipStrength';
 import { useTranslation, useToast, useDisplayDensity } from '../../hooks';
 import {
   ROW_HEIGHT_AVATAR_COMFORTABLE,
@@ -426,6 +427,9 @@ export const VirtualizedContactTable: React.FC<
     [switchToGraph, setGraphViewMode, setGraphCenterEntity, toast, tContacts]
   );
 
+  // Story 11.2: stored relationship scores for the visible page
+  const strengthByContactId = useStrengthMap(contacts.map((c) => c.id));
+
   // Get column definitions from hook
   const columns = useContactTableColumns({
     navigate,
@@ -436,6 +440,7 @@ export const VirtualizedContactTable: React.FC<
     trackContactAction: analytics.trackContactAction,
     onTagClick: handleTagClick,
     highlightMap,
+    strengthByContactId,
   });
 
   if (isLoading) {

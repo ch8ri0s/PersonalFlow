@@ -42,6 +42,15 @@ vi.mock(
   })
 );
 
+// Slice 1-reconnect-ui: the Reconnect tab has its own suite
+// (ReconnectSuggestionsList.test.tsx).
+vi.mock(
+  '../../../../src/renderer/src/components/ContactIntelligence/ReconnectSuggestionsList',
+  () => ({
+    ReconnectSuggestionsList: () => <div data-testid="reconnect-stub" />,
+  })
+);
+
 const mockUseContacts = vi.fn();
 vi.mock('../../../../src/renderer/src/hooks', () => ({
   useTranslation: () => ({
@@ -218,6 +227,33 @@ describe('ReCheckQueue (Story 55.3)', () => {
       expect(screen.getByTestId('what-to-fix-stub')).toHaveAttribute(
         'data-initial-page',
         '1'
+      );
+    });
+  });
+
+  describe('Reconnect tab (slice 1-reconnect-ui)', () => {
+    it('deep-links to the Reconnect tab with ?tab=reconnect', () => {
+      searchParams = new URLSearchParams('tab=reconnect');
+      render(<ReCheckQueue />);
+      expect(screen.getByTestId('reconnect-stub')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('recheck-queue-list')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('recheck-queue-tab-reconnect')).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    it('records the Reconnect tab in the URL and keeps the other params', async () => {
+      render(<ReCheckQueue />);
+      await userEvent
+        .setup()
+        .click(screen.getByTestId('recheck-queue-tab-reconnect'));
+      const [update, options] = mockSetSearchParams.mock.lastCall!;
+      expect(options).toEqual({ replace: true });
+      expect(String(update(new URLSearchParams('q=x')))).toBe(
+        'q=x&tab=reconnect'
       );
     });
   });

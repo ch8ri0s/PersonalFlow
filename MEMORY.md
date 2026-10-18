@@ -116,6 +116,30 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   nodes). The live files were already updated; the agent followed a stale
   always-applied rule blob.
 
+## 2026-10-18 · Story 40.1 (entity-write inventory)
+
+### [audit] A SQL-writer inventory built from single-line grep misses the main writers
+
+- **Trigger:** inventorying every code path that writes a column (e.g. "who writes `entities.properties`?").
+- **Rule:** Do not trust `rg "UPDATE entities SET"`. The real writers use
+  multi-line template SQL (`UPDATE entities\n SET …`) or a dynamic
+  `SET ${setClause}`. Scan multi-line, cut each SET clause at its `WHERE`,
+  and keep the scan as a guard test so the inventory cannot rot
+  (`tests/unit/architecture/entity-write-inventory.test.ts`).
+- **Evidence:** 2026-10-18: the story's command found 3 hits (two migrations
+  and `DedupeKeyService`); the multi-line pass found 7, including the only
+  production choke point, `EntityUpdateService.performUpdate`.
+
+## Story prose can claim a UI that never existed (slice 1-reconnect-ui, 2026-10-18)
+
+- **Rule:** before scoping a "wire the existing UI" story, grep the renderer for the
+  consumer. Story 55.2 said "the dead call in `useConnectionRecommendations.ts:77`
+  / the tab already exists"; neither file existed, so the slice built the whole
+  consumer (hook, list, tab, en+fr keys).
+- **Evidence:** `connectionRecommendationTypes.ts` header already recorded that
+  `EngagementSuggestionsTab` never existed; the typed client and type were the only
+  renderer pieces.
+
 ## 2026-10-18 · Story 80.1 (graph-change port)
 
 ### [transactions] An AsyncLocalStorage scope only sees nesting within one async chain

@@ -26,6 +26,7 @@ import { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
+import { InsightsService } from '../services/kg/intelligence/InsightsService';
 
 /**
  * Resolve the database path from multiple sources.
@@ -111,6 +112,8 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     mcp.infrastructure.db as any
   );
 
+  const insightsService = await buildInsightsService(mcp);
+
   return {
     db: mcp.infrastructure.db,
     repositoryManager: mcp.infrastructure.repositoryManager,
@@ -125,7 +128,36 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     contactWorkflowService: mcp.workflows.contactWorkflowService,
     auditLogService,
     aiSuggestionRepository,
+    insightsService,
   };
+}
+
+/**
+ * The Epic 49 gap engine for `gap-analysis` (Story 32.8), wired as
+ * `IntelligenceServiceFacade` wires it but without the facade, which pulls in
+ * the AI provider: the gap readers need none (Epic 49 Principle 6). Nothing in
+ * its construction writes, so it is safe on the read-only connection (AD-2).
+ * A failure leaves it undefined rather than failing the boot; the tool then
+ * reports gap analysis as unavailable.
+ */
+async function buildInsightsService(
+  mcp: McpServices
+): Promise<InsightsService | undefined> {
+  try {
+    const insightsService = new InsightsService(
+      mcp.infrastructure.db as any,
+      mcp.kgCore.entityService,
+      mcp.kgCore.searchService,
+      mcp.kgCore.relationshipService
+    );
+    await insightsService.initialize();
+    return insightsService;
+  } catch (error) {
+    console.error(
+      `[MCP] Gap analysis unavailable: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return undefined;
+  }
 }
 
 /**

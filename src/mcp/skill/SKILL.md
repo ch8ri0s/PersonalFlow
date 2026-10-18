@@ -3,9 +3,10 @@ name: use-personalflow
 description: >-
   Use the PersonalFLOW MCP server to read and maintain the user's personal CRM
   knowledge graph — look up contacts, see how people are connected, find paths
-  and mutual connections, add contacts and notes, and clean up duplicates. Use
-  when the user asks about their contacts, their network, who they know at a
-  company, how they know someone, or wants to record someone they just met.
+  and mutual connections, add contacts and notes, find what is missing or stale
+  in their records, and clean up duplicates. Use when the user asks about their
+  contacts, their network, who they know at a company, how they know someone,
+  or wants to record someone they just met.
 metadata:
   version: 2.0.4
 ---
@@ -28,6 +29,11 @@ Call `crm-summary` once at the start of a session about the user's network. It
 returns totals, recent additions, top tags and data-quality metrics — enough to
 know whether you are working with 40 contacts or 4,000, which changes how you
 should search.
+
+For "what am I missing" or data-cleanup questions, call `gap-analysis`: with a
+`contact_id` it lists that contact's gaps, without one it returns the same
+counts and prioritized list as the app's What to Fix view. It is the only
+definition of missing data; do not invent your own.
 
 ## Access levels
 
@@ -76,6 +82,7 @@ Settings.
 | `search-graph` | read | Hybrid full-text + semantic search across the PersonalFLOW knowledge graph (contacts, companies, notes, …). Returns ranked entity summaries with scores. |
 | `crm-summary` | read | Get an overview of your PersonalFLOW CRM — total contacts, companies, relationships, recent additions, top tags, and data quality metrics. |
 | `find-duplicates` | read | List candidate duplicate PersonalFLOW contacts as scored pairs. Read-only: the user merges them in the app. |
+| `gap-analysis` | read | Report what PersonalFLOW does not know. Gap types: missing_email, missing_phone, missing_company_relation, missing_linkedin, stale_interaction (no interaction in 90 days), orphan (no relations), incomplete_role. With contact_id: that contact's open gaps, highest severity first. Without: per gap type {total, open} counts and a page of contacts with open gaps, prioritized — the same figures as the app's What to Fix list. Gaps the user dismissed or snoozed are left out (open excludes them, total counts them). Like What to Fix, the list skips a contact whose only open gap is missing_linkedin and that has no role or company; it still counts in missing_linkedin and appears per contact. Read-only, deterministic, no AI. |
 | `get-network` | read | Show who a PersonalFLOW contact knows — direct connections (depth 1) or extended network (depth 2). |
 | `link-contacts` | write | Create a typed relationship between two PersonalFLOW contacts with optional context. |
 | `remove-relation` | delete | Remove a relationship between entities. With ended_on it marks the relationship as ended on that date (history preserved); without it the relation is soft-deleted as a correction. |
@@ -172,7 +179,7 @@ merge with `update-contact` and `delete-contact`.
 | `just-met-someone` | Record a new contact you just met — creates contact, adds how-we-met context, links to company and mutual connections. |
 | `triage-inbox` | Reconcile recent email with the CRM — log exchanges with known contacts, propose new correspondents for review, skip newsletters and bots. Needs an email tool alongside PersonalFLOW. |
 | `who-is-this` | Pull up everything you know about a person — full profile, relationships, notes, and how you are connected. |
-| `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, missing info. |
+| `weekly-review` | Review your PersonalFLOW contacts and surface what needs attention — duplicates, orphans, and profile gaps from gap-analysis. |
 
 ## Reporting back
 

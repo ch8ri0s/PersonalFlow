@@ -1,7 +1,7 @@
 ---
 epicNumber: 49
 title: 'Profile Gap Analysis — What the Graph Does Not Know'
-status: 'in-progress'
+status: 'done'
 dependencies:
   - 1 # Core Contact & Company Management — entities/relations the analysis reads
   - 2 # Local AI Infrastructure — IntelligenceServiceFacade / InsightsService host

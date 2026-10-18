@@ -14,7 +14,7 @@ export const CompaniesTableLoading: React.FC = () => (
     aria-busy="true"
   >
     <div className="text-center">
-      <LoadingSpinner size="md" centered={false} />
+      <LoadingSpinner size="md" centered={false} decorative />
       <p className="text-[var(--color-gray-600)] dark:text-[var(--color-gray-400)] mt-4">
         Loading companies...
       </p>

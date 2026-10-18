@@ -210,9 +210,11 @@ export function registerEntityHandlers(
         };
       }
 
+      // Story 40.2: an IPC edit is a user edit in the field_update log.
       const updateResult = await services.kgEntityService.updateEntity(
         params.id,
-        params.data
+        params.data,
+        { source: 'user' }
       );
       if (updateResult.success) {
         // Optional audit observation (P10 — Story 44.2 deferred-work).

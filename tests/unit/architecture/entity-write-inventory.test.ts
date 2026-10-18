@@ -147,4 +147,34 @@ describe('Story 40.1 — entity-write inventory guard', () => {
     expect(budget).not.toBeNull();
     expect(Number(budget![1])).toBe(NFR1_P95_BUDGET_MS);
   });
+
+  it('routes every Y row through writeEntityWithAudit (Story 40.2 AC-001)', () => {
+    const yFiles = rows
+      .filter((r) => r.emit === 'Y')
+      .map((r) => r.location.split(':')[0]);
+    expect(yFiles.length).toBeGreaterThan(0);
+    const bypassing = yFiles.filter(
+      (file) =>
+        !readFileSync(join(REPO_ROOT, file), 'utf8').includes(
+          'writeEntityWithAudit('
+        )
+    );
+    expect(bypassing).toEqual([]);
+  });
+
+  it('Story 40.2 in the epic cites this inventory and the budget (40.1 AC-006)', () => {
+    const epic = readFileSync(
+      join(
+        REPO_ROOT,
+        '_bmad-output/planning-artifacts/epics/epic-40-universal-audit-log.md'
+      ),
+      'utf8'
+    );
+    const story402 =
+      epic.split('### Story 40.2')[1]?.split('### Story 40.3')[0] ?? '';
+    expect(story402).toContain(
+      'docs/05-implementation/40-1-entity-write-inventory/inventory.md'
+    );
+    expect(story402).toContain(`${NFR1_P95_BUDGET_MS} ms p95`);
+  });
 });

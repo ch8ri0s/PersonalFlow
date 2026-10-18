@@ -127,18 +127,19 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       CREATE INDEX idx_relations_type ON relations(relation_type);
       CREATE INDEX idx_relations_is_current ON relations(is_current);
 
+      -- Canonical shape (20251001000000-create-kg-core-tables). The previous
+      -- legacy shape (value/source/relation_id columns) never ran in prod and
+      -- broke once updates started writing field_update rows (Story 40.2).
       CREATE TABLE observations (
         id TEXT PRIMARY KEY,
-        entity_id TEXT,
-        relation_id TEXT,
+        entity_id TEXT NOT NULL,
+        observed_at DATETIME NOT NULL,
+        observer_type TEXT NOT NULL,
         observation_type TEXT NOT NULL,
-        value TEXT,
+        data JSON,
         confidence REAL DEFAULT 1.0,
-        source TEXT,
-        is_current INTEGER DEFAULT 1,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (entity_id) REFERENCES entities(id),
-        FOREIGN KEY (relation_id) REFERENCES relations(id)
+        FOREIGN KEY (entity_id) REFERENCES entities(id)
       );
     `);
 

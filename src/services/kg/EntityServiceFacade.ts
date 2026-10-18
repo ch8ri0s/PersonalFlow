@@ -26,6 +26,7 @@ import type {
   DeleteEntityResult,
 } from '../../types/kg';
 import type { EntityService } from './EntityService.types';
+import type { FieldUpdateSource } from '../../types/kg/fieldUpdate.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
@@ -220,24 +221,36 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   // callers (apple-contacts, gmail OAuth, linkedin) rely on this; the
   // type system should declare it explicitly rather than have callers
   // discover it at runtime.
+  //
+  // Story 40.2: `source` (default 'system') is recorded on the
+  // `field_update` observations the write emits (ADR-0048).
   async updateEntity(
     id: string,
-    updates: EntityUpdateData
+    updates: EntityUpdateData,
+    options?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>>;
   async updateEntity(
     id: string,
-    updates: Record<string, unknown>
+    updates: Record<string, unknown>,
+    options?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>>;
   async updateEntity(options: {
     id: string;
     data: EntityUpdateData;
     userId?: string;
+    source?: FieldUpdateSource;
   }): Promise<ServiceResult<Entity>>;
   async updateEntity(
     idOrOptions:
       | string
-      | { id: string; data: EntityUpdateData; userId?: string },
-    updates?: EntityUpdateData | Record<string, unknown>
+      | {
+          id: string;
+          data: EntityUpdateData;
+          userId?: string;
+          source?: FieldUpdateSource;
+        },
+    updates?: EntityUpdateData | Record<string, unknown>,
+    callOptions?: { source?: FieldUpdateSource }
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
     // 1. updateEntity(id, updates) - new signature
@@ -247,20 +260,26 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     // we can fetch the pre-update snapshot once and share the emit logic.
     let id: string;
     let updateData: EntityUpdateData;
-    let updateOptions: { userId?: string } | undefined;
+    let updateOptions:
+      { userId?: string; source?: FieldUpdateSource } | undefined;
 
     if (typeof idOrOptions === 'string') {
       id = idOrOptions;
       updateData = updates!.properties
         ? updates!
         : { properties: updates as any };
-      updateOptions = undefined;
+      updateOptions = callOptions?.source
+        ? { source: callOptions.source }
+        : undefined;
     } else {
       id = idOrOptions.id;
       updateData = idOrOptions.data.properties
         ? idOrOptions.data
         : { properties: idOrOptions.data as any };
-      updateOptions = { userId: idOrOptions.userId };
+      updateOptions = {
+        userId: idOrOptions.userId,
+        source: idOrOptions.source,
+      };
     }
 
     // Snapshot pre-update state for the 'updated' event payload (Story 45.1).

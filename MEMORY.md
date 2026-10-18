@@ -129,6 +129,7 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Evidence:** 2026-10-18: the story's command found 3 hits (two migrations
   and `DedupeKeyService`); the multi-line pass found 7, including the only
   production choke point, `EntityUpdateService.performUpdate`.
+
 ## Story prose can claim a UI that never existed (slice 1-reconnect-ui, 2026-10-18)
 
 - **Rule:** before scoping a "wire the existing UI" story, grep the renderer for the
@@ -138,3 +139,17 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Evidence:** `connectionRecommendationTypes.ts` header already recorded that
   `EngagementSuggestionsTab` never existed; the typed client and type were the only
   renderer pieces.
+
+## 2026-10-18 · Story 40.2 (field_update observations)
+
+### [tests] `vitest run --silent <path>` swallows the path
+
+- **Trigger:** running a subset of tests quietly, especially with `--coverage` for `coverage:diff`.
+- **Rule:** Write `--silent=true` (or put `--silent` last). In vitest 4,
+  `--silent` takes a value, so `--silent tests/unit/x` parses as
+  `--silent=tests/unit/x` and either errors out or runs the whole suite
+  without writing `coverage/lcov.info`. `coverage:diff` then reports "no
+  changed in-scope source files" (diff not committed yet) or reads a stale lcov.
+- **Evidence:** 2026-10-18: a 40.2 coverage run printed vitest's
+  `Unexpected value "--silent=tests/unit/services/kg/audit"` error, and no
+  lcov was produced until the flag became `--silent=true`.

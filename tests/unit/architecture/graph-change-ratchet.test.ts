@@ -83,6 +83,21 @@ describe('evaluateRatchet', () => {
     });
   });
 
+  it('reports files in code-point order, independent of locale', () => {
+    const result = ratchet.evaluateRatchet(baselineOf({}), {
+      'src/b.ts': 1,
+      'src/B.ts': 1,
+      'src/a.ts': 1,
+      'src/_z.ts': 1,
+    });
+    expect(result.errors.map((e: string) => e.split(':')[0])).toEqual([
+      'src/B.ts',
+      'src/_z.ts',
+      'src/a.ts',
+      'src/b.ts',
+    ]);
+  });
+
   it('AC-011: fails when a file gains a direct call', () => {
     const result = ratchet.evaluateRatchet(baselineOf(observed), {
       ...observed,

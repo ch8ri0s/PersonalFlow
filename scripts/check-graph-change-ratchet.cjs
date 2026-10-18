@@ -107,6 +107,11 @@ function parseBaseline(raw) {
   return { files, total };
 }
 
+function byCodePoint(a, b) {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function evaluateRatchet(baselineRaw, observed) {
   const baseline = parseBaseline(baselineRaw);
   if (!baseline) {
@@ -124,7 +129,8 @@ function evaluateRatchet(baselineRaw, observed) {
     ...Object.keys(baseline.files),
     ...Object.keys(observed),
   ]);
-  for (const file of [...paths].sort()) {
+  // Code-point order, like the default sort: deterministic across locales.
+  for (const file of [...paths].sort(byCodePoint)) {
     const allowed = baseline.files[file] ?? 0;
     const actual = observed[file] ?? 0;
     if (actual > allowed) {

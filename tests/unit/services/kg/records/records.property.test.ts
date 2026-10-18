@@ -90,7 +90,7 @@ describe('typed-records properties', () => {
             { field: { kind: 'builtin', name: 'name' }, operator, value },
             ctx
           );
-          expect((sql.match(/\?/g) ?? []).length).toBe(params.length);
+          expect(sql.match(/\?/g) ?? []).toHaveLength(params.length);
           expect(params).toHaveLength(1);
         }
       )

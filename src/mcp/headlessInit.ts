@@ -123,6 +123,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     duplicateDetectionService,
     entityMergeService: mcp.workflows.entityMergeService,
     contactWorkflowService: mcp.workflows.contactWorkflowService,
+    contactRelationService: mcp.workflows.contactRelationService,
     auditLogService,
     aiSuggestionRepository,
   };

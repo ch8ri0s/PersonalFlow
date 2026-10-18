@@ -151,5 +151,18 @@ describe('Epic 40 — entity update latency (NFR1)', () => {
     );
     expect(row.sample_size).toBe(ENTITY_WRITE_BENCH.sampleSize);
     expect(row.p95_ms).toBeLessThanOrEqual(NFR1_P95_BUDGET_MS);
+
+    // Story 40.2: the measured path is the audited one — every call changed
+    // job_title on a Contact, so each wrote one field_update observation.
+    const fieldUpdates = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM observations WHERE observation_type = 'field_update'`
+        )
+        .get() as { n: number }
+    ).n;
+    expect(fieldUpdates).toBe(
+      ENTITY_WRITE_BENCH.warmup + ENTITY_WRITE_BENCH.sampleSize
+    );
   }, 120_000);
 });

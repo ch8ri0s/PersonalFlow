@@ -193,7 +193,7 @@ export const ManualMergeDialog: React.FC<ManualMergeDialogProps> = ({
             role="status"
             aria-live="polite"
           >
-            <LoadingSpinner size="md" centered={false} />
+            <LoadingSpinner size="md" centered={false} decorative />
           </div>
         )}
 

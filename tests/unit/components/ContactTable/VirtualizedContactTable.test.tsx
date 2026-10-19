@@ -258,6 +258,26 @@ describe('VirtualizedContactTable', () => {
     expect(screen.getByText(errorMessage)).toBeInTheDocument();
   });
 
+  it('renders custom-field columns passed as extraColumns (typed records 1b)', () => {
+    render(
+      <MemoryRouter>
+        <VirtualizedContactTable
+          {...defaultProps}
+          extraColumns={[
+            {
+              id: 'attr:tier',
+              header: 'Tier',
+              enableSorting: false,
+              cell: ({ row }) => <span>{`tier-of-${row.original.id}`}</span>,
+            },
+          ]}
+        />
+      </MemoryRouter>
+    );
+    expect(screen.getByText('Tier')).toBeInTheDocument();
+    expect(screen.getByText('tier-of-1')).toBeInTheDocument();
+  });
+
   it('should render contact data correctly', () => {
     render(
       <MemoryRouter>

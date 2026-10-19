@@ -42,10 +42,11 @@ export interface FilterContext {
   attributes: readonly AttributeDefinition[];
 }
 
-type BuiltinKind = 'text' | 'date';
+type BuiltinKind = 'id' | 'text' | 'date';
 
 /** Allowlisted `entities` columns (AC-042). Real columns only — no json_extract. */
 export const BUILTIN_COLUMNS: Readonly<Record<string, BuiltinKind>> = {
+  id: 'id',
   name: 'text',
   created_at: 'date',
   updated_at: 'date',
@@ -59,6 +60,8 @@ const OPERATORS_BY_TYPE: Readonly<Record<string, readonly FilterOperator[]>> = {
   date: ['eq', 'neq', 'in', 'lt', 'gt', 'is_empty', 'not_empty'],
   'builtin:text': ['eq', 'neq', 'in', 'contains', 'is_empty', 'not_empty'],
   'builtin:date': ['lt', 'gt', 'is_empty', 'not_empty'],
+  // `id` exists so a page of rows can fetch its own values (eq / in only).
+  'builtin:id': ['eq', 'in'],
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

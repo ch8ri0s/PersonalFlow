@@ -3,7 +3,7 @@
 ```yaml
 slice: 2026-10-typed-records-vertical-slice
 frame: ./frame.md
-status: in-progress # 1a at open PR; 1b not started
+status: in-progress # 1a PR #982 open; 1b PR open (stacked)
 source_class: non-confidential
 owner: Olivier Schaer
 tribe: none
@@ -35,11 +35,12 @@ Canonical: `facts.yaml`. Slice 1a owns AC-001..AC-060.
 
 ## In progress
 
-- Slice 1b (UI) — stacked on 1a; not started in this run.
+- Nothing; both slices are at open PRs awaiting review and ADR acceptance.
 
 ## Completed this slice
 
-- 1a backend contract → `feature/typed-records-1a-backend` (PR link in the PR itself).
+- 1a backend contract → `feature/typed-records-1a-backend`, PR #982.
+- 1b UI → `feature/typed-records-1b-ui` (stacked on 1a): AC-042a, AC-070..AC-074 green in `tests/unit/renderer/records/*`, `tests/unit/components/ContactTable/VirtualizedContactTable.test.tsx`.
 
 ## Escalated to humans
 
@@ -54,4 +55,5 @@ Canonical: `facts.yaml`. Slice 1a owns AC-001..AC-060.
 
 ## Run log
 
-- 2026-10-18 · run 1 · facts red→green: 32 · outcome: PR opened for 1a
+- 2026-10-18 · run 1 · facts red→green: 32 · outcome: PR #982 opened for 1a
+- 2026-10-18 · run 1 · facts red→green: 6 (1b) · outcome: PR opened for 1b, stacked on #982

@@ -163,7 +163,7 @@ development_status:
   # Epic 11: Relationship Intelligence - Growth (5 stories)
   epic-11: backlog
   11-1-view-meeting-history: backlog
-  11-2-calculate-relationship-strength-score: backlog
+  11-2-calculate-relationship-strength-score: review # 2026-10-18: relationship_scores satellite + pure formula + scheduler + kg:strength:* + table sort + header chip; PR open, filter AC deferred (sort only)
   11-3-view-interaction-timeline: backlog
   11-4-network-visualization: backlog # SUPERSEDED by Epic 16 + Epic 30 (2026-07-06)
   11-5-infer-companies-from-email-content: backlog
@@ -763,7 +763,7 @@ development_status:
   # ../planning-artifacts/epics/program-assistant-front-end.md. Epic 80 precedes any agent
   # write; 81–84 are Cut 2 (82 and 83 run bmad-ux before dev); 85 is Cut 3.
   epic-80: backlog # Every Change Shows Up Live (4 stories); GraphChangePort, AD-28; 80-2..80-4 finish before 77-6
-  80-1-graph-change-port-with-after-commit-delivery: backlog
+  80-1-graph-change-port-with-after-commit-delivery: review # 2026-10-18: GraphChangePort + after-commit scope in TransactionManager + coalescing Electron adapter + ratchet (37) + services-no-electron lint; no call site migrated (80.2/80.3)
   80-2-entity-and-relationship-writes-announce-themselves: backlog
   80-3-workflow-and-integration-writes-announce-themselves: backlog
   80-4-suggestions-inbox-updates-live: backlog

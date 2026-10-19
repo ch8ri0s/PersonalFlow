@@ -25,6 +25,7 @@ import type {
 // Infrastructure
 import { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
+import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { RepositoryManager } from '../../repositories/RepositoryManager';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
@@ -245,6 +246,7 @@ export class CoreServiceRegistry {
     return {
       db,
       transactionManager,
+      graphChangePort: options.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT,
       validationService,
       repositoryManager,
       htmlParserService,

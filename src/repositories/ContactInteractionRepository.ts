@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
+import { emitContactInteractionInserted } from './contactInteractionEvents';
 import type {
   InteractionRecorderLike,
   LatestInteraction,
@@ -87,6 +88,8 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
           AND (last_interaction_at IS NULL OR last_interaction_at < ?)
       `);
       bump.run(iso, input.interaction_type, input.contact_id, iso);
+      // Story 11.2: announce the new row (relationship-score recompute).
+      emitContactInteractionInserted(input.contact_id);
     }
   }
 

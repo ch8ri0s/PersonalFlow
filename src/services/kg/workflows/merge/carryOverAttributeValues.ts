@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Merge-time carry-over of custom attribute values (ADR-0047 consequences,
+ * replica/architecture.md § History contract "Merges").
+ *
+ * Custom values live in `entity_attribute_values`, which no property merge
+ * touches, so without this a merge silently drops every value the loser held.
+ * Rule: the primary wins — a loser value is copied only for an attribute the
+ * survivor has no value for; among losers, the first in `duplicateIds` order
+ * wins. Each copy appends one `field_update` with `source: 'merge:<id>'`.
+ * The loser keeps its own rows (soft delete keeps satellites).
+ *
+ * Runs inside the merge transaction: errors are not caught. Skips when the
+ * handle has no `prepare` (unit-test doubles) or the satellite table does not
+ * exist (older test harnesses), like `reassignInteractions.ts`.
+ *
+ * Not yet: undo removing the copied values (follow-up; tracked in the PR).
+ */
+import { randomUUID } from 'node:crypto';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import { EntityAttributeValueRepository } from '../../../../repositories/EntityAttributeValueRepository';
+import { ObservationRepository } from '../../../../repositories/ObservationRepository';
+import { historyValue } from '../../records/attributeCodec';
+import {
+  reassignDuplicateInteractions,
+  type MovedInteractionIds,
+} from './reassignInteractions';
+
+function hasSatellite(db: IDatabaseAccess | undefined): db is IDatabaseAccess {
+  if (!db || typeof db.prepare !== 'function') return false;
+  const rows: unknown = db
+    .prepare(
+      `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'entity_attribute_values'`
+    )
+    .all();
+  return Array.isArray(rows) && rows.length > 0;
+}
+
+/**
+ * The merge-time re-homing both `EntityMergeService` paths run before the
+ * loser snapshots: interactions move (DW-55), custom values are copied.
+ */
+export function rehomeDuplicates(
+  db: IDatabaseAccess | undefined,
+  duplicateIds: readonly string[],
+  primaryId: string,
+  mergeHistoryId: string
+): MovedInteractionIds {
+  const moved = reassignDuplicateInteractions(db, duplicateIds, primaryId);
+  carryOverAttributeValues({ db, duplicateIds, primaryId, mergeHistoryId });
+  return moved;
+}
+
+/** @returns the attribute ids copied onto the survivor. */
+export function carryOverAttributeValues(opts: {
+  db: IDatabaseAccess | undefined;
+  duplicateIds: readonly string[];
+  primaryId: string;
+  mergeHistoryId: string;
+  now?: () => number;
+}): string[] {
+  if (!hasSatellite(opts.db)) return [];
+
+  const values = new EntityAttributeValueRepository(opts.db);
+  const observations = new ObservationRepository(opts.db);
+  const held = new Set(
+    values.listForEntity(opts.primaryId).map((v) => v.attribute_id)
+  );
+  const at = (opts.now ?? Date.now)();
+  const observed_at = new Date(at).toISOString();
+  const source = `merge:${opts.mergeHistoryId}`;
+  const copied: string[] = [];
+
+  for (const duplicateId of opts.duplicateIds) {
+    for (const value of values.listForEntity(duplicateId)) {
+      if (held.has(value.attribute_id)) continue;
+      held.add(value.attribute_id);
+      values.upsert({
+        ...value,
+        entity_id: opts.primaryId,
+        value_set_at: at,
+        set_by: source,
+      });
+      observations.appendFieldUpdate({
+        id: randomUUID(),
+        entity_id: opts.primaryId,
+        observed_at,
+        data: {
+          field: `attr:${value.attribute_id}`,
+          list_id: null,
+          old_value: null,
+          new_value: historyValue(value),
+          source,
+        },
+      });
+      copied.push(value.attribute_id);
+    }
+  }
+  return copied;
+}

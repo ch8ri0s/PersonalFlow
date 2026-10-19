@@ -198,6 +198,11 @@ vi.mock(
   () => ({ registerEmailTagWorkflowHandlers: vi.fn() })
 );
 
+// Mocked so the typed-records wiring test below can inspect its services.
+vi.mock('../../../src/electron/handlers/migrated/recordsHandlers', () => ({
+  registerRecordsHandlers: vi.fn(),
+}));
+
 // DuplicateGroupRepository and MergeFieldSelectionService are instantiated
 // inside registerPrivacyAndExportHandlers when services.db is truthy.
 vi.mock('../../../src/repositories/DuplicateGroupRepository', () => ({
@@ -230,6 +235,33 @@ describe('shutdownHandlers', () => {
       await import('../../../src/electron/handlers/registerHandlers');
     // shutdownHandlers when factory is null should be a no-op
     await expect(shutdownHandlers()).resolves.toBeUndefined();
+  });
+});
+
+describe('typed-records production wiring (slice 1a)', () => {
+  it('registers the records handlers with live services when a db is ready', async () => {
+    const [
+      { registerHandlersWithFactory, shutdownHandlers },
+      { registerRecordsHandlers },
+      { AttributeValueService },
+    ] = await Promise.all([
+      import('../../../src/electron/handlers/registerHandlers'),
+      import('../../../src/electron/handlers/migrated/recordsHandlers'),
+      import('../../../src/services/kg/records/AttributeValueService'),
+    ]);
+    vi.mocked(registerRecordsHandlers).mockClear();
+    const mockServices = {
+      db: { prepare: vi.fn(), get: vi.fn(), all: vi.fn() },
+      kgUserService: null,
+    } as any;
+
+    await registerHandlersWithFactory(mockServices, {} as any);
+
+    expect(registerRecordsHandlers).toHaveBeenCalledTimes(1);
+    const deps = vi.mocked(registerRecordsHandlers).mock.calls[0][1];
+    expect(deps.attributeValues).toBeInstanceOf(AttributeValueService);
+
+    await shutdownHandlers();
   });
 });
 

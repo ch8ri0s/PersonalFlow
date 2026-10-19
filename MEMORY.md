@@ -189,6 +189,46 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
   run after a narrower "affected" run had passed; all four are user data, so
   they went into `WIPED_TABLES`.
 
+## 2026-10-18 · Story 11.2 (relationship strength score)
+
+### [scheduler/events] A repository built in many places needs a module-level event port, and its listener fires before commit
+
+- **Trigger:** a background loop must react to writes made through a repository
+  that is constructed in several places (`ContactInteractionRepository` is built
+  by the repository manager, handlers and the calendar plugin).
+- **Rule:** do not thread the scheduler into each construction site. Emit from the
+  one write choke point through a tiny module-level listener set
+  (`contactInteractionEvents.ts`), only when the INSERT really created a row
+  (`info.changes > 0`, not on a conflict no-op), and isolate listener exceptions.
+  The event fires before any enclosing transaction commits, so the consumer must
+  debounce (the score scheduler waits 30 s) rather than read immediately.
+- **Evidence:** `RelationshipScoreScheduler` + `ContactInteractionRepository.insertEvent.test.ts`.
+
+### [tests] Adding a renderer client import to a shared component breaks page tests that partially mock `ipc/clients`
+
+- **Trigger:** mounting a new component that imports a client from `ipc/clients`
+  inside `ContactDetailLoadedView` or the contacts table.
+- **Rule:** vitest's strict mock factories throw on a missing export, so
+  `tests/unit/pages/ContactDetail.test.tsx` (28 tests) went blank. Stub the new
+  component at its barrel in that page test (and assert the stub renders) instead
+  of growing every partial `ipc/clients` mock.
+- **Evidence:** the `RelationshipStrength` barrel mock in `ContactDetail.test.tsx`.
+
+### [tooling] Never run prettier on whole directories to format new files
+
+- **Trigger:** `prettier --write src/services/kg ...` to tidy a slice's files.
+- **Rule:** it silently reformats dozens of unrelated files already on the base
+  branch. List the new files explicitly, or `git checkout --` the strays before
+  committing.
+
+## 2026-10-18 · Story 80.1 (graph-change port)
+
+### [transactions] An AsyncLocalStorage scope only sees nesting within one async chain
+
+- **Trigger:** buffering side effects (graph-change emission, audit flush) until a `TransactionManager.withTransaction` commits.
+- **Rule:** The scope opened per attempt nests correctly for transactions started _inside_ the callback (inner COMMIT hands its buffer to the parent; inner ROLLBACK drops only its own). Two async transactions started from _unrelated_ chains are separate scopes even when SQLite turns the second `BEGIN` into a SAVEPOINT of the first (shared depth counter, see `async-tx-shared-depth-counter`), so each delivers on its own release. Do not treat after-commit delivery as a durability guarantee across interleaved transactions; serialise the family instead. Open one scope per retry attempt, and discard it in the same `catch` that rolls back — a failed COMMIT throws after the callback returned.
+- **Evidence:** `src/services/kg/graphChange/graphChangeScope.ts` header; `tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts` (AC-005, AC-014).
+
 ## 2026-10-18 · Story 11-3 (record timeline)
 
 ### [kg/data] A KG entity kind can have several property shapes — read every writer's keys

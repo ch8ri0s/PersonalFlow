@@ -19,6 +19,9 @@ import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolu
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { registerStrengthHandlers } from './migrated/strengthHandlers';
+import { RelationshipScoreRepository } from '../../repositories/RelationshipScoreRepository';
+import { RelationshipScoreService } from '../../services/kg/relationship/RelationshipScoreService';
 import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
 import { registerTimelineHandlers } from './migrated/timelineHandlers';
 import { RecordTimelineRepository } from '../../repositories/RecordTimelineRepository';
@@ -133,6 +136,23 @@ export function registerEmailTagAndProvenanceHandlers(
   } else {
     registerProvenanceHandlers(factory, {});
   }
+
+  // Story 11.2: kg:strength:* (relationship strength score).
+  const scoreRepo = handlerRepo(
+    services,
+    (rm) => rm.getRelationshipScoreRepository(),
+    (db) => new RelationshipScoreRepository(db)
+  );
+  registerStrengthHandlers(
+    factory,
+    scoreRepo
+      ? {
+          relationshipScoreService: new RelationshipScoreService({
+            repository: scoreRepo,
+          }),
+        }
+      : {}
+  );
 }
 
 export function registerSyncConflictHandlerGroup(

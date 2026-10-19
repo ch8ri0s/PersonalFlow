@@ -34,5 +34,7 @@ export interface Change {
   entityType: EntityType;
   operation: 'created' | 'updated' | 'deleted';
   entityId: string;
+  /** Merged ids of a coalesced broadcast (Story 80.1); `entityId` is the first. */
+  entityIds?: string[];
   data?: any;
 }

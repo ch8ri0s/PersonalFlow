@@ -25,6 +25,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // Core Infrastructure
     db: electron.infrastructure.db as any,
     repositoryManager: electron.infrastructure.repositoryManager,
+    graphChangePort: electron.infrastructure.graphChangePort,
     opikService: electron.integrations.opikService as any,
 
     // AI Process Management

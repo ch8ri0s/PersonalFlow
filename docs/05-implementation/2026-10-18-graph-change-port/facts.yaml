@@ -1,0 +1,100 @@
+slice: 80-1-graph-change-port-with-after-commit-delivery
+source: _bmad-output/planning-artifacts/epics/epic-80-every-change-shows-up-live.md#Story 80.1
+source_class: non-confidential
+checked: 2026-10-18
+facts:
+  - id: AC-001
+    statement: 'The Electron adapter implements GraphChangePort by calling broadcastKgChange with a lowercase entityType'
+    verification: unit test (tests/unit/electron/graphChange/ElectronGraphChangePort.test.ts)
+    source_ref: 'epic-80#80.1-AC1'
+    status: green
+    proof: 'tests/unit/electron/graphChange/ElectronGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-002
+    statement: 'No file under src/services/** imports electron, enforced by a lint rule (two pre-existing files listed as exceptions, frame G1)'
+    verification: unit test running ESLint on fixture code + npm run lint
+    source_ref: 'epic-80#80.1-AC1'
+    status: green
+    proof: 'tests/unit/architecture/services-no-electron-import.test.ts (local run 2026-10-18)'
+  - id: AC-003
+    statement: 'Emissions inside a TransactionManager.withTransaction scope are delivered only after the outermost COMMIT'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC2'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-004
+    statement: 'Emissions inside a scope that rolls back are never delivered'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC2'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-005
+    statement: 'Nested scope: an inner commit joins the outer buffer and is delivered at outermost commit; an inner rollback drops only the inner buffer'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC2'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-006
+    statement: 'The scope holds across awaits inside the async withTransaction callback'
+    verification: unit test
+    source_ref: 'AD-28 After commit'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-007
+    statement: 'An emission outside any scope reaches the port synchronously and the renderer on the same tick'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC3'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-008
+    statement: '500 emissions of the same (entity_type, operation) in one tick produce one broadcast carrying the merged ids'
+    verification: unit test (performance proxy)
+    source_ref: 'epic-80#80.1-AC4'
+    status: green
+    proof: 'tests/unit/electron/graphChange/ElectronGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-009
+    statement: 'A recording port lets a test assert exactly what was emitted'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC5'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+  - id: AC-010
+    statement: 'Compositions other than Electron receive a no-op port; the Electron composition receives the adapter port'
+    verification: unit test (CoreServiceRegistry.test.ts)
+    source_ref: 'epic-80#80.1-AC5'
+    status: green
+    proof: 'tests/unit/core/composition/CoreServiceRegistry.test.ts (local run 2026-10-18)'
+  - id: AC-011
+    statement: 'The ratchet fails when a direct broadcastKgChange call or kg:change sendToRenderer call is added outside the adapter'
+    verification: unit test on scripts/check-graph-change-ratchet.cjs
+    source_ref: 'epic-80#80.1-AC6'
+    status: green
+    proof: 'tests/unit/architecture/graph-change-ratchet.test.ts (local run 2026-10-18)'
+  - id: AC-012
+    statement: 'The ratchet fails when calls are removed but the baseline is not lowered in the same PR'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC6'
+    status: green
+    proof: 'tests/unit/architecture/graph-change-ratchet.test.ts (local run 2026-10-18)'
+  - id: AC-013
+    statement: 'An empty, missing or unparsable baseline fails closed'
+    verification: unit test
+    source_ref: 'epic-80#80.1-AC6'
+    status: green
+    proof: 'tests/unit/architecture/graph-change-ratchet.test.ts (local run 2026-10-18)'
+  - id: AC-014
+    statement: 'A retried transaction attempt does not deliver emissions from the attempt that rolled back'
+    verification: unit test
+    source_ref: 'AD-28 After commit (derived)'
+    status: green
+    proof: 'tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts (local run 2026-10-18)'
+commentary:
+  - statement: 'So that what I see always matches the graph.'
+    rewrite: null
+  - statement: 'Measured 2026-10-05: 32 direct broadcastKgChange( calls in 17 non-test files'
+    rewrite: 'The baseline is measured by the ratchet script (frame G3).'
+deleted: []
+red_flags:
+  - rule: missing-audit-claim
+    note: 'No audit-trail fact. Justified: the slice adds no state mutation.'
+  - rule: missing-accessibility-claim
+    note: 'No UI in this slice; the first UI surface is 80.4 (aria-live).'

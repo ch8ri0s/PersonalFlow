@@ -4002,6 +4002,67 @@
       }
     }
   },
+  "records": {
+    "newField": "New field",
+    "createTitle": "Create a field",
+    "createDescription": "Add a custom field to every contact.",
+    "fieldTitle": "Field name",
+    "fieldType": "Type",
+    "types": {
+      "text": "Text",
+      "number": "Number",
+      "select": "Select",
+      "date": "Date"
+    },
+    "options": "Options (one per line)",
+    "create": "Create field",
+    "createFailed": "Could not create the field: {{error}}",
+    "loadFailed": "Could not load custom fields: {{error}}",
+    "filter": {
+      "label": "Filter contacts by field",
+      "field": "Field",
+      "operator": "Condition",
+      "value": "Value",
+      "name": "Name",
+      "addCondition": "Add condition",
+      "removeCondition": "Remove condition",
+      "apply": "Apply",
+      "clear": "Clear",
+      "match": "Match",
+      "matchAll": "All conditions",
+      "matchAny": "Any condition",
+      "choose": "Choose…",
+      "matching": "{{count}} matching contacts",
+      "failed": "Could not filter contacts: {{error}}"
+    },
+    "operators": {
+      "eq": "is",
+      "neq": "is not",
+      "in": "is any of",
+      "contains": "contains",
+      "is_empty": "is empty",
+      "not_empty": "is not empty",
+      "lt": "is below",
+      "gt": "is above"
+    },
+    "views": {
+      "label": "Saved view",
+      "none": "No saved view",
+      "name": "View name",
+      "saveAs": "Save as view",
+      "save": "Save view",
+      "saved": "View saved",
+      "failed": "Could not save the view: {{error}}"
+    },
+    "value": {
+      "edit": "Edit {{field}}",
+      "empty": "Empty",
+      "history": "History of {{field}}",
+      "noHistory": "No changes yet",
+      "cleared": "(cleared)",
+      "failed": "Could not save the value: {{error}}"
+    }
+  },
   "tasks": {
     "title": "Tasks",
     "description": "Follow-ups linked to your contacts and companies",

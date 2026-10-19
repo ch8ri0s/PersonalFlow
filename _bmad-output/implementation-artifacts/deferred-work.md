@@ -1879,6 +1879,15 @@ severity: medium
 reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
 status: open
 
+### DW-217: Re-read Monica v3's data model and relationship design when it ships, and compare with the people-layer draft
+
+origin: replica recon of Monica (replica/monica/recon.md, architecture.md decision 7), 2026-10-19
+location: replica/monica/architecture.md
+source_spec: `replica/monica/architecture.md`
+severity: low
+reason: Monica (the closest open-source personal CRM) announced a from-scratch v3 for the end of 2026. Its public prototypes (monicahq/rachel: `contact_parameters` key/value table with a contact reference; monicahq/geller: NativePHP pull-mirror sync that deletes local rows missing remotely) and its 2026-09-02 "Modeling relationships" post overlap PersonalFLOW's planned `personal_relation` type, `relationship_kinds` vocabulary and partial-date design. When v3 ships, check: (1) how it stores relationship history and unknown start/end dates, (2) whether it stores or computes inferred kinship, (3) how it handles locale-specific kinship labels, (4) its sync and import story (CardDAV, Google, Microsoft), and (5) its migration format. Fold anything better into the architecture draft before milestone 2 is built. Watch https://monicahq.com/en/v3/ and the monicahq GitHub org.
+status: open
+
 ## Deferred from: dev ledger entries merged during the 2026-10-15 rebuild onto dev
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-dw-2-calendar-skips-contacts-only-outlook.md`

@@ -173,7 +173,7 @@ import_ref  { source, label } | null                    when origin = 'imported'
 - **Ending is not deleting.** Partner → ex-partner means setting the old edge to `status = 'former'` with an optional `ended_on`, and optionally creating a new edge (`friend`). History stays queryable, and soft delete is only for mistakes.
 - **Inference is computed, never stored.** "Ross is Monica's brother and Ben is Ross's son, so Monica is Ben's aunt" appears in the UI as a muted "inferred" chip with its derivation path. It has a single action, "make it a stated relationship", which creates a real edge. This follows the v3 post's warning that every inference is another chance to be wrong, and keeps stated facts clean.
 - **Gendered and locale-specific labels.** `label_key` resolves with i18next `context` using the _target's_ gender property when known (`relationship.parent_female` → "mother"). Locale chains such as Swedish _mormor_ (mother's mother) are a **could**: a two-hop label table keyed by locale. Not in this design.
-- **"Me".** Relationships to the user need the user's own Person entity. Whether PersonalFLOW already has a designated self entity is **unverified**; see Open questions.
+- **"Me" (decided 2026-10-19).** The user's own node is the `User` entity behind settings (`src/services/kg/UserService.ts`, `useUserProfile`). "My mother" is a `personal_relation` edge between the `User` entity and a Person entity, never a duplicate self-Person. Every read that resolves labels from the viewer's side treats the `User` entity as a valid endpoint. The relationships UI on the profile/settings page and on each person page shows the same edge from its own side.
 
 **Imported relation names.** Apple `CNContact.contactRelations` and Google `relations[]` carry a _name string_, not a contact. They are stored on the person as an observation (`related_names: [{label, name, source}]`) and surfaced as a **link suggestion**: "Apple says Anna is Marc's spouse. Link to Anna Keller?" Accepting creates `personal_relation` with `origin = 'imported'`. Placeholder Person entities are never created from a bare name, because that is how junk duplicates are born. Apple `contactRelations` is not imported today (no hits in `native/mac` or `src/plugins/apple-contacts`).
 
@@ -188,7 +188,7 @@ import_ref  { source, label } | null                    when origin = 'imported'
 
 - **Year unknown.** The reminder still fires; the text omits the age.
 - **Month unknown** (year only). No reminder: `next_fire_at` stays NULL, and the UI says why.
-- **29 Feb in a non-leap year.** Fires on 28 Feb (decision, see Open questions).
+- **29 Feb in a non-leap year.** Fires on 28 Feb (decided 2026-10-19).
 - **After firing.** Recompute from the fired occurrence + 1 year, so a missed run cannot loop.
 - **Missed while the app was closed or asleep.** The ADR-0050 watermark catches up and collapses all missed fires for one rule into a single notification ("Anna's birthday was yesterday").
 - **Timezone change.** Every enabled rule's `next_fire_at` is recomputed (one indexed sweep).
@@ -197,7 +197,11 @@ import_ref  { source, label } | null                    when origin = 'imported'
 
 The engine is done. These rules are the **connector contract checklist**. Each one is a direct lesson from Monica's code and each gets a contract test against the existing fixtures (`tests/unit/services/kg/sync/contract/resync-first.contract.test.ts`, `fixtures/Fake*Connector.ts`).
 
-1. **Source grammar is per account and per collection.** `source = '<provider>:<integration_entity_id>:<collection_id>'`. Monica stores one remote identity on the contact row and loses multi-account. PersonalFLOW keys `contact_source_records` and `sync_status` by `source`, so two Google accounts are two sources by construction. Story 54.0 was "phase 1 of 2". Confirm phase 2 doesn't change this before writing the Google connector.
+1. **Source and connector are two columns with two jobs** (Story 54.0, done, #904; `specs/012-sync-source-scoping/spec.md`). Monica stores one remote identity on the contact row and loses multi-account. PersonalFLOW keys `contact_source_records` and `sync_status` by `source`, so two Google accounts are two sources by construction.
+   - **`source`** is opaque TEXT, chosen by the connector: "which delta stream owns this ident". The grammar is `<connector>` for single-account providers (`apple`) and `<connector>:<accountId>` for multi-account ones. Outlook uses `outlook:<Graph user id>` (`OutlookSyncRunner.ts:224`), with all folders flattened into one stream. Add a third segment (`:<folderId>`) **only** when one delta stream covers less than the account, otherwise `isFullResync()` sweeps idents the stream never owned.
+   - **`connector`** is the closed vouching union that feeds survivorship (`connectorToSource` → `MergeSource` → `DEFAULT_SOURCE_PRIORITY` in `candidateOrdering.ts`). It must never carry an account id, because a failed priority lookup silently demotes the candidate (memory: survivorship-priority-key-shape-silent-demote).
+   - **For Google this means** `source = 'google_contacts:<Google account sub>'`, one stream per account (People `connections.list` covers all of "My Contacts"). Other Contacts are a separate, read-only `source = 'google_other:<sub>'`. A new **`'google_contacts'` value** is added to `MergeSource` and `VALID_MERGE_SOURCES` (`src/types/merge-source.ts`), mapped in `connectorToSource`, and ranked in `DEFAULT_SOURCE_PRIORITY` **after `outlook`, before `linkedin`** (another user-curated address book). This follows the precedent Story 54.2 set for Outlook. Other Contacts rank as `gmail` (auto-harvested).
+   - "Phase 1 of 2" in the 54.0 migration header referred to its two PRs. They shipped as one PR, so no phase 2 is pending.
 2. **`ident` is the provider's stable id, never the URL.** Google `resourceName` (`people/c…`). CardDAV vCard `UID`, with the href kept as `remoteRef`, because Google and iCloud filenames differ from UIDs (Monica's mapping bug).
 3. **Full resync is explicit.** An expired or invalid token restarts from empty and returns `isFullResync() = true`. Google: `FAILED_PRECONDITION` "sync token expired" (tokens last about 7 days). CardDAV: a `valid-sync-token` precondition error. A transport error is **not** "no changes" (Monica's REPORT-error path).
 4. **`confirmsGenuineEmpty` (ADR-0045)** returns true only on positive proof: Google `totalItems == 0` on a completed full listing; CardDAV a successful depth-1 PROPFIND that returns the collection itself and zero children. Anything else holds.
@@ -276,7 +280,7 @@ The existing `kg:relation:*` handlers keep rejecting `personal_relation` writes,
 ## The parts that bite
 
 - **Time zones and DST.** Reminders are anchored to local wall time. A DST shift moves the UTC instant, so recompute on timezone change and use the zone's rules for the target date, not today's offset.
-- **29 Feb.** Pick one rule and test it (28 Feb proposed).
+- **29 Feb.** Fires on 28 Feb in non-leap years (decided). Pin it with a test for a leap birthday across 2027–2028.
 - **Partial-date padding.** The validator pads partial dates for boundary checks (memory: partial-date-boundary-pad). The pad must never reach display or `entity_dates`.
 - **Relationship direction bugs.** One stored edge means every read must know the viewer. Test every built-in pair from both sides, and the symmetric kinds from both sides.
 - **Unique-index races.** Two quick "add sibling" clicks race into the partial unique index. The service catches it and returns `already_exists`.
@@ -302,7 +306,7 @@ The existing `kg:relation:*` handlers keep rejecting `personal_relation` writes,
    - Generated columns and unique index, `PersonalRelationService` and its handlers.
    - A person-page relationships section with viewer-side labels, the "former" toggle and inferred chips.
    - Merge transfer. (S07, S13; F02.)
-3. **Google People connector, read-only (M6, M7, M9 read side).**
+3. **Google People connector, read-only (M6, M7, M9 read side).** First commit: the `google_contacts` `MergeSource` value + priority rank + `connectorToSource` mapping, with a survivorship test that it never ranks as `unknown`.
    - OAuth connect, `listChanges` / `isFullResync` / `confirmsGenuineEmpty`, birthdays into `entity_dates`.
    - Contract tests against the existing fixtures, plus a Google fixture with an expired token and a zero-item listing.
 4. **Related-names suggestions.** Google `relations` first, then Apple `contactRelations` (a native helper field addition), then the matcher and the suggestion UI.
@@ -321,12 +325,16 @@ The existing `kg:relation:*` handlers keep rejecting `personal_relation` writes,
   3. moving `birthday` from a property to `entity_dates` without a writer left behind.
 - **Next:** `/replica-design` for the person-page relationships section, the dates panel and the suggestion cards, or go straight to a story for milestone 1.
 
-## Open questions for review
+## Decisions (2026-10-19, Olivier)
 
-1. **Self entity.** Does PersonalFLOW have a designated "me" Person entity to anchor "my mother" and "my partner"? If not, add one (seeded, undeletable) or treat the user as implicit.
-2. **29 Feb** fires on 28 Feb or 1 Mar? Proposed: 28 Feb.
-3. **Default reminders.** Should "remind me of all birthdays" be on by default for new users (Monica's behaviour) or opt-in? Proposed: opt-in on the first upcoming-birthdays panel, with one click.
-4. **`relationship_kinds` for colleague/manager.** `reports_to` and `manages` already exist as work relation types. Should `colleague` be a personal kind, or should work stay in the existing types and the personal vocabulary stay non-work? Proposed: keep `colleague` personal ("we worked together", no hierarchy) and leave hierarchy in `reports_to` / `manages`.
-5. **Story 54.0 phase 2.** Confirm the `source` grammar before the Google connector lands.
-6. **Google deletes.** Off by default per account. Confirm.
-7. **Monica v3 tracking.** Its `contact_parameters` model and relationships post are worth re-reading when v3 ships (expected by the end of 2026), especially if it settles inference or locale kinship.
+All seven review questions are closed.
+
+| #   | question                     | decision                                                                                                                                                                              |
+| --- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Self entity                  | **Exists:** the `User` entity in settings. `personal_relation` edges attach to it directly (see Graph shapes).                                                                        |
+| 2   | 29 Feb                       | Fires on **28 Feb** in non-leap years.                                                                                                                                                |
+| 3   | Default birthday reminders   | **Opt-in.** Offered with one click on the first upcoming-birthdays panel; no rules are created until the user accepts.                                                                |
+| 4   | `colleague` personal vs work | **Accepted:** `colleague` is a personal kind ("we worked together", no hierarchy). Hierarchy stays in `reports_to` / `manages`.                                                       |
+| 5   | Source grammar for Google    | **Resolved by reading Story 54.0 (done):** `source = 'google_contacts:<sub>'`, new `MergeSource` `'google_contacts'` ranked after `outlook`. See Sync, rule 1. No phase 2 is pending. |
+| 6   | Google deletes               | **Confirmed:** remote deletes are off by default per account and need an explicit per-account toggle, on top of `canWriteRemote`.                                                     |
+| 7   | Monica v3                    | **Tracked** in `_bmad-output/implementation-artifacts/deferred-work.md`: re-read the v3 data model and relationships design when it ships (announced for the end of 2026).            |

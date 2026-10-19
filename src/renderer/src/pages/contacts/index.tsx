@@ -30,6 +30,9 @@ import type {
 } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { entityDirectClient } from '../../ipc/clients';
+import { TypedRecordsToolbar } from '../../components/records/TypedRecordsToolbar';
+import { useTypedRecords } from '../../components/records/useTypedRecords';
+import { useRecordColumns } from '../../components/records/useRecordColumns';
 
 /**
  * Map one text-search result to the table's `Contact` shape. `searchClient`
@@ -64,6 +67,7 @@ function searchResultToContact(result: ContactSearchResult): Contact {
 export const ContactsPage: React.FC = () => {
   const { tContacts, tCommon, t } = useTranslation();
   const contactsLogic = useContactsLogic();
+  const records = useTypedRecords();
   const [selectedContactIds, setSelectedContactIds] = React.useState<string[]>(
     []
   );
@@ -130,16 +134,29 @@ export const ContactsPage: React.FC = () => {
 
   // Determine which contacts to show: search results or all contacts
   const displayContacts = useMemo(() => {
+    if (records.filterActive) return records.filtered.contacts;
     if (searchQuery && searchQuery.length > 0) {
       return searchResultContacts;
     }
     return contacts;
-  }, [searchQuery, searchResultContacts, contacts]);
+  }, [
+    records.filterActive,
+    records.filtered.contacts,
+    searchQuery,
+    searchResultContacts,
+    contacts,
+  ]);
+  const recordColumns = useRecordColumns(
+    records.attributes,
+    displayContacts ?? []
+  );
 
   // Determine loading state
-  const isLoadingContacts = loading || isSearching;
+  const isLoadingContacts = loading || isSearching || records.filtered.loading;
 
   const isSearchActive = Boolean(searchQuery && searchQuery.length > 0);
+  // Typed-records filter mode renders in-memory rows, like text search.
+  const isInMemory = isSearchActive || records.filterActive;
 
   // Determine if we should show the empty search state (AC #4)
   const showSearchEmptyState =
@@ -186,7 +203,7 @@ export const ContactsPage: React.FC = () => {
   // In text-search mode the table renders in-memory results, so server-side
   // pagination/sort are disabled (props omitted). Collapsing these into one
   // object keeps the JSX flat (one branch instead of four ternaries).
-  const serverTableProps = isSearchActive
+  const serverTableProps = isInMemory
     ? {}
     : {
         totalContacts: contactsLogic.totalContacts,
@@ -220,7 +237,7 @@ export const ContactsPage: React.FC = () => {
   return (
     <div className="flex h-full flex-col px-6 py-5" data-testid="page-contacts">
       <PageHeader
-        title={`${tContacts('title')} · ${isSearchActive ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
+        title={`${tContacts('title')} · ${isInMemory ? (displayContacts?.length ?? 0) : contactsLogic.totalContacts}`}
         actions={
           <div className="flex items-center gap-4">
             <CompanyFilterDropdown
@@ -255,6 +272,7 @@ export const ContactsPage: React.FC = () => {
         }
         data-testid="page-contacts-header"
       />
+      <TypedRecordsToolbar records={records} />
       <div
         className="flex-1 overflow-hidden"
         data-testid="page-contacts-content"
@@ -286,6 +304,7 @@ export const ContactsPage: React.FC = () => {
               highlightMap={searchHighlightMap}
               {...serverTableProps}
               onSelectedIdsChange={setSelectedContactIds}
+              extraColumns={recordColumns}
               data-testid="page-contacts-table"
             />
           )}

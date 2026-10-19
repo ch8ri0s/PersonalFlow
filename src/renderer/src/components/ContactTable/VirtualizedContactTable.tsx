@@ -30,6 +30,8 @@ import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
 import { contactClient } from '../../ipc/clients';
+import type { DataTableColumnDef } from '../../ui/VirtualizedDataTable/tableFeatures';
+import { withRecordColumns } from '../records/useRecordColumns';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -63,6 +65,8 @@ interface VirtualizedContactTableProps {
   ) => void;
   /** Callback when the set of selected contact IDs changes */
   onSelectedIdsChange?: (ids: string[]) => void;
+  /** Custom-field columns (typed records), placed before row actions */
+  extraColumns?: DataTableColumnDef<Contact>[];
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -83,6 +87,7 @@ export const VirtualizedContactTable: React.FC<
   onServerPaginationChange,
   onSortChange,
   onSelectedIdsChange,
+  extraColumns,
 }) => {
   const navigate = useNavigate();
   const { t, tContacts } = useTranslation();
@@ -427,7 +432,7 @@ export const VirtualizedContactTable: React.FC<
   );
 
   // Get column definitions from hook
-  const columns = useContactTableColumns({
+  const baseColumns = useContactTableColumns({
     navigate,
     onEditContact,
     onEnhanceContact,
@@ -437,6 +442,10 @@ export const VirtualizedContactTable: React.FC<
     onTagClick: handleTagClick,
     highlightMap,
   });
+  const columns = useMemo(
+    () => withRecordColumns(baseColumns, extraColumns),
+    [baseColumns, extraColumns]
+  );
 
   if (isLoading) {
     return (

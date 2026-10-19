@@ -296,7 +296,11 @@ function registerIntegrationHandlers(
   registerAndLog(
     'Task handlers',
     factory,
-    (f, s) => registerTaskHandlers(f, { taskService: createTaskService(s) }),
+    (f, s) =>
+      registerTaskHandlers(f, {
+        taskService: createTaskService(s),
+        graphChangePort: s.graphChangePort,
+      }),
     services
   );
   registerMacosExtensionHandlers(factory, services);

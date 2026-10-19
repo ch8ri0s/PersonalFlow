@@ -5,6 +5,10 @@
  */
 import type { TaskService } from '../../../services/kg/tasks/TaskService';
 
+import type { GraphChangePort } from '../../../services/kg/graphChange';
+
 export interface TaskHandlerServices {
   taskService?: TaskService | null;
+  /** AD-28: where committed task changes are announced (no-op when absent). */
+  graphChangePort?: GraphChangePort | null;
 }

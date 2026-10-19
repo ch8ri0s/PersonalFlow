@@ -108,6 +108,7 @@ import type {
   RecordsOperations,
   ViewOperations,
 } from './operations/recordsOperations';
+import type { StrengthOperations } from './operations/strengthOperations';
 import type { TaskOperations } from './operations/taskOperations';
 
 /**
@@ -489,6 +490,18 @@ export const viewClient = createIPCClient<ViewOperations>(
 );
 export const historyClient = createIPCClient<HistoryOperations>(
   'kg:history',
+  defaultConfig
+);
+
+/**
+ * Relationship Strength Client (Story 11.2)
+ *
+ * Invoke pattern for kg:strength:* (get / recompute / list). Rides the generic
+ * `window.kg.invoke` bridge, which the `kg:` allowlist prefix already covers,
+ * so no dedicated preload module is needed.
+ */
+export const strengthClient = createIPCClient<StrengthOperations>(
+  'kg:strength',
   defaultConfig
 );
 

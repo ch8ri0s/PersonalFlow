@@ -98,6 +98,7 @@ const WIPED_TABLES = [
   'observations',
   'offline_queue',
   'relations',
+  'relationship_scores',
   'saved_views',
   'secure_config',
   'sync_conflicts',

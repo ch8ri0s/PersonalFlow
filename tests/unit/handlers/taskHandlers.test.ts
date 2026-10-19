@@ -16,6 +16,11 @@ vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
   broadcastKgChange: (...args: unknown[]) => broadcastKgChange(...args),
 }));
 
+import {
+  createRecordingGraphChangePort,
+  type RecordingGraphChangePort,
+} from '../../../src/services/kg/graphChange';
+
 const NOW = Date.UTC(2026, 2, 25, 9, 30);
 
 const TASK = {
@@ -31,6 +36,7 @@ const TASK = {
 describe('Task IPC handlers', () => {
   let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
+  let port: RecordingGraphChangePort;
   let taskService: {
     create: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
@@ -44,6 +50,7 @@ describe('Task IPC handlers', () => {
 
   beforeEach(() => {
     broadcastKgChange.mockClear();
+    port = createRecordingGraphChangePort();
     ({ factory, registeredHandlers } = makeMockFactory());
     taskService = {
       create: vi.fn().mockResolvedValue(TASK),
@@ -51,7 +58,10 @@ describe('Task IPC handlers', () => {
       delete: vi.fn().mockResolvedValue(undefined),
       list: vi.fn().mockResolvedValue([TASK]),
     };
-    registerTaskHandlers(factory, { taskService: taskService as any });
+    registerTaskHandlers(factory, {
+      taskService: taskService as any,
+      graphChangePort: port,
+    });
   });
 
   it('AC-207: registers exactly the five task channels', () => {
@@ -97,11 +107,10 @@ describe('Task IPC handlers', () => {
       const result = await call('kg:task:create', input);
       expect(taskService.create).toHaveBeenCalledWith(input);
       expect(result).toEqual({ success: true, data: TASK });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'task',
-        operation: 'created',
-        entityId: 't1',
-      });
+      expect(port.changes).toEqual([
+        { entity_type: 'task', operation: 'created', entity_ids: ['t1'] },
+      ]);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('maps ValidationError to VALIDATION_ERROR without broadcasting', async () => {
@@ -116,6 +125,7 @@ describe('Task IPC handlers', () => {
         code: 'VALIDATION_ERROR',
       });
       expect(broadcastKgChange).not.toHaveBeenCalled();
+      expect(port.changes).toEqual([]);
     });
   });
 
@@ -141,11 +151,10 @@ describe('Task IPC handlers', () => {
         patch: { completed: true },
       });
       expect(result).toMatchObject({ success: true });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'task',
-        operation: 'updated',
-        entityId: 't1',
-      });
+      expect(port.changes).toEqual([
+        { entity_type: 'task', operation: 'updated', entity_ids: ['t1'] },
+      ]);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('maps NOT_FOUND', async () => {
@@ -166,11 +175,10 @@ describe('Task IPC handlers', () => {
       const result = await call('kg:task:delete', { id: 't1' });
       expect(taskService.delete).toHaveBeenCalledWith('t1');
       expect(result).toEqual({ success: true, data: { deleted: true } });
-      expect(broadcastKgChange).toHaveBeenCalledWith({
-        entityType: 'task',
-        operation: 'deleted',
-        entityId: 't1',
-      });
+      expect(port.changes).toEqual([
+        { entity_type: 'task', operation: 'deleted', entity_ids: ['t1'] },
+      ]);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
 
     it('wraps an unexpected error without leaking a code', async () => {
@@ -199,6 +207,7 @@ describe('Task IPC handlers', () => {
       });
       expect(result).toEqual({ success: true, data: [TASK] });
       expect(broadcastKgChange).not.toHaveBeenCalled();
+      expect(port.changes).toEqual([]);
     });
   });
 

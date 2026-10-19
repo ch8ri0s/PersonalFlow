@@ -300,6 +300,7 @@ function registerIntegrationHandlers(
     (f, s) =>
       registerTaskHandlers(f, {
         taskService: createTaskService(s),
+        graphChangePort: s.graphChangePort,
         onTasksChanged: notifyTaskWrite,
       }),
     services

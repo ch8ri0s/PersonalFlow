@@ -85,6 +85,7 @@
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
     "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
+    "check:graph-change-ratchet": "node scripts/check-graph-change-ratchet.cjs",
     "check:startup-bundle": "node scripts/check-startup-bundle.cjs",
     "check:sprint-status": "node scripts/check-sprint-status.cjs",
     "check:epic-close": "node scripts/check-epic-close.cjs",

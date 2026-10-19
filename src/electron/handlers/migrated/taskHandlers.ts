@@ -12,7 +12,7 @@ import type { TaskHandlerServices } from './task-services.types';
 import { parseDue } from '../../../services/kg/tasks/parseDue';
 import { MAX_TASK_CONTENT_LENGTH } from '../../../services/kg/tasks/TaskService';
 import { ServiceError, ValidationError } from '../../../utils/errors';
-import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { NOOP_GRAPH_CHANGE_PORT } from '../../../services/kg/graphChange';
 
 const timestamp = z.number().int().nonnegative();
 const recordIds = z.array(z.string().min(1)).max(50);
@@ -80,6 +80,7 @@ export function registerTaskHandlers(
   services: TaskHandlerServices
 ): void {
   const service = services.taskService;
+  const changes = services.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT;
   const tasksChanged = () => {
     try {
       services.onTasksChanged?.();
@@ -96,10 +97,10 @@ export function registerTaskHandlers(
       if (!service) return UNAVAILABLE;
       try {
         const task = await service.create(params);
-        broadcastKgChange({
-          entityType: 'task',
+        changes.emit({
+          entity_type: 'task',
           operation: 'created',
-          entityId: task.id,
+          entity_ids: [task.id],
         });
         tasksChanged();
         return { success: true, data: task };
@@ -117,10 +118,10 @@ export function registerTaskHandlers(
       if (!service) return UNAVAILABLE;
       try {
         const task = await service.update(params);
-        broadcastKgChange({
-          entityType: 'task',
+        changes.emit({
+          entity_type: 'task',
           operation: 'updated',
-          entityId: task.id,
+          entity_ids: [task.id],
         });
         tasksChanged();
         return { success: true, data: task };
@@ -138,10 +139,10 @@ export function registerTaskHandlers(
       if (!service) return UNAVAILABLE;
       try {
         await service.delete(params.id);
-        broadcastKgChange({
-          entityType: 'task',
+        changes.emit({
+          entity_type: 'task',
           operation: 'deleted',
-          entityId: params.id,
+          entity_ids: [params.id],
         });
         tasksChanged();
         return { success: true, data: { deleted: true } };

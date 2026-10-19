@@ -22,6 +22,7 @@ context:
 ## Boundaries & Constraints
 
 **Always:**
+
 - Delegate every gap decision to `InsightsService` (`gapAnalysis`, `gapRollup`, `gapReview`). The tool only shapes the output; it holds no gap logic or SQL.
 - Register `gap-analysis` whether or not an AI provider exists (Epic 49 Principle 6): put it in `MaintenancePlugin`, beside `crm-summary`, behind `gate.allows('read')`. Not in a future AI-gated intelligence plugin.
 - Build `InsightsService` in `headlessInit.ts` from services the container already holds, as the optional `ServiceContainer.insightsService`. Wrap construction in try/catch: on failure, log to stderr, leave the field undefined, and keep the boot going. It must stay read-only on the AD-2 connection.
@@ -29,23 +30,25 @@ context:
 - Add the tool to `MCP_TOOL_CATEGORIES` (`read`) and regenerate the skill (`npm run mcp:skill:gen`).
 
 **Never:**
+
 - Never reproduce or return `crm-summary` `contacts_missing_info`; it is not a gap type (Principle 4). The epic's "crm-summary-level degradation" is dropped: a missing service gives a structured error, not partial figures.
 - No write tool (dismiss/snooze from MCP), no `think`, no `intelligence.plugin.ts`, no change to `crm-summary`.
 - Do not add `insightsService` to `MaintenancePlugin.requiredServices`; that would hide `crm-summary` and `find-duplicates` too.
 
 ## I/O & Edge-Case Matrix
 
-| Scenario | Input / State | Expected Output / Behavior | Error Handling |
-|----------|--------------|---------------------------|----------------|
-| Per contact | `{contact_id}`, live Contact | `{contact_id, gaps: GapSignal[]}` in `gapAnalysis` order, dismissed/snoozed gaps left out | N/A |
-| No gaps | Contact with nothing open | `{contact_id, gaps: []}` | N/A |
-| Bad id | unknown, soft-deleted or non-Contact id | — | `errorResponse` naming the id; server keeps running |
-| Graph-wide | `{}` or `{page, page_size}` | `{counts: {<gap_type>: {total, open}}, contacts, total_contacts, page, page_size, has_more}` | either service call failing → `errorResponse` |
-| Bad paging | page or page_size < 1, non-integer, page > `GAP_REVIEW_MAX_PAGE`, page_size > 50 | — | rejected by the Zod schema |
-| Service missing | `insightsService` undefined | — | `errorResponse`: gap analysis unavailable on this server |
-| Read-only | another process holds the writer lock | same results | nothing written |
+| Scenario        | Input / State                                                                    | Expected Output / Behavior                                                                   | Error Handling                                           |
+| --------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Per contact     | `{contact_id}`, live Contact                                                     | `{contact_id, gaps: GapSignal[]}` in `gapAnalysis` order, dismissed/snoozed gaps left out    | N/A                                                      |
+| No gaps         | Contact with nothing open                                                        | `{contact_id, gaps: []}`                                                                     | N/A                                                      |
+| Bad id          | unknown, soft-deleted or non-Contact id                                          | —                                                                                            | `errorResponse` naming the id; server keeps running      |
+| Graph-wide      | `{}` or `{page, page_size}`                                                      | `{counts: {<gap_type>: {total, open}}, contacts, total_contacts, page, page_size, has_more}` | either service call failing → `errorResponse`            |
+| Bad paging      | page or page_size < 1, non-integer, page > `GAP_REVIEW_MAX_PAGE`, page_size > 50 | —                                                                                            | rejected by the Zod schema                               |
+| Service missing | `insightsService` undefined                                                      | —                                                                                            | `errorResponse`: gap analysis unavailable on this server |
+| Read-only       | another process holds the writer lock                                            | same results                                                                                 | nothing written                                          |
 
 **Graph-wide shape (fixed):**
+
 - `contacts` is `GapReviewPage.items`, renamed. Each item is `{entity_id, display_name, last_interaction_at, gaps}`, and the signals inside `gaps` omit the repeated `entity_id`.
 - `relation_provenance` is not returned.
 - MCP `page_size` defaults to 25 and is capped at 50, for response size.
@@ -72,6 +75,7 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
+
 - [x] `src/mcp/types.ts`, `src/mcp/headlessInit.ts` -- add and construct `insightsService`, with try/catch. Unit-test both the constructed path and the failure path in `headlessInit.test.ts`.
 - [x] `src/mcp/plugins/maintenance/tools/gapAnalysis.ts` (new) -- `registerGapAnalysis` per the matrix. Run `gapRollup` and `gapReview` in parallel. The description names the gap types, says the figures match the app's What to Fix list, and states the `missing_linkedin` difference.
 - [x] `maintenance.plugin.ts`, `audit.ts` -- register it as a `read` tool.
@@ -96,6 +100,7 @@ context:
   - In `sprint-status.yaml`, by hand: `32-8-…` → `done`, and `epic-49` → `done`.
 
 **Acceptance Criteria:**
+
 - Given a server with no AI provider and read consent on, when tools are listed, then `gap-analysis` is present; with read consent off, it is absent.
 - Given a `missing_phone` the user dismissed in the app, when an agent calls `gap-analysis`, then that gap is not returned for the contact, and graph-wide `missing_phone.open` excludes it while `.total` counts it.
 - Given the `weekly-review` prompt, when it is fetched, then its gap step calls `gap-analysis` and states no other definition of missing data.
@@ -112,29 +117,30 @@ context:
 
 Review pass 1 (2026-10-16): blind hunter (13 findings), edge-case hunter (7), verification gap (0).
 
-| # | Source | Finding | Verdict | Evidence / route |
-|---|---|---|---|---|
-| 1 | edge+blind | Rollup and review run as two passes with their own `Date.now()`, so counts and list can disagree mid-write | low | Real but only when a snooze expires or the app writes between two synchronous passes milliseconds apart; the fix is a new combined `InsightsService` method (new surface). Rejected. |
-| 2 | edge+blind | `contact_id` with `page`/`page_size` silently drops the paging args | low | Real at `gapAnalysis.ts` handler; a one-line rejection. Patch. |
-| 3 | edge+blind | A page past the end returns `contacts: []`, which reads as "nothing to fix" | medium | Real: `{page: 99}` with 4 listed contacts gives `contacts: [], has_more: false`; an agent would report an all-clear. Patch. |
-| 4 | edge+blind | "90 days" is hard-coded in the tool description (and copied into SKILL.md) | medium | Real: `RECENCY_HALF_LIFE_DAYS` (`recencyConstants.ts:16`) can change with no failing test, and the agent then misstates the window. Patch: interpolate the constant. |
-| 5 | edge | `catch (error: any)` reads `.message` of a thrown null | low | Same idiom as every other MCP tool (`findDuplicates.ts`); nothing in the handler throws a non-Error. Rejected. |
-| 6 | edge | "Same figures as What to Fix" while MCP pages are 25, not 50 | false | The description claims the same figures and list, not the same page numbers; paging size is a spec decision. Rejected. |
-| 7 | edge | `Promise.all` gives no speedup over two synchronous passes | low | True, but the two passes are ~0.9 s at 10K contacts against the 2 s budget (49.4 measured ~440 ms per pass). Rejected. |
-| 8 | blind | `weekly-review` still defines missing data: step 2 orphans from `crm-summary`, step 5 "no notes yet" | medium | Real against the AC "states no other definition of missing data"; step 5 is a second missing-data rule. Patch: orphans from `gap-analysis`, step 5 reframed as a follow-up suggestion. |
-| 9 | blind | Integration test lacks `stale_interaction`, snooze and `days_since` | low | Snooze and dismiss share one suppression path (`applyGapSuppression`); stale and `days_since` are covered by the 49.1/49.2/49.4 suites; the verification-gap layer found no gap. Rejected. |
-| 10 | blind | Skill frontmatter `description` does not mention gap analysis | low | Real; agents choosing skills by description miss it; one-line text edit. Patch. |
-| 11 | blind | Tracker says done before #963/#967/#968 merge | false | This PR is stacked on #968 and can only merge after the three below it; standing rule is the status flip inside the PR. Rejected. |
-| 12 | blind | Fallback error text "not a current contact" when success has no data | false | `gapAnalysis` returns `data: []` for a contact with no gaps (truthy), so the fallback only runs on a failed result, which always carries `error`. Rejected. |
-| 13 | blind | `InsightsService` wired in two places, with `as any` | low | Real duplication of a 4-argument constructor; `headlessInit` already casts `db as any` for every service it builds. Rejected. |
-| 14 | blind | Graph-wide counts and list do not reconcile without an excluded count | false | The spec fixes this shape and requires the description to state the difference, which it does. Rejected. |
-| 15 | blind | Sprint key and spec file still say "intelligence-plugin" | low | Tracker keys are stable identifiers; the epic now states the maintenance-plugin placement. Rejected. |
-| 16 | blind | "Wrote nothing" check counts only three tables | low | The read-only connection is the real guard (any write throws); the row counts are a secondary check, as in `mcp-read-tools.test.ts`. Rejected. |
-| 17 | impl report | `npm run mcp:skill:gen` crashes on an `electron` import | medium | Pre-existing on the base commit. Defer. |
+| #   | Source      | Finding                                                                                                    | Verdict | Evidence / route                                                                                                                                                                           |
+| --- | ----------- | ---------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | edge+blind  | Rollup and review run as two passes with their own `Date.now()`, so counts and list can disagree mid-write | low     | Real but only when a snooze expires or the app writes between two synchronous passes milliseconds apart; the fix is a new combined `InsightsService` method (new surface). Rejected.       |
+| 2   | edge+blind  | `contact_id` with `page`/`page_size` silently drops the paging args                                        | low     | Real at `gapAnalysis.ts` handler; a one-line rejection. Patch.                                                                                                                             |
+| 3   | edge+blind  | A page past the end returns `contacts: []`, which reads as "nothing to fix"                                | medium  | Real: `{page: 99}` with 4 listed contacts gives `contacts: [], has_more: false`; an agent would report an all-clear. Patch.                                                                |
+| 4   | edge+blind  | "90 days" is hard-coded in the tool description (and copied into SKILL.md)                                 | medium  | Real: `RECENCY_HALF_LIFE_DAYS` (`recencyConstants.ts:16`) can change with no failing test, and the agent then misstates the window. Patch: interpolate the constant.                       |
+| 5   | edge        | `catch (error: any)` reads `.message` of a thrown null                                                     | low     | Same idiom as every other MCP tool (`findDuplicates.ts`); nothing in the handler throws a non-Error. Rejected.                                                                             |
+| 6   | edge        | "Same figures as What to Fix" while MCP pages are 25, not 50                                               | false   | The description claims the same figures and list, not the same page numbers; paging size is a spec decision. Rejected.                                                                     |
+| 7   | edge        | `Promise.all` gives no speedup over two synchronous passes                                                 | low     | True, but the two passes are ~0.9 s at 10K contacts against the 2 s budget (49.4 measured ~440 ms per pass). Rejected.                                                                     |
+| 8   | blind       | `weekly-review` still defines missing data: step 2 orphans from `crm-summary`, step 5 "no notes yet"       | medium  | Real against the AC "states no other definition of missing data"; step 5 is a second missing-data rule. Patch: orphans from `gap-analysis`, step 5 reframed as a follow-up suggestion.     |
+| 9   | blind       | Integration test lacks `stale_interaction`, snooze and `days_since`                                        | low     | Snooze and dismiss share one suppression path (`applyGapSuppression`); stale and `days_since` are covered by the 49.1/49.2/49.4 suites; the verification-gap layer found no gap. Rejected. |
+| 10  | blind       | Skill frontmatter `description` does not mention gap analysis                                              | low     | Real; agents choosing skills by description miss it; one-line text edit. Patch.                                                                                                            |
+| 11  | blind       | Tracker says done before #963/#967/#968 merge                                                              | false   | This PR is stacked on #968 and can only merge after the three below it; standing rule is the status flip inside the PR. Rejected.                                                          |
+| 12  | blind       | Fallback error text "not a current contact" when success has no data                                       | false   | `gapAnalysis` returns `data: []` for a contact with no gaps (truthy), so the fallback only runs on a failed result, which always carries `error`. Rejected.                                |
+| 13  | blind       | `InsightsService` wired in two places, with `as any`                                                       | low     | Real duplication of a 4-argument constructor; `headlessInit` already casts `db as any` for every service it builds. Rejected.                                                              |
+| 14  | blind       | Graph-wide counts and list do not reconcile without an excluded count                                      | false   | The spec fixes this shape and requires the description to state the difference, which it does. Rejected.                                                                                   |
+| 15  | blind       | Sprint key and spec file still say "intelligence-plugin"                                                   | low     | Tracker keys are stable identifiers; the epic now states the maintenance-plugin placement. Rejected.                                                                                       |
+| 16  | blind       | "Wrote nothing" check counts only three tables                                                             | low     | The read-only connection is the real guard (any write throws); the row counts are a secondary check, as in `mcp-read-tools.test.ts`. Rejected.                                             |
+| 17  | impl report | `npm run mcp:skill:gen` crashes on an `electron` import                                                    | medium  | Pre-existing on the base commit. Defer.                                                                                                                                                    |
 
 ## Verification
 
 **Commands:**
+
 - `npm run typecheck && npm run lint` -- expected: clean.
 - `npx vitest run tests/unit/mcp tests/integration/mcp tests/integration/kg/gapRollupParity.test.ts tests/integration/kg/gapDisposition.test.ts` -- expected: all pass.
 - `npm run check:sprint-status && npm run check:circular` -- expected: no new findings.

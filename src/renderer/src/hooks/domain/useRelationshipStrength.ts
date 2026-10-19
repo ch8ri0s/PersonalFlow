@@ -89,14 +89,21 @@ export function useStrengthMap(
       return;
     }
     let cancelled = false;
-    void strengthClient.list({ contactIds: key.split('|') }).then((result) => {
-      if (cancelled) return;
-      const next = new Map<string, RelationshipStrength>();
-      if (result.success && result.data) {
-        for (const row of result.data) next.set(row.contactId, row);
-      }
-      setMap(next);
-    });
+    strengthClient
+      .list({ contactIds: key.split('|') })
+      .then((result) => {
+        if (cancelled) return;
+        const next = new Map<string, RelationshipStrength>();
+        // Trust nothing about the payload shape: a bad page shows no scores,
+        // never the previous page's.
+        if (result.success && Array.isArray(result.data)) {
+          for (const row of result.data) next.set(row.contactId, row);
+        }
+        setMap(next);
+      })
+      .catch(() => {
+        if (!cancelled) setMap(EMPTY);
+      });
     return () => {
       cancelled = true;
     };

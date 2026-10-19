@@ -136,6 +136,28 @@ describe('useStrengthMap', () => {
     expect(mockClient.list).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the previous page when the next response is malformed', async () => {
+    const { result, rerender } = renderHook(({ ids }) => useStrengthMap(ids), {
+      initialProps: { ids: ['a', 'b'] },
+    });
+    await waitFor(() => expect(result.current.size).toBe(2));
+
+    mockClient.list.mockResolvedValue({ success: true, data: { rows: [] } });
+    rerender({ ids: ['c'] });
+    await waitFor(() => expect(result.current.size).toBe(0));
+  });
+
+  it('drops the previous page when the next request rejects', async () => {
+    const { result, rerender } = renderHook(({ ids }) => useStrengthMap(ids), {
+      initialProps: { ids: ['a', 'b'] },
+    });
+    await waitFor(() => expect(result.current.size).toBe(2));
+
+    mockClient.list.mockRejectedValue(new Error('ipc down'));
+    rerender({ ids: ['c'] });
+    await waitFor(() => expect(result.current.size).toBe(0));
+  });
+
   it('skips the call for an empty page and survives a failure', async () => {
     const empty = renderHook(() => useStrengthMap([]));
     expect(empty.result.current.size).toBe(0);

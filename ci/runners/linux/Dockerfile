@@ -1,0 +1,27 @@
+# Self-hosted GitHub Actions runner for PersonalFLOW's Linux jobs.
+#
+# Base: myoung34/github-runner (Ubuntu 24.04, actions/runner, git, gh, jq,
+# curl). It registers itself from env vars on start and, with EPHEMERAL=true,
+# takes exactly one job and exits — compose restarts it as a fresh runner.
+#
+# Added here: the toolchain that `npm run rebuild:node` (better-sqlite3 via
+# node-gyp) needs. No Linux job runs Electron/Playwright — all E2E runs on the
+# macOS runner — so no xvfb or browser deps are installed.
+#
+# Node itself is NOT baked in: every job calls actions/setup-node with
+# NODE_VERSION, exactly as on GitHub-hosted runners.
+FROM myoung34/github-runner:ubuntu-noble
+
+RUN apt-get update \
+  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    build-essential \
+    python3 \
+    python3-setuptools \
+    pkg-config \
+    git \
+    jq \
+    unzip \
+    zip \
+    xz-utils \
+    ca-certificates \
+  && rm -rf /var/lib/apt/lists/*

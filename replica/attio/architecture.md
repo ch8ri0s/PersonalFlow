@@ -1,6 +1,6 @@
 # Architecture: PersonalFLOW typed records layer (Attio's must-have features, rebuilt on the knowledge graph)
 
-Input: `replica/recon.md` and the 12 `must` rows of `replica/features.csv`.
+Input: `replica/attio/recon.md` and the 12 `must` rows of `replica/attio/features.csv`.
 Date: 2026-10-17. Status: **design draft**. Nothing here is built yet.
 
 This document is not a separate app. It adds Attio's core loop to PersonalFLOW: typed custom fields, history on every value, lists with stages, kanban, saved views and a filter builder, plus the record-page features that make them usable.
@@ -10,7 +10,7 @@ Hard constraints from the architecture spine (`_bmad-output/planning-artifacts/a
 - **AD-1.** The graph is the system of record. No relational CRM schema beside it, no Attio-style deal objects. New state is entity properties, relations, observations, or migration-backed **satellites**.
 - **AD-15.** Relation types are a closed union. New types are added to `RelationType` in a reviewed change.
 - **AD-16 and AD-28.** Every mutation emits `kg:change` through the `GraphChangePort`.
-- **AD-17.** Migrations own the schema. The SQL below is a draft for review. It ships as files in `src/database/migrations/`; there is deliberately no `replica/schema.sql`.
+- **AD-17.** Migrations own the schema. The SQL below is a draft for review. It ships as files in `src/database/migrations/`; there is deliberately no `replica/attio/schema.sql`.
 - **AD-4, AD-5, AD-6.** IPC is factory-registered and Zod-validated, uses snake_case behind the bridge and camelCase in React, and returns `ServiceResult`.
 - **ADR-0046.** Single-user by construction. No `user_id` or `org_id` owner columns, and no row-level security. Access control is the single writer (AD-2) plus Zod validation at the IPC boundary.
 

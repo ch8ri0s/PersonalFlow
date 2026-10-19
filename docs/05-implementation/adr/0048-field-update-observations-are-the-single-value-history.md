@@ -9,7 +9,7 @@
 Three planned features need "what was this value, since when, and who set it":
 
 - **Story 74-10 (backlog):** "see what changed on a field and when". It needs per-field history on the record page.
-- **Kanban time in stage and the `status_was` filter** (`replica/architecture.md`, must rows M3, M6 and M8). These need the stage path of a list entry over time.
+- **Kanban time in stage and the `status_was` filter** (`replica/attio/architecture.md`, must rows M3, M6 and M8). These need the stage path of a list entry over time.
 - **Epic 40 (Universal Audit Log, ready-for-dev).** Story 40.2 already specifies that every entity property write appends an observation in the same transaction, with `observer_type = 'system'`, `observation_type = 'field_update'`, and `data` holding `{ field, old_value, new_value }`.
 
 Two writers will produce value changes:

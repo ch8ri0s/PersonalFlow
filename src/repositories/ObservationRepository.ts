@@ -27,6 +27,21 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
  */
 export const GAP_DISPOSITION_OBSERVATION_TYPE = 'gap_disposition';
 
+/**
+ * `observation_type` of a value change on a built-in or custom field
+ * (ADR-0048). User-facing history: it IS counted in observation views.
+ */
+export const FIELD_UPDATE_OBSERVATION_TYPE = 'field_update';
+
+/** The `data` payload of a `field_update` observation (ADR-0048 §2). */
+export interface FieldUpdateData {
+  field: string;
+  list_id: string | null;
+  old_value: string | number | null;
+  new_value: string | number | null;
+  source: string;
+}
+
 export interface ObservationCreateData {
   id: string;
   entity_id: string;
@@ -64,7 +79,7 @@ interface ObservationRow {
 }
 
 export class ObservationRepository {
-  private db: IDatabaseAccess;
+  private readonly db: IDatabaseAccess;
 
   constructor(db: IDatabaseAccess) {
     this.db = db;
@@ -102,6 +117,36 @@ export class ObservationRepository {
       )
       .all(...params);
     return rows.map((row) => ({ ...row, data: JSON.parse(row.data) ?? {} }));
+  }
+
+  /**
+   * Append one `field_update` history row (ADR-0048). `data` is stored
+   * verbatim — `{field, list_id, old_value, new_value, source}` — and is NOT
+   * wrapped in the category/content envelope `create()` uses, so built-in
+   * and custom field writers share one shape. Runs inside the caller's
+   * transaction; errors propagate so the value write rolls back.
+   */
+  appendFieldUpdate(entry: {
+    id: string;
+    entity_id: string;
+    observed_at: string;
+    data: FieldUpdateData;
+  }): void {
+    this.db
+      .prepare(
+        `INSERT INTO observations (
+           id, entity_id, observed_at, observer_type,
+           observation_type, data, confidence, created_at
+         ) VALUES (?, ?, ?, 'system', ?, ?, 1.0, ?)`
+      )
+      .run(
+        entry.id,
+        entry.entity_id,
+        entry.observed_at,
+        FIELD_UPDATE_OBSERVATION_TYPE,
+        JSON.stringify(entry.data),
+        entry.observed_at
+      );
   }
 
   /**

@@ -57,3 +57,8 @@ export {
 export { RepositoryManager } from './RepositoryManager';
 export { SyncConflictRepository } from './SyncConflictRepository';
 export { SyncStatusRepository } from './SyncStatusRepository';
+// Typed records (ADR-0047)
+export { AttributeDefinitionRepository } from './AttributeDefinitionRepository';
+export { EntityAttributeValueRepository } from './EntityAttributeValueRepository';
+export { RecordQueryRepository } from './RecordQueryRepository';
+export { SavedViewRepository } from './SavedViewRepository';

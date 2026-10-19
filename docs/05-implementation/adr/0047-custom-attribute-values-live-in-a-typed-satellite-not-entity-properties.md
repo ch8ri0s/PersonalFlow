@@ -1,8 +1,8 @@
 # ADR-0047: Custom attribute values live in a typed satellite, not in `entities.properties`
 
-**Status:** Proposed
+**Status:** Accepted (2026-10-19, Olivier)
 **Date:** 2026-10-17
-**PR:** —
+**PR:** #975 (proposed)
 
 ## Context
 

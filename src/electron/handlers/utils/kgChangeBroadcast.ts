@@ -37,6 +37,11 @@ export interface KgChangeEvent {
   entityType: string;
   operation: 'created' | 'updated' | 'deleted';
   entityId: string;
+  /**
+   * Story 80.1 (AD-28): ids merged by the coalescing `GraphChangePort`
+   * adapter. `entityId` stays the first of them for single-id listeners.
+   */
+  entityIds?: string[];
 }
 
 /**
@@ -53,6 +58,7 @@ export function broadcastKgChange(event: KgChangeEvent): void {
     entityType: event.entityType.toLowerCase(),
     operation: event.operation,
     entityId: event.entityId,
+    ...(event.entityIds ? { entityIds: event.entityIds } : {}),
   };
   try {
     window.webContents.send('kg:change', payload);

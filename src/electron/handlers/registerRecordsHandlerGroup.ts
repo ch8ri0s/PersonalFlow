@@ -9,7 +9,6 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { IPCHandlerFactory } from './ipcHandlerFactory';
 import type { HandlerGroupServices } from './handler-group-services.types';
 import { registerAndLog } from './registerHandlerGroups';
-import { broadcastKgChange } from './utils/kgChangeBroadcast';
 import { registerRecordsHandlers } from './migrated/recordsHandlers';
 import type { RecordsHandlerServices } from './migrated/records-services.types';
 import { AttributeDefinitionRepository } from '../../repositories/AttributeDefinitionRepository';
@@ -23,19 +22,7 @@ import { FieldHistoryService } from '../../services/kg/records/FieldHistoryServi
 import { RecordsQueryService } from '../../services/kg/records/RecordsQueryService';
 import { SavedViewService } from '../../services/kg/records/SavedViewService';
 import type { GraphChangeSink } from '../../services/kg/records/records.types';
-
-/** Electron adapter for the AD-28 port: one `kg:change` per entity id. */
-export const kgChangeSink: GraphChangeSink = {
-  emit(change) {
-    for (const entityId of change.entity_ids) {
-      broadcastKgChange({
-        entityType: change.entity_type,
-        operation: change.operation,
-        entityId,
-      });
-    }
-  },
-};
+import { NOOP_GRAPH_CHANGE_PORT } from '../../services/kg/graphChange';
 
 export function buildRecordsServices(
   db: IDatabaseAccess,
@@ -69,7 +56,10 @@ export function registerRecordsHandlerGroup(
   services: HandlerGroupServices
 ): void {
   const records = services.db
-    ? buildRecordsServices(services.db, kgChangeSink)
+    ? buildRecordsServices(
+        services.db,
+        services.graphChangePort ?? NOOP_GRAPH_CHANGE_PORT
+      )
     : {};
   registerAndLog(
     'Typed records handlers',

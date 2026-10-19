@@ -25,6 +25,7 @@ import InitializationManager from '../main/initialization/InitializationManager'
 import type { AIProviderManager } from '../services/ai/AIProviderManager';
 import type { HardwareProfile } from '../services/ai/HardwareCompatibilityService';
 import { shutdownIsolatedInference } from './aiProcess/createElectronAIProcess';
+import { createAppGraphChangePort } from './graphChange/ElectronGraphChangePort';
 
 /** Module-level lock to prevent concurrent hardware checks (P-4 race condition fix). */
 let hardwareCheckInProgress = false;
@@ -237,6 +238,9 @@ async function initializeAllServices(): Promise<Services> {
     dbPath: paths.dbPath,
     db: existingDb ?? undefined,
     skipSharedWorkflows: true,
+    // AD-28 (Story 80.1): the Electron composition injects the coalescing
+    // kg:change adapter, wrapped for after-commit delivery.
+    graphChangePort: createAppGraphChangePort(),
   });
 
   // Phase 5-7: Electron-specific services via ElectronAdapter

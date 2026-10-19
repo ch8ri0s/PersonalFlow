@@ -1879,9 +1879,9 @@ severity: medium
 reason: Removing pluginRegistry.register(new OutlookPlugin()) or the useOutlookOAuthCompleted() mount in src/renderer/src/App.tsx leaves every test green, because the ipc-contract-integrity snapshot is a static source scan, ElectronAdapter.test.ts mocks integration-services wholesale, and nothing renders App; the same gap exists for every plugin (including the Gmail completion bridge). Deferred as a cross-cutting test-infrastructure chore: it needs a small initializeIntegrationServices harness that asserts each plugin is registered, plus an App-level mount check, or an e2e check that connects through the Outlook card.
 status: open
 
-### DW-217: Re-read Monica v3's data model and relationship design when it ships, and compare with the people-layer draft
+### DW-286: Re-read Monica v3's data model and relationship design when it ships, and compare with the people-layer draft
 
-origin: replica recon of Monica (replica/monica/recon.md, architecture.md decision 7), 2026-10-19
+origin: replica recon of Monica (replica/monica/recon.md, architecture.md decision 7), 2026-10-19 (first numbered DW-217 on docs/attio-recon; renumbered because dev already uses DW-217..DW-285)
 location: replica/monica/architecture.md
 source_spec: `replica/monica/architecture.md`
 severity: low

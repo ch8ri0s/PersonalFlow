@@ -23,6 +23,7 @@ import {
   registerSyncConflictHandlerGroup,
   registerPrivacyAndExportHandlers,
 } from './registerHandlerGroups';
+import { registerRecordsHandlerGroup } from './registerRecordsHandlerGroup';
 
 import { registerEntityHandlers } from './migrated/entityHandlers';
 import { registerRelationHandlers } from './migrated/relationHandlers';
@@ -300,6 +301,7 @@ function registerIntegrationHandlers(
   registerMacosExtensionHandlers(factory, services);
   registerEmailTagAndProvenanceHandlers(factory, services);
   registerSyncConflictHandlerGroup(factory, services);
+  registerRecordsHandlerGroup(factory, services);
   registerPrivacyAndExportHandlers(factory, services);
 }
 

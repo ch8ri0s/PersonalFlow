@@ -1,8 +1,8 @@
 # ADR-0048: `field_update` observations are the single value history for built-in and custom fields
 
-**Status:** Proposed
+**Status:** Accepted (2026-10-19, Olivier)
 **Date:** 2026-10-17
-**PR:** —
+**PR:** #975 (proposed)
 
 ## Context
 
@@ -54,7 +54,7 @@ Facts that shape the design (checked 2026-10-17):
 ## Consequences
 
 - Story 74-10 needs one reader, `kg:history:field`, for both kinds of field. Built-in fields get history only once Epic 40.2 lands. Until then the popover shows custom-field history only, and says so for built-in fields.
-- **Epic 40.2 is bound by this shape.** Its spec should be amended to add `source` and `list_id` inside `data`, to use the composite index above, and to cite this ADR.
+- **Epic 40.2 is bound by this shape.** It shipped in #981 with `source` and `list_id` inside `data` and the composite index. Its spec should be amended to add `source` and `list_id` inside `data`, to use the composite index above, and to cite this ADR.
 - The ADR-0044 accepted miss (a value typed and then cleared keeps a dismissal) can later be closed using `field_update` evidence, once built-in history exists.
 - There is no point-in-time ("as of") query for every field. An as-of value is computed by replaying a field's rows, which is acceptable per field but too slow for whole-table as-of views. Those stay out of scope, as they do in Attio, whose SQL does not expose history either.
 - **Storage grows with every write.** Bulk set on 1,000 records adds 1,000 rows. Story 40.4's growth guard (`kg:system:storageStats`, at most 10% of the database) covers this table, and imports writing custom columns produce history on purpose.

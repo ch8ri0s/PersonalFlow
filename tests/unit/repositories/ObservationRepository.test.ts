@@ -86,6 +86,57 @@ function basePayload(
   };
 }
 
+describe('ObservationRepository.appendFieldUpdate (ADR-0048, AC-031)', () => {
+  let db: Database.Database;
+  let repo: ObservationRepository;
+
+  beforeEach(() => {
+    db = createTestDatabase();
+    repo = new ObservationRepository(createMockDb(db));
+    seedEntity(db);
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  it('writes a system field_update row whose data is exactly the ADR-0048 shape', () => {
+    repo.appendFieldUpdate({
+      id: 'fu-1',
+      entity_id: ENTITY_ID,
+      observed_at: '2026-10-18T10:00:00.000Z',
+      data: {
+        field: 'attr:a1',
+        list_id: null,
+        old_value: null,
+        new_value: 'o1',
+        source: 'user',
+      },
+    });
+    const row = db
+      .prepare('SELECT * FROM observations WHERE id = ?')
+      .get('fu-1') as Record<string, unknown>;
+    expect(row).toMatchObject({
+      entity_id: ENTITY_ID,
+      observed_at: '2026-10-18T10:00:00.000Z',
+      created_at: '2026-10-18T10:00:00.000Z',
+      observer_type: 'system',
+      observation_type: 'field_update',
+      confidence: 1,
+    });
+    expect(JSON.parse(row.data as string)).toEqual({
+      field: 'attr:a1',
+      list_id: null,
+      old_value: null,
+      new_value: 'o1',
+      source: 'user',
+    });
+    expect(
+      repo.findByEntityAndType([ENTITY_ID], 'field_update').map((r) => r.id)
+    ).toEqual(['fu-1']);
+  });
+});
+
 interface ObservationRow {
   id: string;
   entity_id: string;

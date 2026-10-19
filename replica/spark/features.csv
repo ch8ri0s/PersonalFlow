@@ -1,57 +1,57 @@
 feature,area,priority,original,clone,notes
-Classify senders as person / notification / newsletter,triage,must,yes,partial,"SenderClassificationService decides person vs automated; no user override or per-contact category UI"
-User override of a sender's category that sticks for future mail,triage,must,yes,no,"Spark: sender popover S08; fits ADR-0044 user dispositions as observations"
-Mark a contact as priority (VIP),contacts,must,yes,no,"Spark is_priority per contact; PersonalFLOW has no VIP flag"
-Screen unknown senders: accept or block a sender,triage,must,yes,no,"Gatekeeper; in PersonalFLOW = keep or reject an auto-discovered contact before it enters the graph"
-Block or accept a whole domain,triage,must,yes,no,"DomainRule; useful for no-reply / vendor domains during Gmail scan"
-Follow-up when no reply by a date (waiting-on list),follow-ups,must,yes,no,"Spark F09 and the 'No Reply Yet' recipe; PersonalFLOW has interaction recency + task reminders (ADR-0050)"
-Agent activity log view (who did what / failed / undo),agents,must,yes,partial,"src/mcp/audit.ts records every MCP call (scope only); no user-facing log screen or undo"
-Per-scope agent access levels (off / read / triage / send),agents,must,yes,partial,"PersonalFLOW MCP has a consent gate by tool category; no per-source level picker UI"
-Ready-made agent recipes (Morning Brief / Needs My Reply / Promises I Made),agents,should,yes,no,"cheap win on top of the MCP skill; PersonalFLOW variants: reconnect / meeting prep / intros owed"
-Detect which local AI agents are installed and connect them,agents,should,yes,partial,"mcpLaunchConfig exists; no in-app agent list with Active / Connect state"
-Promises I made (commitments mined from sent mail),follow-ups,should,yes,no,"needs bodies; could run on meeting notes instead"
-Meet with: suggested mutual free slots for a contact,calendar,should,yes,no,"calendar plugin reads events; no availability solver"
-Calendar day / week view with mini month,calendar,should,yes,partial,"calendar plugin syncs events; no full calendar view [?]"
-Next meeting card with join link,calendar,should,yes,partial,"UpcomingEventsCard exists but sits in the unmounted AIAssistantPanel (Attio matrix)"
-Meeting notes captured locally without a bot,meetings,should,yes,no,"on-device capture + transcript; needs an ADR on audio permissions and storage"
-Transcript summary and action items linked to attendees,meetings,should,yes,no,"action items -> tasks for_contact; attendees -> interactions"
-Since-you-were-away summary on the home screen,home,should,yes,partial,"Dashboard exists; no 'who wrote since last open' block"
-Command palette listing every action with shortcuts,navigation,should,yes,yes,"Cmd-K already has quick-create / NL query / slash commands"
-Natural-language search with operators and saved searches,search,should,yes,partial,"NL query exists; saved searches = saved views in the Attio plan"
-Semantic search over local index,search,should,yes,partial,"EntityEmbeddingService covers entities; not message bodies"
-AI assistant chat with source links,ai,should,yes,partial,"chat exists (Epic 38); answers do not cite source records consistently [?]"
-Single-key triage with 5-second undo toast,navigation,should,yes,no,"pattern for SuggestionsInbox / dedup review queue"
-Snooze an item until a date (returns early on new activity),follow-ups,should,yes,partial,"SuggestionsInbox has a 'deferred' (snoozed) state; no early return on new interaction"
-Contact top list by how often you write to them,contacts,should,yes,partial,"interaction counts exist; relationship strength ADR-0052 covers ranking"
-Group mail by sender or domain,triage,could,yes,no,"maps to company roll-up of interactions"
+Classify senders as person / notification / newsletter,triage,must,yes,partial,ContactClassifier has 4 types (business / personal / automated / mailing list); verdict is cached per scan and never persisted on the contact
+User override of a sender's category that sticks for future mail,triage,must,yes,no,Spark: sender popover S08; fits ADR-0044 user dispositions as observations
+Mark a contact as priority (VIP),contacts,must,yes,no,Spark is_priority per contact; PersonalFLOW has no VIP flag
+Screen unknown senders: accept or block a sender,triage,must,yes,partial,suggestions inbox approve/dismiss is the screener; dismiss writes dismissed_email_blocklist and sticks; no split accept/block or bulk
+Block or accept a whole domain,triage,must,yes,no,DomainRule; useful for no-reply / vendor domains during Gmail scan
+Follow-up when no reply by a date (waiting-on list),follow-ups,must,yes,no,contact_interactions has no direction or thread id; see replica/spark/architecture.md M6
+Agent activity log view (who did what / failed / undo),agents,must,yes,partial,AuditLogView (Settings > Privacy) lists MCP calls generically; Story 71-6 (AD-25) + 79-1 session undo (AD-24) are planned
+Per-scope agent access levels (off / read / triage / send),agents,must,yes,partial,global mcp_allow_read/write/delete today; per-host grants agent_host_grants planned in Epic 71 (AD-25)
+Ready-made agent recipes (Morning Brief / Needs My Reply / Promises I Made),agents,should,yes,partial,Story 32-5 shipped MCP prompts (workflow playbooks); Epic 81 owns recipes
+Detect which local AI agents are installed and connect them,agents,should,yes,partial,AD-26 install artefacts / .mcpb bundle (Story 73-3); no in-app Active / Connect list
+Promises I made (commitments mined from sent mail),follow-ups,should,yes,no,needs bodies; could run on meeting notes instead
+Meet with: suggested mutual free slots for a contact,calendar,should,yes,no,calendar plugin reads events; no availability solver
+Calendar day / week view with mini month,calendar,should,yes,partial,calendar plugin syncs events; no full calendar view [?]
+Next meeting card with join link,calendar,should,yes,partial,UpcomingEventsCard exists but sits in the unmounted AIAssistantPanel (Attio matrix)
+Meeting notes captured locally without a bot,meetings,should,yes,no,on-device capture + transcript; needs an ADR on audio permissions and storage
+Transcript summary and action items linked to attendees,meetings,should,yes,no,action items -> tasks for_contact; attendees -> interactions
+Since-you-were-away summary on the home screen,home,should,yes,partial,Dashboard exists; no 'who wrote since last open' block
+Command palette listing every action with shortcuts,navigation,should,yes,yes,Cmd-K already has quick-create / NL query / slash commands
+Natural-language search with operators and saved searches,search,should,yes,partial,NL query exists; saved searches = saved views in the Attio plan
+Semantic search over local index,search,should,yes,partial,EntityEmbeddingService covers entities; not message bodies
+AI assistant chat with source links,ai,should,yes,partial,chat exists (Epic 38); answers do not cite source records consistently [?]
+Single-key triage with 5-second undo toast,navigation,should,yes,no,pattern for SuggestionsInbox / dedup review queue
+Snooze an item until a date (returns early on new activity),follow-ups,should,yes,partial,SuggestionsInbox has a 'deferred' (snoozed) state; no early return on new interaction
+Contact top list by how often you write to them,contacts,should,yes,partial,interaction counts exist; relationship strength ADR-0052 covers ranking
+Group mail by sender or domain,triage,could,yes,no,maps to company roll-up of interactions
 Set aside (temporary shelf with bubble),triage,could,yes,no,
-Pin an item to the top,triage,could,yes,no,"could reuse favourites"
-Unified view across accounts with per-account colour,inbox,could,yes,partial,"multi-source contacts are unified by dedup; no account colour"
+Pin an item to the top,triage,could,yes,no,could reuse favourites
+Unified view across accounts with per-account colour,inbox,could,yes,partial,multi-source contacts are unified by dedup; no account colour
 Mute notifications per contact,notifications,could,yes,no,
 Thread summary on demand (short / detailed / action points),ai,could,yes,no,"needs bodies: on-demand fetch, never persisted"
 Translate a thread with always / never rules,ai,could,yes,no,
 AI draft from prompt chips (intro / meeting invite),ai,could,yes,no,"'Make an intro to…' is a CRM move; draft only, user sends from their mail app"
-Auto-drafts prepared for human emails,ai,could,yes,no,"needs bodies and sending; weak fit"
+Auto-drafts prepared for human emails,ai,could,yes,no,needs bodies and sending; weak fit
 Save to another tool (Todoist / Notion / Things …),integrations,could,yes,no,"PersonalFLOW is the destination, not the source"
-Copy deep link to an item,navigation,could,yes,partial,"[?] check whether contact deep links exist"
+Copy deep link to an item,navigation,could,yes,partial,[?] check whether contact deep links exist
 Copy thread as Markdown,export,could,yes,no,
-Configurable swipe gestures,navigation,could,yes,no,"Mac trackpad only in Spark"
+Configurable swipe gestures,navigation,could,yes,no,Mac trackpad only in Spark
 Selectable shortcut sets (Gmail / Superhuman / custom),navigation,could,yes,no,
 Consume Spark's local MCP as an optional source (meetings / sender verdicts),integrations,could,no,no,"integration, not a clone; terms + consent gate first"
-Full email client: compose / reply / forward,email,could,yes,skip,"PersonalFLOW never sends mail; header-only by design"
-Send later and undo send,email,could,yes,skip,"Spark stores scheduled mail server-side"
-Signatures and message templates with placeholders,email,could,yes,skip,"only relevant if PersonalFLOW sends"
-Inbox views (cards / focused / simple list),inbox,could,yes,skip,"no inbox in PersonalFLOW"
-Read receipts via tracking pixel,email,could,yes,skip,"conflicts with privacy positioning"
-Push relay server holding mail credentials,infrastructure,could,yes,skip,"Readdle infrastructure; against no-vendor-server stance"
-Shared threads with private comments and @mentions,teams,could,yes,skip,"multi-user; ADR-0046"
-Assign / delegate with due date,teams,could,yes,skip,"multi-user; ADR-0046"
-Real-time shared drafts,teams,could,yes,skip,"multi-user"
-Shared inboxes with statuses and aliases,teams,could,yes,skip,"multi-user"
-Public web share link for a thread,teams,could,yes,skip,"server-hosted"
-Team roles (owner / admin / member) and billing,teams,could,yes,skip,"multi-user"
-Hosted AI quota and model routing,ai,could,yes,skip,"business model; PersonalFLOW uses local or user-keyed providers"
-Partner integrations catalogue incl. HubSpot,integrations,could,yes,skip,"partner deals and keys per service"
-Plan paywall and gated features,billing,could,yes,skip,"business model"
-Spark artwork / icons / copy,brand,could,yes,skip,"ToS 'Spark Content' clause"
-Cross-device settings sync via sync account,infrastructure,could,yes,skip,"server-side; PersonalFLOW is single-device local-first"
+Full email client: compose / reply / forward,email,could,yes,skip,PersonalFLOW never sends mail; header-only by design
+Send later and undo send,email,could,yes,skip,Spark stores scheduled mail server-side
+Signatures and message templates with placeholders,email,could,yes,skip,only relevant if PersonalFLOW sends
+Inbox views (cards / focused / simple list),inbox,could,yes,skip,no inbox in PersonalFLOW
+Read receipts via tracking pixel,email,could,yes,skip,conflicts with privacy positioning
+Push relay server holding mail credentials,infrastructure,could,yes,skip,Readdle infrastructure; against no-vendor-server stance
+Shared threads with private comments and @mentions,teams,could,yes,skip,multi-user; ADR-0046
+Assign / delegate with due date,teams,could,yes,skip,multi-user; ADR-0046
+Real-time shared drafts,teams,could,yes,skip,multi-user
+Shared inboxes with statuses and aliases,teams,could,yes,skip,multi-user
+Public web share link for a thread,teams,could,yes,skip,server-hosted
+Team roles (owner / admin / member) and billing,teams,could,yes,skip,multi-user
+Hosted AI quota and model routing,ai,could,yes,skip,business model; PersonalFLOW uses local or user-keyed providers
+Partner integrations catalogue incl. HubSpot,integrations,could,yes,skip,partner deals and keys per service
+Plan paywall and gated features,billing,could,yes,skip,business model
+Spark artwork / icons / copy,brand,could,yes,skip,ToS 'Spark Content' clause
+Cross-device settings sync via sync account,infrastructure,could,yes,skip,server-side; PersonalFLOW is single-device local-first

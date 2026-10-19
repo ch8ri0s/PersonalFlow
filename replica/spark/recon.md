@@ -346,7 +346,7 @@ PersonalFLOW reads mail **headers only** by privacy design (Gmail and Outlook pl
 See `features.csv`, which has 56 rows.
 
 - **By priority:** 8 must, 16 should, 32 could. 17 of the could rows are marked `skip` in the `clone` column.
-- **The `clone` column** holds **PersonalFLOW's status today**, as in the Attio matrix: 1 yes, 14 partial, 24 no, 17 skip.
+- **The `clone` column** holds **PersonalFLOW's status today**, as in the Attio matrix: 1 yes, 16 partial, 22 no, 17 skip.
 
 ## Out of scope (cannot or should not be cloned)
 

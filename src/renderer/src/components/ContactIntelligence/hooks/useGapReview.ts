@@ -19,38 +19,24 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { intelligenceDirectClient } from '../../../ipc/clients';
-import { dataService, type Change } from '../../../services/UnifiedDataService';
 import type {
   GapDispositionAction,
   GapReviewItemView,
   GapReviewPageView,
-  GapType,
 } from '../../../ipc/operations/intelligenceOperations';
-import { GAP_REVIEW_MAX_FOCUS_IDS } from '../../../../../shared/gapReviewLimits';
-import { diffGapTypes } from './useProfileGaps';
+import {
+  useGapRecompute,
+  type GapReviewAnnouncement,
+  type GapReviewSettled,
+} from './useGapReview.recompute';
 
-/** How long recompute requests are collected before one load serves them. */
-export const RECOMPUTE_COALESCE_MS = 250;
+export {
+  RECOMPUTE_COALESCE_MS,
+  type GapReviewAnnouncement,
+  type GapReviewDelta,
+} from './useGapReview.recompute';
 
 export type GapReviewStatus = 'loading' | 'error' | 'ready';
-
-/** What changed for one contact after a recompute. */
-export interface GapReviewDelta {
-  entityId: string;
-  displayName: string | null;
-  appeared: GapType[];
-  resolved: GapType[];
-  /** The contact has no listed gap any more and left the list. */
-  left: boolean;
-  /** Set when the recompute follows a disposition recorded on this page. */
-  cause?: GapDispositionAction;
-}
-
-/** The deltas of one recompute; `sequence` re-announces identical ones. */
-export interface GapReviewAnnouncement {
-  deltas: GapReviewDelta[];
-  sequence: number;
-}
 
 export interface UseGapReviewOptions {
   /** Page to open on (from the URL); out of range steps back to the last. */
@@ -79,23 +65,13 @@ export interface UseGapReviewResult {
   /** Contacts whose last recompute failed; their last known gaps stay shown. */
   recomputeFailed: ReadonlySet<string>;
   /** Contacts the last successful recompute served. */
-  settled: { ids: string[]; sequence: number } | null;
+  settled: GapReviewSettled;
   announcement: GapReviewAnnouncement | null;
 }
 
 type ReviewResult = Awaited<
   ReturnType<typeof intelligenceDirectClient.gapReview>
 >;
-
-interface RecomputeQueue {
-  causes: Map<string, GapDispositionAction | undefined>;
-  silent: Set<string>;
-}
-
-const emptyQueue = (): RecomputeQueue => ({
-  causes: new Map(),
-  silent: new Set(),
-});
 
 async function fetchPage(
   page: number,
@@ -122,90 +98,26 @@ function isPage(data: unknown): data is GapReviewPageView {
   );
 }
 
-const errorText = (err: unknown) =>
-  err instanceof Error ? err.message : String(err);
-
-function deltaFor(
-  before: GapReviewItemView | undefined,
-  after: GapReviewItemView | null,
-  cause: GapDispositionAction | undefined
-): GapReviewDelta | null {
-  const { appeared, resolved } = diffGapTypes(
-    before?.gaps.map((g) => g.gapType) ?? [],
-    after?.gaps.map((g) => g.gapType) ?? []
-  );
-  if (appeared.length === 0 && resolved.length === 0) return null;
-  const entityId = (before ?? after)!.entityId;
-  return {
-    entityId,
-    displayName: before?.displayName ?? after?.displayName ?? null,
-    appeared,
-    resolved,
-    left: Boolean(before) && after === null,
-    ...(cause && { cause }),
-  };
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
-export function useGapReview({
-  initialPage = 1,
-  onPageChange,
-}: UseGapReviewOptions = {}): UseGapReviewResult {
-  const [items, setItems] = useState<GapReviewItemView[]>([]);
-  const [page, setPage] = useState(initialPage);
-  const [pageSize, setPageSize] = useState(0);
-  const [totalContacts, setTotalContacts] = useState(0);
-  const [status, setStatus] = useState<GapReviewStatus>('loading');
-  const [error, setError] = useState<string | null>(null);
-  const [pageError, setPageError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [recomputeFailed, setRecomputeFailed] = useState<ReadonlySet<string>>(
-    () => new Set()
-  );
-  const [settled, setSettled] = useState<UseGapReviewResult['settled']>(null);
-  const [announcement, setAnnouncement] =
-    useState<GapReviewAnnouncement | null>(null);
-
+/**
+ * `loadPage(target, focusIds?)` loads `target`, stepping back to the last page
+ * when it emptied out. It resolves null when a newer load superseded it or the
+ * hook unmounted, and throws on failure.
+ */
+function useLatestPageLoader() {
   const requestSeq = useRef(0);
-  const sequence = useRef(0);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const loaded = useRef(false);
-  // The page the newest load asked for: a recompute reloads it, so it never
-  // undoes a page change still in flight.
-  const targetPage = useRef(initialPage);
-  const queue = useRef<RecomputeQueue>(emptyQueue());
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const onPageChangeRef = useRef(onPageChange);
-  onPageChangeRef.current = onPageChange;
+  // Invalidate in-flight requests on unmount.
+  useEffect(
+    () => () => {
+      requestSeq.current += 1;
+    },
+    []
+  );
 
-  const setFailed = useCallback((ids: string[], failed: boolean) => {
-    setRecomputeFailed((prev) => {
-      if (ids.every((id) => prev.has(id) === failed)) return prev;
-      const next = new Set(prev);
-      for (const id of ids) {
-        if (failed) next.add(id);
-        else next.delete(id);
-      }
-      return next;
-    });
-  }, []);
-
-  const applyPage = useCallback((data: GapReviewPageView) => {
-    loaded.current = true;
-    targetPage.current = data.page;
-    setItems(data.items);
-    setTotalContacts(data.totalContacts);
-    setPage(data.page);
-    setPageSize(data.pageSize);
-    setError(null);
-    setPageError(null);
-    setBusy(false);
-    setStatus('ready');
-    onPageChangeRef.current?.(data.page);
-  }, []);
-
-  /** Loads `target`, stepping back when it emptied out; null when superseded. */
-  const loadPage = useCallback(
+  return useCallback(
     async (
       target: number,
       focusIds?: string[]
@@ -231,6 +143,48 @@ export function useGapReview({
     },
     []
   );
+}
+
+/**
+ * The shown page and its loads. `load` shows the result, or the error
+ * (blocking only before the first successful load).
+ */
+function useGapReviewPages(
+  initialPage: number,
+  onPageChange: UseGapReviewOptions['onPageChange']
+) {
+  const [items, setItems] = useState<GapReviewItemView[]>([]);
+  const [page, setPage] = useState(initialPage);
+  const [pageSize, setPageSize] = useState(0);
+  const [totalContacts, setTotalContacts] = useState(0);
+  const [status, setStatus] = useState<GapReviewStatus>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadPage = useLatestPageLoader();
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const loaded = useRef(false);
+  // The page the newest load asked for: a recompute reloads it, so it never
+  // undoes a page change still in flight.
+  const targetPage = useRef(initialPage);
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+
+  const applyPage = useCallback((data: GapReviewPageView) => {
+    loaded.current = true;
+    targetPage.current = data.page;
+    setItems(data.items);
+    setTotalContacts(data.totalContacts);
+    setPage(data.page);
+    setPageSize(data.pageSize);
+    setError(null);
+    setPageError(null);
+    setBusy(false);
+    setStatus('ready');
+    onPageChangeRef.current?.(data.page);
+  }, []);
 
   const load = useCallback(
     async (target: number) => {
@@ -253,54 +207,39 @@ export function useGapReview({
     [loadPage, applyPage]
   );
 
-  const flush = useCallback(async () => {
-    timer.current = null;
-    const { causes, silent } = queue.current;
-    queue.current = emptyQueue();
-    const focusIds = [...causes.keys()].slice(0, GAP_REVIEW_MAX_FOCUS_IDS);
-    if (focusIds.length === 0) return;
-    const before = new Map(itemsRef.current.map((i) => [i.entityId, i]));
-    let data: GapReviewPageView | null;
-    try {
-      data = await loadPage(targetPage.current, focusIds);
-    } catch {
-      setBusy(false);
-      setFailed(focusIds, true);
-      return;
-    }
-    if (!data) return; // superseded: its causes are dropped with this batch
-    applyPage(data);
-    setFailed(focusIds, false);
-    sequence.current += 1;
-    setSettled({ ids: focusIds, sequence: sequence.current });
-    const deltas = (data.focus ?? [])
-      .filter((f) => !silent.has(f.entityId))
-      .map((f) =>
-        deltaFor(before.get(f.entityId), f.item, causes.get(f.entityId))
-      )
-      .filter((d): d is GapReviewDelta => d !== null);
-    if (deltas.length > 0) {
-      setAnnouncement({ deltas, sequence: sequence.current });
-    }
-  }, [loadPage, applyPage, setFailed]);
-
-  const enqueue = useCallback(
-    (entityId: string, cause?: GapDispositionAction, silent = false) => {
-      const q = queue.current;
-      q.causes.set(entityId, cause ?? q.causes.get(entityId));
-      if (silent) q.silent.add(entityId);
-      if (!timer.current) {
-        timer.current = setTimeout(() => void flush(), RECOMPUTE_COALESCE_MS);
-      }
+  return {
+    view: {
+      items,
+      page,
+      pageSize,
+      totalContacts,
+      status,
+      error,
+      pageError,
+      busy,
     },
-    [flush]
-  );
+    itemsRef,
+    targetPage,
+    setBusy,
+    applyPage,
+    loadPage,
+    load,
+  };
+}
 
-  const requestRecompute = useCallback(
-    (entityId: string, cause?: GapDispositionAction) =>
-      enqueue(entityId, cause),
-    [enqueue]
-  );
+export function useGapReview({
+  initialPage = 1,
+  onPageChange,
+}: UseGapReviewOptions = {}): UseGapReviewResult {
+  const { view, itemsRef, targetPage, setBusy, applyPage, loadPage, load } =
+    useGapReviewPages(initialPage, onPageChange);
+  const recompute = useGapRecompute({
+    loadPage,
+    applyPage,
+    targetPage,
+    itemsRef,
+    setBusy,
+  });
 
   useEffect(() => {
     void load(initialPage);
@@ -308,29 +247,9 @@ export function useGapReview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
-  useEffect(() => {
-    return dataService.subscribe('contact', (changes: Change[]) => {
-      const listed = new Set(itemsRef.current.map((i) => i.entityId));
-      for (const change of changes) {
-        if (!listed.has(change.entityId)) continue;
-        // A deleted contact just leaves; it did not have its gaps fixed.
-        enqueue(change.entityId, undefined, change.operation === 'deleted');
-      }
-    });
-  }, [enqueue]);
-
-  // Invalidate in-flight requests and the pending batch on unmount.
-  useEffect(
-    () => () => {
-      requestSeq.current += 1;
-      if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
-
   const refetch = useCallback(() => {
     void load(targetPage.current);
-  }, [load]);
+  }, [load, targetPage]);
 
   const goToPage = useCallback(
     (target: number) => {
@@ -339,20 +258,5 @@ export function useGapReview({
     [load]
   );
 
-  return {
-    items,
-    page,
-    pageSize,
-    totalContacts,
-    status,
-    error,
-    pageError,
-    busy,
-    refetch,
-    goToPage,
-    requestRecompute,
-    recomputeFailed,
-    settled,
-    announcement,
-  };
+  return { ...view, refetch, goToPage, ...recompute };
 }

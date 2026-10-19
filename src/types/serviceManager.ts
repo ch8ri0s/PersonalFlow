@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
+import type { GraphChangePort } from '../services/kg/graphChange';
 import { OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
 import type { IDatabaseAccess } from './IDatabaseAccess';
@@ -32,6 +33,11 @@ export interface Services {
    * Absent in tests and partial bags — callers must fall back to `new` + `db`.
    */
   repositoryManager?: RepositoryManager | null;
+  /**
+   * AD-28: the composition root's graph-change port. Services and handler
+   * groups emit committed changes through it, never broadcastKgChange.
+   */
+  graphChangePort?: GraphChangePort | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT

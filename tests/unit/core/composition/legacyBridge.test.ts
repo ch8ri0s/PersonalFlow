@@ -10,6 +10,7 @@ import type { ElectronServices } from '../../../../src/core/composition/types';
 // ---------------------------------------------------------------------------
 
 const mockDb = { __mock: 'db' } as any;
+const mockGraphChangePort = { emit: () => undefined };
 const mockRepositoryManager = {
   __mock: 'repositoryManager',
   getContactSourceRecordRepository: () => ({
@@ -76,6 +77,7 @@ const mockElectronServices: ElectronServices = {
     transactionManager: { __mock: 'transactionManager' } as any,
     validationService: mockValidationService,
     repositoryManager: mockRepositoryManager,
+    graphChangePort: mockGraphChangePort,
     htmlParserService: { __mock: 'htmlParserService' } as any,
     structuredOutputValidator: { __mock: 'structuredOutputValidator' } as any,
   },
@@ -143,6 +145,10 @@ describe('toLegacyServices', () => {
   describe('maps core KG services to flat bag', () => {
     it('maps db', () => {
       expect(legacy.db).toBe(mockDb);
+    });
+
+    it('maps graphChangePort (AD-28) so handler groups emit through it', () => {
+      expect(legacy.graphChangePort).toBe(mockGraphChangePort);
     });
 
     it('maps repositoryManager', () => {

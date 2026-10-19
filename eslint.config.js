@@ -329,6 +329,42 @@ export default [
     },
   },
 
+  // Story 80.1 (AD-28): services import no Electron. They emit graph changes
+  // through the injected GraphChangePort; only src/electron/graphChange/
+  // talks to webContents. The two listed files predate the rule (exit
+  // condition: move them out of src/services/). Flat config replaces — not
+  // merges — the rule for matched files, so this block re-includes the
+  // src/** patterns. Pinned by tests/unit/architecture/services-no-electron-import.test.ts.
+  {
+    files: ['src/services/**/*.{ts,tsx}'],
+    ignores: [
+      'src/services/NetworkStatusService.ts',
+      'src/services/update/SimpleVersionCheckService.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'electron',
+              message:
+                'Services import no Electron (AD-28). Emit graph changes through the injected GraphChangePort (src/services/kg/graphChange); Electron access belongs in src/electron/.',
+            },
+          ],
+          patterns: [
+            ...SRC_RESTRICTED_IMPORT_PATTERNS,
+            {
+              group: ['electron/*', '@electron/*'],
+              message:
+                'Services import no Electron (AD-28). Emit graph changes through the injected GraphChangePort (src/services/kg/graphChange).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Story 86.8 (AR1): from src/renderer/src/ itself (App.tsx, main.tsx), a
   // bare `./hooks` IS the renderer hooks barrel, so these files also ban
   // the graph hooks through it. Flat config replaces — not merges — the

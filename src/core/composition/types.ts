@@ -25,6 +25,7 @@
 
 import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
 import type { TransactionManager } from '../../services/kg/TransactionManager';
+import type { GraphChangePort } from '../../services/kg/graphChange';
 import type { ValidationService } from '../../services/kg/ValidationService';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import type { HTMLParserService } from '../../services/kg/HTMLParserService';
@@ -83,6 +84,12 @@ import type { SecureConfigService } from '../../services/kg/SecureConfigService'
 export interface InfrastructureServices {
   db: MainDatabaseService;
   transactionManager: TransactionManager;
+  /**
+   * AD-28 (Story 80.1): the outward channel services emit committed graph
+   * changes through. Electron injects the coalescing `kg:change` adapter;
+   * every other composition gets `NOOP_GRAPH_CHANGE_PORT`.
+   */
+  graphChangePort: GraphChangePort;
   validationService: ValidationService;
   repositoryManager: RepositoryManager;
   htmlParserService: HTMLParserService;
@@ -251,4 +258,9 @@ export interface CoreBootstrapOptions {
    * empty object cast to WorkflowServices — the adapter must overwrite it.
    */
   skipSharedWorkflows?: boolean;
+  /**
+   * AD-28 (Story 80.1): port services emit graph changes through. Omitted →
+   * `NOOP_GRAPH_CHANGE_PORT` (MCP headless, CLI, scripts, tests).
+   */
+  graphChangePort?: GraphChangePort;
 }

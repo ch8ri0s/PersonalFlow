@@ -102,6 +102,9 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // key handled by a dedicated branch in buildOrderClause (most-recent first,
     // never-interacted NULL LAST — the mirror of verification_staleness).
     'last_interaction',
+    // Story 11.2: relationship-strength sort. Synthetic key handled by a
+    // dedicated branch in buildOrderClause (strongest first, unscored LAST).
+    'strength',
   ]);
 
   // Maps sortable field names to SQL expressions for JSON properties
@@ -418,6 +421,18 @@ export class EntityQueryBuilder extends BaseServiceDB {
     // inherently most-recent-first regardless of the header toggle.
     if (options.order_by === 'last_interaction') {
       return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC';
+    }
+
+    // Story 11.2: relationship-strength sort — strongest first, contacts with
+    // no stored score LAST, tie-broken by name. A correlated subquery on the
+    // `relationship_scores` PK (not a JOIN) so an unscored contact is ordered
+    // last instead of dropped, and no WHERE/COUNT path has to learn about the
+    // satellite. Portable CASE form, direction ignored (inherently strongest
+    // first), like last_interaction above.
+    if (options.order_by === 'strength') {
+      const scoreOf =
+        '(SELECT rs.score FROM relationship_scores rs WHERE rs.contact_id = entities.id)';
+      return `ORDER BY (CASE WHEN ${scoreOf} IS NULL THEN 1 ELSE 0 END), ${scoreOf} DESC, name ASC`;
     }
 
     const dir = (options.order_direction ?? 'DESC').toUpperCase();

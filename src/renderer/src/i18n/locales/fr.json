@@ -4063,6 +4063,35 @@
       "failed": "Impossible d'enregistrer la valeur : {{error}}"
     }
   },
+  "relationshipStrength": {
+    "title": "Force de la relation",
+    "column": "Force",
+    "scoreOutOf": "{{score}}/100",
+    "chipAria": "Force de la relation {{score}} sur 100, {{band}}. Afficher les raisons.",
+    "cellAria": "Force de la relation {{score}} sur 100, {{band}}",
+    "unscored": "Pas encore évaluée",
+    "bands": {
+      "strong": "Forte",
+      "good": "Bonne",
+      "weak": "Faible",
+      "cold": "Négligée",
+      "none": "Aucune interaction"
+    },
+    "reasonsTitle": "Pourquoi ce score",
+    "reasons": {
+      "lastToday": "Dernière interaction aujourd'hui",
+      "lastDays_one": "Dernière interaction il y a {{count}} jour",
+      "lastDays_other": "Dernière interaction il y a {{count}} jours",
+      "neverInteracted": "Aucune interaction enregistrée",
+      "interactions_one": "{{count}} interaction ces 12 derniers mois",
+      "interactions_other": "{{count}} interactions ces 12 derniers mois",
+      "bothChannels": "Contact par e-mail et par calendrier (bonus)",
+      "meetings_one": "{{count}} réunion en commun",
+      "meetings_other": "{{count}} réunions en commun"
+    },
+    "recompute": "Recalculer",
+    "recomputeFailed": "Impossible de recalculer le score"
+  },
   "tasks": {
     "title": "Tâches",
     "description": "Suivis liés à vos contacts et entreprises",

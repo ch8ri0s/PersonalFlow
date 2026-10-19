@@ -8,12 +8,7 @@ import { ServiceResult } from './services';
 
 // Unified Knowledge Graph Types
 export type EntityType =
-  | 'contact'
-  | 'company'
-  | 'interaction'
-  | 'entity'
-  | 'observation'
-  | 'relation';
+  'contact' | 'company' | 'interaction' | 'entity' | 'observation' | 'relation';
 export type QueryOperation =
   | 'get'
   | 'list'
@@ -203,6 +198,7 @@ export interface IpcEvents {
     entityType: EntityType;
     operation: 'created' | 'updated' | 'deleted';
     entityId: string;
+    entityIds?: string[];
     data?: any;
     timestamp: string;
   }) => void;

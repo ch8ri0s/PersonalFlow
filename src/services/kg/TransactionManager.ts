@@ -7,6 +7,7 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { DatabaseError } from '../../utils/errors';
 import { SecurityValidator } from '../../utils/securityValidation';
+import { openGraphChangeScope } from './graphChange/graphChangeScope';
 
 // SQLite error codes that are retryable
 const RETRYABLE_SQLITE_ERRORS = new Set([
@@ -78,13 +79,18 @@ export class TransactionManager {
   private async attemptTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
     // Manual transaction management for proper async support
     // Note: better-sqlite3's withTransaction is synchronous only
+    // AD-28: graph changes emitted inside the attempt (across awaits) are
+    // buffered in this scope, delivered after COMMIT, dropped on ROLLBACK.
+    const changeScope = openGraphChangeScope();
     this.db.beginTransaction();
 
     try {
-      const result = await fn(this.db);
+      const result = await changeScope.run(() => fn(this.db));
       this.db.commit();
+      changeScope.commit();
       return result;
     } catch (error) {
+      changeScope.discard();
       // A failing rollback must not replace the original error: the retry
       // decision reads its SQLite code (a BUSY COMMIT must stay retryable).
       try {
@@ -204,9 +210,14 @@ export class TransactionManager {
     let lastError: any;
 
     while (attempts < maxRetries) {
+      // AD-28: one graph-change scope per attempt (see attemptTransaction).
+      const changeScope = openGraphChangeScope();
       try {
-        return this.db.withTransaction(fn);
+        const result = changeScope.run(() => this.db.withTransaction(fn));
+        changeScope.commit();
+        return result;
       } catch (error) {
+        changeScope.discard();
         attempts++;
         lastError = error;
 

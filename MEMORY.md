@@ -188,3 +188,11 @@ node` (CLI). Run `codegraph sync` after pull or at session start; a stale
 - **Evidence:** slice 1a's four satellites failed the guard on the full unit
   run after a narrower "affected" run had passed; all four are user data, so
   they went into `WIPED_TABLES`.
+
+## 2026-10-18 · Story 80.1 (graph-change port)
+
+### [transactions] An AsyncLocalStorage scope only sees nesting within one async chain
+
+- **Trigger:** buffering side effects (graph-change emission, audit flush) until a `TransactionManager.withTransaction` commits.
+- **Rule:** The scope opened per attempt nests correctly for transactions started _inside_ the callback (inner COMMIT hands its buffer to the parent; inner ROLLBACK drops only its own). Two async transactions started from _unrelated_ chains are separate scopes even when SQLite turns the second `BEGIN` into a SAVEPOINT of the first (shared depth counter, see `async-tx-shared-depth-counter`), so each delivers on its own release. Do not treat after-commit delivery as a durability guarantee across interleaved transactions; serialise the family instead. Open one scope per retry attempt, and discard it in the same `catch` that rolls back — a failed COMMIT throws after the callback returned.
+- **Evidence:** `src/services/kg/graphChange/graphChangeScope.ts` header; `tests/unit/services/kg/graphChange/afterCommitGraphChangePort.test.ts` (AC-005, AC-014).

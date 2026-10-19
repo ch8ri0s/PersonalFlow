@@ -8,6 +8,7 @@
  */
 
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import type { GraphChangePort } from '../../services/kg/graphChange';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { PluginRegistry } from '../../plugins/core/PluginRegistry';
@@ -31,4 +32,6 @@ export interface HandlerGroupServices {
   consentService: ConsentService | null;
   auditLogService: AuditLogService | null;
   secureConfigService: SecureConfigService | null;
+  /** AD-28: the composition root's graph-change port (absent in test bags). */
+  graphChangePort?: GraphChangePort | null;
 }
